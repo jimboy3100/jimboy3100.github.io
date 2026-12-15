@@ -141,10 +141,18 @@
      * closed) is shown invisibly for the measurement, so it can still be placed; a box hidden by an
      * !important rule (phone stylesheet) stays hidden and is "not on screen now", unless the player
      * can show it with a tap (shownOnTap: the full stats line on a phone). */
+    /* the clock's default place (below the leaderboard, above the minimap's rows) is written by its owner
+     * (application._lmClockClear), which skips a hidden clock and one a layout places: run before measuring,
+     * so a clock without a layout place is framed where the game draws it */
+    function placeClock() {
+        var app = W.application;
+        if (app && typeof app._lmClockClear === 'function') { try { app._lmClockClear(); } catch (e) { } }
+    }
     /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp: HeComp): HeMeasure | null {
         var el: HTMLElement | null = D.querySelector(comp.sel);
         if (!el) return null;
+        if (comp.id === 'time') placeClock();
         var r = el.getBoundingClientRect(), ghost = false, st = null;
         if (!(r.width >= 1 && r.height >= 1)) {
             var cs = W.getComputedStyle(el);
@@ -155,6 +163,7 @@
             };
             el.style.setProperty('display', 'block', comp.shownOnTap ? 'important' : '');
             el.style.setProperty('visibility', 'hidden', 'important');
+            if (comp.id === 'time') placeClock();
             r = el.getBoundingClientRect();
             ghost = true;
         }

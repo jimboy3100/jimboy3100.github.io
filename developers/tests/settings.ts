@@ -868,6 +868,38 @@ if (groups.on()) {
     c2._lmLbFitRo = undefined; seq.push(tick(), tick());
     check('clock tick (115 G13): placed on the first show (' + places + ' placings), then only when needed; nothing while hidden (' + seq.join('') + ')',
         ticks.length === 1 && places === 8 && seq.join('') === '00010111111' && hiddenText === 'old' && c2.timeHUD.textContent === 'DATE+TIME', seq.join(''));
+    /* the clock's place: in the gap below the leaderboard (with its Players / Bots line and action row),
+     * above the minimap's rows; next to the minimap when the gap is too small; its own top without a
+     * leaderboard above it */
+    const rect = (l: number, t: number, w: number, h: number) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
+    const pl = { lb: rect(1000, 10, 200, 550) as ReturnType<typeof rect> | null };
+    const clockEl = { style: { display: '', top: '', right: '' }, offsetHeight: 20, getClientRects: () => [1], getBoundingClientRect: () => rect(1000, 0, 200, 20) };
+    const mmEl: { firstElementChild: unknown; getClientRects(): number[]; getBoundingClientRect(): ReturnType<typeof rect> } = { firstElementChild: null, getClientRects: () => [1], getBoundingClientRect: () => rect(1000, 600, 200, 200) };
+    const lbEl = { getClientRects: () => (pl.lb ? [1] : []), getBoundingClientRect: () => pl.lb };
+    const pwin: Record<string, unknown> = { _lmClockTop: 530, innerWidth: 1210 };
+    const cctx3 = { window: pwin, document: { getElementById: (id: string) => (id === 'minimap-hud' ? mmEl : id === 'leaderboard-hud' ? lbEl : null) }, Math } as unknown as vm.Context;
+    vm.createContext(cctx3);
+    const c3 = vm.runInContext('({' + mainAst.span('_lmClockClear').trim().replace(/,\s*$/, '') + ',' + mainAst.span('_lmMmRowsTop').trim().replace(/,\s*$/, '') + '})', cctx3) as { timeHUD: typeof clockEl; _lmClockClear(): void };
+    c3.timeHUD = clockEl;
+    const place = (lb: ReturnType<typeof rect> | null, base: number): string => { pl.lb = lb; pwin['_lmClockTop'] = base; clockEl.style.right = ''; c3._lmClockClear(); return clockEl.style.top + '|' + clockEl.style.right; };
+    const places3 = [place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 570), 530), place(null, 530), place(null, 590), place(rect(0, 10, 200, 580), 530)];
+    /* a shortcut row wider than the minimap: the clock beside them goes left of the row too */
+    mmEl.firstElementChild = { offsetTop: -24, nextElementSibling: null, getClientRects: () => [1], getBoundingClientRect: () => rect(900, 576, 300, 22) };
+    places3.push(place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 530), 530));
+    mmEl.firstElementChild = null;
+    /* a HUD layout that places the clock (Edit HUD > Time moved or resized) keeps its place; a layout that
+     * places only other boxes leaves the clock in the gap */
+    clockEl.style.top = '77px';
+    pwin['LMHudEditor'] = { owns: (id: string) => id === 'time' };
+    const custom = place(rect(1000, 10, 200, 550), 530);
+    pwin['LMHudEditor'] = { owns: (id: string) => id === 'minimap' };
+    const other = place(rect(1000, 10, 200, 550), 530);
+    delete pwin['LMHudEditor'];
+    /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
+    const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
+    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /visibility', 'hidden', 'important'\);\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
+    check('clock place: below the leaderboard, beside the minimap without room, its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
+        J(places3) === J(['564px|', '600px|216px', '530px|', '576px|', '530px|', '600px|316px', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();
@@ -10255,6 +10287,79 @@ if (groups.on()) {
     const cases = { firstKept, sameNoWrite, replaced, quotaOk, coreKept, noCopy };
     check('#212 raw backup: a malformed stored value is copied once (<key>.lmBroken, original bytes, cut at 65536) before the save replaces it; a second one replaces the copy, the same text writes nothing, a full storage for the copy does not stop the save; readLocalStorageJSON copies before it removes',
         Object.values(cases).every(Boolean), J({ cases, b1, b2: b2 && { n: b2.n, len: (b2.raw || '').length } }));
+}
+
+/* #269 the one stored document (lmStore, utils/_namespace.js), the real class over one storage: the migration moves
+ * each old key into its section (a legendSettings one into its bag) and removes it only once written and read back;
+ * an old value that is not JSON stays for its owner; a refused or unverified batch is rolled back (the old keys stay
+ * and are read); a value its rule refuses or over the size limit is refused alone; writes wait for the batch; two
+ * tabs keep each other's sections; a document that cannot be parsed is kept once as lmStore.lmBroken. */
+if (groups.on()) {
+    const mem: Record<string, string> = {};
+    let refuseDoc = false, dropOnWrite = '';
+    const ls = {
+        getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k]! : null; },
+        setItem(k: string, v: string): void {
+            if (k === 'lmStore' && refuseDoc) throw new Error('QuotaExceededError');
+            mem[k] = k === 'lmStore' && dropOnWrite ? String(v).replace(dropOnWrite, '"zz":1') : String(v);
+        },
+        removeItem(k: string): void { delete mem[k]; }
+    };
+    const sctx: Record<string, unknown> = { localStorage: ls };
+    sctx['window'] = sctx;
+    vm.createContext(sctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), sctx, { filename: '_namespace.js' });
+    type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void; get(k: string): unknown; rule(k: string, f: (v: unknown) => boolean): void; flush(): boolean; migrate(): boolean; load(): void };
+    const Ctor = sctx['LmStore'] as new (key: string, area: () => unknown, specs: Record<string, { kind: string; bag?: string; name?: string }>) => Store;
+    const specs = { A: { kind: 'json' }, B: { kind: 'text' }, gm: { kind: 'text', bag: 'legendSettings', name: 'previousMode' }, D: { kind: 'json' } };
+    const make = () => new Ctor('lmStore', () => ls, specs);
+    const reset = (o: Record<string, string>) => { for (const k of Object.keys(mem)) delete mem[k]; Object.assign(mem, o); };
+    const doc = () => JSON.parse(mem['lmStore'] || 'null') as Record<string, unknown> | null;
+    /* the move: A, B and gm in their sections, their old keys gone; D (not JSON) stays and is read as it is */
+    reset({ A: '{"x": 1}', B: 'plain', gm: ':party', D: '{bad', other: 'keep' });
+    const s1 = make(); s1.load();
+    const d1 = doc() || {};
+    const moved = J(d1['A']) === '{"x":1}' && d1['B'] === 'plain' && J(d1['legendSettings']) === '{"previousMode":":party"}' &&
+        !('A' in mem) && !('B' in mem) && !('gm' in mem) && mem['D'] === '{bad' && mem['other'] === 'keep' &&
+        s1.getItem('A') === '{"x":1}' && s1.getItem('gm') === ':party' && s1.getItem('D') === '{bad' && s1.getItem('other') === 'keep';
+    /* rollback: a storage that refuses the document keeps every old key, and they are read */
+    reset({ A: '{"x":2}', B: 'b2' }); refuseDoc = true;
+    const s2 = make(); s2.load();
+    const refused = mem['A'] === '{"x":2}' && mem['B'] === 'b2' && !('lmStore' in mem) && s2.getItem('A') === '{"x":2}' && s2.getItem('B') === 'b2';
+    refuseDoc = false;
+    /* rollback: a document that does not read back as written (a section lost) removes nothing */
+    reset({ A: '{"x":3}', B: 'b3' }); dropOnWrite = '"B":"b3"';
+    const s3 = make(); s3.load();
+    const unverified = mem['A'] === '{"x":3}' && mem['B'] === 'b3' && s3.getItem('B') === 'b3';
+    dropOnWrite = '';
+    /* per section: a value its rule refuses, or one over the size limit, is refused alone; writes wait for the batch */
+    reset({});
+    const s4 = make(); s4.load();
+    s4.rule('A', (v) => !!v && typeof v === 'object' && (v as { ok?: unknown }).ok === true);
+    s4.setItem('B', 'kept'); s4.setItem('A', '{"ok":true}');
+    const waited = (doc() || {})['B'] === undefined;
+    s4.flush();
+    let ruleRefused = false, sizeRefused = false;
+    try { s4.setItem('A', '{"ok":false}'); } catch (e) { ruleRefused = (e as Error).name === 'QuotaExceededError'; }
+    try { s4.setItem('B', 'x'.repeat(1000001)); } catch (e) { sizeRefused = (e as Error).name === 'QuotaExceededError'; }
+    s4.flush();
+    const isolated = ruleRefused && sizeRefused && waited && s4.getItem('A') === '{"ok":true}' && (doc() || {})['B'] === 'kept';
+    /* two tabs: each writes its own section, neither loses the other's */
+    const t1 = make(), t2 = make(); t1.load(); t2.load();
+    t1.setItem('A', '{"ok":1}'); t2.setItem('B', 'tab2'); t1.flush(); t2.flush();
+    const tabs = J((doc() || {})['A']) === '{"ok":1}' && (doc() || {})['B'] === 'tab2';
+    /* a document that cannot be parsed: its raw copy is kept, then it is replaced */
+    reset({ lmStore: '{"A":' });
+    const s5 = make(); s5.load(); s5.setItem('B', 'new'); s5.flush();
+    const brokenKept = (JSON.parse(mem['lmStore.lmBroken'] || '{}') as { raw?: string }).raw === '{"A":' && (doc() || {})['B'] === 'new';
+    /* the page's store (window.lmStore, LM_STORE_SECTIONS): the version last seen moves in; other keys pass through */
+    reset({ lmLastSeenOgVer: '3.7', ogarioSettings: '{}' });
+    const page = sctx['lmStore'] as Store;
+    const pageMoved = page.getItem('lmLastSeenOgVer') === '3.7' && !('lmLastSeenOgVer' in mem) && (doc() || {})['lmLastSeenOgVer'] === '3.7' &&
+        page.getItem('ogarioSettings') === '{}' && mem['ogarioSettings'] === '{}';
+    const cases = { moved, refused, unverified, isolated, tabs, brokenKept, pageMoved };
+    check('#269 lmStore: migration moves and verifies before removing (legendSettings bag), a refused or unverified batch rolls back to the old keys, a section is refused alone (rule, size), writes are batched, two tabs keep each other\'s sections, an unparsable document is kept once',
+        Object.values(cases).every(Boolean), J(cases));
 }
 
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs

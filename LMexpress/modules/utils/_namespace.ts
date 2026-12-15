@@ -30,14 +30,319 @@
      * feature script before LMexpress.js has loaded the other utils, and this file is first on every
      * page. LM.utils carries the same functions. The Node-run pure parts (practice-sim.js, lab.js and
      * the pure half of plugins.js) keep their own clamp / hasOwn: they run with no window. */
+    /* #269: the one stored document of Legend Mod. Everything Legend Mod saves as text (settings, theme, hotkeys,
+     * profiles, layouts, choices, flags, lists) lives in ONE localStorage entry, 'lmStore': the document of the
+     * Export Settings JSON (the same section names: ogarioSettings, ogarioThemeSettings, ..., legendSettings: {...},
+     * the LM_EXPORT_KEYS), grown with every other stored text under its old key name. Kept outside on purpose
+     * (developers/audit/storage.json): the IndexedDB stores and caches (images, recordings, files: unchanged),
+     * agar.io's own keys, the loaders' keys and the public add-ons' keys.
+     * A section is registered in LM_STORE_SECTIONS (kind json or text; legendSettings ones also their bag and name).
+     * A key that is no section passes through to the storage, so the owners move one section at a time.
+     * Load once: the first access parses the document; a document that cannot be read is kept once as
+     * 'lmStore.lmBroken' and every section then reads and writes as a blocked storage (a failed read never
+     * authorises an overwrite). Reads come from memory (LM-R01: nothing per frame touches the storage); a write is
+     * checked (its kind, the owner's rule from rule(), the size limits) and refused alone by an exception, as a
+     * full storage refuses it, then written in a bounded batch (FLUSH_MS after the last write, at most
+     * FLUSH_MAX_MS after the first, and at pagehide). The batch reads the stored document again and replaces only
+     * this tab's changed sections, so another tab's change of another section is never written over.
+     * Migration: a registered section whose old key exists is moved in, a batch of at most MIGRATE_BATCH
+     * characters at a time: written, read back and compared, and only then is the old key removed. A batch that
+     * does not verify (or does not fit) is rolled back: the old keys stay, its sections keep reading them, and
+     * the next load tries again. An old value that is not JSON for a json section stays where it is, for its
+     * owner's own recovery (lsKeepBroken), until the owner writes a good one. */
+    var LM_STORE_VERSION = 1;
+    var LM_STORE_SECTION_MAX = 1000000;
+    var LM_STORE_DOC_MAX = 4000000;
+    var LM_STORE_MIGRATE_BATCH = 524288;
+    var LM_STORE_FLUSH_MS = 200;
+    var LM_STORE_FLUSH_MAX_MS = 1000;
+    /* the registered sections (#269 phase 3 adds them group by group, with their owners) */
+    var LM_STORE_SECTIONS: Record<string, LmStoreSpec> = {
+        /* the first section, the version the player last saw (boot/dom-setup.js: the update notice) */
+        lmLastSeenOgVer: { kind: 'text' }
+    };
+    var lmStoreOwn = function (o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); };
+    var lmStoreRec = function (v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); };
+    /* a refusal as a full storage gives it: the owners' storage-full paths handle it as before */
+    var lmStoreRefuse = function (why: string): Error {
+        var e: Error;
+        try { e = new DOMException('lmStore: ' + why, 'QuotaExceededError'); } catch (eD) { e = new Error('lmStore: ' + why); e.name = 'QuotaExceededError'; }
+        return e;
+    };
+    class LmStoreDoc implements LmStoreApi {
+        private readonly docKey: string;
+        private readonly area: () => Storage | null;
+        private readonly specs: Record<string, LmStoreSpec>;
+        /* the sections in the document: their text (json: JSON text, text: the string itself) */
+        private texts: Record<string, string> = Object.create(null);
+        /* the sections the document owns (moved in, or written here): their old key is not read again */
+        private owned: Record<string, 1> = Object.create(null);
+        private dirty: Record<string, 1> = Object.create(null);
+        /* old keys removed once the batch that holds their section is written and verified */
+        private pendingOld: Record<string, 1> = Object.create(null);
+        private rules: Record<string, (v: unknown) => boolean> = Object.create(null);
+        private listeners: Record<string, Array<(text: string | null) => void>> = Object.create(null);
+        private loaded = false;
+        private broken = false;
+        private total = 0;
+        private timer: ReturnType<typeof setTimeout> | null = null;
+        private firstDirty = 0;
+        private warned = false;
+        /* the stored document could not be parsed and its raw copy is kept: the next write replaces it */
+        private resetDoc = false;
+        /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
+        session: LmStoreApi | null = null;
+        constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>) {
+            this.docKey = docKey;
+            this.area = area;
+            this.specs = specs;
+        }
+        get blocked(): boolean { this.load(); return this.broken; }
+        isSection(k: string): boolean { return lmStoreOwn(this.specs, k); }
+        rule(k: string, fit: (v: unknown) => boolean): void { this.rules[k] = fit; }
+        on(k: string, fn: (text: string | null) => void): () => void {
+            var list = this.listeners[k] || (this.listeners[k] = []);
+            list.push(fn);
+            return function () { var i = list.indexOf(fn); if (i >= 0) list.splice(i, 1); };
+        }
+        private store(): Storage {
+            var s = this.area();
+            if (!s) throw new Error('lmStore: no storage');
+            return s;
+        }
+        /* the section's value inside a parsed document (a legendSettings one in its bag) */
+        private pick(doc: Record<string, unknown>, k: string): { has: boolean, v: unknown } {
+            var sp = this.specs[k]!, bag: unknown = sp.bag ? doc[sp.bag] : doc, name = sp.name || k;
+            return lmStoreRec(bag) && lmStoreOwn(bag, name) ? { has: true, v: bag[name] } : { has: false, v: undefined };
+        }
+        private put(doc: Record<string, unknown>, k: string, text: string | undefined): void {
+            var sp = this.specs[k]!, name = sp.name || k, bag: Record<string, unknown> = doc;
+            if (sp.bag) {
+                var b = doc[sp.bag];
+                if (!lmStoreRec(b)) { if (text === undefined) return; b = doc[sp.bag] = {}; }
+                bag = b as Record<string, unknown>;
+            }
+            if (text === undefined) delete bag[name];
+            else bag[name] = sp.kind === 'json' ? JSON.parse(text) : text;
+        }
+        /* a value read from a document as the section's text, or null when it does not fit its kind */
+        private textOf(k: string, v: unknown): string | null {
+            if (this.specs[k]!.kind === 'text') return typeof v === 'string' ? v : null;
+            try { return v === undefined ? null : JSON.stringify(v); } catch (e) { return null; }
+        }
+        private setText(k: string, text: string | undefined): void {
+            var had = lmStoreOwn(this.texts, k) ? this.texts[k]!.length : 0;
+            if (text === undefined) delete this.texts[k]; else this.texts[k] = text;
+            this.total += (text === undefined ? 0 : text.length) - had;
+        }
+        /* the stored document, parsed; null: there is none; false: it cannot be read or parsed */
+        private readDoc(): Record<string, unknown> | null | false {
+            var raw: string | null;
+            try { raw = this.store().getItem(this.docKey); } catch (e) { return false; }
+            if (raw === null) return null;
+            try { var d: unknown = JSON.parse(raw); return lmStoreRec(d) ? d : false; } catch (e) { return false; }
+        }
+        private adopt(doc: Record<string, unknown>, all: boolean): string[] {
+            var meta = doc['_lmStore'], list = lmStoreRec(meta) && Array.isArray(meta['owned']) ? meta['owned'] : [], changed: string[] = [];
+            for (var i = 0; i < list.length; i++) if (typeof list[i] === 'string' && this.isSection(list[i])) this.owned[list[i]] = 1;
+            for (var k in this.specs) {
+                if (!all && lmStoreOwn(this.dirty, k)) continue;
+                var p = this.pick(doc, k), t = p.has ? this.textOf(k, p.v) : null;
+                var before = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
+                if (t === before) continue;
+                this.setText(k, t === null ? undefined : t);
+                changed.push(k);
+            }
+            return changed;
+        }
+        load(): void {
+            if (this.loaded) return;
+            this.loaded = true;
+            var doc = this.readDoc();
+            if (doc === false) {
+                /* a document that cannot be parsed is replaced only once its raw copy is kept (#212 lmBroken);
+                 * a storage that cannot be read, or a copy that cannot be kept, pauses every section */
+                var kept = false;
+                try { var raw = this.store().getItem(this.docKey); kept = raw !== null && !!window.lmUtil && window.lmUtil.lsKeepBroken(this.docKey, raw); } catch (e) { }
+                if (!kept) { this.broken = true; return; }
+                this.resetDoc = true;
+                doc = null;
+            }
+            if (doc) this.adopt(doc, true);
+            var self = this;
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('storage', function (ev: StorageEvent) {
+                    if (ev.key !== self.docKey || self.broken) return;
+                    try { if (ev.storageArea && ev.storageArea !== self.area()) return; } catch (e) { return; }
+                    var d: unknown;
+                    try { d = JSON.parse(ev.newValue || '{}'); } catch (e) { return; }
+                    if (!lmStoreRec(d)) return;
+                    self.adopt(d, false).forEach(function (k) { self.emit(k); });
+                });
+                /* the batch is written when the page goes away or to the background (no beforeunload: it would keep
+                 * the page out of the back/forward cache) */
+                window.addEventListener('pagehide', function () { self.flush(); });
+                if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function') {
+                    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') self.flush(); });
+                }
+            }
+            this.migrate();
+        }
+        private emit(k: string): void {
+            var list = this.listeners[k], t = lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
+            if (list) list.slice().forEach(function (fn) { try { fn(t); } catch (e) { } });
+        }
+        /* the one-time move of the old keys (see above); true when every section is in the document */
+        migrate(): boolean {
+            var ls: Storage;
+            try { ls = this.store(); } catch (e) { return false; }
+            var keys = Object.keys(this.specs).filter((k) => !lmStoreOwn(this.owned, k)), done = true;
+            while (keys.length) {
+                var batch: string[] = [], size = 0;
+                while (keys.length && size < LM_STORE_MIGRATE_BATCH) {
+                    var k = keys.shift()!, raw: string | null;
+                    try { raw = ls.getItem(k); } catch (e) { return false; }
+                    var text: string | null = raw;
+                    if (raw !== null && this.specs[k]!.kind === 'json') {
+                        try { text = JSON.stringify(JSON.parse(raw)); } catch (e) { text = null; }
+                        /* not JSON: left for its owner's recovery, the section keeps reading it */
+                        if (text === null) { done = false; continue; }
+                    }
+                    if (text !== null && text.length > LM_STORE_SECTION_MAX) { done = false; continue; }
+                    if (lmStoreOwn(this.texts, k) && raw === null) { this.owned[k] = 1; this.dirty[k] = 1; continue; }
+                    batch.push(k);
+                    this.owned[k] = 1;
+                    this.dirty[k] = 1;
+                    if (text !== null) { this.setText(k, text); this.pendingOld[k] = 1; size += text.length; }
+                }
+                if (!batch.length) continue;
+                if (!this.flush()) {
+                    /* rollback: the batch's sections read their old keys again, nothing old was removed */
+                    for (var i = 0; i < batch.length; i++) {
+                        var b = batch[i]!;
+                        delete this.owned[b]; delete this.dirty[b]; delete this.pendingOld[b];
+                        this.setText(b, undefined);
+                    }
+                    /* and a document that was written without verifying loses them again (best effort) */
+                    var rest = this.readDoc();
+                    if (rest) {
+                        var m = rest['_lmStore'];
+                        for (i = 0; i < batch.length; i++) this.put(rest, batch[i]!, undefined);
+                        if (lmStoreRec(m) && Array.isArray(m['owned'])) m['owned'] = m['owned'].filter(function (x: unknown) { return batch.indexOf(x as string) < 0; });
+                        try { this.store().setItem(this.docKey, JSON.stringify(rest)); } catch (e) { }
+                    }
+                    return false;
+                }
+            }
+            if (Object.keys(this.dirty).length) this.flush();
+            return done;
+        }
+        private writeDoc(base: Record<string, unknown>): void {
+            var ownedList = Object.keys(this.owned);
+            var meta = base['_lmStore'], had = lmStoreRec(meta) && Array.isArray(meta['owned']) ? meta['owned'] : [];
+            for (var i = 0; i < had.length; i++) if (typeof had[i] === 'string' && ownedList.indexOf(had[i]) < 0) ownedList.push(had[i]);
+            base['_lmStore'] = { v: LM_STORE_VERSION, owned: ownedList.sort() };
+            var text = JSON.stringify(base);
+            if (text.length > LM_STORE_DOC_MAX) throw lmStoreRefuse('document over its size limit');
+            this.store().setItem(this.docKey, text);
+        }
+        /* writes this tab's changed sections now; false when the storage refused them (they stay to write) */
+        flush(): boolean {
+            if (this.timer !== null) { clearTimeout(this.timer); this.timer = null; }
+            this.firstDirty = 0;
+            var keys = Object.keys(this.dirty);
+            if (!this.loaded || !keys.length) return true;
+            if (this.broken) return false;
+            var base = this.readDoc();
+            if (base === false && !this.resetDoc) return false;
+            base = base || {};
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i]!;
+                this.put(base, k, lmStoreOwn(this.texts, k) ? this.texts[k] : undefined);
+            }
+            try { this.writeDoc(base); } catch (e) { this.failed(); return false; }
+            this.resetDoc = false;
+            /* read back: every changed section as written, then the old keys of the moved ones go */
+            var back = this.readDoc();
+            if (!back) { this.failed(); return false; }
+            for (i = 0; i < keys.length; i++) {
+                k = keys[i]!;
+                var p = this.pick(back, k), t = p.has ? this.textOf(k, p.v) : null, want = lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
+                if (t !== want && !(t !== null && want !== null && this.specs[k]!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
+            }
+            this.dirty = Object.create(null);
+            var ls = this.store();
+            for (k in this.pendingOld) { try { ls.removeItem(k); } catch (e) { } }
+            this.pendingOld = Object.create(null);
+            this.adopt(back, false).forEach((c) => this.emit(c));
+            return true;
+        }
+        private failed(): void {
+            if (this.warned) return;
+            this.warned = true;
+            try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed'); } catch (e) { }
+        }
+        private schedule(): void {
+            var now = Date.now();
+            if (!this.firstDirty) this.firstDirty = now;
+            if (this.timer !== null) clearTimeout(this.timer);
+            var wait = Math.max(0, Math.min(LM_STORE_FLUSH_MS, this.firstDirty + LM_STORE_FLUSH_MAX_MS - now));
+            if (typeof setTimeout !== 'function') return;
+            this.timer = setTimeout(() => { this.timer = null; this.flush(); }, wait);
+        }
+        getItem(k: string): string | null {
+            if (!this.isSection(k)) return this.store().getItem(k);
+            this.load();
+            if (this.broken) throw new Error('lmStore: the stored document could not be read');
+            if (!lmStoreOwn(this.owned, k)) return this.store().getItem(k);
+            return lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
+        }
+        setItem(k: string, value: string): void {
+            if (!this.isSection(k)) { this.store().setItem(k, value); return; }
+            this.load();
+            if (this.broken) throw lmStoreRefuse('the stored document could not be read');
+            var text = String(value), sp = this.specs[k]!, v: unknown = text;
+            if (sp.kind === 'json') v = JSON.parse(text);
+            if (lmStoreOwn(this.rules, k) && !this.rules[k]!(v)) throw lmStoreRefuse(k + ' does not fit its section');
+            var had = lmStoreOwn(this.texts, k) ? this.texts[k]!.length : 0;
+            if (text.length > LM_STORE_SECTION_MAX || this.total - had + text.length > LM_STORE_DOC_MAX) throw lmStoreRefuse(k + ' over the size limit');
+            if (!lmStoreOwn(this.owned, k)) { this.owned[k] = 1; this.pendingOld[k] = 1; }
+            this.setText(k, text);
+            this.dirty[k] = 1;
+            this.schedule();
+        }
+        removeItem(k: string): void {
+            if (!this.isSection(k)) { this.store().removeItem(k); return; }
+            this.load();
+            if (this.broken) throw lmStoreRefuse('the stored document could not be read');
+            if (!lmStoreOwn(this.owned, k)) { this.owned[k] = 1; this.pendingOld[k] = 1; }
+            this.setText(k, undefined);
+            this.dirty[k] = 1;
+            this.schedule();
+        }
+        /* typed: the section's value (JSON parsed; untrusted, the owner checks it), null when none or unreadable */
+        get(k: string): unknown {
+            try { var t = this.getItem(k); return t === null ? null : this.isSection(k) && this.specs[k]!.kind === 'text' ? t : JSON.parse(t); } catch (e) { return null; }
+        }
+        set(k: string, v: unknown): boolean {
+            try { this.setItem(k, typeof v === 'string' && this.isSection(k) && this.specs[k]!.kind === 'text' ? v : JSON.stringify(v)); return true; } catch (e) { return false; }
+        }
+    }
+    if (!window.LmStore) window.LmStore = LmStoreDoc;
+    if (!window.lmStore) {
+        window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS);
+        window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, {});
+    }
     if (!window.lmUtil) {
-        var lsGet = function lsGet(k: string): string | null { try { return window.localStorage.getItem(k); } catch (e) { return null; } };
-        var lsSet = function lsSet(k: string, v: string): boolean { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } };
+        /* the storage helpers go through the store (#269): a section's key reads and writes its part of the
+         * document, any other key the storage itself */
+        var lsGet = function lsGet(k: string): string | null { try { return window.lmStore.getItem(k); } catch (e) { return null; } };
+        var lsSet = function lsSet(k: string, v: string): boolean { try { window.lmStore.setItem(k, v); return true; } catch (e) { return false; } };
         /* #212: a read that tells a key that is not there ({ ok: true, value: null }) from a storage
          * that could not be read ({ ok: false }). An owner whose read failed runs on its defaults for
          * the session and writes its key again only when lsWritable says nothing unread would be
          * replaced: the key now reads as not there. */
-        var lsRead = function lsRead(k: string): LmStorageRead { try { return { ok: true, value: window.localStorage.getItem(k) }; } catch (e) { return { ok: false, value: null }; } };
+        var lsRead = function lsRead(k: string): LmStorageRead { try { return { ok: true, value: window.lmStore.getItem(k) }; } catch (e) { return { ok: false, value: null }; } };
         /* #212: before an owner replaces a stored value it could not parse, or one that failed its check, it
          * keeps one raw copy: '<key>.lmBroken' = { t: when, n: the length there was, raw: at most
          * LS_BROKEN_MAX characters of it }. Only the latest copy (the same text again writes nothing), never
