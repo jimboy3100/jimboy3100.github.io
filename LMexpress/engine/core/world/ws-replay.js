@@ -135,7 +135,8 @@ function lmRecSuspend(why) {
     return hold;
 }
 function lmRecResume(hold, why) {
-    if (window.temporaryRecordedProtocol == null)
-        window.temporaryRecordedProtocol = hold.slot;
+    if (window.temporaryRecordedProtocol != null)
+        return;
+    window.temporaryRecordedProtocol = hold.slot;
     lmSetRecLive(!!hold.live, why);
 }

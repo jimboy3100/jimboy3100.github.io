@@ -1673,6 +1673,35 @@ S.SPLIT_MODES.forEach(mode => {
     }
 }
 
+/* ---------- #253 RECHECK-253-02: the recorder's set-aside (ws-replay.js lmRecSuspend / lmRecResume) never changes a
+ * recording opened meanwhile: with a new slot in place, its slot and its flag both stay (before: the slot stayed but
+ * the old hold's flag was written over the new recording's); with none, the held slot and flag come back ---------- */
+{
+    const ws = _lmReadSource(_lmResolvePath('LMexpress/engine/core/world/ws-replay.js')).replace(/\r\n/g, '\n');
+    const at = ws.indexOf('/* lmSetRecLive:');
+    const g: Record<string, unknown> = {};
+    g['window'] = g;
+    vm.createContext(g);
+    vm.runInContext(ws.slice(at), g);
+    const suspend = g['lmRecSuspend'] as ((why: string) => unknown) | undefined;
+    const resume = g['lmRecResume'] as (h: unknown, why: string) => void;
+    let replaced = '', restored = '';
+    if (suspend) {
+        g['temporaryRecordedProtocol'] = null; g['_lmRecLive'] = false;
+        const hold = suspend('practice');
+        g['temporaryRecordedProtocol'] = 'new-slot'; g['_lmRecLive'] = true;
+        resume(hold, 'practice end');
+        replaced = g['temporaryRecordedProtocol'] + ',' + g['_lmRecLive'];
+        g['temporaryRecordedProtocol'] = 'old-slot'; g['_lmRecLive'] = true;
+        const hold2 = suspend('practice');
+        const cleared = g['temporaryRecordedProtocol'] === null && g['_lmRecLive'] === false;
+        resume(hold2, 'practice end');
+        restored = cleared + ',' + g['temporaryRecordedProtocol'] + ',' + g['_lmRecLive'];
+    }
+    check('#253 RECHECK-253-02: resuming an old recording hold leaves a recording opened meanwhile whole (slot and flag); with none it gives the held one back (' + replaced + ' / ' + restored + ')',
+        at >= 0 && replaced === 'new-slot,true' && restored === 'true,old-slot,true');
+}
+
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
     const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
