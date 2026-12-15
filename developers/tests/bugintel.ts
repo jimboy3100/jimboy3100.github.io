@@ -1138,7 +1138,8 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     /* owner orders 2026-12-15 (#254 comment 7720896022 and the lone "1" button): a simple page. Three cards, one list
      * and the details with only two actions, Create GitHub issue (the service's publisher) and Delete; no Refresh box,
      * no Fixed / Ignore / Reopen, no form field, filter, merge or publishing switch; no control shows a bare number */
-    const actions = (ctl.match(/action: '([a-z-]+)'/g) || []).map((a) => a.slice(9, -1)).sort();
+    /* the distinct actions (Delete and Delete selected both send delete) */
+    const actions = Array.from(new Set((ctl.match(/action: '([a-z-]+)'/g) || []).map((a) => a.slice(9, -1)))).sort();
     const body = page.split('<!-- lm-monitor-common:start -->')[0] || '';
     const buttonIds = (body.split('id="login-overlay"')[0] || '').match(/<button type="button" class="btn[^"]*" id="lm-bugs-[a-z-]+"/g) || [];
     const en = ((): Record<string, { en: string }> => { try { return JSON.parse(read('developers/i18n/src/site-monitor-history.json')) as Record<string, { en: string }>; } catch (e) { return {}; } })();
@@ -1148,7 +1149,8 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         J(actions) === J(['delete']) && /'\/issue'/.test(ctl) && (body.match(/class="stat-card"/g) || []).length === 3 &&
         J(buttonIds.map((b) => (/id="([a-z-]+)"/.exec(b) || ['', ''])[1])) === J(['lm-bugs-create', 'lm-bugs-delete']) &&
         !/lm-bugs-(refresh|fixed|ignore|reopen)/.test(body + ctl) && !/action: '(resolve|ignore|reopen)'/.test(ctl) &&
-        !/<(input|select)\b/.test(body.split('id="login-overlay"')[0] || '') && !/approve|unlink|reclassify|unmerge|\/forget|\/publisher/.test(ctl) &&
+        /* BGI-07 (#254 comment 7746152846): the one form field is the header's select-all checkbox */
+        J((body.split('id="login-overlay"')[0] || '').match(/<(input|select|textarea)\b[^>]*>/g) || []) === J(['<input type="checkbox" id="lm-bugs-all" aria-label="Select all loaded incidents" data-i18n-aria-label="site.monitor.history.bugs.checkAll">']) &&!/approve|unlink|reclassify|unmerge|\/forget|\/publisher/.test(ctl) &&
         !/lm-bugs-(forget|approve|merge|pause|audit)/.test(body) && bareNumbers.length === 0 && labels.every((l) => !/^\d+$/.test(l)),
         [actions, buttonIds, bareNumbers, labels]);
 
@@ -1160,32 +1162,34 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     try {
         class FakeEl {
             id = ''; textContent = ''; hidden = false; disabled = false; value = ''; className = ''; tabIndex = 0; dataset: Record<string, string> = {};
-            children: FakeEl[] = []; listeners: Record<string, Array<(e: { key: string }) => void>> = {}; warn = false;
+            checked = false; indeterminate = false; type = ''; stopped = 0;
+            children: FakeEl[] = []; listeners: Record<string, Array<(e: { key: string; stopPropagation(): void }) => void>> = {}; warn = false;
             classList = { add: (): void => undefined, toggle: (_c: string, on?: boolean): void => { this.warn = !!on; } };
             appendChild(c: FakeEl): FakeEl { this.children.push(c); return c; }
             replaceChildren(): void { this.children.length = 0; }
             setAttribute(): void { /* inert */ }
-            addEventListener(n: string, f: (e: { key: string }) => void): void { (this.listeners[n] = this.listeners[n] || []).push(f); }
-            click(): void { (this.listeners['click'] || []).forEach((f) => f({ key: '' })); }
+            addEventListener(n: string, f: (e: { key: string; stopPropagation(): void }) => void): void { (this.listeners[n] = this.listeners[n] || []).push(f); }
+            fire(n: string, key: string): void { (this.listeners[n] || []).forEach((f) => f({ key, stopPropagation: (): void => { this.stopped++; } })); }
+            click(): void { this.fire('click', ''); }
         }
         const els: Record<string, FakeEl> = {};
         const byId = (id: string): FakeEl => els[id] || (els[id] = Object.assign(new FakeEl(), { id }));
         byId('lm-bugs-detail').hidden = true;
         const pend: Array<{ url: string; res: (v: unknown) => void }> = [];
-        const posts: Array<{ url: string; body: string; res: (v: unknown) => void }> = [];
+        const posts: Array<{ url: string; body: string; res: (v: unknown) => void; rej: (e: unknown) => void }> = [];
         let gateCfg: { onAuthorized(): void; onUnauthorized(): void } | null = null;
-        let confirmAnswer = true, confirms = 0;
+        let confirmAnswer = true, confirms = 0, confirmText = '';
         const gateObj = {
             bind: (): void => undefined, isAuthorized: (): boolean => true, checkAuth: (): boolean => false,
             apiJson: (url: string): Promise<unknown> => new Promise((res) => { pend.push({ url, res }); }),
-            apiFetch: (url: string, o: { post?: string }): Promise<unknown> => new Promise((res) => { posts.push({ url, body: String(o.post), res }); }),
+            apiFetch: (url: string, o: { post?: string }): Promise<unknown> => new Promise((res, rej) => { posts.push({ url, body: String(o.post), res, rej }); }),
             readJson: (r: { json: unknown }): Promise<unknown> => Promise.resolve(r.json)
         };
         const mctx: Record<string, unknown> = {
             document: { getElementById: byId, createElement: (): FakeEl => new FakeEl() }, URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
             LMMonitorCommon: { translate: (_k: string, en: string): string => en, createGate: (c: { onAuthorized(): void; onUnauthorized(): void }) => { gateCfg = c; return gateObj; } },
             HTMLInputElement: FakeEl, HTMLSelectElement: FakeEl, HTMLButtonElement: FakeEl,
-            confirm: (): boolean => { confirms++; return confirmAnswer; }
+            confirm: (m: string): boolean => { confirms++; confirmText = m; return confirmAnswer; }
         };
         mctx['window'] = mctx;
         vm.createContext(mctx);
@@ -1253,6 +1257,82 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             delReload === 1 && afterDel.hidden && afterDel.list === 'Deleted.' && afterDel.rows === 1 &&
             signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn && evid,
             JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn, evid }));
+
+        /* BGI-07 checkboxes (#254 comment 7746152846): a checkbox per row and one for all loaded rows; checked ids are
+         * apart from the open details; Delete becomes Delete selected (N) with one exact-count confirmation, one request
+         * at a time through the per-incident delete, one final reload and truthful counts; failures stay checked; a
+         * sign-out stops the rest and clears the checks; Create stays one incident; no other button */
+        g.onUnauthorized();
+        g.onAuthorized();
+        /* a capped list: 4 of 10 loaded (select-all covers the loaded rows only); d3 has GitHub issue 77 */
+        pend[pend.length - 1]!.res({ incidents: [inc('d1', 9), inc('d2', 8), inc('d3', 7, 77), inc('d4', 6)], summary: { incidents: 10, linked: 1 } });
+        await flush();
+        const rowOf = (id: string): FakeEl => rows().find((tr) => tr.children.some((c) => c.textContent === 'Error: fault ' + id))!;
+        const boxOf = (id: string): FakeEl => rowOf(id).children[0]!.children[0]!;
+        /* the browser flips a checkbox, then its click runs */
+        const toggle = (b: FakeEl): void => { b.checked = !b.checked; b.click(); };
+        const allBox = byId('lm-bugs-all'), countLine = (): string => byId('lm-bugs-checked').textContent, delLabel = (): string => byId('lm-bugs-delete').textContent;
+        const fields = (): number => byId('lm-bugs-detail-fields').children.length;
+        const order = rows().map((tr) => tr.children[3]!.textContent).join(',');
+        toggle(boxOf('d1'));
+        const one = { stopped: boxOf('d1').stopped, line: countLine(), mixed: allBox.indeterminate && !allBox.checked, label: delLabel(), panel: !byId('lm-bugs-detail').hidden,
+            fields: fields(), createOff: byId('lm-bugs-create').disabled };
+        boxOf('d2').fire('keydown', ' ');
+        boxOf('d2').fire('keydown', 'Enter');
+        const keys = { stopped: boxOf('d2').stopped, fields: fields() };
+        rowOf('d2').fire('keydown', 'Enter');
+        const rowKey = fields() > 0;
+        rowOf('d2').click();                                    /* closes them again */
+        toggle(allBox);
+        const allOn = { line: countLine(), on: allBox.checked && !allBox.indeterminate, label: delLabel() };
+        toggle(boxOf('d2'));
+        const uncheckOne = { mixed: allBox.indeterminate, label: delLabel() };
+        toggle(allBox);                                         /* some checked: all of them */
+        toggle(allBox);                                         /* all checked: none */
+        const none = { line: countLine(), off: !allBox.checked && !allBox.indeterminate, label: delLabel(), panel: byId('lm-bugs-detail').hidden };
+        toggle(boxOf('d1')); toggle(boxOf('d3')); toggle(boxOf('d4'));
+        const postsBefore = posts.length;
+        confirmAnswer = false;
+        const cancel = click('lm-bugs-delete');
+        const cancelText = confirmText;
+        confirmAnswer = true;
+        /* the details of an unchecked row are open: Delete still takes the checked ones; Create takes the open one */
+        rowOf('d2').click();
+        const createUrl = click('lm-bugs-create') ? posts[posts.length - 1]!.url : '';
+        await answer(false, 503, { error: 'GitHub publishing is not configured on the server', code: 'no-github' });
+        const loads0 = pend.length, confirms0 = confirms;
+        const bulk = click('lm-bugs-delete') + click('lm-bugs-delete'), asked = confirms - confirms0;
+        const during = { boxOff: boxOf('d2').disabled && allBox.disabled, buttonsOff: byId('lm-bugs-delete').disabled && byId('lm-bugs-create').disabled, act: act().text };
+        await answer(true, 200, { deleted: 'd1' });
+        await answer(false, 404, { error: 'not found' });
+        await answer(false, 409, { error: 'pending', code: 'pending' });
+        const bulkPosts = posts.slice(postsBefore + 1).map((p) => p.url.replace(/^.*\/incidents\//, '') + ' ' + p.body);
+        const reloads = pend.length - loads0;
+        /* the reload: d1 and d4 gone, d3 still there (its delete was refused), d5 new */
+        pend[pend.length - 1]!.res({ incidents: [inc('d2', 8), inc('d3', 7, 77), inc('d5', 10)], summary: { incidents: 9, linked: 1 } });
+        await flush();
+        const after = { line: byId('lm-bugs-status').textContent, kept: boxOf('d3').checked, fresh: !boxOf('d5').checked && !boxOf('d2').checked, count: countLine(), label: delLabel(),
+            linkedShown: rows().some((tr) => tr.children[1]!.textContent === '#77') };
+        /* a sign-out in the middle stops the rest, sends nothing more, reloads nothing and clears the checks */
+        toggle(boxOf('d2'));
+        const p0 = posts.length, l0 = pend.length;
+        click('lm-bugs-delete');
+        g.onUnauthorized();
+        posts[posts.length - 1]!.rej(new Error('unauthorized'));
+        await flush();
+        const authLoss = { posts: posts.length - p0, reloads: pend.length - l0, line: countLine(), all: allBox.checked || allBox.indeterminate };
+        check('BGI-07 checkboxes: a row checkbox and Space never open the details, the header is checked / some / none over the loaded rows only (4 of 10), Delete selected (N) asks once with the exact count (cancel sends nothing), deletes exactly the checked ids one request at a time with the details of another row open, then reloads once and says deleted / already gone / not deleted; the refused one stays checked, new and unchecked rows stay unchecked, the linked issue is untouched; Create stays one incident; a sign-out stops the rest and clears the checks',
+            order === 'Error: fault d1,Error: fault d2,Error: fault d4,Error: fault d3' &&
+            one.stopped === 1 && one.line === '1 of 4 loaded incidents checked.' && one.mixed && one.label === 'Delete selected (1)' && one.panel && one.fields === 0 && one.createOff &&
+            keys.stopped === 2 && keys.fields === 0 && rowKey &&
+            allOn.line === '4 of 4 loaded incidents checked.' && allOn.on && allOn.label === 'Delete selected (4)' && uncheckOne.mixed && uncheckOne.label === 'Delete selected (3)' &&
+            none.line === '' && none.off && none.label === 'Delete' && none.panel &&
+            cancel === 0 && /^Delete 3 incidents from the Monitor\?/.test(cancelText) && /\/incidents\/d2\/issue$/.test(createUrl) &&
+            bulk === 1 && asked === 1 && during.boxOff && during.buttonsOff && during.act === 'Deleting 1 of 3…' &&
+            J(bulkPosts) === J(['d1 {"action":"delete"}', 'd4 {"action":"delete"}', 'd3 {"action":"delete"}']) && reloads === 1 &&
+            after.line === 'Deleted 1, already gone 1, not deleted 1.' && after.kept && after.fresh && after.count === '1 of 3 loaded incidents checked.' && after.label === 'Delete selected (1)' && after.linkedShown &&
+            authLoss.posts === 1 && authLoss.reloads === 0 && authLoss.line === '' && !authLoss.all,
+            JSON.stringify({ order, one, keys, rowKey, allOn, uncheckOne, none, cancel, cancelText, createUrl, bulk, asked, during, bulkPosts, reloads, after, authLoss }));
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }
