@@ -533,10 +533,10 @@ function irenderfromagario() {
         };
         /* The labels the Canvas2D text block of draw() shows on this cell: bit 2 the nick, bit 1
          * the mass (the merge timer only comes with it); 0 = no text block.
-         * node = its custom skin (hideTeammatesNames). Shared with the WebGL cells so the
-         * merge timer shows on exactly the same cells in both renderers. */
-        /** @this {LmCell} @param {number} y @param {unknown} node @returns {number} */
-        this.lmLabels = function (y, node) {
+         * Shared with the WebGL cells so the merge timer shows on exactly the same cells in
+         * both renderers. */
+        /** @this {LmCell} @param {number} y @returns {number} */
+        this.lmLabels = function (y) {
             var ms = defaultmapsettings;
             if (ms.noNames && !ms.showMass || this._lmDrawNoText)
                 return 0;
@@ -546,11 +546,26 @@ function irenderfromagario() {
             if (!own && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass)
                 return 0;
             var f = 0;
-            if (!(ms.noNames || hide && ms.autoHideNames || own && ms.hideMyName || node && ms.hideTeammatesNames))
+            if (!(ms.noNames || hide && ms.autoHideNames || own && ms.hideMyName || this.lmTeamNickHidden()))
                 f = 2;
             if (!(!ms.showMass || hide && ms.autoHideMass || own && ms.hideMyMass || ms.hideEnemiesMass && !own && !this.isVirus))
                 f |= 1;
             return f;
+        };
+        /* #270 VIS-04: whether "Hide teammates names" hides this cell's nick: another player's cell whose
+         * nick is on the team list (window._lmTeammateNickSet, the teammate check of the teammate
+         * indicator and the cell colours), never an own or unit cell, whatever skin it is drawn with
+         * (its own, a Dying Light or camera one, or none). One rule for the Canvas2D text, the PixiJS
+         * labels and the merge timer: it used to hide the nick of any cell with a custom skin. */
+        /** @this {LmCell} @returns {boolean} */
+        this.lmTeamNickHidden = function () {
+            if (!defaultmapsettings.hideTeammatesNames || this.isEjected || this.isVirus || this.isFood || !this.targetNick)
+                return false;
+            var me = this._lmOwnProxy || this;
+            if (me.isPlayerCell || me.isPlayerCellMulti)
+                return false;
+            var mates = window._lmTeammateNickSet;
+            return !!mates && mates.has(this.targetNick);
         };
         /* The Facebook friend badge the Canvas2D branch of draw() puts on this cell, or null:
          * only over a custom skin, not in Teams, once the image has loaded. */

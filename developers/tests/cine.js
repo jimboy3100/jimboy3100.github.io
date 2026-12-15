@@ -1480,6 +1480,60 @@ void (async function () {
         const pvStoppedAtEnd = !env18.cine.isBusy() && env18.rafQueue.size === 0 && !env18.ctx._lmReplayCineCam;
         check('cine preview: short recording end / pause stops requestAnimationFrame loop and clears camera/privacy overrides', pvStarted && pvStoppedAtEnd, JSON.stringify({ pvStarted, busy: env18.cine.isBusy(), raf: env18.rafQueue.size }));
     }
+    /* #270 SET-02: a privacy flag changed during a preview changes the mask at once, both ways (a key or style no longer
+     * asked for is released); SET-01: a No names write meanwhile (the hotkey) leaves the names hidden; the end gives the
+     * player's values back */
+    {
+        const envP = loadCineVm(true);
+        const storedP = {};
+        envP.ctx['lmUtil'].lsGetJson = () => storedP;
+        envP.ctx['lmUtil'].lsSetJson = (_k, v) => { Object.assign(storedP, v); };
+        let headP = 0;
+        envP.coreObj['REC'] = { key: 'wss://eu', n: 3, endT: 20000, side: 14000, marks: [] };
+        envP.coreObj['tAt'] = () => headP;
+        envP.coreObj['seekTime'] = (ms) => { headP = ms; };
+        const evP = { preventDefault() { }, stopPropagation() { } };
+        const docP = envP.ctx['document'];
+        const origP = docP.createElement, btnsP = [], labelsP = [], stylesP = new Set();
+        docP.createElement = function (tag) {
+            const n = origP.call(this, tag);
+            n._cbs = {};
+            n.addEventListener = function (e, f) { (n._cbs[e] = n._cbs[e] || []).push(f); };
+            if (tag === 'button') {
+                n.click = function () { (n._cbs['click'] || []).forEach((f) => f(evP)); };
+                btnsP.push(n);
+            }
+            if (tag === 'label')
+                labelsP.push(n);
+            return n;
+        };
+        docP.head = { appendChild(c) { stylesP.add(c); c.remove = () => { stylesP.delete(c); }; } };
+        envP.cine.mount(docP.createElement('div'));
+        const flag = (name, on) => {
+            const lb = labelsP.find((l) => l.children[1] && l.children[1].textContent === name), cb = lb && lb.children[0];
+            if (!cb)
+                throw new Error('no flag ' + name);
+            cb.checked = on;
+            (cb._cbs['change'] || []).forEach((f) => f(evP));
+        };
+        const dsP = envP.ctx['defaultmapsettings'];
+        const runP = (c) => vm.runInContext(c, envP.ctx);
+        envP.coreObj['P'].playing = true;
+        btnsP.find((b) => b.textContent === 'cinePreview').click();
+        const atStart = [envP.cine.isBusy(), dsP.noNames, dsP.hideChat, stylesP.size].join();
+        flag('cineHideNames', true);
+        runP("lmSettingSet('noNames', false, 'hotkey', false)");
+        const namesOn = [dsP.noNames, runP('lmSettingsOverrideView()').noNames].join();
+        flag('cineHideChat', false);
+        const chatOff = [dsP.hideChat, stylesP.size].join();
+        flag('cineHideHud', true);
+        flag('cineHideNames', false);
+        const namesOff = [dsP.noNames, stylesP.size].join();
+        flag('cineHideNames', true);
+        envP.cine.onHide();
+        const after = [envP.cine.isBusy(), dsP.noNames, dsP.hideChat, stylesP.size].join();
+        check('#270 SET-01/02 Cinematic preview: Hide names / Hide chat / Hide HUD toggled during a preview apply and release at once; a No names write keeps the mask; the end gives back the player\'s values', atStart === 'true,false,true,1' && namesOn === 'true,false' && chatOff === 'false,0' && namesOff === 'false,1' && after === 'false,false,false,0', JSON.stringify({ atStart, namesOn, chatOff, namesOff, after }));
+    }
     /* 16. #179 A04-02: pending decodeAudioData cannot publish into replacement JSON project, Undo state, or replaced REC object */
     {
         const recKey = 'wss://eu.arena:1:50';

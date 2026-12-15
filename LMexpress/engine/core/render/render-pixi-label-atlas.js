@@ -1510,12 +1510,10 @@
          * its labels cover it as in Canvas2D. cell.draw leaves it out then (_lmGlMerged). */
         _lmGlMerge(cell) {
             cell._lmMgAt = this._glSkinFrame;
-            var ms = defaultmapsettings, c = this._lmMarkCtx();
+            var c = this._lmMarkCtx();
             this._lmMarkAt(cell, c);
             try {
-                /* MB-R02: a unit whose profile chose no skin has none (as Cell.draw): not its nick's */
-                var lab = cell.lmLabels(cell.size, (ms.hideTeammatesNames && lmSkinsShown() && !cell.isEjected && !(cell._lmProfileSkin && !cell.skin))
-                    ? application.getCustomSkin(cell.targetNick, cell.color, cell.skin, false, !!(cell.isPlayerCell || cell.isPlayerCellMulti)) : null);
+                var lab = cell.lmLabels(cell.size);
                 if (!(lab & 1))
                     return;
                 cell.setDrawing();
@@ -1681,14 +1679,6 @@
             /* No text to draw at all? */
             if (defaultmapsettings.noNames && !defaultmapsettings.showMass)
                 return;
-            /* Check if cell has a skin (for hideTeammatesNames, matching Canvas2D's `node`) */
-            var hasSkin = false;
-            /* only read together with hideTeammatesNames: skip the per-cell skin lookup otherwise */
-            /* MB-R02: a unit whose profile chose no skin has none (Cell.draw's guard): its nick's skin
-             * hid its name here only, and was downloaded for nothing */
-            if (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !(cell._lmProfileSkin && !cell.skin)) {
-                hasSkin = !!application.getCustomSkin(cell.targetNick, cell.color, cell.skin, false, !!(cell.isPlayerCell || cell.isPlayerCellMulti));
-            }
             /* Preserve the Canvas2D sizing formula in world units. Only the
              * texture rasterization size is multiplied by viewScale; layout is
              * deliberately independent of zoom. */
@@ -1713,7 +1703,7 @@
                 && !defaultmapsettings.noNames
                 && !(recursive && defaultmapsettings.autoHideNames)
                 && !(ownCell && defaultmapsettings.hideMyName)
-                && !(defaultmapsettings.hideTeammatesNames && hasSkin);
+                && !cell.lmTeamNickHidden();
             var showMass = defaultmapsettings.showMass
                 && cellSize > 40
                 && !(recursive && defaultmapsettings.autoHideMass)

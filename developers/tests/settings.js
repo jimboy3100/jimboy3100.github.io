@@ -1097,6 +1097,26 @@ if (groups.on()) {
     check('lmSetAutoPlay(true): the display of the player stays (no forced mass or names)', S.showMass === false && S['noNames'] === true, J([S.showMass, S['noNames']]));
     run("lmSettingsOverride('autoplay', { macroFeeding: 3 }); lmSetAutoPlay(false)");
     check('lmSetAutoPlay(false): the launch settings of the autoplay owner are given back', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
+    /* #270 SET-01/02: a locked hold (Replay Cinematic's privacy masks) stays in effect through the player's writes
+     * (the No names / Hide chat hotkeys: lmSettingSet; the settings window: lmSettingWrite 'user'; a load), which are
+     * his values under it; one key released (lmSettingsClearOverrides(owner, keys)) gets his value back, the
+     * other stays held; the end gives back his last choice */
+    {
+        const nn0 = S['noNames'], hc0 = S['hideChat'];
+        S['noNames'] = false;
+        S['hideChat'] = false;
+        run("lmSettingsOverride('t270', { noNames: true, hideChat: true }, true)");
+        run("lmSettingSet('noNames', false, 'hotkey', false); lmSettingWrite('hideChat', false, 'user'); lmSettingWrite('noNames', false, 'load')");
+        const uv = run('lmSettingsUserView()');
+        const during = [S['noNames'], S['hideChat'], uv['noNames'], uv['hideChat']].join();
+        run("lmSettingSet('noNames', true, 'hotkey', false); lmSettingsClearOverrides('t270', ['hideChat'])");
+        const part = [S['noNames'], S['hideChat']].join();
+        run("lmSettingWrite('noNames', false, 'user'); lmSettingsClearOverrides('t270')");
+        const after = [S['noNames'], S['hideChat'], run('lmSettingsUserView()') === S].join();
+        check('#270 SET-01/02 locked override (Cinematic privacy): player writes kept under it, the mask stays; one key released; the end gives back his last choice', during === 'true,true,false,false' && part === 'true,false' && after === 'false,false,true', [during, part, after]);
+        S['noNames'] = nn0;
+        S['hideChat'] = hc0;
+    }
     S['noNames'] = D['noNames'];
     app.saveSettings(S, 'ogarioSettings');
 }

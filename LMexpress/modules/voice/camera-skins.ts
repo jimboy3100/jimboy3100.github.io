@@ -121,10 +121,11 @@
     }
     // CAM-R08: receiving needs the opt-in and Video skins on (without them no camera skin is drawn: no membership,
     // decoding or timers for nothing). Sending does not depend on Video skins: the camera row and the toolbar's camera button
-    // keep showing that the camera is live and stop it.
+    // keep showing that the camera is live and stop it. #270 VIS-06: "No skins" (no skin drawn at all) suspends receiving
+    // the same way; the opt-in stays, and receiving resumes when No skins goes off.
     function receiveWanted(): boolean {
         var s = window.defaultmapsettings;
-        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins;
+        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins && !s.noSkins;
     }
 
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
@@ -915,8 +916,8 @@
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
         window.LMEvents.on('settingsChange', function (d) {
-            // CAM-R08: Video skins off (also a Battery preset) ends receiving like the opt-in off
-            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins')) return;
+            // CAM-R08: Video skins off (also a Battery preset) or No skins on (#270 VIS-06) ends receiving like the opt-in off
+            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins' && d.key !== 'noSkins')) return;
             if (d.key === 'cameraSkinsReceive') gaveUp = null;
             refresh();
             sync();
