@@ -1057,6 +1057,9 @@ interface LmConnection {
     /* #232 ARCH-03 D5: the life whose deferred Expanding Land death is still to be finalised */
     _lmElDeathLife?: number | null | undefined;
     _lmElDeathFlush(): boolean;
+    /* #253 ROOT-A02-04: P1's life starts (own-cell-lifecycle.ts), shared by the protocol families; ack: the
+     * server acknowledged the spawn. Returns whether it ran to the end */
+    _lmLifeStart(ack: boolean): boolean;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;

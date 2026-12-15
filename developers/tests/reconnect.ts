@@ -19028,6 +19028,19 @@ groups.on() && (function elDeferredDeath(): void {
         const own = [a, b, c, d, f].every((x) => x.log.every((y) => y.indexOf(':other') < 0));
         check('#232 ARCH-03 D5: an Expanding Land respawn inside the 650 ms deferred death finalises the old life\'s death once, before the new life (stats, history, death / playerDied, relay death, lifeEnded; no death screen or auto-respawn; the start time does not carry over); after the window, multibox on, a double report, a server change, a reconnect and a stale life as before',
             inWindow && after && multibox && double && serverChange && reconnect && stale && own, JSON.stringify(r));
+        /* #253 ROOT-A02-10 / #266 FX-BOOT-10: P1's life state (application._lmP1Life) and its clock follow the life's
+         * own steps: a life left without a death (flushData) clears the start at once, so a spawn within the next
+         * second starts a new clock (the old code kept the old life's start until a 1 s check ran); a death sets
+         * dead and clears it, a spawn sets alive */
+        const p = make();
+        type LifeApp = ElApp & { _lmP1Life?(): string };
+        const pa = p.app as LifeApp, steps: string[] = [];
+        const st = (): string => (typeof pa._lmP1Life === 'function' ? pa._lmP1Life() : 'none') + ':' + pa._lmLifeStartAt;
+        pa.flushData(); steps.push(st());
+        p.runMs(200); p.spawn(21); const pAt = p.now(); steps.push(st());
+        p.die(); p.runMs(700); steps.push(st());
+        check('#253 ROOT-A02-10 / #266 FX-BOOT-10: P1\'s life state and start follow its steps at once: flushData lobby (start 0), a spawn 200 ms later alive with a new start, a death dead (start 0)',
+            steps.join() === 'lobby:0,alive:' + pAt + ',dead:0', JSON.stringify(steps));
     } catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
     }
@@ -19871,7 +19884,8 @@ groups.on() && (() => {
      * and obsolete Game Over dismissal callbacks protect replacement connections & timers. */
     {
         const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
-        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
+        /* with P1's life state owner (_lmP1LifeTo, _lmP1Life, _lmP1LifeEnd) before it */
+        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('_lmP1LifeTo', 'onPlayerDeath');
         const run = (replace: boolean): { play: boolean; notes: number; held: number; acks: number; spawnSent: number; skins: number; lb: string | null; timers: number; tries: number } => {
             const timers: Timer[] = [];
             let notes = 0, held = 0, acks = 0, spawnSent = 0, skins = 0;
@@ -20520,7 +20534,9 @@ groups.on() && (() => {
         pdCtx['legendmod'] = pdCtx['LM'] = pdLm;
         pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx);
-        vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
+        /* with P1's shared life start (_lmLifeStart, own-cell-lifecycle.js) that opcode 32 calls */
+        const oclJs = rd('LMexpress/engine/core/world/own-cell-lifecycle.js');
+        vm.runInContext(pdJs + '\n' + oclJs + '\n' + aaJs, pdCtx);
         const lma = pdLm as {
             _lmOp85(dv: DataView): void; sendRecaptcha(t: string): void;
             _lmOp32(dv: DataView): void; _lmOp21(): void;
@@ -20662,12 +20678,42 @@ groups.on() && (() => {
             };
             spCtx['window'] = spCtx;
             vm.createContext(spCtx);
-            vm.runInContext(pdJs, spCtx);
+            vm.runInContext(pdJs + '\n' + oclJs, spCtx);
             (spLmA as { _lmOp32(d: DataView): void })._lmOp32(new DataView(new Uint8Array([32, 9, 0, 0, 0]).buffer));
             check('#146 RA-02-01: connection replacement during spawnAcked hook skips onPlayerSpawn and bots live mark on B',
                 spFx.indexOf('onSpawn') === -1 && spFx.indexOf('botsSend') === -1 &&
                 (spCtx['userBots'] as { isAlive: boolean }).isAlive === false && spLmB['play'] === false,
                 JSON.stringify({ spFx, alive: (spCtx['userBots'] as { isAlive: boolean }).isAlive, playB: spLmB['play'] }));
+
+            /* #253 ROOT-A02-04: Garix's life start is the shared one (_lmLifeStart): a menu hide that replaces the
+             * connection stops it there (no spawn, no bots), and it sends no acknowledgement (Garix has none). The
+             * old copy went on with onPlayerSpawn and the bots for the replaced connection. */
+            const gxFx: string[] = [];
+            const gxLm: Record<string, unknown> = {
+                _connectSeq: 1, socket: { id: 'G' }, play: false, playerCellIDs: [], playerCells: [], _playerIdx: null,
+                _lmSpawnEndsSpectate() { gxFx.push('endsSpec'); }
+            };
+            const gxCtx: Record<string, unknown> = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, Uint8Array,
+                _lmReplayQuiet: 0, _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                userBots: { startedBots: true, isAlive: false },
+                connectionBots: { send() { gxFx.push('botsSend'); } },
+                application: {
+                    hideMenu() { gxFx.push('hideMenu'); gxCtx['legendmod'] = { _connectSeq: 2 }; },
+                    onPlayerSpawn() { gxFx.push('onSpawn'); }
+                },
+                _lmHooks: { emit(ev: string) { gxFx.push('hook:' + ev); } },
+                lmIdxOf: () => 0, legendmod: gxLm, LM: gxLm, ogario: gxLm
+            };
+            gxCtx['window'] = gxCtx;
+            vm.createContext(gxCtx);
+            vm.runInContext(oclJs, gxCtx);
+            const gxAdopt = vm.runInContext('({' + sourceAst.symbols(rd('LMexpress/engine/core/world/private-world-updates.js'), 'private-world-updates.js').symbol('_lmGarixOwnAdopt') + '})', gxCtx) as { _lmGarixOwnAdopt(this: unknown, c: unknown, col: string | null): void };
+            gxAdopt._lmGarixOwnAdopt.call(gxLm, { id: 7 }, '#ff0000');
+            check('#253 ROOT-A02-04: Garix starts P1\'s life through the shared owner: a connection replaced by the menu hide gets no spawn or bots, and no acknowledgement (Garix sends none)',
+                gxFx.join() === 'endsSpec,hideMenu' && gxLm['_lmLife'] === 1 && gxLm['_lmSpawnRetrySeq'] === undefined &&
+                (gxCtx['userBots'] as { isAlive: boolean }).isAlive === false,
+                JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
 
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
             const regCbs: Array<(t: string) => void> = [];

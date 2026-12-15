@@ -64,13 +64,8 @@
                 this._lmSndSpawnAt = 0;
                 this._lmMassMilestoneTop = 0;
                 if (window.application) {
-                    window.application._lmSpawnEntryOwner = null;
-                    window.application._lmSpawnTries = 0;
-                    window.application._lmLifeStartAt = 0;
-                    if (window.application._lmAutoRespMenuT != null) {
-                        clearTimeout(window.application._lmAutoRespMenuT);
-                        window.application._lmAutoRespMenuT = null;
-                    }
+                    /* #253 ROOT-A01-03 / ROOT-A02-10: P1's life ends (its owner, app-life-events.ts) */
+                    if (typeof window.application._lmP1LifeEnd === 'function') window.application._lmP1LifeEnd();
                     if (!keep && typeof application._lmResetAudioSession === 'function') application._lmResetAudioSession('flush');
                     if (!keep && typeof application._lmDisposeChatMedia === 'function') {
                         application._lmDisposeChatMedia(typeof document !== 'undefined' ? document.getElementById('toast-container') : null);

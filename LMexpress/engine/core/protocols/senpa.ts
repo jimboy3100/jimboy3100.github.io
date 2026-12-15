@@ -491,17 +491,10 @@
                                         self.playerCellIDs.push(cellID);
                                         if (self._playerCellIDSet) self._playerCellIDSet.add(cellID);
                                     }
+                                    /* P1's life starts, acknowledged (own-cell-lifecycle.ts) */
                                     if (!self.play) {
-                                        self._lmSpawnRetrySeq = (self._lmSpawnRetrySeq || 0) + 1;
-                                        self._lmLife = (self._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                                        self.play = true;
-                                        self._lmSpawnEndsSpectate();
-                                        application.hideMenu();
                                         self.playerColor = null;
-                                        if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: self });
-                                        application.onPlayerSpawn();
-                                        window.userBots.isAlive = true;
-                                        if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                                        self._lmLifeStart(true);
                                     }
                                 }
                             }

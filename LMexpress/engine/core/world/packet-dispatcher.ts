@@ -362,35 +362,9 @@
             if (_lmOwnC && !_lmOwnC.removed && !_lmOwnC.isFood && !_lmOwnC.isVirus && !_lmOwnC.isEjected && !((_lmOwnC.spectator || 0) > 0)) {
                 this._lmOwnCellAdopt(_lmOwnC, _lmOwnC.color, _lmOwnC._lmRawColor || null);
             }
-            if (!this.play) {
-                /* Spawned: cancel a pending 1.8 s spawn retry (sendNick), so dying
-                 * before it fires does not send an unrequested respawn. */
-                var _lmSpawnSelf = this, _lmSpawnSock = this.socket, _lmSpawnSeq = this._connectSeq || 0;
-                var _lmSpawnAlive = function () {
-                    var gLm = typeof window !== 'undefined' ? window.legendmod : null;
-                    return (!gLm || gLm === _lmSpawnSelf) && _lmSpawnSelf.socket === _lmSpawnSock &&
-                        (_lmSpawnSelf._connectSeq || 0) === _lmSpawnSeq && _lmSpawnSelf.play === true;
-                };
-                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
-                /* a new life (lifeGeneration), counted once per spawn */
-                this._lmLife = (this._lmLife || 0) + 1;
-                var _lmSpawnLife = this._lmLife;
-                this.play = true;
-                this._lmSpawnEndsSpectate();
-                if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife) return;
-                if (!window._lmReplayQuiet) {
-                    application.hideMenu();
-                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife) return;
-                    if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: this });
-                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife) return;
-                    application.onPlayerSpawn();
-                    if (!_lmSpawnAlive() || _lmSpawnSelf._lmLife !== _lmSpawnLife) return;
-                    window.userBots.isAlive = true;
-                    if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
-                } else {
-                    if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: this });
-                }
-            }
+            /* Spawned (the acknowledgement: a pending 1.8 s spawn retry of sendNick is cancelled, so dying
+             * before it fires sends no unrequested respawn): P1's life starts (own-cell-lifecycle.ts) */
+            if (!this.play) this._lmLifeStart(true);
         },
         _lmOp50(data) {
             var s = 1;
@@ -842,6 +816,8 @@
         _lmOp21() {
             if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
                 this.play = false;
+                /* #266 FX-BOOT-10: this death (no onPlayerDeath here) ends P1's life and its clock too */
+                if (this === window.legendmod && typeof application._lmP1LifeTo === 'function') application._lmP1LifeTo('dead', 'death');
                 this.playerCellIDs = [];
                 if (this._playerCellIDSet) this._playerCellIDSet.clear();
                 if (!window._lmReplayQuiet) {
