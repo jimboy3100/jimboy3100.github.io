@@ -721,7 +721,7 @@ if (groups.on()) {
     const zsrc = mainAst.symbol('setScale');
     const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} };
     vm.createContext(zctx);
-    const cam = vm.runInContext('({' + zsrc + ',\n' + mainAst.symbol('_lmScaleCap') + '})', zctx);
+    const cam = vm.runInContext('({' + zsrc + '})', zctx);
     cam.getTargetScale = () => 2;
     cam.scale = 1;
     cam._lmFrameF = 1;
@@ -741,7 +741,7 @@ if (groups.on()) {
     zc.window = zc;
     vm.createContext(zc);
     vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);
-    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\ngetZoom() { return z; } })', zc);
+    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\ngetZoom() { return z; } })', zc);
     let same = 0, n = 0;
     for (const size of [1, 64, 65, 100, 250, 500, 1000, 10000])
         for (const zoom of [0.2, 1, 3])
@@ -775,7 +775,7 @@ if (groups.on()) {
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
-    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
+    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
         ',\ngetZoom() { return z; }, canvasWidth: 1920, canvasHeight: 1080, camX: 5, camY: 6, _lmPixi: null })', zc);
     const zcx = zc;
     const run = (dev) => {
@@ -6380,6 +6380,9 @@ if (groups.on()) {
     };
     uiCtx['window'] = uiCtx;
     vm.createContext(uiCtx);
+    /* the shared window controller (the real modal-chrome.js LmWindowControl): the history window's close key (#266 FX-UI-19) */
+    vm.runInContext(sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js').symbol('LmWindowControl') +
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', uiCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), uiCtx, { filename: 'settings-ui.js' });
     const lms = uiCtx['LM'].settings;
     lms.initUI();
@@ -7526,7 +7529,8 @@ if (groups.on()) {
          * follow a language change, the close button has the touch control height */
         const r04 = {
             dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
-            esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
+            /* the shared window controller (modal-chrome.js LM.ui.windowControl: window capture, the stack's escFor) */
+            esc: /lmUi\.windowControl\(\{\s*root: function \(\) \{ return backdrop; \}/.test(hist) && hist.indexOf('if (ctl) ctl.listen();') > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
                 /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) &&
                 /* a window of the window stack (#209 browser check: untracked, one Esc over the Shop closed the Shop and left it open) */
                 hist.indexOf("box.className = 'lm-w lm-modal-container';") > 0,
