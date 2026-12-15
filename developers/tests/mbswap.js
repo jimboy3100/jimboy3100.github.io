@@ -6885,12 +6885,19 @@ if (groups.on()) {
         check('RA-08-03 inter-frame ' + mode + ' revokes hold without radial execution', cut && h.log.join() === 'radial:open,radial:close,radial:open,radial:run', h.log.join());
     }
     {
+        /* #266 FX-INPUT-04 (decided: no press on return; replaces the #74 rearm): a button held while the page was left
+         * does not press again when the focus returns before a new sample; its release and a new press do */
         const h = build(null);
         h.btn(1, true);
         h.frame();
         h.blur();
         h.frame();
-        check('#74 gamepad blur rearm remains permitted when focus returns before a new sample', h.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', h.log.join());
+        const held = h.log.join();
+        h.btn(1, false);
+        h.frame();
+        h.btn(1, true);
+        h.frame();
+        check('#266 FX-INPUT-04 gamepad: a button held across a focus loss does not press on return; released and pressed again it does', held === 'feed:down:P1,feed:up:P1' && h.log.join() === 'feed:down:P1,feed:up:P1,feed:down:P1', held + ' / ' + h.log.join());
     }
     /* RA-08-02: different buttons of one pad can share an imported hold binding. A focus
      * generation, not a player slot number, owns each press (switch away and back to P1). */

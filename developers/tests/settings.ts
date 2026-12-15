@@ -6637,9 +6637,10 @@ if (groups.on()) {
     let leave = false, open = false, autosave = false, restore = false, clear = false;
     if (tabClick && resetClick && cmdInput) {
         tabClick.call({ cls: 'hotkeys-link' });
-        open = resets === 1 && blurs === 0 && hs.flushes === 0;
+        /* #266 FX-INPUT-07: opening it runs nothing (resetonkeydown was a no-op) */
+        open = resets === 0 && blurs === 0 && hs.flushes === 0;
         tabClick.call({ cls: '' });
-        leave = blurs === 1 && hs._lmShiftPending === '' && hs.flushes === 1 && resets === 1;
+        leave = blurs === 1 && hs._lmShiftPending === '' && hs.flushes === 1 && resets === 0;
         doc['activeElement'] = doc['body']; tabClick.call({ cls: '' });
         leave = leave && blurs === 1 && hs.flushes === 2;
         const s0 = hs.saves; cmdInput(); autosave = hs.saves === s0 + 1;

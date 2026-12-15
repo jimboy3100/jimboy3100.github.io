@@ -31,7 +31,7 @@ declare let hotkeys: Record<string, string>;
 declare let keyBlind: Record<string, boolean>;
 /* window.changeHistory (input-handlers.js): history.replaceState to this URL */
 declare function changeHistory(value: string): void;
-/* window.resetonkeydown (input-handlers.js): the free spectate key back on window.onkeydown */
+/* window.resetonkeydown (input-handlers.js): a public no-op kept for scripts (#266 FX-INPUT-07) */
 declare function resetonkeydown(): void;
 /* window.LMi18n (languages/lm-i18n.js): only the call hotkeys-setup.js makes by the bare name (after
  * checking window.LMi18n); onChange returns the function that removes the listener (const: see above) */

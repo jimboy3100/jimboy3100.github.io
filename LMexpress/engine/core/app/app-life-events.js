@@ -474,7 +474,6 @@
             }
             if (window._lmHooks)
                 window._lmHooks.emit('lifeInputEnd', { lost: lost === true });
-            resetonkeydown();
         },
         /* The player you control changed (lmSetMbUnit: the switch keys, a roster choice, the switch
          * after a death, a removed unit): what is held ends on the player switched away from and
