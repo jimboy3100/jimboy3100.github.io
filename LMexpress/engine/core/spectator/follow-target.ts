@@ -60,7 +60,7 @@
         /* The follows steer the free spectate camera (the cursor sent is the followed player). A follow
          * picked in the follow camera (Spectate) or in Expanding Land World Spectate switches to free
          * spectate first, as Watch killer does: outside free spectate the clicks did nothing at all.
-         * Not while a multibox unit plays on (Q is blocked then too). True when free spectate is on. */
+         * Not while a multibox unit plays on (the Free Spectate hotkey is blocked then too). True when free spectate is on. */
         _lmSpecFree() {
             if (this.play) return false;
             /* before the free spectate answer: a follow started (leaderboard, hotkey, cell pick) while

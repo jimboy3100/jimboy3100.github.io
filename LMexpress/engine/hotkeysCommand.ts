@@ -668,6 +668,19 @@
                 keyUp: null,
                 type: 'special'
             },
+            /* Free Spectate is one ordinary Hotkeys command. Its legacy storage field
+             * spec-freeSpectate is only a mirror for older clients, never a second binding. */
+            'hk-freeSpectate': {
+                get label() { return lmT('settings.hk-freeSpectate'); },
+                defaultKey: 'F8',
+                keyDown() {
+                    var lm = window.legendmod;
+                    if (!lm || lm.play || typeof lmMultiboxControlledPlayer !== 'function' || lmMultiboxControlledPlayer() !== 1) return;
+                    if (window.core && typeof window.core.specialOn === 'function') window.core.specialOn();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             'hk-showSpectator': {
                 get label() { return lmT('settings.hk-showSpectator'); },
                 defaultKey: 'V',

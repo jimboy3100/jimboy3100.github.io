@@ -6895,7 +6895,7 @@ if (groups.on()) {
         return self;
     };
     const hkCtx: Record<string, unknown> = {
-        $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
+        $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-freeSpectate': { label: 'settings.hk-freeSpectate', defaultKey: 'F8', type: 'normal' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
         chatCommand: { comm1: 'Hi "there"' }, hotkeys: { W: 'hk-feed' }, lmT: (k: string) => 'T:' + k, _lmTH: (k: string) => 'H:' + k, _lmG1e: (s: unknown) => String(s).replace(/"/g, '&quot;'),
         LMi18n: { onChange: (fn: () => void) => { i18nSubs++; i18nFn = fn; return () => { }; } }, application: { buildHotkeysControls() { } }, Settings: { setMenuBg() { } },
         window: null as unknown, defaultmapsettings: {}, confirm: (): boolean => false, resetonkeydown() { resets++; }
@@ -6904,8 +6904,8 @@ if (groups.on()) {
     hkCtx['_lmHooks'] = { on(name: string, fn: (d: { visible: boolean }) => void) { hooks[name] = fn; } };
     hkCtx['window'] = hkCtx;
     vm.createContext(hkCtx);
-    const hs = vm.runInContext('({\n' + hsSrc.through('_lmHkCats', '_lmHkReveal') + ',\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
-        ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'Q', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
+    const hs = vm.runInContext('({\n' + hsSrc.through('_lmHkCats', '_lmHkReveal') + ',\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('normalizeFreeSpectate') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
+        ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'F8', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
         ' keysText(id) { return this.keysOf(id).join(" / "); }, showKeys() { this.shown++; }, showAllKeys() { this.shown++; }, pad() { return null; }, queueSave() { this.saves++; }, flushSave() { this.flushes++; } })', hkCtx) as {
         setHotkeysMenu(): void; setHotkey(k: string, id: string): void; resetHotkeys(): void; keysOf(id: string): string[];
         inputClassName: string; _lmShiftPending: string; saves: number; flushes: number;
@@ -7137,20 +7137,20 @@ if (groups.on()) {
     const listed = ([] as string[]).concat(...cats248.map((c) => c.ids));
     const regIds = Object.keys(reg248);
     const dupListed = listed.filter((v, i) => listed.indexOf(v) !== i);
-    const unknownListed = listed.filter((v) => v !== 'spec-freeSpectate' && v !== 'lm-hk-controls' && !reg248[v]);
+    const unknownListed = listed.filter((v) => v !== 'lm-hk-controls' && !reg248[v]);
     const cmdIds = regIds.filter((id) => reg248[id]!.type === 'command');
     /* a command no list names (one added later) is in Gameplay; listed in the details */
     const unlisted = regIds.filter((id) => reg248[id]!.type !== 'command' && listed.indexOf(id) < 0);
     const perCat: Record<string, number> = {};
-    regIds.concat(['spec-freeSpectate', 'lm-hk-controls']).forEach((id) => { const c = hs._lmHkCatOf(id); perCat[c] = (perCat[c] || 0) + 1; });
+    regIds.concat(['lm-hk-controls']).forEach((id) => { const c = hs._lmHkCatOf(id); perCat[c] = (perCat[c] || 0) + 1; });
     const cssV3 = rd('LMexpress/css/ogario.v3.css');
     const i18nHk = i18nSrc('pkg-hk'), i18nSet = i18nSrc('settings');
     const catsOk = J(catIds) === J(['gameplay', 'multibox', 'graphics', 'chat', 'commands', 'bots', 'tools']) && hs._lmHkCat === 'gameplay' &&
         cats248.every((c) => rd('LMexpress/css/ogicomoon.css').indexOf('.' + c.icon + ':before') >= 0 && !!((i18nHk[c.key] || i18nSet[c.key] || {})['en'])) &&
         !dupListed.length && !unknownListed.length && unlisted.every((id) => hs._lmHkCatOf(id) === 'gameplay') && cmdIds.length === 31 && cmdIds.every((id) => hs._lmHkCatOf(id) === 'commands') &&
-        hs._lmHkCatOf('spec-freeSpectate') === 'multibox' && hs._lmHkCatOf('lm-hk-controls') === 'tools' && hs._lmHkCatOf('hk-someNewCommand') === 'gameplay';
+        hs._lmHkCatOf('hk-freeSpectate') === 'multibox' && hs._lmHkCatOf('lm-hk-controls') === 'tools' && hs._lmHkCatOf('hk-someNewCommand') === 'gameplay';
     /* the rows built above (hk-feed, the free spectate row, hk-comm1) name their category */
-    const rowCats = /data-lm-hk-cat="gameplay"><div class="key-label">Feed/.test(html) && /data-lm-hk-cat="multibox"><div class="key-label" data-i18n="settings.hk-freeSpectate"/.test(html) &&
+    const rowCats = /data-lm-hk-cat="gameplay"><div class="key-label">Feed/.test(html) && /data-lm-hk-cat="multibox"><div class="key-label">settings.hk-freeSpectate/.test(html) &&
         /data-lm-hk-cat="commands"><div class="key-label"><input id="comm1"/.test(html) && attrs.some((a) => a[0] === '#lm-hk-controls' && J(a[1]) === J(['data-lm-hk-cat', 'tools']));
     /* a switch: a focused key field let go, the waiting modifier dropped, a save now; a focus outside the list (the tab link) stays */
     doc['activeElement'] = focusField; hs._lmShiftPending = 'hk-feed';
@@ -7256,7 +7256,7 @@ if (groups.on()) {
     const cellOk = J(cells) === J(['<div class="default-key" title="BACKSPACE">BACKSPACE</div>', '<div class="default-key" title="CTRL+Q">CTRL+<wbr>Q</div>',
         '<div class="default-key" title="CTRL+M">CTRL+<wbr>M</div>', '<div class="default-key"></div>', '<div class="default-key" title="A&quot;B">A&quot;B</div>']);
     const builtCells = /<div class="default-key" title="W">W<\/div><div class="custom-key">/.test(html) && /<div class="default-key" title="Q">Q<\/div><div class="custom-key">/.test(html) &&
-        /<div class="default-key"><\/div><div class="custom-key"><input id="hk-comm1"/.test(html) && !/default-key">'/.test(hsJs) && (hsJs.match(/defaultCell\(/g) || []).length === 3;
+        /<div class="default-key"><\/div><div class="custom-key"><input id="hk-comm1"/.test(html) && !/default-key">'/.test(hsJs) && (hsJs.match(/defaultCell\(/g) || []).length === 2;
     const wrapCss = /#hotkeys-cfg \.default-key\{\s*white-space:normal;\s*word-break:break-word;\s*overflow-wrap:anywhere;\s*min-width:0\s*\}/.test(cssV3) &&
         !/\.default-key[^{}]*\{[^}]*(?:white-space:nowrap|text-overflow|overflow:hidden|display:none|visibility:hidden)/.test(cssV3);
     check('#248 review HK248-R03: a long factory default stays in the Default column: the whole name as text and title, breakable after +, every Default cell from the one cell builder, wrapped inside its column (nothing cut or hidden)',
@@ -9598,7 +9598,7 @@ if (groups.on()) {
     };
     type Bag = Record<string, unknown>;
     interface TabCtx extends vm.Context { defaultmapsettings: Bag; defaultSettings: Bag; hotkeys: Record<string, string>; chatCommand: Bag; lmThemeValue(k: string, v: unknown): unknown; }
-    const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' } };
+    const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' }, 'hk-freeSpectate': { defaultKey: 'F8' } };
     const CMD0 = { comm1: 'Feed me!', comm2: 'Split into me!', comm3: 'Need backup!', comm4: 'Enemy spotted!' };
     /* a member the source may lack (the old save code of the mutation check): none */
     const opt = (n: string): string => { try { return mainAst.symbol(n) + ',\n'; } catch (e) { return ''; } };
@@ -9617,10 +9617,10 @@ if (groups.on()) {
         if (!t['lmUtil']) t['lmUtil'] = testHelpers.realLmUtil(store);
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
-        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') +
+        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') + opt('normalizeFreeSpectate') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
             'pad() { return null; }, showAllKeys() { }, queueSave() { }, flushSave() { this._lmCommitBindings(); },\n' +
-            'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
+            'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "F8", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
         return {
             t, S: t.defaultmapsettings, T: t.defaultSettings,
             load() { app.loadSettings(); theme.loadThemeSettings(); hk.loadHotkeys(); return this; },
@@ -9635,7 +9635,7 @@ if (groups.on()) {
         };
     };
     const D0 = tab(), D = JSON.parse(J(D0.S)) as Bag, T0 = JSON.parse(J(D0.T)) as Bag;
-    const HK0 = { SPACE: 'hk-split', W: 'hk-feed', ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'Q' };
+    const HK0 = { SPACE: 'hk-split', W: 'hk-feed', ENTER: 'hk-chatMessage', N: 'hk-new', F8: 'hk-freeSpectate', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'F8' };
     const reset = () => {
         mem.clear(); failGet = failSet = false;
         mem.set('ogarioSettings', J(D)); mem.set('ogarioThemeSettings', J(T0));
@@ -9665,7 +9665,7 @@ if (groups.on()) {
         r['differentKeys'] = {
             settings: s['showMass'] === !D['showMass'] && s['showGrid'] === !D['showGrid'] && s['macroFeeding'] === 5 && C.S['showMass'] === !D['showMass'] && C.S['showGrid'] === !D['showGrid'] && C.S['macroFeeding'] === 5,
             theme: !!t1 && !!t2 && th[t1] === !T0[t1] && th[t2] === !T0[t2],
-            hotkeys: sameMap(h, { N: 'hk-new', 'spec-freeSpectate': 'Q', E: 'hk-split', T: 'hk-chatMessage', F: 'hk-feed', 'spec-messageKey': 'T' })
+            hotkeys: sameMap(h, { N: 'hk-new', F8: 'hk-freeSpectate', 'spec-freeSpectate': 'F8', E: 'hk-split', T: 'hk-chatMessage', F: 'hk-feed', 'spec-messageKey': 'T' })
         };
     }
     /* the same key in both tabs: the last tab's; the first tab's later save of another key keeps it */
@@ -9682,12 +9682,12 @@ if (groups.on()) {
         const th = got('ogarioThemeSettings');
         delete A.t.hotkeys['SPACE']; A.t.hotkeys['R'] = 'hk-split'; A.saveHk();
         delete B.t.hotkeys['W']; B.t.hotkeys['R'] = 'hk-feed'; B.saveHk();
-        A.t.hotkeys['spec-freeSpectate'] = 'V'; A.saveHk();
+        delete A.t.hotkeys['F8']; A.t.hotkeys['V'] = 'hk-freeSpectate'; A.t.hotkeys['spec-freeSpectate'] = 'V'; A.saveHk();
         const h = got('ogarioHotkeys');
         r['sameKey'] = {
             settings: last && s['fpsLimit'] === 90 && s['showMass'] === !D['showMass'],
             theme: !!tCol && th[tCol] === '#654321' && th[t1] === !T0[t1],
-            hotkeys: sameMap(h, { ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-freeSpectate': 'V', R: 'hk-feed', 'spec-messageKey': 'ENTER' })
+            hotkeys: sameMap(h, { ENTER: 'hk-chatMessage', N: 'hk-new', V: 'hk-freeSpectate', 'spec-freeSpectate': 'V', R: 'hk-feed', 'spec-messageKey': 'ENTER' })
         };
     }
     /* a refused read or write at each step: the store keeps its text exactly (no part of an object); the next

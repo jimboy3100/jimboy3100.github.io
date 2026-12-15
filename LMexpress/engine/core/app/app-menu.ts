@@ -626,6 +626,13 @@
                     try { if (hs && hs.migrateBrowserSpecificHotkeys) hs.migrateBrowserSpecificHotkeys(); } catch (e) { }
                     try { if (hs && hs.syncMessageKey) hs.syncMessageKey(); } catch (e) { }
                     try { if (hs && typeof hs.migrateMouseControls === 'function') hs.migrateMouseControls(); } catch (e) { }
+                    /* Imported old Free Spectate aliases cannot overlap another command.
+                     * Respect modern imports that already list hk-freeSpectate. */
+                    try {
+                        var importedKnown = v['ogarioHotkeysKnown'];
+                        if (hs && typeof hs.normalizeFreeSpectate === 'function')
+                            hs.normalizeFreeSpectate(!Array.isArray(importedKnown) || importedKnown.indexOf('hk-freeSpectate') === -1);
+                    } catch (e) { }
                     try {
                         if (hs && typeof hs._lmCommitBindings === 'function') {
                             /* #212 review: the imported bindings replace every binding (a merge kept another tab's) */

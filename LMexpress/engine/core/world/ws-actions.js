@@ -197,7 +197,7 @@
             if (this._worldSpectatePending)
                 this._lmClearWorldSpectatePending();
             /* opcode 1 is the follow camera: the server ends free roam with it (Expanding Land
-             * on_spectate, Ogar servers), so the next Q starts free spectate again */
+             * on_spectate, Ogar servers), so the next bound Free Spectate hotkey starts it again */
             lmSetFreeSpectate(this, false);
             return _lmFromWorld ? true : !!this.sendAction(1);
         },
@@ -209,7 +209,7 @@
             if (!this.sendAction(55) || (this._connectSeq || 0) !== _wsSeq || this.socket !== _wsSock)
                 return false;
             this._isWorldSpectating = true;
-            /* World Spectate is its own mode: a free spectate before it is over (the next Q
+            /* World Spectate is its own mode: a free spectate before it is over (the next bound Free Spectate key
              * goes to the follow camera, sendFreeSpectate), and its follows stop */
             lmSetFreeSpectate(this, false);
             this._worldSpecPanX = 0;
@@ -237,7 +237,7 @@
         },
         /* Spawning ends every spectate mode (follow, free spectate, World Spectate) on every
          * protocol. A free spectate flag left on after the spawn was the wrong way round after the
-         * next death: Q there started free spectate on the server while the flag went off, and
+         * next death: the Free Spectate key started free spectate on the server while the flag went off, and
          * Watch killer and the leaderboard / click follows judged by the stale flag.
          * The in-game spectator ends with them (its follow / free camera cannot drive the playing
          * camera): closed with its socket through the mode, as a toggle does (Play once cleared

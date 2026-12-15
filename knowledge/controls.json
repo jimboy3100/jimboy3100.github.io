@@ -778,6 +778,12 @@
       "type": "special",
       "release": false
     },
+    "hk-freeSpectate": {
+      "label": "Free spectate (while spectating)",
+      "key": "F8",
+      "type": "normal",
+      "release": false
+    },
     "hk-showSpectator": {
       "label": "Show/hide Full Spectator",
       "key": "V",
