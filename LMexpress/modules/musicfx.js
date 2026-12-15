@@ -156,7 +156,7 @@
     var A = {
         el: null, an: null, gain: null,
         bins: null, edges: [], state: 'off', track: null,
-        gen: 0, tries: 0, retryTimer: 0, nextTimer: 0, reqTimer: 0, abort: null,
+        gen: 0, tries: 0, retryTimer: null, nextTimer: null, reqTimer: null, abort: null,
         /* zeroSince / zeroCt: when and at which media time the silence began; zeroLast: its last read */
         zeroSince: 0, zeroCt: 0, zeroLast: 0, readAt: 0, listening: false,
         /* req: the station request that may still answer (clearTimers ends it); playSeq / waitPlay: the newest
@@ -252,28 +252,15 @@
             console.warn('[LM Music FX] panel:', e);
         }
     }
+    /* #267: one attempt's retry, next-track and deadline timers and its station request, in the attempt's feature
+     * scope: clearTimers ends them all with one dispose() */
+    function attempt() { return root.lmUtil.scope('musicFx.attempt'); }
     function clearTimers() {
-        if (A.retryTimer) {
-            root.clearTimeout(A.retryTimer);
-            A.retryTimer = 0;
-        }
-        if (A.nextTimer) {
-            root.clearTimeout(A.nextTimer);
-            A.nextTimer = 0;
-        }
-        if (A.reqTimer) {
-            root.clearTimeout(A.reqTimer);
-            A.reqTimer = 0;
-        }
+        A.retryTimer = A.nextTimer = A.reqTimer = null;
         /* the request in flight ends here: its late answer or abort changes nothing (A.req) */
         A.req++;
-        if (A.abort) {
-            try {
-                A.abort.abort();
-            }
-            catch (e) { }
-            A.abort = null;
-        }
+        A.abort = null;
+        attempt().dispose();
     }
     /* the element, its source node (app-audio's) and our analyser and gain behind it, made once */
     function graph() {
@@ -355,18 +342,18 @@
         clearTimers();
         /* only this request's answer, failure or timeout counts: a newer track, retry or stop ends it (A.req) */
         var rq = A.req;
-        var ac = typeof AbortController === 'function' ? new AbortController() : null;
+        var ac = attempt().request();
         A.abort = ac;
         var t0 = clock();
         /* the attempt's deadline settles it as a failure whether or not the request ever answers (MFX-R21):
          * fail() ends the request (A.req, abort), so its late answer or error changes nothing */
-        A.reqTimer = root.setTimeout(function () {
-            A.reqTimer = 0;
+        A.reqTimer = attempt().timeout(function () {
+            A.reqTimer = null;
             if (gen === A.gen && rq === A.req)
                 fail(gen);
         }, REQ_MS);
         var init = { mode: 'cors', credentials: 'omit', cache: 'no-store' };
-        if (ac)
+        if (ac.signal)
             init.signal = ac.signal;
         fetch(STATION_API, init).then(function (r) {
             if (!r.ok)
@@ -376,9 +363,10 @@
             if (gen !== A.gen || rq !== A.req)
                 return;
             if (A.reqTimer) {
-                root.clearTimeout(A.reqTimer);
-                A.reqTimer = 0;
+                A.reqTimer();
+                A.reqTimer = null;
             }
+            ac.done();
             A.abort = null;
             var t = trackOf(j);
             if (!t)
@@ -388,7 +376,7 @@
             var at = (pos > 0 ? pos : 0) + (clock() - t0) / 2;
             /* the same track again right at its end (asked a little early): ask once it has ended */
             if (A.track && A.track.slug === t.slug && t.endsAt < 1500 && sameTries < 3) {
-                A.nextTimer = root.setTimeout(function () { nextTrack(gen, sameTries + 1); }, Math.max(300, t.endsAt + 300));
+                A.nextTimer = attempt().timeout(function () { A.nextTimer = null; nextTrack(gen, sameTries + 1); }, Math.max(300, t.endsAt + 300));
                 return;
             }
             play(gen, t, at);
@@ -415,9 +403,9 @@
         A.stallAt = clock();
         /* a track that never starts (the media stalls before its first frame) counts as a failure */
         if (A.nextTimer)
-            root.clearTimeout(A.nextTimer);
-        A.nextTimer = root.setTimeout(function () {
-            A.nextTimer = 0;
+            A.nextTimer();
+        A.nextTimer = attempt().timeout(function () {
+            A.nextTimer = null;
             if (gen === A.gen && A.waitPlay === ps)
                 fail(gen);
         }, LOAD_MS);
@@ -435,8 +423,8 @@
                 return;
             A.waitPlay = 0;
             if (A.nextTimer) {
-                root.clearTimeout(A.nextTimer);
-                A.nextTimer = 0;
+                A.nextTimer();
+                A.nextTimer = null;
             }
             status('playing');
             startSampler();
@@ -501,7 +489,7 @@
          * resumes is not heard); the element, its source node and the shared context stay for the retry. The
          * media events this teardown may raise start no retry of their own (the error listener: waitPlay) */
         release();
-        A.retryTimer = root.setTimeout(function () { A.retryTimer = 0; if (gen === A.gen)
+        A.retryTimer = attempt().timeout(function () { A.retryTimer = null; if (gen === A.gen)
             nextTrack(gen, 0); }, wait);
     }
     /* the radio off: every pending request and timer of the last start ends with it (gen), and the visibility

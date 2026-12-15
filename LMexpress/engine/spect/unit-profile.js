@@ -6,16 +6,11 @@
  * player slots are read only when a function is called, never while this file loads.
  */
 /** @param {Spect} spect @returns {ProfileId | -1} */
-/* The profile a unit plays: the one of its player slot (lmMbProfileIdx, ogario.v4.js: P2 is
- * application.mbSlots[1] ...). An older core: by its number, as before. */
+/* The profile a unit plays: the one of its player slot (lmMbProfileIdx, mb-players.js: P2 is
+ * application.mbSlots[1] ...). mb-players.js is a required core file (feature-loaders.js fails the boot
+ * without it) and loads before this one: no fallback of its own (#266 FX-MB-20). */
 function lmUnitProfileIdx(spect) {
-    if (typeof lmMbProfileIdx === 'function')
-        return lmMbProfileIdx(spect);
-    if (!(application.mbSlots && spect && spect.number < application.mbSlots.length))
-        return application.selectedOldProfile;
-    /* an older core without lmMbProfileIdx: its slot as before; an empty one (null) is -1, unassigned */
-    var slot = application.mbSlots[spect.number];
-    return slot == null ? -1 : slot;
+    return lmMbProfileIdx(spect);
 }
 /** @param {Spect} spect */
 function loadMultiCellSkin(spect) {

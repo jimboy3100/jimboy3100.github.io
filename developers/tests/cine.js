@@ -176,6 +176,8 @@ function loadCineVm(withDom) {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), ctx);
+    /* the coordinate converter (lmCoords: the recorded camera and the map border), loaded before it on the page */
+    testHelpers.loadCoordSpaces(ctx);
     const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
     vm.runInContext(code, ctx);
     const rs = ctx['LMReplayStudio'];

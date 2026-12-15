@@ -3724,7 +3724,10 @@ if (groups.on()) {
     /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
     g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
+    const gMfx = vm.createContext(g);
+    /* the feature scopes (utils/_namespace.js lmUtil.scope: an attempt's timers and request) on the fake clock, as on the page */
+    testHelpers.loadNamespace(gMfx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), gMfx, { filename: 'musicfx.js' });
     type MfxApi = {
         active: boolean; draw(dr: unknown): void; receive(o: unknown, p: string, pid: number, gen: number, seq: number): boolean; start(): boolean; stop(): void; state(): string;
         stats(): { ownPoints: number; remotePoints: number; remotes: number; decoders: number; drawMs: { n: number }; drawStopped?: boolean };

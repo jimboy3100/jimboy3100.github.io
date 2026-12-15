@@ -267,6 +267,8 @@ interface LmMbPlayers extends LmMbPlayersCore {
     mainHeldWhy: string;
     /* STATE-13: the one writer of window._lmMbDeathMenuAt (the death menu's latch; 0: none) */
     setDeathMenuAt(at: number): void;
+    /* the latch's release listener (one per page: kept on the registry, which a second run of mb-players.js keeps) */
+    _menuUse?: ((e: Event) => void) | null;
     /* the forbidden combinations now (0: none); per kind in invCounts (index: invNames), the first in invFirst / invUnit */
     checkInvariants(now?: number): number;
     readonly invNames: string[];

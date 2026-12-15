@@ -223,10 +223,12 @@ copy what they do.
    (`core/boot/runtime-globals.js`: `lineAim`, `multiSplitOp`, `actionKind`, `spawnView`, ...). Each player
    (P1 `legendmod`, a `Spect` unit) keeps its own socket, frame, pacing and checks.
 5. **Coordinates:** convert through `lmCoords` (`spect/coords.js`: raw, world, display, screen; the camera
-   projection, the map circle, Rotate Map's reflection, the border rule). Never write the maths again.
+   projection, the map circle and border, Rotate Map's reflection, the border rule, the minimap projection
+   `minimapFrame`, the Replay recording's camera `recordedCamera`). Never write the maths again.
 6. **Timers, listeners and teardown:** take a scope with `lmUtil.scope(id)` (`LmFeatureScope`). Add every
-   subscription, timer and DOM listener to it and end them all with its one `dispose()`. A 5 s menu tick goes
-   on `window.lmMenuClock`.
+   subscription, timer, DOM listener and request (`request()`: its signal goes to the `fetch`, `done()` when it
+   answered) to it and end them all with its one `dispose()`. A part that starts and stops on its own (one attempt,
+   one on / off) takes its own id (`'musicFx.attempt'`). A 5 s menu tick goes on `window.lmMenuClock`.
 7. **Windows and menus:** `LM.ui.windowControl` (`LmWindowControl`), `LmCloseRoute` and
    `LM.ui.createModalOverlay` (`theme/modal-chrome.js`). The menu is shown and hidden only through
    `application.showMenu` / `hideMenu` (`app-menu-visibility.js`). Every input binding is a Hotkeys entry.
@@ -236,6 +238,34 @@ copy what they do.
    (`core/boot/lib-guard.js`), not a new flag.
 10. **Text and tests:** new text in English through `developers/i18n/add.js` and `lmT`. Add one quick check to
     the area's existing node test (the README's Verification section).
+
+## Sessions per connection slot (staged plan, #253 RC-01/02)
+
+Goal: one session object per connection slot, owning that slot's socket, login, world and life, for the main
+player (P1), the Multibox units (P2-P6), the Full Map tiles and the in-game spectator, Replay and Practice. Each
+session stays separate: its own socket, generation, life, readiness and recovery (LM-R01); a failure of one never
+resets another. The public fields (`legendmod.play`, `Spect.active`, `spects` ...) stay as the session's public
+view, so scripts and Delta keep working.
+
+What exists (stage 0, done): the shared transition engine `lmStateTable` (`core/boot/lib-guard.js`) under three
+written states with one writer each: P1's connection `LM._lmConnState` (`_lmConnTo`, `ws-lifecycle.js`), a unit's
+life `_lmUnitState` (`lmMbPlayers.unitTo`, `core/multibox/mb-players.js`) and a tile's `_lmTileState`
+(`Spect#_lmTileTo`, `spect.js`); the slot registry `lmMbPlayers` (`reserve` / `attach` / `release`, one unit per
+slot for life); the one list `lmSpects`; the shared world reset `_lmWorldReset(scope, why)`; Replay and Practice as
+session types of the main connection (`lmSessionType`).
+
+| Stage | Change | Behaviour | Proof |
+| --- | --- | --- | --- |
+| 1 | The unit's written state leads (#266 FX-MB-07): each unit step writes `unitTo(u, next, why)` first and its flags follow from the step, in the order the step has today. Starts with the steps whose flags no reader sees in between (death, removal, give-up); the write before `onclose`'s focus move stays until `lmSetMbUnit`'s takes read the written state. | unchanged | `mbswap.js` / `reconnect.js` lifecycle cases, `stateDrift()` 0 |
+| 2 | A read-only session view per slot (`lmMbPlayers.session(slot)`: kind, connection, written state, life, generation) over the three writers above, used by the readers that now combine flags (`lmMbStatus`, `lmMbAlive`, the HUD and roster). | unchanged | the same cases, one reader at a time |
+| 3 | P1's life as a written state (`LM._lmLifeState`, the owner decision of the State ownership table's "Player lifecycle" row), so P1 and the units answer the same questions the same way. | needs the owner's decision | `reconnect.js` death / respawn cases |
+| 4 | The socket steps of a unit and a tile (`Spect.connect` / `onclose` / `closeConnection`) and of P1 (`connect` / `onClose`) behind one session interface (`open`, `close(why)`, `retire`), each implementation its own (protocol families, Full Map tiles, Replay and Practice stay separate). | unchanged | `reconnect.js`, `malformed.js` |
+| 5 | Replay and Practice as their own session kinds instead of flags of the main connection (`_lmEvReplayOn`, `LMPractice.on`). | unchanged | `replaystudio.js`, `practice.js` |
+
+Each stage is its own commit with its generated outputs and can be reverted alone. Stage 1 starts with the
+transitions that have no reader between the flag write and the state write; it is not done yet because
+`onclose`, `_lmOwnLost` and `lmMbRemoveUnit` write flags that other owners read before the step ends (#266
+FX-MB-07: the reasons are in the row).
 
 ## Remaining loose globals
 

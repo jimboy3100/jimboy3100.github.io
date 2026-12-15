@@ -56,6 +56,25 @@ interface LmViewCamera {
     w: ScreenPx;
     h: ScreenPx;
 }
+/* the main connection's map border in the drawn frame (lmCoords.mapBounds) */
+interface LmMapBounds {
+    minX: DisplayCoord;
+    maxX: DisplayCoord;
+    minY: DisplayCoord;
+    maxY: DisplayCoord;
+}
+/* the minimap's projection (lmCoords.minimapFrame): a drawn x at (x + r) * n MinimapPx, y at (y + l) * n */
+interface LmMinimapFrame {
+    r: number;
+    l: number;
+    n: number;
+}
+/* the camera the Replay recording sees (lmCoords.recordedCamera): its centre and zoom */
+interface LmRecCamera {
+    x: DisplayCoord;
+    y: DisplayCoord;
+    zoom: number;
+}
 /* a screen point picked into the drawn frame (lmCoords.screenToDisplay): the point under it and its
  * offset from the screen centre in px */
 interface LmScreenPick {

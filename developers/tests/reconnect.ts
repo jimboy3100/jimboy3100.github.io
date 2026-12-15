@@ -41,7 +41,9 @@ const HOST = hostHelpers.hostHelpers();
 Object.assign(global, HOST);
 /* the effective minimap geometry (settings-theme.js lmMiniMapW / lmMiniMapTop, #253 ROOT-A11-03) of the minimap code
  * cut below: no big minimap, so the chosen width and top of the defaultSettings it is given */
-const MM_GEOM = 'var Settings = { lmMiniMapW: function () { return defaultSettings.miniMapWidth; }, lmMiniMapTop: function () { return defaultSettings.miniMapTop; } };\n';
+const MM_GEOM = 'var Settings = { lmMiniMapW: function () { return defaultSettings.miniMapWidth; }, lmMiniMapTop: function () { return defaultSettings.miniMapTop; } };\n' +
+    /* the real converter (its minimap projection, lmCoords.minimapFrame), unless the harness passes its own */
+    'var lmCoords = typeof lmCoords !== "undefined" ? lmCoords : (function () {\n' + testHelpers.coordSpacesSource() + 'return lmCoords; })();\n';
 const root = path.join(__dirname, '..', '..');
 /* ws-client.js and its #80 C1 slices, in load order */
 const wsClientSrc = (): string => ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard']
