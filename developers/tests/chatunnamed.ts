@@ -3022,6 +3022,14 @@ const msgText = (html: string): string | null => {
     nChat.parseServerCommand();
     check('[srv] invite: the sender\'s nick is escaped once ("A&B<i>" shown as it is, not as "A&amp;B&lt;i&gt;")',
         nToasts.length === 1 && nToasts[0].indexOf('Player A&amp;B&lt;i&gt; invites') > 0, nToasts[0]);
+    /* the one escaping owner (utils/html-escape.js, loaded above): escapeHtml for text and either quoted attribute,
+     * escapeBasic for & < > only */
+    const nEsc = (nObj['LM'] as { utils: { escapeHtml(v: unknown): string; escapeBasic(v: unknown): string } }).utils;
+    const escOut = [nEsc.escapeHtml('<a title="x" alt=\'y\'>`&`</a>'), nEsc.escapeBasic('<b>"q" \'s\' & `t`</b>'),
+        nEsc.escapeHtml(null), nEsc.escapeBasic(undefined), nEsc.escapeHtml(0)];
+    check('html-escape: escapeHtml escapes & < > " \' ` and escapeBasic only & < >; null and undefined give ""',
+        escOut[0] === '&lt;a title=&quot;x&quot; alt=&#39;y&#39;&gt;&#96;&amp;&#96;&lt;/a&gt;' && escOut[1] === '&lt;b&gt;"q" \'s\' &amp; `t`&lt;/b&gt;' &&
+        escOut[2] === '' && escOut[3] === '' && escOut[4] === '0', JSON.stringify(escOut));
     /* the admin's reconnect and a team mate's [DosAttack] put the nick into the text with replace(): a nick with
      * "$&" or "$$" was read as a replacement pattern ("$&x$$" was shown as "\u0001amp;x$") */
     const handle = (nObj['LM'] as { chat: { handleCommand(c: string, n: string, el: null, trusted: boolean): void; receiveAgileCommand(cmd: number, nick: string, p?: string): void } }).chat.handleCommand;
@@ -3737,9 +3745,9 @@ const msgText = (html: string): string | null => {
     const drawTxt = vm.runInNewContext('(' + drawTxtSrc + ')', { window: { LM_DPR: 1, _lmFontRev: 0 } }) as (this: object, customTxt?: string) => { width: number; height: number; _lmDrawn?: number };
     let probes = 0;
     const probe = { width: 0, height: 0, getContext: () => ({ drawImage() { }, getImageData() { probes++; return { data: [0, 0, 0, 0] }; } }) };
-    const mk = vm.runInNewContext('({' + fnFrom(atlasSrc, '_lmMkClean(src) {') + '})', {
+    const mk = vm.runInNewContext('({' + fnFrom(atlasSrc, '_lmMkClean(src) {') + ',\n' + fnFrom(atlasSrc, '_lmLabelBase(px) {') + '})', {
         document: { createElement: () => probe }, HTMLImageElement: function () { }
-    }) as { _lmMkClean(src: object): boolean };
+    }) as { _lmMkClean(src: object): boolean; _lmLabelBase(px: number): number };
     const cv: { width: number; height: number; _lmDrawn?: number } = { width: 0, height: 0 };
     const tctx = { scale() { }, strokeText() { }, fillText() { }, measureText: () => ({ width: 10 }) };
     const label = {
@@ -3751,6 +3759,18 @@ const msgText = (html: string): string | null => {
     const r2 = drawTxt.call(label), ok2 = mk._lmMkClean(r2), again = mk._lmMkClean(r2);
     check('#208 ACC-R04: a mass label redrawn twice is clean for each revision without a getImageData probe (' + probes + ' probes)',
         r1 === cv && r2 === cv && r2._lmDrawn === 2 && ok1 && ok2 && again && probes === 0);
+    /* the PixiJS label baseline (_lmLabelBase) is where drawTxt puts the text in its raster: below the box middle by
+     * the same whole pixels, for the margin setFontSize gives each size (~~(px / 5)) */
+    const baseRows: Array<[number, number, number]> = [];
+    for (const px of [12, 16, 23, 40]) {
+        let fy = NaN;
+        const bctx = { ...tctx, fillText(_t: string, _x: number, y: number) { fy = y; } };
+        const bl = { ...label, fontSize: px, margin: ~~(0.2 * px), txtCtx: bctx, redraw: true, txtCanvas: { width: 0, height: 0 } as typeof cv };
+        const r = drawTxt.call(bl);
+        baseRows.push([px, fy - r.height / 2, mk._lmLabelBase(px)]);
+    }
+    check('label baseline: _lmLabelBase(px) equals the text baseline of the Canvas2D label raster below its middle (12, 16, 23, 40 px)',
+        baseRows.every((b) => b[1] === b[2]), JSON.stringify(baseRows));
     /* #262: the speaker is drawn in the same raster before the text, in a slot of one width for 1-3 waves (the
      * text never moves with the volume); no speaker: the raster is as before */
     let arcs = 0, textX = -1;
@@ -6058,6 +6078,22 @@ async function subsystemBugAuditChecks() {
         check('chat-emphasis + chat-media: missing webhook/media inputs never throw or write undefined to storage',
             !chatGuardThrew && empWin['discwebhook1'] === '' && !('pic1dataimg' in empLs) && !('yt1dataimg' in empLs),
             JSON.stringify({ chatGuardThrew, wh: empWin['discwebhook1'], empLs }));
+        /* the two webhook fields (setdiscwebhook1 / setdiscwebhook2): a webhook URL of slot 2 is kept for slot 2 and
+         * loads no DiscordSIP (slot 1 does); a value that is not a Discord webhook URL is refused with the toast */
+        const hookVals: Record<string, string> = { '#discwebhook2': ' https://discord.com/api/webhooks/1/mine ', '#discwebhook1': 'https://example.com/api/webhooks/1/mine' };
+        const hookLoads: string[] = [];
+        let hookToasts = 0;
+        Object.assign(empWin, {
+            $: (sel: string) => ({ val: () => hookVals[sel] }),
+            _lmLoader: { load: (k: string) => { hookLoads.push(k); } },
+            toastr: { error: () => { hookToasts++; return { css() { } }; } }, Premadeletter36: 'not a webhook'
+        });
+        (empWin['setdiscwebhook2'] as () => void)();
+        (empWin['setdiscwebhook1'] as () => void)();
+        check('chat-emphasis: a slot 2 webhook is stored for slot 2 without a DiscordSIP load; a non-Discord URL in slot 1 is refused with one toast',
+            empWin['discwebhook2'] === 'https://discord.com/api/webhooks/1/mine' && empLs['discwebhook2'] === 'https://discord.com/api/webhooks/1/mine' &&
+            empWin['discwebhook1'] === '' && hookLoads.length === 0 && hookToasts === 1,
+            JSON.stringify({ wh1: empWin['discwebhook1'], wh2: empWin['discwebhook2'], empLs, hookLoads, hookToasts }));
         /* three functions nothing called are gone (owner decision 2026-12-12): the chat emphasis (emphasischat),
          * the hard-coded document.onkeydown of world-init.js (setKeys) and hotkeysSetup.deleteHotkey, with their types */
         const rdRoot = (p: string) => fs.readFileSync(path.join(_root, p), 'utf8');

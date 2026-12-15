@@ -2924,6 +2924,20 @@ async function runRest(): Promise<void> {
         check('#146 B63: the promo banner says sent only after a dispatched request (refused/undefined/throwing/missing sends restore the banner; a newer token is not overwritten)',
             refusedOk && pending.indexOf('claimingPromo') !== -1 && sentText.indexOf('promoSent') !== -1 && title.textContent === '🎁 newer',
             { rows, calls, pending, sentText, newer: title.textContent });
+        /* parseRewardToken: the awardToken of the given URL (relative to the page), else of the stored 'url'; only
+         * 3 to 256 URL-safe characters; a storage that throws gives none */
+        const store: Record<string, string> = { url: 'https://x.test/?awardToken=stored.Tok-1' };
+        let storageThrows = false;
+        Object.assign(pCtx, { URL, localStorage: { getItem: (k: string) => { if (storageThrows) throw new Error('blocked'); return store[k] ?? null; } } });
+        const parse = (pCtx.LM!.profile as unknown as { parseRewardToken(h: string): string }).parseRewardToken;
+        const tokens = [parse('https://x.test/?awardToken=abc_123'), parse('/?awardToken=rel~1'), parse('https://x.test/?awardToken=%3Cb%3E'),
+            parse('https://x.test/?awardToken=ab'), parse('https://x.test/')];
+        delete store['url'];
+        tokens.push(parse('https://x.test/'));
+        storageThrows = true;
+        tokens.push(parse('https://x.test/'));
+        check('promo banner: parseRewardToken reads the page URL (absolute or relative), then the stored url; a token with other characters, of 2 characters or none at all gives ""',
+            JSON.stringify(tokens) === JSON.stringify(['abc_123', 'rel~1', '', '', 'stored.Tok-1', '', '']), JSON.stringify(tokens));
     }
 
     /* #146 B58 (winstack): the real winstack.js observes a window (a shop window, a module window)
@@ -6126,6 +6140,52 @@ async function runRest(): Promise<void> {
             drawn && afterMove === 1 && vUpdates === 2, { drawn, afterMove, updates: vUpdates });
     }
 
+    /* the PixiJS colour and removed-cell shadow helpers (the real _lmPixiRgba of render-2d-pixi-ctx.js, the real
+     * _lmPixiRemovedShadowSpec and _lmRemovedShadowCost of render-2d-pixi-removed.js): a CSS colour as [r, g, b, a]
+     * (hex of 3, 4, 6 or 8 digits; other colours through a canvas context; one the context refuses: null); the cell
+     * shadow of the settings (strings too; an empty blur: 20) admitted only within its limits, and its work bound */
+    {
+        const sCtx: Record<string, unknown> = {
+            Number, Map, Math, String,
+            document: {
+                createElement: () => ({
+                    getContext: () => {
+                        let v = '#000000';
+                        return { get fillStyle() { return v; }, set fillStyle(s: string) { if (/^#[0-9a-f]{6}$/i.test(s) || /^rgba?\(/i.test(s)) v = s; } };
+                    }
+                })
+            },
+            defaultSettings: {} as Record<string, unknown>,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: {}
+        };
+        sCtx['window'] = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + [
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-ctx.js'), 'render-2d-pixi-ctx.js').members('_lmPixiRgba'),
+            sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-pixi-removed.js'), 'render-2d-pixi-removed.js').through('_lmPixiRemovedShadowSpec', '_lmRemovedShadowCost')
+        ].join(',') + '});', sCtx);
+        type Spec = { color: number[]; blur: number; ox: number; oy: number; px: number };
+        const sd = sCtx['drawRender'] as { _lmPixiRgba(c: unknown): number[] | null; _lmPixiRemovedShadowSpec(px: number): Spec | null;
+            _lmRemovedShadowCost(s: Spec, minR: number, outer: number, draws: number): number };
+        const r3 = (v: number[] | null): string => JSON.stringify(v && v.map((n) => Math.round(n * 1000) / 1000));
+        const colours = ['#f00', '#ff000080', ' rgba(0, 0, 0, 0.35) ', 'nope', '#12345', 42].map((c) => r3(sd._lmPixiRgba(c)));
+        const coloursOk = colours.join(' ') === '[1,0,0,1] [1,0,0,0.502] [0,0,0,0.35] null null null';
+        const ds = sCtx['defaultSettings'] as Record<string, unknown>;
+        const spec = (px: number, over: Record<string, unknown>): Spec | null => {
+            Object.assign(ds, { cellShadowBlur: '30', cellShadowOffsetX: '4', cellShadowOffsetY: 0, cellShadowColor: '#000' }, over);
+            return sd._lmPixiRemovedShadowSpec(px);
+        };
+        const s30 = spec(2, {}), s20 = spec(2, { cellShadowBlur: '' });
+        const specOk = !!s30 && r3(s30.color) === '[0,0,0,1]' && s30.blur === 30 && s30.ox === 4 && s30.oy === 0 && s30.px === 2 && !!s20 && s20.blur === 20 &&
+            spec(2, { cellShadowBlur: 101 }) === null && spec(2, { cellShadowOffsetX: 40 }) === null && spec(0, {}) === null && spec(2, { cellShadowColor: 'nope' }) === null;
+        const costs = s30 && s20 ? [sd._lmRemovedShadowCost(s20, 10, 100, 1), sd._lmRemovedShadowCost(s30, 20, 100, 1), sd._lmRemovedShadowCost(s30, 40, 100, 2),
+            sd._lmRemovedShadowCost(s30, 40, 600, 1)] : [];
+        const costOk = JSON.stringify(costs) === JSON.stringify([0, null, 294 * 294 * 2, null]);
+        check('PixiJS colours and removed-cell shadows: CSS colours as [r, g, b, a] (hex, canvas-parsed, refused: null); the shadow of the settings admitted only within its limits (blur 0-100, offsets 32, a colour, px > 0) and its work bound (small blur free, a wide blur on a small disc or a quad over 512 px refused)',
+            coloursOk && specOk && costOk, { colours, s30, s20, costs });
+    }
+
     /* #146 LM-SOFT-BOOST-01: the boost selector (modules/profile/boost-dropdown.js, the real script) rebuilt its
      * options only when the product, owned count, price, currency or best deal changed: a new purchase id, boost
      * type, multiplier or duration at the same price kept the old options until a forced rebuild */
@@ -6146,7 +6206,7 @@ async function runRest(): Promise<void> {
             length: 1,
             val(v?: string) { if (v === undefined) return box.value; box.value = v; return selApi; },
             attr(k: string, v?: string) { if (v === undefined) return box.attrs[k]; box.attrs[k] = v; return selApi; },
-            empty() { box.opts = []; box.empties++; return selApi; },
+            empty() { box.opts = []; box.empties++; box.value = ''; return selApi; },
             append(x: { _o: Opt }) { box.opts.push(x._o); return selApi; },
             children() { return { filter(fn: (this: Opt) => boolean) { return { length: box.opts.filter((o) => fn.call(o)).length }; } }; }
         };
@@ -6173,6 +6233,23 @@ async function runRest(): Promise<void> {
             first === 'old' && keptSame && box.empties === 2 && !!o && o.attrs['data-purchase-id'] === 'new' && o.attrs['data-boost-type'] === 'xp' &&
             o.attrs['data-multiplier'] === '3' && o.attrs['data-duration-mins'] === '20',
             { first, keptSame, empties: box.empties, attrs: o && o.attrs });
+        /* the chosen boost stays chosen across a rebuild while the catalog still has it; one that left the catalog is
+         * not chosen again; an empty catalog rebuilds only when forced (the placeholder option alone) */
+        box.value = 'p';
+        catalog = [catalog[0]!, { productId: 'q', purchaseId: 'q1', type: 'mass', multiplier: 2, durationMins: 5, price: 2, currency: 'USD' }];
+        init(false);
+        const keptChoice = box.value === 'p' && box.opts.length === 3;
+        catalog = [catalog[1]!];
+        init(false);
+        const dropped = box.value === '' && box.opts.length === 2;
+        const emptiesBefore = box.empties;
+        catalog = [];
+        init(false);
+        const emptyUnforced = box.empties === emptiesBefore;
+        init(true);
+        const emptyForced = box.empties === emptiesBefore + 1 && box.opts.length === 1 && box.opts[0]!.value === '';
+        check('boost selector: the chosen boost survives a rebuild while offered, a removed one is not chosen again; an empty catalog rebuilds only when forced',
+            keptChoice && dropped && emptyUnforced && emptyForced, { keptChoice, dropped, emptyUnforced, emptyForced, value: box.value, opts: box.opts.length });
     }
 
     /* #146 LM-SOFT-POPUP-01: the popup queue (modules/ui/popup-queue.js, the real script) waited for any

@@ -7827,6 +7827,67 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     check('#186 MB-R05: P2 activation immediately cancels running Expanding Land death visual, screen shake, overlay canvas and UI lock',
         fxCtx['_elDeathVisual'] === null && fxCtx['_screenShakeStart'] === 0 && fxCtx['_elDeathUiLockedUntil'] === 0 && clearedRects === 1,
         JSON.stringify({ vis: fxCtx['_elDeathVisual'], shake: fxCtx['_screenShakeStart'], lock: fxCtx['_elDeathUiLockedUntil'], clearedRects }));
+
+    /* the death burst of the same script (_spawnDeathBurst): 10 fragments of the victim's colour (grey without one) at
+     * the death point, none with reduced motion or with death particles off; Dying Light gives its palette, a virus
+     * (keepColour) keeps its own; at most 300 live fragments. Its picture (_getParticleBlob): one canvas per colour */
+    const fxMs = fxCtx['defaultmapsettings'] as Record<string, unknown>;
+    const fxParts = fxCtx['_deathParticles'] as Array<{ x: number; y: number; r: number; color: string }>;
+    const burst = fxCtx['_spawnDeathBurst'] as (x: number, y: number, size: number, color: string, keep?: boolean) => void;
+    Object.assign(fxCtx, { _lmDl: false, _lmDlApi: null });
+    const burstN = (f: () => void): Array<{ x: number; y: number; r: number; color: string }> => { fxParts.length = 0; f(); return fxParts.slice(); };
+    const offN = burstN(() => { fxMs['deathParticles'] = false; burst(10, 20, 100, '#ff0000'); }).length;
+    const reducedN = burstN(() => { Object.assign(fxMs, { deathParticles: true, reducedMotion: true }); burst(10, 20, 100, '#ff0000'); }).length;
+    fxMs['reducedMotion'] = false;
+    const red = burstN(() => burst(10, 20, 100, '#ff0000'));
+    const grey = burstN(() => burst(0, 0, 50, ''));
+    Object.assign(fxCtx, { _lmDl: true, _lmDlApi: { particlePalette: () => ['#a', '#b'] } });
+    const dl = burstN(() => burst(0, 0, 50, '#ff0000')), virus = burstN(() => burst(0, 0, 50, '#33ff33', true));
+    Object.assign(fxCtx, { _lmDl: false, _lmDlApi: null });
+    const capped = burstN(() => { for (let i = 0; i < 40; i++) burst(i, i, 50, '#ff0000'); }).length;
+    let blobsMade = 0;
+    fxCtx['document'] = { createElement: () => { blobsMade++; return { getContext: () => ({ createRadialGradient: () => ({ addColorStop() { } }), beginPath() { }, arc() { }, fill() { } }) }; } };
+    const blob = fxCtx['_getParticleBlob'] as (c: string) => object;
+    const blobOk = blob('#123456') === blob('#123456') && blob('#654321') !== blob('#123456') && blobsMade === 2;
+    const burstOk = offN === 0 && reducedN === 0 && red.length === 10 && red.every((p) => p.x === 10 && p.y === 20 && p.color === '#ff0000' && p.r >= 10.8 - 1e-9 && p.r <= 25.2 + 1e-9) &&
+        grey.length === 10 && grey.every((p) => p.color === '#808080') && dl.map((p) => p.color).join('').slice(0, 8) === '#a#b#a#b' &&
+        virus.every((p) => p.color === '#33ff33') && capped === 300 && blobOk;
+    check('death burst: 10 fragments of the victim colour at the death point (grey without one), none with reduced motion or death particles off; Dying Light palette, a virus keeps its colour; at most 300; one blob canvas per colour',
+        burstOk, JSON.stringify({ offN, reducedN, red: red.length, grey: grey.length, dl: dl.map((p) => p.color), capped, blobsMade }));
+
+    /* the PixiJS fallback chain (the real _lmPixiChain, _lmPixiKind, _lmGl2Ok and _lmPixiFailStep of render-pixi-init.js):
+     * WebGPU when chosen, then WebGL2 when the device has it, the PixiJS canvas backend always last; a failed backend
+     * is made again once, a timed-out or unsupported one is not; a library that did not load ends the chain. WebGL2 is
+     * asked once per page (the scratch context let go), and a lost context keeps WebGL2 in the chain */
+    {
+        const piSrc = fs.readFileSync('LMexpress/engine/core/render/render-pixi-init.js', 'utf8').replace(/\r\n/g, '\n');
+        let pref = 'webgl', gl2 = true, probes = 0, letGo = 0;
+        const cg: Record<string, unknown> = {
+            lmRenderBackendPref: () => pref,
+            document: { createElement: () => ({ getContext: (k: string) => { probes++; return k === 'webgl2' && gl2 ? { getExtension: () => ({ loseContext() { letGo++; } }) } : null; } }) }
+        };
+        vm.createContext(cg);
+        type Chain = { _lmGlLost?: boolean; _lmPixiChain(): string[]; _lmPixiKind(): string; _lmPixiFailStep(P: object): string };
+        const chainSrc = '({' + ['_lmPixiChain() {', '_lmPixiKind() {', '_lmGl2Ok() {', '_lmPixiFailStep(P) {'].map((h) => testHelpers.needBlock(piSrc, h, 'render-pixi-init.js')).join(',\n') + '})';
+        const mkChain = (p: string, has: boolean, lostBefore?: boolean): Chain => {
+            pref = p; gl2 = has;
+            const c = vm.runInContext(chainSrc, cg) as Chain;
+            if (lostBefore) c._lmGlLost = true;
+            return c;
+        };
+        const chainOf = (p: string, has: boolean, lostBefore?: boolean): string => mkChain(p, has, lostBefore)._lmPixiChain().join('>');
+        const chains = [chainOf('webgl', true), chainOf('webgpu', true), chainOf('webgpu', false), chainOf('webgl', false), chainOf('canvas', true), chainOf('webgl', false, true)];
+        const chainsOk = chains.join(' ') === 'webgl>canvas webgpu>webgl>canvas webgpu>canvas canvas canvas webgl>canvas';
+        const probesOk = probes === 4 && letGo === 2;
+        const w = mkChain('webgpu', true);
+        const walk: string[] = [w._lmPixiKind()];
+        for (const P of [{ libOk: true }, { libOk: true }, { libOk: true, timedOut: true }, { libOk: true }, { libOk: true }]) walk.push(w._lmPixiFailStep(P) + ':' + w._lmPixiKind());
+        const lib = mkChain('webgl', true), libStep = lib._lmPixiFailStep({ libOk: false }) + ':' + lib._lmPixiKind();
+        const uns = mkChain('webgl', true), unsStep = uns._lmPixiFailStep({ libOk: true, unsupported: true }) + ':' + uns._lmPixiKind();
+        const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
+        check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page',
+            chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+    }
 }
 
 /* #186 R08 / R09 / R10 / R11 follow-up regression coverage */
