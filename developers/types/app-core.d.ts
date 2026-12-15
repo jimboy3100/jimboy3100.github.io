@@ -273,9 +273,11 @@ interface LmApplication {
     /* the auth owner (a captcha) takes the pending request; its answer, checked against the request id */
     _lmQuickAuthPending(conn: LmConnection): ((ok: boolean) => void) | null;
     _lmQuickAudit(r: LmQuickRequest, outcome: LmQuickResult, detail?: string): void;
-    /* Date.now() auto-respawn pressed Play, the timer of the menu it put off */
+    /* Date.now() auto-respawn pressed Play (app-menu-visibility.js _lmMenuAwaitRespawn) */
     _lmAutoRespAt?: number;
-    _lmAutoRespMenuT?: number | null;
+    /* app-menu-visibility.js: drops the menu's put-off show; auto-respawn's Play (hide: the menu goes now) */
+    _lmMenuCancelPending?(): void;
+    _lmMenuAwaitRespawn(hide: boolean): void;
     _lmMenuRev?: number;
     _lmMenuVisibleNow?(): boolean;
     skipStats: boolean;

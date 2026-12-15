@@ -878,10 +878,7 @@
             }
             if (!stored || typeof stored !== 'object' || Array.isArray(stored))
                 return;
-            for (var id in chatCommand) {
-                if (Object.prototype.hasOwnProperty.call(chatCommand, id) && Object.prototype.hasOwnProperty.call(stored, id) && typeof stored[id] === 'string')
-                    chatCommand[id] = stored[id];
-            }
+            hotkeysSetup._lmCommandsMerge(stored);
             $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function () {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, this.id))
                     $(this).val(chatCommand[this.id]);

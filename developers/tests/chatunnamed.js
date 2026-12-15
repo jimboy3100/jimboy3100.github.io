@@ -4387,7 +4387,7 @@ unnamedLeaderboard();
     check('chat links LM-B15: join anchor has tabindex="0" and keyboard Enter/Space opens prompt once per key press', hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
     /* #146 B15-R1: focused interactive chat join link keeps Tab/Space/Enter ownership across input-handlers.js + chat-embeds.js in both dispatch orders */
     const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
-    const fnUiIdx = ihSrc.indexOf('function _isInteractiveUi');
+    const fnUiIdx = ihSrc.indexOf('function _lmKeyTake');
     const fnUpIdx = ihSrc.indexOf('document.onkeyup', fnUiIdx);
     const keySlice = ihSrc.slice(fnUiIdx, fnUpIdx);
     const cmdsFired = [];
@@ -4399,13 +4399,9 @@ unnamedLeaderboard();
         keyBlind: {},
         _lmBrowserKeys: {},
         _lmHeldByCode: {},
-        _lmKeyPressId: {},
-        _lmKeyFeedEpoch: {},
-        /* the focus a key was pressed at (6134f78af7): the player you control never changes here */
-        _lmKeyFocus: {},
-        _lmFocusNow: () => 0,
-        _lmHeldCmd: {},
-        _lmPressSeq: 0,
+        /* the press records (#266 FX-INPUT-01): the player you control never changes here */
+        _lmKeyPress: {},
+        _lmPressNew: () => ({ focus: 0, epoch: 0 }),
         hotkeys: { SPACE: 'hk-split', ENTER: 'hk-chat', TAB: 'hk-mb' },
         hotkeysCommand: {
             'hk-split': { keyDown() { cmdsFired.push('split'); } },
@@ -4461,9 +4457,7 @@ unnamedLeaderboard();
     for (const k of Object.keys(ihCtx['keyBlind']))
         delete ihCtx['keyBlind'][k];
     ihCtx['_lmHeldByCode'] = {};
-    ihCtx['_lmHeldCmd'] = {};
-    ihCtx['_lmKeyPressId'] = {};
-    ihCtx['_lmKeyFocus'] = {};
+    ihCtx['_lmKeyPress'] = {};
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key', b15NoGame && canvasSplits && hudKeysPlay, JSON.stringify({ b15NoGame, canvasSplits, hudKeysPlay, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2, hSp, hEn, hTb }));
@@ -4483,7 +4477,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         ihCtx['hotkeys']['W'] = 'hk-split';
@@ -4537,7 +4531,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         cmdsFired.length = 0;
@@ -4568,7 +4562,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         const appWin = ihCtx['application'];
@@ -4610,7 +4604,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         appWin._lmMenuVisibleNow = () => winMenu;
@@ -4697,12 +4691,12 @@ unnamedLeaderboard();
         vm.createContext(mvCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8'), mvCtx, { filename: 'app-menu-visibility.js' });
         const A = menuApp;
-        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmHeldCmdOf'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
+        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmKeyTake'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
         const timers = [], winUp = [];
         const kDoc = { getElementById: getById };
         const kCtx = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, document: kDoc, application: menuApp, $: jq,
-            keyBlind: {}, _lmHeldByCode: {}, _lmKeyPressId: {}, _lmKeyFeedEpoch: {}, _lmKeyFocus: {}, _lmFocusNow: () => 0, _lmHeldCmd: {}, _lmPressSeq: 0,
+            keyBlind: {}, _lmHeldByCode: {}, _lmKeyPress: {}, _lmPressNew: () => ({ focus: 0, epoch: 0 }),
             hotkeys: {}, hotkeysCommand: {},
             hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (ev) => (ev.key === 'Escape' ? 'ESC' : ev.key.toUpperCase()) },
             setTimeout: (f) => { timers.push(f); return timers.length; },

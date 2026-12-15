@@ -67,10 +67,7 @@
                     window.application._lmSpawnEntryOwner = null;
                     window.application._lmSpawnTries = 0;
                     window.application._lmLifeStartAt = 0;
-                    if (window.application._lmAutoRespMenuT != null) {
-                        clearTimeout(window.application._lmAutoRespMenuT);
-                        window.application._lmAutoRespMenuT = null;
-                    }
+                    if (typeof window.application._lmMenuCancelPending === 'function') window.application._lmMenuCancelPending();
                     if (!keep && typeof application._lmResetAudioSession === 'function') application._lmResetAudioSession('flush');
                     if (!keep && typeof application._lmDisposeChatMedia === 'function') {
                         application._lmDisposeChatMedia(typeof document !== 'undefined' ? document.getElementById('toast-container') : null);
