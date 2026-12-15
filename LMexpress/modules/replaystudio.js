@@ -18,7 +18,7 @@
  * that info array ({lmrs: 1, ...}), which older versions never read.
  *
  * Seeking back empties the world and replays the packets from the newest complete starting point
- * (packet 0, or a "clear all" packet the playback has passed: see CARRY) up to the target, in slices
+ * (packet 0, or a "clear all" packet the playback has passed: see lmReplayCheckpointTake, replay-runtime.js) up to the target, in slices
  * so the page stays responsive; forward seeks only run ahead. Playing backwards goes in such steps
  * (the packets only say what changed, so they cannot be undone one by one); it is not continuous. */
 (function () {
@@ -1496,7 +1496,7 @@
     /* ------------------------------------------------------------------ */
     /* dir: 1 forwards, -1 backwards; stopAt: pause there (the End packet of a ?replay= link) */
     /* driving: the playback session (the Studio plays the replay connection shown); playing / paused /
-     * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
+     * at the end is only the transport inside it. base, cpRec: the starting states (see lmReplayCheckpointTake, replay-runtime.js) */
     var P = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
     var playEpoch = 0;
     /* a new epoch of the played world (a start, a seek, a stop, a rebuild): also told to the renderer
