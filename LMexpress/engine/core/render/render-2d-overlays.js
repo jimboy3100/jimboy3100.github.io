@@ -856,14 +856,11 @@
             return ran;
         },
         /* the camera when the tab comes back (#146 LM-B43): where the frame will put it, the multibox frame
-         * (getMultiboxFrame: the player you control, the middle of the players) when it owns the camera,
-         * else the main view; the view centre the cursor reads goes with it, as renderFrame does */
+         * (the player you control, the middle of the players) when it owns the camera, else the main view; the
+         * view centre the cursor reads goes with it by setView's own rule (_lmCamFrame, #253 ROOT-A09-06) */
         _lmResumeCam() {
-            var f = typeof drawRender.getMultiboxFrame === 'function' ? drawRender.getMultiboxFrame(LM.playerSize) : null;
-            if (f && Number.isFinite(f.x) && Number.isFinite(f.y)) {
-                LM.viewX = f.x;
-                LM.viewY = f.y;
-            }
+            if (typeof drawRender._lmCamFrame === 'function')
+                drawRender._lmCamFrame(LM.playerSize);
             if (Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
                 drawRender.camX = LM.viewX;
                 drawRender.camY = LM.viewY;

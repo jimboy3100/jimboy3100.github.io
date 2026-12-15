@@ -129,17 +129,11 @@
                 if (LM._lmMmHover || LM._lmPointerOut) { _wsPanDX = 0; _wsPanDY = 0; }
                 // Pan speed: ~50 game units per 60 fps frame at full displacement (frame-rate independent)
                 var _wsPanSpeed = 50 * _lmF;
-                LM._worldSpecPanX += _wsPanDX * _wsPanSpeed;
-                LM._worldSpecPanY += _wsPanDY * _wsPanSpeed;
-                /* Keep the camera on the (circular) map: the pan grew without
-                 * limit, so holding the mouse at an edge drifted into the void
-                 * and took as long to come back. The minimap click's clamp too
-                 * (lmCoords.mapCircleClamp, #253 ROOT-A09-04). */
-                var _wsIn = this._lmPanPt || (this._lmPanPt = { x: 0, y: 0 });
-                if (lmCoords.mapCircleClamp(LM, targetCamX + LM._worldSpecPanX, targetCamY + LM._worldSpecPanY, _wsIn)) {
-                    LM._worldSpecPanX = _wsIn.x - targetCamX;
-                    LM._worldSpecPanY = _wsIn.y - targetCamY;
-                }
+                /* Kept on the (circular) map: the pan grew without limit, so holding
+                 * the mouse at an edge drifted into the void and took as long to come
+                 * back. The minimap click's clamp too (lmCoords.panBy, the pan's one
+                 * writer with panTo / panFlip: #253 ROOT-A09-04, A1-07). */
+                lmCoords.panBy(LM, _wsPanDX * _wsPanSpeed, _wsPanDY * _wsPanSpeed, targetCamX, targetCamY);
                 targetCamX += LM._worldSpecPanX;
                 targetCamY += LM._worldSpecPanY;
             }
@@ -150,8 +144,7 @@
                 Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
                 _lmDirWS = typeof LM._lmDirCam === 'function' ? LM._lmDirCam() : null;
                 if (_lmDirWS) {
-                    LM._worldSpecPanX = _lmDirWS.x - LM.viewX;
-                    LM._worldSpecPanY = _lmDirWS.y - LM.viewY;
+                    lmCoords.panTo(LM, _lmDirWS.x, _lmDirWS.y, LM.viewX, LM.viewY, false);
                     targetCamX = _lmDirWS.x;
                     targetCamY = _lmDirWS.y;
                 }
@@ -165,14 +158,10 @@
              */
             var _mbZoomSize = LM.playerSize;
             var _mbPlaying = false;
-            var _mbFrame = this.getMultiboxFrame(LM.playerSize);
+            var _mbFrame = this._lmCamFrame(LM.playerSize);
             if (_mbFrame) {
                 targetCamX = _mbFrame.x;
                 targetCamY = _mbFrame.y;
-                /* the cursor (getCursorPosition) and anything else reading the view
-                 * centre see the same point as the camera */
-                LM.viewX = targetCamX;
-                LM.viewY = targetCamY;
                 _mbZoomSize = _mbFrame.size;
                 _mbPlaying = true;
             }
@@ -395,6 +384,18 @@
          * not pull the camera. both = the largest weight used (0 = only the
          * controlled player). size: the controlled player's size, for Auto zoom.
          */
+        /* #253 ROOT-A09-06: the multibox frame when it owns the camera (getMultiboxFrame; null: it does not), with the
+         * view centre moved onto it, so the cursor (getCursorPosition) and anything else reading LM.viewX / Y see the
+         * same point as the camera. The one place of that rule: each frame (setView) and the tab return (_lmResumeCam,
+         * render-2d-overlays.js), which then snaps the next setView onto its target. */
+        _lmCamFrame(mainSize) {
+            var f = this.getMultiboxFrame(mainSize);
+            if (f && Number.isFinite(f.x) && Number.isFinite(f.y)) {
+                LM.viewX = f.x;
+                LM.viewY = f.y;
+            }
+            return f;
+        },
         getMultiboxFrame(mainSize) {
             if (!LM.multiBoxPlayerExists || typeof spects === 'undefined' || !spects || !spects.length) return null;
             var f = this._lmMbCam || (this._lmMbCam = { boxes: [], who: [], n: 0, units: 0, mainSize: 0, now: 0, out: { x: 0, y: 0, zoom: 1, both: 0, size: 0 } });

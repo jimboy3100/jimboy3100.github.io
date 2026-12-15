@@ -5982,7 +5982,7 @@ groups.on() && (() => {
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
                 .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
-            'Object.assign(drawRender, {' + rf.symbol('setView') + '});\n' +
+            'Object.assign(drawRender, {' + rf.symbol('setView') + ',\n' + rf.symbol('_lmCamFrame') + '});\n' +
             'var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;\n' + mg.symbol('lmGhostObsAtRow'), ctx);
         const L2 = lm as unknown as SecLm, A = app as unknown as SecApp;
         const packets = () => {
@@ -22486,11 +22486,13 @@ groups.on() && (() => {
         const dr2: Record<string, unknown> = { getMultiboxFrame: () => ({ x: 100, y: 100 }), camX: 0, camY: 0 };
         const lm2: Record<string, unknown> = { viewX: -400, viewY: -300, playerSize: 100 };
         const rCtx: Record<string, unknown> = {
-            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, application: {},
+            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, LM: lm2, application: {},
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
         };
         rCtx['window'] = rCtx;
         vm.createContext(rCtx);
+        /* setView's own rule of the multibox frame and the view centre (render-frame.js _lmCamFrame, #253 ROOT-A09-06) */
+        vm.runInContext('Object.assign(drawRender, {' + sourceAst.symbols(rd('LMexpress/engine/core/render/render-frame.js'), 'render-frame.js').symbol('_lmCamFrame') + '});', rCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-2d-overlays.js'), rCtx);
         (dr2 as { _lmResumeCam(): void })._lmResumeCam();
         const resumed = dr2['camX'] + ',' + dr2['camY'] + '|' + lm2['viewX'] + ',' + lm2['viewY'];

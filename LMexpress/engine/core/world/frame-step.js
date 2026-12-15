@@ -95,10 +95,12 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
         prof = null;
     view.setView(frameAt, stalled);
     var invScale = 1.0 / (view.scale || 1);
-    LM.camMinX = view.camX - view.canvasWidth * 0.5 * invScale;
-    LM.camMinY = view.camY - view.canvasHeight * 0.5 * invScale;
-    LM.camMaxX = view.camX + view.canvasWidth * 0.5 * invScale;
-    LM.camMaxY = view.camY + view.canvasHeight * 0.5 * invScale;
+    /* #253 ROOT-A09-07: the visible box (screen*) and the processing box (cam*) start equal; calMinMax grows only
+     * the processing box by the server views */
+    LM.camMinX = LM.screenMinX = view.camX - view.canvasWidth * 0.5 * invScale;
+    LM.camMinY = LM.screenMinY = view.camY - view.canvasHeight * 0.5 * invScale;
+    LM.camMaxX = LM.screenMaxX = view.camX + view.canvasWidth * 0.5 * invScale;
+    LM.camMaxY = LM.screenMaxY = view.camY + view.canvasHeight * 0.5 * invScale;
     if (prof && (t = lmWorldStepPhase(prof, 'camera', t)) < 0)
         prof = null;
     LM.getCursorPosition();
@@ -305,11 +307,11 @@ function lmWorldChatCellOwner(c, lm) {
     return null;
 }
 function lmWorldChatBetterAnchor(c, best, lm) {
-    // Prefer a centre inside the viewport, then the largest visible piece.
+    // Prefer a centre on screen (the visible box, not the processing box calMinMax grows: #253 ROOT-A09-07), then the largest visible piece.
     if (!best)
         return true;
-    var centered = c.x >= lm.camMinX && c.x <= lm.camMaxX && c.y >= lm.camMinY && c.y <= lm.camMaxY;
-    var bestCentered = best.x >= lm.camMinX && best.x <= lm.camMaxX && best.y >= lm.camMinY && best.y <= lm.camMaxY;
+    var centered = c.x >= lm.screenMinX && c.x <= lm.screenMaxX && c.y >= lm.screenMinY && c.y <= lm.screenMaxY;
+    var bestCentered = best.x >= lm.screenMinX && best.x <= lm.screenMaxX && best.y >= lm.screenMinY && best.y <= lm.screenMaxY;
     return (centered && !bestCentered) || (centered === bestCentered &&
         (c.size > best.size || (c.size === best.size && c.id < best.id)));
 }
