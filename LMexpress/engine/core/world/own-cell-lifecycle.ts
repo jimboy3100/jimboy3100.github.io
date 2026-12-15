@@ -228,63 +228,13 @@
 
 
                                 /*
-                                 * =================================================
-                                 * SHOW THE LM DEATH SCREEN DIRECTLY
-                                 * =================================================
-                                 *
-                                 * DO NOT call:
-                                 *
-                                 *      application.showMenu(300)
-                                 *
-                                 * here.
-                                 *
-                                 * showMenu() contains an MC.showNickDialog branch
-                                 * which independently hides/shows .menu-panel and
-                                 * #stats. That is exactly what we do NOT want in
-                                 * this single-owner death lifecycle.
+                                 * The death screen through the menu owner's death mode
+                                 * (#266 FX-WORLD-25): at once, the main panel and the
+                                 * stats (agarStatsAfterDeath), without MC's nick dialog
+                                 * (which hides and shows .menu-panel and #stats on its
+                                 * own). It was written here by hand, past the owner.
                                  */
-
-                                $('#overlays')
-                                    .stop(
-                                        true,
-                                        true
-                                    )
-                                    .show();
-
-
-                                $('#helloContainer')
-                                    .stop(
-                                        true,
-                                        true
-                                    )
-                                    .show();
-
-
-                                $('.ogario-menu')
-                                    .show();
-
-
-                                $('.menu-panel')
-                                    .hide();
-
-                                $('#main-panel')
-                                    .stop(
-                                        true,
-                                        true
-                                    )
-                                    .show();
-
-                                if (
-                                    application
-                                        .agarStatsAfterDeath()
-                                ) {
-                                    $('#stats')
-                                        .stop(
-                                            true,
-                                            true
-                                        )
-                                        .show();
-                                }
+                                application.showMenu(0, 'death');
 
 
                                 /*

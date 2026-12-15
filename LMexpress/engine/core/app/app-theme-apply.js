@@ -319,9 +319,7 @@
             window._lmClockTop = a;
             $('#pause-hud').css('top', n + 'px');
             $('#target-hud').css('padding-top', r + 'px');
-            /* a HUD layout keeps the resized boxes on screen */
-            if (window.LMHudEditor)
-                window.LMHudEditor.refresh();
+            /* (a HUD layout keeps the resized boxes on screen: its ResizeObserver, #266 FX-UI-07) */
             /* #219 phones: the leaderboard fit and the controls around the minimap follow the new sizes
              * (once in the next frame while pinching) */
             var mh = window._lmMobileHost;
@@ -386,8 +384,7 @@
                  * its size and wraps. 20px: their 10px left edge; 36px: the line box's 10px padding and a margin */
                 '#messages,#toast-container,#chat-box{max-width:calc(100vw - 20px)}#message-box{max-width:calc(100vw - 36px)}';
             this.addCustomCSS('chatScaleCSS', css);
-            if (window.LMHudEditor)
-                window.LMHudEditor.refresh();
+            /* (a HUD layout keeps the resized chat boxes on screen: its ResizeObserver, #266 FX-UI-07) */
         },
         setMiniMap() {
             this.setMiniMapFont();
@@ -450,9 +447,7 @@
                     }
                 }
             }
-            /* a moved minimap (HUD layout) is kept on screen when it grows (enlarge hotkey, slider) */
-            if (window.LMHudEditor)
-                window.LMHudEditor.refresh();
+            /* (a moved minimap, HUD layout, is kept on screen when it grows: the layout's ResizeObserver, #266 FX-UI-07) */
             if (application) {
                 application.resetMiniMapSectors();
             }

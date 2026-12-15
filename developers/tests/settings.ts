@@ -11948,7 +11948,9 @@ if (groups.on()) {
     const KEY = 'lmHudLayouts';
     type MmHe = { owns(id: string): boolean; usable(id: string): boolean; saveLayout(n: string, c: unknown): string; applyLayout(n: string, q?: boolean): boolean;
         core: { cleanComps(c: unknown): Record<string, Record<string, unknown>> } };
-    const page = (mem: Map<string, string>, mobile: boolean) => {
+    /* a ResizeObserver of the page (#266 FX-UI-07): its callback, the observed elements, the timers started */
+    type RoStub = { cb: (() => void) | null; seen: unknown[]; intervals: number };
+    const page = (mem: Map<string, string>, mobile: boolean, ro?: RoStub) => {
         type Node0 = { id: string; textContent: string; parentNode: unknown };
         const head = { kids: [] as Node0[], appendChild(n: Node0) { head.kids.push(n); n.parentNode = head; return n; },
             removeChild(n: Node0) { head.kids = head.kids.filter((k) => k !== n); n.parentNode = null; return n; } };
@@ -11962,9 +11964,18 @@ if (groups.on()) {
                 getElementById: (id: string) => head.kids.find((k) => k.id === id) || null,
                 querySelector: (sel: string) => sel === '#helloContainer' ? menu : null, querySelectorAll: () => [], addEventListener() { } },
             innerWidth: 1280, innerHeight: 720, LM_IS_MOBILE: mobile, console,
-            setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
+            setInterval: () => { if (ro) ro.intervals++; return 1; }, clearInterval() { }, setTimeout: () => 1, requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
             addEventListener() { }, lmT: (k: string) => k, _lmHooks: { on: (n: string, f: (d: unknown) => void) => { hooks[n] = f; } }
         };
+        if (ro) {
+            const r = ro;
+            ctx['ResizeObserver'] = class {
+                constructor(cb: () => void) { r.cb = cb; }
+                observe(el: unknown) { r.seen.push(el); }
+                unobserve(el: unknown) { r.seen = r.seen.filter((x) => x !== el); }
+                disconnect() { r.seen = []; }
+            };
+        }
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(heJs, ctx, { filename: 'hudeditor.js' });
@@ -11972,7 +11983,10 @@ if (groups.on()) {
             he: ctx['LMHudEditor'] as MmHe,
             css: () => { const s = head.kids.find((k) => k.id === 'lm-hud-layout'); return s ? s.textContent : ''; },
             /* the menu opens, drawn 920 x 600 */
-            open: () => { rect = { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 }; if (hooks['menuVisibility']) hooks['menuVisibility']({ visible: true }); const f = raf; raf = null; if (f) f(); }
+            open: () => { rect = { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 }; if (hooks['menuVisibility']) hooks['menuVisibility']({ visible: true }); const f = raf; raf = null; if (f) f(); },
+            menu,
+            /* the menu drawn 920 x 600 with no event of its own: only its size changed (the ResizeObserver reports it) */
+            grow: () => { rect = { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 }; if (ro && ro.cb) ro.cb(); const f = raf; raf = null; if (f) f(); }
         };
     };
     const mm: Record<string, unknown> = {};
@@ -12016,6 +12030,23 @@ if (groups.on()) {
     } catch (eM) { mm['error'] = String(eM); }
     check('owner 2026-12-15 HUD editor Main menu: a saved menu position is drawn over the menu fit at load and kept on screen when the menu opens, survives a reload, a reset gives it back to the fit, it is never hidden, a phone neither draws nor offers it, and the editor measures the closed menu with #overlays',
         ok, J(mm));
+    /* #266 FX-UI-07: a moved box is measured again when its size changes (the layout owner's ResizeObserver on the boxes
+     * it moves), with no 1 s timer; a layout ended lets them go. It was re-measured by a 1 s interval */
+    const fx: Record<string, unknown> = {};
+    try {
+        const far = { h: 'c', x: 2000, v: 'c', y: 0, s: 1 };
+        const mem = new Map<string, string>([[KEY, J({ v: 1, active: 'Mine', list: [{ name: 'Mine', c: { mainMenu: far } }], prefs: { snap: true, grid: 0 } })]]);
+        const ro: RoStub = { cb: null, seen: [], intervals: 0 };
+        const p = page(mem, false, ro);
+        fx['observed'] = ro.seen.length === 1 && ro.seen[0] === p.menu;
+        fx['noTimer'] = ro.intervals === 0;
+        p.grow();
+        fx['clampedOnSize'] = /#helloContainer\{[^}]*left:calc\(50% \+ 180px\)!important/.test(p.css());
+        fx['settled'] = ro.seen.length === 1;
+        fx['released'] = !!p.he.saveLayout('Mine', {}) && p.he.applyLayout('Mine', true) && ro.seen.length === 0 && ro.intervals === 0;
+    } catch (eF) { fx['error'] = String(eF); }
+    check('#266 FX-UI-07: the HUD layout measures a moved box again when its size changes (one ResizeObserver on the moved boxes, no 1 s timer) and lets the boxes go when the layout ends',
+        Object.keys(fx).length === 5 && Object.keys(fx).every((k) => fx[k] === true), J(fx));
 }
 if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
