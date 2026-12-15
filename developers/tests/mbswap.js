@@ -3288,7 +3288,7 @@ if (groups.on()) {
             console, Object, Number, String, Math, isFinite, parseFloat, log, performance: { now: () => 1000 },
             setTimeout: (f) => { later.push(f); return later.length; },
             document: { hidden: false, addEventListener: add('doc:'), activeElement: null, getElementById: () => null },
-            addEventListener: add('win:'), location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+            addEventListener: add('win:'), LMEvents: { on: add('ev:') }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
             keyBlind: {}, hotkeys: { E: 'hk-macroFeed', TAB: 'hk-multiboxswap', 'MOUSE 4': 'hk-macroFeed' },
             hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-multiboxswap': cmd('tab', false), 'hk-other': cmd('other', true) },
             hotkeysSetup: {
@@ -3331,7 +3331,11 @@ if (groups.on()) {
         ['mouse 4 on macro feed, a click 500 ms after the focus came back (Alt+Tab) and one with the focus all along: both feed', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; m(900); h.fire('win:blur'); h.fire('win:focus'); m(1500); }, 'feed:down,feed:up,feed:down,feed:up'],
         /* #266 FX-INPUT-02: a hold command without a check of its own (the stand-in, as the radial menu) bound to E and mouse 4:
          * its keyUp runs once, at the last release (the release of E while mouse 4 held it ended it) */
-        ['E and mouse 4 on one hold command: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.down(69); h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.up(69); h.log.push('|'); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'other:down,other:down,|,other:up']
+        ['E and mouse 4 on one hold command: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.down(69); h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.up(69); h.log.push('|'); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'other:down,other:down,|,other:up'],
+        /* #272 HK-272-R01: an add-on button (lm-command) holds through the same press owner: let go in either order with E,
+         * the keyUp runs at the last release; a replay start ends its hold with the keys, its late up runs nothing */
+        ['E and an add-on button on one hold command, E let go first: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.down(69); h.fire('doc:lm-command', { detail: 'hk-other:down' }); h.up(69); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-other:up' }); }, 'other:down,other:down,|,other:up'],
+        ['an add-on button on macro feed held (a second down ignored), a replay starts: one feed up; the late up none', (h) => { h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('ev:replayStart'); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-macroFeed:up' }); }, 'feed:down,feed:up,|']
     ];
     const bad = [];
     for (const [name, run, want] of cases) {
