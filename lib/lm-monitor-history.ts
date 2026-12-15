@@ -52,12 +52,8 @@
         player_ips?:Array<{ip:string;country?:string;sessions?:Scalar;last_seen?:number}>;
         ip_players?:Array<{player_id:string;nickname?:string;sessions?:Scalar}>;
     }
-    function record(value:unknown):JsonRecord|null {
-        return value!==null&&typeof value==='object'&&!Array.isArray(value)
-            ? value as JsonRecord:null;
-    }
     function requireRecord(value:unknown):JsonRecord {
-        const r=record(value);
+        const r=LMMonitorCommon.record(value);
         if(!r)throw Error('Invalid history response record');
         return r;
     }
@@ -169,12 +165,6 @@
     const checkAuth=gate.checkAuth;
     gate.bind();
     function _lmMonT(k:string,en:string):string{return LMMonitorCommon.translate(k,en);}
-    function fmtMon(tpl:string,vars:Record<string,string|number>):string{
-        let out=tpl;
-        for(const k of Object.keys(vars))
-            out=out.split('{'+k+'}').join(String(vars[k]));
-        return out;
-    }
     function esc(v:unknown):string{return LMMonitorCommon.escape(v);}
     function ccOf(v:unknown):string{return LMMonitorCommon.countryCode(v);}
     function formatTime(v:number|null|undefined):string{return LMMonitorCommon.formatTime(v);}
@@ -199,7 +189,7 @@ const LM_MON_TAG_KEY = 'lmMonTagHashes';
 let _lmMonTags:Record<string,string>=(function(){
     const out:Record<string,string>=Object.create(null);
     try {
-        const parsed=record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
+        const parsed=LMMonitorCommon.record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
         if(parsed)for(const [key,value] of Object.entries(parsed)){
             if(/^h:[0-9a-f]{8}$/.test(key)&&typeof value==='string')out[key]=value;
         }
@@ -347,7 +337,7 @@ function openIpPop(btn:HTMLElement):void {
     apiFetch(IP_INFO_URL + '?' + q, options).then(res => res.ok ? gate.readJson(res, options) : null)
         .then((j:unknown)=>{
             // Existing endpoint shape; assertion is not schema verification.
-            const data=record(j);
+            const data=LMMonitorCommon.record(j);
             show(data&&'geo' in data?data as PopupInfo:null,'done');
         })
         .catch(() => show(null, 'done')).finally(() => {
@@ -377,7 +367,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
     }
     function decodePopulation(value:unknown):PopulationData|null {
-        const root = record(value);
+        const root = LMMonitorCommon.record(value);
         if (!root || root['schema'] !== 1 || !Array.isArray(root['hours']) || !Array.isArray(root['days']) || !Array.isArray(root['heat']))
             return null;
         const from = populationInteger(root['from']), to = populationInteger(root['to']), coverage = populationInteger(root['coverageFrom']);
@@ -389,7 +379,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             return null;
         const hours:PopulationHour[] = [];
         for (const raw of root['hours']) {
-            const row = record(raw);
+            const row = LMMonitorCommon.record(raw);
             const start = populationInteger(row?.['start']), duration = populationInteger(row?.['seconds']), peak = populationInteger(row?.['peak']);
             if (start === null || duration === null || duration > 3600 || (duration > 0 && peak === null))
                 return null;
@@ -397,7 +387,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         }
         const days:PopulationDay[] = [];
         for (const raw of root['days']) {
-            const row = record(raw);
+            const row = LMMonitorCommon.record(raw);
             const start = populationInteger(row?.['start']), duration = populationInteger(row?.['seconds']), unique = populationInteger(row?.['unique']);
             if (start === null || duration === null || duration > 86400 || (duration > 0 && unique === null))
                 return null;
@@ -405,7 +395,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         }
         const heat:PopulationHeat[] = [];
         for (const raw of root['heat']) {
-            const row = record(raw);
+            const row = LMMonitorCommon.record(raw);
             const seconds = populationInteger(row?.['seconds']), connectionSeconds = populationInteger(row?.['connectionSeconds']);
             if (seconds === null || connectionSeconds === null)
                 return null;
@@ -418,27 +408,27 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface RetentionCohort { start:number; size:number; d1:number|null; d7:number|null; }
     interface RetentionData { newIds:number; returningIds:number; excludedEphemeral:number; d1:RetentionSummary; d7:RetentionSummary; days:RetentionDay[]; cohorts:RetentionCohort[]; }
     function decodeRetention(value:unknown):RetentionData|null {
-        const root=record(value);
+        const root=LMMonitorCommon.record(value);
         if(!root||root['schema']!==1||!Array.isArray(root['days'])||root['days'].length>31||!Array.isArray(root['cohorts'])||root['cohorts'].length>30)
             return null;
         const newIds=populationInteger(root['newIds']),returningIds=populationInteger(root['returningIds']),excludedEphemeral=populationInteger(root['excludedEphemeral']);
         if(newIds===null||returningIds===null||excludedEphemeral===null) return null;
         const summaries:RetentionSummary[]=[];
         for(const key of ['d1','d7']){
-            const row=record(root[key]);
+            const row=LMMonitorCommon.record(root[key]);
             const eligible=populationInteger(row?.['eligible']),returned=populationInteger(row?.['returned']);
             if(eligible===null||returned===null||returned>eligible) return null;
             summaries.push({eligible,returned});
         }
         const days:RetentionDay[]=[];
         for(const raw of root['days']){
-            const row=record(raw),start=populationInteger(row?.['start']),fresh=populationInteger(row?.['newIds']),returning=populationInteger(row?.['returningIds']);
+            const row=LMMonitorCommon.record(raw),start=populationInteger(row?.['start']),fresh=populationInteger(row?.['newIds']),returning=populationInteger(row?.['returningIds']);
             if(start===null||start>253402300799||start%86400!==0||fresh===null||returning===null||typeof row?.['partial']!=='boolean'||typeof row?.['available']!=='boolean') return null;
             days.push({start,newIds:fresh,returningIds:returning,partial:row['partial'],available:row['available']});
         }
         const cohorts:RetentionCohort[]=[];
         for(const raw of root['cohorts']){
-            const row=record(raw),start=populationInteger(row?.['start']),size=populationInteger(row?.['size']);
+            const row=LMMonitorCommon.record(raw),start=populationInteger(row?.['start']),size=populationInteger(row?.['size']);
             const d1=populationInteger(row?.['d1']),d7=populationInteger(row?.['d7']);
             if(start===null||start>253402300799||start%86400!==0||size===null||size===0||
                 (row?.['d1']!==null&&(d1===null||d1>size))||(row?.['d7']!==null&&(d7===null||d7>size))) return null;
@@ -457,21 +447,21 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     function renderRetention(value:unknown,hasCoverage:boolean):void {
         clearRetention();
         if(!hasCoverage){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.noCoverage','No recorded history coverage.');return;}
-        if(record(value)?.['error']==='range_too_large'){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.tooManyStarts','Too many connection starts; select a shorter period.');return;}
+        if(LMMonitorCommon.record(value)?.['error']==='range_too_large'){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.tooManyStarts','Too many connection starts; select a shorter period.');return;}
         const data=decodeRetention(value);
         if(!data){required('lm-ret-status').textContent=_lmMonT('site.monitor.history.ret.unavailableApi','Retention analytics unavailable on this API version.');return;}
         required('lm-ret-new').textContent=String(data.newIds);
         required('lm-ret-returning').textContent=String(data.returningIds);
         required('lm-ret-d1').textContent=retentionRate(data.d1.returned,data.d1.eligible);
         required('lm-ret-d7').textContent=retentionRate(data.d7.returned,data.d7.eligible);
-        required('lm-ret-d1-base').textContent=fmtMon(_lmMonT('site.monitor.history.ret.eligibleBase','{returned} / {eligible} eligible IDs'),{returned:data.d1.returned,eligible:data.d1.eligible});
-        required('lm-ret-d7-base').textContent=fmtMon(_lmMonT('site.monitor.history.ret.eligibleBase','{returned} / {eligible} eligible IDs'),{returned:data.d7.returned,eligible:data.d7.eligible});
-        required('lm-ret-status').textContent=fmtMon(_lmMonT('site.monitor.history.ret.status','Recorded connection starts · {excluded} session-scoped IDs excluded · partial UTC days marked *; hatched bars indicate unavailable coverage'),{excluded:data.excludedEphemeral});
+        required('lm-ret-d1-base').textContent=LMMonitorCommon.format(_lmMonT('site.monitor.history.ret.eligibleBase','{returned} / {eligible} eligible IDs'),{returned:data.d1.returned,eligible:data.d1.eligible});
+        required('lm-ret-d7-base').textContent=LMMonitorCommon.format(_lmMonT('site.monitor.history.ret.eligibleBase','{returned} / {eligible} eligible IDs'),{returned:data.d7.returned,eligible:data.d7.eligible});
+        required('lm-ret-status').textContent=LMMonitorCommon.format(_lmMonT('site.monitor.history.ret.status','Recorded connection starts · {excluded} session-scoped IDs excluded · partial UTC days marked *; hatched bars indicate unavailable coverage'),{excluded:data.excludedEphemeral});
         const maximum=Math.max(1,...data.days.map(d=>d.newIds+d.returningIds));
         required('lm-ret-daily').innerHTML=data.days.map(d=>{
             const label=populationTime(d.start,true)+(d.partial?'*':'');
             if(!d.available) return '<div class="lm-ret-row" title="'+esc(_lmMonT('site.monitor.history.ret.noRecordedCoverage','No recorded coverage'))+'"><span>'+esc(label)+'</span><span class="lm-ret-track lm-pop-missing"></span><strong>–</strong></div>';
-            const desc=fmtMon(_lmMonT('site.monitor.history.ret.dailyRowTitle','{label} UTC: {newIds} new, {returningIds} returning'),{label,newIds:d.newIds,returningIds:d.returningIds});
+            const desc=LMMonitorCommon.format(_lmMonT('site.monitor.history.ret.dailyRowTitle','{label} UTC: {newIds} new, {returningIds} returning'),{label,newIds:d.newIds,returningIds:d.returningIds});
             return '<div class="lm-ret-row" title="'+esc(desc)+'"><span>'+esc(label)+'</span><span class="lm-ret-track" aria-hidden="true"><i class="lm-ret-fresh" style="width:'+
                 (d.newIds*100/maximum).toFixed(2)+'%"></i><i class="lm-ret-return" style="width:'+(d.returningIds*100/maximum).toFixed(2)+'%"></i></span><strong>'+d.newIds+' / '+d.returningIds+'</strong></div>';
         }).join('');
@@ -526,17 +516,17 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             heat += '<span>'+esc(weekday[day])+'</span>';
             for (let hour=0;hour<24;hour++) {
                 const value=means[day*24+hour];
-                const title=weekday[day]+' '+String(hour).padStart(2,'0')+':00 UTC · '+(value===null?_lmMonT('site.monitor.history.pop.noCoverage','No coverage'):fmtMon(_lmMonT('site.monitor.history.pop.avgRecordedConnections','{value} average recorded connections'),{value:value.toFixed(2)}));
+                const title=weekday[day]+' '+String(hour).padStart(2,'0')+':00 UTC · '+(value===null?_lmMonT('site.monitor.history.pop.noCoverage','No coverage'):LMMonitorCommon.format(_lmMonT('site.monitor.history.pop.avgRecordedConnections','{value} average recorded connections'),{value:value.toFixed(2)}));
                 heat += '<span class="lm-pop-cell'+(value===null?' lm-pop-missing':'')+'" title="'+esc(title)+'" aria-label="'+esc(title)+'" style="--level:'+(value===null?0:Math.round(15+85*value/max))+'%"></span>';
             }
         }
         required('lm-pop-heat').innerHTML=heat;
-        required('lm-pop-status').textContent = fmtMon(_lmMonT('site.monitor.history.pop.recordedRange','Recorded range: {from} to {to} UTC'),{
+        required('lm-pop-status').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.history.pop.recordedRange','Recorded range: {from} to {to} UTC'),{
             from:new Date(data.from*1000).toISOString().slice(0,16).replace('T',' '),
             to:new Date(data.to*1000).toISOString().slice(0,16).replace('T',' ')
         })+
             (data.coverage>data.from?' · '+_lmMonT('site.monitor.history.pop.earlierUnavailable','Earlier coverage unavailable'):'')+
-            (data.excluded?' · '+fmtMon(_lmMonT('site.monitor.history.pop.unclosedExcluded','{count} unclosed records excluded'),{count:data.excluded}):'');
+            (data.excluded?' · '+LMMonitorCommon.format(_lmMonT('site.monitor.history.pop.unclosedExcluded','{count} unclosed records excluded'),{count:data.excluded}):'');
     }
     interface HistoricalVersionRow { version:string; count:number; }
     interface HistoricalVersionDay { start:number;samples:number;expected:number;total:number;buildKnown:number;loaderKnown:number;buildComplete:boolean;loaderComplete:boolean;build:HistoricalVersionRow[];loader:HistoricalVersionRow[]; }
@@ -544,7 +534,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface HistoricalVersionWindow { samples:number;expected:number;total:number;known:number;complete:boolean;versions:Map<string,number>; }
     let historicalVersions: HistoricalVersions | null = null;
     function decodeVersionHistory(value: unknown): HistoricalVersions | null {
-        const root = record(value);
+        const root = LMMonitorCommon.record(value);
         if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
         const from = populationInteger(root['from']), to = populationInteger(root['to']);
@@ -553,7 +543,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         const days: HistoricalVersionDay[] = [];
         let last = -1;
         for (const raw of root['days']) {
-            const r = record(raw), start = populationInteger(r?.['start']), samples = populationInteger(r?.['samples']), expected = populationInteger(r?.['expected']),
+            const r = LMMonitorCommon.record(raw), start = populationInteger(r?.['start']), samples = populationInteger(r?.['samples']), expected = populationInteger(r?.['expected']),
                 total = populationInteger(r?.['total']), buildKnown = populationInteger(r?.['buildKnown']), loaderKnown = populationInteger(r?.['loaderKnown']);
             if (!r || start === null || start % 86400 !== 0 || start <= last || start + 86400 <= from || start >= to ||
                 samples === null || expected === null || expected > 96 || samples > expected || total === null ||
@@ -569,7 +559,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                 const list: HistoricalVersionRow[] = [], seen = new Set<string>();
                 let sum = 0;
                 for (const rawRow of values) {
-                    const item = record(rawRow), count = populationInteger(item?.['count']);
+                    const item = LMMonitorCommon.record(rawRow), count = populationInteger(item?.['count']);
                     if (!item || typeof item['version'] !== 'string' || !/^\d{1,5}(?:\.\d{1,5}){1,3}$/.test(item['version']) || seen.has(item['version']) || count === null || count === 0)
                         return null;
                     seen.add(item['version']);
@@ -635,7 +625,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             return;
         }
         const a = c.before, b = c.after;
-        status.textContent = fmtMon(_lmMonT('site.monitor.history.vh.compareStatus','{days} equal UTC days on each side · samples {beforeSamples}/{beforeExpected} before, {afterSamples}/{afterExpected} after'),{
+        status.textContent = LMMonitorCommon.format(_lmMonT('site.monitor.history.vh.compareStatus','{days} equal UTC days on each side · samples {beforeSamples}/{beforeExpected} before, {afterSamples}/{afterExpected} after'),{
             days:c.days,beforeSamples:a.samples,beforeExpected:a.expected,afterSamples:b.samples,afterExpected:b.expected
         });
         const mean = (w: HistoricalVersionWindow) => w.samples ? (w.total / w.samples).toFixed(2) : '–';
@@ -645,7 +635,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             const versions = [...new Set([...a.versions.keys(), ...b.versions.keys()])].sort((x, y) =>
                 ((b.versions.get(y) || 0) + (a.versions.get(y) || 0)) - ((b.versions.get(x) || 0) + (a.versions.get(x) || 0)) || x.localeCompare(y)).slice(0, 20);
             for (const v of versions)
-                markup += '<tr><th>' + esc(fmtMon(_lmMonT('site.monitor.history.vh.versionShareOfBuilds','{version} share of reported builds'),{version:v})) + '</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
+                markup += '<tr><th>' + esc(LMMonitorCommon.format(_lmMonT('site.monitor.history.vh.versionShareOfBuilds','{version} share of reported builds'),{version:v})) + '</th><td>' + versionPercent(a.versions.get(v) || 0, a.known) + '</td><td>' + versionPercent(b.versions.get(v) || 0, b.known) + '</td></tr>';
         }
         else
             markup += '<tr><td colspan="3">'+esc(_lmMonT('site.monitor.history.vh.shareCompareUnavailable','Version-share comparison unavailable: missing samples or truncated version breakdown.'))+'</td></tr>';
@@ -660,7 +650,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         }
         historicalVersions = data;
         const samples = data.days.reduce((n, r) => n + r.samples, 0), expected = data.days.reduce((n, r) => n + r.expected, 0);
-        required('lm-vh-status').textContent = fmtMon(_lmMonT('site.monitor.history.vh.statusSamples','{samples} / {expected} possible 15-minute samples in range. No observations are backfilled.'),{samples,expected});
+        required('lm-vh-status').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.history.vh.statusSamples','{samples} / {expected} possible 15-minute samples in range. No observations are backfilled.'),{samples,expected});
         const daily = data.days.map(r => {
             const date = new Date(r.start * 1000).toISOString().slice(0, 10);
             const share = (known: number) => r.samples ? versionPercent(known, r.total) : '–';
@@ -683,7 +673,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     interface OperationalDay { start:number;samples:number;expected:number;socketSum:number;peakSockets:number|null;intervals:number;observedSeconds:number;statsOk:number;statsFailed:number;processingMicros:number;heartbeatTimeouts:number;dbWriteErrors:number;pressureRejects:number;restarts:number; }
     interface OperationalHistory { from:number;to:number;days:OperationalDay[]; }
     function decodeOperationalHistory(value: unknown): OperationalHistory | null {
-        const root = record(value);
+        const root = LMMonitorCommon.record(value);
         if (!root || root['schema'] !== 1 || root['interval'] !== 900 || !Array.isArray(root['days']) || root['days'].length > 31)
             return null;
         const from = populationInteger(root['from']), to = populationInteger(root['to']);
@@ -693,7 +683,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         const fields = ['start','samples','expected','socketSum','intervals','observedSeconds','statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects','restarts'];
         let next = Math.floor(from / 86400) * 86400;
         for (const raw of root['days']) {
-            const r = record(raw);
+            const r = LMMonitorCommon.record(raw);
             if (!r)
                 return null;
             const parsed = fields.map(k => populationInteger(r[k]));
@@ -738,7 +728,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         required('lm-oh-errors').textContent = totals.intervals ? totals.statsFailed+' / '+(totals.statsFailed+totals.statsOk) : '–';
         required('lm-oh-coverage').textContent = totals.samples+' / '+totals.expected;
         required('lm-oh-status').textContent = totals.samples ?
-            fmtMon(_lmMonT('site.monitor.history.oh.statusIntervals','{intervals} valid counter intervals · {hours} hours covered by same-day intervals.'),{intervals:totals.intervals,hours:(totals.observedSeconds/3600).toFixed(1)}) :
+            LMMonitorCommon.format(_lmMonT('site.monitor.history.oh.statusIntervals','{intervals} valid counter intervals · {hours} hours covered by same-day intervals.'),{intervals:totals.intervals,hours:(totals.observedSeconds/3600).toFixed(1)}) :
             _lmMonT('site.monitor.history.oh.noSnapshots','No operational snapshots recorded in this period.');
         required('lm-oh-daily').innerHTML = data.days.map(r=>{
             const date=new Date(r.start*1000).toISOString().slice(0,10);
@@ -763,9 +753,9 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
     type AggregateCell = string|number|null;
     let aggregateExport:AggregateExport|null = null;
     function buildAggregateExport(data:PopulationData, raw:unknown):AggregateExport {
-        const root = record(raw);
+        const root = LMMonitorCommon.record(raw);
         const versions = decodeVersionHistory(root?.['versionHistory']);
-        const operations = decodeOperationalHistory(record(root?.['versionHistory'])?.['operations']);
+        const operations = decodeOperationalHistory(LMMonitorCommon.record(root?.['versionHistory'])?.['operations']);
         const retention = decodeRetention(root?.['retention']);
         const aligned = <T extends {from:number;to:number}>(value:T|null):T|null => value && value.from === data.from && value.to === data.to ? value : null;
         const covered = data.coverage < data.to;
@@ -898,10 +888,10 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         chartUnit = _lmMonT('site.monitor.history.chart.unitIds', 'IDs');
         if (metric === 'peak') {
             chartUnit = _lmMonT('site.monitor.history.chart.unitConnections', 'connections');
-            return data.population.hours.map(r => chartPoint(r.start, r.coveredSeconds ? r.peakConnections : null, fmtMon(_lmMonT('site.monitor.history.chart.covSeconds3600', '{sec}/3600 covered seconds'), { sec: r.coveredSeconds })));
+            return data.population.hours.map(r => chartPoint(r.start, r.coveredSeconds ? r.peakConnections : null, LMMonitorCommon.format(_lmMonT('site.monitor.history.chart.covSeconds3600', '{sec}/3600 covered seconds'), { sec: r.coveredSeconds })));
         }
         if (metric === 'daily')
-            return data.population.days.map(r => chartPoint(r.start, r.coveredSeconds ? r.uniqueRecordedIds : null, fmtMon(_lmMonT('site.monitor.history.chart.covSeconds86400', '{sec}/86400 covered seconds'), { sec: r.coveredSeconds })));
+            return data.population.days.map(r => chartPoint(r.start, r.coveredSeconds ? r.uniqueRecordedIds : null, LMMonitorCommon.format(_lmMonT('site.monitor.history.chart.covSeconds86400', '{sec}/86400 covered seconds'), { sec: r.coveredSeconds })));
         if (metric === 'new' || metric === 'returning')
             return (data.retention?.days ?? []).map(r => chartPoint(r.start, r.available ? (metric === 'new' ? r.newIds : r.returningIds) : null, r.available ? (r.partial ? _lmMonT('site.monitor.history.chart.partialUtcDay', 'Partial UTC day') : _lmMonT('site.monitor.history.chart.completeUtcDay', 'Complete UTC day')) : _lmMonT('site.monitor.history.chart.unavailable', 'Unavailable')));
         if (metric === 'build' || metric === 'loader') {
@@ -914,7 +904,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                 const row = r[metric].find(v => v.version === version);
                 // Absent version means zero only for a complete version list.
                 const value = r.samples && known && (row || complete) ? 100 * (row?.count ?? 0) / known : null;
-                return chartPoint(r.start, value, fmtMon(_lmMonT('site.monitor.history.chart.versionPointCov', '{samples}/{expected} samples; {known}/{total} known; {listKind}'), {
+                return chartPoint(r.start, value, LMMonitorCommon.format(_lmMonT('site.monitor.history.chart.versionPointCov', '{samples}/{expected} samples; {known}/{total} known; {listKind}'), {
                     samples: r.samples, expected: r.expected, known, total: r.total,
                     listKind: complete ? _lmMonT('site.monitor.history.chart.completeVersionList', 'complete version list') : _lmMonT('site.monitor.history.chart.truncatedVersionList', 'truncated version list')
                 }));
@@ -954,7 +944,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                     value = r.intervals ? r.pressureRejects : null;
                     break;
             }
-            return chartPoint(r.start, value, fmtMon(_lmMonT('site.monitor.history.chart.opsPointCov', '{samples}/{expected} samples; {sec} observed interval seconds'), { samples: r.samples, expected: r.expected, sec: r.observedSeconds }));
+            return chartPoint(r.start, value, LMMonitorCommon.format(_lmMonT('site.monitor.history.chart.opsPointCov', '{samples}/{expected} samples; {sec} observed interval seconds'), { samples: r.samples, expected: r.expected, sec: r.observedSeconds }));
         });
     }
     function chartX(point: HistoryChartPoint): number {
@@ -1053,7 +1043,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
         slider.setAttribute('max', String(chartPoints.length - 1));
         slider.value = String(chartPoints.length - 1);
         slider.disabled = chartPoints.length < 2;
-        required('lm-chart-status').textContent = fmtMon(_lmMonT('site.monitor.history.chart.statusBuckets', '{measured}/{total} measured buckets · {unit} · UTC'), {
+        required('lm-chart-status').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.history.chart.statusBuckets', '{measured}/{total} measured buckets · {unit} · UTC'), {
             measured: chartPoints.filter(p => p.value !== null).length, total: chartPoints.length, unit: chartUnit
         });
         chartSelection();
@@ -1128,7 +1118,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             const response=await apiFetch(API+'/history/population?days='+days, options);
             const raw=await readJson(response, options);
             if (!current()) return;
-            if (record(raw)?.['error']==='range_too_large') {
+            if (LMMonitorCommon.record(raw)?.['error']==='range_too_large') {
                 required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.tooManySessions','Too many recorded sessions for this range. Select a shorter period.');
                 return;
             }
@@ -1138,9 +1128,9 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                 return;
             }
             renderPopulation(data,days);
-            renderRetention(record(raw)?.['retention'],data.coverage<data.to);
-            renderVersionHistory(record(raw)?.['versionHistory']);
-            renderOperationalHistory(record(record(raw)?.['versionHistory'])?.['operations']);
+            renderRetention(LMMonitorCommon.record(raw)?.['retention'],data.coverage<data.to);
+            renderVersionHistory(LMMonitorCommon.record(raw)?.['versionHistory']);
+            renderOperationalHistory(LMMonitorCommon.record(LMMonitorCommon.record(raw)?.['versionHistory'])?.['operations']);
             setAggregateExport(buildAggregateExport(data,raw));
         } catch (_) {
             if (current()) required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.loadFailed','Aggregate history could not be loaded.');
@@ -1320,7 +1310,7 @@ async function doSearch():Promise<void> {
             const resp = await apiFetch(API + '/history/play-sessions?' + params, options);
             if(!resp.ok) {
                 let errCode = '';
-                try { const errBody = record(await gate.readJson(resp, options)); errCode = typeof errBody?.['error'] === 'string' ? errBody['error'] : ''; } catch (_) {}
+                try { const errBody = LMMonitorCommon.record(await gate.readJson(resp, options)); errCode = typeof errBody?.['error'] === 'string' ? errBody['error'] : ''; } catch (_) {}
                 if (errCode === 'range_too_large') {
                     if(!current())return;
                     const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
@@ -1332,7 +1322,7 @@ async function doSearch():Promise<void> {
             }
             const raw = await gate.readJson(resp, options);
             if(!current())return;
-            if(record(raw)?.['error']==='range_too_large') {
+            if(LMMonitorCommon.record(raw)?.['error']==='range_too_large') {
                 const msg = _lmMonT('site.monitor.history.rangeTooLarge', 'Time range is too large for play-session search. Narrow From and To dates and try again.');
                 setSearchModeNote(msg, true);
                 tbody.innerHTML = '<tr><td colspan="20" class="no-results"><div class="emoji">❌</div>' + esc(msg) + '</td></tr>';

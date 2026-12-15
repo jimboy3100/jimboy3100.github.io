@@ -217,6 +217,8 @@ interface LmMonitorGate {
 interface LmMonitorCommonApi {
     createGate(options: LmMonitorGateOptions): LmMonitorGate;
     translate(key: string, english: string): string;
+    format(template: string, vars: Record<string, string | number>): string;
+    record(value: unknown): Record<string, unknown> | null;
     escape(value: unknown): string;
     csvCell(value: string | number | null): string;
     countryCode(value: unknown): string;

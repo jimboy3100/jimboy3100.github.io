@@ -3,7 +3,6 @@
  * Do not change server authorization or enable access to hidden data. */
 (function (): void {
     'use strict';
-    type JsonRecord = Record<string, unknown>;
     type Numeric = number | string;
     type SortColumn = 'nickname'|'skin'|'tag'|'name'|'aid'|'server_id'|
         'region'|'mode'|'agario_level'|'country'|'build'|'updated';
@@ -46,10 +45,6 @@
         /* Array, not ReadonlyArray: Array.isArray narrows a ReadonlyArray to any[] */
         player_ips?: Array<{ip: string;country?: string;sessions?: Numeric;last_seen?: number}>;
         ip_players?: Array<{player_id: string;nickname?: string;sessions?: Numeric}>;
-    }
-    function record(value: unknown): JsonRecord | null {
-        return value !== null && typeof value === 'object' && !Array.isArray(value)
-            ? value as JsonRecord : null;
     }
     function stringValue(value: unknown): string {
         return typeof value === 'string' ? value : '';
@@ -98,14 +93,14 @@
         return '<span class="lm-mon-feats">' + out.join('') + '</span>';
     }
     function decodeLiveRows(value: unknown): LiveRow[] {
-        const data = record(value);
+        const data = LMMonitorCommon.record(value);
         if (!data || !Array.isArray(data['players']))
             throw Error('Invalid stats response');
         return data['players'].map((raw: unknown): LiveRow => {
-            const p = record(raw);
+            const p = LMMonitorCommon.record(raw);
             if (!p) throw Error('Invalid stats row');
-            const extra = record(p['extra']);
-            const ipInfo = extra && record(extra['ip_info']);
+            const extra = LMMonitorCommon.record(p['extra']);
+            const ipInfo = extra && LMMonitorCommon.record(extra['ip_info']);
             // Reject non-string server addresses rather than passing them to
             // URL parsing. Existing valid fields and truthiness are preserved.
             return {
@@ -160,12 +155,6 @@
     const checkAuth = monitorGate.checkAuth;
     monitorGate.bind();
     function _lmMonT(k: string,en: string): string {return LMMonitorCommon.translate(k,en);}
-    function fmtMon(tpl: string, vars: Record<string, string | number>): string {
-        let out = tpl;
-        for (const k of Object.keys(vars))
-            out = out.split('{' + k + '}').join(String(vars[k]));
-        return out;
-    }
     function esc(s: unknown): string {return LMMonitorCommon.escape(s);}
     function ccOf(v: unknown): string {return LMMonitorCommon.countryCode(v);}
     function parseServer(raw: string): LmMonitorServerParts {return LMMonitorCommon.parseServer(raw);}
@@ -223,7 +212,7 @@
         return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
     }
     function worldMapPlaceIndex(value: unknown): WorldMapPlaceIndex {
-        const payload = record(value);
+        const payload = LMMonitorCommon.record(value);
         if (!payload || !Array.isArray(payload['rows']))
             throw Error('Invalid public city reference data');
         const index: WorldMapPlaceIndex = new Map();
@@ -309,7 +298,7 @@
         return row.ip && row.ip.length <= 64 ? ccOf(row.country || row.extra?.ip_info?.country) + '|' + row.ip : '';
     }
     function worldMapDecodeName(value: unknown, expectedCountry: string): WorldMapGeoName | null {
-        const geo = record(record(value)?.['geo']);
+        const geo = LMMonitorCommon.record(LMMonitorCommon.record(value)?.['geo']);
         if (!geo)
             return null;
         const country = ccOf(geo['country']);
@@ -476,7 +465,7 @@
         const result: GeoIpCity[] = [];
         const seen = new Set<string>();
         for (const raw of value) {
-            const row = record(raw);
+            const row = LMMonitorCommon.record(raw);
             if (!row)
                 continue;
             const country = stringValue(row['country']).toLowerCase();
@@ -586,12 +575,12 @@
         const status = required('lm-world-map-status');
         const statusText = !worldMapReady ? (worldMapStale ? _lmMonT('site.monitor.worldMap.refreshFailed', 'Refresh failed') : _lmMonT('site.monitor.worldMap.waitingForLive', 'Waiting for live data'))
             : (worldMapStale ? _lmMonT('site.monitor.worldMap.refreshFailed', 'Refresh failed') + ' · ' : '') +
-                fmtMon(_lmMonT('site.monitor.worldMap.statusCounts', '{visible}/{total} online · {countries} countries · {cities} mapped city areas · {countryOnly} country-only'), {
+                LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.statusCounts', '{visible}/{total} online · {countries} countries · {cities} mapped city areas · {countryOnly} country-only'), {
                     visible, total: snapshot.length, countries: countries.length, cities: cities.length,
                     countryOnly: fallbacks.reduce((sum, row) => sum + row.count, 0)
                 }) +
-                (cityView.pending ? ' · ' + fmtMon(_lmMonT('site.monitor.worldMap.resolvingLocations', 'Resolving {count} locations'), { count: cityView.pending }) : '') +
-                (cityView.unmatched.length ? ' · ' + fmtMon(_lmMonT('site.monitor.worldMap.citiesWithoutRef', '{count} cities without map reference'), { count: cityView.unmatched.length }) : '') +
+                (cityView.pending ? ' · ' + LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.resolvingLocations', 'Resolving {count} locations'), { count: cityView.pending }) : '') +
+                (cityView.unmatched.length ? ' · ' + LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.citiesWithoutRef', '{count} cities without map reference'), { count: cityView.unmatched.length }) : '') +
                 (worldMapNameIssue ? ' · ' + worldMapNameIssue : '');
         if (status.textContent !== statusText)
             status.textContent = statusText;
@@ -605,13 +594,13 @@
             const first = cluster.rows[0];
             const index = cities.indexOf(first);
             const label = cluster.rows.length === 1
-                ? fmtMon(_lmMonT('site.monitor.worldMap.cityMarker', '{city}: {count} online ({kind})'), {
+                ? LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.cityMarker', '{city}: {count} online ({kind})'), {
                     city: cityName(first), count: first.count,
                     kind: first.reference ? _lmMonT('site.monitor.worldMap.cityRefPoint', 'city reference point') : _lmMonT('site.monitor.worldMap.approxGeoArea', 'approximate GeoIP area')
                 })
-                : fmtMon(_lmMonT('site.monitor.worldMap.nearbyCitiesZoom', '{count} nearby city areas; zoom in to separate'), { count: cluster.rows.length });
+                : LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.nearbyCitiesZoom', '{count} nearby city areas; zoom in to separate'), { count: cluster.rows.length });
             return worldMapMarker(cluster.x, cluster.y, label,
-                cluster.rows.length > 1 ? fmtMon(_lmMonT('site.monitor.worldMap.clusterCities', '{count} cities'), { count: cluster.rows.length }) : String(first.count),
+                cluster.rows.length > 1 ? LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.clusterCities', '{count} cities'), { count: cluster.rows.length }) : String(first.count),
                 'data-world-city="' + index + '" data-world-cluster="' + cluster.rows.length + '"',
                 cluster.rows.some(row => cityKey(row) === worldMapCityKey), true);
         }).join('');
@@ -621,16 +610,16 @@
             if (!center)
                 return '';
             const [x, y] = center;
-            return worldMapMarker(x / 720, y / 290, fmtMon(_lmMonT('site.monitor.worldMap.countryMarker', '{country}: {count} online (country only; generic reference point)'), { country: row.name, count: row.count }),
+            return worldMapMarker(x / 720, y / 290, LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.countryMarker', '{country}: {count} online (country only; generic reference point)'), { country: row.name, count: row.count }),
                 String(row.count), 'data-world-country="' + row.code + '"', row.code === worldMapCountryKey, false);
         }).join('');
         worldMapMarkup(markers, fallbackMarkers + cityMarkers);
         required('lm-world-map-detail').textContent = selectedCity
-            ? fmtMon(_lmMonT('site.monitor.worldMap.selectedCityDetail', '{city} · {count} online · {kind}'), {
+            ? LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.selectedCityDetail', '{city} · {count} online · {kind}'), {
                 city: cityName(selectedCity), count: selectedCity.count,
                 kind: selectedCity.reference ? _lmMonT('site.monitor.worldMap.publicCityRef', 'Public city reference point') : _lmMonT('site.monitor.worldMap.approxGeoAreaTitle', 'Approximate GeoIP area')
             })
-            : selectedCountry ? fmtMon(_lmMonT('site.monitor.worldMap.selectedCountryDetail', '{country} · {count} online · Country only (generic reference point)'), { country: selectedCountry.name, count: selectedCountry.count })
+            : selectedCountry ? LMMonitorCommon.format(_lmMonT('site.monitor.worldMap.selectedCountryDetail', '{country} · {count} online · Country only (generic reference point)'), { country: selectedCountry.name, count: selectedCountry.count })
                 : !worldMapReady ? _lmMonT('site.monitor.worldMap.waitingForLive', 'Waiting for live data')
                 : cities.length || fallbacks.length ? _lmMonT('site.monitor.worldMap.selectMarker', 'Select a city or country-only marker.')
                     : cityView.pending ? _lmMonT('site.monitor.worldMap.resolvingService', 'Resolving city names from the existing authenticated GeoIP service.')
@@ -911,7 +900,7 @@ async function fetchStats() {
         const nextPlayers = decodeLiveRows(data);
         worldMapApplied = request;
         players = nextPlayers;
-        worldMapCities = decodeGeoIpCities(record(data)?.['geoipCities']);
+        worldMapCities = decodeGeoIpCities(LMMonitorCommon.record(data)?.['geoipCities']);
         lmMonLearnTags(players);
         updateUI();
         required('last-update').textContent = new Date().toLocaleTimeString();
@@ -976,7 +965,7 @@ function connectWS() {
     socket.onmessage = function(evt: MessageEvent) {
         if (ws !== socket || epoch !== liveSessionEpoch) return;
         try {
-            const msg = record(JSON.parse(String(evt.data)) as unknown);
+            const msg = LMMonitorCommon.record(JSON.parse(String(evt.data)) as unknown);
             if (!msg) return;
             if (msg['type'] === 'players_list') {
                 requestStatsRefresh();
@@ -1208,9 +1197,9 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 '<span><span class="lm-mon-feat lm-mon-feat-app" aria-hidden="true">APP</span> ' + esc(appLabel) + ': <strong>' + appCount + '</strong></span>' +
                 '<span><span class="lm-mon-feat lm-mon-feat-delta" aria-hidden="true">DELTA</span> ' + esc(deltaLabel) + ': <strong>' + deltaCount + '</strong></span>');
         }
-        required('lm-live-results').textContent = fmtMon(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
+        required('lm-live-results').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.resultsCount', '{filtered} / {total} online'), { filtered: filteredCount, total: rows.length });
         const serverLabel = liveFilters.server ? parseServer(liveFilters.server).id || liveFilters.server : '';
-        required('lm-live-server-filter').textContent = serverLabel ? fmtMon(_lmMonT('site.monitor.serverFilter', 'Server filter: {server}'), { server: serverLabel }) : '';
+        required('lm-live-server-filter').textContent = serverLabel ? LMMonitorCommon.format(_lmMonT('site.monitor.serverFilter', 'Server filter: {server}'), { server: serverLabel }) : '';
         const modeMarkup = analytics.modes.map(row => {
             const percent = analytics.assigned ? Math.round(row.online * 100 / analytics.assigned) : 0;
             return '<button type="button" class="lm-live-mode-row" data-live-mode="' + esc(row.mode) +
@@ -1219,17 +1208,17 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
                 row.online + ' · ' + percent + '%</strong></button>';
         }).join('');
         worldMapMarkup(required('lm-live-mode-list'), modeMarkup || '<p class="lm-live-empty">' + esc(_lmMonT('site.monitor.noActiveServerModes', 'No active server modes.')) + '</p>');
-        required('lm-live-mode-summary').textContent = fmtMon(_lmMonT('site.monitor.onlineWithServer', '{count} online with a server'), { count: analytics.assigned });
+        required('lm-live-mode-summary').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.onlineWithServer', '{count} online with a server'), { count: analytics.assigned });
         if (!liveServerOpen)
             return;
-        required('lm-live-server-summary').textContent = fmtMon(_lmMonT('site.monitor.activeServersSummary', '{servers} active servers · {online} online'), { servers: analytics.servers.length, online: analytics.assigned });
+        required('lm-live-server-summary').textContent = LMMonitorCommon.format(_lmMonT('site.monitor.activeServersSummary', '{servers} active servers · {online} online'), { servers: analytics.servers.length, online: analytics.assigned });
         const serverMarkup = analytics.servers.map(row => {
             const percent = Math.round(row.playing * 100 / row.online);
             return '<button type="button" class="lm-live-server-row" data-live-server="' + esc(row.key) +
                 '" aria-pressed="' + (liveFilters.server === row.key) + '"><span class="lm-live-server-label"><strong>' +
                 esc(row.id || _lmMonT('site.monitor.unknownServer', 'Unknown server')) + '</strong><small>' + esc(row.region) + ' · ' + esc(liveModeLabel(row.mode)) +
                 '</small></span><span class="lm-live-server-count"><strong>' + row.online + '</strong><small>' +
-                esc(fmtMon(_lmMonT('site.monitor.serverPlayingIdle', '{playing} playing · {idle} idle'), { playing: row.playing, idle: row.online - row.playing })) + '</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
+                esc(LMMonitorCommon.format(_lmMonT('site.monitor.serverPlayingIdle', '{playing} playing · {idle} idle'), { playing: row.playing, idle: row.online - row.playing })) + '</small><span class="lm-live-meter" aria-hidden="true"><i style="width:' +
                 percent + '%"></i></span></span></button>';
         }).join('');
         worldMapMarkup(required('lm-live-server-list'), serverMarkup || '<p class="lm-live-empty">' + esc(_lmMonT('site.monitor.noActiveServers', 'No active servers.')) + '</p>');
@@ -1537,7 +1526,7 @@ const LM_MON_TAG_KEY = 'lmMonTagHashes';
 let _lmMonTags: Record<string,string> = (function () {
     const result: Record<string,string> = Object.create(null);
     try {
-        const parsed = record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
+        const parsed = LMMonitorCommon.record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
         if (parsed) for (const [key,value] of Object.entries(parsed)) {
             if (/^h:[0-9a-f]{8}$/.test(key) && typeof value === 'string') result[key]=value;
         }
@@ -1683,7 +1672,7 @@ function openIpPop(btn: HTMLElement): void {
         .then((j: unknown) => {
             // Preserve the existing authorized endpoint response contract.
             // This narrow assertion is NOT a complete server schema validation.
-            const data = record(j);
+            const data = LMMonitorCommon.record(j);
             show(data && 'geo' in data ? data as PopupInfo : null, 'done');
         })
         .catch(() => show(null, 'done')).finally(() => {

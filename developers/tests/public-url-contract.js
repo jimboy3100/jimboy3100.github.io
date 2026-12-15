@@ -887,6 +887,14 @@ check('shared monitor helpers preserve pagination and duration boundaries', () =
     assert.equal(api.formatDuration(3600), '1h 0m');
     assert.equal(api.countryCode('GR'), 'gr');
     assert.equal(api.countryCode('<invalid>'), 'un');
+    // the template and JSON object helpers the live and history pages share
+    assert.equal(api.format('{a} / {b} · {a}', { a: 3, b: 'x' }), '3 / x · 3');
+    assert.equal(api.format('{missing}', {}), '{missing}');
+    const obj = { k: 1 };
+    assert.equal(api.record(obj), obj);
+    assert.equal(api.record([1]), null);
+    assert.equal(api.record(null), null);
+    assert.equal(api.record('x'), null);
     const server = api.parseServer('live-arena-demo.agar.io&r=EU&m=:ffa');
     assert.equal(server.id, 'demo');
     assert.equal(server.region, 'EU');

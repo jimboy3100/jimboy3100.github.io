@@ -21,6 +21,18 @@
         const s = window.lmT ? window.lmT(key) : '';
         return s && s !== key ? s : english;
     }
+    /* A translated template with its {name} placeholders replaced by the values of vars. */
+    function format(template: string, vars: Record<string, string | number>): string {
+        let out = template;
+        for (const k of Object.keys(vars))
+            out = out.split('{' + k + '}').join(String(vars[k]));
+        return out;
+    }
+    /* A JSON object of an API answer, or null for anything else (arrays included). */
+    function record(value: unknown): Record<string, unknown> | null {
+        return value !== null && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown> : null;
+    }
     function escape(value: unknown): string {
         // Match HTML text serialization without allocating a DOM element for each field.
         return value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -503,7 +515,7 @@
         return Object.freeze({monitorKey,checkAuth,isAuthorized,showLogin,apiFetch,readJson,apiJson,doLogin,bind});
     }
     window.LMMonitorCommon=Object.freeze({
-        createGate,translate,escape,csvCell,countryCode,parseServer,timeAgo,formatTime,
+        createGate,translate,format,record,escape,csvCell,countryCode,parseServer,timeAgo,formatTime,
         formatDuration,toLocalISOString,pages,renderPagination
     });
 })();
