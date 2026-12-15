@@ -2183,11 +2183,15 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             {
                 const ciJs = _lmReadSource('LMexpress/engine/core/boot/core-init.js').replace(/\r\n/g, '\n');
                 const discSrc = ciJs.slice(ciJs.indexOf('        disconnect() {'), ciJs.indexOf('        sendNick(nick) {'));
+                const wcJs = _lmReadSource('LMexpress/engine/core/world/ws-close.js').replace(/\r\n/g, '\n');
+                const leaveSrc = wcJs.slice(wcJs.indexOf('        _lmLeave(newSession) {'), wcJs.indexOf('        closeConnection() {')).replace(/,\s*$/, '');
                 /* core-init.js disconnect() itself, on this env's connection and application */
                 const disconnect = (x) => {
                     const lmx = x.lm;
                     lmx.closeConnection = () => { lmx.ws = ''; };
                     lmx._lmConnTo = (s) => { lmx._lmConnState = s; };
+                    /* its exit (ws-close.js LM._lmLeave, #253 A6-08), the real method on this env's page */
+                    lmx._lmLeave = vm.runInContext('({' + leaveSrc + '})._lmLeave', x.g);
                     vm.runInContext('(function () { var LM = legendmod; var application = window.application; return ({' + discSrc.replace(/,\s*$/, '') + '}); })()', x.g).disconnect();
                 };
                 const T2 = { t: 2 };
