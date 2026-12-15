@@ -1972,6 +1972,14 @@ if (!window.recovery) {
                 agileID: altSock && altSock._lmProtoReady && altSock.playerID ? (altSock.playerID >>> 0) : 0
             };
         }.bind(this);
+        /* #255 R30 (mixed roster): the team list row of a player by his Agile id while Delta carries the list: his verified
+         * Delta alias, or his Agile id while he is shown as an Agile-only teammate (agileSenderTeamPid); 0 when neither
+         * is verified, and in the full mode (the list's ids are Agile's there) */
+        this.agileTeamPid = function (pid) {
+            if (_lmClosed || self._lmClosed || self._lmAltFullMode || !(pid > 0))
+                return 0;
+            return agileSenderTeamPid(pid >>> 0);
+        };
         /* #230 DR-01: copies of the page's last relay socket closes (oldest first), for a developer in the console */
         this.getRelayCloseLog = function () {
             return _lmRelayCloseLog.map(function (r) { return Object.assign({}, r); });

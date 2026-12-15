@@ -11324,6 +11324,9 @@ pending.push((async () => {
         p.recv(s1, op32(47, 999, 12));
         const ids = evs.map((e) => e.lmAltColorPid);
         const extrasOk = ids.join() === '777,777,777,4343,0' && evs.every((e) => e.lmAltExtrasOnly === true);
+        /* #255 R30 mixed roster: the team row an Agile id names (AgarTool's ogIds): the Agile-only teammate's own id, a
+         * combined teammate's Delta alias, none for an unknown or clashing one */
+        const atRows = [777, 601, 999, 4344].map((pid) => (typeof relay.agileTeamPid === 'function' ? relay.agileTeamPid(pid) : -1)).join();
         /* a real room change: the Agile-only sender's lines stop with it (no cross-room line) */
         p.relay.send(str(11, 'XY'));
         p.got.length = 0;
@@ -11339,6 +11342,7 @@ pending.push((async () => {
         const a3 = s1.sent.length;
         const fullSend = relay.sendChatNow(lmChat(101, 0, 'Me: via Agile')) && s1.sent.slice(a3).map(hex).join() === chatFrom(501, 'Me: via Agile');
         check('#237: chat between teammates on both relays and on Agile only, one line each; Delta frames unchanged; alias-gated mirror, targeted lines not mirrored; Agile-only senders\' waves, effects and commands carry their team id; unknown, own, aliased and other-room senders stay isolated; Delta down: Agile both ways', senderOk && targetedDeltaOnly && noMirrorBeforeAlias && canWhileDeltaStuck && chatOk && extrasOk && roomOk && fullMode && fullRecv && fullSend, JSON.stringify({ senderOk, deltaLine, agileLine, targetedDeltaOnly, noMirrorBeforeAlias, canWhileDeltaStuck, chatOk, extrasOk, ids, roomOk, fullMode, fullRecv, fullSend, got: p.got }));
+        check('#255 R30 mixed roster: the relay wrapper names the team row of an Agile id while Delta carries the list (an Agile-only teammate\'s own id, a combined teammate\'s Delta alias, none for an unknown or clashing id)', atRows === '777,4343,0,0', atRows);
     }
     {
         const le16 = (n) => Buffer.from(Uint16Array.of(n).buffer).toString('hex');

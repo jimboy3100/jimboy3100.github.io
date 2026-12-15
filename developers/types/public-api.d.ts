@@ -243,6 +243,8 @@ interface LmOgarioWs {
     hasLegacyDeltaPeers?(): boolean;
     /* the relay wrapper's readiness (standby-server.js LmRelayReadiness): its route and room revision */
     getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number; transportOpen?: boolean; protoReady?: boolean; roomRegistered?: boolean; agileGen?: number; agileRoomSeq?: number; deltaID?: number; agileID?: number };
+    /* #255 R30: the team list row of a player by his Agile id while Delta carries the list (verified), 0 for none */
+    agileTeamPid?(pid: number): number;
 }
 
 interface Window {

@@ -1063,6 +1063,21 @@ const msgText = (html: string): string | null => {
         ticks[0]!();
         const r35 = moved.join();
         AT._test.state.members.delete('r30');
+        /* R30 mixed roster: Delta carries the list and shows an Agile-only teammate by his Agile id 77; an AgarTool member
+         * with Agile 77 and no Delta id is that row (the wrapper verifies it), one with Agile 88 that the wrapper does not
+         * verify keeps his own row although a row 88 exists */
+        for (const k of ['targetID', 'setTarget', '_lmTargetLeft', 'setTargetStatus']) delete app[k];
+        app.teamPlayers.length = 0;
+        app.teamPlayers.push({ id: 77, nick: 'Ag77', alive: true, x: 0, y: 0, mass: 100, positionInitialized: true });
+        app.teamPlayers.push({ id: 88, nick: 'D88', alive: true, x: 0, y: 0, mass: 100, positionInitialized: true });
+        ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'primary', roomRev: 0, deltaID: 42, agileID: 43 }), agileTeamPid: (pid: number) => (pid === 77 ? 77 : 0) };
+        msg([0xc9].concat(str('m77'), str('Ag77'), str(''), str(''), [1], le(1000, 4), le(1000, 4), le(300, 4), str('{"agile":77}')));
+        msg([0xc9].concat(str('m88'), str('Other'), str(''), str(''), [1], le(1000, 4), le(1000, 4), le(300, 4), str('{"agile":88}')));
+        ticks[0]!();
+        const mixed = app.teamPlayers.map((p) => String(p.id)).filter((s) => ['77', '88', 'at:m77', 'at:m88'].indexOf(s) >= 0).sort().join();
+        AT._test.state.members.delete('m77');
+        AT._test.state.members.delete('m88');
+        app.teamPlayers.length = 0;
         for (const k of ['targetID', 'setTarget', '_lmTargetLeft', 'setTargetStatus']) delete app[k];
         delete ctx['ogarioWS'];
         delete app.playerID;
@@ -1094,6 +1109,8 @@ const msgText = (html: string): string | null => {
         delete ctx['LMTeamFrames'];
         check('#255 R30 / R35 / R32 / R33 AgarTool (review 7721706832): with our Delta and Agile ids equal, the wrapper\'s route (Agile) decides: a member whose Delta id is a row\'s Agile id is no copy of it (it was hidden); a selected member whose Agile id comes to name a relay row keeps the selection on that row (it ended as "left"); a place whose send failed is not noted as ours (it was), a sent one is; a living P3 keeps us alive with its mass while P1 and the focused P2 are dead (we were sent dead)',
             r30 === '99,at:r30' && r35 === '99' && !failedNoted && sentNoted && r33 === 'true/400/700', JSON.stringify({ r30, r35, failedNoted, sentNoted, notes, r33 }));
+        check('#255 R30 mixed roster AgarTool: with Delta carrying the list, a member with only an Agile id is the Agile-only row the relay wrapper verifies for it (he had a second row "at:"), and one the wrapper does not verify keeps his own row',
+            mixed === '77,88,at:m88', JSON.stringify({ mixed }));
     }
     /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and

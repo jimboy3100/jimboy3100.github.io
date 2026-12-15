@@ -438,8 +438,15 @@
             return 0;
         if (og.a && route === 'a')
             return relay[og.a] ? og.a : 0;
-        if (og.a && route === 'd')
-            return og.d && relay[og.d] ? og.d : 0;
+        if (og.a && route === 'd') {
+            if (og.d && relay[og.d])
+                return og.d;
+            /* #255 R30 (mixed roster): a Delta-carried list also shows Agile-only teammates by their Agile id; the relay
+             * wrapper says which row his Agile id names (verified: his Delta alias or his Agile-only row), never a bare
+             * equal number */
+            var ws = root.ogarioWS, t = ws && typeof ws.agileTeamPid === 'function' ? ws.agileTeamPid(og.a) >>> 0 : 0;
+            return t && relay[t] ? t : 0;
+        }
         for (var i = 0; i < og.all.length; i++)
             if (relay[og.all[i]])
                 return og.all[i];
