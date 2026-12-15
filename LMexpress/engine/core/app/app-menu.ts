@@ -469,7 +469,7 @@
                     if (defaultmapsettings.profileNumber !== profiles.length) fail('profileNumber');
                     /* with its copy in ogario (lmSettingWrite) */
                     lmSettingSet('profileNumber', profiles.length, 'import', false);
-                    try { $('#profileNumber-slider').val(profiles.length); $('#profileNumber-value').text(profiles.length); app._lmSliderKnob('profileNumber'); } catch (e) { }
+                    try { app._lmSliderShow('profileNumber', profiles.length, true); } catch (e) { }
                 }
             }
             var hasSettings = sel('ogarioSettings') && lmStoredObjectView(v['ogarioSettings']);
@@ -594,23 +594,17 @@
                     }
                 }
                 if (sel('ogarioThemeSettings') && lmStoredObjectView(v['ogarioThemeSettings'])) {
-                    var tv = v['ogarioThemeSettings'], ds: LmThemeByName = defaultSettings;
+                    var tv = v['ogarioThemeSettings'], ds: LmThemeByName = defaultSettings, tChg: Record<string, unknown> = {};
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name])) continue;
-                        /* the one theme write (lmThemeWrite: fitted, with its ogario copy) */
-                        if (lmThemeWrite(name, tv[name]) === undefined) continue;
-                        try {
-                            var pk = $('#theme .' + name + '-picker');
-                            if (pk.length && pk.colorpicker) pk.colorpicker('setValue', tv[name]);
-                            var sl = $('#' + name + '-slider');
-                            if (sl.length) { sl.val(tv[name]).change(); $('#' + name + '-value').text(tv[name]); }
-                            $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
-                        } catch (e) { }
-                        ds[name] = tv[name];
+                        tChg[name] = tv[name];
                     }
                     /* #212 review: the import sets each of its values, also one this tab had already */
                     if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(tv).filter(function (n) { return own(defaultSettings, n); }));
-                    try { if (Settings) { Settings.setTheme(); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
+                    /* the theme's one application (Settings.lmThemeApply, #253 ROOT-A11-01): each value through the one theme
+                     * write (lmThemeWrite: fitted, with its ogario copy; the fitted value stays, the imported one was written
+                     * over it), its controls, then setTheme */
+                    try { if (Settings) { Settings.lmThemeApply(tChg, 'fit'); Settings.saveThemeSettings(); } } catch (e) { need.push('theme'); }
                 }
                 if (sel('ogarioHotkeys') && v['ogarioHotkeys'] && typeof v['ogarioHotkeys'] === 'object' && !Array.isArray(v['ogarioHotkeys'])) {
                     var h: Record<string, string> = JSON.parse(JSON.stringify(v['ogarioHotkeys']));
@@ -1118,9 +1112,7 @@
                  * (no event), and the slider's callback runs, also for a script or a preset */
                 var _lmSlCb = this._lmSliderCb;
                 if (_lmSlCb && Object.prototype.hasOwnProperty.call(_lmSlCb, id)) {
-                    $('#' + id + '-slider').val(checked);
-                    $('#' + id + '-value').text(checked);
-                    if (!this._lmSliderInput) this._lmSliderKnob(id);
+                    this._lmSliderShow(id, checked, !this._lmSliderInput);
                     if (_lmSlCb[id] && typeof this[/** @type {LmAppCallback} checked just before */ ((_lmSlCb[id]) as LmAppCallback)] === 'function') this[/** @type {LmAppCallback} */ ((_lmSlCb[id]) as LmAppCallback)]();
                 }
                 /* the save sends LMEvents 'settingsChange' when the value changed (lmSettingsCommit);
@@ -1151,6 +1143,14 @@
          * preset, its Undo, an import, a profile, a script) moves it here, or touching the knob
          * saved the old value back. The plugin's 'input' for a value it rounds is not a drag
          * (_lmKnobSync); the slider keeps the setting's value. */
+        /* #253 ROOT-A11-05: the one presentation refresh of a Settings slider (addSliderBox) by its writers (setSettings,
+         * the profile count): the slider and its value text show v, and with knob its rangeslider knob follows (not
+         * while the player drags it). No event: nothing runs or saves for it. */
+        _lmSliderShow(id: string, v: unknown, knob: boolean) {
+            $('#' + id + '-slider').val(v);
+            $('#' + id + '-value').text(v);
+            if (knob) this._lmSliderKnob(id);
+        },
         _lmSliderKnob(id) {
             var sl = $('#' + id + '-slider');
             if (!sl.length || typeof sl.data !== 'function' || !sl.data('plugin_rangeslider')) return;

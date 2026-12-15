@@ -2420,11 +2420,9 @@ class Spect {
                     if (typeof lmObsUntrack === 'function') {
                         try { lmObsUntrack(cell); } catch (uErr) { }
                     }
-                    _idx.remove(legendmod.viruses, cell, '_virusIdx');
-                    _idx.remove(legendmod.foodMulti, cell, '_foodMultiIdx');
-                    _idx.remove(legendmod.cells, cell, '_cellsIdx');
-                    cell.removed = true;
-                    if (legendmod.indexedCells[pubKey] === cell) delete legendmod.indexedCells[pubKey];
+                    /* the lists and the lookup: the main connection's rollback (cell-index.js
+                     * lmCellUnpublish, #253 WE-01); no main player list for a unit's cell */
+                    lmCellUnpublish(legendmod, cell, pubKey, legendmod.foodMulti, '_foodMultiIdx', null);
                     throw obsPubErr;
                 }
             }
@@ -2455,17 +2453,9 @@ class Spect {
             if (srvColor) cell._lmServerColor = srvColor;
             cell._lmRawX = rawX;
             cell._lmRawY = rawY;
-            if (!isFood) lmObsVelocity(cell, x, y, this.time);
-            cell.startX = cell.x;
-            cell.startY = cell.y;
-            cell.startSize = cell.size;
-            cell.targetX = x;
-            cell.targetY = y;
-            cell.targetSize = size;
-            cell.updateTime = this.time;
-            cell.isFood = isFood;
-            cell.isVirus = isVirus;
-            cell.isEjected = isEjected;
+            /* the speed, the motion to the new position, the packet time and the kind (the main
+             * connection's step, cell-index.js lmCellObserve, #253 WE-01) */
+            lmCellObserve(cell, x, y, size, this.time, isFood, isVirus, isEjected);
             cell.invisible = invisible;
             /* Liquid physics: the accepted position of a cell holding a slot, published only when the
              * update commits (liquidMotionStage; a look only, never thrown into the packet) */
@@ -2523,12 +2513,8 @@ class Spect {
             if (extendedFlags & 4) {
                 accountID = view.readUInt32LE(offset);
                 offset += 4;
-                cell.accID = accountID;
-                /* AP-05: as the main connection (world-cell-updates.js): the indexed lookup, no
-                 * closure per cell, and an account without a friend clears the previous fbID */
-                let friend = legendmod.fbOnline.length ? _lmFbFriend(legendmod.fbOnline, accountID) : undefined;
-                if (friend !== undefined) cell.fbID = friend['fbId'];
-                else if (cell.fbID !== undefined) cell.fbID = undefined;
+                /* AP-05: the main connection's step (cell-index.js lmCellAccount, #253 WE-01) */
+                lmCellAccount(cell, accountID, legendmod.fbOnline);
             }
             if (extendedFlags & 2) {
                 cell.isFriend = isFriend;

@@ -492,8 +492,18 @@
     /* ═══════════════════════════════════════════════════════════
      *  INIT
      * ═══════════════════════════════════════════════════════════ */
+    /* #253 ROOT-A10-04: the start waits for the game canvas (play.html has it before this file, so the first check
+     * finds it) at most 60 s (240 checks), as the renderer and settings mounts above and below are bounded: a page
+     * without a game canvas stops asking and starts nothing */
+    var readyTries = 0;
     var readyTimer = setInterval(function () {
-        if (!document.getElementById('canvas')) return;
+        if (!document.getElementById('canvas')) {
+            if (++readyTries >= 240) {
+                clearInterval(readyTimer);
+                if (window.console) console.warn('[LMmobile] no game canvas after 60 s: the touch controls were not started');
+            }
+            return;
+        }
         clearInterval(readyTimer);
         if (_lmmTouchOnly) { boot(); return; } /* Boot immediately — canvas is ready */
         /* a touch laptop: the controls at its first touch (Delta shows them at the first finger too);

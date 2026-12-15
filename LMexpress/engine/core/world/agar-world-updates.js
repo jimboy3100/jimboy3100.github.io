@@ -1017,25 +1017,9 @@
              * cell we no longer have gets them back when the server only sends an update for
              * it (the account id finds its Facebook friend again: fbID) */
             if (_lmIdMem && !(extendedFlags & 1)) {
-                var _lmId = _lmIdMem.get(id);
-                if (color || skin !== null || namePresent || accountPresent) {
-                    if (!_lmId)
-                        _lmIdMem.set(id, _lmId = { color: null, srv: null, skin: null, name: '', named: false });
-                    if (color) {
-                        _lmId.color = color;
-                        _lmId.srv = serverColor;
-                    }
-                    if (skin !== null)
-                        _lmId.skin = skin;
-                    if (namePresent) {
-                        _lmId.name = name;
-                        _lmId.named = true;
-                    }
-                    if (accountPresent) {
-                        _lmId.acc = accountID;
-                        _lmId.accKnown = true;
-                    }
-                }
+                /* (the one writer of an entry, cell-index.js lmCellIdentityNote, #253 WE-16) */
+                var _lmId = color || skin !== null || namePresent || accountPresent ?
+                    lmCellIdentityNote(_lmIdMem, id, color, serverColor, skin, name, namePresent, accountID, accountPresent) : _lmIdMem.get(id);
                 if (_lmId && !this.indexedCells[id]) {
                     if (!color) {
                         color = _lmId.color;
@@ -1256,18 +1240,8 @@
                 this.indexedCells[id] = cellUpdateCells;
             }
             catch (pubErr) {
-                if (this.viruses)
-                    lmIdxRemove(this.viruses, cellUpdateCells, '_virusIdx');
-                if (this.cells)
-                    lmIdxRemove(this.cells, cellUpdateCells, '_cellsIdx');
-                if (this.food)
-                    lmIdxRemove(this.food, cellUpdateCells, '_foodIdx');
-                if (this.playerCells)
-                    lmIdxRemove(this.playerCells, cellUpdateCells, '_playerIdx');
-                cellUpdateCells.isPlayerCell = false;
-                cellUpdateCells.removed = true;
-                if (this.indexedCells[id] === cellUpdateCells)
-                    delete this.indexedCells[id];
+                /* (the shared rollback of a publication, cell-index.js) */
+                lmCellUnpublish(this, cellUpdateCells, id, this.food, '_foodIdx', this.playerCells);
                 throw pubErr;
             }
             return cellUpdateCells;
@@ -1321,14 +1295,6 @@
             /* and the server's own RGB, unscaled; a record without colour keeps the last one */
             if (serverColor)
                 cellUpdateCells._lmServerColor = serverColor;
-            if (!isFood && typeof lmObsVelocity === 'function')
-                lmObsVelocity(cellUpdateCells, x, y, this.time || Date.now());
-            cellUpdateCells.startX = cellUpdateCells.x;
-            cellUpdateCells.startY = cellUpdateCells.y;
-            cellUpdateCells.startSize = cellUpdateCells.size;
-            cellUpdateCells.targetX = x;
-            cellUpdateCells.targetY = y;
-            cellUpdateCells.targetSize = size;
             /* the observation as the main connection sent it (spect.js does the same for
              * its connections): source 0, socket generation, raw id and raw position,
              * never Rotate Map'd; world = raw - LM._lmBorderCX/CY */
@@ -1337,10 +1303,9 @@
             cellUpdateCells._lmRawId = id;
             cellUpdateCells._lmRawX = rec.rawX;
             cellUpdateCells._lmRawY = rec.rawY;
-            cellUpdateCells.updateTime = this.time || Date.now();
-            cellUpdateCells.isFood = isFood;
-            cellUpdateCells.isVirus = isVirus;
-            cellUpdateCells.isEjected = isEjected;
+            /* the speed, the motion to the new position, the packet time and the kind (the step spect.js
+             * shares, cell-index.js lmCellObserve) */
+            lmCellObserve(cellUpdateCells, x, y, size, this.time || Date.now(), isFood, isVirus, isEjected);
             if (cellUpdateCells._lmFoodEnt)
                 lmFoodTouch(cellUpdateCells);
             if (isEjected) {
@@ -1365,17 +1330,10 @@
                 cellUpdateCells.isFood = false;
                 name = '';
             }
-            if (accountPresent) {
-                /* (accountID: read with the record above, or kept by _lmIdMem) */
-                cellUpdateCells.accID = accountID;
-                let friend = LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, accountID) : undefined;
-                /* AP-05: an account without a friend clears the previous one's fbID (it stayed;
-                 * undefined as on a new cell: its readers test !== undefined) */
-                if (friend !== undefined)
-                    cellUpdateCells.fbID = friend['fbId'];
-                else if (cellUpdateCells.fbID !== undefined)
-                    cellUpdateCells.fbID = undefined;
-            }
+            /* (accountID: read with the record above, or kept by _lmIdMem; the step spect.js shares,
+             * cell-index.js lmCellAccount) */
+            if (accountPresent)
+                lmCellAccount(cellUpdateCells, accountID, LM.fbOnline);
             if (extendedFlags & 2) {
                 cellUpdateCells.isFriend = isFriend;
                 //console.log('FB friend cell in view', isFriend)

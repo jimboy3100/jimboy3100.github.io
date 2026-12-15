@@ -927,7 +927,7 @@ function _lmFoodSyncOneSrc(src) {
         F.sig.delete(src);
         if (!F.on)
             return;
-        var invalid = _lmSrcObs.get(src);
+        var invalid = lmObsOfSource(src);
         if (invalid)
             invalid.forEach(function (c) { if (c._lmFoodEnt)
                 lmFoodRemove(c); });
@@ -938,7 +938,7 @@ function _lmFoodSyncOneSrc(src) {
     var sigSame = !!(old && Object.is(old[0], cur[0]) && Object.is(old[1], cur[1]) && Object.is(old[2], cur[2]) && Object.is(old[3], cur[3]));
     if (wasFeeding && F.on && sigSame)
         return;
-    var set = _lmSrcObs.get(src);
+    var set = lmObsOfSource(src);
     var stale = F.stale.get(src) === true;
     if (!F.on) {
         if (!set || !set.size)
@@ -1207,7 +1207,7 @@ function lmFoodRebuild() {
     if (!_lmFood.on)
         return;
     var keep = /** @type {LmCell[]} */ ([]);
-    _lmSrcObs.forEach(function (set, src) {
+    lmObsIndex.each(function (set, src) {
         /* its pellets are left out: the next frame looks at them again (it may feed again by then) */
         if (!_lmFoodFeeds(_lmFoodSpect(src))) {
             _lmFood.feed.delete(src);

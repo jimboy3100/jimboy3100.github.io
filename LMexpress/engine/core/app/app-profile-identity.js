@@ -57,6 +57,23 @@
                 }
             }
         },
+        /* #253 ROOT-A11-10: the draft, the profile fields of the menu read and normalised once: the nick as typed, the clan
+         * tag and the skin trimmed (the skin through checkSkinURL), the colour only when it is one (_lmProfileColorOk); a
+         * field that is not there is left out. saveProfileFields stores it in the selected profile, setPlayerSettings makes
+         * it P1's identity (ogarcopythelb) and the profile's. */
+        _lmProfileDraft() {
+            var d = {};
+            var nick = $('#nick').val(), tag = $('#clantag').val(), skin = $('#skin').val(), color = $('#color').val();
+            if (typeof nick === 'string')
+                d.nick = nick;
+            if (typeof tag === 'string')
+                d.clanTag = tag.trim();
+            if (typeof skin === 'string')
+                d.skinURL = this.checkSkinURL(skin.trim());
+            if (this._lmProfileColorOk(color))
+                d.color = color;
+            return d;
+        },
         /** @param {boolean} [stageOnly] */
         saveProfileFields(stageOnly) {
             if (this._lmProfColorT) {
@@ -66,19 +83,15 @@
             var profile = profiles[this.selectedProfile];
             if (!profile)
                 return;
-            var nick = $('#nick').val();
-            var tag = $('#clantag').val();
-            var skin = $('#skin').val();
-            var color = $('#color').val();
-            if (typeof nick === 'string')
-                profile.nick = nick;
-            if (typeof tag === 'string')
-                profile.clanTag = tag.trim();
-            if (typeof skin === 'string')
-                profile.skinURL = this.checkSkinURL(skin.trim());
-            /* '' is the server's colour (#254 BGI-R27: a profile without a colour was given the last one) */
-            if (typeof color === 'string' && (color === '' || 7 === color.length))
-                profile.color = color;
+            var d = this._lmProfileDraft();
+            if (d.nick !== undefined)
+                profile.nick = d.nick;
+            if (d.clanTag !== undefined)
+                profile.clanTag = d.clanTag;
+            if (d.skinURL !== undefined)
+                profile.skinURL = d.skinURL;
+            if (d.color !== undefined)
+                profile.color = d.color;
             if (typeof this._lmProfileLabels === 'function')
                 this._lmProfileLabels(this.selectedProfile);
             if (!stageOnly)
@@ -114,21 +127,18 @@
              * the updated nick to other LM users mid-game. */
             if (ogario.play)
                 return;
-            /* the values of the profile's text inputs */
-            var nick = $('#nick').val();
-            var tag = $('#clantag').val();
-            var skin = $('#skin').val();
-            var color = $('#color').val();
-            ogarcopythelb.nick = nick;
-            //changed
-            ogarcopythelb.clanTag = tag.trim();
-            //ogarcopythelb.clanTag = tag.trim() + "@";
-            ogarcopythelb.skinURL = this.checkSkinURL(skin.trim());
+            /* the draft of the profile's fields becomes P1's identity (the active one), then the stored profile's */
+            var d = this._lmProfileDraft();
+            if (d.nick !== undefined)
+                ogarcopythelb.nick = d.nick;
+            if (d.clanTag !== undefined)
+                ogarcopythelb.clanTag = d.clanTag;
+            if (d.skinURL !== undefined)
+                ogarcopythelb.skinURL = d.skinURL;
             if (!ogarcopythelb.skinURL)
                 this.clearOwnCustomSkin(ogarcopythelb.nick, ogario.playerColor);
-            if ('' === color || 7 === color.length) {
-                ogarcopythelb.color = color;
-            }
+            if (d.color !== undefined)
+                ogarcopythelb.color = d.color;
             if (ogarcopythelb.clanTag.length > 0) {
                 ogario.clanTag = ogarcopythelb.clanTag;
             }

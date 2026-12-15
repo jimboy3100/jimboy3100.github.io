@@ -375,19 +375,9 @@
             if (!initMenuButtons()) syncProfileTabUI();
             revealFriendsBtnFromData();
 
-            /* EVT-5: the 5 s sync runs only while the menu is shown (the menuVisibility hook of
-             * app-menu-visibility.js starts and stops it). #253 A2-04: it starts now only when the menu is shown now
-             * (the core's effective visibility); a menu hidden in the first second waits for that hook */
-            var syncT = 0;
-            var menuShownNow = function (): boolean {
-                var app = window.application;
-                if (!window._lmHooks) return true;
-                if (app && typeof app._lmMenuVisibleNow === 'function') {
-                    try { return !!app._lmMenuVisibleNow(); } catch (e) { return true; }
-                }
-                var ov = document.getElementById('overlays');
-                return !(ov && ov.style.display === 'none');
-            };
+            /* EVT-5: the 5 s sync runs only while the menu is shown, on the menu's one 5 s clock (#253 A6-06:
+             * window.lmMenuClock of app-menu-visibility.js, view 'profile'; #253 A2-04: a menu hidden at the start
+             * waits for its show) */
             var tick = function () {
                 if (document.hidden) return;
                 /* a page without the core detector: the menu check stays as a cheap guard */
@@ -395,13 +385,10 @@
                 if (menu && menu.style.display === 'none') return;
                 // The economy panel owns its own countdown. Explicit refreshes
                 // and initial construction still synchronize account data immediately.
-                if (!initMenuButtons()) syncProfileTabUI(!!window._lmEconomyPanelRefreshTimer);
+                if (!initMenuButtons()) syncProfileTabUI(!!(window.lmMenuClock && window.lmMenuClock.has('economy')));
                 revealFriendsBtnFromData();
             };
-            var startSync = function () { if (!syncT) syncT = window.setInterval(tick, 5000); };
-            var stopSync = function () { clearInterval(syncT); syncT = 0; };
-            if (menuShownNow()) startSync();
-            if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) startSync(); else stopSync(); });
+            if (window.lmMenuClock) window.lmMenuClock.every('profile', tick);
         }, 1000);
 
         $(document).off('click', '#lm-claim-all-btn').on('click', '#lm-claim-all-btn', /** @param {{ preventDefault(): void, stopPropagation(): void }} e @returns {boolean | void} */ function (e: { preventDefault(): void, stopPropagation(): void }): boolean | void {

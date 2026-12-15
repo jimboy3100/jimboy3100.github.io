@@ -192,6 +192,23 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
 - Cells stay in this connection's raw frame; Rotate Map is a display flip (`translateX/Y`,
   `untranslateX/Y`) on top.
 
+### Mass: what each value means and who keeps it (#253 WE-14)
+
+- A cell's mass is `~~(size * size / 100)` of its server size. `cell-labels.js` `setMass(size)` writes `cell.size`
+  and `cell.mass` and owns the mass label cache (`massCanvas`, `massTxt`, `redrawMass`, `_lmMassAt`): the label is
+  drawn again only when `massUpdateInterval` allows it. For a virus, `mass` may be the shots left (`virMassType`);
+  the raw value stays in `_virusSoundMass` for the virus sounds. HUD helpers (`massFormat` 3, relative mass) only
+  change `massTxt`.
+- A player's mass is the sum over its own cells of `targetSize²`, divided by 100 (`playerMass`, the size the
+  server last sent, not the drawn one); `playerSize` is the sum of the drawn sizes; `playerMinMass` /
+  `playerMaxMass` come from the smallest and biggest drawn own cell; `playerScore` is the best `playerMass` of the
+  life. P1's are written only by `player-metrics.js` `calculatePlayerMassAndPosition` / `recalculatePlayerMass`
+  (once per frame), a Multibox unit's only by `spect/unit-own.js` `calculatePlayerMassAndPosition` (same formulas,
+  its own cells). Removed or non-finite own cells are left out of both.
+- The thresholds derived from the controlled player's min or max mass (`STE`, `MTE`, `BMTE`, `BSTE`, `TTE`, `PTE`
+  and the opponent colour caches) are rebuilt by `recalculatePlayerMass` / `lmApplyMassThresholds` from that mass
+  each frame; nothing else writes them. Readers (HUD, team relay, Replay samples, LMEvents `massUpdate`) only read.
+
 ## Entry points
 
 - `ws-client.js` and its slices: `connect`, `_finishConnect`, `onOpen` (ws-client.js), `onMessage`,

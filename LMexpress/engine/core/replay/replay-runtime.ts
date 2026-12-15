@@ -136,6 +136,42 @@ function lmReplayLeave(lm: LmConnection | null | undefined): void {
     if (lm) lm.playingReplayServer = null;
     try { if (window.application && typeof window.application._lmApplySpfxBindings === 'function') window.application._lmApplySpfxBindings(); } catch (e) { }
 }
+/* #253 ROOT-A14-03: a Replay Studio checkpoint of the connection, owned here (the world/replay runtime), so the
+ * Studio no longer knows the connection's field inventory: lmReplayCheckpointTake copies the carried fields (one
+ * level deep; frozen values shared) and stamps the orientation and Teams state (lmReplayCarryStamp);
+ * lmReplayCheckpointPut validates and mirrors a copy (lmReplayCarryRestore: false, nothing changed, for one that
+ * cannot be put back), sets the game mode through its writer (lmSetGameMode: a change sends gameModeChange,
+ * EV-10a) and, unless a synchronous listener took the connection (socket, generation) or the caller's session
+ * (stillOurs false: null, #146 B69), writes the rest. In the part of this file the tests take with the setters. */
+var LM_REPLAY_CARRY: (keyof LmConnection)[] = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
+    'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
+    'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
+    'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY'];
+function lmReplayCopy1(v: unknown): unknown {
+    var obj = function (x: unknown): unknown {
+        if (!x || typeof x !== 'object' || Object.isFrozen(x)) return x;
+        return Array.isArray(x) ? x.slice() : Object.assign(Object.create(Object.getPrototypeOf(x)), x);
+    };
+    if (!v || typeof v !== 'object' || Object.isFrozen(v)) return v;
+    if (Array.isArray(v)) return v.map(obj);
+    return obj(v);
+}
+function lmReplayCheckpointTake(l: LmConnection): RsCarry {
+    var o: RsCarry = {};
+    for (var i = 0; i < LM_REPLAY_CARRY.length; i++) o[LM_REPLAY_CARRY[i]!] = lmReplayCopy1(l[LM_REPLAY_CARRY[i]!]);
+    if (typeof lmReplayCarryStamp === 'function') lmReplayCarryStamp(l, o);
+    return o;
+}
+function lmReplayCheckpointPut(l: LmConnection, o: RsCarry, sameSocket: boolean, stillOurs: () => boolean): boolean | null {
+    var u: RsCarry = {};
+    for (var i = 0; i < LM_REPLAY_CARRY.length; i++) u[LM_REPLAY_CARRY[i]!] = lmReplayCopy1(o[LM_REPLAY_CARRY[i]!]);
+    if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, sameSocket)) return false;
+    var sock = l.socket, seq = l._connectSeq || 0;
+    if (typeof u['gameMode'] === 'string' && typeof window.lmSetGameMode === 'function') { window.lmSetGameMode(u['gameMode'], 'replay seek'); delete u['gameMode']; }
+    if (l.socket !== sock || (l._connectSeq || 0) !== seq || !stillOurs()) return null;
+    Object.assign(l, u);
+    return true;
+}
 window._lmEvReplay = _lmEvReplay;
 /* Replay packets are read as the server they were recorded on sends them (legendmod.serverType).
  * The replay URL imsolo.pro.replay made every replay Imsolo, so agar.io cell updates were read

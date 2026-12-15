@@ -1716,13 +1716,6 @@ function lmBgReady(pic) {
     return !!(pic && !pic._failed && ((pic.naturalWidth > 0 && pic.naturalHeight > 0) ||
         (pic.width > 0 && pic.height > 0)));
 }
-/* The Theme image that was fading back in over a Dying Light scene, given up because the scene
- * is wanted again: kept loaded for the next way back (else it would be asked for anew). */
-/** @param {LmConnection} lm @param {LmBgPic | null | undefined} pic */
-function lmBgKeepTheme(lm, pic) {
-    if (lm._lmMidDl && !lm._lmMidNextDl && pic && pic._src && lmBgReady(pic))
-        lm._lmMidPicTheme = pic;
-}
 /* A CSS colour as 0xRRGGBB for the WebGL renderers, -1 when it is no colour. Canvas2D draws every
  * colour the Theme tab accepts (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba(), names); WebGL read
  * only #rgb and #rrggbb and drew the others grey (a green virus became grey whenever no skin made

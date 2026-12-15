@@ -1651,6 +1651,10 @@ interface DrawRender {
     _spawnEffect: LmSpawnEffect;
     _spawnEffects: LmSpawnEffectController;
     _lmSpawnFxEnabled(isPracticeOrReplay?: boolean): boolean;
+    /* The world -> render spawn-effect notices (#253 A1-05), each with one caller:
+     * _lmOnMainSpawnAck from app-life-events.ts onPlayerSpawn, _lmOnMainOwnCell from the connection's
+     * _lmOwnCellAdded (own-cell-lifecycle.ts), _lmOnUnitSpawn from a unit's own-cell owner (unit-own.ts,
+     * unit-transform.ts). They only read the world; the effect state is _spawnEffects'. */
     _lmOnMainSpawnAck(conn: LmConnection | null | undefined, app?: LmApplication | null): boolean;
     _lmOnMainOwnCell(conn: LmConnection | null | undefined, cell?: LmCell | null): boolean;
     _lmOnUnitSpawn(sp: LmMbUnit | null | undefined): boolean;
@@ -1762,6 +1766,8 @@ interface DrawRender {
     _lmFoodTo: LmFoodFlat;
     _lmFoodPrepMeta?: { prevList: unknown; foodOn: boolean; foodGen: number; init: boolean };
     _lmMapLogoPic?: LmBgPic | null;
+    /* the map background pictures and Dying Light's scene light and fog (render-2d-map.js, #253 A1-08) */
+    _lmMapBg: LmMapBackgroundState;
     /* ---- render-pixi-label-atlas.js: the label atlas, nick / mass textures, marks (teammate indicator,
      * chat bubble, FB badge, special effects, merge timer) drawn with the cell labels ---- */
     /* the atlas GLSL for that many banks (texture arrays) */
@@ -2797,6 +2803,8 @@ interface DrawRender {
     /* the cell physics of the last frame (render-frame.js _lmFrameJelly: Liquid's start and end) */
     _lmPhysWas?: 'classic' | 'jelly' | 'liquid' | undefined;
     _jellyFrameId: number;
+    /* the background layer needs a redraw: the renderer's own flag, which the Theme and settings owners
+     * set as their request (app-menu, app-theme-apply, settings-io); render-frame-layers.js clears it */
     _lmBgDirty: boolean;
     _lmCamUnit: number;
     /* #116 B3 (render-frame.js setScale): an invalid zoom episode is on (noted once in the fault ring) */

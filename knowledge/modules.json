@@ -89,7 +89,7 @@
     {
       "id": "discovery",
       "file": "LMexpress/modules/discovery.js",
-      "description": "Feature guide cards introducing Legend Mod features. One-tap option switches; never opens by itself (scripts: LMDiscovery.open()).",
+      "description": "Compatibility address only: the Discover features cards were removed (#218); every feature they showed has its own place in the menu. LMDiscovery.open() opens the Mod Info window for scripts that still call it.",
       "feature": "Discovery"
     },
     {

@@ -193,6 +193,42 @@
      * economy-panel, i18n-bridge, server-browser (LmHookMap). It also holds the screen wake lock
      * (keepAwake below). */
     var lastShown: boolean | null = null;
+    /* #253 A6-06: the one 5 s clock of the menu's views (the profile tab sync, the economy countdown; each had its
+     * own interval, started and stopped by its own menuVisibility listener, and the profile read the economy's
+     * interval id to know the economy redraws itself). One interval while the menu is shown (or not known yet)
+     * and a view is subscribed; a view's throw does not stop the others. A view checks its own guards (a hidden
+     * tab, the menu) in its tick, as before. window.lmMenuClock */
+    class LmMenuClock implements LmMenuClockApi {
+        private readonly subs: Record<string, () => void> = {};
+        private names: string[] = [];
+        private timer: ReturnType<typeof setInterval> | 0 = 0;
+        every(name: string, tick: () => void): void {
+            if (this.names.indexOf(name) < 0) this.names.push(name);
+            this.subs[name] = tick;
+            this.sync();
+        }
+        has(name: string): boolean { return this.names.indexOf(name) >= 0; }
+        running(): boolean { return !!this.timer; }
+        /* checkMenu below: the menu was shown or hidden */
+        sync(): void {
+            var want = lastShown !== false && this.names.length > 0;
+            if (want && !this.timer) {
+                var self = this;
+                this.timer = setInterval(function () { self.tick(); }, 5000);
+            } else if (!want && this.timer) {
+                clearInterval(this.timer);
+                this.timer = 0;
+            }
+        }
+        private tick(): void {
+            var names = this.names.slice();
+            for (var i = 0; i < names.length; i++) {
+                var f = this.subs[names[i]!];
+                if (f) { try { f(); } catch (e) { } }
+            }
+        }
+    }
+    var menuClock = window.lmMenuClock = window.lmMenuClock || new LmMenuClock();
     /* the menu is up (its effective visibility): #overlays is there, not display:none, and laid out
      * (LMmobile isMenuVisible), and the menu inside it, #helloContainer, is shown too. #197: MC's hideMenu
      * above (and a direct $('#helloContainer').hide()) hides only the menu inside and leaves #overlays laid
@@ -212,6 +248,7 @@
         var shown = menuShown();
         if (shown === lastShown) return;
         lastShown = shown;
+        menuClock.sync();
         if (window._lmHooks) window._lmHooks.emit('menuVisibility', { visible: shown });
         keepAwake(!shown);
     }
@@ -256,6 +293,7 @@
         var hc = document.getElementById('helloContainer');
         if (hc && hc !== ov) obs.observe(hc, opts);
         lastShown = menuShown();
+        menuClock.sync();
         /* a game that starts without the menu (auto join) keeps the screen on too */
         if (lastShown === false) keepAwake(true);
     }

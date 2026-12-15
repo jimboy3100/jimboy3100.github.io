@@ -467,7 +467,8 @@
                         if (!dc || isSp(dc) || dc.isFood || dc.isVirus || dc.isEjected || idKeep.has(+ik))
                             continue;
                         var dn = dc._lmSrvName || dc.targetNick || '';
-                        idKeep.set(+ik, { color: dc.color || null, srv: null, skin: dc.skin || null, name: dn, named: !!dn });
+                        /* (the one writer of an entry, cell-index.js lmCellIdentityNote, #253 WE-16) */
+                        lmCellIdentityNote(idKeep, +ik, dc.color || null, null, dc.skin || null, dn, !!dn, undefined, false);
                     }
                 }
             }

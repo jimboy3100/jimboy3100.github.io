@@ -148,7 +148,7 @@
             var _lmDirWS = null;
             if (LM._isWorldSpectating && LM.isLegendWorld && !LM.play && !_mbAlive && window.LMDirector && window.LMDirector.enabled &&
                 Number.isFinite(LM.viewX) && Number.isFinite(LM.viewY)) {
-                _lmDirWS = window.LMDirector.camPoint(LM);
+                _lmDirWS = typeof LM._lmDirCam === 'function' ? LM._lmDirCam() : null;
                 if (_lmDirWS) {
                     LM._worldSpecPanX = _lmDirWS.x - LM.viewX;
                     LM._worldSpecPanY = _lmDirWS.y - LM.viewY;

@@ -17,7 +17,7 @@
  * that info array ({lmrs: 1, ...}), which older versions never read.
  *
  * Seeking back empties the world and replays the packets from the newest complete starting point
- * (packet 0, or a "clear all" packet the playback has passed: see CARRY) up to the target, in slices
+ * (packet 0, or a "clear all" packet the playback has passed: see lmReplayCheckpointTake, replay-runtime.js) up to the target, in slices
  * so the page stays responsive; forward seeks only run ahead. Playing backwards goes in such steps
  * (the packets only say what changed, so they cannot be undone one by one); it is not continuous. */
 (function () {
@@ -1205,7 +1205,7 @@
     /* ------------------------------------------------------------------ */
     /* dir: 1 forwards, -1 backwards; stopAt: pause there (the End packet of a ?replay= link) */
     /* driving: the playback session (the Studio plays the replay connection shown); playing / paused /
-     * at the end is only the transport inside it. base, cpRec: the starting states (see CARRY) */
+     * at the end is only the transport inside it. base, cpRec: the starting states (see lmReplayCheckpointTake, replay-runtime.js) */
     var P: RsPlay = { driving: false, playing: false, pos: 0, speed: 1, dir: 1, stopAt: 0, baseWall: 0, baseT: 0, timer: 0, ff: null, pending: null, warnCount: 0, inMs: null, outMs: null, base: null, cpRec: null, cpN: 0, chatTo: 0, resumeT: null, origin: null };
     var playEpoch = 0;
     /* a new epoch of the played world (a start, a seek, a stop, a rebuild): also told to the renderer
@@ -1377,29 +1377,16 @@
      * dispatcher's case 18; any other "clear all" drops them again when it is handled), and the
      * next world update builds its lookup (_playerCellIDSet) from the list. P.base has an empty list (the
      * world was just emptied). */
-    /** @type {(keyof LmConnection)[]} */ var CARRY: (keyof LmConnection)[] = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
-        'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
-        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
-        'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY'];
     var CP_MAX = 64;
-    /* a copy one level deep (leaderboard rows, colours by name); frozen values are shared */
-    function copy1(v: unknown): unknown {
-        if (!v || typeof v !== 'object' || Object.isFrozen(v)) return v;
-        if (Array.isArray(v)) return v.map(copy1Obj);
-        return copy1Obj(v);
-    }
-    function copy1Obj(v: unknown): unknown {
-        if (!v || typeof v !== 'object' || Object.isFrozen(v)) return v;
-        return Array.isArray(v) ? v.slice() : Object.assign(Object.create(Object.getPrototypeOf(v)), v);
-    }
+    /* #253 ROOT-A14-03: the checkpoint itself (its fields, copy, stamp, validation and write) is the replay
+     * runtime's (replay-runtime.js lmReplayCheckpointTake / lmReplayCheckpointPut); the Studio keeps when to take
+     * and put one and whether its session still owns the client */
     function grab() {
-        var l = LM(), o: RsCarry = {};
+        var l = LM();
         if (!l) return null;
-        for (var i = 0; i < CARRY.length; i++) o[CARRY[i]] = copy1(l[CARRY[i]]);
-        if (typeof lmReplayCarryStamp === 'function') lmReplayCarryStamp(l, o);
-        return o;
+        return lmReplayCheckpointTake(l);
     }
-    /** @param {RsCarry | null | undefined} o (the game mode goes back through its writer world-state.js lmSetGameMode: a change sends gameModeChange, EV-10a) */
+    /** @param {RsCarry | null | undefined} o */
     /* RP-CARRY: false (nothing changed) for a checkpoint that cannot be put back (lmReplayCarryRestore: its orientation, bounds).
      * null: superseded. The game mode writer sends gameModeChange synchronously; a listener that
      * changed the connection (socket, generation), ended the session or started another seek
@@ -1407,13 +1394,8 @@
     function putBack(o: RsCarry | null | undefined): boolean | null {
         var l = LM();
         if (!l || !o) return false;
-        /** @type {RsCarry} */ var u: RsCarry = {}; for (var i = 0; i < CARRY.length; i++) u[CARRY[i]] = copy1(o[CARRY[i]]);
-        if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, originMatches(l))) return false;
-        var sock = l.socket, seq = l._connectSeq || 0, ep = playEpoch;
-        if (typeof u['gameMode'] === 'string' && typeof window.lmSetGameMode === 'function') { window.lmSetGameMode(u['gameMode'], 'replay seek'); delete u['gameMode']; }
-        if (LM() !== l || l.socket !== sock || (l._connectSeq || 0) !== seq || playEpoch !== ep) return null;
-        Object.assign(l, u);
-        return true;
+        var ep = playEpoch;
+        return lmReplayCheckpointPut(l, o, originMatches(l), function () { return LM() === l && playEpoch === ep; });
     }
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     function startFor(i: number) {

@@ -17,6 +17,28 @@
             Number.isFinite(conn._lmLastCursorX) && Number.isFinite(conn._lmLastCursorY) ? 'held' : false;
     }
     window._lmMergeDescriptors(LM, {
+        /* #253 ROOT-A14-07: the one place the game asks the Spectator Director (modules/director.js, optional) for
+         * the point its camera looks at, in local coordinates: free spectate's cursor (sendPosition below) and World
+         * Spectate's pan (render-frame.js setView). null when it is not loaded, off, or leaves the camera alone. A
+         * throw there is caught (said once in the console): the spectator's own camera, follows and aim go on
+         * (LM-R01; before, the throw left sendPosition and the frame) */
+        _lmDirCam() {
+            var D = window.LMDirector;
+            if (!D || !D.enabled || typeof D.camPoint !== 'function')
+                return null;
+            try {
+                var p = D.camPoint(this);
+                return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+            }
+            catch (e) {
+                if (!window._lmDirCamWarned) {
+                    window._lmDirCamWarned = true;
+                    if (window.console)
+                        console.warn('[Legend Mod] Spectator Director camera failed; the spectator camera stays yours:', e);
+                }
+                return null;
+            }
+        },
         /* Legacy cursor calls retain their false/void contract; an action explicitly asks for
          * 'sent', 'held' or false. A throttled periodic call can never qualify as action aim. */
         sendPosition(cell, target2, specialcommand, periodic, forAction) {
@@ -118,7 +140,7 @@
                         /* Spectator director (LMexpress/modules/director.js): the point its camera looks at, local
                          * coordinates like the follows below; null while it leaves the camera alone (always while
                          * playing, and while one of the follows below runs) */
-                        var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? window.LMDirector.camPoint(this) : null;
+                        var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? this._lmDirCam() : null;
                         if (_lmDirP) {
                             cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmDirP.x) : _lmDirP.x;
                             cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmDirP.y) : _lmDirP.y;

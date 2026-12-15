@@ -480,19 +480,20 @@ declare var module: { exports: unknown } | undefined;
     var rt: Record<number, PlRt> = {};        /* slot -> { opts, schema, id, status } for this page */
     /** @type {Record<number, { url: string, sum: string }>} */
     var confirmed: Record<number, { url: string, sum: string }> = {}; /* slot -> reviewed canonical URL + SHA-256 */
-    /** @type {Record<number, number>} */
-    var fetchGen: Record<number, number> = {};
-    /** @type {Record<number, AbortController | null>} */
-    var fetchCtrl: Record<number, AbortController | null> = {};
+    /* #253 A6-04: this window's slot downloads are a domain of the one slot download owner (userscripts.js
+     * LmSlotFetch, window._lmUsFetch, a page script that runs before this one): its generation and controller per
+     * slot, the transfer, and a cancel that also cancels the code box's download. Made at first use */
+    var slotFetchDom: LmSlotFetchApi | null = null;
+    function slotFetch(): LmSlotFetchApi | null {
+        if (!slotFetchDom && window._lmUsFetch) slotFetchDom = window._lmUsFetch.linked();
+        return slotFetchDom;
+    }
+    /** @param {number} n */
+    function fetchGenOf(n: number): number { var f = slotFetch(); return f ? f.gen(n) : 0; }
     /** @param {number} n */
     function cancelFetch(n: number) {
-        fetchGen[n] = (fetchGen[n] || 0) + 1;
-        var ac = fetchCtrl[n];
-        fetchCtrl[n] = null;
-        if (ac) { try { ac.abort(); } catch (e) { } }
-        if (typeof window._lmUsCancelFetch === 'function') {
-            try { window._lmUsCancelFetch(n); } catch (e) { }
-        }
+        var f = slotFetch();
+        if (f) { try { f.cancel(n); } catch (e) { } }
     }
     /** @param {number} n @param {string} url @param {string} sum */
     function isConfirmed(n: number, url: string, sum: string): boolean {
@@ -854,32 +855,6 @@ declare var module: { exports: unknown } | undefined;
         return { id: id, get: /** @param {string} k */ function (k: string) { return read()[k]; }, values: read };
     }
 
-    /* ---------- fetching ---------- */
-
-    /** @param {string} url @param {AbortSignal | null} [signal] @returns {Promise<string>} */
-    function fetchText(url: string, signal?: AbortSignal | null): Promise<string> {
-        return new Promise(function (resolve, reject) {
-            var done = false;
-            var timer = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, 15000);
-            var ok = /** @param {unknown} t */ function (t: unknown) {
-                if (done) return;
-                done = true;
-                clearTimeout(timer);
-                var body = typeof t === 'string' ? t : String(t || '');
-                if (!body.trim()) { reject(new Error('empty')); return; }
-                resolve(body);
-            };
-            var bad = /** @param {unknown} e */ function (e: unknown) { if (done) return; done = true; clearTimeout(timer); reject(e || new Error('failed')); };
-            try {
-                fetch(url, { cache: 'no-store', credentials: 'omit', signal: signal || null }).then(function (r) {
-                    if (!r.ok) throw new Error('HTTP ' + r.status);
-                    if (!redirectOk(url, r.url, r.redirected)) throw new Error('redirected');
-                    return r.text();
-                }).then(ok, bad);
-            } catch (e) { bad(e); }
-        });
-    }
-
     /* ---------- turning slots on and off ---------- */
 
     /** @param {number} n */
@@ -896,12 +871,12 @@ declare var module: { exports: unknown } | undefined;
         var $ = jq();
         if (!$) return;
         cancelFetch(n);
-        var gen = fetchGen[n] || 0;
+        var gen = fetchGenOf(n);
         var s = slot(n), r = R(n);
         var draftRevAtStart = draftRevOf(n);
         var draftAtStart = slotCode(n);
         var go = /** @param {string} [code] @param {boolean} [fromFetch] */ function (code?: string, fromFetch?: boolean) {
-            if (fetchGen[n] !== gen) return;
+            if (fetchGenOf(n) !== gen) return;
             var body = typeof code === 'string' ? code : '';
             if (!body.trim()) {
                 r.fetchStatus = 'error';
@@ -927,23 +902,31 @@ declare var module: { exports: unknown } | undefined;
         };
         if (s.url) {
             var expectedUrl = s.url;
-            var ac = typeof AbortController === 'function' ? new AbortController() : null;
-            fetchCtrl[n] = ac;
+            var F = slotFetch();
+            if (!F) {
+                /* no download owner (userscripts.js did not run): nothing is fetched, the slot reports it */
+                r.fetchStatus = 'error';
+                if (r.status !== 'running' && !r.opts) r.status = 'error';
+                toast('error', tx('readFail'));
+                refresh();
+                return;
+            }
+            var ac = F.open(n);
             r.fetchStatus = 'loading';
             refresh();
-            fetchText(s.url, ac ? ac.signal : null).then(function (code) {
-                if (fetchCtrl[n] === ac) fetchCtrl[n] = null;
-                if (fetchGen[n] !== gen) return;
+            F.text(s.url, ac, { redirectOk: redirectOk, emptyFails: true }).then(function (code) {
+                F!.close(n, ac);
+                if (fetchGenOf(n) !== gen) return;
                 r.fetchStatus = '';
                 var cur = slot(n);
                 if (!cur.enabled || cur.url !== expectedUrl) { refresh(); return; }
                 go(code, true);
             }, function (err: Error | null | undefined) {
-                if (fetchCtrl[n] === ac) fetchCtrl[n] = null;
-                /* #146 LM-PLUGIN-03: a timeout (fetchText's 15 s) ends the transfer too: its own controller only,
+                F!.close(n, ac);
+                /* #146 LM-PLUGIN-03: a timeout (the owner's 15 s) ends the transfer too: its own controller only,
                  * never a newer request's; after an error or an abort it changes nothing */
                 if (ac) { try { ac.abort(); } catch (e) { } }
-                if (fetchGen[n] !== gen) return;
+                if (fetchGenOf(n) !== gen) return;
                 r.fetchStatus = 'error';
                 if (r.status !== 'running' && !r.opts) r.status = 'error';
                 if (!(err && err.name === 'AbortError')) toast('error', tx('readFail'));

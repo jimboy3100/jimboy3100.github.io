@@ -71,6 +71,16 @@ interface LmDlBackground {
 /* a map background picture (render-2d-map.js drawCustomBackgrounds): _src its URL, _failed when
  * it did not load */
 type LmBgPic = HTMLImageElement & { _src?: string; _failed?: boolean };
+/* the map background holder (render-2d-map.js LmMapBackground, drawRender._lmMapBg, #253 A1-08) */
+interface LmMapBackgroundState {
+    cur: LmBgPic | null; next: LmBgPic | null; theme: LmBgPic | null;
+    dl: boolean; nextDl: boolean; fadeAt: number; askAt: number;
+    dlAlpha: number | null; grade: string | null; gradeA: number;
+    fog: HTMLCanvasElement | HTMLImageElement | null; fogA: number; fogStill: boolean;
+    fogPat: CanvasPattern | null; fogCtx: CanvasRenderingContext2D | null;
+    keepTheme(pic: LmBgPic | null | undefined): void;
+    letGoScene(): void;
+}
 
 /* the skin resolver's stand-in until engine/skinresolver.js arrives (_lmSkinRes) */
 interface LmSkinResolverStub extends LmSkinResolver {
