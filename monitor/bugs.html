@@ -15,53 +15,32 @@
         .header-left { display: flex; align-items: center; gap: 12px; }
         .header-left img { height: 28px; }
         .nav-links a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; }
-        .lm-monitor-website .stats-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-        @media (max-width: 1050px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-        @media (max-width: 650px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-        .stat-card .sub { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 4px; }
-        .lm-web-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 16px; margin-top: 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
-        .lm-web-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
-        .lm-web-filters label.lm-web-inline { flex-direction: row; align-items: center; min-height: 34px; }
-        .lm-web-filters :is(input, select) { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
-        .lm-web-filters input[type="text"] { width: 9em; }
-        .lm-web-filters #lm-web-country { width: 4em; text-transform: uppercase; }
-        .lm-web-custom[hidden] { display: none; }
-        .lm-web-custom { display: flex; gap: 10px; }
+        .lm-web-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; margin-top: 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
         .btn { min-height: 34px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--lmweb-line, #e8eaed); font: 600 13px inherit; cursor: pointer; background: var(--lmweb-button, #f0f0f5); color: var(--lmweb-ink, #2d3436); }
+        .btn:disabled { opacity: .45; cursor: default; }
         .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
-        #lm-web-status { margin: 12px 2px 0; font-size: 12px; color: var(--lmweb-muted, #636e72); }
-        #lm-web-status.lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
-        .lm-web-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
-        @media (max-width: 900px) { .lm-web-grid { grid-template-columns: minmax(0, 1fr); } }
+        #lm-bugs-status { font-size: 12px; color: var(--lmweb-muted, #636e72); }
+        #lm-bugs-status.lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
+        .lm-web-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 16px 0 24px; }
         .lm-web-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
-        .lm-web-panel.lm-web-wide { grid-column: 1 / -1; }
         .lm-web-panel h2 { font-size: 15px; margin-bottom: 8px; }
-        .lm-web-panel .lm-web-note { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 6px; }
-        .lm-web-scroll { overflow: auto; max-height: 420px; }
+        .lm-web-scroll { overflow: auto; max-height: 520px; }
         .lm-monitor .lm-web-panel table { width: 100%; min-width: 0; font-size: 12px; border-collapse: collapse; }
         .lm-web-panel :is(td, th) { padding: 6px 8px; text-align: start; border-bottom: 1px solid var(--lmweb-line, #e8eaed); }
-        .lm-web-panel th button { all: unset; cursor: pointer; text-decoration: underline dotted; }
-        .lm-web-panel th button[aria-pressed="true"] { font-weight: 800; text-decoration: underline; }
         .lm-web-num { text-align: end !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .lm-web-empty { color: var(--lmweb-muted, #636e72); font-style: italic; }
-        .lm-web-bar { display: inline-block; width: 100%; min-width: 60px; height: 8px; border-radius: 4px; background: var(--lmweb-subtle, #eef0f4); overflow: hidden; vertical-align: middle; }
-        .lm-web-bar > span { display: block; height: 100%; background: #7c3aed; }
-        .lm-web-about { margin: 16px 2px 24px; font-size: 12px; color: var(--lmweb-muted, #636e72); line-height: 1.6; }
         #login-overlay { position: fixed; inset: 0; background: #f5f6fa; z-index: 1000; display: flex; align-items: center; justify-content: center; }
-        .lm-monitor-bugs .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        @media (max-width: 650px) { .lm-monitor-bugs .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         .lm-monitor-bugs tbody tr { cursor: pointer; }
         .lm-bugs-selected td { background: var(--lmweb-subtle, #eef0f4); }
-        .lm-bugs-src { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; word-break: break-all; }
-        .lm-bugs-text { max-width: 420px; word-break: break-word; }
-        .lm-bugs-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 12px; }
+        .lm-bugs-text { max-width: 520px; word-break: break-word; }
+        .lm-bugs-fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
         .lm-bugs-fields dt { font-weight: 600; color: var(--lmweb-muted, #636e72); }
         .lm-bugs-fields dd { word-break: break-word; }
-        .lm-bugs-audit { font-size: 12px; padding-left: 18px; max-height: 240px; overflow: auto; }
+        .lm-bugs-fields + .lm-web-filters { margin-top: 12px; padding: 0; border: 0; }
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:d18aead07b7f"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:37378537d604"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -84,114 +63,35 @@
         </div>
     </div>
 
-    <div class="lm-web-filters" role="group" aria-label="Filters" data-i18n-aria-label="site.monitor.history.web.filters">
-        <label><span data-i18n="site.monitor.history.bugs.statusCol">Status</span>
-            <select id="lm-bugs-status-filter">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option value="new">new</option>
-                <option value="triage">triage</option>
-                <option value="reported">reported</option>
-                <option value="regression">regression</option>
-                <option value="failed-fix">failed-fix</option>
-                <option value="ignored">ignored</option>
-                <option value="resolved">resolved</option>
-            </select>
-        </label>
-        <label><span data-i18n="site.monitor.history.bugs.component">Component</span>
-            <select id="lm-bugs-component">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option>render</option><option>multibox</option><option>world</option><option>settings</option><option>app</option><option>loader</option>
-                <option>rooms</option><option>modules</option><option>challenges</option><option>replay</option><option>voice</option><option>relay</option>
-                <option>perf</option><option>other</option>
-            </select>
-        </label>
-        <label><span data-i18n="site.monitor.history.bugs.severity">Severity</span>
-            <select id="lm-bugs-severity">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option>low</option><option>normal</option><option>high</option>
-            </select>
-        </label>
-        <label><span data-i18n="site.monitor.history.bugs.kind">Kind</span>
-            <select id="lm-bugs-kind">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option>error</option><option>rejection</option><option>resource</option><option>code</option>
-            </select>
-        </label>
-        <label><span data-i18n="site.monitor.history.bugs.period">Last seen</span>
-            <select id="lm-bugs-days">
-                <option value="1" data-i18n="site.monitor.history.bugs.day1">24 hours</option>
-                <option value="7" data-i18n="site.monitor.history.web.last7">Last 7 days</option>
-                <option value="30" selected data-i18n="site.monitor.history.web.last30">Last 30 days</option>
-                <option value="90" data-i18n="site.monitor.history.web.last90">Last 90 days</option>
-            </select>
-        </label>
+    <div class="lm-web-filters">
         <button type="button" class="btn btn-primary" id="lm-bugs-refresh" data-i18n="site.monitor.history.web.refresh">Refresh</button>
-        <button type="button" class="btn" id="lm-bugs-pause" data-i18n="site.monitor.history.bugs.pause">Pause publisher</button>
+        <p id="lm-bugs-status" role="status" aria-live="polite"></p>
     </div>
-    <p id="lm-bugs-status" role="status" aria-live="polite"></p>
 
     <div class="stats-row">
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.events">Reported occurrences</div><div class="value blue" id="lm-bugs-events">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.incidents">Incidents</div><div class="value purple" id="lm-bugs-incidents">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.published">Published issues</div><div class="value green" id="lm-bugs-published">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.suppressed">Suppressed</div><div class="value orange" id="lm-bugs-suppressed">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.cardOpen">Open</div><div class="value orange" id="lm-bugs-open">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.cardFixed">Fixed</div><div class="value green" id="lm-bugs-fixed">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.bugs.cardIgnored">Ignored</div><div class="value blue" id="lm-bugs-ignored">—</div></div>
     </div>
-    <p class="lm-web-about" id="lm-bugs-mode"></p>
-    <p class="lm-web-about" id="lm-bugs-health"></p>
 
     <div class="lm-web-grid">
         <section class="lm-web-panel lm-web-wide">
             <h2 data-i18n="site.monitor.history.bugs.list">Incidents</h2>
             <div class="lm-web-scroll" tabindex="0"><table><thead><tr>
-                <th data-i18n="site.monitor.history.bugs.statusCol">Status</th><th data-i18n="site.monitor.history.bugs.component">Component</th>
-                <th data-i18n="site.monitor.history.bugs.kind">Kind</th><th data-i18n="site.monitor.history.bugs.source">Source</th>
-                <th data-i18n="site.monitor.history.bugs.message">Normalized message</th><th class="lm-web-num" data-i18n="site.monitor.history.bugs.sessions">Sessions 24 h</th>
-                <th class="lm-web-num" data-i18n="site.monitor.history.bugs.occurrences">Occurrences</th><th data-i18n="site.monitor.history.bugs.lastSeen">Last seen</th>
-                <th data-i18n="site.monitor.history.bugs.issueOrReason">Issue / reason</th>
+                <th data-i18n="site.monitor.history.bugs.statusCol">Status</th><th data-i18n="site.monitor.history.bugs.d.where">Where</th>
+                <th data-i18n="site.monitor.history.bugs.d.what">What happened</th><th class="lm-web-num" data-i18n="site.monitor.history.bugs.times">Times</th>
+                <th data-i18n="site.monitor.history.bugs.lastSeen">Last seen</th>
             </tr></thead><tbody id="lm-bugs-rows"></tbody></table></div>
-            <p class="lm-web-note" data-i18n="site.monitor.history.bugs.listNote">Regressions and possible failed fixes first (⚠), then publishing candidates (★), then the most reporting sessions. Counts come from opt-in reports only: they are not a count of affected players.</p>
         </section>
         <section class="lm-web-panel lm-web-wide" id="lm-bugs-detail" hidden>
-            <h2 id="lm-bugs-detail-title"></h2>
             <dl class="lm-bugs-fields" id="lm-bugs-detail-fields"></dl>
-            <div class="lm-web-filters" role="group" aria-label="Actions" data-i18n-aria-label="site.monitor.history.bugs.actions">
-                <button type="button" class="btn btn-primary" id="lm-bugs-approve" data-i18n="site.monitor.history.bugs.approve">Approve publishing</button>
-                <label><span data-i18n="site.monitor.history.bugs.issueNumber">Issue number</span><input type="text" id="lm-bugs-issue" inputmode="numeric" maxlength="7" autocomplete="off"></label>
-                <button type="button" class="btn" id="lm-bugs-link" data-i18n="site.monitor.history.bugs.link">Link issue</button>
-                <button type="button" class="btn" id="lm-bugs-unlink" data-i18n="site.monitor.history.bugs.unlink">Unlink</button>
-                <label><span data-i18n="site.monitor.history.bugs.reason">Reason</span><input type="text" id="lm-bugs-reason" maxlength="200" autocomplete="off"></label>
-                <label><span data-i18n="site.monitor.history.bugs.days">Days</span><input type="text" id="lm-bugs-ignore-days" inputmode="numeric" maxlength="3" value="30" autocomplete="off"></label>
-                <label><span data-i18n="site.monitor.history.bugs.build">Build</span><input type="text" id="lm-bugs-build" maxlength="12" placeholder="3.700" autocomplete="off"></label>
-                <button type="button" class="btn" id="lm-bugs-ignore" data-i18n="site.monitor.history.bugs.ignore">Suppress</button>
-                <button type="button" class="btn" id="lm-bugs-unignore" data-i18n="site.monitor.history.bugs.unignore">Lift suppression</button>
-                <button type="button" class="btn" id="lm-bugs-resolve" data-i18n="site.monitor.history.bugs.resolve">Resolved in build</button>
-                <button type="button" class="btn" id="lm-bugs-reopen" data-i18n="site.monitor.history.bugs.reopen">Reopen investigation</button>
-                <label><span data-i18n="site.monitor.history.bugs.into">Merge into incident</span><input type="text" id="lm-bugs-into" maxlength="20" autocomplete="off"></label>
-                <button type="button" class="btn" id="lm-bugs-merge" data-i18n="site.monitor.history.bugs.merge">Merge</button>
-                <button type="button" class="btn" id="lm-bugs-unmerge" data-i18n="site.monitor.history.bugs.unmerge">Split off</button>
-                <label><span data-i18n="site.monitor.history.bugs.component">Component</span>
-                    <select id="lm-bugs-set-component"><option value=""></option><option>render</option><option>multibox</option><option>world</option><option>settings</option>
-                        <option>app</option><option>loader</option><option>rooms</option><option>modules</option><option>challenges</option><option>replay</option>
-                        <option>voice</option><option>relay</option><option>perf</option><option>other</option></select></label>
-                <label><span data-i18n="site.monitor.history.bugs.severity">Severity</span>
-                    <select id="lm-bugs-set-severity"><option value=""></option><option>low</option><option>normal</option><option>high</option></select></label>
-                <button type="button" class="btn" id="lm-bugs-reclassify" data-i18n="site.monitor.history.bugs.reclassify">Reclassify</button>
-                <button type="button" class="btn" id="lm-bugs-close" data-i18n="site.close">Close</button>
-            </div>
-            <h2 data-i18n="site.monitor.history.bugs.audit" style="margin-top:14px;">Audit history</h2>
-            <ul class="lm-bugs-audit" id="lm-bugs-audit"></ul>
-        </section>
-        <section class="lm-web-panel lm-web-wide">
-            <h2 data-i18n="site.monitor.history.bugs.forgetTitle">Deletion request</h2>
             <div class="lm-web-filters">
-                <label><span data-i18n="site.monitor.history.bugs.session">Reporting session id</span><input type="text" id="lm-bugs-session" maxlength="32" autocomplete="off"></label>
-                <button type="button" class="btn" id="lm-bugs-forget" data-i18n="site.monitor.history.bugs.forget">Delete this session</button>
+                <button type="button" class="btn btn-primary" id="lm-bugs-fixed-btn" data-i18n="site.monitor.history.bugs.fixed">Fixed</button>
+                <button type="button" class="btn" id="lm-bugs-ignore" data-i18n="site.monitor.history.bugs.ignoreBtn">Ignore</button>
+                <button type="button" class="btn" id="lm-bugs-reopen" data-i18n="site.monitor.history.bugs.reopenBtn">Reopen</button>
             </div>
-            <p class="lm-web-note" data-i18n="site.monitor.history.bugs.forgetNote">A player gives the id shown in the report preview (Settings &gt; Diagnostics). Its session rows are removed; the grouped counts hold no session.</p>
         </section>
     </div>
-
-    <p class="lm-web-about" data-i18n="site.monitor.history.bugs.about">Source: the opt-in diagnostics of Legend Mod (privacy notice: privacy.html#diagnostics). Report texts are untrusted client data, shown as text only. Nothing here is public; publishing to GitHub needs an approval and a configured credential.</p>
 
     </main><!-- end main-content -->
 
@@ -795,7 +695,9 @@
  * Reads and acts only through the diagnostics service's admin API (https://api.legendmod.ml/diag/v1/admin/,
  * server/lm-server/diagnostics.ts) with the Player Monitor's own key (LMMonitorCommon gate, x-monitor-key; the
  * service checks it against its hash). One row per incident, never per report; every value of a report is
- * untrusted and is shown as text only. A failure here touches no other Monitor page, and nothing polls. */
+ * untrusted and is shown as text only. A failure here touches no other Monitor page, and nothing polls.
+ * Kept simple on purpose (owner order 2026-12-15): three counts, one list in plain words, and a click shows
+ * five lines with three actions (Fixed, Ignore, Reopen). The other admin routes of the service stay, unused here. */
 (function () {
     'use strict';
     const API = 'https://api.legendmod.ml';
@@ -808,11 +710,11 @@
             throw Error('Bugs: missing #' + id);
         return node;
     }
-    function field(id) {
+    function button(id) {
         const node = el(id);
-        if (node instanceof HTMLInputElement || node instanceof HTMLSelectElement)
+        if (node instanceof HTMLButtonElement)
             return node;
-        throw Error('Bugs: #' + id + ' is not a field');
+        throw Error('Bugs: #' + id + ' is not a button');
     }
     /* an element with text only (report values are never parsed as HTML) */
     function make(tag, text, cls) {
@@ -823,11 +725,88 @@
             node.className = cls;
         return node;
     }
-    const fmt = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
-    const when = (ms) => ms ? new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—';
-    const top = (m, n) => Object.keys(m).sort((a, b) => (m[b] || 0) - (m[a] || 0)).slice(0, n)
-        .map((k) => k + ' (' + fmt(m[k] || 0) + ')').join(', ') || '—';
-    let data = null;
+    const fmt = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString() : '—';
+    const when = (ms) => ms ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+    /* plain words: the status, the part of the game and what happened (the typed codes of DIAG_CODES) */
+    const FIXED = 'resolved', IGNORED = 'ignored';
+    const isOpen = (i) => i.status !== FIXED && i.status !== IGNORED;
+    function statusWord(s) {
+        if (s === FIXED)
+            return t('state.fixed', 'Fixed');
+        if (s === IGNORED)
+            return t('state.ignored', 'Ignored');
+        if (s === 'regression' || s === 'failed-fix')
+            return t('state.back', 'Came back');
+        return t('state.new', 'New');
+    }
+    function where(component) {
+        switch (component) {
+            case 'render': return t('where.render', 'Drawing');
+            case 'multibox': return t('where.multibox', 'Multibox');
+            case 'world': return t('where.world', 'Connection');
+            case 'settings': return t('where.settings', 'Settings');
+            case 'app': return t('where.app', 'Skins and menus');
+            case 'loader': return t('where.loader', 'Loading');
+            case 'rooms': return t('where.rooms', 'Private rooms');
+            case 'modules': return t('where.modules', 'Features');
+            case 'challenges': return t('where.challenges', 'Challenges');
+            case 'replay': return t('where.replay', 'Replays');
+            case 'voice': return t('where.voice', 'Voice');
+            case 'relay': return t('where.relay', 'Team chat');
+            case 'perf': return t('where.perf', 'Speed');
+            default: return t('where.other', 'Other');
+        }
+    }
+    function codeText(code) {
+        switch (code) {
+            case 'render.context-lost': return t('what.render.context-lost', 'The graphics card reset the drawing');
+            case 'render.fallback': return t('what.render.fallback', 'The game switched to the backup renderer');
+            case 'loader.feature-failed': return t('what.loader.feature-failed', 'A feature did not load');
+            case 'settings.save-failed': return t('what.settings.save-failed', 'Settings could not be saved');
+            case 'challenges.ledger-failed': return t('what.challenges.ledger-failed', 'Challenge progress could not be saved');
+            case 'challenges.ledger-corrupt': return t('what.challenges.ledger-corrupt', 'Saved challenge progress was damaged');
+            case 'replay.library-failed': return t('what.replay.library-failed', 'The replay library did not open');
+            case 'replay.storage-full': return t('what.replay.storage-full', 'Replay storage is full');
+            case 'voice.media-denied': return t('what.voice.media-denied', 'The microphone was not allowed');
+            case 'voice.media-failed': return t('what.voice.media-failed', 'The microphone did not start');
+            case 'world.reconnect-gave-up': return t('what.world.reconnect-gave-up', 'The game stopped reconnecting to the server');
+            case 'multibox.reconnect-gave-up': return t('what.multibox.reconnect-gave-up', 'A multibox player stopped reconnecting');
+            case 'fullmap.reconnect-gave-up': return t('what.fullmap.reconnect-gave-up', 'Full Map stopped reconnecting');
+            case 'relay.primary-refused': return t('what.relay.primary-refused', 'The team server refused the connection');
+            case 'relay.agile-unready': return t('what.relay.agile-unready', 'The team connection was not ready');
+            case 'perf.long-task': return t('what.perf.long-task', 'The game froze for a moment');
+            default: return code;
+        }
+    }
+    function what(i) {
+        if (i.cls === 'code')
+            return codeText(i.src);
+        if (i.kind === 'resource')
+            return t('what.resource', 'A file did not load') + ' (' + i.src + ')';
+        if (i.cls === 'ext')
+            return t('what.ext', 'Error from an extension or another site') + ': ' + (i.text || '—');
+        return t('what.error', 'Error') + ': ' + (i.text || '—');
+    }
+    /* builds compare by their numbers (3.10 is newer than 3.9) */
+    function newer(a, b) {
+        const x = a.split('.').map(Number), y = b.split('.').map(Number);
+        for (let k = 0; k < Math.max(x.length, y.length); k++) {
+            const d = (x[k] || 0) - (y[k] || 0);
+            if (d)
+                return d > 0;
+        }
+        return false;
+    }
+    /* "Fixed" means fixed in the current build: the newest build any report came from */
+    function currentBuild(list) {
+        let best = '';
+        for (const i of list)
+            for (const b of Object.keys(i.builds || {}))
+                if (/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(b) && (!best || newer(b, best)))
+                    best = b;
+        return best;
+    }
+    let list = [];
     let selected = '';
     let generation = 0;
     let controller = null;
@@ -846,16 +825,6 @@
             return t('err.notConfigured', 'The diagnostics service has no admin access configured.');
         return t('err.unavailable', 'The diagnostics service is not available. Nothing else is affected.');
     }
-    function query() {
-        const p = new URLSearchParams();
-        for (const [id, name] of [['lm-bugs-status-filter', 'status'], ['lm-bugs-component', 'component'], ['lm-bugs-severity', 'severity'], ['lm-bugs-kind', 'kind'], ['lm-bugs-days', 'days']]) {
-            const v = field(id).value;
-            if (v)
-                p.set(name, v);
-        }
-        p.set('limit', '200');
-        return ADMIN + '/incidents?' + p.toString();
-    }
     function load() {
         if (!gate.isAuthorized())
             return;
@@ -866,123 +835,79 @@
         const opts = { timeoutMs: 20000 };
         if (controller)
             opts.signal = controller.signal;
-        gate.apiJson(query(), opts).then((raw) => {
+        gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation)
                 return;
-            data = raw;
+            const incidents = raw.incidents;
+            /* open first, then the newest */
+            list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.lastSeen - a.lastSeen);
+            status('', false);
             render();
-            if (selected)
-                detail(selected);
         }).catch((e) => {
             if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
                 return;
             status(failure(e), true);
         });
     }
-    function renderSummary(s) {
-        const set = (id, v) => { el(id).textContent = v; };
-        set('lm-bugs-events', fmt(s.events));
-        set('lm-bugs-incidents', fmt(s.incidents));
-        set('lm-bugs-published', fmt(s.published));
-        set('lm-bugs-suppressed', fmt(s.suppressed));
-        set('lm-bugs-health', t('health', 'batches {0}, retried {1}, refused {2}, rate limited {3}, not grouped on clients {4}, over the store limit {5}; old clients after a fix {6}, fixed build after a fix {7}')
-            .replace('{0}', fmt(s.batches)).replace('{1}', fmt(s.duplicateBatches)).replace('{2}', fmt(s.rejected)).replace('{3}', fmt(s.rateLimited))
-            .replace('{4}', fmt(s.clientDropped)).replace('{5}', fmt(s.overflowIncidents)).replace('{6}', fmt(s.oldBuildAfterFix)).replace('{7}', fmt(s.fixedBuildAfterFix)));
-        set('lm-bugs-mode', (s.mode === 'auto' ? t('modeAuto', 'automatic publishing') : t('modeReview', 'review mode: nothing is published without approval')) +
-            ' · ' + t('writes', 'GitHub writes today: {0}').replace('{0}', fmt(s.writesToday)) +
-            (s.publisherPaused ? ' · ' + t('paused', 'publisher paused') : ''));
-        el('lm-bugs-pause').textContent = s.publisherPaused ? t('resume', 'Resume publisher') : t('pause', 'Pause publisher');
-    }
     function render() {
-        const d = data;
-        if (!d)
-            return;
-        renderSummary(d.summary);
+        el('lm-bugs-open').textContent = fmt(list.filter(isOpen).length);
+        el('lm-bugs-fixed').textContent = fmt(list.filter((i) => i.status === FIXED).length);
+        el('lm-bugs-ignored').textContent = fmt(list.filter((i) => i.status === IGNORED).length);
         const body = el('lm-bugs-rows');
         body.replaceChildren();
-        if (!d.incidents.length) {
+        if (!list.length) {
             const tr = make('tr');
-            const td = make('td', t('none', 'No incidents for these filters.'), 'lm-web-empty');
-            td.setAttribute('colspan', '9');
+            const td = make('td', t('empty', 'Nothing reported.'), 'lm-web-empty');
+            td.setAttribute('colspan', '5');
             tr.appendChild(td);
             body.appendChild(tr);
         }
-        for (const i of d.incidents) {
+        for (const i of list) {
             const tr = make('tr');
             tr.tabIndex = 0;
-            tr.dataset['id'] = i.id;
             if (i.id === selected)
                 tr.classList.add('lm-bugs-selected');
-            const flag = i.status === 'regression' || i.status === 'failed-fix' ? ' ⚠' : i.candidate ? ' ★' : '';
-            const cells = [
-                [i.status + flag, ''], [i.component, ''], [i.kind === 'code' ? t('code', 'code') : i.kind, ''],
-                [i.cls === 'code' ? i.src : i.src + (i.fn ? ' · ' + i.fn : ''), 'lm-bugs-src'], [i.text || '—', 'lm-bugs-text'],
-                [fmt(i.reportingSessions24h), 'lm-web-num'], [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), ''],
-                [i.issue ? '#' + i.issue : (i.candidate ? t('candidate', 'candidate') : (i.reasons[0] || '')), '']
-            ];
+            const cells = [[statusWord(i.status), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
+                [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells)
                 tr.appendChild(make('td', text, cls));
-            tr.addEventListener('click', () => { selected = i.id; render(); detail(i.id); });
-            tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') {
-                selected = i.id;
-                render();
-                detail(i.id);
-            } });
+            /* a click shows the details; a second click on the same row closes them */
+            const pick = () => { selected = selected === i.id ? '' : i.id; render(); };
+            tr.addEventListener('click', pick);
+            tr.addEventListener('keydown', (e) => { if (e.key === 'Enter')
+                pick(); });
             body.appendChild(tr);
         }
-        status(t('shown', '{0} incidents shown (one row per incident; sessions are random short-lived ids, not people).').replace('{0}', fmt(d.incidents.length)), false);
+        showDetail();
     }
-    function detail(id) {
-        const mine = generation;
-        gate.apiJson(ADMIN + '/incidents/' + id, { timeoutMs: 20000 }).then((raw) => {
-            if (mine !== generation || selected !== id)
-                return;
-            showDetail(raw);
-        }).catch((e) => {
-            if (e instanceof Error && e.message === 'unauthorized')
-                return;
-            status(failure(e), true);
-        });
-    }
-    function row(dl, label, value) {
+    function line(dl, label, value) {
         dl.appendChild(make('dt', label));
         dl.appendChild(make('dd', value));
     }
-    function showDetail(d) {
-        const i = d.incident;
+    function showDetail() {
+        const i = list.find((x) => x.id === selected);
         const box = el('lm-bugs-detail');
-        box.hidden = false;
-        el('lm-bugs-detail-title').textContent = i.component + ' · ' + (i.cls === 'code' ? i.src : i.src + (i.fn ? ' (' + i.fn + ')' : ''));
+        box.hidden = !i;
+        if (!i)
+            return;
         const dl = el('lm-bugs-detail-fields');
         dl.replaceChildren();
-        row(dl, t('id', 'Incident'), i.id + (i.mergedInto ? ' → ' + i.mergedInto : '') + (i.members ? ' · ' + t('members', 'members: {0}').replace('{0}', i.memberIds.join(', ')) : ''));
-        row(dl, t('statusCol', 'Status'), i.status + ' · ' + i.severity + (i.privateReview ? ' · ' + t('private', 'private review only') : '') + (i.publish ? ' · ' + t('publish', 'publishing: {0}').replace('{0}', i.publish) : ''));
-        row(dl, t('message', 'Normalized message'), i.text || '—');
-        row(dl, t('frames', 'First-party frames (build {0}, source mapping {1})').replace('{0}', i.sampleBuild || '—').replace('{1}', i.sourceMapping), i.at.join(' < ') || '—');
-        row(dl, t('seen', 'First / last seen'), when(i.firstSeen) + ' / ' + when(i.lastSeen));
-        row(dl, t('counts', 'Occurrences / reports / sessions in 24 h'), fmt(i.occurrences) + ' / ' + fmt(i.reports) + ' / ' + fmt(i.reportingSessions24h) +
-            (i.members ? ' (' + t('own', 'own: {0} / {1}').replace('{0}', fmt(i.ownOccurrences)).replace('{1}', fmt(i.ownReports)) + ')' : ''));
-        row(dl, t('builds', 'Builds'), top(i.builds, 10));
-        row(dl, t('envs', 'Environments'), top(i.environments, 8));
-        row(dl, t('fix', 'Fixed build / regression build'), (i.fixedBuild || '—') + ' / ' + (i.regressionBuild || '—'));
-        row(dl, t('suppression', 'Suppression'), i.status === 'ignored' ? i.suppressReason + ' · ' + when(i.suppressUntil) + (i.suppressBuild ? ' · ≤ ' + i.suppressBuild : '') : '—');
-        row(dl, t('issue', 'GitHub issue'), i.issue ? '#' + i.issue : '—');
-        row(dl, t('why', 'Publishing'), i.candidate ? t('candidateWhy', 'candidate: every rule is met (approval still needed in review mode)') : i.reasons.join('; '));
-        const audit = el('lm-bugs-audit');
-        audit.replaceChildren();
-        for (const a of d.audit)
-            audit.appendChild(make('li', when(a.at) + ' · ' + a.action + (a.detail ? ' · ' + a.detail : '')));
-        if (!d.audit.length)
-            audit.appendChild(make('li', '—'));
+        line(dl, t('d.what', 'What happened'), what(i));
+        line(dl, t('d.where', 'Where'), where(i.component) + (i.cls === 'first' ? ' (' + (i.src.split('/').pop() || i.src) + ')' : ''));
+        line(dl, t('d.often', 'How often'), t('d.oftenValue', '{0} times, by {1} players in the last 24 h')
+            .replace('{0}', fmt(i.occurrences)).replace('{1}', fmt(i.reportingSessions24h)));
+        line(dl, t('d.seen', 'First / last seen'), when(i.firstSeen) + ' / ' + when(i.lastSeen));
+        const builds = i.builds || {};
+        line(dl, t('d.version', 'Game version'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5).join(', ') || '—');
+        button('lm-bugs-fixed-btn').disabled = i.status === FIXED;
+        button('lm-bugs-ignore').disabled = i.status === IGNORED;
+        button('lm-bugs-reopen').disabled = isOpen(i);
     }
     function act(body) {
         if (!selected)
             return;
-        post(ADMIN + '/incidents/' + selected, body);
-    }
-    function post(url, body) {
         status(t('saving', 'Saving…'), false);
-        gate.apiFetch(url, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
+        gate.apiFetch(ADMIN + '/incidents/' + selected, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
             const answer = await gate.readJson(r).catch(() => ({}));
             if (!r.ok) {
                 status(t('refused', 'Refused: {0}').replace('{0}', String(answer.error || r.status)), true);
@@ -995,34 +920,18 @@
             status(failure(e), true);
         });
     }
-    const value = (id) => field(id).value.trim();
     function bind() {
-        for (const id of ['lm-bugs-status-filter', 'lm-bugs-component', 'lm-bugs-severity', 'lm-bugs-kind', 'lm-bugs-days'])
-            el(id).addEventListener('change', load);
         el('lm-bugs-refresh').addEventListener('click', load);
-        el('lm-bugs-pause').addEventListener('click', () => { post(ADMIN + '/publisher', { paused: !(data && data.summary.publisherPaused) }); });
-        el('lm-bugs-close').addEventListener('click', () => { selected = ''; el('lm-bugs-detail').hidden = true; render(); });
-        const simple = [['lm-bugs-approve', 'approve'], ['lm-bugs-unlink', 'unlink'], ['lm-bugs-unignore', 'unignore'], ['lm-bugs-reopen', 'reopen'], ['lm-bugs-unmerge', 'unmerge']];
-        for (const [id, action] of simple)
-            el(id).addEventListener('click', () => { act({ action }); });
-        el('lm-bugs-link').addEventListener('click', () => { act({ action: 'link', issue: Number(value('lm-bugs-issue')) }); });
-        el('lm-bugs-ignore').addEventListener('click', () => { act({ action: 'ignore', reason: value('lm-bugs-reason'), days: Number(value('lm-bugs-ignore-days')) || 30, build: value('lm-bugs-build') }); });
-        el('lm-bugs-resolve').addEventListener('click', () => { act({ action: 'resolve', build: value('lm-bugs-build') }); });
-        el('lm-bugs-merge').addEventListener('click', () => { act({ action: 'merge', into: value('lm-bugs-into') }); });
-        el('lm-bugs-reclassify').addEventListener('click', () => {
-            const b = { action: 'reclassify' };
-            if (value('lm-bugs-set-component'))
-                b['component'] = value('lm-bugs-set-component');
-            if (value('lm-bugs-set-severity'))
-                b['severity'] = value('lm-bugs-set-severity');
-            act(b);
-        });
-        el('lm-bugs-forget').addEventListener('click', () => { post(ADMIN + '/forget', { session: value('lm-bugs-session') }); });
+        /* Fixed: resolved in the current build; a report of a newer build reopens it on the server (regression) */
+        el('lm-bugs-fixed-btn').addEventListener('click', () => { act({ action: 'resolve', build: currentBuild(list) }); });
+        /* Ignore: the service's default suppression time; its required reason is a fixed word */
+        el('lm-bugs-ignore').addEventListener('click', () => { act({ action: 'ignore', reason: 'ignored in the Monitor' }); });
+        el('lm-bugs-reopen').addEventListener('click', () => { act({ action: 'reopen' }); });
     }
     function clear() {
         ++generation;
         controller?.abort();
-        data = null;
+        list = [];
         selected = '';
         el('lm-bugs-rows').replaceChildren();
         el('lm-bugs-detail').hidden = true;
@@ -1034,7 +943,7 @@
     gate.bind();
     bind();
     if (window.LMi18n)
-        LMi18n.onChange(() => { if (data)
+        LMi18n.onChange(() => { if (list.length)
             render(); });
     if (gate.checkAuth())
         load();
