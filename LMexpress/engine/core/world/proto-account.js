@@ -566,14 +566,22 @@
                     catch (eP) { }
                 }
                 if (pongRtt !== null) {
-                    drawRender.ping = Math.round(pongRtt);
-                    drawRender.pingApprox = this._lmPingApprox === true;
-                    drawRender.pingAt = pongNow;
                     /* #125 NET-04: the jitter and count of this connection's last round trips */
-                    drawRender.pingJitter = typeof this._lmPingJitter === 'number' ? this._lmPingJitter : null;
-                    drawRender.pingSamples = this._lmPingSamples || 0;
+                    this._lmMainPingRecord(pongRtt, pongNow, this._lmPingApprox === true, typeof this._lmPingJitter === 'number' ? this._lmPingJitter : null, this._lmPingSamples || 0);
                 }
             }
+        },
+        /* The main connection's round trip where the stats line (app-hud.js PING / PING P1, its ~ and ? marks), the
+         * multibox roster, the server browser and Mini Scripts read it: drawRender.ping, pingApprox, pingAt (when it was
+         * measured, performance.now()), pingJitter and pingSamples. One writer for every protocol of the main
+         * connection: the agar.io pong above and the Sigmally pong (protocols/sigmally.js), which stored it only on the
+         * connection, so the stats line showed no ping on Sigmally (#253 ROOT-A01-07) */
+        _lmMainPingRecord(rtt, at, approx, jitter, samples) {
+            drawRender.ping = Math.round(rtt);
+            drawRender.pingApprox = approx;
+            drawRender.pingAt = at;
+            drawRender.pingJitter = jitter;
+            drawRender.pingSamples = samples;
         },
         /* #80 C4: live configuration change (unpackageMessage case 33) */
         _lmProtoConfigChange(cc) {

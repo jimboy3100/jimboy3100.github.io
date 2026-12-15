@@ -4094,6 +4094,20 @@ let fmInflateProbe = () => Promise.resolve();
     const kept = conn.viewX === 5 && conn.viewY === 6 && conn.scale === 0.5 && conn.bad === 0;
     ad.onMessage(conn, cam(100, 200, 0.25));
     check('#119: a Sigmally camera that is not finite or has no positive scale is refused; a valid one is taken (' + [kept, conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25].join() + ')', kept && conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25);
+    /* #253 ROOT-A01-07: a Sigmally pong (decoded opcode 254) of the main connection reaches the main ping the stats line
+     * reads (the connection's _lmMainPingRecord, approximate); a unit's pong stays on the unit (before: on the
+     * connection only, so PING showed nothing on Sigmally) */
+    const recs = [];
+    const main = Object.assign({}, conn, { pingTime: Date.now() - 40, _lmMainPingRecord(rtt, _at, approx) { recs.push([rtt, approx]); } });
+    ctx.window['legendmod'] = main;
+    ctx['performance'] = performance;
+    const unit = Object.assign({}, conn, { pingTime: Date.now() - 40, _lmMainPingRecord() { recs.push([-1, false]); } });
+    const pong = () => { const b = new ArrayBuffer(1); new DataView(b).setUint8(0, 254); return { data: b }; };
+    ad.onMessage(main, pong());
+    ad.onMessage(unit, pong());
+    check('#253 ROOT-A01-07: a Sigmally pong of the main connection gives the stats line its ping (approximate); a unit\'s pong does not', recs.length === 1 && recs[0][0] >= 40 && recs[0][0] < 5000 && recs[0][1] === true && typeof main.ping === 'number');
+    if (recs.length !== 1)
+        console.log('  ping records: ' + JSON.stringify(recs));
 }
 {
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
