@@ -911,6 +911,71 @@ async function clientChecks() {
     const wT2 = wTrials();
     check('LL-R37 an award pass with only acknowledged awards in its 3-page slice goes on by itself (a timer, 3 reads at most a sync) until the older 149 are sent; it stops at the ledger\'s end; an older award merged in later on the same page (ledger epoch) is sent without a reload; nothing twice', wFirst === 'more' && wReads1 === 3 && J(wTimers1) === J([core.SYNC_DELAY_MS]) && wSyncs1 === 0 && wD1.fires < 30 && wD1.maxReads <= 3 && wT1 === 149 &&
         Math.max(...wSizes) <= 50 && wD2.fires < 30 && wT2 === 150, [wFirst, wReads1, wTimers1, wSyncs1, wD1, wT1, wSizes, wD2, wT2]);
+    /* LL-R39 (review 7747985311): an award inserted behind the running pass's cursor (an already-read, non-head page)
+     * while the pass is still going is sent by the timers alone (the pass's end certifies only the epoch it started at);
+     * the same while the pass's last batch waits for its answer; a ledger-only change on a long-lived idle page wakes the
+     * sync by its delay (ledger(), no new life, no reload); every award is acknowledged once */
+    const run39 = async (user, scope, held) => {
+        const who = { user, auth: 'google:tok' + user, session: '1:0' };
+        const list = ledgerOf(scope, 60, 5);
+        /* the held awards are not in the ledger yet (committed or merged in later), so never acknowledged */
+        const late = held.map(id => list.splice(list.findIndex(a => a.id === id), 1)[0]);
+        let ep = 1;
+        const led = counted(ledger(list, scope));
+        const dv = device('https://career.test/', { scope: led.d.scope, history: led.d.history, epoch: () => ep }, who);
+        dv.ls.set('lmLegacyQueue', JSON.stringify({ v: 1, items: [], pending: null, acked: { [core.hash(user) + '|' + scope]: list.map(a => a.id).sort().reverse().slice(0, 150) }, pass: {} }));
+        const trials = () => ask('GET', 'me?ns=agario', null, who).body.challenges.all.trials;
+        const drain = async () => {
+            let fires = 0, maxReads = 0;
+            for (; fires < 40; fires++) {
+                const t0 = dv.timers.length, r0 = led.reads();
+                clock += 25000;
+                await dv.fire();
+                maxReads = Math.max(maxReads, led.reads() - r0);
+                if (dv.timers.length === t0)
+                    break;
+            }
+            return { fires, maxReads };
+        };
+        const sizes = () => dv.syncs().map(x => (x.body.awards || []).length);
+        /* the sent awards as scope|year|date|slot (an award tuple is [year, date, slot, revision, at]) */
+        const ids = () => dv.syncs().flatMap(x => (x.body.awards || []).map(a => scope + '|' + a[0] + '|' + a[1] + '|' + a[2]));
+        const add = (a) => { list.push(a); ep++; };
+        return { late, dv, trials, drain, sizes, ids, add };
+    };
+    /* 1) committed between slices: the first sync reads the newest 3 pages (all acknowledged); then an award of page 2,
+     * behind the cursor, is committed; 3) then, on the idle page, an older award is merged in (ledger only) */
+    const y39 = await run39('y39', 'agario:u39', ['agario:u39|2027|02-14|5', 'agario:u39|2027|01-10|2']);
+    const [yLate, yMerged] = y39.late;
+    const yFirst = await y39.dv.s.sync();
+    y39.add(yLate);
+    const yD = await y39.drain();
+    const yTrials = y39.trials(), yIds = y39.ids();
+    const yIdle = y39.dv.timers.length;
+    y39.add(yMerged);
+    if (y39.dv.s.ledger)
+        y39.dv.s.ledger();
+    const yWoke = y39.dv.timers.length > yIdle;
+    const yD2 = await y39.drain();
+    const yAll = y39.ids();
+    check('LL-R39 an award committed behind the running pass\'s cursor (an already-read page, not the newest) is sent by the delayed syncs alone (no explicit sync); an older award merged in on the idle page (ledger only: no life, no reload) wakes the sync by its delay and is sent; each award once; 3 reads and 50 awards at most a sync', yFirst === 'more' && yD.fires < 40 && yD.maxReads <= 3 && yTrials === 149 && yIds.indexOf(yLate.id) >= 0 &&
+        yWoke && yD2.fires < 40 && yD2.maxReads <= 3 && yAll.indexOf(yMerged.id) >= 0 && y39.trials() === 150 && new Set(yAll).size === yAll.length && Math.max(...y39.sizes()) <= 50, [yFirst, yD, yTrials, yIds.indexOf(yLate.id), yWoke, yD2, y39.trials(), yAll.length, new Set(yAll).size]);
+    /* 2) committed while the pass's last batch (the oldest page) waits for its answer: the end it reaches is not certified */
+    const z39 = await run39('z39', 'agario:u40', ['agario:u40|2027|02-14|5']);
+    const zLate = z39.late[0];
+    let zArmed = true;
+    z39.dv.reply = (m, p, b, w) => {
+        const body = b ? JSON.parse(b) : null;
+        if (zArmed && p === 'sync' && body && (body.awards || []).some(a => a[1] === '01-01')) {
+            zArmed = false;
+            z39.add(zLate);
+        }
+        return ask(m, p, b, w);
+    };
+    await z39.dv.s.sync();
+    const zD = await z39.drain();
+    const zIds = z39.ids();
+    check('LL-R39 an award committed behind the cursor while the pass\'s last batch waits for its answer is sent after that answer by the delayed syncs (the end reached then is not certified); each award once', !zArmed && zD.fires < 40 && zIds.indexOf(zLate.id) >= 0 && z39.trials() === 150 && new Set(zIds).size === zIds.length, [zArmed, zD, zIds.indexOf(zLate.id), z39.trials(), zIds.length]);
     /* LL-R38: an enrolment the server refuses (another game account is bound to the career) leaves the withdrawal and the
      * deletion as they were (both ended before the scope check, and the refusal committed that) */
     const X38 = { user: 'x38', auth: 'google:tokX', session: '1:0' };

@@ -3458,7 +3458,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.6\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.7\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3795,14 +3795,14 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     tick();
     app.emit('death');
     flush();
-    assert.equal(livesStored(), n0, 'on -> off -> on: the life is not stored');
+    assert.equal(livesStored(), n0 + 1, 'on -> off -> on: the life is not stored; the life whose save failed above is, at this life\'s end (#258 LDA-R40)');
     statsSwitch(false);
     app.emit('spawn');
     assert.equal(intervals(), 0, 'no sampler for a life begun with recording off');
     statsSwitch(true);
     app.emit('death');
     flush();
-    assert.equal(livesStored(), n0, 'off -> on: the life is not stored');
+    assert.equal(livesStored(), n0 + 1, 'off -> on: the life is not stored');
     statsSwitch(false);
     app.emit('spawn');
     server.connected = false;
@@ -3810,12 +3810,12 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     server.connected = true;
     server.emit('connected', true, false);
     statsSwitch(true);
-    assert.equal(livesStored(), n0, 'a connection end while off stores nothing');
+    assert.equal(livesStored(), n0 + 1, 'a connection end while off stores nothing');
     app.emit('spawn');
     assert.equal(intervals(), 1, 'the next life is recorded');
     app.emit('death');
     flush();
-    assert.equal(livesStored(), n0 + 2, 'stored with the life whose save failed above (kept in memory), and none of the three left out');
+    assert.equal(livesStored(), n0 + 2, 'the next life is stored, and none of the three left out');
     app.emit('spawn');
     click(button('Clear stats'));
     unit.mass = 5000;
@@ -4106,7 +4106,7 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
 /* #258 LDA-R06..R31 (reviews 7721584386..7721817933): each reproduced finding on the Companion region, with
    synthetic Delta APIs, a fake document and a storage map that two tabs can share. Every case runs and the failed
    ones are listed together, so a run on an older add-on names each finding it fails. */
-checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', async () => {
+checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R40 (#258)', async () => {
     const js = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const region = js.slice(js.indexOf('// lm-delta-companion:start'), js.indexOf('// lm-delta-companion:end'));
     const ctx = vm.createContext({ URL, btoa: (s) => Buffer.from(s, 'binary').toString('base64') });
@@ -4426,7 +4426,8 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         a.app.emit('death');
         a.flush();
         assert.deepEqual(peaks(store), [], 'the life running across the unsaved change is not stored');
-        /* another tab changes the state meanwhile; A's retry goes past it, never back */
+        /* another tab stores a choice meanwhile: made after A's unsaved change, it wins; A's retry never writes over it
+           (review 7748000849, LDA-R38: the retry is no new press) */
         const bBox = recordBox(b);
         bBox['checked'] = false;
         fire(bBox, 'change');
@@ -4440,12 +4441,12 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         b.tick();
         a.life(50);
         const after = recStored(store);
-        assert(after.g > gB && after.off === false, 'the retry stores the change with a generation past the other tab\'s');
-        assert(!a.text().includes('Stats could not be saved on this device'), 'and the warning goes');
+        assert(after.g === gB && after.off === false, 'the other tab\'s newer choice stays as stored');
+        assert(!a.text().includes('Stats could not be saved on this device'), 'and A\'s warning goes (nothing of it is unsaved any more)');
         clock.now += 1000;
         b.app.emit('death');
         b.flush();
-        assert.deepEqual(peaks(store), [50], 'the other tab\'s life running across the stored change is not stored; the life after it is');
+        assert.deepEqual(peaks(store), [50], 'the other tab\'s life running across its own switch is not stored; A\'s life under the stored choice is');
         /* a reload reads the one stored state */
         const c = tab(store);
         c.c.ensure();
@@ -4524,6 +4525,110 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         assert.equal(a.storageListeners(), 0, 'no listener after close');
         a.c.stop();
         b.c.stop();
+    });
+    /* review 7748000849 */
+    const genFail = () => {
+        const store = new Map();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats_Gen' }), b = tab(store);
+        a.c.ensure();
+        b.c.ensure();
+        return { a, b, store, set: (v) => { fail = v; } };
+    };
+    const warned = (t) => { t.c.open('stats'); return t.text().includes('Stats could not be saved on this device'); };
+    await sub('R38 a stale unsaved switch never overwrites a newer stored choice of another tab; a new press still can', () => {
+        const x = genFail();
+        const aBox = recordBox(x.a);
+        x.set(true);
+        aBox['checked'] = false;
+        fire(aBox, 'change');
+        aBox['checked'] = true;
+        fire(aBox, 'change');
+        x.set(false);
+        const bBox = recordBox(x.b);
+        bBox['checked'] = false;
+        fire(bBox, 'change');
+        const bOff = recStored(x.store);
+        assert(bOff.off === true, 'the other tab stored recording off');
+        x.a.life(789);
+        assert.deepEqual(recStored(x.store), bOff, 'A\'s old unsaved on is not written over the newer stored off');
+        assert.deepEqual(peaks(x.store), [], 'and A\'s life is not stored');
+        assert(!warned(x.a), 'no warning: nothing of A is unsaved');
+        /* a new explicit press in A changes the choice */
+        const aBox2 = recordBox(x.a);
+        assert.equal(aBox2['checked'], false, 'A shows the stored off');
+        aBox2['checked'] = true;
+        fire(aBox2, 'change');
+        x.a.life(790);
+        assert(recStored(x.store).off === false && recStored(x.store).g > bOff.g, 'the new press is stored');
+        assert.deepEqual(peaks(x.store), [790], 'and the next life is stored');
+        x.a.c.stop();
+        x.b.c.stop();
+        /* the reverse order: A's unsaved press made after the other tab's stored off is the newer choice: written again */
+        const y = genFail();
+        const yb = recordBox(y.b);
+        yb['checked'] = false;
+        fire(yb, 'change');
+        const ya = recordBox(y.a);
+        y.set(true);
+        ya['checked'] = true;
+        fire(ya, 'change');
+        y.set(false);
+        y.a.life(791);
+        assert(recStored(y.store).off === false, 'A\'s later press is stored by the retry');
+        assert.deepEqual(peaks(y.store), [791], 'with the life it recorded');
+        assert(!warned(y.a), 'and its warning goes');
+        y.a.c.stop();
+        y.b.c.stop();
+    });
+    await sub('R39 a failed off is written again at the next life\'s end, also when that life is not recorded', () => {
+        const x = genFail();
+        const aBox = recordBox(x.a);
+        x.set(true);
+        aBox['checked'] = false;
+        fire(aBox, 'change');
+        x.set(false);
+        assert(warned(x.a), 'the failed off is shown');
+        x.a.life(123);
+        assert(recStored(x.store).off === true, 'the life\'s end stored the off');
+        assert(!warned(x.a), 'and the warning goes');
+        x.b.life(456);
+        assert.deepEqual(peaks(x.store), [], 'the other tab follows the stored off');
+        x.a.c.stop();
+        x.b.c.stop();
+    });
+    await sub('R40 a stored switch does not hide unsaved lives or an unsaved clear; each warning goes with its own write', () => {
+        const store = new Map();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats' });
+        a.c.ensure();
+        fail = true;
+        a.life(321);
+        fail = false;
+        assert(warned(a) && a.text().includes('Peak mass 321'), 'the unsaved life is shown with the warning');
+        const box = recordBox(a);
+        box['checked'] = false;
+        fire(box, 'change');
+        assert(recStored(store).off === true, 'the switch is stored');
+        assert(warned(a), 'the unsaved life still warns');
+        assert.deepEqual(peaks(store), [], 'it is not stored yet');
+        a.life(5);
+        assert.deepEqual(peaks(store), [321], 'the next life\'s end stores it (recording off: only the unsaved one)');
+        assert(!warned(a), 'and its warning goes');
+        /* an unsaved clear, then a stored switch */
+        fail = true;
+        a.c.open('stats');
+        fire(a.button('Clear stats'), 'click');
+        fail = false;
+        const box2 = recordBox(a);
+        box2['checked'] = true;
+        fire(box2, 'change');
+        assert(warned(a), 'the unsaved clear still warns after a stored switch');
+        assert.deepEqual(peaks(store), [321], 'the clear is not stored yet');
+        a.life(6);
+        assert.deepEqual(peaks(store), [6], 'the next life\'s end stores the clear, with the life begun after it');
+        assert(!warned(a), 'and its warning goes');
+        a.c.stop();
     });
     await sub('R10 a life ending after a Play click for another server stays with its server', () => {
         const s = { current: { nick: '', tag: '', server: 'aaa', region: '', mode: '' }, history: [] };

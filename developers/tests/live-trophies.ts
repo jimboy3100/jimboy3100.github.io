@@ -2796,13 +2796,15 @@ async function noticeTests(): Promise<void> {
     /* a failed write: no toast; the retry that commits announces once */
     const w = page([{ date: '06-15', revision: 1 }], 'none');
     const wa = await day(w);
-    let wRefresh = 0;
+    let wRefresh = 0, wLegacy = 0;
     w.ctx['_lmDailyRefresh'] = () => { wRefresh++; };
+    /* #259 LL-R39: the Legend Legacy sync hears of the commit (its ledger(): a timer there) */
+    w.ctx['LMLegendLegacy'] = { ledger: () => { wLegacy++; } };
     const wEpoch = daily(w).epoch();
     w.idb.state.fail = true;
     foods(w, wa, 10, 1100);
     await quiet();
-    const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size, refreshWhileFailing = wRefresh;
+    const whileFailing = success(w).length, storedWhileFailing = (w.idb.data.get('awards') || new Map()).size, refreshWhileFailing = wRefresh, legacyWhileFailing = wLegacy;
     /* the commit comes while the main player is dead and a multibox unit plays on (lmMbLiving 1): still a game */
     const wOpts: Record<string, unknown>[] = [], wTsr = w.ctx['toastr'] as { success(m: string, t?: string, o?: Record<string, unknown>): unknown };
     const wSuccess0 = wTsr.success;
@@ -2829,8 +2831,8 @@ async function noticeTests(): Promise<void> {
     check('N3 a failed write announces nothing (no award stored); the retry that commits announces the badge once',
         whileFailing === 0 && storedWhileFailing === 0 && success(w).length === 1 && success(w)[0]!.indexOf(inToast('modules.daily.unlocked', { name: 'T1' })) >= 0 &&
         success(w)[0]!.indexOf('modules.daily.plusOne') >= 0 && (w.idb.data.get('awards') || new Map()).size === 1, [whileFailing, storedWhileFailing, success(w)]);
-    check('N3b #224 review P2: the commit (not the failed write) moves the ledger epoch and refreshes the profile views once',
-        refreshWhileFailing === 0 && wRefresh === 1 && daily(w).epoch() === wEpoch + 1, [refreshWhileFailing, wRefresh, wEpoch, daily(w).epoch()]);
+    check('N3b #224 review P2: the commit (not the failed write) moves the ledger epoch and refreshes the profile views once; #259 LL-R39: it tells the Legend Legacy sync once (ledger())',
+        refreshWhileFailing === 0 && wRefresh === 1 && legacyWhileFailing === 0 && wLegacy === 1 && daily(w).epoch() === wEpoch + 1, [refreshWhileFailing, wRefresh, legacyWhileFailing, wLegacy, wEpoch, daily(w).epoch()]);
     await w.game().stop();
     /* the account changes while the award is being written: it is kept in the ledger of its scope, not announced */
     const s = page([{ date: '06-15', revision: 1 }], 'none');

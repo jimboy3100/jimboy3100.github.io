@@ -276,7 +276,7 @@
 "site.monitor.history.web.medianTime": "Median time on site",
 "site.monitor.history.web.today": "Today",
 "site.monitor.history.web.period": "Period (UTC)",
-"site.monitor.history.web.fromVisitors": "from {n} opted-in sessions",
+"site.monitor.history.web.fromVisitors": "estimate from daily totals ({n} opted-in entries)",
 "site.monitor.history.bugs.state.fixed": "Fixed",
 "site.monitor.history.bugs.state.ignored": "Ignored",
 "site.monitor.history.bugs.state.back": "Came back",
