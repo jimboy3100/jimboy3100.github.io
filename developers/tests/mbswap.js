@@ -6459,6 +6459,8 @@ if (groups.on()) {
             /* the real window.lmUtil over this store, as its localStorage above */
             lmUtil: testHelpers.realLmUtil({ getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } }),
             lmT: (k) => k, textLanguage: {},
+            /* the real settings model (the gamepad tuning values' ranges and defaults, #253 Workstream D) */
+            lmSetting: testHelpers.realSettingModel().lmSetting,
             application: {
                 macroFeed(onF) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
                 dance(onD) { st.dance = !!onD; },
