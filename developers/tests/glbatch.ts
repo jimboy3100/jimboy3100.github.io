@@ -7567,6 +7567,33 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     }
     ms['graphics3d'] = false;
 }
+/* #253 RES-09: an adoption resets the text caches once. _lmPixiAdopt runs _lmPixiCachesReset and then
+ * _lmPixiBuild, whose label layer (_lmPixiTextBuild) is made in the same context generation with no
+ * text resource made in between: it does not reset them a second time */
+function textResetChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const made: string[] = [];
+    class Px { constructor(public o?: unknown) { made.push('px'); } addChild(): void { } }
+    const doc = { createElement: (): object => ({ getContext: (): object => ({}) }) };
+    const tsb: Record<string, unknown> = {
+        drawRender: {}, document: doc, WeakMap, Map, Float32Array,
+        _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        PIXI: { GlProgram: Px, Buffer: Px, BufferUsage: { VERTEX: 1 }, TextureSource: Px, RenderContainer: Px, Container: Px }
+    };
+    tsb['window'] = tsb;
+    vm.createContext(tsb);
+    for (const f of ['render-pixi-init.js', 'render-pixi-text.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), tsb, { filename: f });
+    const R = tsb['drawRender'] as Record<string, unknown> & { _lmPixiCachesReset(): void; _lmPixiTextBuild(P: object): void };
+    let resets = 0;
+    const P = { layers: { text: new Px() } };
+    Object.assign(R, {
+        _lmPixi: P, _lmPixiTextReset: (): void => { resets++; },
+        _lmGlslTextAtlas: (): object => ({ vs: '', fs: '' }), _lmGlslTextOwn: (): object => ({ vs: '', fs: '' })
+    });
+    R._lmPixiCachesReset();
+    R._lmPixiTextBuild(P);
+    check('#253 RES-09 adoption: the text caches are reset once (the cache reset of the adoption), the label layer is built after it (text on, its pool made)',
+        resets === 1 && (P as { text?: boolean }).text === true && made.length > 0, 'resets ' + resets);
+}
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [] as FcCell[], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions(): void { }, getCursorPosition(): void { }, sortCells(): void { }, compareCells(): void { } };
@@ -9090,6 +9117,7 @@ async function selfTest(): Promise<number> {
     try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { pieSpriteChecks(check); } catch (e: unknown) { check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { frameClockChecks(check); } catch (e: unknown) { check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { textResetChecks(check); } catch (e: unknown) { check('#253 RES-09 text reset checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { cameraSmoothnessChecks(check); } catch (e: unknown) { check('camera smoothness checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { accessoryChecks(check); } catch (e: unknown) { check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { legend3dChecks(check); } catch (e: unknown) { check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }

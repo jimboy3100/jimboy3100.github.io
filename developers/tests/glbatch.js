@@ -7933,6 +7933,39 @@ function legend3dChecks(check) {
     }
     ms['graphics3d'] = false;
 }
+/* #253 RES-09: an adoption resets the text caches once. _lmPixiAdopt runs _lmPixiCachesReset and then
+ * _lmPixiBuild, whose label layer (_lmPixiTextBuild) is made in the same context generation with no
+ * text resource made in between: it does not reset them a second time */
+function textResetChecks(check) {
+    const made = [];
+    class Px {
+        constructor(o) {
+            this.o = o;
+            made.push('px');
+        }
+        addChild() { }
+    }
+    const doc = { createElement: () => ({ getContext: () => ({}) }) };
+    const tsb = {
+        drawRender: {}, document: doc, WeakMap, Map, Float32Array,
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        PIXI: { GlProgram: Px, Buffer: Px, BufferUsage: { VERTEX: 1 }, TextureSource: Px, RenderContainer: Px, Container: Px }
+    };
+    tsb['window'] = tsb;
+    vm.createContext(tsb);
+    for (const f of ['render-pixi-init.js', 'render-pixi-text.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), tsb, { filename: f });
+    const R = tsb['drawRender'];
+    let resets = 0;
+    const P = { layers: { text: new Px() } };
+    Object.assign(R, {
+        _lmPixi: P, _lmPixiTextReset: () => { resets++; },
+        _lmGlslTextAtlas: () => ({ vs: '', fs: '' }), _lmGlslTextOwn: () => ({ vs: '', fs: '' })
+    });
+    R._lmPixiCachesReset();
+    R._lmPixiTextBuild(P);
+    check('#253 RES-09 adoption: the text caches are reset once (the cache reset of the adoption), the label layer is built after it (text on, its pool made)', resets === 1 && P.text === true && made.length > 0, 'resets ' + resets);
+}
 function frameClockChecks(check) {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions() { }, getCursorPosition() { }, sortCells() { }, compareCells() { } };
@@ -9596,6 +9629,12 @@ async function selfTest() {
     }
     catch (e) {
         check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        textResetChecks(check);
+    }
+    catch (e) {
+        check('#253 RES-09 text reset checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         cameraSmoothnessChecks(check);
