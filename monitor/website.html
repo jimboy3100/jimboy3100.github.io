@@ -15,14 +15,12 @@
         .header-left { display: flex; align-items: center; gap: 12px; }
         .header-left img { height: 28px; }
         .nav-links a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; }
-        .lm-monitor-website .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-        @media (max-width: 650px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .lm-monitor-website .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        @media (max-width: 650px) { .lm-monitor-website .stats-row { grid-template-columns: minmax(0, 1fr); } }
         .stat-card .sub { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 4px; }
         .lm-web-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 16px; margin-top: 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
         .lm-web-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
         .lm-web-filters select { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
-        .btn { min-height: 34px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--lmweb-line, #e8eaed); font: 600 13px inherit; cursor: pointer; background: var(--lmweb-button, #f0f0f5); color: var(--lmweb-ink, #2d3436); }
-        .btn.lm-web-small { min-height: 0; padding: 2px 10px; font-size: 11px; }
         #lm-web-status { margin: 12px 2px 0; font-size: 12px; color: var(--lmweb-muted, #636e72); }
         #lm-web-status.lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
         .lm-web-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
@@ -34,22 +32,13 @@
         .lm-web-panel :is(td, th) { padding: 6px 8px; text-align: start; border-bottom: 1px solid var(--lmweb-line, #e8eaed); }
         .lm-web-panel tr.lm-web-group :is(th, td) { font-weight: 700; background: var(--lmweb-subtle, #eef0f4); }
         .lm-web-panel td.lm-web-host { padding-inline-start: 22px; }
-        .lm-web-panel td small { color: var(--lmweb-muted, #636e72); }
         .lm-web-num { text-align: end !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .lm-web-empty { color: var(--lmweb-muted, #636e72); font-style: italic; }
-        .lm-web-about { margin: 16px 2px 24px; font-size: 12px; color: var(--lmweb-muted, #636e72); }
-        .lm-web-tools { margin-top: 10px; }
-        .lm-web-tools summary { cursor: pointer; font-weight: 600; font-size: 12px; }
-        .lm-web-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0; }
-        .lm-web-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
-        .lm-web-form :is(input, select) { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
-        .lm-web-form #lm-wa-link { width: min(560px, 100%); font-family: monospace; }
-        .lm-web-form label.lm-web-inline { flex-direction: row; align-items: center; min-height: 34px; }
         #login-overlay { position: fixed; inset: 0; background: #f5f6fa; z-index: 1000; display: flex; align-items: center; justify-content: center; }
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:94fdcf877a76"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:d18aead07b7f"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -86,9 +75,8 @@
 
     <div class="stats-row">
         <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.visits">Visits</div><div class="value green" id="lm-web-visits">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.avgTime">Average time on site</div><div class="value blue" id="lm-web-avg">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.medianTime">Median time on site</div><div class="value purple" id="lm-web-median">—</div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.startedPlaying">Started playing</div><div class="value orange" id="lm-web-played">—</div><div class="sub" id="lm-web-played-sub"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.avgTime">Average time on site</div><div class="value blue" id="lm-web-avg">—</div><div class="sub" id="lm-web-avg-sub"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.medianTime">Median time on site</div><div class="value purple" id="lm-web-median">—</div><div class="sub" id="lm-web-median-sub"></div></div>
     </div>
 
     <div class="lm-web-grid">
@@ -97,36 +85,10 @@
             <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.source">Source</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-sources"></tbody></table></div>
         </section>
         <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.howFind">How they find us</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.campaign">Campaign</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.startedPlaying">Started playing</th><th></th></tr></thead><tbody id="lm-wa-campaigns"></tbody></table></div>
-            <details class="lm-web-tools">
-                <summary data-i18n="site.monitor.history.web.campaignLinks">Campaign links</summary>
-                <div class="lm-web-form" role="group" aria-labelledby="lm-wa-register-title">
-                    <strong id="lm-wa-register-title" data-i18n="site.monitor.history.web.register">Register a campaign code</strong>
-                    <label><span data-i18n="site.monitor.history.web.campaignCode">Code</span><input type="text" id="lm-wa-code" maxlength="40" placeholder="discord-dec" autocomplete="off"></label>
-                    <label><span data-i18n="site.monitor.history.web.campaignLabel">Label</span><input type="text" id="lm-wa-label" maxlength="60" autocomplete="off"></label>
-                    <button type="button" class="btn" id="lm-wa-add" data-i18n="site.monitor.history.web.registerButton">Register</button>
-                </div>
-                <div class="lm-web-form" role="group" aria-labelledby="lm-wa-builder-title">
-                    <strong id="lm-wa-builder-title" data-i18n="site.monitor.history.web.builder">Link builder</strong>
-                    <label><span data-i18n="site.monitor.history.web.landing">Landing page</span>
-                        <select id="lm-wa-landing"><option value="/">/</option><option value="/play.html">/play.html</option><option value="/skins/">/skins/</option><option value="/themes/">/themes/</option></select></label>
-                    <label><span data-i18n="site.monitor.history.web.campaignCode">Code</span><select id="lm-wa-bcode"></select></label>
-                    <label><span data-i18n="site.monitor.history.web.utmSource">Source</span><select id="lm-wa-source"></select></label>
-                    <label><span data-i18n="site.monitor.history.web.utmMedium">Medium</span><select id="lm-wa-medium"></select></label>
-                    <label class="lm-web-inline"><input type="checkbox" id="lm-wa-ref"> <span data-i18n="site.monitor.history.web.refLink">Invitation link (?ref=, shows the invitation banner)</span></label>
-                    <input type="text" id="lm-wa-link" readonly aria-label="Link" data-i18n-aria-label="site.monitor.history.web.builder">
-                    <button type="button" class="btn" id="lm-wa-copy" data-i18n="site.monitor.history.web.copy">Copy</button>
-                </div>
-            </details>
-        </section>
-        <section class="lm-web-panel">
             <h2 data-i18n="site.monitor.history.web.landingPages">Landing pages</h2>
             <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.page">Page path</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th></tr></thead><tbody id="lm-web-pages"></tbody></table></div>
         </section>
     </div>
-
-    <p class="lm-web-about"><span data-i18n="site.monitor.history.web.footnote">Data: Cloudflare + opted-in visitors · UTC</span> <button type="button" class="btn lm-web-small" id="lm-web-csv" data-i18n="site.monitor.history.web.csvButton">CSV</button></p>
 
     </main><!-- end main-content -->
 
@@ -726,14 +688,14 @@
 <script>
 // GENERATED by developers/tools/build-typescript.js from lib/lm-monitor-website.ts
 /* Monitor "Website" tab (#260): a simple acquisition dashboard for the owner. Who sends people (referring
- * sites by channel), how they find us (campaign links), where they arrive (landing pages), how long they stay
- * and how many go on to play. Two independent reads behind the monitor key (LMMonitorCommon gate):
+ * sites by channel), where they arrive (landing pages) and how long they stay. Two independent reads behind the
+ * monitor key (LMMonitorCommon gate):
  * - GET /history/website of the Monitor API: Cloudflare Web Analytics aggregates (server/lm-server/web-analytics.ts:
  *   it asks Cloudflare, caches 15 minutes and classifies the referring hosts);
- * - GET /wa/v1/admin/report of the opt-in intake (server/lm-server/web-events.ts): campaigns, visible time and
- *   first play of the visitors who allowed measurement.
+ * - GET /wa/v1/admin/report of the opt-in intake (server/lm-server/web-events.ts): the visible time of the visitors
+ *   who allowed measurement.
  * Each has its own errors: a failure clears only its own panels (old values are never shown as new). This page
- * never calls Cloudflare, never polls, and shows only aggregates; the CSV holds the same aggregates. */
+ * never calls Cloudflare, never polls, and shows only aggregates. */
 (function () {
     'use strict';
     const API = 'https://api.legendmod.ml';
@@ -796,7 +758,9 @@
         };
         return known[code] || t('err.upstream', 'Cloudflare answered with an error.');
     }
-    /* ---- the opt-in measurement: campaigns, time on site, first play ---- */
+    /* ---- the opt-in measurement: time on site ---- */
+    /* below this many opted-in visits in the period the time cards show "—": a number from a handful of people misleads */
+    const MIN_TIME_SAMPLE = 20;
     function loadMeasured() {
         const mine = ++measuredGeneration;
         const r = period();
@@ -831,7 +795,7 @@
      * the median is the bucket that holds the middle session, the average an estimate from the bucket middles */
     function timeOnSite(m) {
         const total = m.engagement.sessions;
-        if (!(total > 0))
+        if (!(total >= MIN_TIME_SAMPLE))
             return { average: '—', median: '—' };
         const marks = m.engagement.visible.slice().sort((a, b) => a.seconds - b.seconds);
         const edges = [0].concat(marks.map((v) => v.seconds));
@@ -850,68 +814,21 @@
         return { average: '≈ ' + duration(sum / total), median: median || '—' };
     }
     function clearMeasured() {
-        for (const id of ['lm-web-avg', 'lm-web-median', 'lm-web-played'])
+        for (const id of ['lm-web-avg', 'lm-web-median'])
             el(id).textContent = '—';
-        el('lm-web-played-sub').textContent = '';
-        el('lm-wa-campaigns').replaceChildren();
+        for (const id of ['lm-web-avg-sub', 'lm-web-median-sub'])
+            el(id).textContent = '';
     }
     function renderMeasured() {
         const m = measured;
         if (!m)
             return;
         const time = timeOnSite(m);
+        const from = m.engagement.sessions >= MIN_TIME_SAMPLE ? t('fromVisitors', 'from {n} visitors').replace('{n}', fmt(m.engagement.sessions)) : '';
         el('lm-web-avg').textContent = time.average;
         el('lm-web-median').textContent = time.median;
-        el('lm-web-played').textContent = fmt(m.funnel.overall.play);
-        el('lm-web-played-sub').textContent = t('playedOf', 'of {n} opted-in visits').replace('{n}', fmt(m.sessions));
-        const play = new Map(m.funnel.byCampaign.map((c) => [c.key, c.play]));
-        const camps = m.campaigns.filter((c) => c.code !== '(none)');
-        el('lm-wa-campaigns').innerHTML = camps.length ? camps.map((c) => '<tr><td>' + C.escape(c.code) + (c.label ? ' <small>' + C.escape(c.label) + '</small>' : '') +
-            '</td><td class="lm-web-num">' + fmt(c.entries) + '</td><td class="lm-web-num">' + fmt(play.get(c.code) || 0) + '</td><td>' +
-            (c.registered ? '<button type="button" class="btn lm-web-small" data-wa-delete="' + C.escape(c.code) + '">' + C.escape(t('wa.remove', 'Remove')) + '</button>' : '') + '</td></tr>').join('')
-            : emptyRow(t('wa.noCampaigns', 'No campaign codes registered or measured yet.'), 4);
-        const codes = field('lm-wa-bcode'), keep = codes.value;
-        codes.innerHTML = m.registry.map((c) => '<option value="' + C.escape(c.code) + '">' + C.escape(c.code + (c.label ? ' – ' + c.label : '')) + '</option>').join('');
-        if (keep)
-            codes.value = keep;
-        for (const [id, list] of [['lm-wa-source', m.sources], ['lm-wa-medium', m.mediums]]) {
-            const sel = field(id), was = sel.value;
-            sel.innerHTML = list.map((v) => '<option value="' + C.escape(v) + '">' + C.escape(v) + '</option>').join('');
-            if (was)
-                sel.value = was;
-        }
-        buildLink();
-    }
-    function buildLink() {
-        const code = field('lm-wa-bcode').value;
-        const out = field('lm-wa-link');
-        if (!code) {
-            out.value = '';
-            return;
-        }
-        const u = new URL(field('lm-wa-landing').value, 'https://www.legendmod.ml');
-        if (field('lm-wa-ref').checked)
-            u.searchParams.set('ref', code);
-        else {
-            u.searchParams.set('utm_source', field('lm-wa-source').value);
-            u.searchParams.set('utm_medium', field('lm-wa-medium').value);
-            u.searchParams.set('utm_campaign', code);
-        }
-        out.value = u.toString();
-    }
-    function registry(path, body) {
-        const opts = { timeoutMs: 15000, post: JSON.stringify(body) };
-        gate.apiFetch(API + path, opts).then((res) => gate.readJson(res, opts)).then((raw) => {
-            const d = (raw || {});
-            if (d.ok !== true) {
-                status(t('wa.registryError', 'The code was not saved: {error}').replace('{error}', String(d.error || '?')), true);
-                return;
-            }
-            loadMeasured();
-        }).catch((e) => {
-            if (!(e instanceof Error && e.message === 'unauthorized'))
-                status(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
-        });
+        el('lm-web-avg-sub').textContent = from;
+        el('lm-web-median-sub').textContent = from;
     }
     /* ---- Cloudflare: visits, who sends people, landing pages ---- */
     function load() {
@@ -993,59 +910,13 @@
                 continue;
             rows.push('<tr class="lm-web-group"><th scope="rowgroup">' + C.escape(channelName(c)) + '</th><td class="lm-web-num">' + fmt(total) + '</td><td class="lm-web-num">' + share(total, acquisition) + '</td></tr>');
             const hosts = r.sources.filter((s) => s.channel === c && s.host).sort((a, b) => b.visits - a.visits).slice(0, HOSTS_PER_CHANNEL);
+            /* the share only on the channel rows, so the column adds up to 100% once */
             for (const s of hosts)
-                rows.push('<tr><td class="lm-web-host">' + C.escape(c === 'ai' && s.provider ? s.provider + ' · ' + s.host : s.host) + '</td><td class="lm-web-num">' + fmt(s.visits) +
-                    '</td><td class="lm-web-num">' + share(s.visits, acquisition) + '</td></tr>');
+                rows.push('<tr><td class="lm-web-host">' + C.escape(c === 'ai' && s.provider ? s.provider + ' · ' + s.host : s.host) + '</td><td class="lm-web-num">' + fmt(s.visits) + '</td><td></td></tr>');
         }
         el('lm-web-sources').innerHTML = rows.length ? rows.join('') : emptyRow(none, 3);
         const pages = landings(r);
         el('lm-web-pages').innerHTML = pages.length ? pages.map((p) => '<tr><td>' + C.escape(p.path) + '</td><td class="lm-web-num">' + fmt(p.visits) + '</td></tr>').join('') : emptyRow(none, 2);
-    }
-    /* what the page shows, as long-format CSV (dataset, period, dimension, metric, value), spreadsheet-safe */
-    function csv() {
-        const rows = [['dataset', 'period_utc', 'dimension', 'metric', 'value']];
-        const r = report, m = measured;
-        if (r) {
-            const at = r.range.from.slice(0, 10) + '/' + r.range.to.slice(0, 10);
-            rows.push(['visits', at, '', 'visits', r.overview.visits]);
-            for (const c of CHANNELS) {
-                rows.push(['source_channel', at, c, 'visits', r.channels[c] || 0]);
-                for (const s of r.sources)
-                    if (s.channel === c && s.host)
-                        rows.push(['source', at, c + ':' + s.host, 'visits', s.visits]);
-            }
-            for (const p of landings(r))
-                rows.push(['landing_page', at, p.path, 'visits', p.visits]);
-        }
-        if (m) {
-            const at = m.range.from + '/' + m.range.to;
-            rows.push(['opted_in', at, '', 'visits', m.sessions]);
-            rows.push(['opted_in', at, '', 'started_playing', m.funnel.overall.play]);
-            for (const v of m.engagement.visible)
-                rows.push(['opted_in_time_on_site', at, 'at_least_' + v.seconds + 's', 'visits', v.sessions]);
-            const play = new Map(m.funnel.byCampaign.map((c) => [c.key, c.play]));
-            for (const c of m.campaigns)
-                if (c.code !== '(none)') {
-                    rows.push(['campaign', at, c.code, 'visits', c.entries]);
-                    rows.push(['campaign', at, c.code, 'started_playing', play.get(c.code) || 0]);
-                }
-        }
-        return rows.map((row) => row.map(C.csvCell).join(',')).join('\r\n') + '\r\n';
-    }
-    function exportCsv() {
-        if (!report && !measured)
-            return;
-        /* named after the period of the data in it, not the select (a new period may still be loading) */
-        const p = report ? { from: report.range.from.slice(0, 10), to: report.range.to.slice(0, 10) } : measured ? measured.range : period();
-        const blob = new Blob(['﻿' + csv()], { type: 'text/csv;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'legendmod-website-' + p.from + '-' + p.to + '.csv';
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
     const gate = C.createGate({
         kind: 'history', validationUrl: API + '/history/stats', expectedUsername: 'Jan',
@@ -1053,18 +924,6 @@
     });
     gate.bind();
     el('lm-web-range').addEventListener('change', () => { load(); });
-    el('lm-web-csv').addEventListener('click', exportCsv);
-    for (const id of ['lm-wa-bcode', 'lm-wa-source', 'lm-wa-medium', 'lm-wa-landing', 'lm-wa-ref'])
-        el(id).addEventListener('change', buildLink);
-    el('lm-wa-copy').addEventListener('click', () => { const v = field('lm-wa-link').value; if (v && navigator.clipboard)
-        navigator.clipboard.writeText(v).catch(() => undefined); });
-    el('lm-wa-add').addEventListener('click', () => { registry('/wa/v1/admin/campaigns', { code: field('lm-wa-code').value.trim().toLowerCase(), label: field('lm-wa-label').value.trim() }); });
-    el('lm-wa-campaigns').addEventListener('click', (e) => {
-        const b = e.target instanceof Element ? e.target.closest('[data-wa-delete]') : null;
-        const code = b ? b.dataset['waDelete'] || '' : '';
-        if (code && window.confirm(t('wa.confirmRemove', 'Remove the code {code} from the registry? Its past counts stay; new visits with it count as (unregistered).').replace('{code}', code)))
-            registry('/wa/v1/admin/campaigns/delete', { code });
-    });
     if (window.LMi18n)
         LMi18n.onChange(() => { if (report)
             render(); if (measured)
