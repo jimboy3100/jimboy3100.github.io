@@ -629,20 +629,13 @@ function writeLegendPage(html: string, source: string, boot: LmxExtBootCallbacks
     }
 }
 
-/* Same look as play.html's loading screen (#lm-boot), shown until the page is written */
+/* No second loading screen (owner 2026-12-16): only the background of play.html's loading screen (#lm-boot,
+ * lmxBootBackground of the shared part), covering agar.io's page until the boot screen is written */
 function showLoading(): void {
     try {
         const box = document.createElement('div');
-        box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#00243e;color:#fff;' +
-            'font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;';
-        /* the same text as play.html's loading screen (boot.loading) */
-        box.innerHTML = '<div><div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
-            '<div style="margin-top:10px;opacity:.85;"></div></div>';
-        const msg = box.firstChild ? box.firstChild.lastChild as HTMLElement | null : null;
-        if (msg) {
-            msg.textContent = text('boot.loading');
-            if (lang === 6) msg.dir = 'rtl';
-        }
+        box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background-color:#282a33;';
+        lmxBootBackground(box, 'https://i.imgur.com/oNKOdq4.png');
         document.documentElement.appendChild(box);
     } catch (e) { }
 }
