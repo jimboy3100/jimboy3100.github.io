@@ -183,8 +183,14 @@
         }
     }
 
+    /* the border colour picker's popup (appended to the body by the plugin) closes with the window and on a tab change */
+    function hideSkinColorPicker() {
+        try { var p = $('#specialShopModal .legendSkinColor-picker'); if (p.length && p.data('colorpicker')) p.colorpicker('hide'); } catch (e) { }
+    }
+
     function closeSpecialShopModal() {
         stopShopViewWork();
+        hideSkinColorPicker();
         var modal = document.getElementById('specialShopModal');
         if (modal) {
             var activeElement = document.activeElement;
@@ -286,13 +292,16 @@
                 '<div style="display: flex; gap: 8px; margin-bottom: 12px; max-width: 360px; margin-left: auto; margin-right: auto;">' +
                 '<input id="legendSkinNameModal" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.skinNamePh') + '" data-i18n-placeholder="lmx.sd.skinNamePh" style="width: 55%;" maxlength="15" required aria-required="true" autocomplete="off">' +
                 /* the skin's border colour: the picker swatch and a HEX field always shown (a player's request 2026-12-15:
-                 * type an exact colour); both write the one value uploaded (#legendSkinColorModal) */
-                '<div class="input-group legendSkinColor-picker" style="width: 45%; display: flex;">' +
+                 * type an exact colour); both write the one value uploaded (#legendSkinColorModal). The picker owns only
+                 * that value (its input option), and the generic HEX field of the pickers' popups stays out (data-lm-own-hex) */
+                '<div class="input-group legendSkinColor-picker" data-lm-own-hex="1" style="width: 45%; display: flex;">' +
                 '<input id="legendSkinColorModal" type="hidden" value="#FFFF00">' +
                 '<span class="input-group-addon" style="cursor:pointer; background: ' + esc(t.pc) + '; border: 1px solid ' + esc(t.pc2) + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
-                '<input id="legendSkinColorHex" type="text" class="form-control" value="#FFFF00" maxlength="7" spellcheck="false" autocomplete="off" aria-label="' + _sdEscHtml('lmx.sd.hexColor') + '" title="' + _sdEscHtml('lmx.sd.hexColor') + '" data-i18n-title="lmx.sd.hexColor" data-i18n-aria-label="lmx.sd.hexColor" style="min-width: 0; font-family: monospace; text-transform: uppercase;">' +
+                '<input id="legendSkinColorHex" type="text" class="form-control" value="#FFFF00" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="legendSkinColorMsg" style="min-width: 0; font-family: monospace; text-transform: uppercase;">' +
                 '</div>' +
                 '</div>' +
+                '<label for="legendSkinColorHex" style="display: block; font-size: 11px; font-weight: 400; margin: -8px 0 0; color: ' + esc(t.tc2) + ';"><span data-i18n="lmx.sd.hexColor">' + _sdEscHtml('lmx.sd.hexColor') + '</span></label>' +
+                '<div id="legendSkinColorMsg" role="status" aria-live="polite" style="font-size: 11px; min-height: 0; margin-bottom: 8px; color: #d9534f;"></div>' +
                 '<div style="text-align: center; margin-bottom: 12px;">' +
                 '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid #FFFF00; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
                 '</div>' +
@@ -339,32 +348,54 @@
 
         $('#agario_uid_input').val(window.agarioEncodedUID);
 
-        /* the one place the skin colour is set: the value uploaded, the preview border, the swatch and the HEX field */
-        var skinColorSet = function (hex: string, fromField: boolean) {
-            hex = hex.toUpperCase();
-            $('#legendSkinColorModal').val(hex);
-            $('#legendCanvasModal').css('border-color', hex);
-            $('.legendSkinColor-picker .input-group-addon i').css('background-color', hex);
-            if (!fromField) $('#legendSkinColorHex').val(hex).css('border-color', '');
+        /* the colour the skin's metadata gets for #RRGGBB ('' when not valid): application.skinMetaColorHex, the upload's own rule */
+        var skinColorMeta = function (hex: string): string {
+            var A = window.application;
+            if (A && typeof A.skinMetaColorHex === 'function') return A.skinMetaColorHex(hex);
+            return /^#[0-9A-F]{6}$/i.test(hex) ? hex.toUpperCase() : '';
         };
-        var picker = $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e: { color: { toHex(): string } }) {
-            skinColorSet(e.color.toHex(), document.activeElement === document.getElementById('legendSkinColorHex'));
+        /* the field's state: valid (no mark), not valid (red edge, aria-invalid, the inline error) */
+        var skinColorMark = function (ok: boolean) {
+            var f = $('#legendSkinColorHex');
+            if (ok) f.css('border-color', '').removeAttr('aria-invalid');
+            else f.css('border-color', '#d9534f').attr('aria-invalid', 'true');
+        };
+        /* the one place the skin colour is set: the value uploaded, the preview border, the swatch and the HEX field. The
+         * colour uploaded is shown as it is (black is #000001, application.skinMetaColorHex), with one line saying so */
+        var skinColorSet = function (hex: string, fromField: boolean) {
+            var want = hex.toUpperCase(), used = skinColorMeta(want);
+            if (!used) return;
+            $('#legendSkinColorModal').val(used);
+            $('#legendCanvasModal').css('border-color', used);
+            $('.legendSkinColor-picker .input-group-addon i').css('background-color', used);
+            if (!fromField) { $('#legendSkinColorHex').val(used); skinColorMark(true); }
+            $('#legendSkinColorMsg').css('color', String(t.tc2)).html(used !== want ? _sdEscHtml('lmx.sd.hexBlack') : '');
+        };
+        /* a change the field itself asked for (its setValue below) leaves the field as typed; any other change (a drag,
+         * also with the field focused) writes the field */
+        var skinColorTyping = false;
+        var picker = $('.legendSkinColor-picker').colorpicker({ format: 'hex', input: '#legendSkinColorModal' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e: { color: { toHex(): string } }) {
+            skinColorSet(e.color.toHex(), skinColorTyping);
         });
-        /* typed HEX (#RGB or #RRGGBB, the # optional): a valid colour is used at once; while it is not valid the field
-         * shows a red edge and the last valid colour stays; leaving the field puts that colour back in it */
+        /* typed HEX (#RGB or #RRGGBB, the # optional): a valid colour is used at once. One that is not valid stays in the
+         * field as typed and marked (the last valid colour stays the one uploaded) until it is corrected or the picker
+         * sets another colour: an upload is refused while it is marked (shop-uploader) */
         $('#legendSkinColorHex').on('input', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
             var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(this.value.trim());
-            if (!m) { $(this).css('border-color', '#d9534f').attr('aria-invalid', 'true'); return; }
+            if (!m) { skinColorMark(false); $('#legendSkinColorMsg').css('color', '#d9534f').html(_sdEscHtml('lmx.sd.hexInvalid')); return; }
             var h = m[1]!;
             if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
-            $(this).css('border-color', '').removeAttr('aria-invalid');
+            skinColorMark(true);
             skinColorSet('#' + h, true);
-            try { picker.colorpicker('setValue', '#' + h); } catch (e) { }
+            skinColorTyping = true;
+            /* the colour as typed: the picker's echo sets the same (black: #000001 with its line) */
+            try { picker.colorpicker('setValue', '#' + h); } catch (e) { } finally { skinColorTyping = false; }
         }).on('keydown', /** @this {HTMLInputElement} */ function (this: HTMLInputElement, e: { key?: string; preventDefault(): void }) {
-            /* Enter takes the colour (leaves the field), nothing else (no upload) */
-            if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+            /* Enter takes a valid colour (leaves the field), nothing else (no upload) */
+            if (e.key === 'Enter') { e.preventDefault(); if (this.getAttribute('aria-invalid') !== 'true') this.blur(); }
         }).on('blur', /** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
-            $(this).val(String($('#legendSkinColorModal').val() || '#FFFF00').toUpperCase()).css('border-color', '').removeAttr('aria-invalid');
+            /* a valid colour is shown as it is uploaded (#ABC as #AABBCC); one not valid stays as typed */
+            if (this.getAttribute('aria-invalid') !== 'true') $(this).val(String($('#legendSkinColorModal').val() || '#FFFF00').toUpperCase());
         });
 
         if (typeof window.LoadGameConfiguration === 'function') {
@@ -427,6 +458,7 @@
             e.preventDefault();
             e.stopPropagation();
             var tab = $(this).attr('data-tab') || $(this).data('tab');
+            hideSkinColorPicker();
             $('#specialShopModal .shop-tab').removeClass('active');
             $(this).addClass('active');
             $('#specialShopModal .tab-pane').removeClass('active');

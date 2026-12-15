@@ -27,9 +27,16 @@
          * has no charCodeAt), so a skin with colour 0 never reached its skin list and was not shown on PC
          * (#271). agar.io's editor never writes 0 (its darkest border is #C3C3C3). */
         skinMetaColorInt(colorHex) {
+            var hex = application.skinMetaColorHex(colorHex);
+            return hex ? parseInt(hex.slice(1), 16) : 14703104;
+        },
+        /* #271: the colour the metadata gets for a full #RRGGBB (the # optional), as '#RRGGBB' (black: '#000001', see
+         * above); '' when it is not one. The uploader shows it before an upload, and an upload refuses '' */
+        skinMetaColorHex(colorHex) {
             var hex = typeof colorHex === 'string' ? colorHex.trim().replace(/^#/, '') : '';
-            var colorInt = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : 14703104;
-            return colorInt === 0 ? 1 : colorInt;
+            if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '';
+            hex = hex.toUpperCase();
+            return '#' + (hex === '000000' ? '000001' : hex);
         },
         generateStrictFooter(name, colorHex) {
             var colorInt = application.skinMetaColorInt(colorHex);
@@ -385,6 +392,11 @@
             );
 
             /* ── Pre-flight: basic argument validation ── */
+            /* #271: a paid upload takes only a full #RRGGBB border colour, never a default in place of another value */
+            if (!application.skinMetaColorHex(skinColorHex)) {
+                toastr.error(_lmG1tag('game1.tag.skin', 'lmx.sd.hexInvalid'));
+                return false;
+            }
             if (
                 !imageUint8Array ||
                 !(imageUint8Array instanceof Uint8Array) ||
@@ -852,7 +864,7 @@
             }
 
             /* ── Build the plist meta XML ── */
-            var colorInt = application.skinMetaColorInt(skinColorHex || "#FFFF00");
+            var colorInt = application.skinMetaColorInt(skinColorHex);
 
             var safeName = _lmEscapeSkinXml(
                 String(skinName || "My Skin")

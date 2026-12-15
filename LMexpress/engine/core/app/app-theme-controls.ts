@@ -127,7 +127,7 @@
         /* HEX colour fields (owner order 2026-12-15; the setting hexColorFields, off by default): a text field
          * under the selected-colour bar of every in-game colour picker (the popup of the vendor
          * bootstrap-colorpicker: the Theme colour boxes, among them the own-cell ring colours mbRingColorP1..P6,
-         * the profile colour and the shop's custom skin border). One owner for all of them: the pickers' own
+         * the profile colour; not the shop's custom skin border, which has its own field, data-lm-own-hex). One owner for all of them: the pickers' own
          * showPicker / changeColor events on the document (setThemeMenu). Off, no field is made and one made
          * before goes (setSettings, and the next time its picker opens). A value is applied through the
          * picker's setValue, so the box's own changeColor handler saves it as a drag does.
@@ -227,7 +227,8 @@
             var box = cp && cp.picker ? cp.picker[0] : undefined;
             if (!cp || !box) return;
             var field = box.querySelector<HTMLInputElement>('input.lm-cp-hex');
-            if (!this._lmHexFieldsOn()) { if (field && field.parentNode) field.parentNode.removeChild(field); return; }
+            /* a picker with a HEX field of its own (the shop's skin border, data-lm-own-hex, #271) never gets a second one */
+            if (!this._lmHexFieldsOn() || el.closest('[data-lm-own-hex]')) { if (field && field.parentNode) field.parentNode.removeChild(field); return; }
             if (!field) {
                 if (type !== 'showPicker') return;
                 field = this._lmHexFieldAdd(cp, box);
