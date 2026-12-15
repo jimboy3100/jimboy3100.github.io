@@ -491,6 +491,12 @@ interface LmApplication {
     /* app-spectator-controls.js: #pause-hud shows Pause, or No focus while the window lost the focus
      * during play (_lmWindowBlur, set by its blur and focus listeners) */
     _lmSyncPauseHud(): void;
+    /* #266 FX-INPUT-11: a note for #pause-hud from another owner: Auto Play's note html ('auto'), the anti-beat
+     * text for 3 s ('beat'), the replay's hide ('hide') */
+    _lmPauseHudNote(kind: 'auto' | 'beat' | 'hide', text?: string): void;
+    _lmPauseAuto?: string;
+    _lmPauseBeat?: string;
+    _lmPauseBeatT?: ReturnType<typeof setTimeout> | null;
     _lmWindowBlur?: boolean;
     setAutoPlay(): void;
     quickResp(): void;

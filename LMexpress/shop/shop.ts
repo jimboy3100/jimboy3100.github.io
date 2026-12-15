@@ -279,35 +279,26 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 				var released = false;
 				/* this open's Tab trap (set below, once the window's listeners are in) */
 				var untrap: (() => void) | null = null;
+				/* the Hotkeys window's "Close window" key (#233) while it is in front: the shared window controller on the
+				 * close route (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19); a window taken off the page closes nothing */
+				var shopUi = window.LM && window.LM.ui;
+				var escCtl = shopUi && typeof shopUi.windowControl === 'function' ? shopUi.windowControl({
+					root: function () { return shopEl; }, shown: function () { return shopEl.isConnected; }, close: function () { close(); }
+				}) : null;
 				var release = function () {
 					if (released) return;
 					released = true;
-					window.removeEventListener('keydown', onEsc, true);
+					if (escCtl) escCtl.closed();
 					if (untrap) { untrap(); untrap = null; }
-					/* #209 review 7657326433 SHOP-F08: only while the focus is still this window's (in it, or nowhere) and no
-					 * other window is in front of it: a late failure or close under another dialog leaves that dialog's
-					 * focus alone; an opener that is gone or hidden gets nothing */
-					var at = document.activeElement;
-					var ownsFocus = !at || at === document.body || shopEl.contains(at);
-					var ws = window.LMWinStack;
-					var inFront = !shopEl.isConnected || !ws || typeof ws.escFor !== 'function' || ws.escFor(shopEl);
-					if (ownsFocus && inFront && back && back.isConnected && back.getClientRects().length > 0 && typeof back.focus === 'function') { try { back.focus(); } catch (e) { console.warn('[LM SHOP] focus:', e); } }
+					/* #209 review 7657326433 SHOP-F08: the windows' focus return rule (LM.ui.focusBack): only while the focus
+					 * is still this window's and no other window is in front of it; an opener that is gone or hidden gets nothing */
+					if (shopUi && typeof shopUi.focusBack === 'function') shopUi.focusBack(shopEl, back);
 				};
 				var close = function () {
 					if (typeof window._lmShopClose === 'function') window._lmShopClose();
 					else { release(); $(shopEl).remove(); }
 				};
-				var onEsc = function (e: KeyboardEvent) {
-					if (!shopEl.isConnected) { window.removeEventListener('keydown', onEsc, true); return; }
-					var ws = window.LMWinStack;
-					/* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-					if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
-					if (ws && typeof ws.escFor === 'function' && !ws.escFor(shopEl, e)) return;
-					e.preventDefault();
-					e.stopPropagation();
-					close();
-				};
-				window.addEventListener('keydown', onEsc, true);
+				if (escCtl) escCtl.listen();
 				/* the close path (shopscript.js) tells its window it is going */
 				shopEl.addEventListener('lm-shop-close', release);
 				shopEl.addEventListener('keydown', function (e: KeyboardEvent) { e.stopPropagation(); });

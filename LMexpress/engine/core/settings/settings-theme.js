@@ -263,6 +263,10 @@
             }
         },
         saveThemeSettings() {
+            /* #266 FX-UI-40: a theme previewed by the Theme workshop (themeworkshop.js) is not saved: its preview mode
+             * says so here (a newer change ends the preview first and is saved) */
+            if (typeof this._lmThemeSaveGate === 'function' && this._lmThemeSaveGate() === false)
+                return;
             if (this._lmThemeReadBlocked || this._lmThemeLoadPending)
                 throw new Error('[LM] Theme storage was not read; reload or import before saving.');
             /* the big minimap (lmToggleBigMinimap) is no theme value: defaultSettings keeps the chosen width (#253 ROOT-A11-03) */

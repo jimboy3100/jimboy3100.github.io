@@ -880,7 +880,7 @@ async function verifyModInfoPractice() {
     assert(!/templatesIframe|_lmTemplateKeepPersonal|lm-mi-tpl|lm-mi-view|lm-mi-back|helper\.html|data-act="(templates|guide)"|\['(templates|guide)',/.test(src), 'no Templates or Quick guide left in Mod Info');
     assert.deepEqual((src.match(/\['[a-z]+', 'fa-/g) || []).map((s) => s.slice(2, -7)), ['director', 'practice', 'changelog', 'community'], 'the Mod Info actions');
     /* 218-R3: Esc asks the window stack, the focus to give back is taken before the menu is hidden */
-    assert(/ws\.escFor\(document\.getElementById\('legendhelper'\), e\)/.test(src), 'Mod Info Esc asks LMWinStack.escFor');
+    assert(/miUi\.windowControl\(\{\s*root: function \(\) \{ return document\.getElementById\('legendhelper'\); \}/.test(src), 'Mod Info Esc: the window controller asks LMWinStack.escFor (#266 FX-UI-19)');
     const openSrc = /\nfunction openLegendHelper\(\) \{[\s\S]*?\n\}\n/.exec(src);
     /* the shared modal Tab trap (modal-chrome.js LM.ui.trapFocus) is set on each open and released on close */
     const closeSrc = /\nfunction closeLegendHelper\(event\) \{[\s\S]*?\n\}\n/.exec(src);
@@ -6431,6 +6431,13 @@ async function verifyUserscriptBatch3b() {
  * window in front per press; with no window open the press reaches the menu's Esc; a text field keeps it;
  * rebound to X, Escape closes nothing and X does; unbound nothing; a mouse button bound to it closes one; a map
  * saved before the command gets Escape */
+/* #266 FX-UI-19: the close route and the window controller of modal-chrome.js (one key listener on window, the windows
+ * registered on it), for a test page: LM.ui.windowControl, LM.ui.closePress, LM.ui.focusBack */
+function closeRouteSrc() {
+    const s = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8').replace(/\r\n/g, '\n'), 'modal-chrome.js');
+    return 'var LM = window.LM = window.LM || {}; LM.ui = LM.ui || {};\n' + ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => s.symbol(n)).join('\n') +
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };\nLM.ui.closePress = function () { closeRoute.press(); };\nLM.ui.focusBack = focusBack;';
+}
 function verifyCloseWindowKey() {
     const winCap = [], winBub = [], docCap = [], docBub = [];
     const log = [], stored = {}, all = [];
@@ -6502,9 +6509,6 @@ function verifyCloseWindowKey() {
         KeyboardEvent: function (type) { return mkEv('', 0, type); },
         chatCommand: {}, textLanguage: {}, application: null, lmT: (k) => k, defaultmapsettings: {}, _lmG1e: (s) => String(s),
         localStorage: { setItem(k, v) { stored[k] = v; } },
-        /* Mod Info removes its listener on close and adds it again when it opens (openMi) */
-        closeLegendHelper() { mi.style.display = 'none'; if (winCap.indexOf(miFn) >= 0)
-            winCap.splice(winCap.indexOf(miFn), 1); log.push('mod info'); },
         closecustomskinsIframe() { nc.style.display = 'none'; log.push('nick characters'); },
         closeuserscripts() { us.style.display = 'none'; log.push('user scripts'); },
         closeModalOverlay(o) {
@@ -6542,22 +6546,21 @@ function verifyCloseWindowKey() {
     assert.ok(cmd && cmd.defaultKey === 'ESC' && cmd.label === 'settings.hk-closeWindow' && cmd.desc === 'settings.hk-closeWindowDesc' && hk()['ESC'] === 'hk-closeWindow', 'hk-closeWindow: a command of the Hotkeys window, label and description, default ESC');
     vm.runInContext(rd('LMexpress/modules/winstack.js'), ctx, { filename: 'winstack.js' });
     const ws = ctx['LMWinStack'];
-    /* User Scripts asks the shared window controller (modal-chrome.js LM.ui.windowControl, #253 RC-11) at its first
-     * press and keeps it in its module variable usCtl: the real class, the real handler with its scope */
-    vm.runInContext('var LM = window.LM = window.LM || {}; LM.ui = LM.ui || {};\n' + sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js').symbol('LmWindowControl') +
-        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', ctx);
+    /* #266 FX-UI-19: the close route of modal-chrome.js is the one key listener; every window is on it through the
+     * shared window controller (LM.ui.windowControl, #253 RC-11): User Scripts for the page's life (made at load,
+     * its module variable usCtl), Mod Info while it is open (its miCtl), Nick characters (its _lmNcCtl) */
+    vm.runInContext(closeRouteSrc(), ctx);
     const usSyms = sourceAst.symbols(rd('LMexpress/modules/userscripts/userscripts.js'), 'userscripts.js');
-    vm.runInContext(usSyms.symbol('/usCtl') + '\n' + usSyms.symbol('_lmUsCloseKey') + '\nwindow.addEventListener("keydown", _lmUsCloseKey, true);', ctx);
-    const miEsc = sourceAst.symbols(rd('LMexpress/utils/legendhelper.js'), 'legendhelper.js').symbol('onEsc');
-    vm.runInContext(/^var /.test(miEsc) ? miEsc : 'var ' + miEsc, ctx);
-    const miFn = ctx['onEsc'];
-    const openMi = () => { mi.style.display = 'block'; if (winCap.indexOf(miFn) < 0)
-        winCap.push(miFn); };
-    vm.runInContext(sourceAst.symbols(rd('nicks/nicknamechars.js'), 'nicknamechars.js').symbol('_lmNcEsc') + '\nwindow.addEventListener("keydown", _lmNcEsc, true);', ctx);
-    /* the game's key handler (input-handlers.js document.onkeydown): Esc outside an INPUT opens the menu, another key runs its command */
+    vm.runInContext(usSyms.symbol('/usCtl') + '\n' + usSyms.symbol('_lmUsCloseKey') + '\n_lmUsCloseKey();', ctx);
+    vm.runInContext('var miUi = LM.ui;\n' + sourceAst.symbols(rd('LMexpress/utils/legendhelper.js'), 'legendhelper.js').symbol('miCtl'), ctx);
+    const miCtl = ctx['miCtl'];
+    ctx['closeLegendHelper'] = () => { mi.style.display = 'none'; miCtl.closed(); log.push('mod info'); };
+    const openMi = () => { mi.style.display = 'block'; miCtl.listen(); };
+    vm.runInContext(sourceAst.symbols(rd('nicks/nicknamechars.js'), 'nicknamechars.js').symbol('_lmNcCtl'), ctx);
+    assert.equal(winCap.length, 1, 'one key listener: the close route');
+    /* the game's key handler (input-handlers.js document.onkeydown): Esc outside an INPUT opens the menu, another key
+     * runs its command (not Close window's: byKey false, the route had the key) */
     docBub.push((ev) => {
-        if (ev._lmCloseCmd)
-            return;
         const t = ev.target, name = hs.getPressedKey(ev);
         if (name === 'ESC' && t.tagName !== 'INPUT') {
             log.push('menu');
@@ -6566,13 +6569,9 @@ function verifyCloseWindowKey() {
         if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')
             return;
         const c = hk()[name];
-        if (c && cmds[c])
+        if (c && cmds[c] && cmds[c].byKey !== false)
             cmds[c].keyDown();
     });
-    const mc = /\.on\('keydown\.lmModal', [^\n]*?(function \(e\) \{[\s\S]*?\n {8}\})\);/.exec(rd('LMexpress/modules/theme/modal-chrome.js'));
-    assert.ok(mc, 'the modal-chrome close-key handler found');
-    const mcKey = vm.runInContext('(' + mc[1] + ')', ctx);
-    docBub.push((ev) => mcKey({ which: ev.which, key: ev.key, originalEvent: ev }));
     let ovN = 0;
     const openOverlay = () => {
         const o = mk('lm-ov-' + (++ovN), 999990, ['lm-modal-overlay']);
@@ -6621,22 +6620,18 @@ function verifyCloseWindowKey() {
     hs.setHotkey('DEL', 'hk-closeWindow');
     us.style.display = 'block';
     assert.ok(!Object.keys(hk()).some((k) => hk()[k] === 'hk-closeWindow') && esc() === '|menu' && us.style.display === 'block', 'unbound: Esc closes nothing');
-    /* a mouse button bound to it sends one close press (no key event to read); a key runs nothing more */
+    /* a mouse button bound to it is one press of the close route (#266 FX-INPUT-06: no key event is made, nothing
+     * reaches the game's key handler); a key of it is the route's, the key handler does not run the command */
     hs.setHotkey('ESC', 'hk-closeWindow');
     hs.setHotkey('MOUSE 4', 'hk-closeWindow');
     openMi();
     log.length = 0;
-    ctx['event'] = mkEv('', 0, 'mousedown');
     cmd.keyDown();
     const mouse1 = log.join();
     log.length = 0;
     cmd.keyDown();
     const mouse2 = log.join();
-    log.length = 0;
-    ctx['event'] = mkEv('x', 88);
-    cmd.keyDown();
-    ctx['event'] = undefined;
-    assert.deepEqual([mouse1, mouse2, log.join()], ['mod info', 'user scripts', ''], 'a mouse button on Close window closes Mod Info, then User Scripts; called during a key press it sends nothing');
+    assert.deepEqual([mouse1, mouse2, cmd.byKey], ['mod info', 'user scripts', false], 'a mouse button on Close window closes Mod Info, then User Scripts (no menu: no key event); its key is not run by the key handler');
     /* #233 DLM-R04: a bound modifier combination (ALT+X, not a reserved key) is the close key of every window, also
      * of those whose old Escape test refused Ctrl / Alt / Meta (User Scripts, Mod Info, Nick characters): one window
      * per press, the one in front; another combination (CTRL+X), the plain key, a text field and an auto-repeat
@@ -6871,7 +6866,7 @@ function verifyModAnniversary() {
                     ncOpen = true; ncLog.push('add'); },
                 remove() { if (sel === '#legendchars')
                     ncOpen = false; ncLog.push('remove ' + sel); },
-                hide() { ncLog.push('hide'); }, show() { ncLog.push('show'); }
+                hide() { ncLog.push('hide'); }, show() { ncLog.push('show'); }, toArray: () => []
             }),
             lmMenuPanelsHide() { ncLog.push('owner hide'); }, lmMenuPanelsRestore() { ncLog.push('owner restore'); },
             addEventListener(t, fn, cap) { if (t === 'keydown' && cap)
@@ -6881,6 +6876,8 @@ function verifyModAnniversary() {
         };
         ncCtx['window'] = ncCtx;
         vm.createContext(ncCtx);
+        /* the close route of modal-chrome.js: its one key listener (#266 FX-UI-19) */
+        vm.runInContext(closeRouteSrc(), ncCtx);
         vm.runInContext(fs.readFileSync(path.join(root, 'nicks/nicknamechars.js'), 'utf8'), ncCtx);
         const press = (key, keyCode) => {
             const e = { key, keyCode, preventDefault() { e.prevented = true; }, stopPropagation() { } };
@@ -6891,7 +6888,8 @@ function verifyModAnniversary() {
         const other = press('a', 65);
         const openAfterOther = ncOpen && ncKeys.length === 1 && !other.prevented;
         const esc = press('Escape', 27);
-        assert.ok(openAfterOther && ncWin._lmEsc === true && esc._lmEscTaken === true && esc.prevented === true && !ncOpen && ncKeys.length === 0, 'Nick characters: _lmEsc window, another key leaves it open, Escape closes it and removes its key listener');
+        const again = press('Escape', 27);
+        assert.ok(openAfterOther && ncWin._lmEsc === true && esc._lmEscTaken === true && esc.prevented === true && !ncOpen && !again.prevented && ncKeys.length === 1, 'Nick characters: _lmEsc window on the close route, another key leaves it open, Escape closes it and takes it off the route');
         assert.equal(ncLog.join(), 'owner hide,add,focus close,remove #legendchars,owner restore,focus nick', 'Nick characters: menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, the close button focused, the focus back on close');
     }
     /* #233 DLM-03: User Scripts and the Admin tools hide the menu panels through their owner and give back only

@@ -2170,25 +2170,24 @@ const msgText = (html) => {
         vm.runInContext(fnFrom(mob, 'function releaseHeld(') + '\nreleaseHeld();', ctx);
         check('releaseHeld (blur, hidden tab, pagehide) clears the press look (p) of the left and right buttons', !l.c.has('p') && !r.c.has('p') && l.c.has('lm-b'), [...l.c, '|', ...r.c].join(' '));
     }
-    /* #265 MED-MOBILE-QUALITY-01: Power Saver caps the canvas at 0.75 and puts the scale before it back when it
-     * ends; a Quality the player chose meanwhile (Low is 0.75 too) stays: the old High came back */
+    /* #265 MED-MOBILE-QUALITY-01, #266 FX-UI-13: Power Saver limits the canvas to 0.75 under the Quality chosen (the real
+     * application.setCanvasScale / _lmSetPowerCap); when it ends the choice applies again: High comes back, a Low
+     * chosen meanwhile stays 0.75, a High chosen meanwhile is 0.75 until it ends (it was 1 at once: no limit) */
     {
-        const quality = { value: 'High' };
+        const app = vm.runInContext('({' + mainAst.symbol('setCanvasScale') + ',\n' + mainAst.symbol('_lmSetPowerCap') + '})', vm.createContext({ window: {}, isFinite }));
         let saver = false;
-        const app = { canvasScale: 1, setCanvasScale(v) { this.canvasScale = v; } };
-        const pick = (q) => { quality.value = q; app.setCanvasScale({ High: 1, Medium: 0.9, Low: 0.75 }[q]); };
-        const ctx = {
-            application: app, _powerSaverActive: false, _powerSaverScaleApplied: false, _savedCanvasScale: null, _savedQuality: null,
-            shouldUsePowerSaver: () => saver, qualityChoice: () => quality.value,
-            document: { body: { classList: { toggle() { } } } }, isFinite
-        };
+        const pick = (q) => { app.setCanvasScale({ High: 1, Medium: 0.9, Low: 0.75 }[q]); };
+        const ctx = { application: app, _powerSaverActive: false, shouldUsePowerSaver: () => saver, document: { body: { classList: { toggle() { } } } } };
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fnFrom(mob, 'function syncPowerSaver('), ctx);
         const sync = ctx['syncPowerSaver'];
+        pick('High');
         saver = true;
         sync();
         const capped = app.canvasScale;
+        pick('High');
+        const highUnder = app.canvasScale;
         saver = false;
         sync();
         const back = app.canvasScale;
@@ -2198,9 +2197,8 @@ const msgText = (html) => {
         saver = false;
         sync();
         const lowKept = app.canvasScale;
-        check('#265 MED-MOBILE-QUALITY-01: Power Saver ending puts the scale before it back, but not over a Quality the player chose meanwhile (Low stays 0.75, not the old High)', capped === 0.75 && back === 1 && lowKept === 0.75, JSON.stringify({ capped, back, lowKept }));
-    }
-    /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
+        check('#265 MED-MOBILE-QUALITY-01 / #266 FX-UI-13: Power Saver limits the scale under the Quality chosen; when it ends the choice applies (High back, Low stays 0.75; High chosen under it stays 0.75)', capped === 0.75 && highUnder === 0.75 && back === 1 && lowKept === 0.75, JSON.stringify({ capped, highUnder, back, lowKept }));
+    } /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
     {
         const mkEl = (r) => ({ style: {}, getBoundingClientRect: () => r });
         const rootR = mkEl(rect(640 - 14 - 108, 360 - 4 - 231, 108, 231)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 300, 200, 50));
@@ -7571,7 +7569,7 @@ function teamFramesCtx(lm) {
         const el = {
             id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
             setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k]; }, hasAttribute(k) { return k in attrs; },
-            focus() { active = el; }, contains(o) { return o === el; }, querySelectorAll() { return []; },
+            focus() { active = el; }, contains(o) { return o === el; }, querySelectorAll() { return []; }, getClientRects() { return [1]; },
             addEventListener: add(l), click() { el.clicks++; }, fire(e) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
         };
         return el;

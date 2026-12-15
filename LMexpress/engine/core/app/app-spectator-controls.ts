@@ -76,17 +76,51 @@
             if (H && H.has('pauseChange')) H.emit('pauseChange', { on: next });
             return true;
         },
-        /* #pause-hud: "Pause" while paused, "No focus" while the window lost the focus during play
-         * (_lmWindowBlur, the blur and focus listeners below), else hidden; Auto Play keeps its own text */
+        /* #266 FX-INPUT-11: the one writer of #pause-hud. Notes from others come here (_lmPauseHudNote): Auto Play's
+         * note (autoplay.js, 'AI' when it starts), the anti-beat note (anti.js, 3 s), the replay's hide (until the next
+         * change). Shown: Auto Play's note while it plays (also over Pause), else "Pause" while paused, else "No focus"
+         * while the window lost the focus during play (_lmWindowBlur, the blur and focus listeners below), else hidden.
+         * The anti-beat note stands in for the text shown for its 3 s. */
+        _lmPauseHudNote(kind, text) {
+            var el = typeof $ === 'function' ? $('#pause-hud') : null;
+            if (!el || !el.length) return;
+            if (kind === 'hide') { el.hide(); return; }
+            if (kind === 'auto') {
+                /* the note's html (lmT's text, names escaped by autoplay.js) */
+                this._lmPauseAuto = text || '';
+                if (window.autoPlay && !this._lmPauseBeat) el.html(this._lmPauseAuto);
+                return;
+            }
+            var app = this;
+            this._lmPauseBeat = text || '';
+            el.text(this._lmPauseBeat);
+            if (this._lmPauseBeatT) clearTimeout(this._lmPauseBeatT);
+            this._lmPauseBeatT = setTimeout(function () {
+                app._lmPauseBeatT = null;
+                app._lmPauseBeat = '';
+                app._lmSyncPauseHud();
+            }, 3000);
+        },
         _lmSyncPauseHud() {
             var el = typeof $ === 'function' ? $('#pause-hud') : null;
             if (!el || !el.length) return;
-            if (this.pause) {
-                if (!window.autoPlay && typeof lmT === 'function') el.text(lmT('settings.pause'));
+            if (window.autoPlay) {
+                if (!this._lmPauseBeat) el.html(this._lmPauseAuto || 'AI');
                 el.show();
                 return;
             }
-            if (window.autoPlay) return;
+            this._lmPauseAuto = '';
+            if (this._lmPauseBeat) {
+                /* the anti-beat note's 3 s: only whether it shows changes */
+                var lm0 = window.legendmod;
+                if (this.pause || (this._lmWindowBlur && lm0 && (lm0.play || lm0.multiBoxPlayerExists))) el.show(); else el.hide();
+                return;
+            }
+            if (this.pause) {
+                if (typeof lmT === 'function') el.text(lmT('settings.pause'));
+                el.show();
+                return;
+            }
             var lm = window.legendmod;
             var playing = !!(lm && (lm.play || lm.multiBoxPlayerExists));
             if (this._lmWindowBlur && playing) {

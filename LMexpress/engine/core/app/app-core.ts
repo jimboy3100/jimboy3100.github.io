@@ -108,7 +108,6 @@
         virusSound: null,
         virusSoundurl: null,
         FacebookIDs: null,
-        feedInterval: null,
         blacklist: ['Senpa', 'Admin', 'xAzz', 'obobemnai'],
         brokenSkins: {
             'https://raw.githubusercontent.com/Yahnych/vanilla_skins/master/agar/Guitarist.png': 1,

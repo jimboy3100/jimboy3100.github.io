@@ -551,9 +551,7 @@
                 var p = template.attr("id");
                 if (void 0 !== /** @type {LmAppByName} the switch's id names a field of application (noSkins) */ ((app) as LmAppByName)[p]) {
                     /** @type {LmAppByName} */ ((app) as LmAppByName)[p] = template.prop("checked");
-                    if ("noSkins" === p) {
-                        LM.showCustomSkins = !app.noSkins;
-                    }
+                    /* (#noSkins is LM's own switch, not a vanilla one: its copies follow settingApplied, #266 FX-UI-29) */
                 }
             });
             $(document).on("click", "#lm-copy-debug", /** @param {LmJqEvent} ev */ function (ev: LmJqEvent) {

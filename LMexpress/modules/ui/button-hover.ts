@@ -1,15 +1,11 @@
 // @ts-check
 /* Legend Mod — Button hover effects (extracted from LMexpress.js L4013-4233).
  *
- * Replaces ~220 lines of copy-pasted mouseenter/mouseleave jQuery blocks
- * with a single loop over a button ID array.
- *
- * The pattern is always the same:
- *   $(selector).mouseenter(function() { $(selector).css('background-color', color); })
- *              .mouseleave(function() { $(selector).css('background-color', 'transparent'); });
+ * One :hover rule for the HUD shortcut buttons (it replaced ~220 lines of copied mouseenter /
+ * mouseleave jQuery blocks, then a loop of them).
  *
  * Exposes on LM.ui:  bluebtns()
- * Depends on: jQuery ($), LM namespace (_namespace.js)
+ * Depends on: LM namespace (_namespace.js)
  */
 (function () {
     'use strict';
@@ -59,46 +55,18 @@
     /* ---- main function ------------------------------------------------- */
 
     /**
-     * Apply hover colour effect to all HUD shortcut buttons.
-     * Uses the top5MassColor setting as the highlight colour (read on each hover: it can change after boot).
+     * The hover colour of the HUD shortcut buttons: the theme's "Team mass" colour (top5MassColor), as the CSS
+     * variable --lm-top5-mc the theme owner writes (app-theme-apply.js setHudColors, also after a theme change).
+     * #266 FX-UI-26: one stylesheet rule (:hover), no mouseenter / mouseleave writing and putting back an inline
+     * background. A second call changes nothing. Kept as LM.ui.bluebtns / window.bluebtns for scripts.
      */
-    /* #146 LM-B80: the handlers are this module's own (namespace .lmBlueBtn), so a second call
-     * replaces them instead of adding a second pair; leaving puts back the background the button
-     * had before the hover (its own inline value, '' for the stylesheet's) instead of transparent. */
-    var HOVER_BG = '_lmHoverBg';
-    var HOVER_APPLIED = '_lmHoverApplied';
     function bluebtns() {
-        BUTTON_SELECTORS.forEach(function (sel) {
-            $(sel)
-                .off('mouseenter.lmBlueBtn mouseleave.lmBlueBtn')
-                .on('mouseenter.lmBlueBtn', /** @param {Event} [ev] */ function (ev?: Event) {
-                    var cur = ev && ev.currentTarget ? $(ev.currentTarget) : $(sel);
-                    var color = $('#top5MassColor').val();
-                    cur.each(function (this: HTMLElement) {
-                        var el = this as HTMLElement & Record<string, unknown>;
-                        if (typeof el[HOVER_BG] !== 'string') el[HOVER_BG] = el.style.backgroundColor;
-                    }).css('background-color', color);
-                    cur.each(function (this: HTMLElement) {
-                        var el = this as HTMLElement & Record<string, unknown>;
-                        el[HOVER_APPLIED] = el.style.backgroundColor;
-                    });
-                })
-                .on('mouseleave.lmBlueBtn', /** @param {Event} [ev] */ function (ev?: Event) {
-                    var cur = ev && ev.currentTarget ? $(ev.currentTarget) : $(sel);
-                    cur.each(function (this: HTMLElement) {
-                        var el = this as HTMLElement & Record<string, unknown>;
-                        var bg = el[HOVER_BG];
-                        var applied = el[HOVER_APPLIED];
-                        if (el.style.backgroundColor === applied) {
-                            el.style.backgroundColor = typeof bg === 'string' ? bg : '';
-                        }
-                        delete el[HOVER_BG];
-                        delete el[HOVER_APPLIED];
-                    });
-                });
-        });
+        if (document.getElementById('lm-blue-btn-css')) return;
+        var st = document.createElement('style');
+        st.id = 'lm-blue-btn-css';
+        st.textContent = BUTTON_SELECTORS.map(function (sel) { return sel + ':hover'; }).join(',') + '{background-color:var(--lm-top5-mc)!important}';
+        (document.head || document.documentElement).appendChild(st);
     }
-
     /* ---- namespace registration ---------------------------------------- */
 
     LM.ui.bluebtns = bluebtns;

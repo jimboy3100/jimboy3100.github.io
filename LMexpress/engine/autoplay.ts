@@ -216,7 +216,8 @@ function _apHud(key: string, html: string): void {
     _apHudKey = key;
     _apHudHtml = html;
     _apHudAt = now;
-    $('#pause-hud').html(html);
+    /* through the pause HUD's owner (#266 FX-INPUT-11, app-spectator-controls.js) */
+    if (window.application && typeof window.application._lmPauseHudNote === 'function') window.application._lmPauseHudNote('auto', html);
 }
 
 

@@ -6704,6 +6704,12 @@ async function runRest() {
         };
         sctx['window'] = sctx;
         vm.createContext(sctx);
+        /* the real window controller and its close route (modal-chrome.js, #266 FX-UI-19): the Shop's close key and focus
+         * return; routed(): the windows on the route */
+        const mcA = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
+        vm.runInContext(['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcA.symbol(n)).join('\n') +
+            '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };\nLM.ui.focusBack = focusBack;', sctx);
+        const routed = () => vm.runInContext('closeRoute.list.length', sctx);
         const arrRef = sctx['tempAnimatedCoolArray'];
         for (let i = 0; i < 3; i++)
             vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
@@ -6726,7 +6732,7 @@ async function runRest() {
         const lastShop = curShop;
         const r1 = {
             /* the closed opens took their Esc off; the open one has one, on window in capture (before the game's handler) */
-            oneEsc: escLs().length === 1 && !!escLs()[0]?.cap,
+            oneEsc: routed() === 1 && escLs().length === 1 && !!escLs()[0]?.cap,
             shield: shielded.length === 3 && shielded[2] === lastShop,
             /* a key pressed in the window does not reach the game's document handler */
             keysStay: (() => { let st = false; (lastShop ? lastShop.ls['keydown'] || [] : []).forEach((f) => f({ key: 'w', stopPropagation() { st = true; } })); return st; })(),
@@ -6742,15 +6748,15 @@ async function runRest() {
         /* Esc (also before the script answered): closes this open, prevented and kept from the game; its listener goes */
         let escPrev = false, escStop = false;
         escLs()[0]?.fn({ key: 'Escape', keyCode: 27, preventDefault() { escPrev = true; }, stopPropagation() { escStop = true; } });
-        r1['escCloses'] = escPrev && escStop && closes === 4 && !!lastShop && !lastShop.isConnected && escLs().length === 0;
+        r1['escCloses'] = escPrev && escStop && closes === 4 && !!lastShop && !lastShop.isConnected && routed() === 0;
         /* a failed script load: told, the inert window goes with its Esc */
         vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const failShop = curShop;
-        const hadEsc = escLs().length === 1;
+        const hadEsc = routed() === 1;
         pend[pend.length - 1]?.rej(new Error('offline'));
         await Promise.resolve();
         await Promise.resolve();
-        r1['failClosed'] = hadEsc && !!failShop && !failShop.isConnected && escLs().length === 0 && J(sToasts) === J(['e:lmx.ex.shopLoadFailed']);
+        r1['failClosed'] = hadEsc && !!failShop && !failShop.isConnected && routed() === 0 && J(sToasts) === J(['e:lmx.ex.shopLoadFailed']);
         /* R4: no definitions at all: the free animated list is not emptied */
         const keepArr = sctx['tempAnimatedCoolArray'].slice();
         sctx['animatedskins'] = {};
@@ -6797,7 +6803,7 @@ async function runRest() {
             const s5 = curShop;
             f02.focusIn = f02.focusIn && !!s5 && sdoc.activeElement === s5;
             closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
-            f02.closeButton = f02.closeButton && !!s5 && !s5.isConnected && escLs().length === 0;
+            f02.closeButton = f02.closeButton && !!s5 && !s5.isConnected && routed() === 0;
             f02.focusBack = f02.focusBack && sdoc.activeElement === shopOpener;
         }
         sdoc.activeElement = shopOpener;
@@ -6805,9 +6811,9 @@ async function runRest() {
         const firstOpen = curShop;
         vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const secondOpen = curShop;
-        f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && escLs().length === 1;
+        f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && routed() === 1;
         closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
-        f02.noLeft = escLs().length === 0 && !!secondOpen && !secondOpen.isConnected;
+        f02.noLeft = routed() === 0 && !!secondOpen && !secondOpen.isConnected;
         /* SHOP-F03 (Tab containment, review 7651190722): each open sets the one shared modal trap on its window when
          * it is inserted (also before shopscript.js loaded) and every way the window goes takes it off: the close
          * button and a newer open before shopscript.js, a failed load, shopscript.js's close */
@@ -6922,7 +6928,10 @@ async function runRest() {
             addRoot(lower);
             vm.runInContext(rd('LMexpress/modules/winstack.js'), p2, { filename: 'winstack.js' });
             const mcAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
-            vm.runInContext('var ' + mcAst.symbol('TAB_STOPS').replace(/^var\s+/, '') + ';\n' + mcAst.symbol('trapFocus') + '\nwindow.LM = { ui: { trapFocus: trapFocus, shield: function () { } } };', p2, { filename: 'modal-chrome.js#trapFocus' });
+            /* the Tab trap, the window controller and its close route (#266 FX-UI-19: the Shop's close key and focus return) */
+            vm.runInContext('var ' + mcAst.symbol('TAB_STOPS').replace(/^var\s+/, '') + ';\n' + mcAst.symbol('trapFocus') + '\n' +
+                ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcAst.symbol(n)).join('\n') +
+                '\nwindow.LM = { ui: { trapFocus: trapFocus, shield: function () { }, focusBack: focusBack, windowControl: function (o) { return new LmWindowControl(o); } } };', p2, { filename: 'modal-chrome.js#trapFocus' });
             const ws2 = p2['LMWinStack'];
             let lowerEscs = 0;
             p2['addEventListener'] && p2['addEventListener']('keydown', (e) => {
@@ -6940,8 +6949,9 @@ async function runRest() {
                     return;
                 docLs.filter((l) => l.t === 'keydown' && l.cap).slice().forEach((l) => l.fn(ev));
             };
-            const shopEsc = () => winLs.filter((l) => l.t === 'keydown').length;
-            const baseEsc = shopEsc();
+            /* the windows on the close route (#266 FX-UI-19: one key listener; a closed Shop is off the route) */
+            const shopEsc = () => vm.runInContext('closeRoute.list.length', p2);
+            const baseEsc = 0;
             const open = () => { vm.runInContext(shopJs, p2, { filename: 'shop.js' }); return shopN; };
             const f07 = {};
             lowerBtn.focus();

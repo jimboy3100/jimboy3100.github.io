@@ -1189,26 +1189,23 @@
         if (!quiet)
             showFrame(true);
     }
-    /* the theme is not saved while it is previewed (the Theme tab saves on every control change) */
-    var guarded = false;
+    /* the theme is not saved while it is previewed (the Theme tab saves on every control change): the theme owner
+     * asks this preview mode before it saves (settings-theme.js saveThemeSettings, #266 FX-UI-40: no wrapper) */
     function guardSave() {
-        var St = W.Settings, orig = St && St.saveThemeSettings;
-        if (guarded || typeof orig !== 'function')
+        var St = W.Settings;
+        if (!St || St._lmThemeSaveGate)
             return;
-        guarded = true;
-        var w = /** @this {unknown} the original's receiver, passed on */ function () {
-            if (preview) {
-                /* the preview's own values (the Theme tab saves 600 ms after the preview set its
-                 * controls): not saved */
-                if (!changedSince(preview))
-                    return;
-                /* a newer change during the preview (the player, the settings import): the preview ends
-                 * first, so its timer can never roll this change back, then the save goes through */
-                endPreview(false, false, false, true);
-            }
-            return orig.call(this); /* it takes no arguments */
+        St._lmThemeSaveGate = function () {
+            if (!preview)
+                return true;
+            /* the preview's own values (the Theme tab saves 600 ms after the preview set its controls): not saved */
+            if (!changedSince(preview))
+                return false;
+            /* a newer change during the preview (the player, the settings import): the preview ends first, so its
+             * timer can never roll this change back, then the save goes through */
+            endPreview(false, false, false, true);
+            return true;
         };
-        St.saveThemeSettings = w;
     }
     /* ═══ Window ═══ */
     /** @type {Record<string, string>} */

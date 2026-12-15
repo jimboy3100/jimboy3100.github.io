@@ -973,41 +973,25 @@ compressedLimits('');
             rainbowText && styleBack && bodyInserts === 0 && styles === 0 && once);
     }
 
-    /* LM-B80: the HUD button hover of button-hover.js, bound twice */
+    /* LM-B80 / RA-19-06, #266 FX-UI-26: the HUD button hover of button-hover.js is one stylesheet :hover rule (the
+     * theme's --lm-top5-mc): called twice, one rule; no handler writes or puts back a button's inline background */
     {
-        const handlers: Array<{ sel: string; ev: string; fn: () => void }> = [];
-        const btn = { style: { backgroundColor: 'rgb(1, 2, 3)' } };
-        const $ = (sel: string) => {
-            const els = sel === '#searchShortcut' ? [btn] : [];
-            const api = {
-                off: (evs: string) => { const n = evs.split(' '); for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i].sel === sel && n.indexOf(handlers[i].ev) >= 0) handlers.splice(i, 1); return api; },
-                on: (ev: string, fn: () => void) => { handlers.push({ sel, ev, fn }); return api; },
-                mouseenter: (fn: () => void) => api.on('mouseenter', fn),
-                mouseleave: (fn: () => void) => api.on('mouseleave', fn),
-                each: (fn: (this: unknown) => void) => { els.forEach((e) => fn.call(e)); return api; },
-                css: (_p: string, v: string) => { els.forEach((e) => { e.style.backgroundColor = v; }); return api; },
-                val: () => '#abc'
-            };
-            return api;
+        const added: Array<{ id: string; textContent: string }> = [];
+        let handlers = 0;
+        const $ = () => { const api = { on: () => { handlers++; return api; }, off: () => api, css: () => { handlers++; return api; } }; return api; };
+        const doc = {
+            head: { appendChild: (el: { id: string; textContent: string }) => { added.push(el); } },
+            createElement: () => ({ id: '', textContent: '' }),
+            getElementById: (id: string) => added.filter((e) => e.id === id)[0] || null
         };
-        const bh = ui('ui/button-hover.js', { $ });
+        const bh = ui('ui/button-hover.js', { $, document: doc });
         const blue = bh.LM.ui['bluebtns'] as () => void;
         blue();
         blue();
-        const mine = handlers.filter((h) => h.sel === '#searchShortcut');
-        const fire = (ev: string, el?: unknown) => mine.filter((h) => h.ev.split('.')[0] === ev).forEach((h) => (h.fn as (e?: unknown) => void)(el ? { currentTarget: el } : undefined));
-        fire('mouseenter');
-        const hover = btn.style.backgroundColor;
-        fire('mouseleave');
-        const restored = btn.style.backgroundColor;
-        /* #146 RA-19-06: external inline color update during hover is preserved on mouseleave */
-        fire('mouseenter', btn);
-        btn.style.backgroundColor = 'rgb(9, 8, 7)';
-        fire('mouseleave', btn);
-        check('HUD buttons LM-B80 / RA-19-06: bound twice, one enter and one leave handler (' + mine.length + '); hover colour restores old background (' + restored + ') and preserves external theme write (' + hover + ' -> ' + btn.style.backgroundColor + ')',
-            mine.length === 2 && hover === '#abc' && restored === 'rgb(1, 2, 3)' && btn.style.backgroundColor === 'rgb(9, 8, 7)');
+        const rule = added.length ? added[0]!.textContent : '';
+        check('HUD buttons LM-B80 / RA-19-06 / #266 FX-UI-26: called twice, one :hover rule in the theme colour (' + added.length + ' rule, ' + handlers + ' handler)',
+            added.length === 1 && handlers === 0 && rule.indexOf('#searchShortcut:hover') >= 0 && rule.indexOf('var(--lm-top5-mc)') >= 0);
     }
-
     /* LM-B82 / LM-B83: the GameConfiguration bridge of visual-config.js and the shrinking banner */
     {
         let cfg: Record<string, unknown> = { playerDotRadius: 7, dangerAreaFillColor: 'red' };
@@ -1093,7 +1077,8 @@ compressedLimits('');
         docEsc.overlays = [lower, topPlain];
         const lowerWhy: string[] = [];
         lower._lmCloseCallback = (w) => { lowerWhy.push(w); lower.remove(); };
-        escHandlers.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        /* the close key on the close route (#266 FX-UI-19: no jQuery keydown handler): one press, as a pad button's */
+        (mcEsc.LM.ui['closePress'] as () => void)();
         check('modal Escape fallback (no LMWinStack): closes only topmost overlay without skipping to underlying modal (' + JSON.stringify({ topRemoved: topPlain.removed, lowerRemoved: lower.removed, lowerWhy }) + ')',
             topPlain.removed && !lower.removed && lowerWhy.length === 0);
     }
@@ -1183,7 +1168,7 @@ compressedLimits('');
         top._lmCloseCallback = () => { escCalls.top++; top.remove(); };
         order = [lower, top];
         escOwner = top;
-        keys.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        (mcR.LM.ui['closePress'] as () => void)();
         const afterFirstEsc = { ...escCalls, lowerOpen: lower.isConnected };
         let bn = 0;
         const b = put(create('lm-b'), 'lm-b');

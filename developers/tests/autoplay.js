@@ -81,6 +81,9 @@ function world(ownCells, others, food, o) {
         performance: { now: () => clock.t },
         $, lmT: (k, a) => k + ' ' + JSON.stringify(a), _lmG1e: (s) => String(s),
         application: {
+            /* the pause HUD's owner (app-spectator-controls.js, #266 FX-INPUT-11): Auto Play's note goes there */
+            _lmPauseHudNote: (kind, html) => { if (kind === 'auto')
+                hud.push(html); },
             lastSentClanTag: opt.clanTag || '',
             teamPlayers: (opt.team || others.filter((c) => (opt.mates || []).includes(c.targetNick)).map((c) => ({ nick: c.targetNick, x: c.targetX, y: c.targetY })))
                 .map((r) => ({ nick: r.nick, x: r.x, y: r.y, mass: 100, alive: true, updateTime: Date.now() - (r.age || 0) }))
@@ -846,8 +849,9 @@ function perms(a) {
         iaCtx['window'] = iaCtx;
         vm.createContext(iaCtx);
         const iaSrc = _lmReadSource('LMexpress/engine/core/app/app-input-actions.js');
-        const crazySym = sourceAst.symbols(iaSrc, 'app-input-actions.js').symbol('crazyDoubleSplit');
-        const iaApp = vm.runInContext('({' + crazySym + '})', iaCtx);
+        const iaSyms = sourceAst.symbols(iaSrc, 'app-input-actions.js');
+        /* the aim lock's owner (#266 FX-INPUT-08) with the split */
+        const iaApp = vm.runInContext('({' + iaSyms.symbol('crazyDoubleSplit') + ',' + iaSyms.symbol('_lmAimLock') + '})', iaCtx);
         iaApp.crazyDoubleSplit();
         const falseClean = iaCtx['lockPosition'] === false && iaCtx['_lmLockBy'] === null && timers.length === 0;
         dblThrow = true;

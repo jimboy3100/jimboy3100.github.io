@@ -1557,6 +1557,9 @@ interface LmWinStackApi {
      * it is; closePress: one such press for the windows, sent by the command for a mouse or pad button */
     closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined, plainEsc?: boolean): boolean;
     closePress(): void;
+    /* #266 FX-UI-19: the close key while the menu is in front of windows: the windows come back in front (the press
+     * is taken); asked first by the close route (modal-chrome.js) */
+    menuEsc(e: KeyboardEvent): boolean;
     _core:{ order(bases: number[], keepTop: boolean): number[] };
     _stack(): HTMLElement[];
 }

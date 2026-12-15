@@ -5838,15 +5838,19 @@ if (groups.on()) {
  * confirms the discard, a second press within 3 s does, and an edit after the warning warns again */
 if (groups.on()) {
     const heSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8');
-    const onKeySrc = sourceAst.symbols(heSrc, 'hudeditor-ui.js').symbol('onKey');
+    const escKeySrc = sourceAst.symbols(heSrc, 'hudeditor-ui.js').symbol('escKey');
+    const mcHe = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js');
     const hCtx = { now: 10000, draftSig: 'A', warns: 0, closes: 0 };
     vm.createContext(hCtx);
-    /* W: the page without the window stack (the close key is Escape, #233) */
-    vm.runInContext('var escAt = 0, escSig = "", selected = "", W = {}, Date = { now: function () { return now; } };\n' +
+    /* the page without the window stack (the close key is Escape, #233); the editor's close key on the close route of
+     * modal-chrome.js (#266 FX-UI-19: escKey, the shared window controller) */
+    vm.runInContext('var window = { addEventListener: function () { } };\n' + ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcHe.symbol(n)).join('\n') +
+        '\nvar escAt = 0, escSig = "", selected = "", escCtl = null, root = { isConnected: true, style: { display: "" } };\n' +
+        'var W = { LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } }, Date = { now: function () { return now; } };\n' +
         'function isOpen() { return true; } function inFront() { return false; } function sig() { return draftSig; }\n' +
         'function dirty() { return draftSig !== "base"; } function t(k) { return k; } function toast() { warns++; }\n' +
-        'function close() { closes++; } function done() { } function nudge() { } function scaleBy() { }\n' + onKeySrc, hCtx, { filename: 'hudeditor-ui.js#onKey' });
-    const esc = (at, repeat) => { hCtx['now'] = at; hCtx['onKey']({ type: 'keydown', key: 'Escape', repeat, target: null, stopPropagation() { }, preventDefault() { } }); return hCtx['warns'] + '/' + hCtx['closes']; };
+        'function close() { closes++; }\n' + escKeySrc + '\nescKey().listen();', hCtx, { filename: 'hudeditor-ui.js#escKey' });
+    const esc = (at, repeat) => { hCtx['now'] = at; vm.runInContext('closeRoute', hCtx).route({ type: 'keydown', key: 'Escape', repeat, target: null, stopPropagation() { }, preventDefault() { } }); return hCtx['warns'] + '/' + hCtx['closes']; };
     const seq = [esc(10000, false), esc(10300, true), esc(10400, true)];
     hCtx['draftSig'] = 'B'; /* a new edit after the warning */
     seq.push(esc(10600, false), esc(11000, false));
@@ -6333,7 +6337,9 @@ if (groups.on()) {
         Settings: {
             _lmThemeReadBlocked: false, _lmMiniBigOrig: 0, _lmMiniBigW: 0,
             setTheme() { },
-            saveThemeSettings() { st.setItem('ogarioThemeSettings', J(tLive)); }
+            /* the theme owner asks the workshop's preview mode first (settings-theme.js, #266 FX-UI-40) */
+            saveThemeSettings() { if (typeof this._lmThemeSaveGate === 'function' && this._lmThemeSaveGate() === false)
+                return; st.setItem('ogarioThemeSettings', J(tLive)); }
         },
         LM: {
             i18n: { t: (k) => k },
@@ -6695,8 +6701,10 @@ if (groups.on()) {
     };
     uiCtx['window'] = uiCtx;
     vm.createContext(uiCtx);
-    /* the shared window controller (the real modal-chrome.js LmWindowControl): the history window's close key (#266 FX-UI-19) */
-    vm.runInContext(sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js').symbol('LmWindowControl') +
+    /* the shared window controller and its close route (the real modal-chrome.js LmWindowControl, LmCloseRoute): the
+     * history window's close key (#266 FX-UI-19) */
+    const mcSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js');
+    vm.runInContext(['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcSyms.symbol(n)).join('\n') +
         '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', uiCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), uiCtx, { filename: 'settings-ui.js' });
     const lms = uiCtx['LM'].settings;
@@ -6704,13 +6712,15 @@ if (groups.on()) {
     histBtnClick();
     histBtnClick();
     closeBtns[closeBtns.length - 2]?.clicks[0]?.(); /* close button on second modal (earlier one was before foot/clear) */
-    let histNoLeak = docKeyListeners === 0 && backdropNode === null && !winKeys.length;
+    /* the windows on the close route (#266 FX-UI-19: its one key listener stays, a closed window is off it) */
+    const routedH = () => vm.runInContext('closeRoute.list.length', uiCtx);
+    let histNoLeak = docKeyListeners === 0 && backdropNode === null && routedH() === 0;
     /* Esc closes it (prevented and kept from the game's handler) and takes its listener off */
     histBtnClick();
     let escStopped = false;
     const opened = !!backdropNode && winKeys.length === 1;
     winKeys.slice().forEach((f) => f({ key: 'Escape', keyCode: 27, preventDefault() { }, stopPropagation() { escStopped = true; } }));
-    histNoLeak = histNoLeak && opened && escStopped && backdropNode === null && !winKeys.length && docKeyListeners === 0 && trapsMade === 3 && trapsLive === 0;
+    histNoLeak = histNoLeak && opened && escStopped && backdropNode === null && routedH() === 0 && winKeys.length === 1 && docKeyListeners === 0 && trapsMade === 3 && trapsLive === 0;
     uiCtx['_lmCloudConfirmedScripts'] = { Userscript1: 'x' };
     lms.importSettings({ isChecked: () => false });
     const clearedUnchecked = Object.keys(uiCtx['_lmCloudConfirmedScripts']).length === 0 && mainImpClicks === 1;
@@ -7158,9 +7168,10 @@ if (groups.on()) {
     let leave = false, open = false, autosave = false, restore = false, clear = false;
     if (tabClick && resetClick && cmdInput) {
         tabClick.call({ cls: 'hotkeys-link' });
-        open = resets === 1 && blurs === 0 && hs.flushes === 0;
+        /* #266 FX-INPUT-07: opening it runs nothing (resetonkeydown was a no-op) */
+        open = resets === 0 && blurs === 0 && hs.flushes === 0;
         tabClick.call({ cls: '' });
-        leave = blurs === 1 && hs._lmShiftPending === '' && hs.flushes === 1 && resets === 1;
+        leave = blurs === 1 && hs._lmShiftPending === '' && hs.flushes === 1 && resets === 0;
         doc['activeElement'] = doc['body'];
         tabClick.call({ cls: '' });
         leave = leave && blurs === 1 && hs.flushes === 2;

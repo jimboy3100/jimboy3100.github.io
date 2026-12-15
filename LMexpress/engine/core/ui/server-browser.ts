@@ -1825,19 +1825,15 @@
         sbViewRender(sbContext());
     }
 
-    /* Esc closes; the arrows move between the rows; Enter in a label field saves it */
+    /* the Hotkeys window's "Close window" key (#233) closes it on a press inside it: the shared window controller on
+     * the close route while it is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19) */
+    var sbViewCtl: LmWindowControlApi | null = null;
+    /* the arrows move between the rows; Enter in a label field saves it */
     /** @param {KeyboardEvent} e */
     function sbViewKey(e: KeyboardEvent) {
         e.stopPropagation();
         var root = sbView.root;
         if (!root) return;
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = window.LMWinStack;
-        if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) {
-            e.preventDefault();
-            sbViewClose();
-            return;
-        }
         var active = document.activeElement;
         var tbody = root.querySelector('tbody');
         if (!active || !tbody || !tbody.contains(active)) return;
@@ -1871,6 +1867,9 @@
         sbView.sig = '';
         sbView.optSig = '';
         document.body.appendChild(root);
+        var u = window.LM && window.LM.ui;
+        if (!sbViewCtl && u && typeof u.windowControl === 'function') sbViewCtl = u.windowControl({ root: function () { return sbView.root; }, close: sbViewClose, inside: true, stack: false });
+        if (sbViewCtl) sbViewCtl.listen();
         /* as opening the dropdown: a fresh count of this list's servers, within the probe limits */
         sbRefreshCounts();
         sbViewRender(sbContext());
@@ -1883,6 +1882,7 @@
         var root = sbView.root;
         if (!root) return;
         sbView.root = null;
+        if (sbViewCtl) sbViewCtl.closed();
         if (root.parentNode) root.parentNode.removeChild(root);
         if (sbView.scanFromView && sbScan.running) sbCancelScan();
         sbView.scanFromView = false;

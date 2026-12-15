@@ -1016,6 +1016,9 @@ S.SPLIT_MODES.forEach(mode => {
         /* the shared window stylesheet first: its accent observer (ui-kit.js, one for the page's life,
          * made by the first window that opens) is not Practice's */
         vm.runInContext('LM.theme.uiKit()', lObj);
+        /* the close route's one key listener (modal-chrome.js, made with the first window on it, for the page's life,
+         * #266 FX-UI-19) is not Practice's either: Practice's close key is a place on it */
+        vm.runInContext('LM.ui.windowControl({ root: function () { return null; }, close: function () { } }).listen()', lObj);
         const base = LG.snapshot(), leftover = [], held = [];
         let errs = '';
         for (let i = 0; i < N; i++) {
@@ -1066,7 +1069,7 @@ S.SPLIT_MODES.forEach(mode => {
                 errs += 'cycle ' + i + ': ' + String(e) + '; ';
             }
         }
-        check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, overlay painter, listener or socket (in use during a cycle: ' + held.join() + ')', !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2, listeners: 1 }), errs + leftover.join(' | '));
+        check('practice: ' + N + ' start / stop cycles with Esc leave no timer, frame, overlay painter, listener or socket (in use during a cycle: ' + held.join() + ')', !errs && !leftover.length && held[0] === JSON.stringify({ intervals: 2 }), errs + leftover.join(' | '));
     }
     /* #142: Practice overlay paints natively via PixiJS FX layer 3 without allocating lm-pr-overlay DOM canvas,
      * removes any stale DOM overlay once PixiJS takes over, and falls back to DOM canvas when _lmPixiCtxFor is null */

@@ -802,7 +802,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x) => x, escapeHTML: (x) => String(x), addChatUser: noop, isChatUserMuted: () => false,
                 sendPlayerSpawn: () => hooks.push('spawn'), sendPlayerDeath: () => hooks.push('death'), setAutoResp: noop,
-                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop
+                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop,
+                /* the feed and aim mode owner (app-input-actions.js, #266 FX-INPUT-09 / FX-INPUT-08) is not loaded here */
+                _lmStopFeed: noop, _lmAimEnd: noop
             });
             if (cutSrc)
                 vm.runInContext(cutSrc + '\nwindow.lmReplayChatCut = lmReplayChatCut;', g);
@@ -2492,7 +2494,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: () => noop });
             vm.createContext(g);
             const app = vm.runInContext('with (__env) { ({' + coreSrc.life + coreSrc.death.replace(/,\s*$/, '') + '}) }', g);
-            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop });
+            /* the feed and aim mode owner (app-input-actions.js _lmStopFeed, _lmAimEnd: #266 FX-INPUT-09, FX-INPUT-08) is not loaded here */
+            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop, _lmStopFeed: noop, _lmAimEnd: noop });
             g._lmEvReplayOn = true;
             app.onPlayerDeath();
             const inReplay = calls.slice();

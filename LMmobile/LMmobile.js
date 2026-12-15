@@ -85,27 +85,19 @@
             return false;
         return Date.now() - _lmLastTouchAt < 700;
     };
-    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas
-     * was sized before the flag existed and stayed 1x until the first rotation, fullscreen or menu
-     * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). Phones only
-     * (LM_IS_MOBILE): a touch laptop keeps its canvas. */
-    if (_lmmTouchOnly)
-        (function () {
-            var tries = 0;
-            var t = setInterval(function () {
-                tries++;
-                var r = window.drawRender;
-                if (r && typeof r.resizeCanvas === 'function') {
-                    clearInterval(t);
-                    try {
-                        r.resizeCanvas();
-                    }
-                    catch (e) { }
-                }
-                else if (tries >= 60)
-                    clearInterval(t);
-            }, 250);
-        })();
+    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag (LM_IS_MOBILE, set above). The
+     * renderer's init sizes the canvas with it (drawRender.init -> resizeCanvas); a renderer that started before
+     * this file sized it without the flag: once more now (#266 FX-UI-12: no 250 ms poll for up to 15 s; before its
+     * canvas exists resizeCanvas does nothing and init reads the flag). Phones only: a touch laptop keeps its canvas. */
+    if (_lmmTouchOnly) {
+        var _lmmR = window.drawRender;
+        if (_lmmR && typeof _lmmR.resizeCanvas === 'function') {
+            try {
+                _lmmR.resizeCanvas();
+            }
+            catch (e) { }
+        }
+    }
     /* where this file came from (an HTML <script>, never an SVG one): LMmobile-editor.js and LMmobile-mb.js load from there */
     var _lmmCur = mmAsType(document.currentScript, window.HTMLScriptElement), _lmmSrc = (_lmmCur && _lmmCur.src) || '';
     var _lmmMb = lmmLoadMb();
@@ -527,9 +519,11 @@
          * and a 4 s timer) that undid the core's layout every few seconds; the core refits on
          * resize, orientation, visualViewport and menu size changes, and keeps the layout while
          * the phone keyboard is open for a field in the menu. ── */
+        /* window._lm_fitHC: the public alias (LMEvents.md); this file calls lmMenuFit itself (#266 FX-UI-06) */
         window._lm_fitHC = function () { if (typeof window.lmMenuFit === 'function')
             window.lmMenuFit(); };
-        window._lm_fitHC();
+        if (typeof window.lmMenuFit === 'function')
+            window.lmMenuFit();
         /* ── Phone visuals: a fainter grid and smaller food than the theme says. The core calls
          * window._lmPhoneVis(true) right before it draws a frame and (false) right after it, so the
          * theme keeps the player's own values: this wrote the reduced ones into the theme itself, so a
@@ -2483,8 +2477,8 @@
                 /* jQuery show() leaves display '' on a visible menu: judge by #overlays too */
                 if (hc.style.display === 'none' || !isMenuVisible()) {
                     hc.style.display = 'block';
-                    if (window._lm_fitHC)
-                        window._lm_fitHC(); /* scale instantly */
+                    if (typeof window.lmMenuFit === 'function')
+                        window.lmMenuFit(); /* scale instantly */
                     if (typeof application !== 'undefined' && application.showMenu) {
                         application.showMenu();
                     }
@@ -5031,16 +5025,9 @@
          *  POWER / THERMAL AUTO-SCALER + CONTROLLER DIMMING
          * ═══════════════════════════════════════════════════════ */
         var _powerSaverActive = false;
-        var _powerSaverScaleApplied = false;
-        var _savedCanvasScale = null;
-        /* the Quality choice when the cap was put on: one the player makes meanwhile stays (#265 MED-MOBILE-QUALITY-01:
-         * Low chosen under the cap is 0.75 too, and the end of Power Saver put the old High back) */
-        var _savedQuality = null;
+        /* (a Quality the player chooses under the limit stays when it ends, #265 MED-MOBILE-QUALITY-01: the application keeps
+         * the choice, application._lmSetPowerCap) */
         var _webBatteryLow = false;
-        function qualityChoice() {
-            var q = document.getElementById('quality');
-            return q ? String(q.value) : '';
-        }
         function shouldUsePowerSaver() {
             if (prefs.powerSaver === 'on')
                 return true;
@@ -5068,27 +5055,11 @@
                 _powerSaverActive = active;
                 document.body.classList.toggle('lm-low-power', active);
             }
+            /* the canvas scale at most 0.75 while it is on: a limit the application applies under the Quality chosen
+             * (#266 FX-UI-13: no saved scale put back here) */
             try {
-                if (typeof application !== 'undefined' && application && typeof application.setCanvasScale === 'function') {
-                    if (active && !_powerSaverScaleApplied) {
-                        var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
-                        _savedCanvasScale = cur;
-                        _savedQuality = qualityChoice();
-                        _powerSaverScaleApplied = true;
-                        if (cur > 0.75)
-                            application.setCanvasScale(0.75);
-                    }
-                    else if (!active && _powerSaverScaleApplied) {
-                        var restore = _savedCanvasScale;
-                        var sameQuality = _savedQuality === qualityChoice();
-                        _savedCanvasScale = null;
-                        _savedQuality = null;
-                        _powerSaverScaleApplied = false;
-                        if (restore !== null && sameQuality && application.canvasScale === 0.75 && restore > 0.75) {
-                            application.setCanvasScale(restore);
-                        }
-                    }
-                }
+                if (typeof application !== 'undefined' && application && typeof application._lmSetPowerCap === 'function')
+                    application._lmSetPowerCap(active ? 0.75 : null);
             }
             catch (e) { }
         }

@@ -203,17 +203,26 @@
                 var app = this;
                 this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedTimer', '_lmBotFeedTok', 'bot', function (to) { app.Botseject(to); });
             }
-            else {
+            else
+                this._lmStopFeed('bot');
+        },
+        /* #266 FX-INPUT-09: the one stop of a feed loop (its token, flag and timer): macroFeed(false), macrobotFeed(false),
+         * the end of a life and a change of the player you control (app-life-events.js) */
+        _lmStopFeed(kind) {
+            if (kind === 'bot') {
                 this._lmBotFeedTok = (this._lmBotFeedTok || 0) + 1;
                 this.macrobotFeedActive = false;
                 if (this.macrobotFeedTimer != null) {
                     clearTimeout(this.macrobotFeedTimer);
                     this.macrobotFeedTimer = null;
                 }
-                if (this.feedInterval) {
-                    clearInterval(this.feedInterval);
-                    this.feedInterval = null;
-                }
+                return;
+            }
+            this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
+            this.macroFeedActive = false;
+            if (this.macroFeedTimer != null) {
+                clearTimeout(this.macroFeedTimer);
+                this.macroFeedTimer = null;
             }
         },
         macroFeed(on) {
@@ -236,16 +245,7 @@
                     return;
                 }
                 var wasOn = !!this.macroFeedActive;
-                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-                if (this.feedInterval) {
-                    clearInterval(this.feedInterval);
-                    this.feedInterval = null;
-                }
+                this._lmStopFeed('held');
                 if (N) {
                     try {
                         N.feedRelease(wasOn ? 0 : 2);
@@ -265,6 +265,32 @@
             else {
                 LM.dance = false;
             }
+        },
+        /* #266 FX-INPUT-08: this file owns the aim modes: dance (LM.dance), Limit position (window.followStraight)
+         * and the crazy double split's aim lock (window.lockPosition, window._lmLockBy). Only these methods write
+         * them; the aim senders (ws-aim-auth.js, unit-send.js) and scripts read the same public names. */
+        limitPosition(on) {
+            window.followStraight = !!on;
+        },
+        /* the lock of one crazy double split for the player it is pressed for (to); the returned unlock ends only
+         * this lock (a later split's lock stays) */
+        _lmAimLock(to) {
+            var lock = window._lmLockBy = { to: to };
+            window.lockPosition = true;
+            return function () { if (window._lmLockBy !== lock)
+                return; window._lmLockBy = null; window.lockPosition = false; };
+        },
+        /* the end of what aims for the player you control: the life (the lock), or also the focus (focus: dance
+         * and Limit position too, application._lmFocusInputEnd) */
+        _lmAimEnd(focus) {
+            if (window._lmLockBy) {
+                window._lmLockBy = null;
+                window.lockPosition = false;
+            }
+            if (!focus)
+                return;
+            this.dance(false);
+            this.limitPosition(false);
         },
         Botsplit(bound) {
             return !!(window.core && window.core.Botsplit && window.core.Botsplit(bound));
@@ -463,12 +489,9 @@
             /* to: the player it is pressed for (lmActiveUnit), whose aim it holds (LM.sendPosition,
              * spect.js _lmAimHeld): switched away meanwhile, the player switched to is not held */
             var _lmTo = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
-            var app = this, lock = window._lmLockBy = { to: _lmTo && _lmTo.target || null };
-            var unlock = function () { if (window._lmLockBy !== lock)
-                return; window._lmLockBy = null; window.lockPosition = false; };
+            var app = this, unlock = this._lmAimLock(_lmTo && _lmTo.target || null);
             // Imsolo/Agar2: use dedicated server-side atomic double split opcode
             if (LM.serverType === 'imsolo' || LM.serverType === 'agar2') {
-                window.lockPosition = true;
                 var atomicOk = false;
                 try {
                     atomicOk = !!(window.core && window.core.doubleSplit && window.core.doubleSplit());
@@ -483,7 +506,6 @@
                     unlock();
                 return;
             }
-            window.lockPosition = true;
             this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { return app.split(id); }, true, unlock);
         },
         popSplit() {

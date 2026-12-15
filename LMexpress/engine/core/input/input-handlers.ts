@@ -359,17 +359,10 @@
         });
     }
 
-    /* Run at death and when the hotkeys window opens. It came from OGARio, where it removed
-     * agar.io's own key handler (window.addKeyListeners, installed at Play/Spectate) so its
-     * Space/W/Q did not act next to the hotkeys. That handler is never installed now: outside
-     * protocol mode (always on in Legend Mod) it puts back the Q free-spectate handler instead
-     * of an empty one, which left Q free spectate dead until reload. */
-    function resetonkeydown() {
-        if (application.protocolMode) {
-            return;
-        }
-        spectateBlind();
-    }
+    /* window.resetonkeydown: a public name of OGARio's, where it removed agar.io's own key handler
+     * (window.addKeyListeners, a no-op below). It does nothing (#266 FX-INPUT-07: protocol mode is
+     * always on, its branch never ran); kept for scripts that call it. */
+    function resetonkeydown() { }
     /* keyCode -> hotkey name resolved at keydown. The name is rebuilt from the
      * modifier state at each event, so keyup may produce a different name
      * (modifier released first); release what was really pressed. */
@@ -507,8 +500,6 @@
         return !!e && typeof e.matches === 'function' && e.matches('.submenu-tabs[role="tablist"] a[role="tab"]');
     }
     document.onkeydown = function (event) {
-        /* #233: the press "Close window" sends the windows for a mouse or pad button (LMWinStack.closePress) is no key */
-        if ((event as KeyboardEvent & { _lmCloseCmd?: boolean })._lmCloseCmd) return;
         var pressedKey = hotkeysSetup.getPressedKey(event);
         /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
          * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
@@ -590,7 +581,7 @@
                 event.preventDefault();
                 var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
                 press.cmd = i;
-                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
+                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].byKey !== false && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
             }
         } else if (!_isTypingTarget && !_isUiKey && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {
             /* auto-repeat of a held hotkey: the first keydown cancelled the browser

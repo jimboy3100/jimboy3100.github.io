@@ -765,6 +765,31 @@
         var zt = parseInt(W.getComputedStyle(top).zIndex, 10) || 0, ze = parseInt(W.getComputedStyle(/** @type {HeRoot} */ (root)).zIndex, 10) || 0;
         return zt > ze || (zt === ze && !!(heUiNeed(root).compareDocumentPosition(top) & 4));
     }
+    /* the Hotkeys window's "Close window" key (#233): the shared window controller on the close route while the
+     * editor is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19); its own front rule (not a key typed in a
+     * window over it). A held key (auto-repeat) is not a second press, and the warning confirms only the draft it
+     * was shown for: an edit after it, or a reopened editor, warns again (#146 LM-MED-HUD-ESC) */
+    var escCtl = null;
+    function escKey() {
+        var u = W.LM && W.LM.ui;
+        if (!escCtl && u && typeof u.windowControl === 'function')
+            escCtl = u.windowControl({
+                root: function () { return root; },
+                shown: isOpen,
+                accept: function (e) { return !inFront(/** @type {Element | null} */ (e.target)); },
+                stack: false,
+                close: function () {
+                    if (dirty() && (Date.now() - escAt > 3000 || escSig !== sig())) {
+                        escAt = Date.now();
+                        escSig = sig();
+                        toast('info', t('unsaved'));
+                        return;
+                    }
+                    close(false);
+                }
+            });
+        return escCtl;
+    }
     /** @param {KeyboardEvent} e */
     function onKey(e) {
         if (!isOpen())
@@ -780,23 +805,9 @@
         if (inFront(/** @type {Element | null} */ (e.target)))
             return;
         e.stopPropagation();
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = W.LMWinStack;
-        if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.key === 'Esc') {
-            e.preventDefault();
-            /* a held Esc (auto-repeat) is not a second press, and the warning confirms only the draft it
-             * was shown for: an edit after it, or a reopened editor, warns again (#146 LM-MED-HUD-ESC) */
-            if (e.repeat)
-                return;
-            if (dirty() && (Date.now() - escAt > 3000 || escSig !== sig())) {
-                escAt = Date.now();
-                escSig = sig();
-                toast('info', t('unsaved'));
-                return;
-            }
-            close(false);
+        /* the close key is the close route's (escKey below) */
+        if (e._lmEscTaken)
             return;
-        }
         if (typing)
             return;
         if (e.key === 'Enter') {
@@ -894,6 +905,9 @@
             select(''); });
         D.body.appendChild(root);
         W.addEventListener('keydown', onKey, true);
+        var ek = escKey();
+        if (ek)
+            ek.listen();
         W.addEventListener('resize', onResize);
         W.addEventListener('orientationchange', onResize);
         showGrid();
@@ -920,6 +934,8 @@
         drag = null;
         pdrag = null;
         W.removeEventListener('keydown', onKey, true);
+        if (escCtl)
+            escCtl.closed();
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
         /* open: root is in the page */

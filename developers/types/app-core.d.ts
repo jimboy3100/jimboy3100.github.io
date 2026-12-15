@@ -207,8 +207,7 @@ interface LmApplication {
     /* the camera position of the spectated ghost (getghostX / getghostY) */
     ghostX: number;
     ghostY: number;
-    /* the feed macros: timers (null: none), the timer of the held and bot feed loops */
-    feedInterval: number | null;
+    /* the feed macros: the permanent feed's timer (null: none), the timers of the held and bot feed loops */
     feedIntervalPerm: number | null;
     _lmPermFeedTok?: object | null;
     macroFeedActive?: boolean;
@@ -218,6 +217,8 @@ interface LmApplication {
     _lmBotFeedTok?: number;
     _lmHeldFeedTok?: number;
     _lmStartMacroFeedLoop(activeKey: 'macrobotFeedActive' | 'macroFeedActive', timerKey: 'macrobotFeedTimer' | 'macroFeedTimer', tokKey: '_lmBotFeedTok' | '_lmHeldFeedTok', feedKind: 'bot' | 'held', initSend: (to: LmActiveUnitLite) => void): void;
+    /* #266 FX-INPUT-09: the one stop of the held or bot feed loop (its token, flag and timer) */
+    _lmStopFeed(kind: 'bot' | 'held'): void;
     /* the time (ms) from one macro feed to the next: max(10, macroFeeding) */
     _lmMacroFeedGap(): number;
     feed(bound?: LmMacroId | null): boolean;
@@ -225,6 +226,10 @@ interface LmApplication {
     macroFeedPerm(on?: boolean): void;
     macrobotFeed(on?: boolean): void;
     dance(on?: boolean): void;
+    /* #266 FX-INPUT-08: the aim modes' owner (Limit position, the crazy double split's lock, their end) */
+    limitPosition(on: boolean): void;
+    _lmAimLock(to: unknown): () => void;
+    _lmAimEnd(focus: boolean): void;
     Botsplit(bound?: LmMacroId | null): boolean;
     Botseject(bound?: LmMacroId | null): boolean;
     _lmMacroId(): LmMacroId;
@@ -468,6 +473,8 @@ interface LmApplication {
     setShowIngameSpectator(): void;
     toggleAutoZoom(): void;
     toggleDeath(): void;
+    /* #266 FX-UI-29: noSkins, LM.showCustomSkins and LM.showCustomSkin from defaultmapsettings.noSkins */
+    _lmNoSkinsSync(): void;
     autoResp(): void;
     toggleAutoResp(): void;
     changeSpectatorMode(): void;
