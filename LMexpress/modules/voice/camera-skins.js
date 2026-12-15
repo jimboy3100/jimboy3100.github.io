@@ -303,12 +303,15 @@
     // CAM-R13: the same for every loss of a usable picture (a muted or ended track, no frame data, no size): a track
     // that unmutes or an element that is ready again shows the camera only from a frame observed after it (the last
     // currentTime stays known, so an unchanged one is no new frame).
+    // CAM-R14: the currentTime seen while the picture is unusable is that baseline too: a time that moved before or
+    // during the loss is no new frame after it; only one that moves after the recovery is.
     function camOk(cam, now) {
         var t = cam.track, v = cam.video;
         if (cam.gone)
             return false;
         if (v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) {
             cam.frameAt = 0;
+            cam.lastTime = +v.currentTime || 0;
             return false;
         }
         if (typeof v.requestVideoFrameCallback !== 'function') {

@@ -15696,8 +15696,35 @@ pending.push((async () => {
         const ctUnmuteKept = cam.keyFor(bob) === null;
         elB.currentTime = 7;
         const ctUnmuteBack = cam.keyFor(bob) === keyB;
+        /* CAM-R14 (review 7720654813): without requestVideoFrameCallback, a currentTime that moved before or while the
+         * picture was unusable (seen first in that state) is no new frame after the recovery; only a later move is */
+        const r14 = {};
+        elB.currentTime = 8;
+        rB.muted = true;
+        r14['muteMovedNull'] = cam.keyFor(bob) === null;
+        rB.muted = false;
+        r14['unmuteNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 9;
+        r14['unmuteMoveBack'] = cam.keyFor(bob) === keyB;
+        elB.currentTime = 10;
+        elB.seeking = true;
+        r14['seekMovedNull'] = cam.keyFor(bob) === null;
+        elB.seeking = false;
+        r14['seekNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 11;
+        r14['seekMoveBack'] = cam.keyFor(bob) === keyB;
+        elB.currentTime = 12;
+        elB.readyState = 1;
+        r14['dataMovedNull'] = cam.keyFor(bob) === null;
+        elB.currentTime = 12.5;
+        r14['dataMovedAgainNull'] = cam.keyFor(bob) === null;
+        elB.readyState = 4;
+        r14['dataNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 13;
+        r14['dataMoveBack'] = cam.keyFor(bob) === keyB;
         elBx['requestVideoFrameCallback'] = rvfcFn;
         check('#245 camera skins (CAM-R13): a muted track or lost frame data gives the ordinary skin and drops the kept frame: unmuted or ready again, only a new frame brings the camera back (with and without requestVideoFrameCallback)', muteNull && unmuteKept && unmuteBack && dataNull && dataKept && dataBack && ctFresh && ctDataNull && ctSameKept && ctNewBack && ctMuteNull && ctUnmuteKept && ctUnmuteBack, JSON.stringify({ muteNull, unmuteKept, unmuteBack, dataNull, dataKept, dataBack, ctFresh, ctDataNull, ctSameKept, ctNewBack, ctMuteNull, ctUnmuteKept, ctUnmuteBack }));
+        check('#245 camera skins (CAM-R14): without requestVideoFrameCallback a currentTime that moved before or during a mute, a seek or lost frame data is no new frame after the recovery; only a move after it brings the camera back', Object.keys(r14).length === 10 && Object.values(r14).every(Boolean), JSON.stringify(r14));
         /* CAM-R09: a dropped camera key leaves the video registry at its next tick (not after 60 s), track listeners go
          * with their connection, and the hidden senders are bounded and kept per room */
         vsk.draw(keyB, 'Bob', 0);
