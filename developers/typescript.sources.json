@@ -1655,6 +1655,10 @@
       "output": "tools/delta-legendmod-converter/converter-ui.js"
     },
     {
+      "source": "tools/mystery-skin-maker/skin-maker.ts",
+      "output": "tools/mystery-skin-maker/skin-maker.js"
+    },
+    {
       "source": "skins/skinrotator-page.ts",
       "output": "skins/skinrotator-page.js"
     },
