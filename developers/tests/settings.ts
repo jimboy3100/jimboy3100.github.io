@@ -5851,6 +5851,102 @@ if (groups.on()) {
     check('#270 LAYOUT-04/05: HUD editor: one gesture owner (a second pointer is ignored, another release leaves it, the same pointer restarts, none under a panel drag, a resize ends the panel drag); capture loss bound; close clears the 400 ms timer ' + J(r),
         r.second === 'a:1' && r.otherUp === 'held' && r.samePtr === 'c' && r.underPanel === 'none' && r.resize === 'panel ended' && binds, J({ binds }));
 }
+/* #253 A2-V03: the real open / close of hudeditor-ui.js (with its escKey on the real window controller of
+ * modal-chrome.js), opened and closed 3 times: each close takes off its window listeners (keys, resize, rotation),
+ * its 400 ms timer and its place on the close route, and its layer; the route's one listener is the page's */
+if (groups.on()) {
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const mc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js');
+    const lc: Record<string, unknown> = {};
+    vm.createContext(lc);
+    vm.runInContext('var wl = [], live = {}, tid = 0, cleared = 0;\n' +
+        'function setTimeout(f) { live[++tid] = f; return tid; } function clearTimeout(id) { delete live[id]; }\n' +
+        'function el() { var e = { style: {}, children: [], parentNode: null, classList: { add() { }, toggle() { } }, addEventListener() { },\n' +
+        '  appendChild(c) { c.parentNode = e; e.children.push(c); return c; }, removeChild(c) { e.children = e.children.filter(function (x) { return x !== c; }); c.parentNode = null; return c; } }; return e; }\n' +
+        'var W = { addEventListener(t, f, c) { wl.push([t, f, !!c]); }, removeEventListener(t, f, c) { wl = wl.filter(function (x) { return !(x[0] === t && x[1] === f && x[2] === !!c); }); },\n' +
+        '  toastr: { clear() { cleared++; } }, LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } };\n' +
+        'var window = W, document = { activeElement: null, body: null }, D = { body: el(), head: el() };\n' +
+        'var root = null, panel = null, frames = {}, guideX = null, guideY = null, hintT = 0, selected = "", drag = null, pdrag = null;\n' +
+        'var menuWasOpen = false, hint = null, escAt = 0, escSig = "", userMoved = false, listEl = null, escCtl = null, HINT_OPTS = {};\n' +
+        'var HE = { active() { return ""; }, setPreview() { }, refreshNow() { } };\n' +
+        'function mk() { return el(); } function buildPanel() { return el(); } function heUiNeed(v) { return v; } function injectStyle() { } function menuOpen() { return false; }\n' +
+        'function showGrid() { } function loadLayout() { } function dockPanel() { } function placeFrames() { } function renderList() { } function clampPanel() { }\n' +
+        'function endDrag() { } function moveDrag() { } function select() { } function inFront() { return false; } function dirty() { return false; } function sig() { return ""; }\n' +
+        'function t(k) { return k; } function toast() { return {}; }\n' +
+        ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mc.symbol(n)).join('\n') + '\n' +
+        ['/isOpen', '/stopGame', '/escKey', '/onKey', '/onResize', '/open', '/close'].map((n) => hs.symbol(n)).join('\n'), lc, { filename: 'hudeditor-ui.js#open' });
+    const at = (): string => vm.runInContext('wl.map(function (x) { return x[0]; }).join() + "|" + Object.keys(live).length + "|" + closeRoute.list.length + "|" + D.body.children.length + "|" + isOpen()', lc) as string;
+    const base = at(), seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+        vm.runInContext('open()', lc);
+        seen.push(at());
+        vm.runInContext('close(false)', lc);
+        seen.push(at());
+    }
+    const opened = 'keydown,keydown,resize,orientationchange|1|1|1|true', closed = 'keydown|0|0|0|false';
+    check('#253 A2-V03 HUD editor lifecycle (hudeditor-ui.js open / close): 3 cycles leave no window listener but the close route\'s one, no timer, no place on the route and no layer',
+        base === '|0|0|0|false' && seen.every((s, i) => s === (i % 2 ? closed : opened)) && vm.runInContext('cleared', lc) === 3, J({ base, seen }));
+}
+/* #253 A2-V03: Small Tools (smalltools.js): the real openWin / closeWin (on the real window controller of modal-chrome.js)
+ * and the radial menu's ringOpen / ringClose, 3 times each: a close takes the window off the close route and the page,
+ * the ring's key listener and its gamepad frame go with it, and no frame or key of a closed ring runs */
+if (groups.on()) {
+    const ss = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/smalltools.js'), 'utf8'), 'smalltools.js');
+    const mc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js');
+    const sc: Record<string, unknown> = {};
+    vm.createContext(sc);
+    vm.runInContext('var wl = [], rafs = {}, rid = 0, ran = 0;\n' +
+        'function requestAnimationFrame(f) { rafs[++rid] = f; return rid; } function cancelAnimationFrame(id) { delete rafs[id]; }\n' +
+        'function el() { var e = { style: {}, children: [], parentNode: null, classList: { add() { } }, addEventListener() { }, setAttribute() { },\n' +
+        '  appendChild(c) { c.parentNode = e; e.children.push(c); return c; }, removeChild(c) { e.children = e.children.filter(function (x) { return x !== c; }); c.parentNode = null; return c; } }; return e; }\n' +
+        'var W = { innerWidth: 1280, innerHeight: 720, legendmod: {}, addEventListener(t, f, c) { wl.push([t, f, !!c]); },\n' +
+        '  removeEventListener(t, f, c) { wl = wl.filter(function (x) { return !(x[0] === t && x[1] === f && x[2] === !!c); }); },\n' +
+        '  LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } };\n' +
+        'var window = W, document = { activeElement: null }, D = { body: el(), head: el() }, ring = null, win = null, escCtl = null;\n' +
+        'function radialItems() { return ["a", "b"]; } function toast() { } function openRadialEditor() { } function addStyle() { } function colors() { return {}; }\n' +
+        'function langDir() { return "ltr"; } function t(k) { return k; } function sectorAngle() { return 0; } function hkLabel(k) { return k; }\n' +
+        'function ringPos(e) { return [0, 0]; } function ringPoint() { } function ringSelect() { } function pickSector() { return -1; } function runHotkey() { ran++; }\n' +
+        ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mc.symbol(n)).join('\n') + '\n' +
+        ['/closeWin', '/winCtl', '/openWin', '/ringClose', '/ringKey', '/closeKey', '/ringPad', '/ringOpen'].map((n) => ss.symbol(n)).join('\n'), sc, { filename: 'smalltools.js#lifecycle' });
+    const at = (): string => vm.runInContext('wl.map(function (x) { return x[0]; }).join() + "|" + Object.keys(rafs).length + "|" + closeRoute.list.length + "|" + D.body.children.length', sc) as string;
+    const base = at(), seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+        vm.runInContext('openWin("lm-st-test", "T")', sc); seen.push('win ' + at());
+        vm.runInContext('closeWin()', sc); seen.push('win ' + at());
+        vm.runInContext('ringOpen(false)', sc); seen.push('ring ' + at());
+        vm.runInContext('var keep = wl.slice(); ringClose(false); Object.keys(rafs).forEach(function (k) { rafs[k](); }); ' +
+            'keep.forEach(function (x) { if (x[0] === "keydown") x[1]({ key: "Escape", keyCode: 27, preventDefault() { }, stopPropagation() { } }); })', sc);
+        seen.push('ring ' + at());
+    }
+    const want = ['win keydown|0|1|2', 'win keydown|0|0|0', 'ring keydown,keydown|1|0|1', 'ring keydown|0|0|0'];
+    check('#253 A2-V03 Small Tools lifecycle (smalltools.js openWin / closeWin, ringOpen / ringClose): 3 cycles each leave only the close route\'s page listener, no frame, no window on the route and nothing on the page; a closed ring runs nothing',
+        base === '|0|0|0' && seen.every((s, i) => s === want[i % 4]) && vm.runInContext('ran', sc) === 0, J({ base, seen }));
+}
+/* #253 A2-V03: the notification panel (the real ui.open / close / toggle, winCtl, saveSoon / saveNow of notifications.js,
+ * on the real window controller of modal-chrome.js) opened, a filter changed (its 1 s save) and closed 3 times: built
+ * once and kept (the page's), each close writes the change at once (no save timer left) and leaves the close route */
+if (groups.on()) {
+    const ns = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/notifications.js'), 'utf8'), 'notifications.js');
+    const mc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js');
+    const nc: Record<string, unknown> = {};
+    vm.createContext(nc);
+    vm.runInContext('var wl = 0, live = {}, tid = 0, builds = 0, saveTimer = null, state = null, escCtl = null;\n' +
+        'function setTimeout(f) { live[++tid] = f; return tid; } function clearTimeout(id) { delete live[id]; } function load() { }\n' +
+        'var window = { addEventListener() { wl++; } }, document = { activeElement: null };\n' +
+        'var root = { document: { body: {} }, LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } };\n' +
+        ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mc.symbol(n)).join('\n') + '\n' +
+        ['/winCtl', '/saveSoon', '/saveNow'].map((n) => ns.symbol(n)).join('\n') + '\n' +
+        'var ui = { panel: null, bell: null, build: function () { builds++; this.panel = { style: {}, isConnected: true }; }, renderList: function () { },\n' +
+        ['ui/open', '/ui/close', 'ui/expanded', 'ui/toggle'].map((n) => ns.symbol(n)).join(',\n') + ' };', nc, { filename: 'notifications.js#panel' });
+    const at = (): string => vm.runInContext('[ui.panel ? ui.panel.style.display : "-", Object.keys(live).length, closeRoute.list.length, wl, builds].join()', nc) as string;
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+        vm.runInContext('ui.toggle(); saveSoon();', nc); seen.push(at());
+        vm.runInContext('ui.toggle();', nc); seen.push(at());
+    }
+    check('#253 A2-V03 notification panel lifecycle (notifications.js ui.open / ui.close): 3 cycles with a filter change: built once, each close saves at once (no timer left) and leaves the close route; one route listener for the page',
+        seen.every((s, i) => s === (i % 2 ? 'none,0,0,1,1' : ',1,1,1,1')), J(seen));
+}
 /* #270 LAYOUT-01/02/03: the real saveDraft / done of hudeditor-ui.js. Done with an unchanged draft whose layout cannot be
  * chosen stays open (it closed as if kept); Save stores the layout with its choice (activate); a store that refuses the
  * staged write (flush false) is no "saved" and the editor stays open */
@@ -7911,6 +8007,34 @@ if (groups.on()) {
             trapFn(tBox);
             tBox.isConnected = false;
             trap['removed'] = key(tApply) === ':apply' && tDoc.ls.length === 0;
+        }
+        /* #253 A2-V03: the shared window controller (the real LM.ui.windowControl of modal-chrome.js) on a modal window
+         * opened and closed 3 times by the "Close window" press: each close releases its Tab trap and takes it off the
+         * close route; the route's one window listener is added once (the page's life); a closed window takes no press */
+        {
+            const wLs: unknown[] = [];
+            tCtx['addEventListener'] = (t: string, fn: unknown, cap?: boolean): void => { if (t === 'keydown' && cap === true) wLs.push(fn); };
+            tCtx['removeEventListener'] = (t: string, fn: unknown, cap?: boolean): void => { const i = wLs.indexOf(fn); if (t === 'keydown' && cap === true && i >= 0) wLs.splice(i, 1); };
+            type WcApi = { opened(): void; closed(): void };
+            const ui = ((tCtx['LM'] as { ui?: { windowControl?: (o: Record<string, unknown>) => WcApi; closePress?: () => boolean } }).ui || {});
+            const attrs: Record<string, string> = {};
+            const lifeBox = { name: 'life', isConnected: true, style: { display: '' }, hasAttribute: (k: string) => k in attrs, setAttribute: (k: string, v: string) => { attrs[k] = v; },
+                focus() { }, contains: () => false, querySelectorAll: () => [] };
+            let closes = 0;
+            const docBase = tDoc.ls.length, bad: string[] = [];
+            if (typeof ui.windowControl === 'function' && typeof ui.closePress === 'function') {
+                const ctl: WcApi = ui.windowControl({ root: () => lifeBox, modal: true, close: () => { closes++; ctl.closed(); } });
+                for (let i = 0; i < 3; i++) {
+                    ctl.opened();
+                    const open = tDoc.ls.length === docBase + 1 && wLs.length === 1;
+                    const took = ui.closePress();
+                    const after = tDoc.ls.length === docBase && wLs.length === 1 && closes === i + 1;
+                    const late = ui.closePress();
+                    if (!open || !took || !after || late || closes !== i + 1) bad.push(i + ': ' + J({ open, took, after, late, closes, doc: tDoc.ls.length, win: wLs.length }));
+                }
+            } else bad.push('no LM.ui.windowControl');
+            check('#253 A2-V03 window controller lifecycle (modal-chrome.js LM.ui.windowControl): 3 open / close cycles of a modal window: the Tab trap released at each close, one close-route listener for the page, a closed window takes no press',
+                bad.length === 0, bad.join(' | '));
         }
         const histFocus = hist.indexOf('LM.ui.trapFocus(box, backdrop)') > 0 && /if \(untrap\) \{ untrap\(\); untrap = null; \}/.test(hist) &&
             /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) && hist.indexOf("cancel.addEventListener('click', function () { closePreview(pv); });") > 0 &&
@@ -12383,6 +12507,31 @@ if (groups.on()) {
     const order = wsc.indexOf('this.serverType = r.type;') >= 0 && wsc.indexOf('this.serverType = r.type;') < wsc.indexOf('application.displayPartyBots();');
     check('owner 2026-12-15: the Purchase quick button shows on a delt.io server only and opens / closes the Delta HUD like the bots HUD; the HUD closes off delt.io and draws LM.delta (sign in, Shop extras, items with Use); serverType is set before the quick buttons sync',
         J(seen) === J([true, false, false, false]) && order && opened && closed && left && hud, J({ seen, order, opened, closed, left, hud, empty, full }));
+    /* #253 A2-V03: the Delta HUD (app-menu-panels.js renderDeltaHud) opened and closed 3 times with an item cooling down:
+     * open, its one 1 s redraw timer (a redraw replaces it); closed, no timer, and a redraw of the closed HUD starts
+     * none; LM.delta's two subscriptions are the page's (made once, none added by the cycles) */
+    {
+        const live = new Map<number, () => void>();
+        let tid = 0, subs = 0;
+        win['setInterval'] = (fn: () => void): number => { live.set(++tid, fn); return tid; };
+        sc['clearInterval'] = (id: number): void => { live.delete(id); };
+        const dl = (win['LM'] as Record<string, Record<string, unknown>>)['delta']!;
+        dl['on'] = () => { subs++; return () => { }; };
+        (dl['inventory'] as { items: Array<Record<string, unknown>> }).items[0]!['readyAt'] = Date.now() + 600000;
+        lm['serverType'] = 'deltio'; sq.syncQuickPanels();
+        const cyc: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            sq.toggleQuickPanel('delta');
+            const tick = Array.from(live.values())[0];
+            if (tick) tick();
+            const open = sq.quickOpenPanel() + ' ' + live.size;
+            sq.toggleQuickPanel('delta');
+            if (tick) tick();
+            cyc.push(open + ' > ' + sq.quickOpenPanel() + ' ' + live.size);
+        }
+        check('#253 A2-V03 Delta HUD lifecycle (app-menu-panels.js renderDeltaHud): 3 open / close cycles with a cooldown: one redraw timer while open, none after the close (a late redraw starts none), no new LM.delta subscription',
+            cyc.every((s) => s === 'delta 1 > null 0') && subs === 0, J({ cyc, subs }));
+    }
 }
 if (groups.on()) {
     /* DCE-10a: a Theme Workshop history button names its version (place and time): after another tab changed the

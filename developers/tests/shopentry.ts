@@ -8148,6 +8148,45 @@ async function runRest(): Promise<void> {
             field && preview && oneSetter, { field, preview, oneSetter });
     }
 
+    /* #253 A2-V03: the Special Deals window (the real SpecialDeals reopen and closeSpecialShopModal of shop-modal.js, the real
+     * startShopLoginSync of shop-auth-state.js) opened and closed 3 times, the game configuration not there yet: each close
+     * ends the 800 ms configuration wait, the 3 s login check and the promo refresh it started; nothing of it runs after */
+    {
+        const ms = sourceAst.symbols(rd('LMexpress/modules/shop/shop-modal.js'), 'shop-modal.js');
+        const as = sourceAst.symbols(rd('LMexpress/modules/shop/shop-auth-state.js'), 'shop-auth-state.js');
+        const live = new Map<number, () => void>();
+        let tid = 0, promo = 0, ran = 0;
+        const add = (fn: () => void): number => { live.set(++tid, () => { ran++; fn(); }); return tid; };
+        const modal = { style: { display: 'none' }, querySelector: () => ({ options: [] }), contains: () => false };
+        const jq = (sel: unknown): unknown => {
+            const api: Record<string, unknown> = new Proxy({ length: 0 } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : () => api) });
+            if (sel === '#specialShopModal') { api['show'] = () => { modal.style.display = ''; return api; }; api['hide'] = () => { modal.style.display = 'none'; return api; }; }
+            return api;
+        };
+        const sc: Record<string, unknown> = {
+            console, $: jq, setTimeout: add, setInterval: add, clearTimeout: (id: number) => { live.delete(id); }, clearInterval: (id: number) => { live.delete(id); },
+            document: { activeElement: null, body: {}, getElementById: (id: string) => (id === 'specialShopModal' ? modal : id === 'lm-special-deals-btn' ? { focus() { } } : null) },
+            LM: { shop: { stopSkinGridImages() { }, stopLibrarySearch() { } } },
+            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; }
+        };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { }\n' +
+            ['/stopShopViewWork', '/populateShopConfigChoices', '/hideSkinColorPicker', '/closeSpecialShopModal', '/SpecialDeals'].map((n) => ms.symbol(n)).join('\n') + '\n' +
+            as.symbol('/startShopLoginSync') + '\nwindow.startShopLoginSync = startShopLoginSync;', sc, { filename: 'shop-modal.js#lifecycle' });
+        const seen: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            vm.runInContext('SpecialDeals("skins")', sc);
+            seen.push(live.size + '/' + promo + '/' + modal.style.display);
+            vm.runInContext('closeSpecialShopModal()', sc);
+            const left = Array.from(live.values());
+            left.forEach((f) => f());
+            seen.push(live.size + left.length + '/' + promo + '/' + modal.style.display);
+        }
+        check('#253 A2-V03 Special Deals window lifecycle (shop-modal.js SpecialDeals / closeSpecialShopModal, shop-auth-state.js startShopLoginSync): 3 cycles: each close ends the configuration wait, the login check and the promo refresh; nothing runs after',
+            seen.every((s, i) => s === (i % 2 ? '0/0/none' : '2/1/')) && ran === 0, { seen, ran });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }
