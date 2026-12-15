@@ -602,7 +602,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [bench-dense](bench-dense.ts) | release only (no feature) | Node | Dense-scene jelly physics benchmark and harness. |
 | [bot-update-check.test](bot-update-check.test.cts) | bots | Node | node:test, first case: native updater reads the response and follows relative redirects |
 | [bugintel](bugintel.ts) | bugintel | Node | #254 Bug Intelligence offline fixtures: client error groups and the VPS diagnostics store (synthetic data only) |
-| [chatunnamed](chatunnamed.ts) | world, sourcepaths, i18nenv | Node | Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js: |
+| [chatunnamed](chatunnamed.ts) | world, sourcepaths, i18nenv, chat | Node | Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js: |
 | [cine](cine.ts) | replay, testhelpers | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
 | [converter](converter.ts) | public-site | Node | The Delta \<-\> Legend Mod settings converter page (tools/delta-legendmod-converter/index.html, by New Jack; |
 | [csp](csp.ts) | csp | Node | Content Security Policy of the static site pages and the inline-handler ratchet (SEC-05). |
@@ -630,7 +630,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [repo-integrity](repo-integrity.ts) | loaders, vendor | Node | Repository integrity: no reference to a file that is not on the site. |
 | [secrets](secrets.ts) | architecture | Node | Secret scanning: no credential is committed to the repository (SEC-11). |
 | [settings](settings.ts) | architecture, settings, hotkeys, render-loop | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
-| [shopentry](shopentry.ts) | shop | Node | Regression tests for shop entry points & validation hardening: |
+| [shopentry](shopentry.ts) | shop, skins | Node | Regression tests for shop entry points & validation hardening: |
 | [thirdparty](thirdparty.ts) | thirdparty | Node | Third-party scripts are pinned (SEC-03). |
 | [trophy-jan04](trophy-jan04.ts) | live-trophies | Node | Focused January 4 candidate checks. Synthetic committed evidence, not a live accuracy claim. |
 | [trophy-sdk](trophy-sdk.ts) | live-trophies | Node | Daily Trophy SDK conformance (#143): node developers/tests/trophy-sdk.js (seconds, no browser). |

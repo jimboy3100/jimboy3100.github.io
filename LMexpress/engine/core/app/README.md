@@ -144,4 +144,5 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 `settings` feature (`node developers/tools/verify.js settings`). The files `reconnect.js` and `mbswap.js`
 run (team relay, party, targeting, life events, input actions, respawn, spectator controls, multibox,
 HUD, video skins, match results, server browser, team panels, captcha) are the `app` feature
-(`node developers/tools/verify.js app`).
+(`node developers/tools/verify.js app`); the skin files `shopentry.js` runs are the `skins` feature and
+the chat files `chatunnamed.js` runs the `chat` feature.
