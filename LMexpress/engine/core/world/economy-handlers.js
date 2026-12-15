@@ -9,8 +9,8 @@
 (function () {
     var LM = window.legendmod;
     window._lmMergeDescriptors(LM, {
-        /** @param {Array<{ type?: number, productId: string, amount: number }>} items */
-        updateWalletInfo(items) {
+        /** @param {Array<{ type?: number, productId: string, amount: number }>} items @param {boolean} [questRuns] a login's wallet while a quest runs: its quest item is not activated again */
+        updateWalletInfo(items, questRuns) {
             if (!this.user)
                 this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
             if (!this.user.boosts)
@@ -120,7 +120,7 @@
                             this._questActivationSent = {};
                         var _questKey = items[i].productId || 'quest';
                         if (items[i].amount > 0) {
-                            if (!this._questActivationSent[_questKey] && !this._lmLoginQuestActive) {
+                            if (!this._questActivationSent[_questKey] && !questRuns) {
                                 /* Only remember it if the request was actually sent. */
                                 if (window.activateQuest() !== false) {
                                     this._questActivationSent[_questKey] = true;

@@ -24683,6 +24683,35 @@ if (groups.on()) {
         check('#257 FB-R08 lmFbBadge: a friend\'s badge follows the current list: a list that drops or replaces him takes it at once (the cached fbID kept it), a cell seen before the list shows it once the list has him; a known non-friend of the same nick never; a new id asks its own picture; an emptied list (logout, new server) none', friend && dropped && replaced && lateShows && nonFriend && noNickId && moved && logout, JSON.stringify({ friend, dropped, replaced, lateShows, nonFriend, noNickId, moved, logout }));
     }
 }
+/* #266 FX-WORLD-21: a login's wallet while a quest runs activates no quest item again; the fact is the login's
+ * argument of updateWalletInfo (economy-handlers.js), not a connection field set around the call */
+groups.on() && (() => {
+    let activated = 0;
+    const ctx = { console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, String, Date,
+        legendmod: {}, activateQuest: () => { activated++; return true; },
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/economy-handlers.js'), 'utf8'), ctx);
+    const lm = ctx['legendmod'];
+    const quest = [{ type: 4, productId: 'quest_1', amount: 1 }];
+    let err = '';
+    try {
+        lm.updateWalletInfo(quest, true);
+    }
+    catch (e) {
+        err = String(e);
+    }
+    const whileRuns = activated;
+    lm._questActivationSent = {};
+    try {
+        lm.updateWalletInfo(quest);
+    }
+    catch (e) {
+        err = err || String(e);
+    }
+    check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')', !err && whileRuns === 0 && activated === 1, err);
+})();
 groups.done();
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
     console.log(fail ? 'FAILED ' + fail : 'all ok');

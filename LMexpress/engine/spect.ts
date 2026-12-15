@@ -2997,10 +2997,7 @@ Spect._lmTileIllegalLast = '';
 /** @type {Record<string, boolean>} */
 Spect._lmTileWarned = {};
 
-/** @param {number} action */
-window.sendAction = (action: number) => {
-    legendmod.sendAction(action);
-};
+/* window.sendAction: its one definition is profiler.js's guarded forward to LM.sendAction (#266 FX-WORLD-29) */
 
 /* Loaded after this file and its unit-*.js members (engine/spect/): the multibox login helpers (mb-login.js:
  * lmMbLoginReq, lmMbLoginDone, lmMbLoginCancelled, MultiTokenReady), then the unit factories
