@@ -1173,7 +1173,9 @@
             var ph = function () { return '🔍 ' + ((window.lmT && window.lmT(o.placeholder)) || ''); };
             var box = document.createElement('div');
             box.className = 'lm-list-search' + (o.wrapClass ? ' ' + o.wrapClass : '');
-            box.setAttribute('style', 'padding:6px 8px 2px;');
+            /* the same distance from the tab row in every tab (owner 2026-12-16): the Settings box is inside its panel
+             * (its 12px top padding), the Theme and Hotkeys boxes sit above theirs and add it themselves */
+            box.setAttribute('style', o.abovePanel ? 'padding:18px 8px 2px;' : 'padding:6px 8px 2px;');
             var input = document.createElement('input');
             input.type = 'search';
             input.id = o.id;
