@@ -171,7 +171,8 @@
             $(".center-container").append('<div id="menu-footer" class="menu-main-color"> <a href="https://www.legendmod.ml" target="_blank">jimboy3100.github.io</a> | ' + this.escapeHTML(this.version) + ' <a href="https://www.legendmod.ml" class="release ogicon-info" target="_blank"></a></div>');
             $("#leftPanel, #rightPanel").addClass("ogario-menu").removeAttr("id");
             $(".agario-profile-panel, .agario-panel-freecoins, .agario-panel-gifting, .agario-shop-panel, #dailyquests-panel").appendTo($("#profile")).removeClass("agario-side-panel");
-            $(".agario-profile-panel").after('<div id="block-warn">' + this.escapeHTML(textLanguage['blockWarn']) + '<br><a href="#" id="unblock-popups">' + this.escapeHTML(textLanguage['unblockPopups']) + "</a></div>");
+            /* data-i18n: LMi18n puts both texts in the chosen language on every change (#266 FX-OTHER-18) */
+            $(".agario-profile-panel").after('<div id="block-warn"><span data-i18n="settings.blockWarn">' + this.escapeHTML(textLanguage['blockWarn']) + '</span><br><a href="#" id="unblock-popups" data-i18n="settings.unblockPopups">' + this.escapeHTML(textLanguage['unblockPopups']) + "</a></div>");
             $("#exp-bar").addClass("agario-profile-panel");
             $(".left-container").empty();
             //$(".agario-shop-panel").after('<div class="agario-panel ogario-yt-panel"><h5 class="menu-main-color">The Legend Mod Project</h5><div class="g-ytsubscribe" data-channelid="UCoj-ZStcJ0jLMOSK7FOBTbA" data-layout="full" data-theme="dark" data-count="default"></div></div>');

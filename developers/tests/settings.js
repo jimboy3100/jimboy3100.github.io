@@ -6418,6 +6418,9 @@ if (groups.on()) {
     };
     uiCtx['window'] = uiCtx;
     vm.createContext(uiCtx);
+    /* the shared window controller (the real modal-chrome.js LmWindowControl): the history window's close key (#266 FX-UI-19) */
+    vm.runInContext(sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js').symbol('LmWindowControl') +
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', uiCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), uiCtx, { filename: 'settings-ui.js' });
     const lms = uiCtx['LM'].settings;
     lms.initUI();
@@ -6928,6 +6931,51 @@ if (groups.on()) {
     const texts = Object.keys(restoreRow).length === 16 && Object.keys(restoreRow).every((c) => !!restoreRow[c]) && hintRow['en'] === 'In the Hotkeys tab:' && Object.keys(hintRow).every((c) => !!hintRow[c]) &&
         !/#reset-hotkeys/.test(rd('LMexpress/utils/LanguagePackHandler.js').split('\n').filter((l) => !/^\s*\/[*\/]/.test(l)).join('\n'));
     check('#197 review: hiding the menu on any path leaves the Hotkeys tab (blur, modifier, save, tip) through one cleanup; heading help shows on tap, click and keyboard focus; Restore and the search hint have their own texts in every language', menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, fixed, tips: tips.length, texts }));
+    /* #266 FX-OTHER-18: the language pack (the real LanguagePackHandler.js, run on a stand-in jQuery) starts no late
+     * timer and writes no old global over the data-i18n texts of the user scripts window (before: 4 s and 1.5 s
+     * timers, #Backtomenu written twice); #block-warn carries its data-i18n texts */
+    {
+        const lphSrc = rd('LMexpress/utils/LanguagePackHandler.js');
+        const lphTimers = [], lphTexts = [];
+        const lphQ = (sel) => {
+            const q = new Proxy(function () { }, {
+                get(_t, k) {
+                    if (k === 'length')
+                        return 1;
+                    if (typeof k === 'string' && /^\d+$/.test(k))
+                        return undefined;
+                    if (k === 'text')
+                        return (v) => { if (v !== undefined)
+                            lphTexts.push(String(sel)); return v === undefined ? '' : q; };
+                    if (k === 'val' || k === 'attr' || k === 'html' || k === 'css')
+                        return (...a) => a.length > 1 || (a.length === 1 && typeof a[0] === 'object') ? q : '';
+                    if (k === 'is')
+                        return () => false;
+                    return () => q;
+                },
+                apply() { return q; }
+            });
+            return q;
+        };
+        const lphCtx = {
+            console, timesopened: 0, $: lphQ,
+            setTimeout: (_f, ms) => { lphTimers.push(ms); return 1; }, clearTimeout() { },
+            document: new Proxy({}, { get(_t, k) { return k === 'getElementById' ? () => null : () => lphQ('doc'); } })
+        };
+        for (const id of new Set(lphSrc.match(/\b(?:[A-Z][A-Za-z]*letter\w*|translator)\b/g)))
+            lphCtx[id] = 'x';
+        lphCtx['window'] = lphCtx;
+        let lphErr = '';
+        try {
+            vm.runInNewContext(lphSrc, lphCtx);
+        }
+        catch (e) {
+            lphErr = String(e);
+        }
+        const lphWrites = lphTexts.filter((s) => /^#(Backtomenu|userscripter1|userscriptpages|EraseScripter)$/.test(s));
+        const blockWarn = /id="block-warn"><span data-i18n="settings\.blockWarn">[^]*?data-i18n="settings\.unblockPopups"/.test(rd('LMexpress/engine/core/app/app-menu-build.js'));
+        check('#266 FX-OTHER-18: the language pack starts no late timer and writes no old text over the data-i18n texts of the user scripts window; the popup warning has data-i18n texts', !lphErr && lphTimers.length === 0 && lphWrites.length === 0 && blockWarn, J({ lphErr, lphTimers, lphWrites, blockWarn }));
+    }
     /* #197 follow-up (review 7650730377): the menu's effective visibility (the real app-menu-visibility.js, its one
      * detector and predicate). MC's hideMenu hides only the menu inside (#helloContainer, .ogario-menu) and leaves
      * #overlays laid out: that is a dismissal (menuVisibility false, so leaveHotkeys runs: blur, modifier, save);
@@ -7564,7 +7612,8 @@ if (groups.on()) {
          * follow a language change, the close button has the touch control height */
         const r04 = {
             dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
-            esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
+            /* the shared window controller (modal-chrome.js LM.ui.windowControl: window capture, the stack's escFor) */
+            esc: /lmUi\.windowControl\(\{\s*root: function \(\) \{ return backdrop; \}/.test(hist) && hist.indexOf('if (ctl) ctl.listen();') > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
                 /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) &&
                 /* a window of the window stack (#209 browser check: untracked, one Esc over the Shop closed the Shop and left it open) */
                 hist.indexOf("box.className = 'lm-w lm-modal-container';") > 0,
