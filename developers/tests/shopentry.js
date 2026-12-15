@@ -2847,6 +2847,50 @@ async function runRest() {
             const rowNoNick = bApp._lmTeamboardSkinUrl({ nick: '', skin: '', gameSkin: '%custom_aaa_bbb' });
             check('tbskin: a teamboard row without a Legend Mod skin shows the skin its cells show (its relay agar.io skin id, the skin last seen on its cells); a row without a nick none', kept === '%custom_aaa_bbb' && rowA === drawnA && rowB === drawnB && rowNoNick === '', { kept, rowA, rowB, rowNoNick });
         }
+        /* dskin: a Delta client's own opcode-16 record as its RootSocket sendPlayerUpdates writes it with every flag
+         * (tab registered: down flags 1..64, top flags 1..8): u16 client id, nick, custom skin (its profile skinURL,
+         * any of the forms its skin field accepts: setup.ts skinRegexp, and Texture.cacheKey takes http(s) and //
+         * URLs), custom colour (always 100000), agar.io skin (the game protocol's skin, level_N worn as level_1),
+         * colour, u32 account id, position, alive, quadrant. Each form keeps its skin and the agar.io skin id */
+        {
+            const deltaRec = (id, nick, custom, pSkin) => {
+                const b = [16, id & 255, id >> 8, 1 | 2 | 4 | 8, 1 | 2 | 4 | 8 | 16 | 32 | 64, 77, 0];
+                const str = (s) => { b.push(s.length); for (let i = 0; i < s.length; i++)
+                    b.push(s.charCodeAt(i) & 255, s.charCodeAt(i) >> 8); };
+                str(nick);
+                str(custom);
+                b.push(0x01, 0x86, 0xa0);
+                str(pSkin);
+                b.push(0x33, 0xff, 0x00, 0x15, 0xcd, 0x5b, 0x07);
+                b.push(0, 0, 0, 0, 100, 0, 0, 0, 1, 2, 0, 0);
+                return new DataView(new Uint8Array(b).buffer);
+            };
+            const forms = [
+                ['https://i.imgur.com/xdmUp5N.png', '%alien_level_1', 'https://i.imgur.com/xdmUp5N.png'],
+                ['https://i.imgur.com/xdmUp5N.png?1', '', 'https://i.imgur.com/xdmUp5N.png?1'],
+                ['https://i.imgur.com/xdmUp5N.webp', '%custom_aaa_bbb', 'https://i.imgur.com/xdmUp5N.webp'],
+                ['https://i.hizliresim.com/JjhDBo.jpg', '', 'https://i.hizliresim.com/JjhDBo.jpg'],
+                ['https://i.ibb.co/34qyQqs/filename.jpg', '', 'https://i.ibb.co/34qyQqs/filename.jpg'],
+                ['https://i.postimg.cc/zzK0sRPg/xdmUp5N.png', '', 'https://i.postimg.cc/zzK0sRPg/xdmUp5N.png'],
+                ['https://i.giphy.com/TwT19HqzhDZeKRjM2K/giphy.mp4', '', 'https://i.giphy.com/TwT19HqzhDZeKRjM2K/giphy.mp4'],
+                ['https://i.imgur.com/xdmUp5N.mp4', '', 'https://i.imgur.com/xdmUp5N.mp4'],
+                ['//i.imgur.com/xdmUp5N.gif', '', 'https://i.imgur.com/xdmUp5N.gif'],
+                ['http://i.imgur.com/xdmUp5N.jpeg', '', 'https://i.imgur.com/xdmUp5N.jpeg']
+            ];
+            const bad = [];
+            forms.forEach(([custom, pSkin, want], k) => {
+                const id = 300 + k, nick = 'delta' + k;
+                cachedSkins.length = 0;
+                readPpv7.call(team, deltaRec(id, nick, custom, pSkin));
+                const i = team.checkPlayerID(id);
+                const mate = i === null ? null : team.teamPlayers[i];
+                if (!mate || mate.nick !== nick || mate.skinURL !== want || (mate._lmGameSkin || '') !== pSkin ||
+                    cachedSkins.indexOf(nick + '=' + want) < 0) {
+                    bad.push(custom + ' -> ' + JSON.stringify({ nick: mate && mate.nick, skin: mate && mate.skinURL, game: mate && mate._lmGameSkin, cachedSkins }));
+                }
+            });
+            check('dskin: a Delta record with every flag (client id, custom colour 100000, account id) keeps each skin form Delta sends (imgur png/webp/?n, hizliresim, ibb, postimg, giphy and imgur mp4, // and http URLs) and its agar.io skin id', bad.length === 0, { bad });
+        }
         /* tbskin: an official custom skin served without Access-Control-Allow-Origin (a cached copy of a no-CORS
          * load): its CORS fetch and the cache:'no-store' retry fail with no HTTP answer. The anonymous direct
          * Image then read the same response, failed the same way and logged "Access to image ... blocked by
