@@ -80,7 +80,7 @@
              * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
             var _lmSavedScale = null, _lmSavedRegion = null;
             try {
-                _lmSavedScale = window.localStorage.getItem("scale_setting");
+                _lmSavedScale = (window.lmStore || window.localStorage).getItem("scale_setting");
                 _lmSavedRegion = window.localStorage.getItem("location");
             }
             catch (e) { }
@@ -292,13 +292,13 @@
             }
             try {
                 if (value === undefined) {
-                    var v = localStorage.getItem('lmQuickBeforeBR');
+                    var v = (window.lmStore || window.localStorage).getItem('lmQuickBeforeBR');
                     return v === null ? undefined : v;
                 }
                 if (value === null)
-                    localStorage.removeItem('lmQuickBeforeBR');
+                    (window.lmStore || window.localStorage).removeItem('lmQuickBeforeBR');
                 else
-                    localStorage.setItem('lmQuickBeforeBR', value);
+                    (window.lmStore || window.localStorage).setItem('lmQuickBeforeBR', value);
             }
             catch (e) { }
         },

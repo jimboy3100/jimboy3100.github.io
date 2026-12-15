@@ -155,9 +155,9 @@
                     var d = done[i];
                     var back = true;
                     try {
-                        if (window.localStorage.getItem(d.key) === d.v) {
-                            if (d.prev === null) window.localStorage.removeItem(d.key);
-                            else window.localStorage.setItem(d.key, d.prev);
+                        if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
+                            if (d.prev === null) (window.lmStore || window.localStorage).removeItem(d.key);
+                            else (window.lmStore || window.localStorage).setItem(d.key, d.prev);
                         }
                     } catch (e) { back = false; }
                     if (!back) continue;

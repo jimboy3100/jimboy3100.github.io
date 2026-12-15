@@ -56,7 +56,7 @@
                     var undo;
                     if (!Object.prototype.hasOwnProperty.call(settings, '_hiDpiOn') && (settings['highDPI'] === false || settings['highDPI'] === 'false')) {
                         // The preset undo copy can explain a deliberately disabled High DPI.
-                        var rawUndo = window.localStorage.getItem('lmPresetUndo');
+                        var rawUndo = (window.lmStore || window.localStorage).getItem('lmPresetUndo');
                         try {
                             undo = JSON.parse(rawUndo || 'null');
                         }
@@ -68,7 +68,7 @@
                     var _lmOldRow = null;
                     if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) {
                         try {
-                            _lmOldRow = window.localStorage.getItem('SHOSHOBtn');
+                            _lmOldRow = (window.lmStore || window.localStorage).getItem('SHOSHOBtn');
                         }
                         catch (eRow) { }
                     }

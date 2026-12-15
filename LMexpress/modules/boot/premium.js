@@ -51,9 +51,10 @@
     }
     /* blocked storage (a third-party frame, a strict privacy mode) throws already on reading
      * window.localStorage: no check then, and no licence, as with nothing stored */
+    /* #269: through the one stored document (timesopened is a section of it; any other key is the storage itself) */
     var _lmLs = null;
     try {
-        _lmLs = localStorage;
+        _lmLs = window.lmStore || localStorage;
     }
     catch (e) { }
     if (_lmLs && _lmLegacyPremiumCheck(_lmLs))

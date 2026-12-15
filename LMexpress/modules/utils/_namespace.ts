@@ -85,7 +85,68 @@
         lmSmallTools: { kind: 'json' },
         lmReplayStudioPos: { kind: 'json' },
         lmVoiceDirectConsent: { kind: 'text' },
-        lmLegacyConsent: { kind: 'json' }
+        lmLegacyConsent: { kind: 'json' },
+        /* phase 3.4: the Multibox players' profiles (app-profiles.js), the features' choices (director.js, practice.js,
+         * analytics.js, notifications.js, voice-chat.js, themeworkshop.js, legend-legacy.js, server-browser.js, lab.js,
+         * rewards.js, i18n-bridge.js), the histories (history-badges.js, analytics.js, notifications.js, practice.js,
+         * settings-io.js), the Undo preset copy (app-menu-build.js), the sync revision (settings-io.js and the frame) and
+         * the device's last choices (private-rooms.js, app-menu-panels.js, runtime-globals.js, app-respawn.js,
+         * packet-dispatcher.js, app-chat-state.js, snez-relay.js) */
+        lmMbProfileSlots: { kind: 'json' },
+        'lm-director': { kind: 'json' },
+        'lm-director-bookmarks': { kind: 'json' },
+        'lm-director-watch': { kind: 'json' },
+        lmPracticeCfg: { kind: 'json' },
+        lmPracticeStore: { kind: 'json' },
+        lmAnalyticsGoals: { kind: 'json' },
+        lmAnalyticsGames: { kind: 'json' },
+        lmAnalyticsTracks: { kind: 'json' },
+        lmNotificationPrefs: { kind: 'json' },
+        lmNotifications: { kind: 'json' },
+        lmThemeWorkshop: { kind: 'json' },
+        lmLegacyQueue: { kind: 'json' },
+        lmServerBrowser: { kind: 'json' },
+        lmLab: { kind: 'json' },
+        lmChatSentHist: { kind: 'json' },
+        lmMatchHistory: { kind: 'json' },
+        lmPersonalBests: { kind: 'json' },
+        lmPresetUndo: { kind: 'json' },
+        lmSettingsHistory: { kind: 'json' },
+        _lmSyncMeta: { kind: 'json' },
+        prefix: { kind: 'text' },
+        lang: { kind: 'text' },
+        lmClaimRemind: { kind: 'text' },
+        lmLangAsked: { kind: 'text' },
+        lmLastRoom: { kind: 'text' },
+        lmQuickBeforeBR: { kind: 'text' },
+        lmBrStartPlayers: { kind: 'text' },
+        lmLastPrivateServer: { kind: 'text' },
+        lmSkipStatsByAutoResp: { kind: 'text' },
+        lm_session_id: { kind: 'text' },
+        scale_setting: { kind: 'text' }
+    };
+    /* phase 3.4: the Legend Mod part of the export (settings-io.js), in its legendSettings bag under its export name (the
+     * Discord webhooks are secrets and stay outside; the image data of the chat media slots too, *dataimg) */
+    (function () {
+        var bag = function (name: string): LmStoreSpec { return { kind: 'text', bag: 'legendSettings', name: name }; };
+        var legend: Record<string, string> = {
+            gamemode: 'previousMode', showTK: 'showToken', showPlayer: 'showPlayer', SHOSHOBtn: 'SHOSHOBtn', lastIP: 'lastIP',
+            checkonlyonce: 'checkonlyonce', previousnickname: 'previousnickname', timesopened: 'timesopened',
+            minimapbckimg: 'minimapbckimg', teambimg: 'teambimg', canvasbimg: 'canvasbimg', leadbtext: 'leadbtext', leadbimg: 'leadbimg',
+            teambtext: 'teambtext', imgUrl: 'imgUrl', imgHref: 'imgHref'
+        };
+        var i: number;
+        for (i = 1; i <= 7; i++) legend['note' + i] = 'note' + i;
+        for (i = 1; i <= 6; i++) { legend['pic' + i + 'urlimg'] = 'pic' + i + 'urlimg'; legend['yt' + i + 'urlimg'] = 'yt' + i + 'urlimg'; }
+        for (i = 1; i <= 5; i++) ['Userscript', 'Userscripttexture', 'UserscriptEnabled', 'Userscripttext1'].forEach(function (p) { legend[p + i] = p + i; });
+        for (var k in legend) LM_STORE_SECTIONS[k] = bag(legend[k]!);
+    })();
+    /* the session-only part (sessionStorage 'lmStoreSession', window.lmStore.session): this visit's statistics
+     * (history-badges.js), the update notice shown (version.js) and the accounts check of the profiles (mb-login.js) */
+    var LM_STORE_SESSION_SECTIONS: Record<string, LmStoreSpec> = {
+        lmSessionStats: { kind: 'json' },
+        lmUpdateNoticeShown: { kind: 'text' },
+        lmMbProfileAccStale: { kind: 'text' }
     };
     var lmStoreOwn = function (o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); };
     var lmStoreRec = function (v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); };
@@ -438,7 +499,7 @@
     if (!window.LmStore) window.LmStore = LmStoreDoc;
     if (!window.lmStore) {
         window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS);
-        window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, {});
+        window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, LM_STORE_SESSION_SECTIONS);
     }
     if (!window.lmUtil) {
         /* the storage helpers go through the store (#269): a section's key reads and writes its part of the

@@ -35,7 +35,7 @@
     /** @param {string} k @returns {string | null} */
     function _usLsGet(k) {
         try {
-            return localStorage.getItem(k);
+            return (window.lmStore || window.localStorage).getItem(k);
         }
         catch (e) {
             return null;
@@ -44,7 +44,7 @@
     /** @param {string} k @param {string} v @returns {boolean} */
     function _usLsSet(k, v) {
         try {
-            localStorage.setItem(k, v);
+            (window.lmStore || window.localStorage).setItem(k, v);
             return true;
         }
         catch (e) {

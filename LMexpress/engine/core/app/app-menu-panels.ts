@@ -69,7 +69,7 @@
              * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
             var _lmSavedScale: string | null = null, _lmSavedRegion: string | null = null;
             try {
-                _lmSavedScale = window.localStorage.getItem("scale_setting");
+                _lmSavedScale = (window.lmStore || window.localStorage).getItem("scale_setting");
                 _lmSavedRegion = window.localStorage.getItem("location");
             } catch (e) { }
             if (null !== _lmSavedScale) {
@@ -281,9 +281,9 @@
                 this._lmQuickBeforeVal = value === null ? undefined : value;
             }
             try {
-                if (value === undefined) { var v = localStorage.getItem('lmQuickBeforeBR'); return v === null ? undefined : v; }
-                if (value === null) localStorage.removeItem('lmQuickBeforeBR');
-                else localStorage.setItem('lmQuickBeforeBR', value);
+                if (value === undefined) { var v = (window.lmStore || window.localStorage).getItem('lmQuickBeforeBR'); return v === null ? undefined : v; }
+                if (value === null) (window.lmStore || window.localStorage).removeItem('lmQuickBeforeBR');
+                else (window.lmStore || window.localStorage).setItem('lmQuickBeforeBR', value);
             } catch (e) { }
         },
         /* The buttons and the automatic Battle Royale HUD follow the game server. The bots button

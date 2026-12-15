@@ -685,7 +685,7 @@
     function sbPrefsLoad(): LmSbPrefs {
         if (sbPrefs) return sbPrefs;
         var text: string | null = null;
-        try { text = window.localStorage ? window.localStorage.getItem(SB_PREFS_KEY) : null; } catch (e) { text = null; }
+        try { var sbLs = window.lmStore || window.localStorage; text = sbLs ? sbLs.getItem(SB_PREFS_KEY) : null; } catch (e) { text = null; }
         /** @type {unknown} */
         var raw: unknown = null;
         if (text) {
@@ -694,14 +694,14 @@
         sbPrefs = sbPrefsSanitize(raw);
         if (text && (!raw || (raw as { v?: unknown }).v !== 1)) {
             console.warn('[Servers] The saved favourites and recent arenas could not be read: starting again');
-            try { window.localStorage.removeItem(SB_PREFS_KEY); } catch (e) { }
+            try { (window.lmStore || window.localStorage).removeItem(SB_PREFS_KEY); } catch (e) { }
         }
         return sbPrefs;
     }
 
     function sbPrefsSave() {
         if (!sbPrefs) return;
-        try { window.localStorage.setItem(SB_PREFS_KEY, JSON.stringify(sbPrefs)); } catch (e) { }
+        try { (window.lmStore || window.localStorage).setItem(SB_PREFS_KEY, JSON.stringify(sbPrefs)); } catch (e) { }
     }
 
     /** @param {string} key @returns {LmSbFav | null} */
@@ -2112,6 +2112,8 @@
         window.addEventListener('storage', function (e) {
             if (!e.key || e.key === SB_PREFS_KEY) sbPrefs = null;
         });
+        /* #269: the favourites are a section of the one stored document: another tab's change arrives through it */
+        if (window.lmStore) window.lmStore.on(SB_PREFS_KEY, function () { sbPrefs = null; });
         sbTick();
     }
 

@@ -4030,7 +4030,8 @@ groups.on() && (() => {
             $, window: ctx, legendmod: LMo, lmT: (k: string) => k, xT: (k: string) => k, _lmxT: (k: string) => k, _lmxE: (k: string) => k, toastr: { error() { } },
             /* the launch link: LM.launch (modules/boot/launch-params.js) */
             LM: { server: {}, launch: Object.freeze({ url: link, searchSip: q.get('sip'), realmodePS: q.get('m') }) },
-            localStorage: { getItem: () => null, setItem() { } },
+            /* an empty storage that keeps what is written (#269: the one stored document is written and read back) */
+            localStorage: ((m: Map<string, string>) => ({ getItem: (k: string) => (m.has(k) ? m.get(k)! : null), setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); } }))(new Map()),
             Option: function (this: { text: string; value: string }, t: string, v: string) { this.text = t; this.value = String(v); },
             setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, Date,
             fetch: (u: string) => { fetched.push(u); return new Promise(() => { }); }, console: { log() { } },

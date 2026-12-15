@@ -78,7 +78,7 @@
     }
     function readBootValue(key) {
         try {
-            return localStorage.getItem(key);
+            return (window.lmStore || window.localStorage).getItem(key);
         }
         catch (e) {
             failedReads.add(key);
@@ -90,7 +90,7 @@
         if (failedReads.has(key))
             return;
         try {
-            localStorage.setItem(key, value);
+            (window.lmStore || window.localStorage).setItem(key, value);
         }
         catch (e) {
             warnBootStorage();

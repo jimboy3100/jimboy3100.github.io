@@ -70,12 +70,12 @@
         console.warn('[LM boot] Some startup metadata could not be read or saved.');
     }
     function readBootValue(key: string): string | null {
-        try { return localStorage.getItem(key); }
+        try { return (window.lmStore || window.localStorage).getItem(key); }
         catch (e) { failedReads.add(key); warnBootStorage(); return null; }
     }
     function writeBootValue(key: string, value: string) {
         if (failedReads.has(key)) return;
-        try { localStorage.setItem(key, value); }
+        try { (window.lmStore || window.localStorage).setItem(key, value); }
         catch (e) { warnBootStorage(); }
     }
 

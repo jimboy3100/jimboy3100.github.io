@@ -228,7 +228,7 @@
         /* #264 DCE-09a: the bell and the notice follow what is stored (the reminder reads lmUtil.lsGet): a write the
          * storage refused shows the stored state and the storage notice, never a success it did not have */
         var on = window.lmUtil.lsGet('lmClaimRemind') !== '1', saved = false;
-        try { localStorage.setItem('lmClaimRemind', on ? '1' : '0'); saved = localStorage.getItem('lmClaimRemind') === (on ? '1' : '0'); } catch (er) { saved = false; }
+        try { (window.lmStore || window.localStorage).setItem('lmClaimRemind', on ? '1' : '0'); saved = (window.lmStore || window.localStorage).getItem('lmClaimRemind') === (on ? '1' : '0'); } catch (er) { saved = false; }
         var eff = saved ? on : window.lmUtil.lsGet('lmClaimRemind') === '1';
         this.textContent = eff ? '\uD83D\uDD14' : '\uD83D\uDD15';
         if (window.toastr) {

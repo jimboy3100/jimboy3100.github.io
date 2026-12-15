@@ -124,7 +124,7 @@
         try {
             var v = localStorage.getItem('languagemod');
             if (v && v !== 'null') return false;
-            return !localStorage.getItem('lmLangAsked');
+            return !(window.lmStore || window.localStorage).getItem('lmLangAsked');
         } catch (e) { return false; }
     }
 
@@ -184,7 +184,7 @@
         var sel = box.find('select.lm-lang-select').addClass('form-control').css({ display: 'inline-block', width: 'auto', minWidth: '180px', fontSize: '16px' });
         sel.val(L.num());
         if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-lang-first');
-        var asked = function () { try { localStorage.setItem('lmLangAsked', '1'); } catch (err) { } };
+        var asked = function () { try { (window.lmStore || window.localStorage).setItem('lmLangAsked', '1'); } catch (err) { } };
         var close = function () {
             asked();
             window.removeEventListener('keydown', onKey, true);

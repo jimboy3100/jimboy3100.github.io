@@ -179,11 +179,11 @@
                     var d = done[i];
                     var back = true;
                     try {
-                        if (window.localStorage.getItem(d.key) === d.v) {
+                        if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
                             if (d.prev === null)
-                                window.localStorage.removeItem(d.key);
+                                (window.lmStore || window.localStorage).removeItem(d.key);
                             else
-                                window.localStorage.setItem(d.key, d.prev);
+                                (window.lmStore || window.localStorage).setItem(d.key, d.prev);
                         }
                     }
                     catch (e) {

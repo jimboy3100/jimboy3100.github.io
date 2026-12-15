@@ -321,7 +321,7 @@
     function settings() { return root.legendmod5 || root.defaultmapsettings || {}; }
     function enabled() { return !!settings().notificationCentre; }
     function storage() { try {
-        return root.localStorage || null;
+        return root.lmStore || root.localStorage || null;
     }
     catch (e) {
         return null;

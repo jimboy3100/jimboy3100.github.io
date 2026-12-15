@@ -914,7 +914,7 @@ function lmRagaSkinUrl(skin: string): string {
 function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
     var _lmSavedPs = '';
     if (restoreLast === true) {
-        try { _lmSavedPs = String(window.localStorage.getItem('lmLastPrivateServer') || '').replace(/[^0-9]/g, ''); } catch (e) { }
+        try { _lmSavedPs = String((window.lmStore || window.localStorage).getItem('lmLastPrivateServer') || '').replace(/[^0-9]/g, ''); } catch (e) { }
     }
     var privateModOptions
 
@@ -1043,7 +1043,7 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         if ($('#region').val() == "Private") {
             /* remember only the player's own pick, not the automatic 5001 selection */
             if (!(_lmGmEv && _lmGmEv.isTrigger)) {
-                try { window.localStorage.setItem('lmLastPrivateServer', String($('#gamemode').val() || '')); } catch (e) { }
+                try { (window.lmStore || window.localStorage).setItem('lmLastPrivateServer', String($('#gamemode').val() || '')); } catch (e) { }
             }
         } else { }
         // Reset gameMode to FFA (default), a delt.io or Garix server (below) to its own: one write

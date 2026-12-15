@@ -269,7 +269,7 @@ function setGUIEvents() {
         // Lobby size: the fewest players a countdown started with here (learned), else 15
         var currentPlayers = br.players || 0
         var brRequired = 15
-        try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ ((localStorage.getItem('lmBrStartPlayers')) as string), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
+        try { var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ (((window.lmStore || window.localStorage).getItem('lmBrStartPlayers')) as string), 10); if (_lmBrL >= 2 && _lmBrL <= 200) brRequired = _lmBrL } catch (e) { }
         var needed = brRequired - currentPlayers
         if (needed <= 0) {
             toastr.info('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(_lmMhT('game2.brLobbyFull', 'Lobby already has {0} players')).replace('{0}', _lmG1e(String(currentPlayers))))

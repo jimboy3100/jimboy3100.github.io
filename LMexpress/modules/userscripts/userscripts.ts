@@ -39,11 +39,11 @@
 
     /** @param {string} k @returns {string | null} */
     function _usLsGet(k: string): string | null {
-        try { return localStorage.getItem(k); } catch (e) { return null; }
+        try { return (window.lmStore || window.localStorage).getItem(k); } catch (e) { return null; }
     }
     /** @param {string} k @param {string} v @returns {boolean} */
     function _usLsSet(k: string, v: string): boolean {
-        try { localStorage.setItem(k, v); return true; } catch (e) { return false; }
+        try { (window.lmStore || window.localStorage).setItem(k, v); return true; } catch (e) { return false; }
     }
 
     /** @type {Record<number, number>} */

@@ -1049,7 +1049,7 @@ function lmFoldHiDpiOn(s, undo) {
         return true;
     if (undo === undefined) {
         try {
-            undo = JSON.parse(window.localStorage.getItem('lmPresetUndo') || 'null');
+            undo = JSON.parse((window.lmStore || window.localStorage).getItem('lmPresetUndo') || 'null');
         }
         catch (e) {
             undo = null;

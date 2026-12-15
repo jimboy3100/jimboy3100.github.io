@@ -187,7 +187,19 @@ function realLmUtil(storage?: LmStorageLike | null | (() => unknown), over?: Par
         const mem: LmStorageLike = { getItem: (k) => (own.has(k) ? own.get(k)! : null), setItem: (k, v) => { own.set(k, String(v)); } };
         use = () => mem;
     }
-    const win: { lmUtil?: LmUtilReal } = Object.defineProperty({}, 'localStorage', { get: use });
+    const win: { lmUtil?: LmUtilReal; lmStore?: unknown } = Object.defineProperty({}, 'localStorage', { get: use });
+    /* #269: the helpers read and write the storage itself at each call (no page store, window.lmStore, between them and
+     * it): the checks that run the one stored document make their own page store */
+    const direct = (): LmStorageLike & { removeItem?(k: string): void } => {
+        const s = use() as (LmStorageLike & { removeItem?(k: string): void }) | null | undefined;
+        if (!s) throw new Error('SecurityError: no storage');
+        return s;
+    };
+    win.lmStore = {
+        getItem: (k: string) => direct().getItem(k),
+        setItem: (k: string, v: string) => { direct().setItem(k, v); },
+        removeItem: (k: string) => { const s = direct(); if (typeof s.removeItem === 'function') s.removeItem(k); }
+    };
     loadNamespace(vm.createContext({ window: win }));
     if (!win.lmUtil) throw new Error('modules/utils/_namespace.js set no window.lmUtil');
     return Object.assign(win.lmUtil, over);

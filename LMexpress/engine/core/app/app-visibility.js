@@ -117,8 +117,8 @@
                 this._lmClosePanels();
             }
             try {
-                if (window.localStorage.getItem('SHOSHOBtn') !== String(on))
-                    window.localStorage.setItem('SHOSHOBtn', String(on));
+                if ((window.lmStore || window.localStorage).getItem('SHOSHOBtn') !== String(on))
+                    (window.lmStore || window.localStorage).setItem('SHOSHOBtn', String(on));
             }
             catch (eRow) { }
         },

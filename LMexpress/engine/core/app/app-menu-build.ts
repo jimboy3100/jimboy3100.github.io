@@ -499,7 +499,7 @@
                 var undoKey = 'lmPresetUndo';
                 /** @type {Record<string, unknown> | null} */
                 var undoSnap: Record<string, unknown> | null = null;
-                try { undoSnap = JSON.parse(window.localStorage.getItem(undoKey) || 'null'); } catch (e) { }
+                try { undoSnap = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null'); } catch (e) { }
                 if (!undoSnap || typeof undoSnap !== 'object') undoSnap = null;
                 /* the stored copy: never created or overwritten while the stored gameplay settings
                  * could not be read (_lmSettingsReadBlocked; their saves are refused too): Undo
@@ -507,7 +507,7 @@
                 /** @param {Record<string, unknown>} s */
                 var writeUndo = function (s: Record<string, unknown>) {
                     if (application._lmSettingsReadBlocked) return;
-                    try { window.localStorage.setItem(undoKey, JSON.stringify(s)); } catch (e) { }
+                    try { (window.lmStore || window.localStorage).setItem(undoKey, JSON.stringify(s)); } catch (e) { }
                 };
                 var row = $('<div class="lm-presets-row"></div>');
                 /* data-i18n: the row follows a language change */
@@ -522,7 +522,7 @@
                  * copy, or nothing when the import had none, never the values from before it */
                 application._lmPresetUndoSync = function () {
                     var s = null;
-                    try { s = JSON.parse(window.localStorage.getItem(undoKey) || 'null'); } catch (e) { }
+                    try { s = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null'); } catch (e) { }
                     undoSnap = s && typeof s === 'object' && !Array.isArray(s) ? s : null;
                     undoBtn.toggle(!!undoSnap);
                 };
@@ -610,7 +610,7 @@
                         return false;
                     }
                     undoSnap = null;
-                    try { window.localStorage.removeItem(undoKey); } catch (e) { }
+                    try { (window.lmStore || window.localStorage).removeItem(undoKey); } catch (e) { }
                     undoBtn.hide();
                     return false;
                 });

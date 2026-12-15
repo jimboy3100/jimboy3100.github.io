@@ -47,12 +47,12 @@
                     var undo: unknown;
                     if (!Object.prototype.hasOwnProperty.call(settings, '_hiDpiOn') && (settings['highDPI'] === false || settings['highDPI'] === 'false')) {
                         // The preset undo copy can explain a deliberately disabled High DPI.
-                        var rawUndo = window.localStorage.getItem('lmPresetUndo');
+                        var rawUndo = (window.lmStore || window.localStorage).getItem('lmPresetUndo');
                         try { undo = JSON.parse(rawUndo || 'null'); } catch (e) { undo = null; }
                     }
                     /* the old Tools tab button Show / Hide Shortcuts, once (lmFoldShortcutsRow, #203) */
                     var _lmOldRow: string | null = null;
-                    if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) { try { _lmOldRow = window.localStorage.getItem('SHOSHOBtn'); } catch (eRow) { } }
+                    if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) { try { _lmOldRow = (window.lmStore || window.localStorage).getItem('SHOSHOBtn'); } catch (eRow) { } }
                     if (/** @type {number} */ ((/** @type {unknown} */ (((lmFoldLegacySettings(settings, undo))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmHudAdoptOld(settings, false, true))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((_lmPerfGone)) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmFoldShortcutsRow(settings, _lmOldRow))) as unknown)) as number)) {
                         try { var _lmFolded = JSON.stringify(settings); (window.lmStore || window.localStorage).setItem('ogarioSettings', _lmFolded); _lmRead.raw = _lmFolded; }
                         catch (e) { _lmMigrationSaved = false; }

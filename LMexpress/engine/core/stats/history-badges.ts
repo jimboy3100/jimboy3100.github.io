@@ -120,7 +120,7 @@ window.lmHudBg = (function () {
     function restore() {
         KEYS.forEach(function (k) {
             var v = null;
-            try { v = localStorage.getItem(k[1]); } catch (e) { }
+            try { v = (window.lmStore || window.localStorage).getItem(k[1]); } catch (e) { }
             if (v && v !== 'null') apply(k[0], v);
         });
     }
@@ -161,12 +161,12 @@ function _lmSessionStats(update?: { best: number, ms: number }): string {
     var s = { g: 0, b: 0, t: 0 };
     /* #212: a refused read leaves the stored counts alone (the write below would replace them) */
     var read = false;
-    try { var raw = sessionStorage.getItem('lmSessionStats'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
+    try { var raw = (window.lmStore && window.lmStore.session || window.sessionStorage).getItem('lmSessionStats'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { g: +o.g || 0, b: +o.b || 0, t: +o.t || 0 }; } } catch (e) { }
     if (update) {
         s.g += 1;
         s.b = Math.max(s.b, +update.best || 0);
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
-        if (read) { try { sessionStorage.setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { } }
+        if (read) { try { (window.lmStore && window.lmStore.session || window.sessionStorage).setItem('lmSessionStats', JSON.stringify(s)); } catch (e) { } }
     }
     var old = typeof document !== 'undefined' ? document.getElementById('lm-session-stats') : null;
     if (old && old.parentNode) old.parentNode.removeChild(old);
@@ -258,7 +258,7 @@ function _lmPersonalBests(update?: { best: number, ms: number }) {
     /* #212: a refused read leaves the stored bests alone (the write below would replace them) */
     var read = false;
     var raw: string | null = null;
-    try { raw = localStorage.getItem('lmPersonalBests'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; else _lmHbKeepBroken('lmPersonalBests', raw); } } catch (e) { _lmHbKeepBroken('lmPersonalBests', raw); }
+    try { raw = (window.lmStore || window.localStorage).getItem('lmPersonalBests'); read = true; if (raw) { var o: typeof s | null = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw); if (o && typeof o === 'object') s = { m: +o.m || 0, t: +o.t || 0, g: +o.g || 0 }; else _lmHbKeepBroken('lmPersonalBests', raw); } } catch (e) { _lmHbKeepBroken('lmPersonalBests', raw); }
     var res = { mass: false, time: false, best: s };
     if (update) {
         var m = Math.max(0, +update.best || 0), ms = Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
@@ -266,7 +266,7 @@ function _lmPersonalBests(update?: { best: number, ms: number }) {
         if (s.g > 0 && ms > s.t) res.time = true;
         s = { m: Math.max(s.m, m), t: Math.max(s.t, ms), g: s.g + 1 };
         res.best = s;
-        if (read) { try { localStorage.setItem('lmPersonalBests', JSON.stringify(s)); } catch (e) { } }
+        if (read) { try { (window.lmStore || window.localStorage).setItem('lmPersonalBests', JSON.stringify(s)); } catch (e) { } }
     }
     return res;
 }
@@ -280,11 +280,11 @@ function _lmMatchHistory(add?: LmMatchRecord): LmMatchRecord[] {
     /* #212: a refused read leaves the stored lives alone (the write below would replace them) */
     var read = false;
     var raw: string | null = null;
-    try { raw = localStorage.getItem('lmMatchHistory'); read = true; if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); else _lmHbKeepBroken('lmMatchHistory', raw); } } catch (e) { list = []; _lmHbKeepBroken('lmMatchHistory', raw); }
+    try { raw = (window.lmStore || window.localStorage).getItem('lmMatchHistory'); read = true; if (raw) { var o = JSON.parse(raw); if (Array.isArray(o)) list = o.filter(function (r) { return r && typeof r === 'object' && !Array.isArray(r); }); else _lmHbKeepBroken('lmMatchHistory', raw); } } catch (e) { list = []; _lmHbKeepBroken('lmMatchHistory', raw); }
     if (add) {
         list.push(add);
         if (list.length > 50) list = list.slice(list.length - 50);
-        if (read) { try { localStorage.setItem('lmMatchHistory', JSON.stringify(list)); } catch (e) { } }
+        if (read) { try { (window.lmStore || window.localStorage).setItem('lmMatchHistory', JSON.stringify(list)); } catch (e) { } }
     }
     return list;
 }
@@ -523,7 +523,7 @@ function _lmMatchHistoryPaint(host: HTMLElement | null) {
         var _lmMhAsk = window.lmT ? window.lmT('pkg.rpm.mhClearAsk') : '';
         if (!_lmMhAsk || _lmMhAsk === 'pkg.rpm.mhClearAsk') _lmMhAsk = _lmMhT('mhClearConfirm', 'Clear the match history?');
         if (!window.confirm(_lmMhAsk)) return;
-        try { localStorage.removeItem('lmMatchHistory'); } catch (er) { }
+        try { (window.lmStore || window.localStorage).removeItem('lmMatchHistory'); } catch (er) { }
         fill();
     });
     host.appendChild(md);

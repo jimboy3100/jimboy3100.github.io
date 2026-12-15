@@ -101,7 +101,7 @@
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
                 this._lmClosePanels();
             }
-            try { if (window.localStorage.getItem('SHOSHOBtn') !== String(on)) window.localStorage.setItem('SHOSHOBtn', String(on)); } catch (eRow) { }
+            try { if ((window.lmStore || window.localStorage).getItem('SHOSHOBtn') !== String(on)) (window.lmStore || window.localStorage).setItem('SHOSHOBtn', String(on)); } catch (eRow) { }
         },
         /* Settings > HUD "Show Everything" (#203; the Tools tab button Hide Everything before): off hides the HUD
          * boxes and the shortcut row's panels with one class (CSS, !important) and changes no box's own

@@ -1037,7 +1037,7 @@ function lmFoldHiDpiOn(s: LmStoredSettings | null | undefined, undo?: unknown): 
     if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_hiDpiOn') || !(s['highDPI'] === false || s['highDPI'] === 'false')) return false;
     s['_hiDpiOn'] = true;
     if (s['performanceMode'] === true || s['performanceMode'] === 'true') return true;
-    if (undo === undefined) { try { undo = JSON.parse(window.localStorage.getItem('lmPresetUndo') || 'null'); } catch (e) { undo = null; } }
+    if (undo === undefined) { try { undo = JSON.parse((window.lmStore || window.localStorage).getItem('lmPresetUndo') || 'null'); } catch (e) { undo = null; } }
     if (undo && typeof undo === 'object' && Object.prototype.hasOwnProperty.call(undo, 'highDPI')) return true;
     var n = 0, same = 0;
     for (var k in LM_PRESET_BATTERY) {
