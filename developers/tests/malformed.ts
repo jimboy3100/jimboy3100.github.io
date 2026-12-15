@@ -4437,6 +4437,8 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
     } as unknown as vm.Context & { window: unknown; LM: { skins: { gifSkins: { frame(u: string, s: unknown, d: null): { key: string } | null } } } };
     gsCtx.window = gsCtx;
+    /* the engine clock gif-skins reads (app-helpers.js lmClockMs), on this test's performance.now */
+    gsCtx['lmClockMs'] = () => (gsCtx['performance'] as { now: () => number }).now();
     vm.createContext(gsCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gsCtx);
     const gs = gsCtx.LM.skins.gifSkins, gsSrc = {};
@@ -4507,6 +4509,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         frame(u: string, s: unknown, d: null): { key: string } | null;
         stats(): { held: number; queued: number; running: number; notAnimated: number } } } } };
     ctx.window = ctx;
+    ctx['lmClockMs'] = () => (ctx['performance'] as { now: () => number }).now();
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
     const gs = ctx.LM.skins.gifSkins;
@@ -4577,6 +4580,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         stats(): { held: number; running: number; bytes: number };
     } } } };
     ctx.window = ctx;
+    ctx['lmClockMs'] = () => (ctx['performance'] as { now: () => number }).now();
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
     const gs = ctx.LM.skins.gifSkins, url = 'revision.gif';
@@ -4627,6 +4631,7 @@ async function gifFetchDeadline(): Promise<void> {
         }) })
     } as unknown as vm.Context & { window: unknown; LM: { skins: { gifSkins: { decode(job: unknown): Promise<{ ok: boolean; why: string }> } } } };
     gfCtx.window = gfCtx;
+    gfCtx['lmClockMs'] = () => Date.now();
     vm.createContext(gfCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gfCtx);
     const got: { res: { ok: boolean; why: string } | null } = { res: null };

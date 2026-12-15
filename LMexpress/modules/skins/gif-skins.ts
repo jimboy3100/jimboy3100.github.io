@@ -386,10 +386,8 @@
     /** @type {LmGifPick} */
     var pick: LmGifPick = { key: '', node: null };
 
-    /** @returns {number} */
-    function nowMs(): number {
-        return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-    }
+    /* the clock: lmClockMs (engine/core/app/app-helpers.js, the monotonic clock of the skin queues; the
+     * renderer that loads this file runs on it) */
     /* #225: the time of a cell's frame lookup (frame): one clock read per rendered frame
      * (drawRender._jellyFrameId, counted at each renderFrame start), shared by every cell of it; a
      * lookup outside a frame (no drawRender) reads the clock. Every skinned cell asked the clock in
@@ -399,7 +397,7 @@
     function frameNow(dr: DrawRender | null): number {
         var f = dr ? dr._jellyFrameId : undefined;
         if (typeof f === 'number' && f > 0 && f === clockF) return clockT;
-        clockT = nowMs();
+        clockT = lmClockMs();
         clockF = typeof f === 'number' && f > 0 ? f : -1;
         return clockT;
     }
@@ -528,7 +526,7 @@
             /* not animated, or not decodable (no CORS, an unsupported format): the static picture (until
              * not drawn for NEG_IDLE); a large one or an error that may pass is tried again later */
             e.state = 2;
-            e.retryAt = r.why === 'large' || /^HTTP 5|^error$/.test(r.why) ? nowMs() + RETRY_FAILED : Infinity;
+            e.retryAt = r.why === 'large' || /^HTTP 5|^error$/.test(r.why) ? lmClockMs() + RETRY_FAILED : Infinity;
             if (r.why === 'static') stats.stat++; else stats.failed++;
             done();
             return;
@@ -537,9 +535,9 @@
         var made: LmAppSkinCanvas[] = [], S = r.size, i = 0;
         function slice() {
             if (entries.get(e.url) !== e) { done(); return; }
-            var t0 = nowMs();
+            var t0 = lmClockMs();
             try {
-                while (i < r.frames.length && nowMs() - t0 < CONVERT_SLICE) {
+                while (i < r.frames.length && lmClockMs() - t0 < CONVERT_SLICE) {
                     var cv = /** @type {LmAppSkinCanvas} */ (document.createElement('canvas') as LmAppSkinCanvas);
                     cv.width = S;
                     cv.height = S;
@@ -555,7 +553,7 @@
                 }
             } catch (err) {
                 e.state = 2;
-                e.retryAt = nowMs() + RETRY_FAILED;
+                e.retryAt = lmClockMs() + RETRY_FAILED;
                 stats.failed++;
                 done();
                 return;
@@ -605,7 +603,7 @@
      * this one: two big animations on the screen decoded each other out without end. */
     /** @param {LmGifEntry} keep */
     function trim(keep: LmGifEntry) {
-        var t = nowMs();
+        var t = lmClockMs();
         while (bytesHeld > BYTE_BUDGET) {
             var old: LmGifEntry | null = null;
             for (var e of entries.values()) {
@@ -626,7 +624,7 @@
         }
     }
     function sweep() {
-        var t = nowMs(), d = depth();
+        var t = lmClockMs(), d = depth();
         entries.forEach(function (e) {
             if (e.state === 2) {
                 /* a not animated picture too, once not drawn for NEG_IDLE: one entry per picture ever drawn

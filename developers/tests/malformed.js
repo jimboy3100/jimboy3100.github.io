@@ -4896,6 +4896,8 @@ let fmInflateProbe = () => Promise.resolve();
         document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
     };
     gsCtx.window = gsCtx;
+    /* the engine clock gif-skins reads (app-helpers.js lmClockMs), on this test's performance.now */
+    gsCtx['lmClockMs'] = () => gsCtx['performance'].now();
     vm.createContext(gsCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gsCtx);
     const gs = gsCtx.LM.skins.gifSkins, gsSrc = {};
@@ -4972,6 +4974,7 @@ let fmInflateProbe = () => Promise.resolve();
         document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
     };
     ctx.window = ctx;
+    ctx['lmClockMs'] = () => ctx['performance'].now();
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
     const gs = ctx.LM.skins.gifSkins;
@@ -5061,6 +5064,7 @@ let fmInflateProbe = () => Promise.resolve();
         document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) }
     };
     ctx.window = ctx;
+    ctx['lmClockMs'] = () => ctx['performance'].now();
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), ctx);
     const gs = ctx.LM.skins.gifSkins, url = 'revision.gif';
@@ -5114,6 +5118,7 @@ async function gifFetchDeadline() {
             }) })
     };
     gfCtx.window = gfCtx;
+    gfCtx['lmClockMs'] = () => Date.now();
     vm.createContext(gfCtx);
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'skins', 'gif-skins.js'), 'utf8'), gfCtx);
     const got = { res: null };
