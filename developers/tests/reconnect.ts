@@ -13729,7 +13729,8 @@ pending.push((async () => {
         const mkTrack = (kind: string) => ({ kind, readyState: 'live', enabled: true, muted: false, onended: null as unknown, onmute: null as unknown, onunmute: null as unknown, stop() { stopped.push(kind); this.readyState = 'ended'; } });
         /* V246 review checks: a refused or a held (answered later by the test) permission, and every track made */
         let gumMode: 'ok' | 'deny' | 'defer' = 'ok';
-        const gumHeld: Array<() => void> = [];
+        /* a held request is answered with its grant, or with a refusal (deny true) */
+        const gumHeld: Array<(deny?: boolean) => void> = [];
         const madeTracks: Array<ReturnType<typeof mkTrack>> = [];
         interface Tr { kind: string; direction: string; sender: { track: unknown; replaceTrack(t: unknown): Promise<void> }; receiver: { track: { kind: string } }; setCodecPreferences(c: unknown[]): void; prefs: unknown[] | null }
         class FakePc {
@@ -13770,7 +13771,7 @@ pending.push((async () => {
                 const t = mkTrack(c.video ? 'video' : 'audio');
                 madeTracks.push(t);
                 const s = { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] };
-                if (gumMode === 'defer') return new Promise<typeof s>((res) => { gumHeld.push(() => res(s)); });
+                if (gumMode === 'defer') return new Promise<typeof s>((res, rej) => { gumHeld.push((deny?: boolean) => deny ? rej(Object.assign(new Error('denied'), { name: 'NotAllowedError' })) : res(s)); });
                 return s;
             } } },
             WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
@@ -13950,6 +13951,10 @@ pending.push((async () => {
         click('vp-mic');
         await tick3();
         const pressUnmutes = pm.mode === 'speak' && !pm.txState.muted && lastAudio()!.enabled === true;
+        /* (a confirmed microphone: its refused resume ends at off; an unconfirmed upgrade from listening goes back to
+         * listening, V246-R17 below) */
+        lastWs().recv(rosterOf('r01', 1, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'listen', nick: 'Bob' }]));
+        await tick3();
         gumMode = 'deny';
         lastWs().drop();
         nextOneShot();
@@ -14479,6 +14484,204 @@ pending.push((async () => {
         check('#246 V246-R16: a confirmed listener\'s Mic that cannot get TURN (no reply in 4 s, or the request not sent) keeps listening as the chosen voice (no capture; a reconnect resumes listening, not the microphone); a second press cancels the wait',
             turnAsk16 && waitFailed16 && reListen16 && listenBack16 && sendFailed16 && sendListenBack16 && cancel16,
             JSON.stringify({ turnAsk16, waitFailed16, reListen16, listenBack16, sendFailed16, sendListenBack16, cancel16, status: els.get('vp-status')!.textContent }));
+
+        /* #246 review 7720653200 (V246-R17): the listening chosen before a Mic press survives the reconnects of that
+         * upgrade: a confirmed listener presses Mic and the relay drops while the permission, the TURN reply or the
+         * speaking confirmation is still awaited; the resumed upgrade that is then cancelled, refused, cannot get TURN or
+         * is never confirmed goes back to listening (never off); late grants change nothing and the next reconnect
+         * resumes listening, not the microphone. A listener waiting for a speaker keeps waiting after a refusal; a
+         * speaking membership that cannot be sent steps back to listening */
+        const r17: Record<string, boolean> = {};
+        const confirmedListener = async (epoch: string): Promise<FakeWs> => {
+            const w = joinAs('TAG', true);
+            click('vp-listen');
+            w.recv(rosterOf(epoch, 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+            await tick3();
+            return w;
+        };
+        const reconnect17 = async (): Promise<FakeWs> => { lastWs().drop(); nextOneShot(); const w = lastWs(); w.open(); await tick3(); return w; };
+        /* (a) pending permission, two reconnects, then a cancel: listening on the new connection; the late grants of
+         * all three requests turn nothing on; the next reconnect listens again with no permission request */
+        await confirmedListener('k17a');
+        gumMode = 'defer';
+        const gA17 = gum;
+        click('vp-mic');
+        await tick3();
+        await reconnect17();
+        const wA17 = await reconnect17();
+        r17['pendingKept'] = statusIs('stMicAsk') && micPressed() && gum === gA17 + 3;
+        click('vp-mic');
+        await tick3();
+        r17['cancelListens'] = pm.mode === 'listen' && !micPressed() && listenJoins(wA17, 0) === 1 && speakJoins(wA17, 0) === 0;
+        while (gumHeld.length) { gumHeld.shift()!(); await tick3(); }
+        gumMode = 'ok';
+        r17['lateGrants'] = pm.mode === 'listen' && speakJoins(wA17, 0) === 0 && lastAudio()!.readyState === 'ended';
+        const wA17b = await reconnect17();
+        r17['thenListen'] = pm.mode === 'listen' && gum === gA17 + 3 && listenJoins(wA17b, 0) === 1 && speakJoins(wA17b, 0) === 0;
+        click('vp-leave-room');
+        /* (b) pending permission, reconnect, the resumed request refused: listening */
+        await confirmedListener('k17b');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'deny';
+        const wB17 = await reconnect17();
+        gumMode = 'ok';
+        r17['denyListens'] = pm.mode === 'listen' && !micPressed() && listenJoins(wB17, 0) === 1 && speakJoins(wB17, 0) === 0;
+        gumHeld.shift()!();
+        await tick3();
+        click('vp-leave-room');
+        /* (c) granted but not yet confirmed, reconnect: the resumed speaking membership is never confirmed: listening */
+        await confirmedListener('k17c');
+        click('vp-mic');
+        await tick3();
+        const wC17 = await reconnect17();
+        const resumedC17 = pm.mode === 'speak' && speakJoins(wC17, 0) === 1;
+        fire(5000);
+        await tick3();
+        r17['timeoutListens'] = resumedC17 && pm.mode === 'listen' && !micPressed() && listenJoins(wC17, 0) === 1;
+        const wC17b = await reconnect17();
+        r17['timeoutThenListen'] = pm.mode === 'listen' && speakJoins(wC17b, 0) === 0;
+        click('vp-leave-room');
+        /* (d) a relay-only listener: pending permission, reconnect, the resumed upgrade gets no TURN reply: listening
+         * stays the chosen voice (the next reconnect asks TURN for listening and joins as a listener) */
+        const gD17 = gum;
+        await relayListener('k17d');
+        lastWs().recv(turnReply('k17d'));
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        const wD17 = await reconnect17();
+        const turnAskD17 = turnAsks16(wD17, 0) === 1 && statusIs('stTurn');
+        fire(4000);
+        await tick3();
+        const wD17b = await reconnect17();
+        wD17b.recv(turnReply('k17d2'));
+        await tick3();
+        r17['turnListens'] = turnAskD17 && listenJoins(wD17b, 0) === 1 && speakJoins(wD17b, 0) === 0 && gum === gD17 + 1;
+        gumHeld.shift()!();
+        await tick3();
+        click('vp-leave-room');
+        /* (e) a listener waiting for a speaker refuses the microphone: still waiting, and listens once a speaker comes */
+        const wE17 = joinAs('', false);
+        wE17.recv(new Uint8Array([48, 3, 0, 0, 0]));
+        wE17.recv(turnReply('k17e'));
+        click('vp-listen');
+        gumMode = 'deny';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        const waitE17 = pm.mode === 'off' && !micPressed() && statusIs('stWaitSpeaker');
+        wE17.recv(new Uint8Array([48, 3, 1, 1, 0]));
+        await tick3();
+        r17['waitingKept'] = waitE17 && listenJoins(wE17, 0) === 1 && speakJoins(wE17, 0) === 0;
+        click('vp-leave-room');
+        /* (f) the speaking membership of the upgrade cannot be sent: listening stays the chosen voice (the reconnect
+         * joins as a listener, no permission request) */
+        const wF17 = await confirmedListener('k17f');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        wF17.bufferedAmount = 1e9;
+        gumHeld.shift()!();
+        await tick3();
+        wF17.bufferedAmount = 0;
+        const gF17 = gum;
+        const wF17b = await reconnect17();
+        r17['sendFailListens'] = pm.mode === 'listen' && gum === gF17 && listenJoins(wF17b, 0) === 1 && speakJoins(wF17b, 0) === 0;
+        click('vp-leave-room');
+        /* the confirmed microphone still comes back by itself after a reconnect (V246-R01/R14 kept) */
+        await confirmedListener('k17g');
+        click('vp-mic');
+        await tick3();
+        lastWs().recv(rosterOf('k17g', 2, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const wG17 = await reconnect17();
+        r17['confirmedResumes'] = pm.mode === 'speak' && speakJoins(wG17, 0) === 1;
+        click('vp-leave-room');
+        check('#246 V246-R17: a listener\'s Mic upgrade interrupted by reconnects goes back to listening when it is then cancelled, refused, cannot get TURN or is never confirmed (late grants change nothing, the next reconnect listens); a waiting listener keeps waiting after a refusal; a speaking membership that cannot be sent keeps listening; a confirmed microphone still resumes',
+            Object.keys(r17).length === 11 && Object.values(r17).every(Boolean), JSON.stringify({ r17, status: els.get('vp-status')!.textContent, mode: pm.mode }));
+
+        /* V246-R18: an unconfirmed listen keeps its own confirmation deadline through a Mic press: cancelled before the
+         * deadline, the deadline still fails it; cancelled or refused after it, it fails at once (the normal listen
+         * failure: OFF sent, the listen retry); repeated presses arm no new deadline; a late grant joins with its own */
+        const r18: Record<string, boolean> = {};
+        const confirms = (): number => timers.filter((x) => !x.done && x.ms === 5000).length;
+        const offSent = (w: FakeWs, from: number): boolean => w.sent.slice(from).some((b) => is48(b, 1) && b[2] === 0);
+        const listenRetry = (): boolean => timers.some((x) => !x.done && x.ms === 10000);
+        /* cancel before the deadline */
+        const wP18 = joinAs('TAG', true);
+        click('vp-listen');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        r18['oneDeadline'] = confirms() === 1 && pm.mode === 'listen';
+        const fromP18 = wP18.sent.length;
+        fire(5000);
+        await tick3();
+        r18['cancelBefore'] = pm.mode === 'off' && offSent(wP18, fromP18) && listenRetry();
+        while (gumHeld.length) { gumHeld.shift()!(); await tick3(); }
+        fire(10000);
+        await tick3();
+        wP18.recv(rosterOf('p18', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        r18['retryListens'] = pm.mode === 'listen' && statusIs('stListening') && speakJoins(wP18, 0) === 0;
+        click('vp-leave-room');
+        /* cancel after the deadline */
+        const wQ18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        const fromQ18 = wQ18.sent.length;
+        fire(5000);
+        await tick3();
+        const heldQ18 = pm.mode === 'listen' && statusIs('stMicAsk');
+        click('vp-mic');
+        await tick3();
+        fire(0);
+        await tick3();
+        r18['cancelAfter'] = heldQ18 && pm.mode === 'off' && offSent(wQ18, fromQ18) && listenRetry();
+        while (gumHeld.length) { gumHeld.shift()!(); await tick3(); }
+        click('vp-leave-room');
+        /* refused after the deadline */
+        const wR18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        const fromR18 = wR18.sent.length;
+        fire(5000);
+        await tick3();
+        gumHeld.shift()!(true);
+        await tick3();
+        fire(0);
+        await tick3();
+        r18['denyAfter'] = pm.mode === 'off' && offSent(wR18, fromR18) && listenRetry() && !micPressed();
+        click('vp-leave-room');
+        /* granted after the deadline: the speaking membership with its own deadline, confirmed by a late roster */
+        const wS18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        fire(5000);
+        await tick3();
+        gumHeld.shift()!();
+        await tick3();
+        const grantS18 = pm.mode === 'speak' && speakJoins(wS18, 0) === 1 && confirms() === 1;
+        wS18.recv(rosterOf('s18', 1, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        r18['grantAfter'] = grantS18 && pm.mode === 'speak' && statusIs('stSpeaking');
+        gumMode = 'ok';
+        click('vp-leave-room');
+        check('#246 V246-R18: an unconfirmed listen keeps its confirmation deadline through a pending Mic press: a cancel before it still fails at the deadline, a cancel or a refusal after it fails at once (OFF sent, the listen retry joins again); repeated presses add no deadline; a late grant joins with its own and is confirmed',
+            Object.keys(r18).length === 6 && Object.values(r18).every(Boolean), JSON.stringify({ r18, status: els.get('vp-status')!.textContent, mode: pm.mode, confirms: confirms() }));
 
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */

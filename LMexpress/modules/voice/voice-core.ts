@@ -701,6 +701,10 @@ var LmVoiceCoreLib = (function () {
         private cameraPending: Promise<boolean> | null = null;
         private cameraPendingOp = 0;
         membershipConfirmed = false;
+        // V246-R18: micAsk: the operation of the microphone request still waiting for the browser (valid while it is the
+        // current operation; a cancel clears it). confirmLate: the unconfirmed listen's deadline passed while it waited
+        private micAsk = 0;
+        private confirmLate = false;
         deafened = false;
         passphrase = '';
         txState: TransmissionState = {
@@ -913,6 +917,7 @@ var LmVoiceCoreLib = (function () {
 
         async enableMicrophone(): Promise<void> {
             var op = ++this.operation;
+            this.micAsk = op;
             var track: MediaStreamTrack | null = null;
             try {
                 track = await this.capture.open(function (this: LegendVoiceMesh) {
@@ -924,16 +929,15 @@ var LmVoiceCoreLib = (function () {
             } catch (err) {
                 if (op === this.operation) {
                     // #229 V1: a refused microphone drops only the microphone. A listen session goes on
-                    // (its peers and membership stay); an unconfirmed one keeps its bounded confirmation.
-                    if (this.mode === 'listen') {
-                        if (!this.membershipConfirmed) this.armConfirmTimer(op);
-                    } else {
-                        this.reset();
-                    }
+                    // (its peers and membership stay); an unconfirmed one keeps its bounded confirmation (V246-R18:
+                    // the deadline it had, not a new one).
+                    this.micAskEnded(op);
+                    if (this.mode !== 'listen') this.reset();
                     this.onErrorFn(err instanceof Error ? err.message : tr('micBlocked'));
                 }
                 return;
             }
+            if (this.micAsk === op) this.micAsk = 0;
             if (!track || op !== this.operation) return;
             this.mode = 'speak';
             this.membershipConfirmed = false;
@@ -943,7 +947,7 @@ var LmVoiceCoreLib = (function () {
             this.updateTracks();
             try {
                 this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
-                this.armConfirmTimer(op);
+                this.armConfirmTimer();
             } catch (err) {
                 // The server may still hold the listen membership this join was to replace.
                 this.reset();
@@ -966,7 +970,7 @@ var LmVoiceCoreLib = (function () {
             var failed: unknown = null;
             try {
                 this.sendMembershipFn('listen', this.isRelayOnlyFn(), this.passphrase);
-                this.armConfirmTimer(this.operation);
+                this.armConfirmTimer();
             } catch (err) {
                 // A failed downgrade (microphone OFF, speaker ON) must not leave the old speaking
                 // membership on the server: it gets the same bounded OFF as an explicit OFF.
@@ -983,9 +987,11 @@ var LmVoiceCoreLib = (function () {
         // V246-R07: a microphone permission still being asked is cancelled: the grant that comes later is stopped at
         // once by the capture (its generation) and changes nothing; the membership (listening, or none) stays as it is.
         // Nothing to do while the microphone is on (the microphone off is listen()).
+        // V246-R18: an unconfirmed listen keeps the confirmation deadline it had (micAskEnded).
         cancelMicrophone(): void {
             if (this.mode === 'speak' && this.capture.track) return;
             this.capture.close();
+            if (this.micAsk !== 0 && this.micAsk === this.operation) this.micAskEnded(this.micAsk);
             this.onUpdateFn();
         }
 
@@ -1004,7 +1010,7 @@ var LmVoiceCoreLib = (function () {
             this.updateTracks();
             try {
                 this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
-                this.armConfirmTimer(this.operation);
+                this.armConfirmTimer();
             } catch (err) {
                 this.reset();
                 this.requestOff(0);
@@ -1247,19 +1253,36 @@ var LmVoiceCoreLib = (function () {
         }
 
         private clearConfirmTimer(): void {
+            this.confirmLate = false;
             if (this.confirmTimer !== null) {
                 clearTimeout(this.confirmTimer);
                 this.confirmTimer = null;
             }
         }
 
-        private armConfirmTimer(op: number): void {
+        // The bounded confirmation of the membership just sent (ms: what is left of a kept deadline). Only the newest
+        // armed timer acts (clearConfirmTimer: a newer membership, listen, the camera membership or a reset).
+        // V246-R18: the deadline belongs to the membership, not to a microphone request asked meanwhile (which bumps
+        // the operation): an unconfirmed listen whose deadline passes while that request waits is judged when the
+        // request ends (micAskEnded: a refusal or a cancel fails it at once; a grant replaces the membership).
+        // V246-R18: the microphone request of operation op ended with no new membership (refused or cancelled): an
+        // unconfirmed listen whose deadline passed meanwhile fails now (at once, the normal listen failure); one whose
+        // deadline has not passed keeps its running timer. No new deadline, so repeated presses never extend it.
+        private micAskEnded(op: number): void {
+            if (this.micAsk === op) this.micAsk = 0;
+            if (!this.confirmLate) return;
+            this.confirmLate = false;
+            if (this.mode === 'listen' && !this.membershipConfirmed && this.confirmTimer === null) this.armConfirmTimer(0);
+        }
+
+        private armConfirmTimer(ms?: number): void {
             this.clearConfirmTimer();
             var self = this;
             var timer = setTimeout(function () {
                 if (self.confirmTimer !== timer) return;
                 self.confirmTimer = null;
-                if (self.operation !== op || self.mode === 'off' || self.membershipConfirmed) return;
+                if (self.mode === 'off' || self.membershipConfirmed) return;
+                if (self.mode === 'listen' && self.micAsk !== 0 && self.micAsk === self.operation) { self.confirmLate = true; return; }
                 var wasSpeaking = self.mode === 'speak';
                 self.reset();
                 // The server may have accepted the join without its roster reaching us: retire it.
@@ -1268,7 +1291,7 @@ var LmVoiceCoreLib = (function () {
                 self.onUpdateFn();
                 if (wasSpeaking) self.onErrorFn(tr('signalFailed'));
                 else if (self.onListenFailedFn) self.onListenFailedFn();
-            }, MEMBERSHIP_CONFIRM_MS);
+            }, ms === undefined ? MEMBERSHIP_CONFIRM_MS : ms);
             if (timer && typeof (timer as unknown as { unref?: () => void }).unref === 'function') {
                 (timer as unknown as { unref: () => void }).unref();
             }
