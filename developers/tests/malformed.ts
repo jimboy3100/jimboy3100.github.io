@@ -1718,6 +1718,7 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(sourcePaths.readStateTable(), ctx);
+        testHelpers.loadActionPolicy(ctx);
         vm.runInContext([
             'var spects = window.spects = [];',
             'var defaultmapsettings = window.defaultmapsettings = { shortMass: false, virMassShots: false };',

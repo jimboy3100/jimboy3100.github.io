@@ -87,7 +87,8 @@
             if (!t || typeof t[m] !== 'function') return 1;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
             /* u is not null below: t (u && u.target) was checked */
-            if (bound && !(/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).target === bound.target && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).sock === bound.sock && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).gen === bound.gen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).life === bound.life && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).focus === bound.focus)) return 2;
+            /* (the comparison of the split macros too: lmActionPolicy.sameUnit, runtime-globals.js, #253 MB-A08) */
+            if (bound && !lmActionPolicy.sameUnit(bound, /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite))) return 2;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return 3;
             if (!/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return 4;
             /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation

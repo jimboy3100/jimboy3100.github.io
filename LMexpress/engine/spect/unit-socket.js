@@ -903,14 +903,16 @@
             const view = this.createView(1);
             view.setUint8(0, action);
             const sent = this.sendMessage(view);
-            if (sent) {
-                if (action === 17 || (action >= 26 && action <= 28)) {
+            /* what went out: a split or a feed, as the main player's sendAction reads it (lmActionPolicy.actionKind, #253 MB-A07) */
+            const kind = sent ? lmActionPolicy.actionKind(action) : 0;
+            if (kind !== 0) {
+                if (kind > 0) {
                     if (window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function')
                         window.MergeTimerController.onSplitRequest(this);
                     if (this.player === true && window._lmHooks && window._lmHooks.has('unitSplitSent'))
                         window._lmHooks.emit('unitSplitSent', { unit: this });
                 }
-                else if (action === 21 && this.player === true && window._lmHooks && window._lmHooks.has('unitEjectSent')) {
+                else if (this.player === true && window._lmHooks && window._lmHooks.has('unitEjectSent')) {
                     window._lmHooks.emit('unitEjectSent', { unit: this });
                 }
             }

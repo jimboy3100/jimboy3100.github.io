@@ -90,7 +90,8 @@
                 return 1;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
             /* u is not null below: t (u && u.target) was checked */
-            if (bound && !( /** @type {LmActiveUnitLite} */(u).target === bound.target && /** @type {LmActiveUnitLite} */ (u).sock === bound.sock && /** @type {LmActiveUnitLite} */ (u).gen === bound.gen && /** @type {LmActiveUnitLite} */ (u).life === bound.life && /** @type {LmActiveUnitLite} */ (u).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ (u).focus === bound.focus))
+            /* (the comparison of the split macros too: lmActionPolicy.sameUnit, runtime-globals.js, #253 MB-A08) */
+            if (bound && !lmActionPolicy.sameUnit(bound, /** @type {LmActiveUnitLite} */ (u)))
                 return 2;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen()))
                 return 3;

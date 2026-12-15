@@ -411,7 +411,7 @@ if (groups.on()) {
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
-    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
+    const cursorM = block(sp, '    sendCursor() {'), rule = [testHelpers.actionPolicySource(), block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
     const aimM = ['    _lmAimSend() {', '    _lmAimLined() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
     if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m)) check('sendPosition / sendCursor / _lmAimSend / lmMbInactiveMoves / lmMbInactiveMode / lmAimBackpressure found', false);
@@ -2416,7 +2416,7 @@ if (groups.on()) {
             c['requestAnimationFrame'] = (f: (ts: number) => void) => { clk.frames.push(f); return clk.frames.length; };
             c['cancelAnimationFrame'] = () => { clk.frames = []; };
             const clockFn = block(v4, 'function lmClockMs(') || '';
-            vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m!.trim()).join(',\n') + '\n});\n' +
+            vm.runInContext(testHelpers.actionPolicySource() + au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m!.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
                 'window._lmSplitDelay = function (n) { return 40 * n; };', c);
             const who = (name: string, o: object): void => {
@@ -7552,6 +7552,7 @@ if (groups.on()) {
     };
     waCtx['window'] = waCtx;
     vm.createContext(waCtx);
+    testHelpers.loadActionPolicy(waCtx);
     vm.runInContext(waSrc, waCtx);
     const sendPos = waLm['sendPosition'] as (c?: unknown, t?: unknown, sc?: unknown, p?: boolean, fa?: boolean) => unknown;
     sendPos.call(waLm, undefined, undefined, undefined, false, false); /* seed aim (250, 350) while focused */
@@ -7600,6 +7601,7 @@ if (groups.on()) {
     };
     usCtx['window'] = usCtx;
     vm.createContext(usCtx);
+    testHelpers.loadActionPolicy(usCtx);
     vm.runInContext(usSrc, usCtx);
     const uUnit = Object.assign(new (UsCtor as unknown as { new(): Record<string, unknown> })(), {
         player: true, active: true, number: 1, playerX: 100, playerY: 200, _lmLife: 1, _lmCentreLife: 1,
@@ -9288,6 +9290,83 @@ if (groups.on()) {
     check('DLM-R06 signal bars: a stall after the first update = 1 (no gap measured yet), recovery = 4, a second stall 2 s later = 1 (one long gap does not stretch the limit), a new socket starts again (4, then 1 after its own stall), no update yet = 4, another unit steady = 4',
         fresh === 4 && one === 4 && stall1 === 1 && steady7 === 4 && recovered === 4 && stall2 === 1 && newSock === 4 && newOne === 4 && newStall === 1 && p1Clean,
         JSON.stringify({ fresh, one, stall1, steady7, recovered, stall2, newSock, newOne, newStall, p1Clean }));
+}
+
+/* #253 RC-05: one manual action policy (runtime-globals.js LmActionPolicy, its instance lmActionPolicy) for the
+ * main player and the Multibox units. The real P1 sendPosition (ws-aim-auth.js) and the real unit aim
+ * (unit-send.js _lmAimTarget) aim alike with Limit position in all 8 directions and with the cursor on the centre
+ * (no direction yet: the cursor, MB-A04; P1 ran 50000 off in the dance clock's direction before); the inactive
+ * aim, the 1 s keepalive, the split opcodes and the player comparison are the policy's (MB-A03/05/06/07/08) */
+if (groups.on()) {
+    const pol = vm.createContext({ window: {}, Date, Math, Number });
+    testHelpers.loadActionPolicy(pol);
+    type Policy = {
+        lineAim(o: { x: number; y: number }, s: boolean, cx: number, cy: number, ox: number, oy: number, last: number | undefined, now: number): number;
+        inactiveAim(m: string, p: boolean, o: boolean): string;
+        repeats(...a: unknown[]): boolean;
+        multiSplitOp(t: string, n: number): number;
+        actionKind(op: number): number;
+        sameUnit(a: object, b: object): boolean;
+    };
+    const P = vm.runInContext('lmActionPolicy', pol) as Policy;
+    /* P1: the real sendPosition, its centre playerX/Y (no lmPlayerPoint here), raw = world (no Rotate Map) */
+    const p1Sent: number[][] = [];
+    const p1: Record<string, unknown> = {
+        play: true, pause: false, dance: false, lineSplitActive: false, socket: {}, _connectSeq: 1, _lmLife: 1, protocolKey: 9,
+        cursorX: 0, cursorY: 0, playerX: 100, playerY: 200, viewXTrue: 100, viewYTrue: 200, vector: [[false, false]], vnr: 0,
+        serverType: 'agario', integrity: false, isSocketOpen: () => true, _lmConnIs: () => true, translateX: (x: number) => x, translateY: (y: number) => y,
+        createView: (n: number) => new DataView(new ArrayBuffer(n)), sendMessage: (v: DataView) => { p1Sent.push([v.getInt32(1, true), v.getInt32(5, true)]); return true; }
+    };
+    const p1Ctx: Record<string, unknown> = {
+        console, DataView, ArrayBuffer, Date, Number, Math, legendmod: p1, application: {}, autoPlay: false, multiboxPlayerEnabled: 0, multiboxFollowMouse: false,
+        lockPosition: false, followStraight: true, userBots: { startedBots: false, isAlive: false }, lmAimBackpressure: () => false, lmMbInactiveMode: () => 'stay',
+        _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    p1Ctx['window'] = p1Ctx;
+    vm.createContext(p1Ctx);
+    testHelpers.loadActionPolicy(p1Ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-aim-auth.js'), 'utf8'), p1Ctx);
+    const p1Aim = (dx: number, dy: number): string => {
+        p1['cursorX'] = 100 + dx; p1['cursorY'] = 200 + dy; p1Sent.length = 0;
+        (p1['sendPosition'] as (...a: unknown[]) => unknown).call(p1, undefined, undefined, undefined, false, false);
+        return p1Sent.length ? (p1Sent[0]![0]! - 100) + ',' + (p1Sent[0]![1]! - 200) : 'none';
+    };
+    /* the unit: its real _lmAimTarget, centre (2000, 3000) of this life, the one you control */
+    const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-send.js'), 'utf8');
+    const uCtx: Record<string, unknown> = { Date, Math, Number, followStraight: true, multiboxPlayerEnabled: 2, legendmod: { cursorX: 0, cursorY: 0, dance: false, lineSplitActive: false } };
+    uCtx['window'] = uCtx;
+    vm.createContext(uCtx);
+    testHelpers.loadActionPolicy(uCtx);
+    const unit = vm.runInContext('({' + sourceAst.symbols(usSrc, 'unit-send.js').members('_lmAimTarget') + '})', uCtx) as { _lmAimTarget(): number[] } & Record<string, unknown>;
+    Object.assign(unit, { number: 2, playerX: 2000, playerY: 3000, _lmLife: 4, _lmCentreLife: 4 });
+    const unitAim = (dx: number, dy: number): string => {
+        const lm = uCtx['legendmod'] as Record<string, number>;
+        lm['cursorX'] = 2000 + dx; lm['cursorY'] = 3000 + dy;
+        const a = unit._lmAimTarget();
+        return (a[0]! - 2000) + ',' + (a[1]! - 3000);
+    };
+    /* the cursor on the centre before any direction first (no direction yet), then the 8 directions, then on the centre again (the last one kept) */
+    const offs: Array<[number, number]> = [[0, 0], [0, -300], [300, -300], [300, 0], [300, 300], [0, 300], [-300, 300], [-300, 0], [-300, -300], [0, 0]];
+    const p1Out = offs.map(([dx, dy]) => p1Aim(dx, dy)), unitOut = offs.map(([dx, dy]) => unitAim(dx, dy));
+    const want = ['0,0', '0,-50000', '50000,-50000', '50000,0', '50000,50000', '0,50000', '-50000,50000', '-50000,0', '-50000,-50000', '-50000,-50000'];
+    check('#253 MB-A04: Limit position aims alike for P1 (sendPosition) and a unit (_lmAimTarget) through lmActionPolicy.lineAim: the 8 directions 50000 from its own centre, the cursor on the centre before any direction: the cursor, after one: that direction',
+        p1Out.join(' ') === want.join(' ') && unitOut.join(' ') === want.join(' '), JSON.stringify({ p1Out, unitOut }));
+    const o = { x: 0, y: 0 };
+    const dance = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => P.lineAim(o, false, 5, 5, 0, 0, undefined, 40 * k + 1) === k).every(Boolean);
+    const inactive = [['target', true, true], ['target', false, true], ['move', true, true], ['move', true, false], ['stay', true, true]]
+        .map(([m, p, f]) => P.inactiveAim(m as string, p as boolean, f as boolean)).join();
+    /* the keepalive: the same int32 target, key, connection and life within 1 s; anything else goes */
+    const rep = [P.repeats(10.4, 20.9, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5999), P.repeats(10, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 6000), P.repeats(11, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(10, 20, 8, 1, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 2, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 1, 3, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(0, 0, 7, 1, 2, undefined, undefined, 7, 1, 2, undefined, 100)].join();
+    const ops = ['imsolo', 'agar2', 'garix', 'private', 'agario', 'senpa', 'expandingland'].map((t) => [2, 3, 4].map((n) => P.multiSplitOp(t, n)).join('/')).join(' ');
+    const kinds = [17, 28, 26, 27, 21, 1, 16, 22, 23].map((op) => P.actionKind(op)).join();
+    const id = { target: p1, sock: 1, gen: 2, life: 3, lifeGen: 4, focus: 5 };
+    const same = [P.sameUnit(id, { ...id }), ...(['target', 'sock', 'gen', 'life', 'lifeGen', 'focus'] as const).map((k) => P.sameUnit(id, { ...id, [k]: {} }))].join();
+    check('#253 RC-05: the policy\'s dance clock, inactive aim, 1 s keepalive (with connection and life, MB-A06), split opcodes (MB-A03), sent action kinds (MB-A07) and player comparison (MB-A08)',
+        dance && inactive === 'target,hold,move,hold,hold' && rep === 'true,false,false,false,false,false,false' &&
+        ops === '28/26/27 28/26/27 28/26/27 28/26/27 0/0/0 0/0/0 0/0/0' && kinds === '1,2,3,4,-1,0,0,0,0' && same === 'true,false,false,false,false,false,false',
+        JSON.stringify({ dance, inactive, rep, ops, kinds, same }));
 }
 
 groups.done();
