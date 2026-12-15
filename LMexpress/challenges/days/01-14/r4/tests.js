@@ -370,12 +370,9 @@ const { sdk, A } = new Function(read('../../../sdk/src/core/trophy-core.js') + '
     const listeners = (m) => ({ on(k, f) { const a = m.get(k) || new Set(); a.add(f); m.set(k, a); }, off(k, f) { m.get(k)?.delete(f); } });
     const dispatch = (m, k, v) => { for (const f of m.get(k) || [])
         f(v); };
-    const scopeOf = () => { const undo = []; const keep = (u) => { undo.push(u); return u; }; return { listen(t, k, f, o) { t.addEventListener(k, f, o); return keep(() => t.removeEventListener(k)); }, event(E, k, f) { if (!E)
-            return () => { }; E.on(k, f); return keep(() => E.off(k, f)); }, hook(H, k, f) { if (!H)
-            return () => { }; H.on(k, f); return keep(() => H.off(k, f)); }, dispose() { while (undo.length)
-            undo.pop()(); } }; };
-    const W = { performance: { now: () => time }, document: { hidden: false, addEventListener(k, f) { vis.set(k, f); }, removeEventListener(k) { vis.delete(k); } }, defaultmapsettings: { dyingLightCycle: true }, LMEvents: listeners(events), _lmHooks: listeners(hooks), lmUtil: { scope: () => scopeOf() },
+    const W = { performance: { now: () => time }, document: { hidden: false, addEventListener(k, f) { vis.set(k, f); }, removeEventListener(k) { vis.delete(k); } }, defaultmapsettings: { dyingLightCycle: true }, LMEvents: listeners(events), _lmHooks: listeners(hooks),
         LMDyingLight: { _lm: 1, addPart(p) { parts[p.name] = p; }, intensity: () => intensity, isEnabled: () => enabled, replay: () => null, replayScoped: () => false } };
+    new Function('window', 'setTimeout', 'clearTimeout', read('../../../../modules/utils/_namespace.js'))(W, () => 1, () => { });
     new Function('window', 'setTimeout', 'clearTimeout', script.slice(script.lastIndexOf('(function () {', marker)))(W, () => 1, () => { });
     const director = parts.director;
     director.start(1);
