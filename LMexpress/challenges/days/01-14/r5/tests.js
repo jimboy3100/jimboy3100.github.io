@@ -421,6 +421,7 @@ const { sdk, A } = new Function(read('../../../sdk/src/core/trophy-core.js') + '
         f(v); };
     const W = { performance: { now: () => time }, document: { hidden: false, addEventListener(k, f) { vis.set(k, f); }, removeEventListener(k) { vis.delete(k); } }, defaultmapsettings: { dyingLightCycle: true }, LMEvents: listeners(events), _lmHooks: listeners(hooks),
         LMDyingLight: { _lm: 1, addPart(p) { parts[p.name] = p; }, intensity: () => intensity, isEnabled: () => enabled, replay: () => null, replayScoped: () => false } };
+    new Function('window', 'setTimeout', 'clearTimeout', read('../../../../modules/utils/_namespace.js'))(W, () => 1, () => { });
     new Function('window', 'setTimeout', 'clearTimeout', script.slice(script.lastIndexOf('(function () {', marker)))(W, () => 1, () => { });
     const director = parts.director;
     director.start(1);

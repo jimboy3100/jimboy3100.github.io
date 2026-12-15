@@ -82,8 +82,9 @@ interface LmUi {
     trapFocus?: (box: HTMLElement, win?: HTMLElement) => () => void;
     /* #253 RC-11 / #267: one window's close key, focus and Escape (modal-chrome.js LmWindowControl) */
     windowControl?: (o: LmWindowControlOptions) => LmWindowControlApi;
-    /* #266 FX-INPUT-06: one press of the "Close window" command for a mouse or gamepad button (the close route) */
-    closePress?: () => void;
+    /* #266 FX-INPUT-06: one press of the "Close window" command for a mouse or gamepad button (the close route);
+     * true: a window took it */
+    closePress?: () => boolean;
     /* the focus back to a window's opener when it closes, while the focus is still the window's and it is in front */
     focusBack?: (root: HTMLElement | null, back: HTMLElement | null) => void;
     /* a div control the keyboard reaches and presses (role, tabindex 0, Enter / Space click; modal-chrome.js) */
