@@ -767,8 +767,13 @@ function lmMbAccNext() {
  * and, never having asked, sets no 10 min retry wait (failAt) at its end, so a bound account restored at page
  * start signs in on its own once Google is ready. A refusal by Google itself (its cool-down, a click needed)
  * stays a failed refresh: the badge says how to sign in again (one click on it). */
+/* #240 review PACC-R19: Google's request still open when the run's 20 s are over ends by Google's own deadline
+ * (One Tap 15 s, master-oauth.js _lmGisRefresh): the run waits for that answer, at most this long more */
+var LM_MB_ACC_ASK_GRACE = 16000;
 function lmMbAccRefreshRun(a: LmMbAccount) {
     var settled = false, timer = 0, retry = 0, rev = a.rev || 0, notAsked = false;
+    /* asking: this run's request to Google not answered yet; local: the run ended by its own wait, not by an answer */
+    var asking = false, local = false, over = false;
     var end = function (token: string | null, userID?: string, expiresIn?: number) {
         if (settled) return;
         settled = true;
@@ -781,7 +786,8 @@ function lmMbAccRefreshRun(a: LmMbAccount) {
         /* only a token of this very account (One Tap or Facebook may answer with another one) */
         var ok = superseded ? lmMbAccById(a.id) === a && lmMbAccValid(a, Date.now())
             : !!token && lmMbAccById(a.id) === a && lmMbAccIdOf(a.provider, token, userID) === a.id && !!lmMbAccSave(a.provider, token, userID, expiresIn);
-        if (!ok && !superseded && !notAsked) a.failAt = Date.now();
+        /* PACC-R19: a wait of ours that ran out with Google's answer still to come is no refusal by Google */
+        if (!ok && !superseded && !notAsked && !(local && a.provider === 'google')) a.failAt = Date.now();
         a.busy = false;
         var w = a.waiters || [];
         a.waiters = [];
@@ -789,22 +795,41 @@ function lmMbAccRefreshRun(a: LmMbAccount) {
         for (var i = 0; i < w.length; i++) { try { w[i](ok); } catch (e) { console.error('[SPECT] Saved account refresh:', e); } }
         lmMbAccNext();
     };
-    timer = setTimeout(function () { end(null); }, 20000);
+    timer = setTimeout(function () {
+        timer = 0;
+        if (settled) return;
+        /* PACC-R19: Google still has this run's request: its answer (a token, or its refusal at its own deadline)
+         * ends the run and decides failAt; the next account waits for it, bounded (LM_MB_ACC_ASK_GRACE). The units
+         * waiting have their own bound (LM_MB_ACC_WAIT) */
+        if (asking) {
+            over = true;
+            timer = setTimeout(function () { timer = 0; local = true; end(null); }, LM_MB_ACC_ASK_GRACE);
+            return;
+        }
+        local = true;
+        end(null);
+    }, 20000);
     var askGoogle = function () {
         retry = 0;
         notAsked = false;
         if (settled) return;
         try {
             if (lmMbAccById(a.id) !== a || typeof window._lmGisRefresh !== 'function') { end(null); return; }
+            asking = true;
             window._lmGisRefresh(function (t: string | null, waitMore?: boolean) {
+                /* this run's own request only: a run that ended ignores it (end: settled) */
+                asking = false;
                 if (!t && waitMore === true && !settled) {
                     notAsked = true;
+                    /* past the 20 s: no new request (it ends, never asked: no retry wait) */
+                    if (over) { end(null); return; }
                     if (!retry) retry = setTimeout(askGoogle, 1000) as unknown as number;
                     return;
                 }
                 end(t);
             }, a.email, true);
         } catch (e) {
+            asking = false;
             end(null);
         }
     };
@@ -1390,7 +1415,13 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             var la = window._lwAuth, lp = la ? String(la.provider || '') : '';
             v.provider = lp === 'google' || lp === 'facebook' || lp === 'discord' ? lp : '';
             var lst = la ? String(la.state || '') : '';
-            v.state = !v.provider ? 'guest' : lst === 'logged_in' && open ? 'signedIn' : lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ? 'connecting' : 'inactive';
+            /* #240 review PACC-R18: _lwAuth.state survives a logout and a retry (agar-auth.js): signed in only with this
+             * socket's own confirmation (loginConfirmed, set by the login response, reset by every connect) and no
+             * login retry running; a kept logged_in still waiting for that confirmation is connecting */
+            var confirmed = lm.loginConfirmed === true && !window._lwAuthRetrying;
+            var waiting = lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ||
+                (lst === 'logged_in' && open && (window._lwAuthRetrying === true || lm.accessTokenSent === true));
+            v.state = !v.provider ? 'guest' : lst === 'logged_in' && open && confirmed ? 'signedIn' : waiting ? 'connecting' : 'inactive';
             return v;
         }
         v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';

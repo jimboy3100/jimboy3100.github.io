@@ -27,6 +27,7 @@
             }
             this._lmReconnWs = null;
             this._lmReconnGaveUpWs = null;
+            this._lmReconnIntent = null;
             /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
             if (this._lmConnWatchTimer) {
                 clearTimeout(this._lmConnWatchTimer);

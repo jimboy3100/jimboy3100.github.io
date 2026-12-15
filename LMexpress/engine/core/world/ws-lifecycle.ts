@@ -142,6 +142,14 @@
              * may connect elsewhere inside it (a new ws and _connectSeq) */
             var lastWs = this.ws;
             var closeSeq = this._connectSeq;
+            /* #232 ARCH-R09 (#253 RC-01): the intent that owns the closed connection: the one its connect
+             * committed (_lmConnCommit) when it is this connection's, else the one as the close begins. A newer
+             * choice that opens no socket yet (master's newer discovery: a region or mode pick; an account-domain
+             * logout wait) made since, also in the hooks below or in the retry wait, owns the connection: the
+             * private retry of the closed one does not reopen the arena the player chose to leave */
+            var _lmCommitNow = this._lmConnCommit;
+            var _lmCloseIntent: LmConnIntent | null = _lmCommitNow && _lmCommitNow.seq === closeSeq ? _lmCommitNow
+                : (typeof this._lmConnIntent === 'function' ? this._lmConnIntent() : null);
             /* the closed life, read before the hooks below (#146 LM-B01 follow-up: a connect() inside
              * them makes a new one) */
             var _lmClosedAlive = !!this.play;
@@ -266,7 +274,11 @@
             }
 
             /* ── Private server auto-reconnect with proper backoff ── */
-            if (_isPrivateServer && !_lmOutdated && !_lmSuperseded) {
+            /* #232 ARCH-R09: only while the closed connection's intent still owns the connection (above); the
+             * master path keeps its own generation checks (onDisconnect's delayed retries) */
+            var _lmCloseOwned = !_lmCloseIntent || typeof this._lmConnOwns !== 'function' || this._lmConnOwns(_lmCloseIntent);
+            if (_isPrivateServer && !_lmOutdated && !_lmSuperseded && _lmCloseOwned) {
+                this._lmReconnIntent = _lmCloseIntent;
                 /* Cancel any pending reconnect timer to prevent parallel chains */
                 if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
 
@@ -304,11 +316,19 @@
                     /* the connection this retry is for: a connect made meanwhile owns the connection
                      * now, and the retry must not take it back to the old server */
                     var retrySeq = closeSeq;
+                    var retryIntent = _lmCloseIntent;
                     var retryTimer = setTimeout(function () {
                         /* Only the current timer may release its handle. */
                         if (self._reconnTimer !== retryTimer) return;
                         self._reconnTimer = null;
                         if (self._connectSeq !== retrySeq) return;
+                        /* #232 ARCH-R09: a newer choice made in the wait that opens no socket yet (master's newer
+                         * discovery, an account-domain logout wait) owns the connection: this retry, the old
+                         * owner's, is retired and opens nothing; the newer choice connects itself */
+                        if (retryIntent && !self._lmConnOwns(retryIntent)) {
+                            self._lmReconnWs = null;
+                            return;
+                        }
                         console.log(consoleMsgLM + ' Reconnecting to ' + lastWs);
                         if (window.core && window.core.connect && lastWs) {
                             self._lmAutoReconnect = true;
@@ -452,6 +472,14 @@
             if (!ws) return false;
             if (this.socket && this.socket.readyState <= 1) return false;
             if (!this._reconnTimer && this.ws !== ws) return false;
+            /* #232 ARCH-R09: nor once a newer choice that opens no socket yet owns the connection (master's newer
+             * discovery, an account-domain logout wait): the waiting retry, the old owner's, is retired */
+            var mark = this._lmReconnIntent;
+            if (mark && !this._lmConnOwns(mark)) {
+                if (this._reconnTimer) { clearTimeout(this._reconnTimer); this._reconnTimer = null; }
+                this._lmReconnWs = null;
+                return false;
+            }
             if (this._reconnTimer) clearTimeout(this._reconnTimer);
             this._reconnTimer = null;
             this._lmReconnGaveUpWs = null;
