@@ -1127,11 +1127,15 @@
             _histPaused = false;
         }
     }
+    /* #264 DCE-08d: false when the storage refused the removal (the history stays; the window says so) */
     function clearHistory() {
         try {
             localStorage.removeItem(HISTORY_KEY);
+            return true;
         }
-        catch (e) { }
+        catch (e) {
+            return false;
+        }
     }
     /* ---- cross-domain settings auto-sync (legendmod.ml <-> github.io <-> expanding.land) */
     var SYNC_ORIGINS = [

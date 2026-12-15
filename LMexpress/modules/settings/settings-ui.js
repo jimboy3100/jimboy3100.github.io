@@ -59,8 +59,15 @@
                     return;
                 if (!LegendSettingsfirstAPI(window.LegendJSON, window.switcheryLegendSwitch))
                     return;
-                if (typeof window.copy === 'function' && window.copy($('#export-settings').val()) && window.toastr) {
-                    toastr.success(xT('lmx.ex.settingsCopied'));
+                if (typeof window.copy !== 'function')
+                    return;
+                /* #264 DCE-08a: a copy the browser refused is told (the export stays in the box above and Download saves it) */
+                var copied = window.copy($('#export-settings').val());
+                if (window.toastr) {
+                    if (copied)
+                        toastr.success(xT('lmx.ex.settingsCopied'));
+                    else
+                        toastr.warning(xT('game2.copyFailed'));
                 }
             }, 0);
         });
@@ -628,6 +635,11 @@
                                 if (window.toastr)
                                     toastr.success(xT('lmx.ex.historyRestored'));
                             }
+                            else if (window.toastr) {
+                                /* #264 DCE-08e: refused (the entry is gone, the settings changed meanwhile, the storage refused):
+                                 * the restore is all or nothing, so nothing changed; the rows are drawn again */
+                                toastr.warning(xT('lmx.ex.historyNotRestored'));
+                            }
                             renderRows();
                             focusIn();
                         });
@@ -643,8 +655,9 @@
             }
         }
         clearBtn.addEventListener('click', function () {
-            if (LM.settings && typeof LM.settings.clearHistory === 'function')
-                LM.settings.clearHistory();
+            /* #264 DCE-08d: a removal the storage refused keeps the rows and says so (it looked like a dead button) */
+            if (LM.settings && typeof LM.settings.clearHistory === 'function' && LM.settings.clearHistory() === false && window.toastr)
+                toastr.warning(xT('lmx.ex.historyNotCleared'));
             renderRows();
             focusIn();
         });

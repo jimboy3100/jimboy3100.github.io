@@ -6220,6 +6220,96 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             }), J(r02));
     }
 }
+{
+    /* #264 DCE-08a/d/e: the real settings-ui.js (its Export copy, the history window's Clear and Apply) with a recording
+     * page, and the real settings-io.js clearHistory: a copy the browser refused, a history removal the storage refused
+     * and a restore the history owner refused are told (they were silent: no message, the rows redrawn as before);
+     * the success cases keep their own message and a refused one shows no success */
+    class N8 {
+        textContent = ''; className = ''; id = ''; type = ''; title = ''; style: Record<string, string> = {}; children: N8[] = []; parentNode: unknown = null;
+        listeners: Record<string, Array<(e?: unknown) => void>> = {};
+        get isConnected() { return true; }
+        setAttribute() { } addEventListener(t: string, f: (e?: unknown) => void) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+        appendChild(c: N8) { this.children.push(c); c.parentNode = this; return c; }
+        remove() { this.parentNode = null; } querySelector() { return null; } contains() { return false; } focus() { }
+    }
+    const made: N8[] = [];
+    const exportTa = { value: '{"ogarioSettings":{"showMass":true}}' };
+    const doc8 = {
+        head: { appendChild() { } }, body: { appendChild(n: N8) { n.parentNode = doc8.body; } }, activeElement: null,
+        querySelector: () => null, getElementById: (id: string) => (id === 'export-settings' ? exportTa : null),
+        createElement: () => { const n = new N8(); made.push(n); return n; }, createTextNode: (t: string) => { const n = new N8(); n.textContent = t; return n; },
+        addEventListener() { }, removeEventListener() { }
+    };
+    const toasts8: string[] = [], timers8: Array<() => void> = [];
+    const ans = { copy: true, clear: true, rollback: true };
+    let exportClick: (() => void) | null = null, histOpen: (() => void) | null = null;
+    const app8 = { _lmExportGen: 0 };
+    const c8: Record<string, unknown> = {
+        JSON, Object, String, RegExp, Date, console: { log() { }, warn() { } }, Math, Array,
+        addEventListener() { }, removeEventListener() { }, document: doc8, localStorage: makeStorage(),
+        setTimeout: (fn: () => void) => { timers8.push(fn); return timers8.length; }, clearTimeout() { },
+        toastr: { success: (m: string) => { toasts8.push('success:' + m); }, warning: (m: string) => { toasts8.push('warning:' + m); }, info() { }, error() { } },
+        _lmxT: (k: string) => k, _lmxE: (k: string) => k, copy: () => ans.copy, application: app8,
+        LM: {
+            settings: {
+                getHistory: () => [{ id: 'h1', bag: 'ogarioSettings', t: 1, diff: { showMass: [true, false] } }],
+                clearHistory: () => ans.clear, rollbackHistory: () => ans.rollback, importTx: () => null,
+                previewRollback: () => [{ bag: 'ogarioSettings', key: 'showMass', from: true, to: false }]
+            }, ui: {}
+        },
+        $: (sel: string) => {
+            const chain: Record<string, unknown> = {
+                before() { return chain; }, clone() { return chain; }, insertAfter() { return chain; }, insertBefore() { return chain; },
+                attr() { return chain; }, hide() { return chain; }, next() { return { css() { } }; }, trigger() { return chain; },
+                click(fn?: () => void) { if (fn && sel === '#export-settings-btn') exportClick = fn; return chain; },
+                on(ev: string, fn: () => void) { if (ev === 'click' && String(sel).includes('lm-settings-history-btn')) histOpen = fn; return chain; },
+                val() { return sel === '#export-settings' ? exportTa.value : ''; }
+            };
+            return chain;
+        }
+    };
+    c8['window'] = c8;
+    vm.createContext(c8);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), c8, { filename: 'settings-ui.js' });
+    (c8['LM'] as { settings: { initUI(): void } }).settings.initUI();
+    /* Export: the core's attempt (application._lmExportGen) counted, then the copy */
+    const exportRun = (copied: boolean) => { ans.copy = copied; toasts8.length = 0; timers8.length = 0; exportClick!(); app8._lmExportGen++; timers8.splice(0).forEach((f) => f()); return J(toasts8); };
+    const exp = { ok: exportRun(true), refused: exportRun(false) };
+    /* the history window: its Clear (the last button made with that text) and a row's Restore, then Apply */
+    const lastBtn = (text: string) => made.filter((n) => n.textContent === text).pop();
+    const press = (n: N8 | undefined) => { (n && n.listeners['click'] || []).forEach((f) => f({ target: n })); };
+    const hist = (clear: boolean, rollback: boolean) => {
+        ans.clear = clear; ans.rollback = rollback; toasts8.length = 0;
+        histOpen!();
+        press(lastBtn('lmx.ex.historyClear'));
+        const afterClear = J(toasts8);
+        toasts8.length = 0;
+        press(lastBtn('lmx.ex.historyRestore'));
+        press(lastBtn('lmx.ex.historyApply'));
+        return { clear: afterClear, apply: J(toasts8) };
+    };
+    const histOk = hist(true, true), histRefused = hist(false, false);
+    /* the history owner (settings-io.js clearHistory): false when the storage refused the removal, true when it is gone */
+    const ioSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), 'settings-io.js');
+    const ioLs = makeStorage();
+    const io8: Record<string, unknown> = { localStorage: ioLs, HISTORY_KEY: 'lmSettingsHistory' };
+    vm.createContext(io8);
+    const clearH = vm.runInContext('(' + ioSrc.symbol('clearHistory') + ')', io8) as () => unknown;
+    ioLs.setItem('lmSettingsHistory', '[1,2,3]');
+    const realRemove = ioLs.removeItem;
+    ioLs.removeItem = () => { throw new Error('refused'); };
+    const ioRefused = clearH();
+    const ioKept = ioLs.getItem('lmSettingsHistory') === '[1,2,3]';
+    ioLs.removeItem = realRemove;
+    const ioOk = clearH();
+    const ok8 = exp.ok === J(['success:lmx.ex.settingsCopied']) && exp.refused === J(['warning:game2.copyFailed']) &&
+        histOk.clear === '[]' && histOk.apply === J(['success:lmx.ex.historyRestored']) &&
+        histRefused.clear === J(['warning:lmx.ex.historyNotCleared']) && histRefused.apply === J(['warning:lmx.ex.historyNotRestored']) &&
+        ioRefused === false && ioKept && ioOk === true && ioLs.getItem('lmSettingsHistory') === null;
+    check('#264 DCE-08a/d/e: a settings export copy the browser refused, a history Clear the storage refused (clearHistory says false, the rows stay) and an Apply the history owner refused are told; the successes keep their own message',
+        ok8, J({ exp, histOk, histRefused, ioRefused, ioKept, ioOk }));
+}
 
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
  * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its

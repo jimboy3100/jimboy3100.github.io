@@ -980,7 +980,8 @@ interface LmSettingsModule {
     rollbackHistory?: (id: string) => boolean;
     /* what rollbackHistory(id) would change, written nowhere (null: the entry is gone) */
     previewRollback?: (id: string) => LmSettingsRollbackChange[] | null;
-    clearHistory?: () => void;
+    /* false: the storage refused the removal (the history stays) */
+    clearHistory?: () => boolean;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
     /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out

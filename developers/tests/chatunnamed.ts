@@ -7239,6 +7239,61 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         JSON.stringify({ offAtLoad, hooked, deferred, joined, offAgar, staysOff, socks: oSocks.length, intervals, cleared }));
 }
 
+/* #264 DCE-08f: the real mini-scripts.js panel in a recording page. Leaderboard History's Start in a live game while
+ * its boards' source (the Director, director.js, loaded after the boot) is not there: the start is refused and the
+ * status says why (it stayed "ready", Start did nothing); once the Director is there the same Start records */
+{
+    class MEl {
+        textContent = ''; className = ''; id = ''; type = ''; disabled = false; value = ''; selected = false; readOnly = false; rows = 0;
+        style: Record<string, string> = {}; attrs: Record<string, string> = {}; kids: MEl[] = [];
+        listeners: Record<string, Array<(e: unknown) => void>> = {};
+        classList = { toggle() { }, add() { }, remove() { }, contains: () => false };
+        get offsetWidth() { return 290; }
+        setAttribute(k: string, v: string) { this.attrs[k] = String(v); }
+        getAttribute(k: string) { return k in this.attrs ? this.attrs[k]! : null; }
+        appendChild(c: MEl) { this.kids.push(c); return c; }
+        addEventListener(t: string, f: (e: unknown) => void) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+        closest(sel: string) { return sel === '[data-lm-mini]' && this.getAttribute('data-lm-mini') !== null ? this : null; }
+        contains() { return true; } blur() { } focus() { }
+        getBoundingClientRect() { return { width: 0, height: 0, top: 0, bottom: 0, right: 0 }; } getClientRects() { return []; }
+    }
+    const all: MEl[] = [];
+    const body = new MEl();
+    const mdoc = {
+        hidden: false, body, activeElement: null,
+        documentElement: { classList: { toggle() { }, contains: () => false } },
+        createElement: () => { const n = new MEl(); all.push(n); return n; },
+        getElementById: () => null, querySelectorAll: () => [], addEventListener() { }, removeEventListener() { }
+    };
+    const ctxM: Record<string, unknown> = {
+        LM: {}, document: mdoc, Element: MEl, HTMLElement: MEl, performance: { now: () => 0 }, innerWidth: 800, innerHeight: 600,
+        setTimeout: () => 1, clearTimeout() { }, addEventListener() { }, removeEventListener() { },
+        LMEvents: { api: { getContext: () => 'live' }, on() { }, off() { } }, _lmxT: (k: string) => k,
+        defaultmapsettings: { showChat: true, streamMode: false }, lmSettingSet: () => true, toastr: { remove() { } }, $: () => ({ foggy() { return this; } })
+    };
+    ctxM['window'] = ctxM;
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(ctxM));
+    const msUi = (ctxM['LM'] as { ui: { miniScripts: { select(v: string): boolean } } }).ui.miniScripts;
+    msUi.select('history');
+    const panel = body.kids[body.kids.length - 1]!;
+    const find = (pred: (n: MEl) => boolean) => all.filter(pred).pop();
+    const status = () => (find((n) => n.className === 'lm-mini-status') || new MEl()).textContent;
+    const pressStart = () => {
+        const b = find((n) => n.getAttribute('data-lm-mini') === 'h-start');
+        (panel.listeners['click'] || []).forEach((f) => f({ target: b, detail: 0, preventDefault() { } }));
+    };
+    const ready = status();
+    pressStart();
+    const refused = { status: status(), startOn: !(find((n) => n.getAttribute('data-lm-mini') === 'h-start') || new MEl()).disabled };
+    /* the Director came: its board recorder (LMDirector.boards) takes the subscription */
+    ctxM['LMDirector'] = { boards: { subscribe: () => () => { } } };
+    pressStart();
+    const started = status();
+    check('#264 DCE-08f: Leaderboard History Start refused while its source (the Director) is not loaded says so and stays pressable (it showed "ready" and did nothing); with the Director it records',
+        ready === 'lmx.mini.state.idle' && refused.status === 'lmx.mini.hist.noSource' && refused.startOn && started === 'lmx.mini.state.waiting',
+        JSON.stringify({ ready, refused, started }));
+}
+
 testHelpers.finishPromise(
     outgoingTranslation().then(incomingTranslation).then(bubbleTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks),
     () => {

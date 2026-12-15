@@ -3875,6 +3875,8 @@ function verifyServerSearch(): void {
     const clicks: string[] = [];
     const toasts: string[] = [];
     const copied: string[] = [];
+    /* what the page's copy (clipboard.js copySync) answers: false when the browser refused it */
+    const copyAnswer = { ok: true };
     let searchCalls: string[] = [];
     const timers = new Map<number, { fn: () => void; ms: number; every: boolean }>();
     let timerId = 0;
@@ -3941,7 +3943,7 @@ function verifyServerSearch(): void {
         _lmxT: (k: string) => k,
         _lmOnLegendWebsite: () => false,
         _lmServerKey,
-        copy: (s: string) => { copied.push(s); },
+        copy: (s: string) => { copied.push(s); return copyAnswer.ok; },
         lmMbLiving: () => living.n,
         legendmod: { _connectSeq: 1, integrity: true, play: false },
         deleteGamemode() { },
@@ -4258,6 +4260,33 @@ function verifyServerSearch(): void {
     (handlers['#copySIPBtn click'] || []).forEach((h) => h({}));
     assert.equal(ctx.getParameterByName('sip', copied[0]!), 'example.test:8443/arena?mode=1&variant=2', 'LM-SEARCH-11: the token is one value');
     assert.equal(ctx.getParameterByName('m', copied[0]!), ':ffa');
+    /* #264 DCE-07d: a server link copy the browser refused is told (it was silent); one that worked stays silent */
+    assert(!toasts.includes('warning:game2.copyFailed'), 'DCE-07d: a copy that worked shows nothing');
+    copyAnswer.ok = false;
+    for (const b of ['#copySIPBtn', '#copySIPandPass', '#copyIPBtn']) {
+        reset();
+        (handlers[b + ' click'] || []).forEach((h) => h({}));
+        assert.deepEqual(toasts, ['warning:game2.copyFailed'], 'DCE-07d: ' + b + ': a refused copy is told');
+    }
+    copyAnswer.ok = true;
+    /* #264 DCE-07a: Previous server with no server played yet (or the storage blocked) says so (it did nothing);
+     * with one it joins it as before */
+    {
+        const w = ctx as unknown as Record<string, unknown>;
+        const hadUtil = w['lmUtil'];
+        w['lmUtil'] = { lsGet: (k: string) => store[k] ?? null, lsSet: (k: string, v: string) => { store[k] = v; return true; } };
+        reset();
+        delete store['lastIP'];
+        (handlers['#lastIPBtn click'] || []).forEach((h) => h({}));
+        assert.deepEqual(toasts, ['info:noPrevServer'], 'DCE-07a: no previous server is said');
+        assert(!clicks.includes('#server-join'), 'DCE-07a: nothing joined');
+        reset();
+        store['lastIP'] = 'prev-arena';
+        (handlers['#lastIPBtn click'] || []).forEach((h) => h({}));
+        assert(clicks.includes('#server-join') && values['#server-token'] === 'prev-arena' && !toasts.length, 'DCE-07a: the previous server is joined, nothing said');
+        delete store['lastIP'];
+        if (hadUtil === undefined) delete w['lmUtil']; else w['lmUtil'] = hadUtil;
+    }
     /* LM-SEARCH-08: the presence names the current server, not a token typed and not joined */
     reset();
     ctx.realmode = null; ctx.region = null;

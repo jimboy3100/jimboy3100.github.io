@@ -771,7 +771,7 @@
                 copy(text, function (ok: boolean) { if (out) out.textContent = T(ok ? 'lmx.mini.diag.copied' : 'lmx.mini.diag.copyFailed'); });
                 break;
             }
-            case 'h-start': lbHist.start(); break;
+            case 'h-start': histRefused = !lbHist.start() && !lbHist.recording && liveContext(); break;
             case 'h-stop': lbHist.stop(); break;
             case 'h-clear': lbHist.clear(); break;
         }
@@ -805,6 +805,7 @@
         var p = ensurePanel();
         if (!p) return;
         refs = {};
+        histRefused = false;
         p.textContent = '';
         var head = el('div', 'lm-mini-head');
         var title = el('span', 'lm-mini-title', T(v === 'diagnostics' ? 'lmx.mini.diag.title' : 'lmx.mini.hist.title'));
@@ -962,14 +963,19 @@
             default: return raw ? T('lmx.mini.hist.group', [name, e.from, e.to]) : T('lmx.mini.hist.groupUnnamed', [e.from, e.to]);
         }
     }
+    /* #264 DCE-08f: a Start the history refused in a live game. Its boards come from the Director's recorder
+     * (director.js, a feature loaded after the boot: not there yet, or its download failed), so Start did nothing
+     * under "ready"; said until a Start works or the view is built again (Start stays: a later try can work) */
+    var histRefused = false;
     function paintHistory() {
         var st = lbHist.state(), live = liveContext();
+        if (st !== 'idle' || !live) histRefused = false;
         var status = refs['status'];
         if (status) {
             status.textContent = st === 'waiting' ? T('lmx.mini.state.waiting') :
                 st === 'recording' ? T('lmx.mini.state.recordingOpen', [mmss(lbHist.elapsed())]) :
                     st === 'stopped' ? T('lmx.mini.state.stopped', [mmss(lbHist.elapsed())]) :
-                        live ? T('lmx.mini.state.idle') : T('lmx.mini.unavailable');
+                        !live ? T('lmx.mini.unavailable') : histRefused ? T('lmx.mini.hist.noSource') : T('lmx.mini.state.idle');
         }
         disable('h-start', lbHist.recording || !live);
         disable('h-stop', !lbHist.recording);

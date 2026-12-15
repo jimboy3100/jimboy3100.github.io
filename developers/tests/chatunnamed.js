@@ -7407,6 +7407,73 @@ function teamFramesCtx(lm) {
     const staysOff = oSocks.length === 1 && intervals === 1;
     check('Agarbot.ovh always on: off agar.io -> no socket or timer; agar.io -> joins (deferred); leaving agar.io -> socket and timer end; an old saved ovhTeam changes nothing', offAtLoad && hooked && deferred && joined && offAgar && staysOff, JSON.stringify({ offAtLoad, hooked, deferred, joined, offAgar, staysOff, socks: oSocks.length, intervals, cleared }));
 }
+/* #264 DCE-08f: the real mini-scripts.js panel in a recording page. Leaderboard History's Start in a live game while
+ * its boards' source (the Director, director.js, loaded after the boot) is not there: the start is refused and the
+ * status says why (it stayed "ready", Start did nothing); once the Director is there the same Start records */
+{
+    class MEl {
+        constructor() {
+            this.textContent = '';
+            this.className = '';
+            this.id = '';
+            this.type = '';
+            this.disabled = false;
+            this.value = '';
+            this.selected = false;
+            this.readOnly = false;
+            this.rows = 0;
+            this.style = {};
+            this.attrs = {};
+            this.kids = [];
+            this.listeners = {};
+            this.classList = { toggle() { }, add() { }, remove() { }, contains: () => false };
+        }
+        get offsetWidth() { return 290; }
+        setAttribute(k, v) { this.attrs[k] = String(v); }
+        getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
+        appendChild(c) { this.kids.push(c); return c; }
+        addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
+        closest(sel) { return sel === '[data-lm-mini]' && this.getAttribute('data-lm-mini') !== null ? this : null; }
+        contains() { return true; }
+        blur() { }
+        focus() { }
+        getBoundingClientRect() { return { width: 0, height: 0, top: 0, bottom: 0, right: 0 }; }
+        getClientRects() { return []; }
+    }
+    const all = [];
+    const body = new MEl();
+    const mdoc = {
+        hidden: false, body, activeElement: null,
+        documentElement: { classList: { toggle() { }, contains: () => false } },
+        createElement: () => { const n = new MEl(); all.push(n); return n; },
+        getElementById: () => null, querySelectorAll: () => [], addEventListener() { }, removeEventListener() { }
+    };
+    const ctxM = {
+        LM: {}, document: mdoc, Element: MEl, HTMLElement: MEl, performance: { now: () => 0 }, innerWidth: 800, innerHeight: 600,
+        setTimeout: () => 1, clearTimeout() { }, addEventListener() { }, removeEventListener() { },
+        LMEvents: { api: { getContext: () => 'live' }, on() { }, off() { } }, _lmxT: (k) => k,
+        defaultmapsettings: { showChat: true, streamMode: false }, lmSettingSet: () => true, toastr: { remove() { } }, $: () => ({ foggy() { return this; } })
+    };
+    ctxM['window'] = ctxM;
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(ctxM));
+    const msUi = ctxM['LM'].ui.miniScripts;
+    msUi.select('history');
+    const panel = body.kids[body.kids.length - 1];
+    const find = (pred) => all.filter(pred).pop();
+    const status = () => (find((n) => n.className === 'lm-mini-status') || new MEl()).textContent;
+    const pressStart = () => {
+        const b = find((n) => n.getAttribute('data-lm-mini') === 'h-start');
+        (panel.listeners['click'] || []).forEach((f) => f({ target: b, detail: 0, preventDefault() { } }));
+    };
+    const ready = status();
+    pressStart();
+    const refused = { status: status(), startOn: !(find((n) => n.getAttribute('data-lm-mini') === 'h-start') || new MEl()).disabled };
+    /* the Director came: its board recorder (LMDirector.boards) takes the subscription */
+    ctxM['LMDirector'] = { boards: { subscribe: () => () => { } } };
+    pressStart();
+    const started = status();
+    check('#264 DCE-08f: Leaderboard History Start refused while its source (the Director) is not loaded says so and stays pressable (it showed "ready" and did nothing); with the Director it records', ready === 'lmx.mini.state.idle' && refused.status === 'lmx.mini.hist.noSource' && refused.startOn && started === 'lmx.mini.state.waiting', JSON.stringify({ ready, refused, started }));
+}
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(bubbleTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);

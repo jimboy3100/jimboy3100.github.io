@@ -46,6 +46,8 @@
 
         $('#lastIPBtn').click(function () {
             window.lastIP = window.lmUtil.lsGet('lastIP'); /* null when the storage is blocked */
+            /* #264 DCE-07a: no server played yet (or none readable): said, as Replay Studio's "Back to game" says it */
+            if (!window.lastIP && window.toastr) toastr.info(esc(xT('noPrevServer')));
             if (window.lastIP) {
                 $('#server-token').val(window.lastIP);
                 $('#server-join').click();
@@ -66,8 +68,12 @@
             var q = window.searchSip != null
                 ? 'https://agar.io/?r=' + qv(window.region) + '&m=' + qv(window.realmode) + '&search=wss://' + qv(window.searchSip)
                 : 'https://agar.io/?r=' + qv($('#region').val()) + '&m=' + qv(window.realmode) + '&search=wss://' + qv(window.currentIP);
-            if (typeof window.copy === 'function') window.copy(q);
+            copyLink(q);
         });
+        /* #264 DCE-07d: a copy the browser refused is told; one that worked stays silent, as before */
+        function copyLink(text: string) {
+            if (typeof window.copy === 'function' && !window.copy(text) && window.toastr) toastr.warning(esc(xT('game2.copyFailed')));
+        }
 
         /** @param {boolean} withPass */
         function buildSipUrl(withPass: boolean) {
@@ -97,13 +103,13 @@
             if (streamerBlocksShare()) return;
             if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
             window.CopyTkPwLb2 = buildSipUrl(false);
-            if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
+            copyLink(window.CopyTkPwLb2);
         });
         $('#copySIPandPass').click(function () {
             if (streamerBlocksShare()) return;
             if (typeof window._lmRoomCopyLink === 'function' && window._lmRoomCopyLink()) return;
             window.CopyTkPwLb2 = buildSipUrl(true);
-            if (typeof window.copy === 'function') window.copy(window.CopyTkPwLb2);
+            copyLink(window.CopyTkPwLb2);
         });
         $('#copySIPPassLB').click(function () {
             if (streamerBlocksShare()) return;
