@@ -935,14 +935,16 @@
                         return;
                     var now = Date.now();
                     var hiddenMs = window._tabHiddenAt ? (now - window._tabHiddenAt) : 0;
-                    /* Snap all cells to target positions */
+                    /* Snap all cells to target positions, their glide start too (as the frame step's stall
+                     * snap, frame-step.js): _lmRenderAt is set below, so that snap does not run, and the first
+                     * moveCell glided back from the old start (updateTime kept) */
                     for (var i = 0; i < LM.cells.length; i++) {
                         var c = LM.cells[i];
                         if (!c)
                             continue;
-                        c.x = c.targetX;
-                        c.y = c.targetY;
-                        c.size = c.targetSize;
+                        c.startX = c.x = c.targetX;
+                        c.startY = c.y = c.targetY;
+                        c.startSize = c.size = c.targetSize;
                         c.time = now;
                     }
                     /* Snap all food to target positions */
@@ -954,9 +956,9 @@
                         var f = LM.food[j];
                         if (!f)
                             continue;
-                        f.x = f.targetX;
-                        f.y = f.targetY;
-                        f.size = f.targetSize;
+                        f.startX = f.x = f.targetX;
+                        f.startY = f.y = f.targetY;
+                        f.startSize = f.size = f.targetSize;
                         f.time = now;
                     }
                     /* Clear removed cells — they've had time to fade */
