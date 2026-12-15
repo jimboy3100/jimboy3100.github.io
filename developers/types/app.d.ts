@@ -2,6 +2,10 @@
  * as merged from its files and the page globals these files use by their bare name (with the file
  * that defines them). The cells (LmCell): core.d.ts. */
 
+/* application.sendPlayerUpdate's explicit identity (#253 A1-03): the fake report of ui/leaderboard-skins.js
+ * and its restore announce it as given instead of rewriting P1's life, colour and profile for the call */
+interface LmPlayerUpdateRecord { nick: string; skinURL: string; playerColor: string; }
+
 /* window._lmMergeDescriptors: typed in render.d.ts (LmMergeSource): an object merged into the
  * target gets the target's member types; the app files cast their `application` to LmApplication. */
 
@@ -767,7 +771,7 @@ interface LmApplication {
     _lmMetaSentKey?: string | null;
     _lmRelaySockGen?: number;
     _lmMetaSyncKey?(nick?: string, skinURL?: string, customColor?: string, playerColor?: string): string;
-    sendPlayerUpdate(onRequest?: boolean): boolean | void;
+    sendPlayerUpdate(onRequest?: boolean, record?: LmPlayerUpdateRecord): boolean | void;
     sendPlayerPosition(): void;
     _lmLocalSpfx?: string;
     _lmLocalSpfxNick?: string;

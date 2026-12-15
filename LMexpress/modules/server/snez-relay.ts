@@ -19,14 +19,14 @@
     function _lmPresenceSkinURL() {
         var settings = window.defaultmapsettings;
         if (!settings || settings.hideSkinUrl || settings.streamMode) return '';
-        /* skinURLBefore: kept on it by ui/leaderboard-skins.js while a fake skin is shown */
-        var profile =  ((window.ogarcopythelb) as LmProfileBefore);
+        /* the profile (ui/leaderboard-skins.js's fake report no longer rewrites it: #253 A1-03) */
+        var profile: LmPlayerProfile | undefined = window.ogarcopythelb;
         var app = window.application;
         var list = window.profiles;
         if ((!profile || typeof profile.skinURL !== 'string') && app && list) profile = list[app.selectedProfile];
         var input =  ((document.getElementById('skin')) as HTMLInputElement | null);
         var raw = profile && typeof profile.skinURL === 'string'
-            ? (typeof profile.skinURLBefore === 'string' ? profile.skinURLBefore : profile.skinURL)
+            ? profile.skinURL
             : input && input.value;
         var resolver = window.LMSkinResolver;
         function usable(value: string | null | undefined) {

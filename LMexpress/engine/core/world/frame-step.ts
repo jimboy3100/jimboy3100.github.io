@@ -101,25 +101,53 @@ function lmWorldFrameStep(now: number, cells: ArrayLike<LmCell | null | undefine
     if (prof && (t = lmWorldStepPhase(prof, 'dl', t)) < 0) prof = null;
     LM.compareCells();
     if (prof && (t = lmWorldStepPhase(prof, 'compare', t)) < 0) prof = null;
-    var chatMap = view._chatLookup || (view._chatLookup = new Map());
-    var chatAnchors = view._chatAnchors || (view._chatAnchors = new Map());
-    /* Streamer Mode (#195, ui/mini-scripts.js): no chat line, typing or voice mark over the cells on
-     * screen (both renderers read these maps); the chat itself and its history are unchanged */
-    var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
-    if (streamer && streamer.isActive()) {
-        chatMap.clear();
-        chatAnchors.clear();
-    } else {
-        lmWorldChatLookup(chatMap, now, myNick);
-        lmWorldChatAnchors(chatMap, chatAnchors, cells);
-        lmWorldVoiceIndicator(chatMap, chatAnchors, cells, now);
-        lmWorldTypingIndicator(chatMap, chatAnchors, cells, now, typingAt || 0);
-        lmWorldRemoteVoiceIndicator(chatMap, chatAnchors, cells, now);
-    }
+    lmWorldChatFrame(view, cells, now, myNick, typingAt || 0);
     if (prof && (t = lmWorldStepPhase(prof, 'chat', t)) >= 0) {
         try { prof.recordStep(t - t0); } catch (e) { /* diagnostic only (#256 RC-04) */ }
     }
 }
+/* The chat phase: what the bubbles show this frame (view._chatLookup, nick -> line, and view._chatAnchors, nick ->
+ * the cell that carries it; both renderers read them). Presentation only: it reads the chat histories, Streamer Mode
+ * (ui/mini-scripts.js), the speech and typing marks and Legend Voice's speakers, and writes nothing of the world. It
+ * runs after the world step's own phases and a failure of one of these optional owners never stops the frame: the
+ * maps are left empty (no bubble from a half-built map) and the frame is drawn (#253 A1-04 / ROOT-A14-11, LM-R01).
+ * The speech and the typing mark share one look for the own cell that carries them (#253 A4-R05: two scans before). */
+/**
+ * @param {LmFrameView} view
+ * @param {ArrayLike<LmCell | null | undefined>} cells
+ * @param {number} now
+ * @param {string | null} myNick
+ * @param {number} typingAt
+ * @returns {void}
+ */
+function lmWorldChatFrame(view: LmFrameView, cells: ArrayLike<LmCell | null | undefined>, now: number, myNick: string | null, typingAt: number): void {
+    var chatMap = view._chatLookup || (view._chatLookup = new Map());
+    var chatAnchors = view._chatAnchors || (view._chatAnchors = new Map());
+    try {
+        /* Streamer Mode (#195, ui/mini-scripts.js): no chat line, typing or voice mark over the cells on
+         * screen; the chat itself and its history are unchanged */
+        var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+        if (streamer && streamer.isActive()) {
+            chatMap.clear();
+            chatAnchors.clear();
+            return;
+        }
+        lmWorldChatLookup(chatMap, now, myNick);
+        lmWorldChatAnchors(chatMap, chatAnchors, cells);
+        var own = lmWorldVoiceIndicator(chatMap, chatAnchors, cells, now);
+        lmWorldTypingIndicator(chatMap, chatAnchors, cells, now, typingAt, own);
+        lmWorldRemoteVoiceIndicator(chatMap, chatAnchors, cells, now);
+    } catch (e) {
+        chatMap.clear();
+        chatAnchors.clear();
+        if (!lmWorldChatFrame._lmWarned) {
+            lmWorldChatFrame._lmWarned = true;
+            console.warn('[LM] chat bubbles left out of the frame:', e);
+        }
+    }
+}
+/* one warning per page for a failing chat phase (the frame runs 60 times a second) */
+lmWorldChatFrame._lmWarned = false;
 /* One phase of the step timed by the profiler (clientProfiler.recordPhase): its end, the next phase's
  * start; -1 when the diagnostic call threw. The caller then stops timing this step, and the world step
  * (moves, camera, sort, hide, compare, chat) runs on as with the profiler off (#256 RC-04, #253 A4-R01:
@@ -249,19 +277,22 @@ function lmWorldChatBetterAnchor(c: LmCell, best: LmCell | null | undefined, lm:
 /* Speech-to-text only. The external voice room exposes no speaking identity.
  * No relay traffic, history entry, recording or remote inference. A real chat
  * line takes precedence. Anchor to the controlled unit, not to its nickname.
- * The frame maps are rebuilt normally, so stopping speech removes the mark. */
+ * The frame maps are rebuilt normally, so stopping speech removes the mark.
+ * Returns the own cell it looked up (lmWorldChatActivityAnchor; null: none), undefined when it did not look:
+ * the typing mark of the same frame takes it instead of a second scan (#253 A4-R05). */
 function lmWorldVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: Map<string, LmCell | null>,
-    cells: ArrayLike<LmCell | null | undefined>, now: number): void {
+    cells: ArrayLike<LmCell | null | undefined>, now: number): LmCell | null | undefined {
     if (!defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn || !window.voiceStarted ||
-        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive())) return;
+        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive())) return undefined;
     var voice = window.LM && window.LM.voice;
     var since = voice && voice.speakingSince;
     // Fail closed after a lost terminal event or a backwards wall-clock change.
-    if (!since || now < since || now - since >= 60000) return;
+    if (!since || now < since || now - since >= 60000) return undefined;
     var best = lmWorldChatActivityAnchor(cells);
-    if (!best || map.has(best.targetNick)) return;
+    if (!best || map.has(best.targetNick)) return best;
     map.set(best.targetNick, { time: since, message: '\u{1F3A4}', voiceActivity: true });
     anchors.set(best.targetNick, best);
+    return best;
 }
 /* Called by the renderer only while recent input exists. Focus, visibility and
  * the actual input value also cover programmatic clearing and hiding. */
@@ -271,12 +302,13 @@ function _lmChatDraftFocused(doc: Document): boolean {
         !!el && el.id === 'message' && typeof el.value === 'string' &&
         !!el.value.trim() && el.getClientRects().length > 0;
 }
+/* found: the own cell the speech mark of this frame already looked up (undefined: look it up here) */
 function lmWorldTypingIndicator(map: LmFrameView['_chatLookup'], anchors: Map<string, LmCell | null>,
-    cells: ArrayLike<LmCell | null | undefined>, now: number, since: number): void {
+    cells: ArrayLike<LmCell | null | undefined>, now: number, since: number, found?: LmCell | null): void {
     if (!since || now < since || now - since >= 3000 ||
         !defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn ||
         window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive())) return;
-    var best = lmWorldChatActivityAnchor(cells);
+    var best = found !== undefined ? found : lmWorldChatActivityAnchor(cells);
     // Never replace an actual message or an already selected speech marker.
     if (!best || map.has(best.targetNick)) return;
     map.set(best.targetNick, { time: since, message: '\u2026', typingActivity: true });

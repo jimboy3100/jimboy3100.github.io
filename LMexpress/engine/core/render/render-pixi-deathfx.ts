@@ -29,6 +29,22 @@ var _SCREEN_SHAKE_AMPLITUDE = 8;      /* max px offset (world-space) */
 var _screenShakeStart = 0;
 /* ── Death Slow-Mo (Expanding Land) ── */
 var _DEATH_SLOWMO_ANIM = 600;         /* ms — stretched eat animation for dying cell (vs normal 120) */
+/* The Expanding Land death UI lock (#253 A1-09 / ROOT-A01-04): its one owner. Nothing of the death UI
+ * (stats, overlays, the menu) shows before the cinematic ends. The world (agar-world-updates,
+ * own-cell-lifecycle), this file's cinematic and the life events acquire and release it here;
+ * window._elDeathUiLockedUntil stays its public field (readers, tests and the phone layer read it).
+ * acquire(now, keepLonger): locked until the cinematic's end from now; keepLonger keeps a later
+ * lock already held (the cinematic and the first death packet), else it is set (a new death).
+ * release(): unlocked (a new life, the deferred death handled, the cinematic cancelled). */
+var lmElDeathUiLock: LmElDeathUiLock = {
+    acquire(now: number, keepLonger: boolean): void {
+        var until = now + _DEATH_SLOWMO_ANIM + 50;
+        window._elDeathUiLockedUntil = keepLonger ? Math.max(Number(window._elDeathUiLockedUntil) || 0, until) : until;
+    },
+    release(): void {
+        window._elDeathUiLockedUntil = 0;
+    }
+};
 var _deathParticles: LmDeathParticle[] = [];
 /*
  * =====================================================================
@@ -713,18 +729,7 @@ function _startExpandingLandDeathVisual(
     /*
      * Nothing from the death UI is permitted to appear before 650 ms.
      */
-    window
-        ._elDeathUiLockedUntil =
-        Math.max(
-            Number(
-                window
-                    ._elDeathUiLockedUntil
-            ) ||
-                0,
-            now +
-                _DEATH_SLOWMO_ANIM +
-                50
-        );
+    lmElDeathUiLock.acquire(now, true);
     console.log(
         '[EL DEATH FX] guaranteed cinematic started',
         {
@@ -909,7 +914,7 @@ function lmClearElDeathEffects(): void {
     _screenShakeStart = 0;
     if (typeof window !== 'undefined') {
         window._elDeathVisual = null;
-        window._elDeathUiLockedUntil = 0;
+        lmElDeathUiLock.release();
     }
     if (hadVisual && typeof drawRender !== 'undefined' && drawRender && drawRender.overlayCtx && drawRender.overlayCanvas) {
         try {
@@ -917,5 +922,8 @@ function lmClearElDeathEffects(): void {
         } catch (e) { }
     }
 }
-if (typeof window !== 'undefined') window.lmClearElDeathEffects = lmClearElDeathEffects;
+if (typeof window !== 'undefined') {
+    window.lmClearElDeathEffects = lmClearElDeathEffects;
+    window.lmElDeathUiLock = lmElDeathUiLock;
+}
 window._lmCore_render_pixi_deathfx = true;

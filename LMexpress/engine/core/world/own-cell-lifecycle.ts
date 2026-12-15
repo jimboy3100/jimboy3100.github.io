@@ -79,18 +79,7 @@
                      * Regardless of which death packet arrived first,
                      * nothing is allowed to show during the 600 ms FX.
                      */
-                    window
-                        ._elDeathUiLockedUntil =
-                        Math.max(
-                            Number(
-                                window
-                                    ._elDeathUiLockedUntil
-                            ) || 0,
-
-                            Date.now() +
-                                _DEATH_SLOWMO_ANIM +
-                                50
-                        );
+                    lmElDeathUiLock.acquire(Date.now(), true);
 
 
                     /*
@@ -160,9 +149,7 @@
                                 /*
                                  * Release the menu lock first.
                                  */
-                                window
-                                    ._elDeathUiLockedUntil =
-                                    0;
+                                lmElDeathUiLock.release();
 
 
                                 /*
@@ -366,7 +353,7 @@
                 clearTimeout(this._elDeathUiTimer);
                 this._elDeathUiTimer = null;
             }
-            window._elDeathUiLockedUntil = 0;
+            lmElDeathUiLock.release();
             if ((this._lmLife || 0) !== deadLife || !_isExpandingLandClient(this)) return false;
             application.onPlayerDeath(true);
             return true;

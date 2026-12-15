@@ -1146,9 +1146,6 @@ type HeApi = {
 /* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
 /** what ui/leaderboard-skins.js fakeSkinReport did (it also shows it as a toast) */
 type LmFakeReportResult = 'sent' | 'empty' | 'offline' | 'practice' | 'failed';
-/* ogarcopythelb with the fields modules/ui/leaderboard-skins.js keeps on it (the nick, skin, colour
- * and play state before a change, null once restored; read back by server/snez-relay.js) */
-type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBefore?: string | null; playerColorBefore?: string | null; playBefore?: boolean | null };
 
 /* ------------------------------------------------------------------ module APIs on window */
 /* window.LMAccessibility (modules/accessibility.js): written as { _core } first, the rest once the

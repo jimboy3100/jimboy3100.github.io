@@ -3133,6 +3133,33 @@ async function runRest(): Promise<void> {
         check('effect skins: the clan route is the ℄ symbol with the clan tag (not \'?\'); without them only a licence sends the effect',
             !!fnSrc && sends('℄Jim', 'ZZX', null) && !sends('?Jim', 'ZZX', null) && !sends('℄Jim', 'other', null) &&
             !sends('Jim', '', null) && sends('Jim', '', 'permanent'));
+        /* #253 ROOT-A01-08: the first effect tick does not write the relay's sent-nick cache (application.lastSentNick):
+         * with the relay open on an empty nick and the nick typed later, the next sendPlayerNick (the real sendPlayerData
+         * of app-ppv7.js) sends opcode 10 once (before: the tick set lastSentNick to the typed nick and the send was
+         * skipped as a repeat until the nick changed) */
+        const ppv = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const frames: number[] = [];
+        const nApp: Record<string, unknown> = {
+            lastSentNick: '', _lmRelayStale: null,
+            setLocalSpecialEffect: () => true,
+            isSocketOpen: () => true, strToBuff: (op: number) => op, sendBuffer: (op: number) => { frames.push(op); }
+        };
+        const nCtx: Record<string, unknown> = {
+            document: { hidden: false }, localStorage: { getItem: () => 'SomeShopEffect' },
+            $: (sel: string) => ({ val: () => (sel === '#nick' ? 'Bob' : '') }),
+            clanTagLc: 'ZZX', proLicenceUID: 'permanent', tempAnimatedCoolArray: [],
+            application: nApp, SpecialEffectPlayers: {}, animateCustomSkin() { }
+        };
+        nCtx['window'] = nCtx;
+        vm.createContext(nCtx);
+        testHelpers.loadNamespace(nCtx);
+        (vm.runInContext('(' + fnSrc + ')', nCtx) as () => void)();
+        const cacheAfterTick = nApp['lastSentNick'];
+        const send = vm.runInContext('({' + ppv.members('sendPlayerData') + '})', nCtx) as { sendPlayerData(o: number, n: string, s: string): void };
+        send.sendPlayerData.call(nApp, 10, 'lastSentNick', 'Bob');
+        check('#253 ROOT-A01-08: the first effect tick leaves the relay nick cache alone; the typed nick then goes out once (opcode 10)',
+            cacheAfterTick === '' && frames.join(',') === '10' && nApp['lastSentNick'] === 'Bob');
+        if (frames.length !== 1) console.log('  nick frames: ' + JSON.stringify(frames) + ' cache after tick ' + JSON.stringify(cacheAfterTick));
     }
 
     /* the discreet "Premium Legend Mod Account" line at the top of the Profiles tab (boot/premium.js):

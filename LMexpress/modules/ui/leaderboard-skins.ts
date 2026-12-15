@@ -42,8 +42,9 @@
     function fakeSkinReport(nick: string): LmFakeReportResult {
         var name = typeof nick === 'string' ? nick : nick == null ? '' : String(nick);
         if (!name.trim()) return tell('empty', name);
-        /* the profile object, with the *Before fields this function keeps on it (snez-relay reads skinURLBefore) */
-        var oc = /** @type {LmProfileBefore} */ ((window.ogarcopythelb) as LmProfileBefore);
+        /* #253 A1-03: the report and the restore are explicit identities (application.sendPlayerUpdate's
+         * record): P1's life (play), colour and profile are read, never rewritten for the call as before */
+        var oc = window.ogarcopythelb;
         var og = window.ogario;
         var app = window.application;
         if (!oc || !og || !app || typeof app.sendPlayerUpdate !== 'function') return tell('failed', name);
@@ -51,39 +52,23 @@
         if (window.LMPractice && window.LMPractice.on) return tell('practice', name);
         if (typeof app.isSocketOpen !== 'function' || !app.isSocketOpen() || !app.playerID) return tell('offline', name);
 
-        oc.skinURLBefore     = oc.skinURL;
-        oc.nickBefore        = oc.nick;
-        oc.playerColorBefore = og.playerColor;
-        oc.playBefore        = og.play;
         var ok = false;
         try {
-            oc.nick        = name;
-            oc.skinURL     = FAKE_SKIN;
-            og.play        = true;
-            /* a colour for the report (sendPlayerUpdate sends String(playerColor): 'true') */
-            og.playerColor = 'true';
-
             app.sendServerJoin();
-            /* the report itself goes to Delta's socket too, as on 2026-11-23; our own update after it to Agile only (#230) */
-            app.sendPlayerUpdate(true);
+            /* the report itself goes to Delta's socket too, as on 2026-11-23; our own update after it to Agile only (#230).
+             * Its player colour is 'true', the value the report always announced */
+            app.sendPlayerUpdate(true, { nick: name, skinURL: FAKE_SKIN, playerColor: 'true' });
             app.sendPlayerJoin();
             ok = true;
         } catch (e) {
             console.warn('[LM] fake report failed', e);
         } finally {
-            oc.skinURL     = oc.skinURLBefore;
-            oc.nick        = oc.nickBefore;
             /* our own identity again: the relay keeps the last opcode 20 of each player, and teammates showed us
-             * under the reported nick with the fake icon until our next update (sent only when the relay asks) */
-            og.playerColor = oc.playerColorBefore || 'true';
-            try { app.sendPlayerUpdate(); } catch (e2) { console.warn('[LM] fake report: own update failed', e2); }
-            og.playerColor = oc.playerColorBefore;
-            og.play        = oc.playBefore;
-
-            oc.skinURLBefore     = null;
-            oc.nickBefore        = null;
-            oc.playerColorBefore = null;
-            oc.playBefore        = null;
+             * under the reported nick with the fake icon until our next update (sent only when the relay asks);
+             * it goes also while P1 is dead (its colour then 'true', as before) */
+            try {
+                app.sendPlayerUpdate(false, { nick: String(oc.nick || ''), skinURL: String(oc.skinURL || ''), playerColor: String(og.playerColor || 'true') });
+            } catch (e2) { console.warn('[LM] fake report: own update failed', e2); }
         }
         return tell(ok ? 'sent' : 'failed', name);
     }

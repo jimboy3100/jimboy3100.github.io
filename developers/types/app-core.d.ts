@@ -2,6 +2,13 @@
  * public API core-init.js merges into it, and the members of window.application that app-core.js
  * merges (LmApplication, one interface block; the other app files declare theirs in app.d.ts). */
 
+/* render-pixi-deathfx.js lmElDeathUiLock (#253 A1-09): the one acquire / release owner of the
+ * Expanding Land death UI lock (window._elDeathUiLockedUntil) */
+interface LmElDeathUiLock {
+    acquire(now: number, keepLonger: boolean): void;
+    release(): void;
+}
+
 /* ---- engine/core/boot/core-init.js ---- */
 /* the actions core.act sends: a method of both protocols (ws-client.js LM.send*, spect.js Spect.send*) */
 type LmCoreAction = 'sendBotEject' | 'sendBotSplit' | 'sendEject' | 'sendSplit' | 'sendDoubleSplit' | 'sendTripleSplit' | 'sendQuadSplit';
@@ -118,6 +125,8 @@ interface Window {
     mainPlayerDeadMbActive?: boolean;
     /* #186 MB-R05: clears the Expanding Land death cinematic, shake, overlay pixels and UI lock */
     lmClearElDeathEffects?: () => void;
+    /* the Expanding Land death UI lock's owner (render-pixi-deathfx.js, #253 A1-09) */
+    lmElDeathUiLock?: LmElDeathUiLock;
 }
 /* boot/core-init.js thelegendmodproject: the mass graph of the life, one point per stride seconds
  * (the highest mass of the stride; Acc / AccN: the stride being summed). app-menu.js resets it at a

@@ -73,9 +73,7 @@
                     legendmod
                 )
             ) {
-                window
-                    ._elDeathUiLockedUntil =
-                    0;
+                lmElDeathUiLock.release();
 
 
                 window

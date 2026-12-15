@@ -424,6 +424,9 @@ interface LmConnection {
     _lmProtoDisconnect(u: LmProtoFields | null | undefined): void;
     _lmProtoNoProperResponse(npr: LmProtoFields | null | undefined): void;
     _lmProtoPong(pong: LmProtoFields | null | undefined): void;
+    /* the main connection's round trip as the stats line and the server browser read it (drawRender.ping...;
+     * proto-account.js): the one writer for the agar.io pong and the Sigmally pong (#253 ROOT-A01-07) */
+    _lmMainPingRecord(rtt: number, at: number, approx: boolean, jitter: number | null, samples: number): void;
     _lmProtoConfigChange(cc: LmProtoFields | null | undefined): void;
     _lmProtoUserSettings(u: LmProtoFields | null | undefined): void;
     _lmProtoUserStats(st: LmProtoFields | null | undefined): void;
