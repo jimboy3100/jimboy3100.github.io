@@ -16,34 +16,14 @@
      * theme/ui/auth/utils owners load before this file in every loader list that has it, their members are checked */
     var LM = Object.assign(window.LM = window.LM || {}, { shop: window.LM.shop || {} });
 
+    /* logged in with a valid UID: the engine's public checks (agar-identity.js, LM.auth's answer once auth.js is loaded,
+     * which every loader list that has this file loads first); its third copy of them is gone (#266 FX-SHOP-01) */
     /** @returns {boolean} */
     function _isLoaderAuthReady(): boolean {
-        var appUser = (window.application && window.application.user) ||
-                      (window.legendmod && window.legendmod.user) || {};
-        var isLoggedIn;
-        if (LM.auth && typeof LM.auth.isLoggedIn === 'function') {
-            isLoggedIn = LM.auth.isLoggedIn();
-        } else if (typeof window.checkUserLoggedIn === 'function') {
-            isLoggedIn = window.checkUserLoggedIn();
-        } else {
-            var fuid = (appUser.userId != null) ? String(appUser.userId).trim() : '';
-            var nfuid = fuid.toLowerCase();
-            isLoggedIn = !!(window.loggedIn === true || appUser.authenticated === true ||
-                (fuid && fuid !== '0' && nfuid !== 'null' && nfuid !== 'undefined'));
-        }
-        var hasUID;
-        if (LM.auth && typeof LM.auth.hasValidUID === 'function') {
-            hasUID = LM.auth.hasValidUID();
-        } else if (typeof window.checkUserUID === 'function') {
-            hasUID = window.checkUserUID();
-        } else {
-            var fUID = (typeof window.agarioUID === 'string') ? window.agarioUID.trim() : '';
-            var nUID = fUID.toLowerCase();
-            hasUID = !!(isLoggedIn && fUID && fUID.length >= 8 &&
-                fUID.indexOf('$') === -1 && fUID !== '0' &&
-                nUID !== 'null' && nUID !== 'undefined');
-        }
-        return !!(isLoggedIn && hasUID);
+        var auth = LM.auth && typeof LM.auth.isLoggedIn === 'function' && typeof LM.auth.hasValidUID === 'function' ? LM.auth : null;
+        if (auth) return !!(auth.isLoggedIn!() && auth.hasValidUID!());
+        return typeof window.checkUserLoggedIn === 'function' && window.checkUserLoggedIn() === true &&
+            typeof window.checkUserUID === 'function' && window.checkUserUID() === true;
     }
 
     /* #253 A6-01: the reloads of skinsAndDeals.js after one of its shop scripts failed (a later click each) */
