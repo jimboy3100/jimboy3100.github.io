@@ -246,8 +246,9 @@
         v.srcObject = new MediaStream([track]);
         var cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0 };
         byKey.set(cam.key, cam);
-        if (window.videoSkinPlayer)
-            window.videoSkinPlayer[cam.key] = v;
+        /* #253 ROOT-A14-10: lent to the video skins registry, the one writer of window.videoSkinPlayer */
+        if (typeof window.lmVideoSkinLend === 'function')
+            window.lmVideoSkinLend(cam.key, v);
         if (typeof v.requestVideoFrameCallback === 'function') {
             var onFrame = function () {
                 if (cam.gone)
@@ -292,8 +293,13 @@
             v.srcObject = null;
         }
         catch (_) { }
-        if (window.videoSkinPlayer && window.videoSkinPlayer[cam.key] === v)
-            delete window.videoSkinPlayer[cam.key];
+        /* #253 ROOT-A14-10: taken back by the registry now (its retired(): this key has no element any more) */
+        if (typeof window.lmVideoSkinRetire === 'function') {
+            try {
+                window.lmVideoSkinRetire(cam.key, v);
+            }
+            catch (_) { }
+        }
     }
     // A picture to show: a live track that sends frames, an element with one, and frames within STALE_MS. An element
     // the video skins paused while nothing drew it goes stale too (no old picture): keyFor wakes it (wake) and shows

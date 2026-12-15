@@ -917,7 +917,19 @@ function lmVideoSkinRegistry(env) {
                 st.retryAt = 0;
         });
     }
+    /* #253 ROOT-A14-10: a stream-owned element whose owner ended it (a camera skin's dropCam) leaves the registry now,
+     * through the one release (its frame clock stopped, paused, unpublished by identity; a stream is never unloaded):
+     * the owner no longer edits the registry's map. A URL whose source is not retired keeps its entry */
+    /** @param {string} url @returns {boolean} */
+    function retire(url) {
+        var st = urls.get(url);
+        if (!st || !env.retired || !env.retired(url))
+            return false;
+        free(url, st);
+        return true;
+    }
     return {
+        retire: retire,
         draw: draw,
         presented: presented,
         frame: frame,
@@ -1149,6 +1161,23 @@ function checkVideos(a, b, slot) {
 function checkVideosShown(a, b, slot, gpu) {
     _lmVideoSkins.presented(a, b, slot, gpu);
 }
+/* #253 ROOT-A14-10: the element of a stream another owner made and keeps (a live camera skin, camera-skins.js makeCam
+ * / dropCam). This file is the one writer of window.videoSkinPlayer: lend publishes the element under its key (the
+ * stream owner keeps its stream, track and frame callback; the registry draws it, createVideo adopts it), retire takes
+ * it back when its stream ended for good: the registry's entry is freed now through the one release (frame clock
+ * stopped, paused, never unloaded) and the element unpublished by identity (another one published since stays) */
+/** @param {string} url @param {HTMLVideoElement} v */
+window.lmVideoSkinLend = function (url, v) {
+    if (url && v)
+        window.videoSkinPlayer[url] = v;
+};
+/** @param {string} url @param {HTMLVideoElement | null} [v] @returns {boolean} */
+window.lmVideoSkinRetire = function (url, v) {
+    var freed = _lmVideoSkins.retire(url);
+    if (v && window.videoSkinPlayer[url] === v)
+        delete window.videoSkinPlayer[url];
+    return freed;
+};
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one
  * owner of this normalization: the notification mixer's vol (modules/notifications.js) is this function */
 /** @param {unknown} v @returns {number} */

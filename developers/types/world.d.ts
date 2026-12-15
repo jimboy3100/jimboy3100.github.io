@@ -344,6 +344,9 @@ interface Window {
     _lmVideoUrlCache?: Map<string, boolean>;
     /* voice/camera-skins.js (#245): the live camera skins (absent: that optional module did not load) */
     LmCameraSkins?: LmCameraSkinsApi;
+    /* engine/core/app/video-skins.js (#253 ROOT-A14-10): a stream-owned element whose stream ended leaves the registry now */
+    lmVideoSkinRetire?: (url: string, v?: HTMLVideoElement | null) => boolean;
+    lmVideoSkinLend?: (url: string, v: HTMLVideoElement) => void;
     /* cell-jelly.js: the outline tables by point count and the point pool */
     _lmJellyTrig?: Record<number, LmWorldJellyTrig>;
     _lmJellyPointPool?: LmJellyView[];
