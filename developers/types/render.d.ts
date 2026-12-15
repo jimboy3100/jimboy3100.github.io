@@ -2735,6 +2735,8 @@ interface DrawRender {
      * (checkVideosShown, PixiJS route) and empties the list; done false: the scene failed (_lmVidFrameBad) */
     _lmVidShownMark(cell: LmCell, url: string, layer: number): number;
     _lmVidShownFlush(ok: boolean, done?: boolean): void;
+    /* #244 R244-11: an aborted pack attempt drops its candidates (keeps only cells still _webglRendered) */
+    _lmVidCandDrop(): void;
     _lmVidCand?: { fid: number; cells: LmCell[]; urls: string[] };
     /* #244 R244-06: once per frame after its outcome, the registry's frame(): the frame's shows count only
      * as far as it was submitted (PixiJS) or shown by Canvas2D alone */

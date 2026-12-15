@@ -4609,8 +4609,12 @@ const p1Lobby = (c) => {
         const rfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
         const gpuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-gpu.js'), 'utf8').replace(/\r\n/g, '\n');
         const cmJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/world/cell-model.js'), 'utf8').replace(/\r\n/g, '\n');
+        const packJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-cell-pack.js'), 'utf8').replace(/\r\n/g, '\n');
+        /* R244-11: the built abort of a pack attempt, and the candidate drop it calls (when the built renderer has it) */
         const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url, layer) {', '_lmVidShownFlush(ok, done) {', '_lmVidFrameDone(outcome) {']
-            .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js')).join(',\n');
+            .concat(rfJs.indexOf('\n        _lmVidCandDrop() {') >= 0 ? ['_lmVidCandDrop() {'] : [])
+            .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js'))
+            .concat([testHelpers.needBlock(packJs, '_lmAbortCellBatch(cellsArray, prefix) {', 'render-pixi-cell-pack.js')]).join(',\n');
         const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
         /* log: the confirmations (checkVideosShown) the flush made; a cell's slot is its lmMultiboxRingPlayer (0: none of ours) */
         const renderer = (r, log) => {
@@ -4631,6 +4635,7 @@ const p1Lobby = (c) => {
             });
             return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
                 '_lmDeformCullPad() { return this.pad; }, _lmPixiVideoCan() { return true; }, get _lmPixi() { return this.P; }, P: {}, pad: 0,' +
+                '_lmGpuListDrop() { }, _lmJCandDrop() { }, _glJellyIdxCells: 0,' +
                 '_lmSkinLayerOwned() { return true; }, _lmSkinLayerUsed() { }, _lmPixiVideoQuality() { return null; }, _lmScheduleSkinUploads() { },' +
                 'glSkinTexSize: 512, dpr: 1, _lmGlGen: 0, glSkinArray: {}, _glSkinFrame: 1, _jellyFrameId: 1, camX: 0, camY: 0, scale: 1, canvasWidth: 1000, canvasHeight: 1000 })', ctx);
         };
@@ -4926,6 +4931,57 @@ const p1Lobby = (c) => {
             /* the bookkeeping of the dense frame (66 marks), ms per frame: reported, not a gate */
             const perFrame = (d) => Math.round(d.markMs / d.frames * 1000) / 1000;
             check('video skins (#244 review R244-09/R244-10): with 64 eligible contributors (#255 teammate rows of 33 players, one row without a nick) a 65th eligible player is confirmed and heard, first or last; a muted camera stream takes no confirmation (64 others + T: T heard, the camera muted at 0, never confirmed); a retired camera falling back to an ordinary video is heard; failed frames hear nothing; an ineligible player adds no candidate once 64 are full', r09 && r10, JSON.stringify({ d64, d65, d65f, dCam, dRet, dFail, dX, msPerFrame: { d65: perFrame(d65), dCam: perFrame(dCam) } }));
+        }
+        /* #244 review 7720657122 R244-11: a pack attempt that aborted (the built _lmAbortCellBatch: the normal pack
+         * before its ordered retry, the ordered-hint re-pack, jelly or not) keeps no video candidate: T's first cell,
+         * marked by the aborted attempt and not drawn by the retry (no Canvas2D show either), no longer hides T's
+         * second cell (same URL and nick) that the retry draws. 3.5 s of submitted frames with the built registry,
+         * admission, abort, flush and outcome. Controls: the retry drawing the first cell again; a candidate of
+         * another pack (not in the aborted array, still drawn) is kept; a frame whose retry fails too hears nothing */
+        {
+            const attempt = (c) => {
+                const r = vsRig({ top5: [{ nick: 'T', mass: 30000 }, { nick: 'P', mass: 30000 }, { nick: 'X', mass: 30000 }], syncPlay: true });
+                r.own = ownOf(1, 'u1', 'u2', false);
+                const lg = [];
+                const R = renderer(r, lg);
+                const cell = (nick) => ({ x: 0, y: 0, size: 100, targetNick: nick, removed: false, slot: 0 });
+                const t1 = cell('T'), t2 = cell('T'), p = cell('P'), x = cell('X');
+                const out = { t: 0, sh: 0, x: 0, cand: 0 };
+                for (let t = 0; t < 3500; t += 16) {
+                    R._jellyFrameId++;
+                    lg.length = 0;
+                    for (const m of [[t1, 'dl'], [t2, 'dl'], [p, 'sh'], [x, 'xv']])
+                        r.reg.draw(m[1], m[0]['targetNick'], 0);
+                    /* another pack of the frame (not the aborted array) drew X */
+                    if (c.other) {
+                        x['_webglRendered'] = true;
+                        R._lmVidShownMark(x, 'xv', 3);
+                    }
+                    /* the first attempt: T's first cell given its layer, then the batch aborts */
+                    t1['_webglRendered'] = true;
+                    R._lmVidShownMark(t1, 'dl', 3);
+                    R._lmAbortCellBatch([t1, t2, p], c.jelly ? 0 : undefined);
+                    /* the retry: T's second cell (or the first again) and P drawn with their layers; the first one not */
+                    const tt = c.same ? t1 : t2;
+                    tt['_webglRendered'] = true;
+                    R._lmVidShownMark(tt, 'dl', 3);
+                    p['_webglRendered'] = true;
+                    R._lmVidShownMark(p, 'sh', 3);
+                    out.cand = Math.max(out.cand, R._lmVidCand ? R._lmVidCand.cells.length : 0);
+                    const ok = c.outcome !== 'failed';
+                    R._lmVidShownFlush(ok, ok ? undefined : false);
+                    R._lmVidFrameDone(c.outcome || 'submitted');
+                    advanceClock(r.clock, 16);
+                }
+                out.t = r.videos.get('dl').volume;
+                out.sh = r.videos.get('sh').volume;
+                out.x = r.videos.get('xv').volume;
+                return out;
+            };
+            const near = (v) => Math.abs(v - LEVEL) < EPS;
+            const aNorm = attempt({}), aJelly = attempt({ jelly: true }), aSame = attempt({ same: true }), aOther = attempt({ other: true }), aFail = attempt({ outcome: 'failed' });
+            check('video skins (#244 review R244-11): an aborted pack attempt keeps no video candidate: T\'s cell it marked and the retry did not draw no longer hides T\'s other cell (same URL and nick) the retry drew (normal and jelly abort): T and the shared URL at the level; the retry drawing the first cell again: one candidate per contributor; another pack\'s candidate still drawn is kept; a failed frame hears nothing', near(aNorm.t) && near(aNorm.sh) && aNorm.cand === 2 && near(aJelly.t) && near(aJelly.sh) && near(aSame.t) && aSame.cand === 2 &&
+                near(aOther.t) && near(aOther.x) && aOther.cand === 3 && aFail.t === 0 && aFail.sh === 0, JSON.stringify({ aNorm, aJelly, aSame, aOther, aFail }));
         }
         /* #244 follow-up review 2026-12-14 (comment 7701329496). R244-06: a show counts only once the renderer really
          * submitted its frame. The built game loop (render-2d-overlays.js: render, its scheduler, the outcome), the built

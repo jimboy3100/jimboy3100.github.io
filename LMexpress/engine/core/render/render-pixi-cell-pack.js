@@ -1162,6 +1162,9 @@ ${add(`                    if (lm3dVir) {
                 if (cell._webglZ !== undefined)
                     cell._webglZ = undefined;
             }
+            /* nor any video candidate of its cells (#244 R244-11) */
+            if (typeof this._lmVidCandDrop === 'function')
+                this._lmVidCandDrop();
             return -1;
         },
         /* The jelly packer of the PixiJS jelly meshes: the fill and band vertices of
