@@ -6537,14 +6537,17 @@ pending.push((async () => {
      * another frame hold a fresh candidate back until 24 s after its last one. Hand-made teammates heard every tick
      * (fresh life), with a quadrant record only on the ticks listed */
     interface Spec { id: number; q: number; recs: number[]; deadFrom?: number }
-    const handRun = (locked: boolean, specs: Spec[], ticks: number) => {
+    /* opts (#235 ORI-R235-10): bg our raw quadrant on the ticks (4: unknown), retries the founder's asks already spent */
+    const handRun = (locked: boolean, specs: Spec[], ticks: number, opts?: { bg?: number; retries?: number }) => {
         const c = mk(320, 0, 1000);
         if (locked) for (let i = 0; i < 8; i++) { clock.t += 1000; c.lm.bgpi = 0; c.app.updatevnr(); }
+        if (opts && opts.retries) (ori(c) as Ori & { retries?: number }).retries = opts.retries;
         const ms = specs.map((sp): Mate => ({ id: sp.id, alive: true, mass: 5000, lbgpi: sp.q, color: '#123456', _lmQSeq: 1 }));
         c.app.teamPlayers = ms;
         const commitAt: number[] = [];
+        const pends: string[] = [];
         for (let i = 1; i <= ticks; i++) {
-            clock.t += 1000; c.lm.bgpi = 0;
+            clock.t += 1000; c.lm.bgpi = opts && opts.bg !== undefined ? opts.bg : 0;
             specs.forEach((sp, k) => {
                 const m = ms[k]!;
                 if (sp.deadFrom && i >= sp.deadFrom) { m.alive = false; m.mass = 0; return; }
@@ -6554,8 +6557,9 @@ pending.push((async () => {
             const before = ori(c).commits;
             c.app.updatevnr();
             if (ori(c).commits !== before) commitAt.push(i);
+            pends.push(ori(c).pend || '');
         }
-        return { c, commitAt };
+        return { c, commitAt, pends };
     };
     const every = (from: number, to: number, step = 1): number[] => { const o: number[] = []; for (let i = from; i <= to; i += step) o.push(i); return o; };
     /* the review's case: two teammates in different frames, one stops sending its quadrant (its positions go on): the
@@ -6845,12 +6849,15 @@ pending.push((async () => {
      * one higher id alone for fewer ticks does not (the documented tie-break exception: it may be a simultaneous founder,
      * which gives way to the lowest id itself); higher ids in the same frame corroborate */
     const z: Record<string, unknown> = {};
-    const fm = (specs: Spec[], wantMerge: boolean) => {
-        const r = handRun(true, specs, 45);
+    /* #235 ORI-R235-10 (review 7720646129): a held merge also says why (pend 'conflict'); a merge clears it */
+    const fm = (specs: Spec[], wantMerge: boolean, opts?: { bg?: number; retries?: number; pend?: string }) => {
+        const r = handRun(true, specs, 45, opts);
         const o = ori(r.c);
-        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 :
-            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) ? true :
-            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend };
+        const pend = opts && opts.pend !== undefined ? opts.pend : wantMerge ? '' : 'conflict';
+        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 && o.joined :
+            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0 && !o.joined) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) &&
+            o.pend === pend ? true :
+            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend, joined: o.joined };
     };
     const all45 = every(1, 45);
     z['loneHigherException'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }], true);
@@ -6861,6 +6868,25 @@ pending.push((async () => {
     z['loneHigherKept'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }, { id: 330, q: 1, recs: all45 }], false);
     /* the same without the higher id: the merge comes once the second lower id's samples expire */
     z['heldLowerOnly'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }], true);
+    /* ORI-R235-10: two higher relay ids in two frames and no lower one: no merge, pend 'conflict' (before: '') */
+    z['higherOnlyConflict'] = fm([{ id: 330, q: 1, recs: all45 }, { id: 340, q: 3, recs: all45 }], false);
+    /* our raw quadrant unknown (bgpi 4) while they disagree: 'reference' stays the reason, no merge */
+    z['conflictInvalidReference'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], false, { bg: 4, pend: 'reference' });
+    /* the 30 asks spent while the conflict persists: 'conflict', no more asks (want false, retries kept) */
+    z['conflictBudgetSpent'] = (() => {
+        const r = handRun(true, [{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], 45, { retries: 30 });
+        const o = ori(r.c) as Ori & { retries?: number; want?: boolean };
+        return r.commitAt.length === 0 && o.flips === 0 && o.pend === 'conflict' && o.want === false && o.retries === 30 ? true :
+            { commitAt: r.commitAt, pend: o.pend, want: o.want, retries: o.retries };
+    })();
+    /* the conflict resolves (the two higher ids die at tick 13): 'conflict' while held, then one merge into the lower
+     * id's frame, joined, pend '' */
+    z['conflictResolves'] = (() => {
+        const r = handRun(true, [{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45, deadFrom: 13 }, { id: 340, q: 1, recs: all45, deadFrom: 13 }], 30);
+        const o = ori(r.c);
+        return r.pends[11] === 'conflict' && r.commitAt.length === 1 && r.commitAt[0]! >= 13 && r.commitAt[0]! <= 16 && o.why === 'merge' && o.joined &&
+            o.flips === 1 && o.pend === '' && r.c.lm.vnr === 2 ? true : { commitAt: r.commitAt, pends: r.pends.join(','), why: o.why, pend: o.pend };
+    })();
     /* three players found at once (three raw mirrors): the lowest id never turns, the others merge once each into it */
     z['threeFounders'] = (() => {
         const A = mk(5, 0, 100), B = mk(7, 1, 100), C = mk(9, 3, 100);
@@ -6912,7 +6938,7 @@ pending.push((async () => {
     /* manual rotation lock and an established frame: nothing turns */
     dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
     dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
-    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
         Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 
