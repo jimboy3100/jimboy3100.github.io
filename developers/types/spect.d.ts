@@ -306,6 +306,10 @@ interface Spect {
     _lmPosX?: number;
     _lmPosY?: number;
     _lmPosK?: number | null;
+    /* the socket, connection and life that target went out on (a held aim acts only on its own, #253 MB-A01) */
+    _lmPosSock?: WebSocket | null;
+    _lmPosGen?: ConnectionGeneration;
+    _lmPosLife?: number;
     /* "Keep moving": the offset of its last aim in world units (undefined until one went out) */
     distX: number;
     distY: number;

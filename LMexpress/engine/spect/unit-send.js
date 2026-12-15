@@ -214,12 +214,17 @@
         /** @returns {boolean} */
         /* The aim a split or feed goes with (#146 LM-B50): it went out, or a crazy double split holds it on
          * purpose (no packet needed: the server keeps the held target). A unit without the centre of this
-         * life, or an aim that was refused, sends no split or feed: it would go toward the old target. */
+         * life, or an aim that was refused, sends no split or feed: it would go toward the old target.
+         * A held aim counts only when a finite target of this socket, connection, life and protocol key
+         * went out (sendPosition), the main player's rule (ws-aim-auth.js heldAim, #253 MB-A01). */
         _lmAimForAct() {
             if (this.player === true && !this._lmCentreOk())
                 return false;
-            if (!this._lmAimLined() && this._lmAimHeld())
-                return true;
+            if (!this._lmAimLined() && this._lmAimHeld()) {
+                return this._lmPosSock === this.socket && this._lmPosGen === this.connectionGeneration &&
+                    this._lmPosLife === this._lmLife && this._lmPosK === this.protocolKey &&
+                    Number.isFinite(this.targetX) && Number.isFinite(this.targetY);
+            }
             return this._lmAimSend() === true;
         },
         /** @returns {boolean} */
@@ -538,6 +543,10 @@
             this._lmPosY = sendY | 0;
             this._lmPosK = this.protocolKey;
             this._lmPosAt = Date.now();
+            /* whose target it is: the socket, connection and life it went out on (_lmAimForAct) */
+            this._lmPosSock = this.socket;
+            this._lmPosGen = this.connectionGeneration;
+            this._lmPosLife = this._lmLife;
             return true;
         },
     });
