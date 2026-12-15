@@ -230,10 +230,12 @@
     function applyVolume(): void {
         if (A.gain) { var v = volume(); if (Math.abs(A.gain.gain.value - v) > 0.001) A.gain.gain.value = v; }
     }
+    /* the state and the active flag first; the Settings panel only shows them, so a panel that cannot be drawn
+     * never stops a retry, a release or a stop that follows (MFX-R23); the next change draws it again */
     function status(key: string): void {
         A.state = key;
-        renderPanel();
         setActive();
+        try { renderPanel(); } catch (e) { console.warn('[LM Music FX] panel:', e); }
     }
     function clearTimers(): void {
         if (A.retryTimer) { root.clearTimeout(A.retryTimer); A.retryTimer = 0; }
@@ -952,6 +954,10 @@
             }
             drawErr = 0;
         } catch (e) {
+            /* the failed frame's points go with it (MFX-R22): every group starts the next frame empty, so no pooled
+             * point of this frame is drawn again or counted twice */
+            ownPts.n = 0;
+            rem.forEach(dropPts);
             /* a broken frame of ours never breaks the game's: after 3 in a row the effect stops drawing on this
              * renderer (stats().drawStopped) */
             if (++drawErr === 3) {
@@ -967,6 +973,7 @@
     var frameNow = 0, frameSlow = false, frameDr: DrawRender2D | null = null;
     function interpOne(st: MfxRemote): void { interp(st, frameNow); advance(st, frameNow, frameSlow); }
     function flushOne(st: MfxRemote): void { if (frameDr) flush(frameDr, st.pts, st.color); }
+    function dropPts(st: MfxRemote): void { st.pts.n = 0; }
     var one1: Array<LmCell | null> = [null];
     function oneCell(c: LmCell): Array<LmCell | null> { one1[0] = c; return one1; }
 

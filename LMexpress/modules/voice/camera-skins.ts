@@ -130,9 +130,15 @@
 
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
     // state counts as live). Not live: no camera starts, and a live one ends (no restart).
+    // CAM-R16: Practice and Replay worlds are not live play, with the game connection still open: no camera capture
+    // or start there (sync ends a live one at its next tick, the start guard refuses a late grant) and no live camera
+    // on their cells (keyFor).
+    function liveWorld(): boolean {
+        return !(window._lmReplayQuiet || window._lmEvReplayOn || (window.LMPractice && window.LMPractice.on));
+    }
     function gameLive(): boolean {
         var conn = window.legendmod;
-        if (!conn) return false;
+        if (!conn || !liveWorld()) return false;
         var st = conn._lmConnState;
         return st === undefined || st === 'open' || st === 'handshaking';
     }
@@ -283,7 +289,11 @@
             var ct = +v.currentTime || 0;
             if (ct !== cam.lastTime) { cam.lastTime = ct; cam.frameAt = now; }
         }
-        return now - cam.frameAt <= STALE_MS;
+        // CAM-R15: no frame seen (0), or one stamped after now (the clock was set back), is no evidence: that frame
+        // never counts again, only a frame observed from now on does
+        var age = now - cam.frameAt;
+        if (age < 0) cam.frameAt = 0;
+        return cam.frameAt > 0 && age >= 0 && age <= STALE_MS;
     }
 
     // A paused element of a live stream asked for: play it (at most once per STALE_MS) for a new frame. CAM-R10/R11: an
@@ -292,8 +302,9 @@
     function wake(cam: Cam): void {
         var v = cam.video, t = cam.track;
         if (cam.gone || !(v.paused || v.error) || t.readyState !== 'live' || t.muted) return;
-        var now = Date.now();
-        if (now - cam.wakeAt < STALE_MS) return;
+        var now = Date.now(), since = now - cam.wakeAt;
+        // CAM-R15: a clock set back does not hold the next wake off (a negative age is no recent wake)
+        if (since >= 0 && since < STALE_MS) return;
         cam.wakeAt = now;
         if (v.error) { try { v.srcObject = new MediaStream([t]); } catch (_) { } }
         var p: Promise<void> | undefined;
@@ -949,7 +960,7 @@
             if (!api.live || !window.defaultmapsettings || !window.defaultmapsettings.videoSkins) return null;
             if (!cell || cell.isFood || cell.isVirus || cell.isEjected) return null;
             // Practice and Replay worlds are not the live game: no live camera on their cells
-            if (window._lmReplayQuiet || window._lmEvReplayOn || (window.LMPractice && window.LMPractice.on)) return null;
+            if (!liveWorld()) return null;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
             var cam = slot === 1 ? own : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
             if (!cam) return null;
