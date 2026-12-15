@@ -734,7 +734,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const toasts = [];
     const wObj = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent, console,
@@ -909,7 +910,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const elStub = () => ({ style: { setProperty() { }, getPropertyValue: () => '' }, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, dataset: {}, attrs: {}, appendChild(c) { return c; }, removeChild() { }, addEventListener() { }, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, querySelector: () => null, querySelectorAll: () => [], insertBefore() { }, focus() { }, offsetWidth: 0, parentNode: { style: {} } });
     /** the body classes practice.js toggles (lm-pr-on while its bar shows) */
     const bodyCls = {};
@@ -1698,7 +1700,8 @@ S.SPLIT_MODES.forEach(mode => {
 }
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const kw = {};
     kw['window'] = kw;
     vm.createContext(kw);
