@@ -24,16 +24,13 @@
         'languagemod',
         'scale_setting'
     ];
-    var JSON_SHAPE = {
-        ogarioSettings: 'object',
-        ogarioThemeSettings: 'object',
-        ogarioHotkeys: 'dict',
-        ogarioCommands: 'dict',
-        ogarioPlayerProfiles: 'array',
-        ogarioHotkeysKnown: 'array'
-    };
     var META_KEY = '_lmSyncMeta';
-    var SECRET_KEY_RE = /webhook|token|secret|auth/i;
+    /* #269: the section rules (the JSON shapes, the secrets, the coupled pairs, the size limits) are the one copy of
+     * utils/_namespace.js (window.lmStoreRules), which settings-sync.html loads first, as the page's settings-io.js uses
+     * it; this frame keeps its own list of the sections it gives and takes (SYNC_KEYS) */
+    function rules() {
+        return window.lmStoreRules;
+    }
     /* #269: this site's one stored document (utils/_namespace.js, loaded first by settings-sync.html): the settings
      * are its sections, any other key is the storage itself; an older page without it: the storage */
     function store() {
@@ -51,43 +48,6 @@
     /** @param {unknown} v */
     function isPlainRecord(v) {
         return !!v && typeof v === 'object' && !Array.isArray(v);
-    }
-    /** @param {Record<string, unknown>} rec */
-    function hasReservedKey(rec) {
-        var keys = Object.keys(rec);
-        for (var i = 0; i < keys.length; i++) {
-            var k = keys[i];
-            if (k === '__proto__' || k === 'constructor' || k === 'prototype' ||
-                Object.prototype.hasOwnProperty.call(Object.prototype, k))
-                return true;
-        }
-        return false;
-    }
-    /** @param {string} k @param {string} text */
-    function syncValueUsable(k, text) {
-        var shape = Object.prototype.hasOwnProperty.call(JSON_SHAPE, k) ? JSON_SHAPE[k] : null;
-        if (!shape)
-            return true;
-        var v;
-        try {
-            v = JSON.parse(text);
-        }
-        catch (e) {
-            return false;
-        }
-        if (shape === 'dict') {
-            if (!isPlainRecord(v) || hasReservedKey(v))
-                return false;
-            var keys = Object.keys(v);
-            for (var i = 0; i < keys.length; i++) {
-                if (typeof v[keys[i]] !== 'string')
-                    return false;
-            }
-            return true;
-        }
-        if (shape === 'object')
-            return isPlainRecord(v) && !hasReservedKey(v);
-        return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
     }
     function readUpdatedAt() {
         try {
@@ -128,7 +88,7 @@
         var out = {};
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
-            if (SECRET_KEY_RE.test(k))
+            if (rules().isSecret(k))
                 continue;
             try {
                 var val = store().getItem(k);
@@ -205,32 +165,13 @@
             return;
         /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone and this site keeps
          * its own value; a coupled pair is refused together; a push over the document's size limit is not taken */
-        var lim = typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null;
-        var refused = Object.create(null), total = 0, validCount = 0;
-        for (var vi = 0; vi < SYNC_KEYS.length; vi++) {
-            var vk = SYNC_KEYS[vi];
-            if (SECRET_KEY_RE.test(vk))
-                continue;
-            if (!Object.prototype.hasOwnProperty.call(data, vk))
-                continue;
-            var pv = data[vk];
-            if (typeof pv === 'string')
-                total += pv.length;
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv) || (lim && pv.length > lim.section))
-                refused[vk] = true;
-        }
-        if (lim && total > lim.doc)
+        var refused = rules().refused(data, SYNC_KEYS, typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null), validCount = 0;
+        if (!refused)
             return;
-        [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']].forEach(function (pair) {
-            if (refused[pair[0]] || refused[pair[1]]) {
-                refused[pair[0]] = true;
-                refused[pair[1]] = true;
-            }
-        });
         var taken = {};
         for (var ti = 0; ti < SYNC_KEYS.length; ti++) {
             var tk = SYNC_KEYS[ti];
-            if (SECRET_KEY_RE.test(tk) || refused[tk] || !Object.prototype.hasOwnProperty.call(data, tk))
+            if (refused[tk] || !Object.prototype.hasOwnProperty.call(data, tk))
                 continue;
             taken[tk] = data[tk];
             validCount++;
@@ -324,7 +265,7 @@
         }
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
-            if (SECRET_KEY_RE.test(k) || handled[k])
+            if (rules().isSecret(k) || handled[k])
                 continue;
             if (!Object.prototype.hasOwnProperty.call(data, k))
                 continue;

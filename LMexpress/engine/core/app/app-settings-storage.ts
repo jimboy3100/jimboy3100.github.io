@@ -249,6 +249,9 @@
                 if (options['ogarioSettings']) {
                     Object.assign(options, lmExportExtras(window.lmStore || window.localStorage, true));
                 }
+                /* #269: the export is the stored document's exportable sections: a secret or a meta section (the store's
+                 * and the sync's) never leaves this device (utils/_namespace.js lmStoreRules, the rule sync uses too) */
+                for (const sec of Object.keys(options)) if (!window.lmStoreRules.exportable(sec)) delete options[sec];
                 options = JSON.stringify(options);
                 $('#export-settings').val(options);
                 $('#import-settings').val('');

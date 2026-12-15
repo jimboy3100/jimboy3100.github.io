@@ -41,9 +41,8 @@
     /* Discord webhook URLs are bearer secrets (anyone holding one can post to the channel): a file,
      * clipboard or cloud export (the cloud upload sends the export box) leaves them out, so the
      * importing device keeps its own. An older export that has them still imports them, asked
-     * first (importWebhooks). */
-    /** @type {Record<string, number>} */
-    var WEBHOOK_KEYS = { discwebhook1: 1, discwebhook2: 1 };
+     * first (importWebhooks). The webhook keys and the secret rule are the one copy of
+     * utils/_namespace.js (window.lmStoreRules: webhooks, isSecret, exportable; #269). */
     /* Keys where localStorage name differs from JSON property name */
     var MAPPED_KEYS = [
         { ls: 'gamemode', json: 'previousMode' },
@@ -81,6 +80,9 @@
         var ls = {};
         /** @param {string} json @param {string} key */
         var put = function (json, key) {
+            /* a secret (the webhooks, lmStoreRules.isSecret) never leaves this device */
+            if (!window.lmStoreRules.exportable(key))
+                return;
             var v = (window.lmStore || window.localStorage).getItem(key);
             if (v != null && v !== 'null')
                 ls[json] = v;
@@ -88,10 +90,7 @@
         /* Mapped keys */
         MAPPED_KEYS.forEach(function (m) { put(m.json, m.ls); });
         /* Simple keys (not the Discord webhooks: kept on this device) */
-        SIMPLE_KEYS.forEach(function (k) {
-            if (!WEBHOOK_KEYS[k])
-                put(k, k);
-        });
+        SIMPLE_KEYS.forEach(function (k) { put(k, k); });
         /* Notes 1-7 */
         for (var n = 1; n <= NOTE_COUNT; n++)
             put('note' + n, 'note' + n);
@@ -251,12 +250,12 @@
         }
         catch (e) { }
     }
-    /* Discord webhooks (WEBHOOK_KEYS): the server link, clan tag and profile are posted there, so a
+    /* Discord webhooks (lmStoreRules.webhooks): the server link, clan tag and profile are posted there, so a
      * shared settings file must not change them silently (the cloud download asks the same,
      * cloud-settings.js) */
     /** @param {Record<string, unknown>} ls the legendSettings of an imported settings file (JSON) */
     function importWebhooks(ls) {
-        var changed = Object.keys(WEBHOOK_KEYS).filter(function (k) {
+        var changed = window.lmStoreRules.webhooks.filter(function (k) {
             var v = ls[k];
             if (typeof v !== 'string')
                 return false;
@@ -409,17 +408,20 @@
             var full = !!e && (/quota/i.test(String(e.name || '')) || e.code === 22 || e.code === 1014);
             if (!full)
                 console.error('[Settings] Legend Mod import part failed:', err);
-            if (window.toastr) {
-                if (rb.conflict.length)
-                    window.toastr.error(msg('game1.import.notRestored', [rb.failed.concat(rb.conflict).join(', ')]));
-                else if (rb.failed.length)
-                    window.toastr.error(msg('game1.import.fullNoRestore', [rb.failed.join(', ')]));
-                else if (full)
-                    window.toastr.error(msg('game1.import.fullRolledBack', [t.touched[t.touched.length - 1] || '']));
-                else
-                    window.toastr.error(msg('game1.import.failedRolledBack', []));
+            if (rb.conflict.length || rb.failed.length) {
+                if (window.toastr) {
+                    if (rb.conflict.length)
+                        window.toastr.error(msg('game1.import.notRestored', [rb.failed.concat(rb.conflict).join(', ')]));
+                    else
+                        window.toastr.error(msg('game1.import.fullNoRestore', [rb.failed.join(', ')]));
+                }
+                return false;
             }
-            return false;
+            /* #269: put back as a whole, the Legend Mod part is refused alone (this device keeps its own) and the main
+             * import goes on with the other sections */
+            if (window.toastr)
+                window.toastr.warning(msg('game1.import.refusedAlone', ['legendSettings']));
+            return true;
         }
         return true;
     }
@@ -451,8 +453,9 @@
         importSet('MAINBTBtn', ls['MAINBTBtn']);
         importSet('dyinglight1load', ls['dyinglight1load']);
         /* Simple keys (the Discord webhooks are asked about below) */
+        var hooks = window.lmStoreRules.webhooks;
         SIMPLE_KEYS.forEach(function (k) {
-            if (!WEBHOOK_KEYS[k])
+            if (hooks.indexOf(k) < 0)
                 importSet(k, ls[k]);
         });
         importWebhooks(ls);
@@ -1158,19 +1161,9 @@
         'languagemod',
         'scale_setting'
     ];
-    /* the stored JSON shape of a synced bag, as its loader reads it: a value of another shape or
-     * damaged JSON is not taken or sent (#146 LM-ORG-06). The pull read it as an empty bag
-     * (readStoredBag) and removed every key binding while advancing the revision. */
-    var SYNC_JSON_SHAPE = {
-        ogarioSettings: 'object',
-        ogarioThemeSettings: 'object',
-        ogarioHotkeys: 'dict',
-        ogarioCommands: 'dict',
-        ogarioPlayerProfiles: 'array',
-        ogarioHotkeysKnown: 'array'
-    };
+    /* the section rules (the stored JSON shape of a synced section, the secrets, the coupled pairs, the size limits) are
+     * the one copy of utils/_namespace.js, window.lmStoreRules (#269), which the sync frame uses too */
     var SYNC_META_KEY = '_lmSyncMeta';
-    var SYNC_SECRET_RE = /webhook|token|secret|auth/i;
     var _syncTimer = null;
     var _syncStarted = false;
     /* the page's own start call of initAutoSync (the end of this file) has run: a later first start is a
@@ -1207,47 +1200,9 @@
     function isAllowedSyncOrigin(origin) {
         return typeof origin === 'string' && SYNC_ORIGINS.indexOf(origin) >= 0;
     }
-    /** @param {Record<string, unknown>} rec */
-    function hasReservedSyncKey(rec) {
-        var keys = Object.keys(rec);
-        for (var i = 0; i < keys.length; i++) {
-            var k = keys[i];
-            if (k === '__proto__' || k === 'constructor' || k === 'prototype' ||
-                Object.prototype.hasOwnProperty.call(Object.prototype, k))
-                return true;
-        }
-        return false;
-    }
-    /** @param {unknown} v */
-    function isSafeSyncDict(v) {
-        if (!isPlainRecord(v))
-            return false;
-        if (hasReservedSyncKey(v))
-            return false;
-        var keys = Object.keys(v);
-        for (var i = 0; i < keys.length; i++) {
-            if (typeof v[keys[i]] !== 'string')
-                return false;
-        }
-        return true;
-    }
-    /** @param {string} k @param {string} text */
+    /** @param {string} k @param {string} text the stored text fits the section's shape (lmStoreRules.usable) */
     function syncValueUsable(k, text) {
-        var shape = Object.prototype.hasOwnProperty.call(SYNC_JSON_SHAPE, k) ? SYNC_JSON_SHAPE[k] : null;
-        if (!shape)
-            return true;
-        var v;
-        try {
-            v = JSON.parse(text);
-        }
-        catch (e) {
-            return false;
-        }
-        if (shape === 'dict')
-            return isSafeSyncDict(v);
-        if (shape === 'object')
-            return isPlainRecord(v) && !hasReservedSyncKey(v);
-        return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
+        return window.lmStoreRules.usable(k, text);
     }
     /** @param {Record<string, string>} raw */
     function stripSecretsFromSyncBag(raw) {
@@ -1255,7 +1210,7 @@
         var clean = {};
         for (var i = 0; i < SYNC_ALLOW_KEYS.length; i++) {
             var k = SYNC_ALLOW_KEYS[i];
-            if (WEBHOOK_KEYS[k] || SYNC_SECRET_RE.test(k))
+            if (window.lmStoreRules.isSecret(k))
                 continue;
             if (Object.prototype.hasOwnProperty.call(raw, k) && typeof raw[k] === 'string' && syncValueUsable(k, raw[k])) {
                 clean[k] = raw[k];
@@ -1321,7 +1276,7 @@
             var had = Object.prototype.hasOwnProperty.call(base, k), has = Object.prototype.hasOwnProperty.call(now, k);
             if (had === has && (!has || base[k] === now[k]))
                 continue;
-            var shape = Object.prototype.hasOwnProperty.call(SYNC_JSON_SHAPE, k) ? SYNC_JSON_SHAPE[k] : null;
+            var shapes = window.lmStoreRules.shapes, shape = Object.prototype.hasOwnProperty.call(shapes, k) ? shapes[k] : null;
             var prev = edits[k];
             /* #210: the settings or theme stored here for the first time (none when the pull began, a new player's first
              * change): the change is counted from the defaults it was made over, so only the changed rows are kept over
@@ -1466,27 +1421,9 @@
         /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone, the device keeps its
          * own value; a coupled pair (the profiles and the settings, the bindings and their command list) is refused
          * together. A copy over the document's size limit is not taken at all. */
-        var lim = window.lmStore && window.lmStore.limits, refused = Object.create(null), total = 0;
-        for (var vi = 0; vi < SYNC_ALLOW_KEYS.length; vi++) {
-            var vk = SYNC_ALLOW_KEYS[vi];
-            if (WEBHOOK_KEYS[vk] || SYNC_SECRET_RE.test(vk))
-                continue;
-            if (!Object.prototype.hasOwnProperty.call(payload, vk))
-                continue;
-            var pv = payload[vk];
-            if (typeof pv === 'string')
-                total += pv.length;
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv) || (lim && pv.length > lim.section))
-                refused[vk] = true;
-        }
-        if (lim && total > lim.doc)
+        var refused = window.lmStoreRules.refused(payload, SYNC_ALLOW_KEYS, window.lmStore && window.lmStore.limits);
+        if (!refused)
             return true;
-        [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']].forEach(function (pair) {
-            if (refused[pair[0]] || refused[pair[1]]) {
-                refused[pair[0]] = true;
-                refused[pair[1]] = true;
-            }
-        });
         var taken = {};
         for (var tk in payload)
             if (Object.prototype.hasOwnProperty.call(payload, tk) && !refused[tk])

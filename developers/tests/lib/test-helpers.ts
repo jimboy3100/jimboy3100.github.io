@@ -14,6 +14,7 @@
  *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
  *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
  *                                   LmCoordSpaces, lmCoords), the same way
+ *   realStoreRules()                window.lmStoreRules of the real _namespace.js (#269 section rules)
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  * const { codeBlock } = require('./lib/test-helpers.js'); */
@@ -192,6 +193,15 @@ function realLmUtil(storage?: LmStorageLike | null | (() => unknown), over?: Par
     return Object.assign(win.lmUtil, over);
 }
 
+/* window.lmStoreRules of the real modules/utils/_namespace.js (#269: the section rules of export, import and sync), run in
+ * a context of its own, for a harness that runs settings-io.js or settings-sync-frame.js without the page's store */
+function realStoreRules(): unknown {
+    const win: { lmStoreRules?: unknown } = {};
+    loadNamespace(vm.createContext({ window: win }));
+    if (!win.lmStoreRules) throw new Error('modules/utils/_namespace.js set no window.lmStoreRules');
+    return win.lmStoreRules;
+}
+
 /* fail loudly if a top-level async Promise chain never settles before Node drains its event loop */
 function finishPromise(p: Promise<unknown>, onDone: () => void, label = 'async checks'): void {
     let settled = false;
@@ -241,5 +251,5 @@ function scenarioGroups(names: readonly string[], argv: readonly string[] = proc
     };
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realStoreRules, finishPromise, scenarioGroups };
 export = api;

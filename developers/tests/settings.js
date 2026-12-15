@@ -4397,6 +4397,8 @@ if (groups.on()) {
     ctx.localStorage = makeStorage();
     g['lmWinGet'] = (n) => g[n];
     g['lmWinSet'] = (n, v) => { g[n] = v; };
+    if (!g['lmStoreRules'])
+        g['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), ctx, { filename: 'settings-io.js' });
     const io = g['LM'].settings;
     const T = ctx.defaultSettings;
@@ -4582,12 +4584,15 @@ if (groups.on()) {
         },
         defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 },
         hotkeys: { SPACE: 'hk-split', W: 'hk-feed' },
-        LMThemeWorkshop: { settle(gameplayReplaced) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } }
+        LMThemeWorkshop: { settle(gameplayReplaced) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } },
+        lmStoreRules: testHelpers.realStoreRules()
     };
     sctx['window'] = sctx;
     sctx['lmWinGet'] = (n) => sctx[n];
     sctx['lmWinSet'] = (n, v) => { sctx[n] = v; };
     vm.createContext(sctx);
+    if (!sctx['lmStoreRules'])
+        sctx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sctx, { filename: 'settings-io.js' });
     const sio = sctx['LM'].settings._syncHelpers;
     const rev = () => { const m = store.getItem('_lmSyncMeta'); return m ? JSON.parse(m).updatedAt : 0; };
@@ -4798,7 +4803,9 @@ if (groups.on()) {
                 throw new Error('QuotaExceededError'); st.setItem(k, v); } },
         location: { origin: 'https://expanding.land' },
         addEventListener: (t, f) => { if (t === 'message')
-            onMsgF = f; }
+            onMsgF = f; },
+        /* settings-sync.html loads utils/_namespace.js first: its section rules (#269) */
+        lmStoreRules: testHelpers.realStoreRules()
     };
     fctx['window'] = fctx;
     fctx['parent'] = fctx;
@@ -4899,18 +4906,21 @@ if (groups.on()) {
 }
 /* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
 if (groups.on()) {
-    const st = makeStorage(), stopped = [], errors = [];
+    const st = makeStorage(), stopped = [], errors = [], warnings = [];
     const scope = {
         console, localStorage: st, document: { readyState: 'loading' },
         addEventListener() { }, setTimeout: () => 0, clearTimeout() { },
         LMPlugins: { setEnabled(slot, on) { if (!on)
                 stopped.push(slot); } },
-        toastr: { error(m) { errors.push(m); } }, _lmG1tag: (_tag, key) => key
+        toastr: { error(m) { errors.push(m); }, warning(m) { warnings.push(m); } }, _lmG1tag: (_tag, key) => key,
+        lmStoreRules: testHelpers.realStoreRules()
     };
     scope['window'] = scope;
     scope['lmWinGet'] = (n) => scope[n];
     scope['lmWinSet'] = (n, v) => { scope[n] = v; };
     vm.createContext(scope);
+    if (!scope['lmStoreRules'])
+        scope['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), scope);
     const io = scope['LM'].settings;
     const stage = (values) => { scope['LegendJSON'] = { legendSettings: values }; return io.saveLegendJSON(); };
@@ -4933,6 +4943,34 @@ if (groups.on()) {
     stage({ previousnickname: 'imported' });
     io.importTx(true);
     check('#146 INT-RUNTIME-05: uncontested rollback removes an initially absent key', st.getItem('previousnickname') === null);
+    /* #269: one copy of the section rules (utils/_namespace.js lmStoreRules) for export, import and sync: the Legend Mod part
+     * of an export never carries the Discord webhooks; the export, the page's sync and the frame share the rules */
+    {
+        st.setItem('discwebhook1', 'https://discord.com/api/webhooks/1/a');
+        st.setItem('discwebhook2', 'https://discord.com/api/webhooks/2/b');
+        st.setItem('note1', 'kept');
+        const exp = (scope['LM'].settings.parseLegendJSON({}))['legendSettings'];
+        const R = scope['lmStoreRules'];
+        const ioTs = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.ts'), 'utf8'), frTs = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-sync-frame.ts'), 'utf8');
+        const oneCopy = [ioTs, frTs].every((s) => !/webhook\|token\|secret\|auth/.test(s) && !/JSON_SHAPE\s*:/.test(s) && !/function (?:hasReservedSyncKey|hasReservedKey|isSafeSyncDict)\b/.test(s)) &&
+            /lmStoreRules\.refused\(/.test(ioTs) && /refused\(data, SYNC_KEYS/.test(frTs);
+        const rulesOk = !R.exportable('discwebhook1') && !R.exportable('discwebhook2') && !R.exportable('_lmSyncMeta') && !R.exportable('_lmStore') && !R.exportable('lmDeltaToken') &&
+            R.exportable('ogarioSettings') && R.exportable('lmHudLayouts') && R.usable('ogarioHotkeys', '{"SPACE":"hk-split"}') && !R.usable('ogarioHotkeys', '[]') && !R.usable('ogarioSettings', '{"__proto__":1}');
+        check('#269 rules: one copy of the section rules (shapes, secrets, pairs, limits) in utils/_namespace.js for the page and the frame; an export leaves the Discord webhooks and the meta out', exp['note1'] === 'kept' && !('discwebhook1' in exp) && !('discwebhook2' in exp) && oneCopy && rulesOk, J({ exp, oneCopy, rulesOk }));
+        st.removeItem('discwebhook1');
+        st.removeItem('discwebhook2');
+        st.removeItem('note1');
+        /* #269 import: a Legend Mod part the storage refuses is put back and refused alone (no rollback of the import) */
+        st.setItem('note2', 'mine');
+        scope['localStorage'] = { getItem: st.getItem, removeItem: st.removeItem, setItem(k, v) { if (k === 'note3')
+                throw new Error('controlled refusal'); st.setItem(k, v); } };
+        warnings.length = 0;
+        errors.length = 0;
+        const legendGoesOn = stage({ note2: 'theirs', note3: 'refused' });
+        scope['localStorage'] = st;
+        check('#269 import: a refused Legend Mod part is put back and refused alone; the main import goes on', legendGoesOn === true && st.getItem('note2') === 'mine' && io.importTx() === null && warnings.includes('game1.import.refusedAlone') && errors.length === 0, J({ legendGoesOn, note2: st.getItem('note2'), warnings, errors }));
+        st.removeItem('note2');
+    }
     /* The main import takes the actual first-stage handoff, writes commands, then hits a refused
      * hotkey write. Newer peer ownership must survive, while the independent command key rolls back. */
     const oldCommands = J({ '1': 'old' });
@@ -4947,8 +4985,24 @@ if (groups.on()) {
     scope['lmStoredObjectView'] = (v) => !!v && typeof v === 'object';
     scope['_lmG1e'] = (v) => String(v);
     const imp = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope);
+    Object.assign(imp, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
+    /* #269: the refused hotkeys are refused alone (this device keeps its own), the commands are imported */
+    errors.length = 0;
+    warnings.length = 0;
+    imp.importSettings();
+    const aloneOk = st.getItem('ogarioCommands') === J({ '1': 'new' }) && st.getItem('ogarioHotkeys') === null &&
+        warnings.includes('game1.import.refusedAlone') && errors.length === 0;
+    check('#269 import: a section its storage refuses is refused alone; the other sections are imported', aloneOk, J([st.getItem('ogarioCommands'), st.getItem('ogarioHotkeys'), warnings, errors]));
+    /* a storage that refuses the import as a whole (its write, lmStore.flush): everything rolls back, peer data stays */
+    st.setItem('ogarioCommands', oldCommands);
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'peer during main stage');
+    const refusing = scope['localStorage'];
+    scope['lmStore'] = { getItem: (k) => refusing.getItem(k), setItem: (k, v) => refusing.setItem(k, v), removeItem: (k) => refusing.removeItem(k), flush: () => false };
     errors.length = 0;
     imp.importSettings();
+    delete scope['lmStore'];
     check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data', st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
         errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
     /* #240 review 7701312596 PACC-R08: an imported profile list removes the accounts given to this device's
@@ -4975,8 +5029,9 @@ if (groups.on()) {
         st.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'hidden' }]));
         st.setItem('lmMbProfileAcc', B);
         errors.length = 0;
+        warnings.length = 0;
         imp2.importSettings();
-        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice() };
+        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice(), warn: warnings.slice() };
     };
     const okImp = run();
     refuseKey = 'lmMbProfileAcc';
@@ -4988,8 +5043,8 @@ if (groups.on()) {
     refuseKey = 'ogarioPlayerProfilesExtra';
     const laterImp = run();
     refuseKey = '';
-    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step rolls the import back with the old list and its accounts', okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 &&
-        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.includes('game1.import.fullRolledBack')), J({ okImp, refusedImp, unreadImp, laterImp }));
+    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step refuses the profiles (#269: alone) with the old list and its accounts', okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 && okImp.warn.length === 0 &&
+        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.length === 0 && r.warn.includes('game1.import.refusedAlone')), J({ okImp, refusedImp, unreadImp, laterImp }));
 }
 /* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
 if (groups.on()) {
@@ -5751,6 +5806,8 @@ if (groups.on()) {
     rCtx['lmWinGet'] = (n) => rCtx[n];
     rCtx['lmWinSet'] = (n, v) => { rCtx[n] = v; };
     vm.createContext(rCtx);
+    if (!rCtx['lmStoreRules'])
+        rCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rCtx, { filename: 'settings-io.js' });
     const io = rCtx['LM'].settings;
     const seed = () => {
@@ -5837,6 +5894,8 @@ if (groups.on()) {
     pCtx['lmWinSet'] = (n, v) => { pCtx[n] = v; };
     vm.createContext(pCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), pCtx, { filename: 'setting-writer.js' });
+    if (!pCtx['lmStoreRules'])
+        pCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), pCtx, { filename: 'settings-io.js' });
     const pIo = pCtx['LM'].settings;
     peerLs.setItem('ogarioSettings', J({ showStats: true }));
@@ -5921,6 +5980,8 @@ if (groups.on()) {
             hCtx['lmWinGet'] = (n) => hCtx[n];
             hCtx['lmWinSet'] = (n, v) => { hCtx[n] = v; };
             vm.createContext(hCtx);
+            if (!hCtx['lmStoreRules'])
+                hCtx['lmStoreRules'] = testHelpers.realStoreRules();
             vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), hCtx, { filename: 'settings-io.js' });
             activeTest = true;
             const res = hCtx['LM'].settings.rollbackHistory('c1');
@@ -5972,6 +6033,8 @@ if (groups.on()) {
     sCtx['lmWinGet'] = (n) => sCtx[n];
     sCtx['lmWinSet'] = (n, v) => { sCtx[n] = v; };
     vm.createContext(sCtx);
+    if (!sCtx['lmStoreRules'])
+        sCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sCtx, { filename: 'settings-io.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), sCtx, { filename: 'app-settings-storage.js' });
     const appS = sCtx['application'];
@@ -6094,6 +6157,7 @@ if (groups.on()) {
     twCtx['window'] = twCtx;
     twCtx['lmWinGet'] = (n) => twCtx[n];
     twCtx['lmWinSet'] = (n, v) => { twCtx[n] = v; };
+    twCtx['lmStoreRules'] = testHelpers.realStoreRules();
     twCtx['application']['setMessageSound'] = () => { };
     twCtx['application']['setCommandSound'] = () => { };
     twCtx['application']['setvirusSound'] = () => { };
@@ -8340,6 +8404,8 @@ if (groups.on()) {
     st.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
     /* the stored settings a copy needs (#210 SET-R16: none and none to store: nothing is sent) */
     st.setItem('ogarioSettings', J({ showGrid: true }));
+    if (!rctx['lmStoreRules'])
+        rctx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
     const ls = rctx['LM'].settings;
     const rev = () => JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
@@ -8536,6 +8602,8 @@ if (groups.on()) {
         vm.createContext(c2);
         st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
         st2.setItem('ogarioSettings', J({ showGrid: true }));
+        if (!c2['lmStoreRules'])
+            c2['lmStoreRules'] = testHelpers.realStoreRules();
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
         const ls2 = c2['LM'].settings;
         const rev2 = () => JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}').updatedAt;
@@ -8597,6 +8665,8 @@ if (groups.on()) {
         st3.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
         st3.setItem('languagemod', '1');
         st3.setItem('ogarioThemeSettings', J({ a: 1 }));
+        if (!c3['lmStoreRules'])
+            c3['lmStoreRules'] = testHelpers.realStoreRules();
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c3, { filename: 'settings-io.js' });
         const io = c3['LM'].settings;
         return {
@@ -9150,6 +9220,8 @@ if (groups.on()) {
     g['LM'] = undefined;
     g['LMThemeWorkshop'] = undefined;
     g['legendmod6'] = undefined;
+    if (!g['lmStoreRules'])
+        g['lmStoreRules'] = testHelpers.realStoreRules();
     const keepS = { sc: S['showShortcuts'], se: S['showEverything'] }, keepRaw = ls.getItem('ogarioSettings'), keepOld = ls.getItem('SHOSHOBtn');
     /* a new page: the shipped values, then the real load */
     const reload = () => { S['showShortcuts'] = D['showShortcuts']; S['showEverything'] = D['showEverything']; app.loadSettings(); return [S['showShortcuts'], S['showEverything']]; };
@@ -10860,7 +10932,8 @@ if (groups.on()) {
     const mapped = (/var MAPPED_KEYS\s*=\s*\[([\s\S]*?)\];/.exec(ioSrc) || ['', ''])[1].match(/ls:\s*'[^']*'/g) || [];
     const legendIo = arr(ioSrc, 'SIMPLE_KEYS').concat(mapped.map((q) => q.replace(/^ls:\s*'|'$/g, '')));
     const legendCat = cat.keys.filter((e) => e.export === 'legend' || e.export === 'legend-import').map((e) => e.key);
-    const webhooks = Object.keys(JSON.parse('{' + ((/var WEBHOOK_KEYS[^=]*=\s*\{([^}]*)\}/.exec(ioSrc) || ['', ''])[1]).replace(/(\w+)\s*:/g, '"$1":') + '}'));
+    /* the webhook keys are the one copy of the section rules (#269, utils/_namespace.js lmStoreRules) */
+    const webhooks = (testHelpers.realStoreRules().webhooks).slice();
     const importOnly = cat.keys.filter((e) => e.export === 'legend-import').map((e) => e.key);
     const policy = {
         sync: sortJ(syncCat) === sortJ(syncIo) && sortJ(syncIo) === sortJ(syncFrame),

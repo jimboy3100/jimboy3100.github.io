@@ -83,6 +83,18 @@ interface LmStoreApi {
     flush(): boolean;                                   /* writes the changed sections now; false when refused (they stay to write) */
 }
 interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>): LmStoreApi; }
+/* #269 window.lmStoreRules (modules/utils/_namespace.js): the one copy of the section rules of export, import and sync */
+interface LmStoreRules {
+    readonly shapes: Readonly<Record<string, 'dict' | 'object' | 'array'>>; /* the JSON shape of a synced section */
+    readonly webhooks: readonly string[];                /* the Discord webhook keys (secrets, import-only) */
+    readonly pairs: ReadonlyArray<[string, string]>;     /* the sections kept together */
+    isSecret(k: string): boolean;                        /* never exported or synced */
+    hasReservedKey(rec: Record<string, unknown>): boolean;
+    usable(k: string, text: string): boolean;            /* the stored text fits the section's shape */
+    exportable(k: string): boolean;                      /* no secret and no meta key */
+    /* the sections of a received copy refused alone (a pair together); null: over the document's limit; limits: lmStore.limits */
+    refused(copy: Record<string, unknown>, keys: readonly string[], limits?: { section: number; doc: number } | null): Record<string, boolean> | null;
+}
 interface LmUtilsBase {
     lsGet(k: string): string | null;                    /* localStorage, null when missing or blocked */
     lsSet(k: string, v: string): boolean;               /* false when the write failed */
@@ -248,6 +260,7 @@ interface Window {
     lmWinSet(name: string, value: unknown): void;
     lmStore: LmStoreApi;                          /* LMexpress/modules/utils/_namespace.js: the one stored document (#269) */
     LmStore: LmStoreCtor;                         /* its class (the session part and the tests make their own) */
+    lmStoreRules: LmStoreRules;                   /* the section rules of export, import and sync (#269) */
     lmUtil: LmUtilsBase;                        /* LMexpress/modules/utils/_namespace.js: the shared small helpers (LmUtilsBase) */
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
     application: LmApplication;                   /* engine/core/app/app-core.js (developers/types/app.d.ts) */

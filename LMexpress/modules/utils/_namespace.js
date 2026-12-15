@@ -537,6 +537,93 @@
             }
         }
     }
+    /* #269: the one copy of the rules that export, import and sync check the document's sections with. The page
+     * (settings-io.js, app-settings-storage.js) and the sync frame (settings-sync-frame.js, settings-sync.html loads
+     * this file first) both use it; each keeps its own list of the sections it sends or takes (the frame never trusts
+     * the sender's). Secrets (the Discord webhooks, anything named like a token, a secret or an auth value) are never
+     * exported or synced. */
+    if (!window.lmStoreRules) {
+        /* the stored JSON shape of a synced section, as its loader reads it: a value of another shape or damaged JSON
+         * is not taken or sent (#146 LM-ORG-06: an empty bag read from it removed every key binding) */
+        var LM_STORE_SHAPES = {
+            ogarioSettings: 'object',
+            ogarioThemeSettings: 'object',
+            ogarioHotkeys: 'dict',
+            ogarioCommands: 'dict',
+            ogarioPlayerProfiles: 'array',
+            ogarioHotkeysKnown: 'array'
+        };
+        var LM_STORE_SECRET_RE = /webhook|token|secret|auth/i;
+        var LM_STORE_WEBHOOKS = { discwebhook1: 1, discwebhook2: 1 };
+        var lmStoreReserved = function (rec) {
+            var keys = Object.keys(rec);
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (k === '__proto__' || k === 'constructor' || k === 'prototype' || lmStoreOwn(Object.prototype, k))
+                    return true;
+            }
+            return false;
+        };
+        var lmStoreUsable = function (k, text) {
+            var shape = lmStoreOwn(LM_STORE_SHAPES, k) ? LM_STORE_SHAPES[k] : null;
+            if (!shape)
+                return true;
+            var v;
+            try {
+                v = JSON.parse(text);
+            }
+            catch (e) {
+                return false;
+            }
+            if (shape === 'dict') {
+                if (!lmStoreRec(v) || lmStoreReserved(v))
+                    return false;
+                var d = v;
+                return Object.keys(d).every(function (n) { return typeof d[n] === 'string'; });
+            }
+            if (shape === 'object')
+                return lmStoreRec(v) && !lmStoreReserved(v);
+            return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
+        };
+        var lmStoreSecret = function (k) { return lmStoreOwn(LM_STORE_WEBHOOKS, k) || LM_STORE_SECRET_RE.test(k); };
+        /* the sections kept together: the profile list with the settings (their profile count), the key bindings with the
+         * commands they were saved with */
+        var LM_STORE_PAIRS = [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']];
+        window.lmStoreRules = {
+            shapes: LM_STORE_SHAPES,
+            webhooks: Object.keys(LM_STORE_WEBHOOKS),
+            pairs: LM_STORE_PAIRS,
+            isSecret: lmStoreSecret,
+            hasReservedKey: lmStoreReserved,
+            usable: lmStoreUsable,
+            /* a key the export may carry: no secret and no meta of the store or the sync (_lmStore, _lmSyncMeta) */
+            exportable: function (k) { return !lmStoreSecret(k) && k.charAt(0) !== '_'; },
+            /* a received copy of the sections keys (a sync pull or push): the ones refused alone (not text, a shape that does
+             * not fit, over a section's size limit, a secret), a pair together; null: the copy is over the document's limit
+             * and is not taken at all; limits: the store's (lmStore.limits), these by default */
+            refused: function (copy, keys, limits) {
+                var out = Object.create(null), total = 0;
+                var secMax = limits ? limits.section : LM_STORE_SECTION_MAX, docMax = limits ? limits.doc : LM_STORE_DOC_MAX;
+                for (var i = 0; i < keys.length; i++) {
+                    var k = keys[i];
+                    if (!lmStoreOwn(copy, k))
+                        continue;
+                    var v = copy[k];
+                    if (typeof v === 'string')
+                        total += v.length;
+                    if (lmStoreSecret(k) || typeof v !== 'string' || v.length > secMax || !lmStoreUsable(k, v))
+                        out[k] = true;
+                }
+                if (total > docMax)
+                    return null;
+                LM_STORE_PAIRS.forEach(function (p) { if (out[p[0]] || out[p[1]]) {
+                    out[p[0]] = true;
+                    out[p[1]] = true;
+                } });
+                return out;
+            }
+        };
+    }
     if (!window.LmStore)
         window.LmStore = LmStoreDoc;
     if (!window.lmStore) {
