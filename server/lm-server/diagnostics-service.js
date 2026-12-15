@@ -63,6 +63,20 @@ const github = !GITHUB_TOKEN ? null : {
         const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
         return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
     },
+    /* #264 DCE-02: a file at the release commit (a core bundle's source map, the TypeScript registry): a checked path,
+     * at most 4 MB, the same 8 s bound; a read only, on an admin's Create click */
+    async readFileAt(sha, file) {
+        if (!/^[0-9a-f]{40}$/.test(sha) || !/^[A-Za-z0-9._/-]{1,200}$/.test(file) || file.split('/').some(s => s === '' || s === '.' || s === '..'))
+            return null;
+        const r = await fetch('https://api.github.com/repos/' + REPO + '/contents/' + file + '?ref=' + sha, {
+            signal: AbortSignal.timeout(8000),
+            headers: { 'authorization': 'Bearer ' + GITHUB_TOKEN, 'accept': 'application/vnd.github.raw', 'user-agent': 'lm-diagnostics', 'x-github-api-version': '2022-11-28' }
+        });
+        if (!r.ok || Number(r.headers.get('content-length') || 0) > 4000000)
+            return null;
+        const text = await r.text();
+        return text.length > 4000000 ? null : text;
+    },
     async upsertComment(issue, marker, body) {
         const list = await githubCall('GET', '/repos/' + REPO + '/issues/' + issue + '/comments?per_page=100');
         const mine = list.find(c => String(c.body || '').indexOf('<!-- ' + marker + ' -->') === 0);

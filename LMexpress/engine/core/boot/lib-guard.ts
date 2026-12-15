@@ -515,6 +515,11 @@ function lmStateTable<S, O, P = S | '*', W extends string = string>(name: string
     var o = opts, gen = 0, seen: Record<string, boolean> = Object.create(null);
     var wildcard: unknown = o.wildcard === undefined ? '*' : o.wildcard;
     var is: (p: P, st: S) => boolean = o.is || function (p: unknown, st: unknown) { return p === st; };
+    /* #264 DCE-03: an illegal step is also a typed diagnostic code of its domain (private-rooms.ts lmDiagCode: counted
+     * only, sent only while the reports are on): why the step's word, stage "from-to-next". Only on this rare branch:
+     * a legal step does nothing more. */
+    var diagCode = o.counter === 'illegalConnTransitions' ? 'world.illegal-step' : o.counter === 'mbIllegalUnitStep' ? 'multibox.illegal-step' :
+        o.counter === 'illegalTileSteps' ? 'fullmap.illegal-step' : '';
     function ok(from: S, why: W, next: S): boolean {
         if (!o.sameRows && from === next) return true;
         for (var i = 0; i < table.length; i++) {
@@ -537,6 +542,12 @@ function lmStateTable<S, O, P = S | '*', W extends string = string>(name: string
             var applied = o.apply === true || (!!o.lenient && o.lenient() === true);
             var pair = o.pair(obj, from, next, why);
             if (o.illegal) o.illegal(obj, pair);
+            if (diagCode && typeof window.lmDiagCode === 'function') {
+                try {
+                    window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24),
+                        { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') });
+                } catch (eD) { }
+            }
             var w = o.warned ? o.warned(obj) : seen;
             if (!w[pair] && (!o.devOnly || devMode())) {
                 w[pair] = true;

@@ -102,6 +102,11 @@
             case 'caught.settings': return t('what.caught.settings', 'Saved settings could not be read');
             case 'replay.clip-empty': return t('what.replay.clip-empty', 'A video clip recorded nothing');
             case 'replay.clip-failed': return t('what.replay.clip-failed', 'A video clip could not be saved');
+            case 'loader.boot-failed': return t('what.loader.boot-failed', 'The game did not finish starting');
+            case 'loader.boot-degraded': return t('what.loader.boot-degraded', 'The game started slowly or with a fallback');
+            case 'world.illegal-step': return t('what.world.illegal-step', 'The game connection made a step it should not');
+            case 'multibox.illegal-step': return t('what.multibox.illegal-step', 'A multibox player made a step it should not');
+            case 'fullmap.illegal-step': return t('what.fullmap.illegal-step', 'A Full Map view made a step it should not');
             default: return code;
         }
     }
@@ -229,8 +234,9 @@
         line(dl, t('d.version', 'Game version'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5).join(', ') || '—');
         /* #264 DCE-02/04 (owner 2026-12-15: "the file, the method and everything needed for truly fixing it"): every
          * piece of evidence the incident has, "not available" for what the reports do not carry. The code location is
-         * the built file as the client reported it (path:line:column function, up to 5 frames; no source map); the
-         * release of the first sample's build is found by its "Version" commit (the GitHub issue pins the links) */
+         * the built file as the client reported it (path:line:column function, up to 5 frames); the release of the first
+         * sample's build is found by its "Version" commit. The GitHub issue pins the links and maps a core bundle frame to
+         * its module with that release's own bundle source map (diagnostics.ts locateFrames) */
         const NA = t('na', 'not available');
         const first = i.cls === 'first';
         const top = first ? /^([^:]+):(\d+)(?::(\d+))?(?: (.+))?$/.exec((i.at || [])[0] || '') : null;
@@ -260,7 +266,10 @@
         const envs = i.environments || {};
         line(dl, t('d.envs', 'Browser / system / device / renderer'), Object.keys(envs).sort((a, b) => (envs[b] || 0) - (envs[a] || 0)).slice(0, 3)
             .map((k) => k + ' (' + fmt(envs[k] || 0) + ')').join(', ') || NA);
-        line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), NA);
+        /* #264 DCE-02: the role in control at the first sample (main, unit, spectator; -fullmap: Full Map on) */
+        line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), ctx['role'] || NA);
+        if (/^loader\./.test(i.src)) line(dl, t('d.loaderBy', 'Feature or file / start time'), (ctx['by'] || NA) + ' / ' + (ctx['took'] || NA));
+        if (/\.illegal-step$/.test(i.src)) line(dl, t('d.step', 'Step (from-to-next)'), ctx['stage'] || NA);
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';

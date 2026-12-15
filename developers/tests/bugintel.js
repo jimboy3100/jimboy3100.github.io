@@ -39,7 +39,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01); absent in older sources */
-    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagCtx', 'lmDiagProducer']) {
+    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -230,8 +230,8 @@ async function serverChecks() {
     check('BGI-06 issue text from the trusted template: marker first, untrusted text only in a code block, no mention, no HTML', !!issue && /^\[auto\] render: error in LMexpress\/engine\/core\/render\/render-frame\.js \(drawCells\)$/.test(issue.title) &&
         issue.body.indexOf('<!-- lm-bugintel:' + faultId + ' -->') === 0 && !/@\w/.test(issue.body) && !/<script/i.test(issue.body) &&
         /```\nCannot read properties of undefined \(reading 'mass'\)/.test(issue.body), issue && issue.body);
-    check('BGI-R04 the issue evidence: acceptance by a targeted reproduction or regression test, no new reports only an observation (never "no longer appears"), the build of the first sample named, source mapping unverified, counts are opt-in reports and not affected players', !!issue && /targeted reproduction or regression test/.test(issue.body) && /only an observation/.test(issue.body) && !/no longer appears/.test(issue.body) &&
-        /\| Build of the first sample \| 3\.500 \|/.test(issue.body) && /\| Source mapping \| unverified/.test(issue.body) && /not a count of affected players/.test(issue.body) &&
+    check('BGI-R04 the issue evidence: acceptance by a targeted reproduction or regression test, no new reports only an observation (never "no longer appears"), the build of the first sample named, source mapping not available without the release commit, counts are opt-in reports and not affected players', !!issue && /targeted reproduction or regression test/.test(issue.body) && /only an observation/.test(issue.body) && !/no longer appears/.test(issue.body) &&
+        /\| Build of the first sample \| 3\.500 \|/.test(issue.body) && /\| Source mapping \| not available \(the release commit was not resolved/.test(issue.body) && /not a count of affected players/.test(issue.body) &&
         /Cause and reproduction: not known/.test(issue.body), issue && issue.body);
     /* budget and pause */
     const many = [];
@@ -331,10 +331,10 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagCtx', 'lmDiagProducer',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
+        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
     const src = [];
     for (const n of names) {
         try {
@@ -396,8 +396,8 @@ async function senderChecks(mod, DatabaseSync) {
     const b1 = first ? JSON.parse(first.body) : null;
     check('BGI-03 after switching on a new first-party error asks for a batch in 5 s: one request, the 10,000 errors as one incident with their count, the earlier errors not sent, connection failures included, an unknown code ignored, no user agent or nick', before5s === 0 && s.fetches.length === 1 && !!b1 && b1.incidents.length === 3 && (b1.incidents[0] || { n: 0 }).n === 10000 &&
         /* #264 DCE-02: with the context of the first occurrence (fixed words) */
-        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1, ctx: 'mode=none,state=offline,vis=visible' }) &&
-        J(b1.incidents[2]) === J({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 1, ctx: 'mode=none,state=offline,vis=visible' }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
+        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1, ctx: 'mode=none,state=offline,vis=visible,role=main' }) &&
+        J(b1.incidents[2]) === J({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 1, ctx: 'mode=none,state=offline,vis=visible,role=main' }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
         /^[a-z0-9]{16}$/.test(session) && J(b1.env) === J({ browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }) &&
         !!first && first.url === 'https://api.legendmod.ml/diag/v1/report' && first.body.indexOf('SyntheticNick42') < 0 && first.body.indexOf('Mozilla') < 0 && first.body.length <= 16000, [before5s, s.fetches.length, b1]);
     if (first)
@@ -648,18 +648,176 @@ async function senderChecks(mod, DatabaseSync) {
         const rb = await make(mod.incidentId({ kind: 'resource', cls: 'resource', src: 'img', fn: 'skin', text: '' }));
         const cb = await make(mod.incidentId({ kind: 'code', cls: 'code', src: 'relay.primary-refused', fn: 'code-1006', text: '' }));
         const pinned = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + 'a'.repeat(40) + '/LMexpress/engine/core/render/render-frame.js#L120';
-        check('#264 DCE-02/04 evidence: the context of the first occurrence (a bad value left out), a failed file\'s producer, the column and 5 frames are kept; the server refuses an unknown context key, free text, an address, a long value and a sixth frame; the GitHub body pins the file and frames to the release commit, gives line and column, the context, the producer, the relay attempt and next step and the expectation of each code, and says not available for what is missing', ctxOk === 'mode=none,state=offline,vis=visible,by=skin-preview,try=5,next=agile-failover' && prod === 'lm-skin-grid' && okBatch === 202 &&
+        check('#264 DCE-02/04 evidence: the context of the first occurrence (a bad value left out), a failed file\'s producer, the column and 5 frames are kept; the server refuses an unknown context key, free text, an address, a long value and a sixth frame; the GitHub body pins the file and frames to the release commit, gives line and column, the context, the producer, the relay attempt and next step and the expectation of each code, and says not available for what is missing', ctxOk === 'mode=none,state=offline,vis=visible,role=main,by=skin-preview,try=5,next=agile-failover' && prod === 'lm-skin-grid' && okBatch === 202 &&
             J(badCtx) === J([400, 400, 400, 400]) && sixFrames === 400 && !!fv && fv.at.length === 5 && fv.sampleContext === 'mode=agario,state=playing,vis=visible' &&
             !!fv.contexts && fv.contexts['mode=agario,state=playing,vis=visible'] === 1 &&
             fb.indexOf('| Source link pinned to the release | ' + pinned + ' |') >= 0 && /\| Line \| 120 \|/.test(fb) && /\| Column \| 17 \|/.test(fb) &&
             /\| Game mode \/ state \/ tab visibility \(first sample\) \| agario \/ playing \/ visible \|/.test(fb) && fb.indexOf('- ' + pinned) >= 0 &&
-            /\| Role \(main player, multibox unit, Full Map\) \| not available \|/.test(fb) && /\| Expected vs observed \| not available \(an uncaught error/.test(fb) &&
+            /\| Role in control \(first sample[^|]*\| not available \|/.test(fb) && /\| Expected vs observed \| not available \(an uncaught error/.test(fb) &&
             /\| File kind \/ element \/ requested by \(nearest element id\) \| skin \/ img \/ lm-skin-grid \|/.test(rb) &&
             /\| Close code or category \/ attempt \/ next step \| code-1006 \/ 5 \/ agile-failover \|/.test(cb) && /\| Expected vs observed \| expected: the team relay accepts/.test(cb) &&
             [fb, rb, cb].every((b) => b.indexOf('SyntheticNick42') < 0 && !/https?:\/\/(?!github\.com\/jimboy3100)/.test(b)), JSON.stringify({ ctxOk, prod, okBatch, badCtx, sixFrames, fv: fv && [fv.at.length, fv.sampleContext, fv.contexts], fb: fb.slice(0, 2500) }));
     }
     catch (err) {
         check('#264 DCE-02/04 evidence', false, String(err));
+    }
+    /* #264 DCE-02 (follow-up): the role in control from its owners (window.multiboxPlayerEnabled, the main connection's
+     * isSpectateEnabled, window.lmSpecMode), six words only on the server, shown in the issue and the Monitor */
+    try {
+        const r = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+        const roleOf = (setup) => String(s.run('(function(){' + setup + '; var c = lmDiagCtx(); window.multiboxPlayerEnabled = null; window.lmSpecMode = "off"; window.legendmod = undefined; return c; })()'));
+        const roles = [roleOf(''), roleOf('window.multiboxPlayerEnabled = 3'), roleOf('window.legendmod = { serverType: "agario", play: false, isSpectateEnabled: true }'),
+            roleOf('window.legendmod = { serverType: "agario", play: true, isSpectateEnabled: true }; window.lmSpecMode = "full"'), roleOf('window.multiboxPlayerEnabled = 2; window.lmSpecMode = "full"')]
+            .map((c) => (/(?:^|,)role=([^,]*)/.exec(c) || ['', ''])[1]);
+        const post = (ctx) => r.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'role', body: JSON.stringify({ v: 1, batchId: 'r' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionrole001', build: '3.7093', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'render.fallback', why: 'webgl-init', ctx, n: 1 }] }) }).status;
+        const st = [post('mode=agario,state=playing,vis=visible,role=unit-fullmap'), post('mode=agario,role=SyntheticNick42'), post('mode=agario,role=main,role=unit')];
+        const gh = fakeGithub();
+        await r.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + mod.incidentId({ kind: 'code', cls: 'code', src: 'render.fallback', fn: 'webgl-init', text: '' }) + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+        const body = (gh.issues[0] || { body: '' }).body;
+        const monitor = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
+        check('#264 DCE-02 role: the role in control at the first occurrence comes from its owners (main, a multibox unit, the main connection spectating, -fullmap while Full Map is on); the server accepts the six words only; the issue body and the Monitor show it', J(roles) === J(['main', 'unit', 'spectator', 'main-fullmap', 'unit-fullmap']) && J(st) === J([202, 400, 202]) &&
+            /\| Role in control \(first sample[^|]*\| unit-fullmap \|/.test(body) && /ctx\['role'\] \|\| NA/.test(monitor), JSON.stringify({ roles, st, body: body.slice(0, 1500) }));
+    }
+    catch (err) {
+        check('#264 DCE-02 role', false, String(err));
+    }
+    /* #264 DCE-02 (follow-up): source mapping against the release's own artifacts only. A frame of a core bundle file
+     * (LMexpress/engine/bundle/core-NN.js) is mapped with that bundle's committed source map at the release commit to
+     * its module, line and column; the module's .ts file comes from developers/typescript.sources.json of that commit;
+     * a TypeScript line is never invented (the classic build emits no TypeScript map). The fake GitHub serves this
+     * checkout's files for the "release" commit only. */
+    try {
+        const bdir = path.join(root, 'LMexpress/engine/bundle');
+        const bundles = fs.readdirSync(bdir).filter((f) => /^core-\d{2}\.js$/.test(f));
+        /* the real maps: every sampled function declaration of every bundle file maps to the same text in its module */
+        let okMaps = 0, badMaps = 0;
+        const mapF = mod.mapBundleFrame;
+        let probe = null;
+        for (const f of bundles) {
+            const lines = fs.readFileSync(path.join(bdir, f), 'utf8').split('\n'), mapText = fs.readFileSync(path.join(bdir, f + '.map'), 'utf8');
+            for (let l = 2; l < lines.length; l += 53) {
+                const re = /function ([A-Za-z_$][\w$]*)\(/g;
+                let m;
+                while ((m = re.exec(lines[l] || ''))) {
+                    const hit = typeof mapF === 'function' ? mapF(mapText, 'LMexpress/engine/bundle/' + f, l + 1, m.index + 1) : null;
+                    const text = hit ? (fs.readFileSync(path.join(root, hit.path), 'utf8').split('\n')[hit.line - 1] || '') : '';
+                    if (hit && text.substr(hit.column - 1, m[0].length) === m[0])
+                        okMaps++;
+                    else
+                        badMaps++;
+                }
+            }
+            const at = lines.findIndex((x) => x.indexOf('function lmDiagCode(') >= 0);
+            if (at >= 0) {
+                const mline = fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8').split('\n').findIndex((x) => x.indexOf('function lmDiagCode(') === 0) + 1;
+                probe = { file: 'LMexpress/engine/bundle/' + f, line: at + 1, column: (lines[at] || '').indexOf('function lmDiagCode(') + 1, module: 'LMexpress/engine/core/rooms/private-rooms.js', mline };
+            }
+        }
+        const wrongFile = typeof mapF === 'function' && bundles.length > 1 ? mapF(fs.readFileSync(path.join(bdir, bundles[0] + '.map'), 'utf8'), 'LMexpress/engine/bundle/' + bundles[1], 3, 1) : 'none';
+        const pin = 'b'.repeat(40);
+        const mk = (findSha, withRead) => Object.assign(fakeGithub(), {
+            findVersionCommit: async () => findSha,
+            ...(withRead ? { readFileAt: async (sha, p) => sha === pin && /^[A-Za-z0-9._/-]+$/.test(p) && fs.existsSync(path.join(root, p)) ? fs.readFileSync(path.join(root, p), 'utf8') : null } : {})
+        });
+        const bodyFor = async (frames, gh) => {
+            const ms = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+            ms.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'map', body: JSON.stringify({ v: 1, batchId: 'm' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionmap0001', build: '3.7093', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0], text: 'boom', at: frames, n: 1 }] }) });
+            await ms.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + mod.incidentId({ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0] || '', fn: 'lmDiagCode', text: 'boom' }) + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+            return (gh.issues[0] || { body: '' }).body;
+        };
+        const p = probe || { file: '', line: 0, column: 0, module: '', mline: 0 };
+        const mapped = await bodyFor([p.file + ':' + p.line + ':' + p.column + ' lmDiagCode'], mk(pin, true));
+        const noColumn = await bodyFor([p.file + ':' + p.line + ' lmDiagCode'], mk(pin, true));
+        const noRelease = await bodyFor([p.file + ':' + p.line + ':' + p.column + ' lmDiagCode'], mk(null, true));
+        const moduleLink = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + pin + '/' + p.module + '#L' + p.mline;
+        const tsLink = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + pin + '/LMexpress/engine/core/rooms/private-rooms.ts';
+        check('#264 DCE-02 source mapping: a core bundle frame maps with that bundle\'s own map of the release commit to its module file, line and column (every sampled function of every bundle maps to its own text), the module\'s .ts file from the registry of that commit, the TypeScript line said not available; a map of another file, a frame without column or an unresolved release maps nothing', !!probe && p.mline > 0 && okMaps >= 20 && badMaps === 0 && wrongFile === null &&
+            mapped.indexOf('-> module ' + moduleLink) >= 0 && mapped.indexOf('-> TypeScript file ' + tsLink) >= 0 &&
+            /\| Source mapping \| verified: the frames of core bundle files are mapped/.test(mapped) && mapped.indexOf('| Module file:line:column (built .js) | ' + p.module + ':' + p.mline + ':') >= 0 &&
+            /\| TypeScript source \| LMexpress\/engine\/core\/rooms\/private-rooms\.ts \([^)]*\); TypeScript line not available: the classic build emits no TypeScript source map \|/.test(mapped) &&
+            /\| Source mapping \| not available \(the bundle's source map/.test(noColumn) && noColumn.indexOf('-> module not available') >= 0 &&
+            /\| Source mapping \| not available \(the release commit was not resolved/.test(noRelease) && noRelease.indexOf('-> module') < 0, JSON.stringify({ probe, okMaps, badMaps, wrongFile, mapped: mapped.slice(0, 3000), noColumn: noColumn.slice(0, 600), noRelease: noRelease.slice(0, 600) }));
+    }
+    catch (err) {
+        check('#264 DCE-02 source mapping', false, String(err));
+    }
+    /* #264 DCE-03 (follow-up): the start of the page from the boot screen's record (window._lmBootStatus), read by the
+     * sender once a page and only while the reports are on; a feature download that failed or timed out (L.load); a
+     * state step a table forbids (lmStateTable, the one transition writer of the connection, units and tiles) */
+    try {
+        const bootRun = async (status, post = false) => {
+            const b = senderContext();
+            const base = { parsed: true, required: 10, loaded: 10, failed: 0, executionFailed: 0, pending: 0, queued: 0, optionalFailed: 0, failures: [], executionFailures: [], waiting: [], optionalFailures: [], recovered: 0, recoveries: [], elapsedMs: 2000, initState: 'ready', menuPresent: true, reason: '' };
+            if (status)
+                b.run('window._lmBootStatus = ' + JSON.stringify(Object.assign(base, status)));
+            b.advance(120000);
+            const before = b.fetches.length;
+            b.run('lmDiagSetEnabled(true); lmDiagCode("render.fallback", "webgl-init")');
+            b.advance(60000);
+            const f = b.fetches[b.fetches.length - 1];
+            if (f)
+                f.resolve(202);
+            await tick();
+            const incs = f ? JSON.parse(f.body).incidents : [];
+            b.run('lmDiagCode("render.fallback", "webgl-init")');
+            b.advance(61000);
+            const g = b.fetches[b.fetches.length - 1];
+            const second = g && g !== f ? JSON.parse(g.body).incidents.filter((x) => /^loader\.boot/.test(x.src)).length : -1;
+            return { incs, before, second, code: f && post ? intake(f.body) : 0 };
+        };
+        const boot = (x) => x.incs.filter((i) => /^loader\.boot/.test(i.src)).map((i) => i.src + ':' + (i.why || '') + ':' + (i.ctx || '').replace(/^mode=[^,]*,state=[^,]*,vis=[^,]*,role=[^,]*,?/, '')).join(' ');
+        const stalled = await bootRun({ stage: 'stalled', reason: 'required-resources-pending', pending: 1, waiting: ['www.legendmod.ml/LMexpress/engine/bundle/core-03.js'], elapsedMs: 31000, initState: 'idle' }, true);
+        const failedExt = await bootRun({ stage: 'failed', reason: 'required-resource-failed', failed: 1, failures: ['cdn.example.invalid'], elapsedMs: 4000 });
+        const optional = await bootRun({ stage: 'ready', optionalFailed: 1, optionalFailures: ['www.legendmod.ml/LMexpress/engine/bundle/core-02.js'], elapsedMs: 3000 }, true);
+        const fallback = await bootRun({ stage: 'ready', recovered: 1, recoveries: [{ path: 'www.legendmod.ml/LMexpress/vendor/toastr.min.js', originalFailure: 'error' }], elapsedMs: 12000 });
+        const slow = await bootRun({ stage: 'ready', elapsedMs: 65000 });
+        const fine = await bootRun({ stage: 'ready', elapsedMs: 2500 });
+        const loading = await bootRun({ stage: 'loading' });
+        /* the feature loader's own API (as loader-contract.js runs it), with a spy for the codes */
+        const codes = [];
+        const timers = [];
+        const scripts = [];
+        const win = { Promise, Error, Object,
+            setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: () => undefined,
+            lmDiagCode: (c, w, e) => { codes.push(c + ':' + (w || '') + ':' + J(e || {})); },
+            _lmLoader: { script: (_src, _o, onload, onerror) => { const sEl = { onload, onerror }; scripts.push(sEl); return sEl; } } };
+        win['window'] = win;
+        const api = /\n {4}if \(!L\.load\)[\s\S]*?\n {4,8}\}\)\(\);\n/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8'));
+        vm.runInNewContext('var L = window._lmLoader;' + (api ? api[0] : ''), win);
+        const L = win['_lmLoader'];
+        L.load('extendedUi', 'a.js').catch(() => undefined);
+        (scripts[0] && scripts[0].onerror || (() => undefined))();
+        L.load('hudHelpers', 'b.js').catch(() => undefined);
+        (timers[timers.length - 1] || (() => undefined))();
+        L.load('gamepad', 'c.js').catch(() => undefined);
+        (scripts[2] && scripts[2].onload || (() => undefined))();
+        /* the one transition writer: an illegal step of each domain, a legal step */
+        const lg = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/lib-guard.js'), 'utf8'), 'lib-guard.js');
+        const steps = [];
+        const gw = { Object, String, console: { warn: () => undefined }, lmCounters: { inc: () => undefined },
+            lmDiagCode: (c, w, e) => { steps.push(c + ':' + (w || '') + ':' + J(e || {})); } };
+        gw['window'] = gw;
+        vm.runInNewContext(lg.symbol('lmStateTable'), gw);
+        const names = ['NONE', 'CONNECTING', 'HANDSHAKE', 'LOGIN_WAIT', 'LOBBY', 'SPAWN_REQUESTED', 'ALIVE'];
+        const mkTable = (counter, pair) => gw['lmStateTable']('t', [[4, 'own cell', 5]], {
+            counter, get: (o) => o.s, set: (o, v) => { o.s = v; }, pair, warn: () => ''
+        });
+        const unitT = mkTable('mbIllegalUnitStep', (_o, f, n, w) => names[f] + ' > ' + names[n] + ' (' + w + ')');
+        const connT = mkTable('illegalConnTransitions', (_o, f, n) => String(f) + ' > ' + String(n));
+        const tileT = mkTable('illegalTileSteps', (_o, f, n, w) => String(f) + ' > ' + String(n) + ' (' + w + ')');
+        const legal = unitT.to({ s: 4 }, 5, 'own cell');
+        const refused = unitT.to({ s: 4 }, 6, 'own cell');
+        connT.to({ s: 'connecting' }, 'live', 'Socket Open');
+        tileT.to({ s: 'live' }, 'connecting', 'view');
+        check('#264 DCE-03 startup and invariants: the boot screen\'s record gives loader.boot-failed (stalled, failed; its reason, the first first-party file or "external", a time bucket) or loader.boot-degraded (an optional file, a fallback, a slow start), once a page and only while the reports are on (a boot still loading, or a normal one, adds nothing); the server accepts it; L.load counts a failed and a timed-out feature download by its id (a loaded one nothing); lmStateTable counts an illegal step of the connection, a unit and a tile with its word and from-to-next (a legal step nothing)', boot(stalled) === 'loader.boot-failed:stalled:stage=required-resources-pending,by=core-03,took=over-30s' && stalled.before === 0 && stalled.second === 0 && stalled.code === 202 &&
+            boot(failedExt) === 'loader.boot-failed:failed:stage=required-resource-failed,by=external,took=under-10s' &&
+            boot(optional) === 'loader.boot-degraded:optional-failed:by=core-02,took=under-10s' && boot(fallback) === 'loader.boot-degraded:fallback:by=toastr-min,took=over-10s' &&
+            boot(slow) === 'loader.boot-degraded:slow:took=over-60s' && boot(fine) === '' && boot(loading) === '' && optional.code === 202 &&
+            J(codes) === J(['loader.feature-failed:download:{"by":"extendedUi"}', 'loader.feature-failed:timeout:{"by":"hudHelpers"}']) &&
+            legal === true && refused === false && J(steps) === J(['multibox.illegal-step:own-cell:{"stage":"LOBBY-to-ALIVE"}', 'world.illegal-step:socket-open:{"stage":"connecting-to-live"}', 'fullmap.illegal-step:view:{"stage":"live-to-connecting"}']), JSON.stringify({ stalled: [boot(stalled), stalled.before, stalled.second, stalled.code], failedExt: boot(failedExt), optional: boot(optional), fallback: boot(fallback), slow: boot(slow), fine: boot(fine), loading: boot(loading), codes, legal, refused, steps }));
+    }
+    catch (err) {
+        check('#264 DCE-03 startup and invariants', false, String(err));
     }
     /* the Monitor's Bugs view signs in with the monitor key (its hash only); a wrong key never signs the Monitor out */
     const crypto = require('crypto');
@@ -1131,7 +1289,7 @@ async function reviewChecks(mod, DatabaseSync, idOf) {
             made.status === 200 && made.body['created'] === true && typeof made.body['issue'] === 'number' && again.status === 200 && again.body['created'] === false && again.body['issue'] === made.body['issue'] &&
             lost.status === 502 && lost.body['code'] === 'pending' && found.status === 200 && found.body['created'] === false && issuesAfter === 3 &&
             /* #264 DCE-04: the body names the file and function, the environments and the evidence gaps */
-            /\| File \| LMexpress\/engine\/core\/app\/createa\.js \|/.test(aBody) && /\| Browser \/ OS \/ device \/ renderer \(reports\) \| chrome\/windows\/desktop\/webgl2: 1 \|/.test(aBody) && /\| Build of the first sample \| 3\.500 \|/.test(aBody) && /Version\+3\.500/.test(aBody) && /no source map applied/.test(aBody), [noKey, noGh, noGhQueued, codeAns, made, again, lost, found, issuesAfter]);
+            /\| File \| LMexpress\/engine\/core\/app\/createa\.js \|/.test(aBody) && /\| Browser \/ OS \/ device \/ renderer \(reports\) \| chrome\/windows\/desktop\/webgl2: 1 \|/.test(aBody) && /\| Build of the first sample \| 3\.500 \|/.test(aBody) && /Version\+3\.500/.test(aBody) && /\| Source mapping \| not available \(the release commit was not resolved/.test(aBody), [noKey, noGh, noGhQueued, codeAns, made, again, lost, found, issuesAfter]);
         check('Monitor Delete: refused while a GitHub create is unconfirmed (409); removes the incident with its sessions and queue row, keeps its member (now its own), every other incident and an audit row; a second delete is 404; a new report collects it again (new, no issue) and a create then finds its earlier issue by its marker', delPending === 409 && del.status === 200 && delAgain === 404 && left.a === null && !!left.m && left.m.mergedInto === '' && !!left.other && left.sessions === 0 && left.publish === 0 &&
             left.audit.indexOf('delete') >= 0 && !!back && back.status === 'new' && back.issue === null && back.occurrences === 1 &&
             relink.status === 200 && relink.body['created'] === false && relink.body['issue'] === made.body['issue'] && gh.issues.length === 3, [delPending, del, delAgain, left, back, relink, gh.issues.length]);
