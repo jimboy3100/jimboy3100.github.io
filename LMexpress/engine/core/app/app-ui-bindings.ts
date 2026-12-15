@@ -527,32 +527,6 @@
                 ev.stopImmediatePropagation();
                 lmCopyDebugInfo();
             });
-            /* #254 the opt-in diagnostics (rooms/private-rooms.js lmDiag): the three switches, preview and send */
-            $(document).on("change", "#lm-diag-box input[type='checkbox']", function () {
-                if (!window.lmDiag) return;
-                var c = window.lmDiag.setConsent({ errors: $('#lm-diag-errors').prop('checked') === true,
-                    connection: $('#lm-diag-connection').prop('checked') === true, performance: $('#lm-diag-performance').prop('checked') === true });
-                $('#lm-diag-errors').prop('checked', c.errors);
-                $('#lm-diag-connection').prop('checked', c.connection).prop('disabled', !c.errors);
-                $('#lm-diag-performance').prop('checked', c.performance).prop('disabled', !c.errors);
-                if (!c.errors) $('#lm-diag-preview-text').text('').hide();
-            });
-            $(document).on("click", "#lm-diag-preview", /** @param {LmJqEvent} ev */ function (ev: LmJqEvent) {
-                ev.preventDefault();
-                var box = $('#lm-diag-preview-text');
-                if (box.is(':visible')) { box.hide(); return; }
-                var text = window.lmDiag ? window.lmDiag.preview() : '';
-                var st = window.lmDiag ? window.lmDiag.status() : null;
-                /* text, never HTML: the preview is the request body itself */
-                box.text(text ? text : lmT(window.lmDiag && window.lmDiag.consent().errors ? 'game1.diag.empty' : 'game1.diag.off'));
-                if (text && st && st.session) box.text(box.text() + '\n\n' + lmT('game1.diag.session', [st.session, String(st.sent), String(st.lost)]));
-                box.show();
-            });
-            $(document).on("click", "#lm-diag-send", /** @param {LmJqEvent} ev */ function (ev: LmJqEvent) {
-                ev.preventDefault();
-                var ok = !!window.lmDiag && window.lmDiag.sendNow();
-                try { if (window.toastr) ok ? toastr.info(lmT('game1.diag.queued')) : toastr.warning(lmT('game1.diag.off')); } catch (e) { }
-            });
             $(document).on("click", "#og-settings .restore-settings a", /** @this {HTMLElement} @param {LmJqEvent} result */ function (this: HTMLElement, result: LmJqEvent) {
                 if (this.id === 'lm-copy-debug') return;
                 result.preventDefault();

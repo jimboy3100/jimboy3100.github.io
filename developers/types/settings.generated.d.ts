@@ -137,6 +137,7 @@ interface LmSettingsValues {
     fakeDetector: boolean; /* owner helpers */
     settingsAutoSync: boolean; /* owner settings */
     legendRanking: boolean; /* owner legend-legacy */
+    errorReports: boolean; /* owner private-rooms */
     FBTracking: boolean; /* owner helpers */
     teammatesInd: boolean; /* owner helpers */
     mouseSplit: boolean; /* owner hotkeys (old mouse switches, read once) */

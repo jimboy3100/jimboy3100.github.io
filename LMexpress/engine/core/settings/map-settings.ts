@@ -195,6 +195,8 @@ var defaultmapsettings: LmSettingsValues = {
     settingsAutoSync: true,
     /* #259 Legend Legacy: the career sync and the Legend ranking (on by default, owner 2026-12-15) */
     legendRanking: true,
+    /* #254 the anonymous error reports (rooms/private-rooms.js lmDiag; on by default, owner 2026-12-15) */
+    errorReports: true,
     FBTracking: true,
     //ingameSpectator2: false,
     //fullSpectator2: false,	
@@ -541,6 +543,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     fakeDetector: { owner: 'helpers', consumers: ['leaderboard'] },
     settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame'] },
     legendRanking: { owner: 'legend-legacy', consumers: ['legend-legacy', 'analytics', 'app-menu', 'app-menu-build'] },
+    errorReports: { owner: 'private-rooms', consumers: ['private-rooms', 'app-menu', 'app-menu-build'] },
     FBTracking: { owner: 'helpers', consumers: ['render-2d-pixi-removed', 'packet-dispatcher', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'leaderboard'] },
     teammatesInd: { owner: 'helpers', consumers: ['app-visibility', 'app-menu-build', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'auto-join'] },
     mouseSplit: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
