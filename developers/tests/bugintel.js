@@ -38,6 +38,13 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
+    /* the store's room keeper (#264 DCE-01); absent in older sources */
+    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd']) {
+        try {
+            vm.runInContext(pr.symbol(s), ctx);
+        }
+        catch (e) { /* older source */ }
+    }
     /* the memo of the last error (#254 BGI-R06); absent in older sources */
     try {
         vm.runInContext(pr.symbol('lmErrorGroupMemo'), ctx);
@@ -324,7 +331,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
@@ -477,6 +484,72 @@ async function senderChecks(mod, DatabaseSync) {
     }
     catch (e) {
         check('BGI-R08 another tab\'s switch-off', false, String(e));
+    }
+    /* #264 DCE-01: the 50-group store never starves. 50 groups delivered, then a new code: it gets a group and is sent
+     * (before, a delivered group was never retired: the store stayed full and every later fault was only counted).
+     * While a batch is in flight its groups stay (a newcomer then is counted in `dropped`, and that count is sent);
+     * a failed batch keeps them for its retry; a retired fault that comes back is a new group with its own count;
+     * a first-party fault takes the place of an unsent other-origin group (whose count goes to `dropped`), an
+     * other-origin newcomer does not; across 300 signatures the store stays at 50 */
+    try {
+        const d = senderContext();
+        const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26) % 26) + String.fromCharCode(97 + Math.floor(i / 676) % 26);
+        const noteD = (msg, file = lmF) => d.run('lmNoteErrorGroup("error", ' + JSON.stringify(msg) + ', ' + JSON.stringify(file) + ', 10, "", "", Date.now())');
+        const list = () => Number(d.run('_lmErrorGroups.list.length'));
+        const has = (key) => d.run('!!_lmErrorGroups.byKey[' + JSON.stringify(key) + ']') === true;
+        const last = () => JSON.parse((d.fetches[d.fetches.length - 1] || { body: '{"incidents":[],"dropped":0}' }).body);
+        d.run('lmDiagSetEnabled(true)');
+        for (let i = 0; i < 50; i++)
+            noteD('acked fault ' + tag(i));
+        d.advance(60000);
+        const f1 = d.fetches[d.fetches.length - 1];
+        const sent1 = last().incidents.length;
+        d.run('lmDiagCode("render.fallback")');
+        const inFlight = { list: list(), dropped: Number(d.run('_lmErrorGroups.dropped')), kept: !has('code|code|render.fallback') };
+        f1?.resolve(503);
+        await tick();
+        d.run('lmDiagCode("render.fallback")');
+        const retryKept = !has('code|code|render.fallback');
+        d.advance(70000);
+        const f2 = d.fetches[d.fetches.length - 1];
+        const retrySame = f2 !== f1 && !!f2 && last().incidents.length === 50;
+        f2?.resolve(202);
+        await tick();
+        d.run('lmDiagCode("render.context-lost")');
+        const afterAck = { listed: has('code|code|render.context-lost'), list: list() };
+        d.advance(60000);
+        const b3 = last();
+        const late = b3.incidents.find((x) => x.src === 'render.context-lost');
+        d.fetches[d.fetches.length - 1]?.resolve(202);
+        await tick();
+        noteD('acked fault ' + tag(0));
+        noteD('acked fault ' + tag(0));
+        d.advance(60000);
+        const back = last().incidents.find((x) => x.text === 'acked fault ' + tag(0));
+        d.fetches[d.fetches.length - 1]?.resolve(202);
+        await tick();
+        let maxList = 0;
+        for (let k = 0; k < 6; k++) {
+            for (let i = 0; i < 50; i++)
+                noteD('cycle fault ' + tag(100 + k * 50 + i));
+            maxList = Math.max(maxList, list());
+            d.advance(60000);
+            d.fetches[d.fetches.length - 1]?.resolve(202);
+            await tick();
+        }
+        const p = senderContext();
+        for (let i = 0; i < 50; i++)
+            p.run('lmNoteErrorGroup("error", "boom ' + tag(i) + '", "chrome-extension://abc/x.js", 1, "", "", Date.now())');
+        p.run('lmNoteErrorGroup("error", "late first party", ' + JSON.stringify(lmF) + ', 10, "", "", Date.now())');
+        p.run('lmNoteErrorGroup("error", "another extension", "chrome-extension://abc/y.js", 1, "", "", Date.now())');
+        const prio = { list: Number(p.run('_lmErrorGroups.list.length')), dropped: Number(p.run('_lmErrorGroups.dropped')),
+            first: p.run('_lmErrorGroups.list.some(function (g) { return g.cls === "first"; })') === true };
+        check('#264 DCE-01 the 50-group store never starves: after 50 delivered groups a new code gets a group and is sent; groups of a batch in flight or waiting for its retry stay (a newcomer is counted in dropped, which is sent); a retired fault that comes back counts anew; a first-party fault replaces an unsent other-origin group (its count to dropped), an other-origin newcomer does not; 300 signatures keep the store at 50', sent1 === 50 && inFlight.list === 50 && inFlight.dropped === 1 && inFlight.kept && retryKept && retrySame &&
+            afterAck.listed && afterAck.list === 50 && !!late && late.n === 1 && b3.dropped >= 2 && !!back && back.n === 2 &&
+            maxList === 50 && prio.list === 50 && prio.first && prio.dropped === 2, JSON.stringify({ sent1, inFlight, retryKept, retrySame, afterAck, late, dropped3: b3.dropped, back, maxList, prio }));
+    }
+    catch (e) {
+        check('#264 DCE-01 the 50-group store never starves', false, String(e));
     }
     /* codes: one list on both sides, offline-aware, accepted by the server, never a candidate */
     const clientCodes = JSON.parse(String(s.run('JSON.stringify(LM_DIAG_CODES)')));
