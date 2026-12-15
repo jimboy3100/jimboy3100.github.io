@@ -620,9 +620,7 @@
             try { stored = readLocalStorageJSON('ogarioCommands', null, true); }
             catch (e) { if (window.legendmod6) window.legendmod6._lmCommandsReadBlocked = true; throw e; }
             if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
-            for (var id in chatCommand) {
-                if (Object.prototype.hasOwnProperty.call(chatCommand, id) && Object.prototype.hasOwnProperty.call(stored, id) && typeof stored[id] === 'string') chatCommand[id] = stored[id];
-            }
+            hotkeysSetup._lmCommandsMerge(stored);
             $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, this.id)) $(this).val(chatCommand[this.id]);
             });
