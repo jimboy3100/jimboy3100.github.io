@@ -2767,7 +2767,9 @@ groups.on() && (() => {
                 LM: { integrity: false },
                 lmSetMbUnit: () => { }, lmMbChoicesEnd: () => { }, _isExpandingLandClient: () => false,
                 setTimeout: () => 0, console: { log() { }, warn() { }, error() { } },
-                URL
+                URL,
+                /* the real spawn packet (runtime-globals.js lmActionPolicy.spawnView, #267 MB-A01) */
+                lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder })
             };
             const lm = Object.assign(new Function(...Object.keys(base), 'return ({' + nickFull + '});')(...Object.values(base)), {
                 serverType: 'private', isLegendWorld: false,
@@ -3064,6 +3066,7 @@ groups.on() && (() => {
     const mk = (o) => {
         const stub = mkStub(), sent = [];
         const base = {
+            lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder }),
             window: { unescape, encodeURIComponent }, ogario: { play: false }, ogarcopythelb: { skinURL: '' },
             application: { FacebookIDs: null }, document: { getElementById: () => null },
             console: { log() { }, warn() { }, error() { } }, clearInterval() { }, clearTimeout() { },
@@ -5605,6 +5608,7 @@ groups.on() && (() => {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    testHelpers.loadActionPolicy(ctx);
     vm.runInContext(isElFn + '\n' + (sendBufFn || '') + '\n' +
         'var ogario = window.ogario = window.legendmod = window.LM = { play: false, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, integrity: true, clientKey: 0, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs(s) { return this._lmConnState === s; }, isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, createView(n) { return new DataView(new ArrayBuffer(n)); }, sendMessage(v) { this._sent.push(v); return true; }, ' +
         readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ',\n' + recaptchaFn + ' };\n' +
@@ -23563,7 +23567,10 @@ groups.on() && (() => {
             application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
         };
         ctx07['window'] = ctx07;
+        if (!ctx07['TextEncoder'])
+            ctx07['TextEncoder'] = TextEncoder;
         vm.createContext(ctx07);
+        testHelpers.loadActionPolicy(ctx07);
         vm.runInContext('var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
             readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];', ctx07);
         const lm07 = ctx07['legendmod'];

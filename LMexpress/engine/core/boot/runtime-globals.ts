@@ -301,6 +301,24 @@ class LmActionPolicy {
     sameUnit(a: LmCoreBound, b: LmCoreBound): boolean {
         return a.target === b.target && a.sock === b.sock && a.gen === b.gen && a.life === b.life && a.lifeGen === b.lifeGen && a.focus === b.focus;
     }
+    /** #267 MB-A01 (spawn): the one spawn request of the agar.io-family protocol (agar.io, Expanding Land, private
+     * servers), the main player's (ws-spawn.js sendNick) and a unit's (spect/unit-send.js sendNick): opcode 0, then
+     * join ('<skin>' + nick on Expanding Land, else the nick) in one UTF-8 encoding (#146 LM-B04: the server reads
+     * UTF-8; a lone surrogate becomes U+FFFD), a 0, the token and a 0. make: the sender's own createView (its
+     * buffer); the send, its checks and its pacing stay each sender's. @param {(len: number) => DataView} make
+     * @param {string} join @param {string} token @returns {DataView} */
+    spawnView(make: (len: number) => DataView, join: string, token: string): DataView {
+        var bytes = new TextEncoder().encode(join);
+        var view = make(1 + bytes.length + 1 + token.length + 1);
+        new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(bytes, 1);
+        var pos = 1 + bytes.length + 1;
+        for (var i = 0; i < token.length; i++, pos++) view.setUint8(pos, token.charCodeAt(i));
+        return view;
+    }
+    /** the UTF-8 length of a text as spawnView writes it (a unit's skin prefix limits) @param {string} s @returns {number} */
+    utf8Len(s: string): number {
+        return new TextEncoder().encode(s).length;
+    }
 }
 var lmActionPolicy = new LmActionPolicy();
 /* #80 A2: shared encrypt -> sendBuffer -> protocol audit -> shiftKey sequence for LM and Spect */

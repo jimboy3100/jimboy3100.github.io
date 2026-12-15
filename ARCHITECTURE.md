@@ -167,7 +167,7 @@ domain's counter and refused, or applied with `apply` or its `lenient()` escape.
 | Free spectate | `core/boot/lib-guard.js`: `lmSetFreeSpectate` | the one writer of `isFreeSpectate`, on the main connection and on each `Spect` unit (its callers: `core/world/ws-actions.js`, `ws-client.js`, `world-session.js`, `core/app/app-play-controls.js`, `spect.js`); a change, and only a change, emits the internal hook `freeSpectateChange` (`window._lmHooks`, `{ conn, on }`), which the phone's free spectate button (`LMmobile/LMmobile.js`) follows instead of polling; no other file assigns it |
 | Pause (R) | `core/app/app-spectator-controls.js`: `setPause` | the one writer of `application.pause` and `ogario.pause`: no argument toggles (the R key, the phone's Pause button; it ends autoplay first), a boolean sets (`core/app/app-life-events.js` `_lmLifeInputEnd`, `app-visibility.js` `setAutoPlay`); a change, and only a change, emits the internal hook `pauseChange` (`{ on }`), which the phone's AI and Pause buttons (`LMmobile/LMmobile.js` `syncAiPause`) follow at once |
 | Autoplay (J) | `core/boot/lib-guard.js`: `lmSetAutoPlay` | the one writer of `window.autoPlay` (its callers: `core/app/app-visibility.js` `setAutoPlay`, `modules/server/auto-join.js`); every set to off clears the `'autoplay'` session overrides of `core/settings/setting-writer.js` (the `?autoplayplayer=` launch settings of `auto-join.js`), so the player's values come back and are never saved (STATE-10); autoplay forces no display (it reads the server's record of each cell, #129); a change, and only a change, emits the internal hook `autoPlayChange` (`{ on }`), which `LMmobile/LMmobile.js` `syncAiPause` follows. One autoplay (`engine/autoplay.js` `_apDecide`) drives every player (#137): the main player at each main world update (`calcTarget`, also while you steer a unit) and each multibox unit you do not control from its own cursor loop (`spect/unit-send.js` `sendCursor` -> `lmApUnitTick`: its own cells, what its own socket saw, its own sends and cooldowns, one decision per world update of that socket); the unit you control follows you; a player that makes no progress for 3 s takes a new heading (stuck detection) |
-| Map borders | `core/world/map-bounds.js`: `_lmBorderValid`, `_lmOnServerBorder`, `_lmServerBorderNow`, `_lmReapplyServerBorder`, `_lmApplyFullBorder`, `_lmFullBorderNow`, `setMapOffset` | opcode 64 is kept as a frozen snapshot of the connection (`_lmServerBorder`, epoch = connect sequence); a NaN, infinite, reversed or empty border is dropped before the map changes; a tab return re-applies only that snapshot, never a box derived from food, camera or viewport |
+| Map borders | `spect/coords.js`: `lmCoords` (`borderValid`: the one border rule of the main client, every unit and every tile, #266 FX-MB-19); `core/world/map-bounds.js`: `_lmBorderValid`, `_lmOnServerBorder`, `_lmServerBorderNow`, `_lmReapplyServerBorder`, `_lmApplyFullBorder`, `_lmFullBorderNow`, `setMapOffset` | opcode 64 is kept as a frozen snapshot of the connection (`_lmServerBorder`, epoch = connect sequence); a NaN, infinite, reversed or empty border is dropped before the map changes; a tab return re-applies only that snapshot, never a box derived from food, camera or viewport |
 | World flush | `core/world/world-session.js`: `flushCellsData`, `_lmWorldReset`, `_lmMbStop`, `flushSpecsData` | `_lmWorldReset(scope, why)` is the one place that empties the world collections (cells, food, viruses, own cells and ids, removed cells, colours per nick, cell identities, jelly index; for a replay also the ghost rows and a new `_lmProtoEpoch`), with the scopes `'connection'`, `'connection-keep-spect'`, `'replay'` and `'main-only'` (the main connection's world with its socket open: Play under the spawn gate, the main death beside a living unit; the units' cells and the identity keep rule stay); `flushCellsData`, `lmReplayResetWorld`, `onPlay` and `onPlayerDeath` call it. `flushCellsData()` without an argument is the connection-change flush (connect, socket error or close); packet flushes (ClearAll 18/20, Expanding Land respawn) pass a boolean and keep the multibox and spectator sockets; `_lmMbStop` closes only the multibox units, `flushSpecsData` every unit, spectator and tile (server change, lost main connection), except that with living units the units stay (`'main-lost'`, `flushSpecsData('keep' / 'move')`, multibox README) |
 | Leaderboard | `core/world/leaderboard.js`: `handleLeaderboard`, `_lmRefreshLbGhostData`, `_lmRefreshPredictedGhosts` | the main connection's leaderboard (`LMEvents` `leaderboard`) and its leaderboard and predicted ghosts are built here only; rows keep `wireId` / `hasWireId` beside `id` |
 | Account and economy packets | `core/world/economy-handlers.js`: `updateWalletInfo`, `updateEvents`, `freeCoinTimeLeft`; `core/economy/potions.js`, `boosts.js`, `quests.js`; `core/account/user-settings.js`, `user-info.js`; `core/ui/match-results.js`: `showSessionStats` | merged into `LM` in that load order right after `economy-handlers.js`; `unpackageMessage` (`proto-account.js`) hands each protobuf response to its `_lmProto*` method (`proto-economy.js`, `proto-account.js`, `proto-skins.js`, `proto-arena.js`) ([world README](LMexpress/engine/core/world/README.md)); these do not touch the page: their toasts, DOM events and the login's UID go out as the `_lmHooks` `uiNotice`, `uiDocEvent` and `accountChanged`, which `core/ui/match-results.js` shows (EV-8) |
@@ -205,6 +205,56 @@ several separated by `;`) and the test that proves the release by its file name 
 | IndexedDB skin and audio stores | `core/agar-config/agar-identity.js`: `LMSkinStorage`, `evictIfNeeded`, `clear` | each write evicts the oldest entries (by timestamp) over 1,000 skins or 100 sounds, down to 600 or 60 when a write was aborted (a full store); one eviction per store at a time; `clear` empties both | none |
 | Replay memory | `core/boot/runtime-globals.js`: `_lmRecBudgetCheck`, `_lmRecKeepLatest`, `lmRecDrop`, `lmRecCanEvict` | `_lmRecBudgetCheck` (every MiB of a recording) frees older recordings over the device's byte budget and stops the current one at it; `_lmRecKeepLatest` (the 11th packet of a recording) frees every other one; `lmRecCanEvict` keeps the current recording, a replay that is playing and one being saved | none |
 | PixiJS resources | `core/render/render-pixi-init.js`: `_lmPixiDrop`, `_lmPixiWaitEnd`, `_lmPixiDisposeInit`, `_lmPixiFreeOwnedDraws` | `_lmPixiDrop` (another backend chosen, a failure) frees the skin arrays, label atlas and caches, the owned draws (`_lmPixiFreeOwnedDraws`, each once, no shared buffer or foreign texture), the big textures, stage, renderer and canvas; `_lmPixiWaitEnd` and `_lmPixiDisposeInit` free a PixiJS that was never adopted | none |
+
+## Adding a feature with the owner objects
+
+Owners are small classes with private state behind one instance and a thin global (#267). Use them; do not
+copy what they do.
+
+1. **Find the owner first** (the State ownership table above, then the area README). Extend it; never add a
+   second implementation or a local wrapper around it.
+2. **Settings:** add the key to `LM_SETTINGS_DEFAULTS` / `LM_SETTINGS_SCHEMA` (`core/settings/map-settings.js`).
+   Read it with `lmSetting(key)`: `effective()` is the value in use, `saved()` the player's, and `fit(v)` /
+   `orDefault(v)` check a value. All are typed by the key. Write it with `lmSettingSet` (`setting-writer.js`). The
+   Settings rows come from the schema (`addChoiceBox` / `addSliderBox`).
+3. **Stored data:** one section of `window.lmStore` (`LmStoreDoc`, `modules/utils/_namespace.js`): `get(k)` and
+   `set(k, v)`, a section declared with its rule. Never add a `localStorage` key.
+4. **Player actions:** what an aim, a split, a feed or a spawn packet means comes from `lmActionPolicy`
+   (`core/boot/runtime-globals.js`: `lineAim`, `multiSplitOp`, `actionKind`, `spawnView`, ...). Each player
+   (P1 `legendmod`, a `Spect` unit) keeps its own socket, frame, pacing and checks.
+5. **Coordinates:** convert through `lmCoords` (`spect/coords.js`: raw, world, display, screen; the camera
+   projection, the map circle, Rotate Map's reflection, the border rule). Never write the maths again.
+6. **Timers, listeners and teardown:** take a scope with `lmUtil.scope(id)` (`LmFeatureScope`). Add every
+   subscription, timer and DOM listener to it and end them all with its one `dispose()`. A 5 s menu tick goes
+   on `window.lmMenuClock`.
+7. **Windows and menus:** `LM.ui.windowControl` (`LmWindowControl`), `LmCloseRoute` and
+   `LM.ui.createModalOverlay` (`theme/modal-chrome.js`). The menu is shown and hidden only through
+   `application.showMenu` / `hideMenu` (`app-menu-visibility.js`). Every input binding is a Hotkeys entry.
+8. **Loading:** load the script on first use through `window._lmLoader.load` (or `lazy()`), never a `<script>`
+   of your own.
+9. **State with steps** (a life, a connection, a unit): add a `lmStateCell` or `lmStateTable`
+   (`core/boot/lib-guard.js`), not a new flag.
+10. **Text and tests:** new text in English through `developers/i18n/add.js` and `lmT`. Add one quick check to
+    the area's existing node test (the README's Verification section).
+
+## Remaining loose globals
+
+The `window.*` names that are not an owner instance, by group, with the reason each stays (#267). A new feature
+adds none: it uses the owners above.
+
+| Group | Names (examples) | Why it stays |
+| --- | --- | --- |
+| Public script API | `legendmod` / `LM` / `ogario` (the main connection), `application`, `drawRender` / `legendmod2`, `core`, `master`, `defaultmapsettings`, `spects`, `LMEvents`, `LM.utils` | Userscripts, Delta, the extension, Expanding Land and older installed copies read and call them by name (public URL contract). Their fields stay; new state goes into an owner object kept on them (for example `drawRender._lmMapBg`, `LM.server.search`). |
+| Connection fields on `legendmod` | `play`, `playerCells`, `_connectSeq`, `_lmLife`, `socket`, `mapOffsetX` ... | They are the main connection's own record, which every protocol family, Replay and Practice share. Each domain has one writer (State ownership table). A per-slot session object over P1, units and Full Map tiles is the planned replacement (#253 RC-01/02); it keeps these as the public view. |
+| `drawRender` render state | `camX`, `camY`, `overlayCanvas`, the PixiJS handles | The render files are classic scripts that share them every frame. Moving them behind an accessor is a per-frame hot-path change: it needs the Chrome A/B and `glbatch --pixi` evidence. |
+| `application` UI flags | `pause`, `mbSlots`, `_lmMenuRev`, `_lmAutoRespAt` ... | They are the UI owner's own fields (`app-*.js` are its members), and scripts read `application.pause` and friends. |
+| Single-writer data properties | `multiboxPlayerEnabled`, `mainPlayerDeadMbActive`, `_lmMbDeathMenuAt`, `autoPlay`, `_lmRecLive`, `_lmReplayPaused`, `_lmReplayQuiet`, `region`, `lmSpecMode`, `fullSpectator`, `ingameSpectator` | Each has one writer (STATE-9..14 in the table above). They stay plain properties because scripts, the phone layer and Delta read them. |
+| Account identity | `loggedIn`, `agarioUID`, `agarioLEVEL`, `LMscore` ... | Accessors over `lmStateCell`s (`lmIdentitySet`). A plain assignment by Delta or a script still works. |
+| Expanding Land death screen | `_elDeathUiLockedUntil`, `_elDeathVisual`, `_screenShakeStart`, `_elGameOverStatsTimer`, `_elPendingGameSessionStats`, `_forceGameOverStats` | The public view of their owners: `lmElDeathUiLock` and `lmClearElDeathEffects` (`render-pixi-deathfx.js`), and `LM._lmElGameOverCancel` (`proto-arena.js`). `_forceGameOverStats` is a console switch. |
+| Owner instances | `lmStore`, `lmCoords`, `lmActionPolicy`, `lmMbPlayers`, `lmSpects`, `lmMenuClock`, `lmUtil`, `_lmLoader`, `lmCounters`, `clientProfiler`, `_lmHooks` | The thin global name of one owner object (private state inside). Kept so that classic scripts loaded by URL can reach it. |
+| Classic-script functions | `lmMbAlive`, `lmMainCentre`, `lmSettingValue`, `lmT` ... | No modules on the site: a function one script defines and another calls is global. Many are thin wrappers over an owner (`lmMainCentre` over `lmCoords`, `lmSettingValue` over `lmSetting`). |
+| Load markers | `_lmCore_<file>`, `_lmCoreBundleRan` | Feature loading and the core bundle fallback check them (`feature-loaders.js`, `core-bundle-fallback.js`). |
+| Third-party globals | `$` / `jQuery`, `toastr`, `PIXI`, `MC`, `grecaptcha`, agar.io's own | They are not ours. They are read where needed and never extended. |
 
 ## Known debts
 
