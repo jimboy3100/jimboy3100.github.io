@@ -612,6 +612,51 @@ function createAudioEnv(opts?: {
         burstNoFallback && unavailableFallsBack, 'burst playCalls=' + bVir.playCalls + ' noCtx playCalls=' + nVir.playCalls);
 }
 
+/* #265 MED-AUDIO-STALE-END: an 'ended' still queued from the element's earlier playback, delivered while it
+ * plays again, keeps the new playback's tracking (Classic: the session reset still stops it; Spatial: its
+ * voice stays counted); its real end still releases it */
+{
+    const stale = (el: { _listeners: Record<string, Array<() => void>> }): void => { for (const fn of (el._listeners['ended'] || []).slice()) fn(); };
+    const cEnv = createAudioEnv({ profile: 'classic', mono: true });
+    const cEl = new cEnv.MockAudio();
+    cEl.src = 'https://www.legendmod.ml/stale.mp3';
+    cEnv.app['playSound'](cEl, 0, 0); cEnv.app['playSound'](cEl, 0, 0);
+    stale(cEl);
+    const cTracked = !cEl.paused && cEnv.app['_lmAudioState']().classicMedia.length === 1;
+    cEnv.app['_lmResetAudioSession']('left');
+    const cStopped = cEl.paused && cEnv.app['_lmAudioState']().classicMedia.length === 0;
+    const sEnv = createAudioEnv({ profile: 'spatial' });
+    const sEl = new sEnv.MockAudio();
+    sEl.src = 'https://www.legendmod.ml/stale2.mp3';
+    sEnv.app['playSound'](sEl, 0, 0, { channel: 'chat' }); sEnv.app['playSound'](sEl, 0, 0, { channel: 'chat' });
+    stale(sEl);
+    const sHeld = !sEl.paused && sEnv.app['_lmAudioStats']().active === 1;
+    sEl.emitEnded();
+    const sReleased = sEnv.app['_lmAudioStats']().active === 0;
+    check('#265 MED-AUDIO-STALE-END: a stale queued ended of an earlier playback keeps the new one tracked (Classic reset stops it, Spatial voice held); its real end releases it',
+        cTracked && cStopped && sHeld && sReleased, JSON.stringify({ cTracked, cStopped, sHeld, sReleased }));
+}
+
+/* #265 MED-AUDIO-CLOCK-03: a wall clock set back does not hold a cue in its cooldown or ordinary sounds in a
+ * burst until the clock catches up (before: refused for the whole 100 s); a real cooldown and burst still refuse */
+{
+    let t = 500000;
+    const kEnv = createAudioEnv({ profile: 'spatial' });
+    kEnv.ctx['Date'] = { now: () => t };
+    const dd = (k: string) => kEnv.app['_lmCheckCueDedup'](k, 180) as boolean;
+    const inWindow = dd('k') && !dd('k');
+    t -= 100000;
+    const afterBack = dd('k');
+    const st = kEnv.app['_lmAudioState']();
+    const acq = () => kEnv.app['_lmVoiceAcquire'](st, 'f' + Math.random(), 70, 100, () => { }, () => true) as { release(): void } | null;
+    const burst: boolean[] = [];
+    for (let i = 0; i < 6; i++) { const a = acq(); burst.push(!!a); if (a) a.release(); }
+    t -= 100000;
+    const a2 = acq(); const burstAfterBack = !!a2; if (a2) a2.release();
+    check('#265 MED-AUDIO-CLOCK-03: a clock set back neither holds a cue in its cooldown nor ordinary sounds in a burst; a real cooldown and the 6th cue of a burst still refuse',
+        inWindow && afterBack && burst.join() === 'true,true,true,true,true,false' && burstAfterBack, JSON.stringify({ inWindow, afterBack, burst, burstAfterBack }));
+}
+
 /* 11. Audit A15-A18: LRU Map cooldown eviction, Classic+Mono reset tracking, Classic->Spatial transition safety, identity-based Full Map dedup */
 {
     /* A15: re-inserting previously evicted keys never leaves orphans outside the 128-entry Map */

@@ -234,6 +234,10 @@
                 if (this._lmApplyElementPan)
                     this._lmApplyElementPan(audio, _lmPan, spatial.positional, teamAlert && spatial.positional ? spatial.distGain : 1, spatial);
                 var cDoneCalled = false;
+                /* an 'ended' still queued from the playback before this one (the element plays again) is not
+                 * this playback's end (#265 MED-AUDIO-STALE-END) */
+                var cEnded = function () { if (!audio.ended && !audio.paused)
+                    return; cDone(); };
                 var cDone = function () {
                     if (cDoneCalled)
                         return;
@@ -241,7 +245,7 @@
                     if (cEl._lmClassicDone === cDone)
                         cEl._lmClassicDone = null;
                     if (typeof cEl.removeEventListener === 'function') {
-                        cEl.removeEventListener('ended', cDone);
+                        cEl.removeEventListener('ended', cEnded);
                         cEl.removeEventListener('error', cDone);
                     }
                     if (stC && stC.classicMedia) {
@@ -254,7 +258,7 @@
                 if (stC && stC.classicMedia && stC.classicMedia.indexOf(audio) === -1)
                     stC.classicMedia.push(audio);
                 if (typeof cEl.addEventListener === 'function') {
-                    cEl.addEventListener('ended', cDone);
+                    cEl.addEventListener('ended', cEnded);
                     cEl.addEventListener('error', cDone);
                 }
                 var nopromise = { catch: new Function() };
@@ -295,6 +299,9 @@
             var trackedClassic = false;
             var doneFired = false;
             var onDone = null;
+            /* as cEnded above: a queued 'ended' of an earlier playback of the element is not this one's (#265 MED-AUDIO-STALE-END) */
+            var onEnded = function () { if (!playEl.ended && !playEl.paused)
+                return; myCleanup(false); };
             var myCleanup = function (stopMedia) {
                 if (doneFired)
                     return;
@@ -302,7 +309,7 @@
                 if (playEl._lmActivePlay && playEl._lmActivePlay.tok === myTok)
                     playEl._lmActivePlay = null;
                 if (onDone && typeof playEl.removeEventListener === 'function') {
-                    playEl.removeEventListener('ended', onDone);
+                    playEl.removeEventListener('ended', onEnded);
                     playEl.removeEventListener('error', onDone);
                 }
                 if (stopMedia) {
@@ -359,7 +366,7 @@
             }
             catch (eVol3) { }
             if (typeof playEl.addEventListener === 'function' && onDone) {
-                playEl.addEventListener('ended', onDone);
+                playEl.addEventListener('ended', onEnded);
                 playEl.addEventListener('error', onDone);
             }
             var nopromise2 = { catch: new Function() };
@@ -875,7 +882,8 @@
             var map = st.cueMap || (st.cueMap = typeof Map === 'function' ? new Map() : null);
             if (map) {
                 var prev = map.get(sKey);
-                if (prev !== undefined && now - prev.at < prev.cd)
+                /* a clock set back (now before the last play) is no cooldown: it ended (#265 MED-AUDIO-CLOCK-03) */
+                if (prev !== undefined && now >= prev.at && now - prev.at < prev.cd)
                     return false;
                 if (prev !== undefined) {
                     map.delete(sKey);
@@ -900,7 +908,7 @@
                 return true;
             }
             var prevObj = st.cueAt[sKey];
-            if (prevObj !== undefined && now - prevObj < cooldownMs)
+            if (prevObj !== undefined && now >= prevObj && now - prevObj < cooldownMs)
                 return false;
             var order = st.cueOrder || (st.cueOrder = []);
             if (prevObj !== undefined) {
@@ -944,7 +952,8 @@
                     }
                 }
             }
-            if (now - st.burstAt <= 50) {
+            /* a clock set back starts a new burst (#265 MED-AUDIO-CLOCK-03) */
+            if (now >= st.burstAt && now - st.burstAt <= 50) {
                 st.burstCount++;
                 if (st.burstCount > 5 && priority < 90) {
                     st.dropped++;
