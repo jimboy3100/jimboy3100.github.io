@@ -346,7 +346,6 @@ interface LmApplication {
     _lmMbMobileRoster?: boolean;
     _lmMbRosterEl?: HTMLElement;
     _lmMbRosterLast?: string | null;
-    _lmMbRosterSize?: string | null;
     _lmMbRosterAt?: { left: number; top: number } | null;
     _lmMbTeamFit(el: HTMLElement | null): void;
     _lmMbTeamDy?: number;

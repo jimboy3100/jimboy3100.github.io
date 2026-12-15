@@ -4162,6 +4162,9 @@
                 var mStats = mk('div');
                 mStats.id = 'lm-stats';
                 document.body.appendChild(mStats);
+                /* #266 FX-UI-07: a HUD layout that moves it measures it from now on */
+                if (window.LMHudEditor)
+                    window.LMHudEditor.refresh();
                 var massSpan = mk('span');
                 var dot = mk('span');
                 dot.style.cssText = 'margin-left:6px;opacity:.8';
@@ -4426,7 +4429,7 @@
                 r = null;
             /* A 0-sized or off-screen rect is a hidden minimap (option off, HUD hidden): the
              * fallback, as without one. Returning kept the buttons around the old minimap spot.
-             * This runs every 5 s and on resize/rotation, so they move back once it shows. */
+             * A minimap shown again is a size change (its ResizeObserver), so they move back once it shows. */
             if (r && !(r.width < 10 || r.height < 10 || r.right < 0 || r.bottom < 0)) {
                 // SPLIT/FEED: column to LEFT of minimap, bottom-aligned at 4px
                 var rRight = vw - r.left + GAP;
@@ -4442,6 +4445,7 @@
                 for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
                     if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn')
                         continue;
+                    rpWatch(kids[ci]);
                     var kq = kids[ci].getBoundingClientRect();
                     if (kq.width >= 1 && kq.height >= 1 && kq.top < top)
                         top = kq.top;
@@ -4552,7 +4556,7 @@
          * and the minimap below them. Expanding Land sends 20 rows: at the normal size they ran
          * down over SPLIT/FEED, 4x/16x and the minimap. Rows get tighter and the box smaller
          * until it fits, never below half size; every row stays. A HUD layout that places the
-         * leaderboard sizes it itself. Runs with repositionButtons (resize, rotation, 5 s). */
+         * leaderboard sizes it itself. Runs with repositionButtons (resize, rotation, a size change of the leaderboard). */
         function fitLeaderboard() {
             /* phones only: a touch laptop's leaderboard keeps its desktop size and every row */
             if (!_lmmTouchOnly)
@@ -4858,28 +4862,55 @@
             repositionButtons();
         } };
         repositionButtons();
-        /* M6: Use ResizeObserver on the minimap and canvas for immediate layout updates,
-         * with a 5s fallback poll for edge cases (HUD editor, game state changes). */
+        /* M6 / #266 FX-UI-08: the controls are placed again when what they are placed from changes, once in the next
+         * frame: a ResizeObserver on the canvas, the minimap, the leaderboard and the minimap's button rows drawn
+         * outside its box (a row shown or hidden: a size from or to 0; each row once, when first met), the window's
+         * resize and rotation, the menu shown or hidden, the interface scale (uiScaleChanged), a HUD layout drawing
+         * the boxes elsewhere (hudeditor.js, a transform no ResizeObserver sees) and a minimap tap (300 ms: the end of
+         * its 0.25 s scale change). The 5 s re-run that stood in for those is gone. Without a ResizeObserver
+         * (old browsers) it stays. */
         var rpTimer = null;
         function debouncedReposition() {
             if (rpTimer)
                 return;
             rpTimer = requestAnimationFrame(function () { rpTimer = null; repositionButtons(); });
         }
+        var rpRo = null, rpSeen = [];
+        /** @param {Element} el observed once (observing it again would report its size again: a loop) */
+        function rpWatch(el) {
+            var o = rpRo;
+            if (!o || rpSeen.indexOf(el) >= 0)
+                return;
+            /* rows removed from the page are let go (a bound list) */
+            if (rpSeen.length >= 40) {
+                var gone = rpSeen.filter(function (k) { return !k.isConnected; });
+                for (var gi = 0; gi < gone.length; gi++)
+                    o.unobserve(gone[gi]);
+                rpSeen = rpSeen.filter(function (k) { return k.isConnected; });
+            }
+            rpSeen.push(el);
+            o.observe(el);
+        }
         (function () {
             if (typeof ResizeObserver !== 'undefined') {
-                var ro = new ResizeObserver(debouncedReposition);
-                ro.observe(canvas);
+                rpRo = new ResizeObserver(debouncedReposition);
+                rpWatch(canvas);
                 var mm = document.getElementById('minimap-hud');
-                if (mm)
-                    ro.observe(mm);
+                if (mm) {
+                    rpWatch(mm);
+                    for (var i = 0; i < mm.children.length; i++) {
+                        var k = mm.children[i];
+                        if (k.classList.contains('hud') || k.id === 'lm-pip-btn')
+                            rpWatch(k);
+                    }
+                }
                 var lb = document.getElementById('leaderboard-hud');
                 if (lb)
-                    ro.observe(lb);
+                    rpWatch(lb);
             }
-            /* Reduced fallback: 5s instead of 2.5s since ResizeObserver catches most changes */
-            setInterval(function () { if (!document.hidden)
-                repositionButtons(); }, 5000);
+            else
+                setInterval(function () { if (!document.hidden)
+                    repositionButtons(); }, 5000);
         })();
         window.addEventListener('resize', repositionButtons);
         window.addEventListener('orientationchange', function () {
@@ -4933,7 +4964,7 @@
         /* EVT-5: the core detector sends menuVisibility once per real change of the menu */
         /* #197 R09: the event's own state is used (the same predicate as isMenuVisible, read once) */
         if (window._lmHooks)
-            window._lmHooks.on('menuVisibility', function (d) { var shown = d && typeof d.visible === 'boolean' ? d.visible : isMenuVisible(); mountMobileSettings(); _syncMenuState(shown); syncPowerSaver(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!shown) {
+            window._lmHooks.on('menuVisibility', function (d) { var shown = d && typeof d.visible === 'boolean' ? d.visible : isMenuVisible(); mountMobileSettings(); _syncMenuState(shown); syncPowerSaver(); debouncedReposition(); /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ /* #198 review: the menu closed: a pending share answer or Settings editor request is stale */ if (!shown) {
                 shareStale();
                 edStale();
             } });

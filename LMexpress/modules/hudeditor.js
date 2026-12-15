@@ -546,8 +546,12 @@
                 (D.head || D.documentElement).appendChild(styleEl);
             }
         }
-        if (styleEl.textContent !== css)
+        if (styleEl.textContent !== css) {
             styleEl.textContent = css;
+            /* #266 FX-UI-08: the boxes were drawn elsewhere (a transform or a place, which no ResizeObserver
+             * sees): the phone controls placed around them follow, once in the next frame */
+            phoneRefitSoon();
+        }
     }
     /* Phone code sets some transforms inline with !important (tablet scale, minimap tap), which
      * would beat the layout: moved boxes get theirs put aside, and back when the layout ends. */
@@ -579,6 +583,16 @@
             catch (e) { }
         }
     }
+    var phoneRaf = 0;
+    function phoneRefitSoon() {
+        if (phoneRaf || !W._lmMobileHost)
+            return;
+        phoneRaf = nextFrame(function () { phoneRaf = 0; phoneRefit(); });
+    }
+    /** @param {() => void} f */
+    function nextFrame(f) {
+        return W.requestAnimationFrame ? W.requestAnimationFrame(f) : setTimeout(f, 16);
+    }
     /* unscaled size of a box and the parts drawn outside it */
     /** @param {HTMLElement} el @param {HeComp} c @returns {HeBox | null} */
     function measureBox(el, c) {
@@ -608,6 +622,34 @@
     }
     /** @param {HeEntry | null | undefined} a @param {HeEntry | null | undefined} b */
     function same(a, b) { return !!a && !!b && a.x === b.x && a.y === b.y && a.s === b.s && a.h === b.h && a.v === b.v && a.hide === b.hide; }
+    /* #266 FX-UI-07: a moved box is measured again when its size changes, not on a 1 s timer: one
+     * ResizeObserver on the boxes the drawn layout moves and on their parts drawn outside them (it also
+     * sees a box shown or hidden: a size from or to 0). A box made or made again later is told here by
+     * its maker (LMHudEditor.refresh: the HUD and chat boxes, the popups' container, the Multibox players,
+     * the phone stats line, the bell). Only a browser without a ResizeObserver keeps the 1 s look. */
+    var ro = null, watched = [], checkRaf = 0;
+    function checkSoon() {
+        if (checkRaf)
+            return;
+        checkRaf = nextFrame(function () { checkRaf = 0; try {
+            check();
+        }
+        catch (e) { } });
+    }
+    /* observe exactly these elements: a newly observed one reports its size once, so the set is changed
+     * only where it differs (observing all of them again on every check would never settle) */
+    /** @param {Element[]} els */
+    function watch(els) {
+        if (!ro)
+            return;
+        for (var i = 0; i < watched.length; i++)
+            if (els.indexOf(watched[i]) < 0)
+                ro.unobserve(watched[i]);
+        for (var j = 0; j < els.length; j++)
+            if (watched.indexOf(els[j]) < 0)
+                ro.observe(els[j]);
+        watched = els;
+    }
     /* measure the moved boxes and keep them on screen */
     function check() {
         var c = comps();
@@ -616,6 +658,8 @@
         var v = view(), changed = false;
         if (!(v.w > 0 && v.h > 0))
             return;
+        /** @type {Element[]} */
+        var els = [];
         for (var i = 0; i < COMPONENTS.length; i++) {
             var comp = COMPONENTS[i], e = c[comp.id];
             if (!usable(comp))
@@ -625,6 +669,12 @@
                 stashInline(el, true);
             if (!e || !e.h || !el)
                 continue;
+            els.push(el);
+            if (ro && comp.extra) {
+                var xs = D.querySelectorAll(comp.extra);
+                for (var k = 0; k < xs.length && k < 40; k++)
+                    els.push(xs[k]);
+            }
             var box = measureBox(el, comp);
             if (!box)
                 continue;
@@ -634,6 +684,7 @@
                 changed = true;
             }
         }
+        watch(els);
         if (changed)
             writeStyle(c);
     }
@@ -667,6 +718,7 @@
                 clearInterval(timer);
                 timer = 0;
             }
+            watch([]);
             eff = {};
             if (restoreAll(null))
                 phoneRefit();
@@ -682,8 +734,10 @@
                 next[id] = eff[id];
         eff = next;
         writeStyle(c);
+        if (!ro && typeof W.ResizeObserver === 'function')
+            ro = new W.ResizeObserver(checkSoon);
         check();
-        if (!timer)
+        if (!ro && !timer)
             timer = setInterval(function () { try {
                 if (!D.hidden)
                     check();
@@ -713,12 +767,14 @@
         eff = {};
         render();
     }
+    /* the boxes or the screen changed (a box made, a resize, the menu shown): drawn and measured again in the next
+     * frame. The clamped places are kept until measured (a full refresh drew the saved places first and the clamped
+     * ones right after: two style changes each time, with a popup each) */
     function refreshSoon() {
         if ((!comps() && !styleEl) || rafId)
             return;
-        var raf = W.requestAnimationFrame || /** @param {FrameRequestCallback} f */ function (f) { return setTimeout(f, 16); };
-        rafId = raf(function () { rafId = 0; try {
-            refresh();
+        rafId = nextFrame(function () { rafId = 0; try {
+            render();
         }
         catch (e) { } });
     }

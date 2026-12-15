@@ -2249,7 +2249,7 @@ const msgText = (html) => {
         const ctx = {
             innerWidth: 915, innerHeight: 412, rootR, smallR, drawer, prefs: { btnScale: 1 }, _lmmTouchOnly: false,
             document: { getElementById: (id) => (id === 'minimap-hud' ? mm : null) }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop,
-            layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: (v) => v
+            layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: (v) => v, rpWatch: noop
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);
