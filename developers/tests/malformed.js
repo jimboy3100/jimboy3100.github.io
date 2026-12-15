@@ -1804,7 +1804,9 @@ let fmInflateProbe = () => Promise.resolve();
             'function lmMbRawNote() {}'
         ].join('\n'), ctx);
         for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js', 'LMexpress/engine/core/protocols/opcode-readers.js',
-            'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js'])
+            'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js',
+            /* the world record steps spect.js shares with the main connection (#253 WE-01) */
+            'LMexpress/engine/core/world/cell-index.js'])
             vm.runInContext(R(rel), ctx, { filename: rel });
         vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', ctx);
         /* LM's walker and layouts (agar-world-updates.js): the one walk Spect.updateCells calls */
@@ -4688,7 +4690,7 @@ let fmInflateProbe = () => Promise.resolve();
     const clearFnBlock = spSockSrc.slice(spSockSrc.indexOf('_lmClearSourceObservations('), spSockSrc.indexOf('/** @param {number} value'));
     const sockObj = vm.runInContext('({ ' + clearFnBlock + ' })', uCtx);
     let c2Removed = false;
-    const oc1 = { id: 101, spectator: 2, _lmGen: 3, _lmLeaveLists() { obsSet.delete(this); }, removeCell() { obsSet.delete(this); throw new Error('obs1 fault'); } };
+    const oc1 = { id: 101, spectator: 2, _lmGen: 3, _lmLeaveAll() { obsSet.delete(this); }, removeCell() { obsSet.delete(this); throw new Error('obs1 fault'); } };
     const oc2 = { id: 102, spectator: 2, _lmGen: 3, removeCell() { obsSet.delete(this); c2Removed = true; } };
     obsSet.add(oc1);
     obsSet.add(oc2);

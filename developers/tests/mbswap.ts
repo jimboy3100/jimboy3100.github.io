@@ -5732,9 +5732,11 @@ if (groups.on()) {
             !!body && /Reflect\.get\(legendmod\.indexedCells, '' \+ id\)/.test(body) && !/indexedCells\[/.test(body), body.slice(0, 120));
         /* the same in _lmIdsFor's check of the raw map against a replaced index: its callback's keyed
          * load of each entry's new id string held 24090 strings after the bench world's start */
-        const at2 = src.indexOf('        _lmIdsFor() {'), body2 = at2 >= 0 ? src.slice(at2, src.indexOf('\n        },', at2)) : '';
+        /* (the check lives in the observation index owner, mb-observations.js lmObsIndex.rawFor, #253 WE-04) */
+        const obsSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/multibox/mb-observations.js'), 'utf8').replace(/\r\n/g, '\n');
+        const at2 = obsSrc.indexOf('    rawFor(src, idx) {'), body2 = at2 >= 0 ? obsSrc.slice(at2, obsSrc.indexOf('\n    }', at2)) : '';
         check('long sessions: Spect._lmIdsFor checks its raw map against a replaced LM.indexedCells with Reflect.get (no keyed load of a new id string)',
-            !!body2 && /Reflect\.get\(idx, '' \+ c\.id\)/.test(body2) && !/idx\[/.test(body2), body2.slice(0, 160));
+            !!body2 && /Reflect\.get\(idx, '' \+ c\.id\)/.test(body2) && !/idx\[/.test(body2) && /lmObsIndex\.rawFor\(/.test(src), body2.slice(0, 160));
     }
     /* SP-10..SP-13: relay close independence, delayed multibox calibration raw-frame preservation,
      * duplicate spawn pending cleanup, and real gameplay closeConnection isolation */
@@ -5918,7 +5920,9 @@ if (groups.on()) {
         vm.runInContext(R('LMexpress/engine/core/render/render-el-map.js'), rCtx);
         for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js',
             'LMexpress/engine/core/protocols/opcode-readers.js', 'LMexpress/engine/core/multibox/mb-observations.js',
-            'LMexpress/engine/core/multibox/mb-feed-match.js']) {
+            'LMexpress/engine/core/multibox/mb-feed-match.js',
+            /* the world record steps spect.js shares with the main connection (#253 WE-01) */
+            'LMexpress/engine/core/world/cell-index.js']) {
             vm.runInContext(R(rel), rCtx, { filename: rel });
         }
         vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', rCtx);

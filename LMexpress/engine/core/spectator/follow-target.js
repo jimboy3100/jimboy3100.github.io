@@ -100,6 +100,21 @@
         },
         /* Free spectate following a clicked player: _lmSpecCell = {nick, color} plus the last centre,
          * mass and time it was seen. Clicking empty space stops. */
+        /* #253 ROOT-A15-02: the follow's one identity checks, which the cell pick, the cell follow
+         * (_lmSpecCellPos), the eat lineage (_lmSpecCellEaten) and Watch killer (_lmWatchKiller) each wrote
+         * again. _lmSpecGenOk: an observation of its source's current socket and world (_lmMbGenCurrent;
+         * none given, or an older core without it: yes). _lmSpecDrawnLive: a live player piece drawn this
+         * frame (not removed, no pellet, virus or ejected mass, a size, not hidden or a hidden duplicate)
+         * of such an observation. */
+        /** @param {LmCell | null | undefined} c @returns {boolean} */
+        _lmSpecGenOk(c) {
+            return !c || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this);
+        },
+        /** @param {LmCell | null | undefined} c @returns {boolean} */
+        _lmSpecDrawnLive(c) {
+            return !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 &&
+                !c.invisible && !c._lmMbPosDup && this._lmSpecGenOk(c);
+        },
         /**
          * @param {number} x
          * @param {number} y
@@ -108,8 +123,7 @@
             var cs = this.cells || [], best = /** @type {LmCell | null} */ (null);
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
-                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0) ||
-                    c.invisible || c._lmMbPosDup || (typeof _lmMbGenCurrent === 'function' && !_lmMbGenCurrent(c, this)))
+                if (!this._lmSpecDrawnLive(c))
                     continue;
                 var dx = x - c.x, dy = y - c.y;
                 if (dx * dx + dy * dy <= c.size * c.size && (!best || c.size > best.size))
@@ -210,15 +224,14 @@
                     retiredIds = undefined;
                 }
             }
-            var obsEligible = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this)) &&
+            var obsEligible = (c) => this._lmSpecDrawnLive(c) &&
                 !(deadIds && (deadIds[c.id] || (deadCanon && c._lmCanonId === deadCanon))) &&
                 !(retiredIds && retiredIds[c.id] && now - retiredIds[c.id] < 2000);
             /* the drawn copy of a hidden one: the hide step (mb-twins.js) proved them the same cell (_lmMbTwin);
              * without a canonical id (only skin variants give one) this is the one link between them */
             var visTwin = (h) => {
                 var tw = h && !h.removed && !h.isFood && !h.isVirus && !h.isEjected && h._lmMbPosDup && !h._lmMbAmb &&
-                    (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(h, this)) ? h._lmMbTwin : null;
+                    this._lmSpecGenOk(h) ? h._lmMbTwin : null;
                 return obsEligible(tw) ? tw : null;
             };
             var betterObs = (a, b) => {
@@ -241,7 +254,7 @@
              * sharing its _lmCanonId before falling back to waiting (#146 B23/B24-R1). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
-                var icGenOk = !ic || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(ic, this);
+                var icGenOk = this._lmSpecGenOk(ic);
                 var acqCell = obsEligible(ic) ? ic : null;
                 if (!acqCell) {
                     var acqCanon = (ic && icGenOk && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
@@ -766,7 +779,7 @@
                     return false;
                 if (a._lmMbTwin !== b && b._lmMbTwin !== a)
                     return false;
-                if (typeof _lmMbGenCurrent === 'function' && (!_lmMbGenCurrent(a, this) || !_lmMbGenCurrent(b, this)))
+                if (!this._lmSpecGenOk(a) || !this._lmSpecGenOk(b))
                     return false;
                 if (seenForeign && (seenForeign[a.id] || seenForeign[b.id]))
                     return false;
@@ -865,8 +878,7 @@
                 return;
             }
             var cs = this.cells || [];
-            var isVisLive = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
+            var isVisLive = (c) => this._lmSpecDrawnLive(c);
             /* an eat record of the main socket is the cell's death, also of a copy hidden behind a tile's
              * drawn copy: that copy and every other observation of it (its Full Map twins, its canonical id)
              * are the dead cell, shown late, not a piece he lives on with (#146 LM-B24: returning here left
@@ -935,8 +947,8 @@
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
                 return false;
             var wkValid = (c) => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0;
-            var wkGenOk = (c) => !c || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this);
-            var wkVisOk = (c) => wkValid(c) && !c.invisible && !c._lmMbPosDup && wkGenOk(c);
+            var wkGenOk = (c) => this._lmSpecGenOk(c);
+            var wkVisOk = (c) => this._lmSpecDrawnLive(c);
             var wkSeq = this._connectSeq || 0;
             var ic0 = this.indexedCells && this.indexedCells[k.cellId];
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible'))

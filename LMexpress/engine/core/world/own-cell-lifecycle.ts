@@ -449,6 +449,22 @@
             }
             if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnMainOwnCell === 'function') drawRender._lmOnMainOwnCell(this, cell);
         },
+        /* #253 WE-03: the main connection's protocol ownership is written here only: an own cell
+         * joins through _lmOwnCellAdopt / the private records' adoption and _lmOwnCellAdded, and an own
+         * cell that a record says is no longer ours (another account, ejected mass: #146 LM-B35) leaves
+         * through _lmOwnCellRevoke, as removeCell's own-cell step: out of playerCells and the own ids
+         * (_lmOwnForgetId, agar-world-updates.js); the last one ends the life at this update's death
+         * check. Ownership is never inferred from appearance. A multibox unit's own cells have their own
+         * owner (spect/unit-own.js _lmAdoptOwn / _lmOwnDrop / _lmOwnForget / _lmOwnClear). */
+        /** @param {LmCell} cell */
+        _lmOwnCellRevoke(cell: LmCell) {
+            if (lmIdxRemove(this.playerCells, cell, '_playerIdx')) {
+                this.removePlayerCell = true;
+                if (!this.playerCells.length) lmTimeAlive(this, 0);
+            }
+            cell.isPlayerCell = false;
+            if (this._lmOwnForgetId) this._lmOwnForgetId(cell.id);
+        },
     });
     window._lmCore_world_own_lifecycle = true;
 })();

@@ -9601,7 +9601,7 @@ groups.on() && (function nativeRttHistory() {
 groups.on() && (function followPassesToEater() {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
-    const methods = ['_lmSpecFree', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
+    const methods = ['_lmSpecGenOk', '_lmSpecDrawnLive', '_lmSpecFree', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
     const mk = () => {
         const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', {}, () => 1);
         const L = Object.assign(Object.create(proto), { play: false, isFreeSpectate: true, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null });

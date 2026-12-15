@@ -38,16 +38,11 @@
             }
         },
         /* An own cell whose record now names another account (not one of our tab ids), or that a
-         * Garix or Sigmally record now flags as ejected mass (#146 LM-B35): it is no longer ours. As
-         * removeCell's own-cell step: out of playerCells and the own ids; the last one ends the life at
-         * this update's death check. */
+         * Garix or Sigmally record now flags as ejected mass (#146 LM-B35): it is no longer ours. The
+         * main connection's one revocation, beside the one adoption tail (own-cell-lifecycle.js
+         * _lmOwnCellRevoke, #253 WE-03); this name stays for its callers. */
         _lmGarixOwnRevoke(cellObj: LmCell) {
-            if (lmIdxRemove(this.playerCells, cellObj, '_playerIdx')) {
-                this.removePlayerCell = true;
-                if (!this.playerCells.length) lmTimeAlive(this, 0);
-            }
-            cellObj.isPlayerCell = false;
-            if (this._lmOwnForgetId) this._lmOwnForgetId(cellObj.id);
+            this._lmOwnCellRevoke(cellObj);
         },
         /* Shared ownership reconciliation across existing & new Garix cell records (#134 LM-B12 / LM-B33):
          * explicitly foreign account (when tab IDs are known) revokes owned cells and retires stale queued IDs,

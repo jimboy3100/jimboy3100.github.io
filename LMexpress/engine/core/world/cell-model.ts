@@ -45,6 +45,7 @@ interface LmCellMotionMethods {
     removeCell(eaten?: boolean): void;
     _lmRemoveRun(eaten?: boolean): void;
     _lmLeaveLists(eaten: boolean | undefined, from: number, to: number): void;
+    _lmLeaveAll(eaten?: boolean): void;
     moveCell(): void;
     _lmDropRemoved(): void;
     _lmFadeDone(): boolean;

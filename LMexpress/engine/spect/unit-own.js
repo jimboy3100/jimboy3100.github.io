@@ -259,25 +259,11 @@
             cell._lmProfileSkin = false;
         },
         /** @returns {Map<number, LmCell> | null} */
-        /* This connection's raw id -> cell index (lmObsIds, ogario.v4.js), or null (an older core:
-         * the lookups go through LM.indexedCells). After LM.indexedCells was replaced (a flush keeps
-         * the connections' cells) each entry is checked once against it: one no longer stored there
-         * is looked up there again, as before. Long sessions: each entry's check reads the index
-         * through Reflect.get, not a keyed load of its new id string (as _lmCellOf): Chrome 158 kept
-         * every such string in the callback's feedback, one per raw map entry for every replacement of
-         * the index (a main player's death beside a living unit, Play, a ClearAll), never released
-         * (24090 strings after the start of the offline bench world b1000-f10000-s3). */
+        /* This connection's raw id -> cell index, checked against the LM.indexedCells of now (the
+         * observation index owner, mb-observations.js lmObsIndex.rawFor, #253 WE-04), or null (an older
+         * core: the lookups go through LM.indexedCells). */
         _lmIdsFor() {
-            const ids = typeof lmObsIds === 'function' ? lmObsIds(this.number) : null;
-            if (!ids)
-                return null;
-            const idx = legendmod.indexedCells;
-            if (this._lmIdxSeen !== idx) {
-                ids.forEach(function (c, raw) { if (!idx || Reflect.get(idx, '' + c.id) !== c)
-                    ids.delete(raw); });
-                this._lmIdxSeen = idx;
-            }
-            return ids;
+            return typeof lmObsIndex !== 'undefined' ? lmObsIndex.rawFor(this.number, legendmod.indexedCells) : null;
         },
         /** @param {Map<number, LmCell> | null} ids @param {number} rawId @param {CellId} id @returns {LmCell | null} */
         /* The cell this connection has under a raw id (id: its unit id), or null: the index first,

@@ -962,6 +962,9 @@ interface LmConnection {
     /* LMexpress/engine/core/spectator/follow-target.ts */
     _lmSpecCell?: LmSpecCellRecord | null | undefined;
     _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
+    /* #253 ROOT-A15-02: the follow's identity checks (follow-target.ts) */
+    _lmSpecGenOk(c: LmCell | null | undefined): boolean;
+    _lmSpecDrawnLive(c: LmCell | null | undefined): c is LmCell;
     _lmSpecCellPos(): { x: number; y: number } | null;
     _lmSpecCellStop(): void;
     /* #253 ROOT-A14-07: ends every free spectate follow (leaderboard row and clicked player) as one step */
@@ -1129,6 +1132,8 @@ interface LmConnection {
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
     /* the one tail of every own-cell adoption: list, time alive, P1 focus (settleFocus), spawn-effect notice */
     _lmOwnCellAdded(cell: LmCell, settleFocus: boolean): void;
+    /* #253 WE-03: the main connection's one ownership revocation (own-cell-lifecycle.ts) */
+    _lmOwnCellRevoke(cell: LmCell): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;
     /* LMexpress/engine/core/world/packet-dispatcher.ts */
