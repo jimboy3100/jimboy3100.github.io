@@ -2063,10 +2063,25 @@ html.lm-streamer-active #server-ws,html.lm-streamer-active #server-token,html.lm
 /* #195 review MS-R01: the private room window's current room (name, code, link, QR), its copy / share / QR buttons and the owned room's code are hidden too (also when drawn again) */
 html.lm-streamer-active #lm-room-curname,html.lm-streamer-active #lm-room-curcode,html.lm-streamer-active #lm-room-link,html.lm-streamer-active #lm-room-qr,html.lm-streamer-active #lm-room-qr *,html.lm-streamer-active #lm-room-copy,html.lm-streamer-active #lm-room-copylink,html.lm-streamer-active #lm-room-share,html.lm-streamer-active #lm-room-qrbtn,html.lm-streamer-active #lm-room-ownname{visibility:hidden!important;pointer-events:none!important}
 html.lm-streamer-active #chat-box,html.lm-streamer-active #chat-box *,html.lm-streamer-active #message-box,html.lm-streamer-active #message-box *,html.lm-streamer-active #messages,html.lm-streamer-active #messages *,html.lm-streamer-active #toast-container .lm-private-toast,html.lm-streamer-active #toast-container .lm-private-toast *,html.lm-streamer-active #lm-notif-panel,html.lm-streamer-active #lm-notif-panel *{visibility:hidden!important;pointer-events:none!important}
+/* Settings (#og-options): every row of a kind looks the same (owner 2026-12-15). The base is the switch row (label):
+   its name on the left in the theme's menu text colour, 12px, 12px from both sides of the panel. A dropdown or text box
+   (addChoiceBox, addInputBox) is such a row with its box under the name; a block of a module (the Music FX panel, the
+   multibox accounts, the presets, the OBS link) keeps the same sides; a link is the row's text colour, underlined.
+   Colours come from the theme (menuTextColor, menuPanelColor2: setMenuTextColor, setMenuPanelColor); the open list
+   of a dropdown keeps its fixed readable colours (setMenuPanelColor). Notes are tooltips of their row, not lines.
+   Not Mobile / Touch (#lm-sp, LMmobile.js): its 44px touch rows have their own complete layout (#198). */
+#og-options .options-box:not(#lm-sp)>div{padding-left:12px;padding-right:12px}
+#og-options .input-box{padding-top:6px;padding-bottom:6px}
+#og-options .title-box{text-align:left}
+#og-options .input-box .form-control{font-size:12px}
+#og-options .options-box:not(#lm-sp) label>select,#og-options .options-box:not(#lm-sp) label>input[type=text]{float:right;max-width:55%;font-size:12px}
+#og-options .options-box:not(#lm-sp) a:not(.btn){color:inherit;text-decoration:underline}
+#og-options .lm-obs-entry{display:block;font-size:12px;padding-top:6px;padding-bottom:6px}
 /* #200 compact rows of the Settings, Themes and Profile tabs with a mouse (owner decision 2026-12-12): less padding,
    the same 12px text and controls; touch screens keep the larger rows (and Settings > Mobile / Touch its 44px) */
 @media (hover:hover) and (pointer:fine){
 #og-options label{padding:4px 12px}
+#og-options .input-box,#og-options .lm-obs-entry{padding-top:4px;padding-bottom:4px}
 #og-settings .slider-box,#theme .slider-box{padding:4px 12px 10px}
 #og-settings .slider-box .box-label,#theme .slider-box .box-label{padding-bottom:8px}
 #theme .color-box,#theme .font-box,#theme .input-box,#theme .preset-box{padding:3px 0}
