@@ -1140,7 +1140,7 @@ groups.on() && (() => {
         fbAsyncInit?: () => void;
         facebookLogin?: () => void;
         gapiAsyncInit?: () => void;
-        _lmGisRefresh?: (cb: (tok: string | null) => void, hint?: string, forUnit?: boolean) => void;
+        _lmGisRefresh?: (cb: (tok: string | null, notAsked?: boolean) => void, hint?: string, forUnit?: boolean) => void;
         logout?: () => void;
         [k: string]: unknown;
     }
@@ -2154,6 +2154,53 @@ groups.on() && (() => {
             timedOut && unitTok === null && h.gisCancels.length === 2 && h.m.accessToken === null, JSON.stringify({ timedOut, cancels: h.gisCancels.length }));
         h.advance(15001);
         check('GIS: the main player\'s own refresh timing out closes no One Tap (as before)', h.gisCancels.length === 2 && mainTok === null);
+    }
+
+    /* 15b2. Owner report 2026-12-15 ("it shows that I am logged in but I am not, no extra mass; it works some
+     * times"): a returning Google player's startup silent sign-in (master-oauth.js s.onload) raced a saved multibox
+     * account's refresh (spect/mb-login.js asks each second while Google loads): that refresh set One Tap up again
+     * for its own account and took the startup credential (onCredential's waiting refresh), so P1 never logged in
+     * (no token on the agar.io socket) while the saved profile shown at load stayed "logged in". Until the startup
+     * sign-in answers (bounded 15 s), a multibox account's refresh is told "not asked" and asks again later */
+    {
+        const h = createMasterHarness({ gisHost: 'www.legendmod.ml', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+        h.s.gapiAsyncInit!();
+        const shownAtLoad = h.domAttrs['#helloContainer:data-logged-in'];
+        h.s._lastScript!.onload!();
+        const startupPrompts = h.gisPrompts.length;
+        const jwt = (sub: string, email: string) => 'h.' + Buffer.from(JSON.stringify({ sub, email })).toString('base64').replace(/=+$/, '') + '.s';
+        const hintNow = () => (h.getGisCfg() as unknown as { login_hint?: string }).login_hint;
+        let unitTok: string | null | undefined, unitNotAsked: boolean | undefined;
+        h.s._lmGisRefresh!((t, na) => { unitTok = t; unitNotAsked = na; }, 'unit@example.com', true);
+        const unitWaited = unitTok === null && unitNotAsked === true && !hintNow() && h.gisPrompts.length === startupPrompts;
+        const mainJwt = jwt('main-sub', 'main@example.com');
+        h.getGisCfg()!.callback({ credential: mainJwt });
+        check('login race: a multibox account refresh during the startup Google sign-in waits (not asked); the startup credential logs P1 in (its token goes to the game socket)',
+            shownAtLoad === '1' && startupPrompts === 1 && unitWaited && h.m.accessToken === mainJwt && h.m.context === 'google' && h.s.loggedIn === true,
+            JSON.stringify({ shownAtLoad, startupPrompts, unitTok, unitNotAsked, hint: hintNow(), prompts: h.gisPrompts.length, tok: h.m.accessToken, ctx: h.m.context }));
+        unitTok = undefined; unitNotAsked = undefined;
+        h.s._lmGisRefresh!((t, na) => { unitTok = t; unitNotAsked = na; }, 'unit@example.com', true);
+        check('login race: after the startup sign-in answered, the multibox account refresh asks Google for its own account',
+            unitTok === undefined && hintNow() === 'unit@example.com' && h.gisPrompts.length === startupPrompts + 1,
+            JSON.stringify({ unitTok, hint: hintNow(), prompts: h.gisPrompts.length }));
+
+        /* the startup sign-in that never answers holds the refreshes at most 15 s; one that is skipped shows the
+         * menu logged out again (the saved profile is not a login) */
+        const h2 = createMasterHarness({ gisHost: 'www.legendmod.ml', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+        h2.s.gapiAsyncInit!();
+        h2.s._lastScript!.onload!();
+        h2.advance(15001);
+        let u2: string | null | undefined;
+        h2.s._lmGisRefresh!((t) => { u2 = t; }, 'unit@example.com', true);
+        const h3 = createMasterHarness({ gisHost: 'www.legendmod.ml', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+        h3.s.gapiAsyncInit!();
+        h3.s._lastScript!.onload!();
+        h3.gisPrompts[0]!({ isSkippedMoment: () => true });
+        let u3: string | null | undefined;
+        h3.s._lmGisRefresh!((t) => { u3 = t; }, 'unit@example.com', true);
+        check('login race: the startup sign-in holds the refreshes at most 15 s; skipped or unanswered, it shows the menu logged out and lets them ask',
+            u2 === undefined && h2.gisPrompts.length === 2 && h2.domAttrs['#helloContainer:data-logged-in'] === '0' && u3 === undefined && h3.gisPrompts.length === 2 && h3.domAttrs['#helloContainer:data-logged-in'] === '0',
+            JSON.stringify({ u2, p2: h2.gisPrompts.length, u3, p3: h3.gisPrompts.length, li3: h3.domAttrs['#helloContainer:data-logged-in'] }));
     }
 
     /* 15c. The forced Google refresh after the server dropped the token (reason 14/15; realm 11 the same way)
@@ -23849,6 +23896,26 @@ if (groups.on()) {
     }
 }
 
+/* #266 FX-WORLD-21: a login's wallet while a quest runs activates no quest item again; the fact is the login's
+ * argument of updateWalletInfo (economy-handlers.js), not a connection field set around the call */
+groups.on() && (() => {
+    let activated = 0;
+    const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, String, Date,
+        legendmod: {}, activateQuest: () => { activated++; return true; },
+        _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/economy-handlers.js'), 'utf8'), ctx);
+    const lm = ctx['legendmod'] as { updateWalletInfo(items: unknown[], questRuns?: boolean): void; _questActivationSent?: unknown };
+    const quest = [{ type: 4, productId: 'quest_1', amount: 1 }];
+    let err = '';
+    try { lm.updateWalletInfo(quest, true); } catch (e) { err = String(e); }
+    const whileRuns = activated;
+    lm._questActivationSent = {};
+    try { lm.updateWalletInfo(quest); } catch (e) { err = err || String(e); }
+    check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')',
+        !err && whileRuns === 0 && activated === 1, err);
+})();
 groups.done();
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))),
