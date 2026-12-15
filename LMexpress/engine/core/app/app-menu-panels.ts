@@ -270,6 +270,13 @@
         /* the HUD open before Battle Royale: no argument reads it (undefined: none kept), null forgets it */
         /** @param {string | null} [value] @returns {string | undefined | void} (void: when it writes) */
         _lmQuickBefore(value?: string | null): string | undefined | void {
+            /* #265 MED-QUICK-HUD-RESTORE-01: this page's own choice is kept in memory too: a storage that refuses
+             * it lost the Quick Menu after Battle Royale; the stored one is for a reload in Battle Royale */
+            if (value === undefined && this._lmQuickBeforeOwn) return this._lmQuickBeforeVal;
+            if (value !== undefined) {
+                this._lmQuickBeforeOwn = true;
+                this._lmQuickBeforeVal = value === null ? undefined : value;
+            }
             try {
                 if (value === undefined) { var v = localStorage.getItem('lmQuickBeforeBR'); return v === null ? undefined : v; }
                 if (value === null) localStorage.removeItem('lmQuickBeforeBR');

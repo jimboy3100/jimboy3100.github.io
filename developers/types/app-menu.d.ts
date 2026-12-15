@@ -209,6 +209,9 @@ interface LmApplication {
     _lmQuickSwitchBR(inBR: boolean): void;
     _lmQuickBR?: boolean;
     _lmQuickInBR?: boolean;
+    /* this page wrote _lmQuickBefore (its value in memory, read before the stored one) */
+    _lmQuickBeforeOwn?: boolean;
+    _lmQuickBeforeVal?: string | undefined;
 
     /* ---- the main buttons, play, spawn and death ---- */
     unlockButtons(): void;

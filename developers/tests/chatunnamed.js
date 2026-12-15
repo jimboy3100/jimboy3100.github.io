@@ -2074,6 +2074,36 @@ const msgText = (html) => {
         vm.runInContext(fnFrom(mob, 'function releaseHeld(') + '\nreleaseHeld();', ctx);
         check('releaseHeld (blur, hidden tab, pagehide) clears the press look (p) of the left and right buttons', !l.c.has('p') && !r.c.has('p') && l.c.has('lm-b'), [...l.c, '|', ...r.c].join(' '));
     }
+    /* #265 MED-MOBILE-QUALITY-01: Power Saver caps the canvas at 0.75 and puts the scale before it back when it
+     * ends; a Quality the player chose meanwhile (Low is 0.75 too) stays: the old High came back */
+    {
+        const quality = { value: 'High' };
+        let saver = false;
+        const app = { canvasScale: 1, setCanvasScale(v) { this.canvasScale = v; } };
+        const pick = (q) => { quality.value = q; app.setCanvasScale({ High: 1, Medium: 0.9, Low: 0.75 }[q]); };
+        const ctx = {
+            application: app, _powerSaverActive: false, _powerSaverScaleApplied: false, _savedCanvasScale: null, _savedQuality: null,
+            shouldUsePowerSaver: () => saver, qualityChoice: () => quality.value,
+            document: { body: { classList: { toggle() { } } } }, isFinite
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(fnFrom(mob, 'function syncPowerSaver('), ctx);
+        const sync = ctx['syncPowerSaver'];
+        saver = true;
+        sync();
+        const capped = app.canvasScale;
+        saver = false;
+        sync();
+        const back = app.canvasScale;
+        saver = true;
+        sync();
+        pick('Low');
+        saver = false;
+        sync();
+        const lowKept = app.canvasScale;
+        check('#265 MED-MOBILE-QUALITY-01: Power Saver ending puts the scale before it back, but not over a Quality the player chose meanwhile (Low stays 0.75, not the old High)', capped === 0.75 && back === 1 && lowKept === 0.75, JSON.stringify({ capped, back, lowKept }));
+    }
     /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
     {
         const mkEl = (r) => ({ style: {}, getBoundingClientRect: () => r });
@@ -2173,13 +2203,15 @@ const msgText = (html) => {
         return e;
     };
     const log = [];
+    const winOn = {};
+    const hkSetup = { inputClassName: 'custom-key-in', _lmShiftPending: '', getPressedKey: () => '', mouseKey: (w) => (w === 1 ? 'MOUSE LEFT' : '') };
     const c = {
         console, Object, Number, String, Math, isFinite, parseFloat, performance: { now: () => 1000 },
         setTimeout: () => 0, document: { hidden: false, addEventListener() { }, activeElement: null, getElementById: () => null },
-        addEventListener() { }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+        addEventListener(t, f) { (winOn[t] = winOn[t] || []).push(f); }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
         keyBlind: {}, hotkeys: { 'MOUSE LEFT': 'hk-split' },
         hotkeysCommand: { 'hk-split': { keyDown() { log.push('split'); }, keyUp: null } },
-        hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: () => '', mouseKey: (w) => (w === 1 ? 'MOUSE LEFT' : '') },
+        hotkeysSetup: hkSetup,
         legendmod: { play: true, _lmSpecClickAt() { } }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
         $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
     };
@@ -2197,6 +2229,8 @@ const msgText = (html) => {
         ['nick', el('SPAN', { className: 'message-nick' }, row)],
         ['rail', el('DIV', { className: 'ps-scrollbar-y-rail' }, chatBox)],
         ['popup', el('SPAN', { className: 'message-text' }, popup)],
+        /* #265 CRIT-INPUT-CONTROL-DESCENDANT: the text inside a HUD button (the camera row's Stop) */
+        ['buttonText', el('SPAN', {}, el('BUTTON', {}, body))],
         ['canvas', el('CANVAS', { id: 'canvas' }, body)]
     ];
     const got = [];
@@ -2206,7 +2240,12 @@ const msgText = (html) => {
         up({ which: 1, button: 0, target, preventDefault() { } });
         got.push(name + ':' + (log.join() || 'none'));
     }
-    check('mouse hotkey: a click on chat box text, its scrollbar or a chat popup runs no MOUSE LEFT command; a click on the game does', got.join(' ') === 'nick:none rail:none popup:none canvas:split', got.join(' '));
+    check('mouse hotkey: a click on chat box text, its scrollbar, a chat popup or the text inside a button runs no MOUSE LEFT command; a click on the game does', got.join(' ') === 'nick:none rail:none popup:none buttonText:none canvas:split', got.join(' '));
+    /* #265 MED-HOTKEY-CAPTURE-LIFETIME: a bare modifier waiting on a hotkey field (bound on its keyup) is
+     * forgotten when the window loses focus: the Alt keyup after Alt+Tab back bound ALT to the field */
+    hkSetup._lmShiftPending = 'hk-feed';
+    (winOn['blur'] || []).forEach((f) => f());
+    check('hotkey field: a bare Shift / Ctrl / Alt waiting for its keyup is forgotten on blur (no binding from a keyup after Alt+Tab)', (winOn['blur'] || []).length > 0 && hkSetup._lmShiftPending === '', JSON.stringify({ blur: (winOn['blur'] || []).length, pending: hkSetup._lmShiftPending }));
 }
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
@@ -5606,6 +5645,38 @@ async function a06ChatAndClipboardGuards() {
     const tValid = await runT01('valid'), tDis = await runT01('disabled'), tLang = await runT01('language'), tDet = await runT01('detached'), tTxt = await runT01('text');
     check('#179 A06 T01: doMainTranslation rejects stale result across disabled setting, language change, detached row, and reused text host', tValid.appended.join() === ' [bonjour]' && tValid.scroll === 100 &&
         [tDis, tLang, tDet, tTxt].every((x) => x.appended.length === 0 && x.scroll === 0), JSON.stringify({ tValid, tDis, tLang, tDet, tTxt }));
+    /* #265 MED-CHAT-TRANSLATION-RECOVERY: a detector or translator that could not be made (the model still
+     * downloading) gave null for that text for the whole session; asked again once they work. A same-language
+     * line (a real "no translation") stays one request. */
+    {
+        let detOk = false, trOk = false, detects = 0;
+        const rCtx = {
+            console, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true }, document: { createElement: () => ({ style: {} }) },
+            Translator: { create: async () => { if (!trOk)
+                    throw new Error('model'); return { translate: async (t) => 'EN(' + t + ')' }; } },
+            LanguageDetector: { create: async () => { if (!detOk)
+                    throw new Error('model'); return { detect: async (t) => { detects++; return [{ confidence: 1, detectedLanguage: t === 'hello' ? 'en' : 'es' }]; } }; } }
+        };
+        rCtx['window'] = rCtx;
+        rCtx['self'] = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(trSrc, rCtx);
+        const tt = rCtx['LM'].i18n.translateText;
+        const flush = () => new Promise((r) => setImmediate(r));
+        const noDet = await tt('hola');
+        await flush();
+        detOk = true;
+        const noTr = await tt('hola');
+        await flush();
+        trOk = true;
+        const recovered = await tt('hola');
+        await flush();
+        const same1 = await tt('hello');
+        await flush();
+        const d0 = detects;
+        const same2 = await tt('hello');
+        check('#265 MED-CHAT-TRANSLATION-RECOVERY: a text whose detector or translator could not be made is asked again once they work (it stayed untranslated); a same-language text stays one request', noDet === null && noTr === null && recovered === 'EN(hola)' && same1 === null && same2 === null && detects === d0, JSON.stringify({ noDet, noTr, recovered, same1, same2, detects, d0 }));
+    }
     /* 3. #179 A06 C01: superseded copyText rejection skips execCommand fallback and reports false */
     const clipSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'utils', 'clipboard.js'), 'utf8');
     const cbs = [], execCopied = [];

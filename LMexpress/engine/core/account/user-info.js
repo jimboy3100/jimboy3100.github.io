@@ -250,7 +250,9 @@
              * ~75 minutes in seconds, so read it as days unless the account is new. */
             var accountAgeRaw = Math.max(0, Number(i.accountAge) || 0);
             var accountAgeMaxDays = Math.ceil((Date.now() - Date.UTC(2015, 3, 28)) / 86400000);
-            var accountAge = (accountAgeRaw > 0 && accountAgeRaw <= accountAgeMaxDays && !i.isNewUser)
+            /* #254 BGI-R30: on Expanding Land it is seconds whatever its size (an hour, 3600, read as 3600 days) */
+            var accountAgeSecs = this.isLegendWorld === true || this.serverType === 'expandingland';
+            var accountAge = (!accountAgeSecs && accountAgeRaw > 0 && accountAgeRaw <= accountAgeMaxDays && !i.isNewUser)
                 ? Math.floor(accountAgeRaw)
                 : ~~(accountAgeRaw / 3600 / 24);
             /* server strings: escape before .html() */

@@ -64,7 +64,8 @@
             if (typeof nick === 'string') profile.nick = nick;
             if (typeof tag === 'string') profile.clanTag = tag.trim();
             if (typeof skin === 'string') profile.skinURL = this.checkSkinURL(skin.trim());
-            if (typeof color === 'string' && 7 === color.length) profile.color = color;
+            /* '' is the server's colour (#254 BGI-R27: a profile without a colour was given the last one) */
+            if (typeof color === 'string' && (color === '' || 7 === color.length)) profile.color = color;
             if (typeof this._lmProfileLabels === 'function') this._lmProfileLabels(this.selectedProfile);
             if (!stageOnly) this.saveSettings(profiles, 'ogarioPlayerProfiles');
         },
@@ -106,7 +107,7 @@
             //ogarcopythelb.clanTag = tag.trim() + "@";
             ogarcopythelb.skinURL = this.checkSkinURL(skin.trim());
             if (!ogarcopythelb.skinURL) this.clearOwnCustomSkin(ogarcopythelb.nick, ogario.playerColor);
-            if (7 === color.length) {
+            if ('' === color || 7 === color.length) {
                 ogarcopythelb.color = color;
             }
             if (ogarcopythelb.clanTag.length > 0) {

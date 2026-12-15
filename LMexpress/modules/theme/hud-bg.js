@@ -75,11 +75,12 @@
         teambtext: ['#teambtext', '#top5-hud > h5', 'text']
     };
     /**
-     * Shows a value: the legacy global, then the picture or the title. fromTheme (#212, setHudPictures): an
-     * empty title puts back the heading's own text (kept the first time a title replaced it).
-     * @param {string} storageKey @param {string} val @param {boolean} [fromTheme]
+     * Shows a value: the legacy global, then the picture or the title. An empty title puts back the heading's
+     * own text (kept the first time a title replaced it): from a theme (#212, setHudPictures) and from its field
+     * (#264 DCE-10b: a cleared field left an empty heading until the reload, which showed the heading's own text).
+     * @param {string} storageKey @param {string} val
      */
-    function showField(storageKey, val, fromTheme) {
+    function showField(storageKey, val) {
         var f = FIELDS[storageKey];
         window.lmWinSet(storageKey, val);
         if (f[2] === 'canvas') {
@@ -91,7 +92,7 @@
             var $h = $(f[1]);
             if ($h.attr('data-lm-title') == null)
                 $h.attr('data-lm-title', String($h.text()));
-            $h.text(val === '' && fromTheme ? String($h.attr('data-lm-title') || '') : val);
+            $h.text(val === '' ? String($h.attr('data-lm-title') || '') : val);
         }
         else {
             hudBgImage(f[1], val);
@@ -133,7 +134,7 @@
         if (!Object.prototype.hasOwnProperty.call(FIELDS, storageKey))
             return;
         $(FIELDS[storageKey][0]).val(val);
-        showField(storageKey, val, true);
+        showField(storageKey, val);
     }
     /* ---- concrete setters (backward-compat globals) -------------------- */
     var setminbgname = makeHudSetter('minimapbckimg');

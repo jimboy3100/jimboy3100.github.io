@@ -195,6 +195,14 @@ const check = (n: string, c: unknown, info?: unknown): void => {
             (at(366), ageBtn('1.0', '366')) && at(365 * 86400).includes(': game2.uiDays(365)<br/>') && (at(366 * 86400), ageBtn('1.0', '366'));
         render.call(lm, { accountAge: 200, displayName: 'P' });
         const ageDays = panel.includes('>game2.uiAccountAge</span> : game2.uiDays(200)<br/>');
+        /* #254 BGI-R30: Expanding Land sends seconds: an account of an hour (3600) is 0 days, not 3600 days (9.8 years) */
+        lm['isLegendWorld'] = true;
+        render.call(lm, { accountAge: 3600, displayName: 'P' });
+        const elHour = panel.includes('>game2.uiAccountAge</span> : game2.uiDays(0)<br/>');
+        render.call(lm, { accountAge: 3959 * 86400, displayName: 'P' });
+        const elYears = ageBtn('10.8', '3,959');
+        delete lm['isLegendWorld'];
+        check('#254 BGI-R30: on Expanding Land the account age is seconds at any size (an hour: 0 days, not 3600 days)', elHour && elYears, panel.slice(0, 300));
         render.call(lm, { accountAge: 3959, displayName: 'P' });
         lang = 'de';
         langFns.forEach((fn) => fn());
@@ -2322,7 +2330,16 @@ ctx.localStorage.removeItem('lmMbProfileSlots');
 vm.runInContext('profiles = []', ctx);
 P.loadProfiles();
 const setCount = (n: number) => { S.profileNumber = n; P.setProfileCount(); };
+/* #254 BGI-R29: the count's own transaction stores the count and the list, so the sync is told by it (the gameplay
+ * save after it found nothing changed and never told the other sites); a count that changes nothing tells none */
+const r29Ctx = ctx as unknown as Record<string, unknown>;
+const r29Was = r29Ctx['LM'];
+let r29Pushes = 0;
+r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; } } });
 setCount(30);
+setCount(30);
+check('#254 BGI-R29: a profile count change tells the cross-domain sync once it is stored; the same count again tells nothing', r29Pushes === 1, J({ r29Pushes }));
+if (r29Was === undefined) delete r29Ctx['LM']; else r29Ctx['LM'] = r29Was;
 check('15 -> 30: 15 new default profiles, the list shows 30, the selection stays', nicks().length === 30 && J(nicks().slice(0, 15)) === J(range(0, 15)) && nicks()[29] === 'Profile #30' && dom.skins.length === 30 && P.selectedProfile === 12);
 check('the typed nick/skin were kept before the change', (P.savedFields || 0) >= 1);
 (vm.runInContext('profiles', ctx) as ProfileEntry[]).forEach((p, i) => { if (i >= 15) { p.nick = 'P' + i; p.skinURL = 'https://i.imgur.com/s' + i + '.png'; } });
@@ -4300,8 +4317,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         loadSettings() { Object.assign(dms, JSON.parse(store.getItem('ogarioSettings')!)); },
         setSettings(k: string, v: unknown) { dms[k] = v; if (k === 'profileNumber') countPending.push(sApp['_lmImportProfilesPending']); },
         saveSettings() { },
-        _lmImportProfilesLive() { livePending.push(sApp['_lmImportProfilesPending']); }
+        _lmImportProfilesLive(_a?: boolean, _s?: boolean, f?: boolean) { livePending.push(sApp['_lmImportProfilesPending']); liveForeign.push(!!f); }
     };
+    const liveForeign: boolean[] = [];
     sctx['application'] = sApp;
     const remote12 = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'remote' + i })));
     const oldList = J(Array.from({ length: 10 }, (_, i) => ({ nick: 'local' + i })));
@@ -4327,9 +4345,18 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 RA-16-05: retry with already stored list holds count setter and applies authoritative list',
         J(countPending) === J([true]) && J(livePending) === J([false]) && dms['profileNumber'] === 12 &&
         store.getItem('ogarioPlayerProfiles') === remote12 && rev() === 30 && settles[1]?.[1] === true);
+    /* #254 BGI-R25: the list was equal to this device's (only its count and other settings came): not a foreign list,
+     * so the accounts given to this device's profiles stay (lmMbPaccRemap detached them) */
+    check('#254 BGI-R25: a pull whose profile list equals the stored one loads it as this device\'s own (no foreign remap of the profile accounts)',
+        J(liveForeign) === J([false]), J(liveForeign));
     sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }) }, 31, from);
     check('#146 LM-ORG-10 sync: pulled profiles with a new count: the count setter runs held (it cannot write the old list over the pulled one), the pulled list loads after; a count-only pull is not held',
         J(countPending) === J([true, false]) && J(livePending) === J([false]) && sApp['_lmImportProfilesPending'] === false, J([countPending, livePending]));
+    /* BGI-R25 control: a pulled list that differs is a foreign list (its remap stays) */
+    sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 10 }), ogarioPlayerProfiles: oldList }, 31.5, from);
+    check('#254 BGI-R25 control: a pulled profile list that differs from the stored one is loaded as a foreign list',
+        J(liveForeign) === J([false, true]), J(liveForeign));
+    store.setItem('_lmSyncMeta', J({ updatedAt: 31 }));
 
     /* LM-ORG-03: auto-sync switched off after an exchange began: the peer's answer writes nothing and ends it */
     sio.runBridgeExchange('pull');
@@ -8708,6 +8735,29 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             c['toastr'] = null;
             results['hudTitleRefused'] = { refusedTold, savedQuiet };
         }
+        /* #264 DCE-10b: a title field cleared shows the heading's own text, as the reload (init.js runs no setter for
+         * an empty field) and a theme without a title (hudApply) do; it showed an empty heading until the reload */
+        {
+            let heading = 'Leaderboard';
+            const hAttr: Record<string, string> = {};
+            const jqT = (sel: string) => sel === '#leaderboard-hud > h5'
+                ? { length: 1, attr: (n: string, v?: string) => (v === undefined ? hAttr[n] : (hAttr[n] = v)), text: (v?: string) => (v === undefined ? heading : (heading = v)) }
+                : jq(sel);
+            const c2: Record<string, unknown> = { console, JSON, String, Object, RegExp, document: { getElementById: () => null }, lmUtil: uctx['lmUtil'], toastr: null, lmT: (k: string) => k };
+            c2['window'] = c2; c2['$'] = c2['jQuery'] = jqT;
+            c2['lmWinGet'] = (k: string) => c2['_w_' + k]; c2['lmWinSet'] = (k: string, v: unknown) => { c2['_w_' + k] = v; };
+            vm.createContext(c2);
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c2);
+            attrs['leadbtext'] = {}; vals['leadbtext'] = 'Custom';
+            (c2['_w_setleadbtext'] as () => void)();
+            const custom = heading;
+            vals['leadbtext'] = '';
+            (c2['_w_setleadbtext'] as () => void)();
+            const cleared = heading;
+            ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', 'Theme');
+            ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', '');
+            results['hudTitleCleared'] = { custom: custom === 'Custom', cleared: cleared === 'Leaderboard', theme: heading === 'Leaderboard' };
+        }
         results['chatPicData'] = field('pic1data', 'pic1dataimg', 'setpic1data', '');
         results['chatYtData'] = field('yt2data', 'yt2dataimg', 'setyt2data', 'Song');
         const initSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/init.ts'), 'utf8');
@@ -10637,6 +10687,169 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#241 VP-R05 (review 7701354500): the menu hook and the Home-tab close act on the video preview only: an open image preview (its fade on), after a video preview or before any, stays attached and open with its aria-describedby and click state through menu hidden/shown and Home left (no hide, no stale transition), its own clicks close and reopen it as before; a video preview afterwards still opens muted once and is closed and freed by the menu',
         tipSrc.length > 0 && imgGood(imageRun, 1) && imgGood(imageFirstRun, 0),
         J({ imageRun, imageFirstRun }));
+}
+
+/* #265 / #264 / #254 wave 8 intakes: profiles, Quick HUD, Theme Workshop history, touch layouts, HUD editor, reset */
+{
+    /* BGI-R26 / BGI-R28 / MED-PROFILE-PREVIEW: the real skin field handlers of app-ui-bindings.js */
+    const ub = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-ui-bindings.js'), 'utf8').replace(/\r\n/g, '\n');
+    const skinM = /\$\(document\)\.on\(`input click`, `#skin`, [^\n]*?(function \(ev\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    const exM = /'\.skin \.example-url a', [^\n]*?(function \(event\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    const shown: string[] = [];
+    let timer: (() => void) | null = null, saves = 0;
+    const app = { selectedProfile: 2, checkSkinURL: (s: string) => s, setSkinPreview: (v: string, id: string) => { shown.push(id + '=' + v); }, saveProfileFields() { saves++; } };
+    const uc: Record<string, unknown> = { app, _lmSkinInputT: null, clearTimeout() { }, setTimeout: (f: () => void) => { timer = f; return 1; },
+        profiles: [{ skinURL: 'a' }, { skinURL: 'b' }, { skinURL: 'c' }], $: () => ({ val() { return this; }, click() { return this; } }) };
+    vm.createContext(uc);
+    const onSkin = skinM ? vm.runInContext('(' + skinM[1] + ')', uc) as (this: unknown, ev: unknown) => void : null;
+    const onEx = exM ? vm.runInContext('(' + exM[1] + ')', uc) as (this: unknown, ev: unknown) => void : null;
+    const runTimer = () => { const f = timer; timer = null; if (f) f(); };
+    let typed = '', replaced = '';
+    if (onSkin) {
+        onSkin.call({ value: 'new' }, { type: 'input' }); runTimer();
+        typed = shown.join();
+        shown.length = 0;
+        onSkin.call({ value: 'old-edit' }, { type: 'input' });
+        uc['profiles'] = [{ skinURL: 'a' }, { skinURL: 'b' }, { skinURL: 'imported' }];
+        runTimer();
+        replaced = shown.join();
+    }
+    if (onEx) onEx.call({ href: 'https://i.imgur.com/x.png' }, { preventDefault() { } });
+    check('#265 MED-PROFILE-PREVIEW / #254 BGI-R28: a skin typed shows on its profile after 300 ms, but not on a list an import or a sync loaded meanwhile (the old edit replaced the new profile\'s preview)',
+        !!onSkin && typed === 'skin-preview=new,profile-2=new' && replaced === '', J({ typed, replaced }));
+    check('#254 BGI-R26: a skin example picked is saved in the profile at once (only typing saved the field; a reload brought the old skin back)',
+        !!onEx && saves === 1, J({ found: !!onEx, saves }));
+}
+{
+    /* BGI-R27: the real saveProfileFields / setPlayerSettings: '' is the server's colour (a profile without one was given
+     * the last profile's colour at Play, and an emptied field kept the old one) */
+    const idSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profile-identity.js'), 'utf8'), 'app-profile-identity.js');
+    const field: Record<string, string> = { '#nick': 'B', '#clantag': '', '#skin': '', '#color': '' };
+    const pc: Record<string, unknown> = { console,
+        profiles: [{ nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, { nick: 'B', clanTag: '', skinURL: '', color: '' }],
+        ogarcopythelb: { nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, ogario: { play: false }, $: (s: string) => ({ val: () => field[s] }) };
+    vm.createContext(pc);
+    const o = vm.runInContext('({' + idSyms.symbol('saveProfileFields') + ',\n' + idSyms.symbol('setPlayerSettings') + '})', pc) as Record<string, unknown> & { saveProfileFields(): void; setPlayerSettings(): void };
+    Object.assign(o, { selectedProfile: 1, checkSkinURL: (s: string) => s, saveSettings() { }, _lmProfileLabels() { }, clearOwnCustomSkin() { }, sendElClanTag() { }, findOwnedVanillaSkin() { } });
+    o.setPlayerSettings();
+    const list = pc['profiles'] as Array<{ color: string }>;
+    const play = list[1]!.color === '' && (pc['ogarcopythelb'] as { color: string }).color === '';
+    o['selectedProfile'] = 0;
+    o.saveProfileFields();
+    const cleared = list[0]!.color === '';
+    field['#color'] = '#00ff00'; o.saveProfileFields();
+    const picked = list[0]!.color === '#00ff00';
+    check('#254 BGI-R27: an empty profile colour (the server\'s) is kept at Play and saved from the field; a picked one as before',
+        play && cleared && picked, J({ play, cleared, picked, list, ogar: pc['ogarcopythelb'] }));
+}
+{
+    /* MED-QUICK-HUD-RESTORE-01: the real Quick HUD switch with a storage that refuses everything: the Quick Menu open
+     * before Battle Royale comes back after it (it was lost) */
+    const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
+    const qc: Record<string, unknown> = { defaultmapsettings: dms, window: {},
+        lmSettingSet: (k: string, v: unknown) => { dms[k] = v; },
+        localStorage: { getItem() { throw new Error('SecurityError'); }, setItem() { throw new Error('SecurityError'); }, removeItem() { throw new Error('SecurityError'); } },
+        $: () => { const j = { stop() { return j; }, toggle() { return j; }, toggleClass() { return j; } }; return j; } };
+    vm.createContext(qc);
+    const q = vm.runInContext('({' + ['quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', '_lmQuickBefore', '_lmQuickSwitchBR'].map((n) => mainAst.symbol(n)).join(',\n') + '})', qc) as Record<string, unknown> & { _lmQuickSwitchBR(b: boolean): void; setQuickPanel(w: string | null): void; quickOpenPanel(): string | null };
+    Object.assign(q, { _lmQuickIds: { menu: ['#a', '.a'], bots: ['#b', '.b'], br: ['#c', '.c'] }, _lmQuickBotsShown: () => false, saveSettings() { } });
+    q._lmQuickSwitchBR(true);
+    const inBr = q.quickOpenPanel();
+    q._lmQuickSwitchBR(false);
+    if (q['_lmQuickBR']) q.setQuickPanel(null);
+    const after = q.quickOpenPanel();
+    check('#265 MED-QUICK-HUD-RESTORE-01: with a storage that refuses everything the Quick Menu open before Battle Royale comes back after it (it was closed for good)',
+        inBr === 'br' && after === 'menu' && dms['showQuickMenu'] === true, J({ inBr, after, dms }));
+}
+{
+    /* DCE-10a: a Theme Workshop history button names its version (place and time): after another tab changed the
+     * history the place holds another version, which is not previewed or restored */
+    const twS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), 'themeworkshop.js');
+    let histAt: ((e: unknown, k: string[]) => unknown) | null = null;
+    try {
+        const hc: Record<string, unknown> = {};
+        vm.createContext(hc);
+        vm.runInContext(twS.symbol('histAt'), hc);
+        histAt = hc['histAt'] as (e: unknown, k: string[]) => unknown;
+        const e = { id: 't1', body: 'current', updated: 20, history: [{ t: 10, body: 'selected' }] };
+        const before = histAt(e, ['t1', '0', '10']);
+        /* another tab's Update (pushHistory): the theme's body before goes to the front */
+        e.history.unshift({ t: 20, body: 'current' });
+        const stale = histAt(e, ['t1', '0', '10']), fresh = histAt(e, ['t1', '1', '10']);
+        check('#264 DCE-10a: a history row\'s Preview / Restore name the version they were drawn for; after another tab changed the history the old place gives none (it restored the other version)',
+            (before as { body: string }).body === 'selected' && stale === null && (fresh as { body: string }).body === 'selected', J({ before, stale, fresh }));
+    } catch (eH) {
+        check('#264 DCE-10a: a history row\'s Preview / Restore name the version they were drawn for (histAt)', false, String(eH));
+    }
+}
+{
+    /* DCE-11a: the real deleteNamed of LMmobile-editor.js: a deletion the storage refused keeps the layout (and active) */
+    const es = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
+    let ok = false;
+    const dc: Record<string, unknown> = { JSON, tomb: {}, own: (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k), save: () => ok,
+        store: { named: { A: { landscape: null, portrait: null } }, active: 'A' } };
+    vm.createContext(dc);
+    vm.runInContext(es.symbol('deleteNamed'), dc);
+    const st = dc['store'] as { named: Record<string, unknown>; active: string | null };
+    (dc['deleteNamed'] as (n: string) => void)('A');
+    const refusedKept = !!st.named['A'] && st.active === 'A' && !Object.keys(dc['tomb'] as object).length;
+    ok = true;
+    (dc['deleteNamed'] as (n: string) => void)('A');
+    const deleted = !st.named['A'] && st.active === null && !!(dc['tomb'] as Record<string, string>)['N:A'];
+    check('#264 DCE-11a: a named touch layout whose deletion the storage refused stays (also as the active one); a stored deletion leaves its tombstone',
+        refusedKept && deleted, J({ refusedKept, deleted, st }));
+    /* DCE-11b: the HUD editor's Snap and Grid tell a refused save, as its layout saves do */
+    const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.js'), 'utf8');
+    check('#264 DCE-11b: the HUD editor\'s Snap and Grid changes warn when their save is refused (they were not stored, silently)',
+        /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
+}
+{
+    /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
+     * again from its start (the suggestion mixed both), no pad left ends it with "no pad" (a suggestion came from none) */
+    const gs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
+    let pads: Array<{ index: number; axes: number[]; buttons: unknown[] }> = [{ index: 0, axes: [0.02, 0, 0, 0], buttons: [] }];
+    let now = 1000;
+    const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
+    const live = { chips: names.map(() => ({ textContent: '', className: '', _on: false })), info: {}, ls: {}, rs: {}, res: { textContent: '' },
+        use: { style: { display: 'none' }, textContent: '', setAttribute() { } } };
+    const gc: Record<string, unknown> = { modal: true, raf: 0, testPad: 0, MEASURE_MS: 2000, measure: null, live, Math, isFinite, Number, String,
+        G: () => ({ pads: () => pads, buttonDown: () => false, getOpts: () => ({ gamepadDeadzone: 0.1 }), BUTTON_NAMES: names, suggestDeadzone: (d: number) => Math.round((d + 0.05) * 100) / 100 }),
+        colors: () => ({}), padsInfo() { }, drawStick() { }, t: (k: string) => k, round2: (x: number) => x, requestAnimationFrame: () => 0, Date: { now: () => now } };
+    vm.createContext(gc);
+    let mixed = true, gone = false, single = false;
+    try {
+        vm.runInContext(gs.symbol('tick'), gc);
+        const tick = gc['tick'] as () => void;
+        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0 };
+        tick();
+        pads = [{ index: 1, axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
+        now = 3100; tick();
+        mixed = live.use.style.display !== 'none';
+        now = 4100; tick();
+        single = live.use.style.display === '' && /^use/.test(live.use.textContent) && gc['measure'] === null;
+        live.use.style.display = 'none';
+        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1 }; pads = []; tick();
+        gone = gc['measure'] === null && live.res.textContent === 'noPad' && live.use.style.display === 'none';
+    } catch (eG) { mixed = true; }
+    check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"',
+        !mixed && single && gone, J({ mixed, single, gone }));
+}
+{
+    /* MED-SETTINGS-RESET-PENDING: the real restoreSettings: a reset the storage or the sync stamp refused (nothing
+     * reloads) saves the slider change that was waiting (it was dropped, also at pagehide); a reset that went keeps it off */
+    const rsS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8'), 'app-menu.js');
+    const rc2: Record<string, unknown> = { clearTimeout() { } };
+    rc2['window'] = rc2;
+    vm.createContext(rc2);
+    const ra = vm.runInContext('({' + rsS.symbol('restoreSettings') + '})', rc2) as Record<string, unknown> & { restoreSettings(): void };
+    let resetOk = false, soon = 0;
+    Object.assign(ra, { _lmResetStoredSettings: () => resetOk, _lmSettingsSaveSoon() { soon++; } });
+    ra['_lmSettingsSaveT'] = 5; ra.restoreSettings();
+    const refusedSaved = soon === 1;
+    ra['_lmSettingsSaveT'] = 6; resetOk = true; ra.restoreSettings();
+    ra['_lmSettingsSaveT'] = null; resetOk = false; ra.restoreSettings();
+    check('#265 MED-SETTINGS-RESET-PENDING: a refused Restore saves the change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing',
+        refusedSaved && soon === 1, J({ refusedSaved, soon }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

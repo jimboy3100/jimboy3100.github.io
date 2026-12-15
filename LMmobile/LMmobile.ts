@@ -4242,7 +4242,14 @@
         var _powerSaverActive = false;
         var _powerSaverScaleApplied = false;
         var _savedCanvasScale: number | null = null;
+        /* the Quality choice when the cap was put on: one the player makes meanwhile stays (#265 MED-MOBILE-QUALITY-01:
+         * Low chosen under the cap is 0.75 too, and the end of Power Saver put the old High back) */
+        var _savedQuality: string | null = null;
         var _webBatteryLow = false;
+        function qualityChoice(): string {
+            var q = document.getElementById('quality') as HTMLSelectElement | null;
+            return q ? String(q.value) : '';
+        }
 
         function shouldUsePowerSaver(): boolean {
             if (prefs.powerSaver === 'on') return true;
@@ -4271,13 +4278,16 @@
                     if (active && !_powerSaverScaleApplied) {
                         var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
                         _savedCanvasScale = cur;
+                        _savedQuality = qualityChoice();
                         _powerSaverScaleApplied = true;
                         if (cur > 0.75) application.setCanvasScale(0.75);
                     } else if (!active && _powerSaverScaleApplied) {
                         var restore = _savedCanvasScale;
+                        var sameQuality = _savedQuality === qualityChoice();
                         _savedCanvasScale = null;
+                        _savedQuality = null;
                         _powerSaverScaleApplied = false;
-                        if (restore !== null && application.canvasScale === 0.75 && restore > 0.75) {
+                        if (restore !== null && sameQuality && application.canvasScale === 0.75 && restore > 0.75) {
                             application.setCanvasScale(restore);
                         }
                     }
