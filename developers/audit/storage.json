@@ -492,6 +492,20 @@
       "note": "userscript for Delta, its own page"
     },
     {
+      "key": "LM_Delta_Stats",
+      "owner": "LMexpress/addons/LmAddonForDelta.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "userscript for Delta, its own page: the Stats tab totals, shared by its tabs (#258)"
+    },
+    {
+      "key": "LM_Delta_Stats_Off",
+      "owner": "LMexpress/addons/LmAddonForDelta.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "userscript for Delta, its own page: the Stats recording switch (#258)"
+    },
+    {
       "key": "lm_ref_time",
       "owner": "LMexpress/modules/boot/inline/referral-compat.ts",
       "domain": "retired",
