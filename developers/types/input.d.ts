@@ -274,6 +274,8 @@ interface Window {
     /* input-handlers.js: a hotkey command is held, the held feed macro, the input setup (and its done
      * flag), the main menu fit (window.LMMenuFit), the old key listener hook and the blind spectate */
     _lmHotkeyHeld: (command: string) => boolean;
+    /* the release of a hold command: its keyUp on the last release (#266 FX-INPUT-02); false: no keyUp */
+    _lmCommandUp?: (command: string) => boolean;
     _lmMacroFeedHeld: () => boolean;
     _lmInitInputHandlers: () => void;
     _lmInputHandlersBound: boolean;
