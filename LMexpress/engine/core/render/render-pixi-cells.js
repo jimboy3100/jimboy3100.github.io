@@ -4890,10 +4890,11 @@
          * bodies 3D too: its body runs read the same instances and orientations (the cell arena's
          * a_orient, pointed at each run's first instance by _lmPxRunDraw), its jelly fill runs the
          * fill's vertices; its nicks are printed after the pass as in a normal frame (depth tested
-         * against the bodies in front of them) */
+         * against the bodies in front of them). An ordered frame that packed no body (#252 L3D-R22: every
+         * cell on a raster slot of its own) draws no ball: not counted, lm3dState says 'idle' */
         _lm3dFrame(P, jelly, ord, n) {
             var S = P.lm3d, N = this._lm3dN, i;
-            if (!S || this._lm3dOnF !== (this._glSkinFrame || 0))
+            if (!S || n <= 0 || this._lm3dOnF !== (this._glSkinFrame || 0))
                 return;
             if (jelly) {
                 var jo = this._lm3dJO, ori = P.jellyFill.ori;
