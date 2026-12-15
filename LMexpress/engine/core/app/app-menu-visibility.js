@@ -20,18 +20,9 @@
             var _lmApp = this;
             /* auto-respawn just pressed Play (_lmMenuAwaitRespawn): the death handlers' showMenu(300) faded the
              * menu back in over the respawn (for the whole captcha / round trip). Put off; if the respawn did
-             * not happen within 3 s, auto-respawn presses Play once more (_lmAutoRespRetry: a refused or lost
-             * join) and the menu waits again; after that it is shown. */
+             * not happen within 3 s, the menu is shown after all. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
-                var due = function () {
-                    if (typeof _lmApp._lmAutoRespRetry === 'function' && _lmApp._lmAutoRespRetry()) {
-                        if (!ogario.play)
-                            pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
-                        return;
-                    }
-                    _lmApp.showMenu(value, mode);
-                };
-                pending.defer(3000, due);
+                pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
             /* EXPANDING LAND CINEMATIC LOCK: while a 600 ms death absorption, particle burst or screen shake
@@ -188,6 +179,8 @@
      * asked in: a session of another kind, a replaced connection or a living controlled multibox unit drops it
      * (#146 LM-B49 / RA-02-06), a player alive again too; so do any hideMenu (a spawn, Spectate, a Play, a replay
      * or Practice started), a newer put-off show and application._lmMenuCancelPending(). */
+    /* #270 RESP-08: also the life it was asked in (a life that started and ended meanwhile on the same connection) and
+     * the menu's revision (application._lmMenuRev: any showMenu / hideMenu made since decided the menu already) */
     class LmMenuPending {
         constructor() {
             this.timer = null;
@@ -196,12 +189,13 @@
             this.cancel();
             var self = this, sess = sessionNow(), lm = lmNow();
             var seq = lm ? (lm._connectSeq || 0) : 0, sock = lm ? (lm.socket || null) : null;
+            var life = lm ? (+lm._lmLife || 0) : 0, rev = application._lmMenuRev || 0;
             this.timer = setTimeout(function () {
                 self.timer = null;
-                if (sessionNow() !== sess)
+                if (sessionNow() !== sess || (application._lmMenuRev || 0) !== rev)
                     return;
                 var cur = lmNow();
-                if (cur && ((cur._connectSeq || 0) !== seq || (cur.socket || null) !== sock))
+                if (cur && ((cur._connectSeq || 0) !== seq || (cur.socket || null) !== sock || (+cur._lmLife || 0) !== life))
                     return;
                 if (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving())
                     return;

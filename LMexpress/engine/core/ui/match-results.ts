@@ -69,6 +69,7 @@
                         conn._gameOverDismissTimer = null;
                     }
                 }
+                var retired: Array<() => void> = [];
                 function retire() {
                     invalidate();
                     phase = 'retired';
@@ -76,6 +77,14 @@
                     var old = card;
                     card = null;
                     if (old && old.parentNode) old.parentNode.removeChild(old);
+                    var fns = retired;
+                    retired = [];
+                    for (var ri = 0; ri < fns.length; ri++) { try { fns[ri]!(); } catch (eR) { } }
+                }
+                /* #270 RESP-11: run with the card's retire (at once when it is retired already) */
+                function onRetire(fn: () => void) {
+                    if (phase === 'retired') { fn(); return; }
+                    retired.push(fn);
                 }
                 function attach(el: HTMLElement) {
                     if (!canBuild() || card) return false;
@@ -139,7 +148,7 @@
                 }
                 var control: LmGameOverCardControl = {
                     canBuild: canBuild, attach: attach, isCurrent: isCurrent, schedule: schedule,
-                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire
+                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire, onRetire: onRetire
                 };
                 return control;
             }
@@ -355,7 +364,8 @@
             if (_lmGraph) {
                 var graph: number[] = _lmGraph;
                 var drawGraph = function () {
-                    var gc = /** @type {HTMLCanvasElement | null} */ ((document.getElementById('lm-go-graph')) as HTMLCanvasElement | null);
+                    /* this card's own canvas (not the page's by id: a newer card's) */
+                    var gc = /** @type {HTMLCanvasElement | null} */ ((modal.querySelector('#lm-go-graph')) as HTMLCanvasElement | null);
                     if (!gc || !gc.isConnected) {
                         if (hooks) hooks.off('themeChange', drawGraph);
                         if (self._lmGoGraphRedraw === drawGraph) self._lmGoGraphRedraw = null;
@@ -382,8 +392,13 @@
                 };
                 drawGraph();
                 if (hooks) { hooks.on('themeChange', drawGraph); self._lmGoGraphRedraw = drawGraph; }
+                /* #270 RESP-11: the hook goes with the card (it waited for the next theme change or card) */
+                goControl.onRetire(function () {
+                    if (hooks) hooks.off('themeChange', drawGraph);
+                    if (self._lmGoGraphRedraw === drawGraph) self._lmGoGraphRedraw = null;
+                });
             }
-            this._lmRefreshBestRow = function () {
+            var bestRow = this._lmRefreshBestRow = function () {
                 if (!goControl.isCurrent()) return;
                 var card = modal.querySelector('.lm-go-card');
                 if (!card) return;
@@ -408,6 +423,7 @@
                 row.style.color = rec ? vmc : vtc2;
             };
             this._lmRefreshBestRow();
+            goControl.onRetire(function () { if (self._lmRefreshBestRow === bestRow) self._lmRefreshBestRow = undefined; });
             /* Attach close button click */
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });

@@ -163,6 +163,19 @@
                         why === 'gave-up' || why === 'outdated' || why === 'idle' ? 'game1.qresp.noConnection' : 'game1.qresp.refused';
                     if (typeof toastr !== 'undefined' && toastr && typeof toastr.warning === 'function') toastr.warning(lmT(failKey));
                 }
+            } else if (result === 'cancelled' && why === 'invalid') {
+                /* #270 RESP-09: cancelled with nothing taking over (Quick Respawn turned off while it waited, by the
+                 * switch, a profile or an import): the dead player gets the menu and its Play back (it was hidden at the
+                 * press). Not when something else owns the screen now: another connection, socket or session, a
+                 * spectate, a living unit, or P1 alive. */
+                var cl = window.legendmod;
+                var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                var unitsAlive = typeof lmMbUnits === 'function' && lmMbUnits().length && typeof lmMbLiving === 'function' && lmMbLiving();
+                if (cl && cl === r.target && !cl.play && !ogario.play && !unitsAlive && sess !== 'practice' && sess !== 'replay' &&
+                    !cl.isSpectateEnabled && !cl._isWorldSpectating && (r.pendingConnect || ((cl._connectSeq || 0) === r.generation && (!r.socket || cl.socket === r.socket)))) {
+                    if (typeof this.unlockButtons === 'function') this.unlockButtons();
+                    if (typeof this.showMenu === 'function') this.showMenu(0);
+                }
             }
         },
         _lmQuickStart(r) {
@@ -474,53 +487,34 @@
         },
         autoResp() {
             if (!this._lmAutoRespawnDue()) return;
-            /* a Quick Respawn on the way owns this respawn: no second Play beside it (#270 RESP-06) */
+            /* a Quick Respawn on the way owns this respawn: no second Play beside it (#270 RESP-06); the death
+             * menu waits for it as for auto-respawn's own Play (no fade over the respawn) */
             if (this._lmQuickReq) {
-                /* the death menu waits for it as for auto-respawn's own Play (no fade over the respawn) */
-                this._lmAutoRespFor = null;
                 this._lmMenuAwaitRespawn(false);
                 return;
             }
-            var lm = window.legendmod;
-            var goLm = window.legendmod; if (goLm && goLm._lmGameOverCard) goLm._lmGameOverCard.retire();
-            /* the death this Play is for: one more press if it has not respawned when the menu's put-off show
-             * comes due (_lmAutoRespRetry) */
-            this._lmAutoRespFor = lm ? { conn: lm, seq: lm._connectSeq || 0, sock: lm.socket || null, life: +lm._lmLife || 0, tries: 0 } : null;
-            this._lmAutoRespPress();
-        },
-        /* The menu's put-off show came due and P1 is still dead (app-menu-visibility.js): a Play the server refused or
-         * lost (Expanding Land's join right after a death, a dropped packet) is pressed once more, for the same death on
-         * the same connection while auto-respawn is still due. Returns whether it pressed (the menu waits again then);
-         * the second time it returns false and the menu shows. */
-        _lmAutoRespRetry(): boolean {
-            var f = this._lmAutoRespFor, lm = window.legendmod;
-            if (!f || f.tries >= 1 || !lm || lm !== f.conn || lm.play || ogario.play) return false;
-            if ((lm._connectSeq || 0) !== f.seq || (lm.socket || null) !== f.sock || (+lm._lmLife || 0) !== f.life) return false;
-            if (!this._lmAutoRespawnDue() || this._lmQuickReq) return false;
-            /* a captcha the server asked for holds the request (its answer sends the spawn): no Play under it */
-            if (lm._lmCaptchaDone) return false;
-            var v2 = lm._lmV2CaptchaReq, v3 = lm._lmV3CaptchaReq;
-            if ((v2 && !v2.settled && v2.sock === lm.socket) || (v3 && !v3.settled && v3.sock === lm.socket)) return false;
-            f.tries++;
-            this._lmAutoRespPress();
-            return true;
-        },
-        _lmAutoRespPress() {
             var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
             this.setAutoResp();
-            /* the death callers run showMenu(300) right after this: the menu owner puts it off */
             var bg = !!(mbUnits && mbUnits.length);
-            this._lmMenuAwaitRespawn(!bg);
             this._lmBackgroundPlayDispatch = bg;
             this._lmAutoRespDispatch = true;
+            var pressed = false;
             try {
-                /* a Play pressed is on the way: the switch keys press no second one for it before P1
-                 * spawns (lmMbPlayers.noteP1Play, #120) */
-                if (this._lmTriggerMenuPlay() && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
+                pressed = this._lmTriggerMenuPlay();
             } finally {
                 this._lmAutoRespDispatch = false;
                 this._lmBackgroundPlayDispatch = false;
             }
+            /* #270 RESP-10: only a Play really pressed puts the death menu off (the death callers run showMenu right
+             * after this: the menu owner waits for the respawn); none pressed (no enabled Play button): the manual
+             * death menu comes at once */
+            if (!pressed) return;
+            this._lmMenuAwaitRespawn(!bg);
+            /* the card of the life it replaces goes (#270 RESP-02) */
+            var goLm = window.legendmod; if (goLm && goLm._lmGameOverCard) goLm._lmGameOverCard.retire();
+            /* a Play pressed is on the way: the switch keys press no second one for it before P1 spawns
+             * (lmMbPlayers.noteP1Play, #120) */
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
         },
         setAutoResp() {
             /* agar.io keeps #skipStats across a reload: so does the note that auto-respawn ticked it

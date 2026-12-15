@@ -72,6 +72,7 @@
                         conn._gameOverDismissTimer = null;
                     }
                 }
+                var retired = [];
                 function retire() {
                     invalidate();
                     phase = 'retired';
@@ -81,6 +82,22 @@
                     card = null;
                     if (old && old.parentNode)
                         old.parentNode.removeChild(old);
+                    var fns = retired;
+                    retired = [];
+                    for (var ri = 0; ri < fns.length; ri++) {
+                        try {
+                            fns[ri]();
+                        }
+                        catch (eR) { }
+                    }
+                }
+                /* #270 RESP-11: run with the card's retire (at once when it is retired already) */
+                function onRetire(fn) {
+                    if (phase === 'retired') {
+                        fn();
+                        return;
+                    }
+                    retired.push(fn);
                 }
                 function attach(el) {
                     if (!canBuild() || card)
@@ -162,7 +179,7 @@
                 }
                 var control = {
                     canBuild: canBuild, attach: attach, isCurrent: isCurrent, schedule: schedule,
-                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire
+                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire, onRetire: onRetire
                 };
                 return control;
             }
@@ -377,7 +394,8 @@
             if (_lmGraph) {
                 var graph = _lmGraph;
                 var drawGraph = function () {
-                    var gc = /** @type {HTMLCanvasElement | null} */ (document.getElementById('lm-go-graph'));
+                    /* this card's own canvas (not the page's by id: a newer card's) */
+                    var gc = /** @type {HTMLCanvasElement | null} */ (modal.querySelector('#lm-go-graph'));
                     if (!gc || !gc.isConnected) {
                         if (hooks)
                             hooks.off('themeChange', drawGraph);
@@ -424,8 +442,15 @@
                     hooks.on('themeChange', drawGraph);
                     self._lmGoGraphRedraw = drawGraph;
                 }
+                /* #270 RESP-11: the hook goes with the card (it waited for the next theme change or card) */
+                goControl.onRetire(function () {
+                    if (hooks)
+                        hooks.off('themeChange', drawGraph);
+                    if (self._lmGoGraphRedraw === drawGraph)
+                        self._lmGoGraphRedraw = null;
+                });
             }
-            this._lmRefreshBestRow = function () {
+            var bestRow = this._lmRefreshBestRow = function () {
                 if (!goControl.isCurrent())
                     return;
                 var card = modal.querySelector('.lm-go-card');
@@ -458,6 +483,8 @@
                 row.style.color = rec ? vmc : vtc2;
             };
             this._lmRefreshBestRow();
+            goControl.onRetire(function () { if (self._lmRefreshBestRow === bestRow)
+                self._lmRefreshBestRow = undefined; });
             /* Attach close button click */
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn)
