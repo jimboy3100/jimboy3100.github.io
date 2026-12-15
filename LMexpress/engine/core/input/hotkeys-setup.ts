@@ -649,7 +649,7 @@
              * (or a category tab) shows the chosen category again. quiet: no key field's handler sees its typing */
             if (application && typeof application._lmListSearch === 'function') {
                 var hs = setup._lmHkSearch = application._lmListSearch({
-                    id: 'lm-hk-search', emptyId: 'lm-hks-empty', placeholder: 'settings.searchHotkeys', quiet: true,
+                    id: 'lm-hk-search', emptyId: 'lm-hks-empty', placeholder: 'settings.searchHotkeys', abovePanel: true, quiet: true,
                     sections: function () { return $('#hotkeys-cfg').get(); },
                     items: function (sec) { return $(sec).children('[data-lm-hk-cat]').get(); },
                     text: function (row) {

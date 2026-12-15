@@ -667,6 +667,13 @@
       "note": "userscript for Delta, its own page: the key that opens the player search (#272)"
     },
     {
+      "key": "mystery-skin-maker-lang",
+      "owner": "tools/mystery-skin-maker/skin-maker.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "standalone tool page (Mystery Skin Maker by New Jack, #273), outside the game and its one store: the chosen EN / FR language"
+    },
+    {
       "key": "lmBadges",
       "owner": "LMexpress/engine/core/loader/feature-loaders.ts",
       "domain": "retired",
@@ -1962,6 +1969,8 @@
     }
   ],
   "dynamicAccess": {
+    "changelog.html": "release notes text only (the Version 3.710 notes quote setItem(null)); the page reads no storage",
+    "releases/v3710.html": "release notes text only (quotes setItem(null)); the page reads no storage",
     "LMexpress/LMexpress.user.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
     "LMexpress/extension/content.js": "the extension loader's helpers over its 'lmx-' / lmExpress keys",
     "LMexpress/addons/LMTiny.user.ts": "userscript helper over its own keys",
@@ -2715,6 +2724,7 @@
       "LM_Server_History": "a public add-on userscript reads and writes it by name",
       "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
       "lmDeltaSearchKey": "a public add-on userscript reads and writes it by name",
+      "mystery-skin-maker-lang": "a standalone tool page outside the game (no one store there): its EN / FR choice",
       "lmBadges": "retired: only removed by the cleanup, never written",
       "lmBleedingModAudio": "a public add-on userscript reads and writes it by name",
       "lmCineProjects": "recordings and files (owner 2026-12-15: they stay as today, not in the document)",

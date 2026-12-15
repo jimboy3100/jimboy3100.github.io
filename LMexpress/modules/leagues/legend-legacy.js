@@ -565,6 +565,12 @@
         }
         /* LL-R39: the pass reached the ledger's end with no change since it started */
         function covered(mk) { return passed.has(mk) && passed.get(mk) === ledgerEpoch(); }
+        /* LL-R40: the award pass of this login's agar.io scope is not done on this page; asked after every accepted batch,
+         * whatever it carried (lives only, Expanding Land lives, another tab's or a stored batch carry no award scope) */
+        function passOpen(u) {
+            const D = env.daily(), scope = D ? D.scope() : '';
+            return /^agario:[A-Za-z0-9_-]{1,64}$/.test(scope) && !covered(u + '|' + scope);
+        }
         /* LL-R39: an award committed or merged in on this page (live-game.js, once per batch of changes): an enrolled
          * login's next sync comes after the usual delay, so a completed pass walks again without a new life or a reload.
          * A timer already set (a delay or a retry's backoff) is kept: its sync sees the change */
@@ -780,8 +786,9 @@
                     await publish(login, ep);
                     if (!valid())
                         return (end = 'done');
-                    /* lives still queued, or an award pass still going (LL-R34: one batch a delay, never a burst) */
-                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (sent.scope && !covered(u + '|' + sent.scope)))
+                    /* lives still queued, or an award pass still going (LL-R34: one batch a delay, never a burst; LL-R40:
+                     * also after a batch without awards, so a life never takes the pass's continuation) */
+                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || passOpen(u))
                         soon(SYNC_DELAY_MS);
                     /* LL-R30: an open Legend tab shows the accepted batch (one read, no polling) */
                     if (env.synced)

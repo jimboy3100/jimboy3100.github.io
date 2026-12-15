@@ -132,6 +132,41 @@ if (groups.on()) {
     check('#240 slots follow the profile count (15 profiles: 15, 3: 3, 60: 54), live players limited by Maximum Multibox players (10 of 15, 54 > 15 profiles: 15, 3 profiles: 3); nothing reserved by profiles alone; 14 units in slots 2-15', slots15 === 15 && cap10 === 10 && cap15 === 15 && slots3 === 3 && cap3 === 3 && slotsMax === c.LM_MB_MAX_PLAYERS && c.LM_MB_MAX_PLAYERS === 54 && before === 0 &&
         got.join() === '2,3,4,5,6,7,8,9,10,11,12,13,14,15' && (inv === null || inv === 0), JSON.stringify({ slots15, cap10, cap15, slots3, cap3, slotsMax, before, got, inv }));
 }
+/* #253 A2-V03: unit slots (mb-players.js lmMbPlayers reserve / attach, lmMbRemoveUnit): two units added in their
+ * slots and removed, 3 times: each removal frees its slot (the same slots 2 and 3 again), leaves spects, the focus
+ * and the multibox flag; the registry keeps nothing of a removed unit */
+if (groups.on()) {
+    const e = env();
+    const run = (s) => vm.runInContext(s, e.ctx);
+    e.ctx.spects.length = 0;
+    run('lmMbSyncExists()');
+    const at = () => run('[lmMbPlayers.ordered.length, lmMbPlayers.slots.filter(Boolean).length, spects.length, multiboxPlayerEnabled || 0, legendmod.multiBoxPlayerExists === true, ' +
+        'typeof lmMbPlayers.checkInvariants === "function" ? lmMbPlayers.checkInvariants() : 0].join()');
+    const base = at(), seen = [];
+    for (let i = 0; i < 3; i++) {
+        const us = [], slots = [];
+        for (let n = 2; n <= 3; n++) {
+            const u = new e.ctx.Unit(n), r = e.ctx.lmMbPlayers.reserve();
+            if (!r)
+                break;
+            u.slotId = r.slotId;
+            u.slotEpoch = r.slotEpoch;
+            e.ctx.lmMbPlayers.attach(u);
+            e.ctx.spects.push(u);
+            us.push(u);
+            slots.push(r.slotId);
+        }
+        run('lmMbSyncExists()');
+        e.ctx.multiboxPlayerEnabled = 2;
+        /* the registry only (no invariants: these units skip addBox's lifecycle states) */
+        const added = at().split(',').slice(0, 5).join();
+        for (const u of us)
+            e.ctx.lmMbRemoveUnit(u, 'removed');
+        run('lmMbSyncExists()');
+        seen.push(slots.join(' ') + ' ' + added + ' > ' + at());
+    }
+    check('#253 A2-V03 multibox unit slots lifecycle (lmMbPlayers reserve / attach, lmMbRemoveUnit): 3 add / remove cycles of two units: slots 2 and 3 freed and taken again, spects, focus and the multibox flag back (' + base + ')', seen.every((s) => s === '2 3 2,2,2,2,true > ' + base) && base === '0,0,0,0,false,0', JSON.stringify({ base, seen }));
+}
 /* main player dead: the focus goes to the next living unit, in one event */
 if (groups.on()) {
     const e = env({ focus: 1, mainAlive: false });
@@ -2719,6 +2754,21 @@ if (groups.on()) {
     const ill0 = R.illegalSteps || 0;
     c.application.mbRemovePlayer(2);
     check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')', inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
+    /* #266 FX-MB-07 stage 1: a dead unit in focus (no terminate) is written REMOVED before its focus move too */
+    const d = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+    MB.populate(d);
+    d.step(2);
+    const dc = d.ctx;
+    const du = d.player(2).unit;
+    d.kill(2);
+    /* (the switch key's pick that met a captcha on its spawn: a dead unit holds the focus) */
+    dc.multiboxPlayerEnabled = du.number;
+    let deadSwap = '';
+    dc.LMEvents.on('multiboxSwap', () => { if (!deadSwap)
+        deadSwap = dc.lmMbPlayers.stateNames[du._lmUnitState] + '/' + dc.lmMbPlayers.stateName(du); });
+    const dIll = dc.lmMbPlayers.illegalSteps || 0;
+    dc.application.mbRemovePlayer(2);
+    check('#266 FX-MB-07: the focus move of a dead unit\'s removal finds it already written REMOVED (' + deadSwap + ', active ' + du.active + ')', deadSwap === 'REMOVED/REMOVED' && (dc.lmMbPlayers.illegalSteps || 0) === dIll && dc.lmMbPlayers.stateDrift() === 0, deadSwap + ' illegal +' + ((dc.lmMbPlayers.illegalSteps || 0) - dIll) + ' drift ' + dc.lmMbPlayers.stateDrift());
 }
 /* #266 FX-MB-05: the dead main client's view held for a living unit (mainPlayerDeadMbActive, held at P1's
  * death beside P2) is released by the unit lifecycle (lmMbPlayers.unitTo) at the step that leaves no unit
@@ -5130,6 +5180,26 @@ if (groups.on()) {
             advanceClock(v16.clock, 520);
             const got16 = ['Owner', 'Two', 'Mate'].map((n) => v16.reg.eligible(n)).join() + '/' + (v16.reg.eligibleCount ? v16.reg.eligibleCount() : -1);
             check('video skins (#255 R16): a teammate row whose record\'s player is unnamed is heard by the row\'s nick and each named player (Owner, Two, Mate: 3 eligible nicks, none counted twice)', got16 === 'true,true,true/3', got16);
+            /* #255 R42 (review 7751722967): the unnamed first player's mass is nobody's known mass, so the row's nick is heard at
+             * the level with or without the proportional volume, whichever unit is in focus; a known mass stays proportional */
+            const gain = (rows, nick, proportional) => {
+                const r = vsRig({ top5: rows, syncPlay: true, proportional });
+                r.own = ownOf(1, 'u1', 'u2', false);
+                r.draws = [['dl', nick, 0, true]];
+                r.run(5000);
+                return r.videos.get('dl').volume;
+            };
+            const KNOWN = LEVEL * Math.sqrt(100 / 2.4) * 0.01;
+            const g42 = {
+                p1Head: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 24000 }, { nick: 'Owner', mass: 100 }] }], 'Owner', true),
+                p2Head: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 100 }, { nick: 'Owner', mass: 24000 }] }], 'Owner', true),
+                deadP1: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', true),
+                plain: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', false),
+                named: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 24000 }, { nick: 'Two', mass: 100 }] }], 'Two', true),
+                single: gain([{ nick: 'Owner', mass: 100 }], 'Owner', true)
+            };
+            const near42 = (a, b) => Math.abs(a - b) < 1e-6;
+            check('video skins (#255 R42): an unnamed first player\'s mass is never the row nick\'s (same-nick units in either focus and a dead P1: the level, proportional on or off); a named or single player\'s known mass stays proportional', near42(g42.p1Head, LEVEL) && near42(g42.p2Head, LEVEL) && near42(g42.deadP1, LEVEL) && near42(g42.plain, LEVEL) && near42(g42.named, KNOWN) && near42(g42.single, KNOWN), JSON.stringify(g42));
         }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
          * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a

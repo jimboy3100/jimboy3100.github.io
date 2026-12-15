@@ -7734,6 +7734,17 @@ function legend3dChecks(check) {
         const food2 = R.lm3dState().food;
         check('#252 L3D-I01/I02: an aborted 3D scene is not counted as drawn (on false, why aborted, the frame moved from 3D to classic, the setting kept); food lit this frame is reported apart from the bodies', s1.on && !s2.on && s2.why === 'aborted' && s2.frames === s1.frames - 1 && s2.classic === s1.classic + 1 && ms['graphics3d'] === true && food1 && !food2, JSON.stringify({ s1, s2, food1, food2 }));
     }
+    /* #252 L3D-R22: an ordered frame whose cells all went to raster slots packed no body: no ball was drawn */
+    {
+        frame();
+        dr._glSkinFrame++;
+        R._lm3dPrep(P, false);
+        const z0 = R.lm3dState();
+        R._lm3dFrame(P, false, true, 0);
+        const z1 = R.lm3dState();
+        R._lm3dPut(P);
+        check('#252 L3D-R22: an ordered frame with no packed body (every cell on a raster slot) is not counted as drawn 3D (on false, why idle, frames and ordered unchanged)', !z1.on && z1.why === 'idle' && z1.frames === z0.frames && z1.ordered === z0.ordered, JSON.stringify({ z0, z1 }));
+    }
     /* the ordered runs' draw points the orientation stream at the run's first instance, for a program that reads it */
     const isb = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
     isb['window'] = isb;

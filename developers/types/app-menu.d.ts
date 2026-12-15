@@ -326,6 +326,9 @@ interface LmListSearchOpts {
     emptyId: string;
     placeholder: string;
     wrapClass?: string;
+    /* the box sits above its list's panel, not inside it: it adds the panel's own top space (12px), so every tab's
+     * search has the same distance from its tab row */
+    abovePanel?: boolean;
     quiet?: boolean;
     sections(): ArrayLike<HTMLElement>;
     items(sec: HTMLElement): ArrayLike<HTMLElement>;

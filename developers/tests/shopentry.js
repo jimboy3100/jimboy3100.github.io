@@ -3448,6 +3448,37 @@ async function runRest() {
                     team[0] === want[6] && team[1] === vid && explicit[0] === turkeyUrl && explicit[1] === turkeyUrl &&
                     noName === null && noVideoLoad && !!app.customSkinsCache[dogeUrl], { matrix, before, toggles, cellUrl, team, explicit, noName, noVideoLoad });
                 check('#270 VIS-01: teamboard and target portraits follow the cells\' choice (a video passed over for the name\'s skin, a relay picture only with Custom skins on) and write nothing derived into the row', portraitOk, { portraits, rowN: rowN.skinURL });
+                /* VIS-R07: a video under an opaque skin id (a custom entry, not an agar.io skin) on a flag name: the
+                 * id is passed over like a name's video and the name's flag shows; the matrix with the id registered
+                 * before (vanillaskins returns early, the name gets none) and after the name's flag was mapped; an
+                 * explicit official id (%doge) still wins over the flag */
+                const opaque = 'video_opaque_alias_270';
+                const skMap = app.customSkinsMap;
+                skMap[opaque] = vid;
+                world.vanillaskins('turkey', opaque, '#fa0000');
+                const flagUrl = world._lmNameVanillaSkin('turkey');
+                const opaqueM = rows.map((r) => at(r[0], r[1], r[2], 'turkey', '#fa0000', opaque));
+                const opaqueLate = 'video_opaque_late_270';
+                world.vanillaskins('turkey', opaqueLate, '#fa0000');
+                const lateBefore = at(true, false, true, 'turkey', '#fa0000', opaqueLate);
+                skMap[opaqueLate] = vid2;
+                const lateAfter = [at(true, false, true, 'turkey', '#fa0000', opaqueLate), at(true, true, true, 'turkey', '#fa0000', opaqueLate)];
+                const officialWins = at(true, false, true, 'turkey', '#fa0000', '%doge');
+                const fl = flagUrl ? flagUrl.key : 'none';
+                check('#270 VIS-R07: a video under an opaque skin id that is not shown falls back to the name\'s own flag (settings matrix, the id registered before and after the name\'s skin); an explicit official id still wins', JSON.stringify(opaqueM) === JSON.stringify([vid, fl, fl, fl, null, null]) && lateBefore === fl &&
+                    lateAfter.join() === [fl, vid2].join() && officialWins === dogeUrl, { fl, opaqueM, lateBefore, lateAfter, officialWins });
+                /* VIS-R08: a cell's own URL is a URL whatever the case of its scheme (as checkSkinURL reads it) */
+                const upper = ['HTTPS://v.example/ab.MP4?x=1', 'HTTPS://v.example/c.WebM#t', 'HTTPS://v.example/d.OGV'];
+                const lower = upper.map((u) => u.replace(/^https?/i, (s) => s.toLowerCase()));
+                const urlOn = upper.map((u) => at(true, true, true, 'NoVanillaNickname', '#aabbcc', u));
+                const urlLow = lower.map((u) => at(true, true, true, 'NoVanillaNickname', '#aabbcc', u));
+                const urlOff = upper.map((u) => at(true, false, true, 'NoVanillaNickname', '#aabbcc', u));
+                const pic = at(true, false, true, 'NoVanillaNickname', '#aabbcc', 'HTTPS://i.example/pic.png');
+                check('#270 VIS-R08: an upper-case HTTPS skin URL is the cell\'s own URL like the lower-case one (videos with Video skins on, none with them off and no name skin; a picture still shows)', urlOn.join() === lower.join() && urlLow.join() === lower.join() && urlOff.every((u) => u === null) &&
+                    pic === 'https://i.example/pic.png', { urlOn, urlLow, urlOff, pic });
+                ms['customSkins'] = true;
+                ms['vanillaSkins'] = true;
+                ms['videoSkins'] = false;
             }
         }
     }
@@ -6215,8 +6246,16 @@ async function runRest() {
                     }
                     /* the plugin's setValue: it writes its own input (the input option) and sends changeColor */
                     if (o === 'setValue') {
-                        el(String((e.opts || {})['input'] || '')).value = String(v).toLowerCase();
+                        e.internal = String(v).toLowerCase();
+                        el(String((e.opts || {})['input'] || '')).value = e.internal;
                         (e.on['changeColor'] || []).forEach((f) => f.call(e, { color: { toHex: () => String(v).toLowerCase() } }));
+                    }
+                    /* the plugin's hide(): update() writes its own colour (toHex: lowercase) to its input and swatch, then hidePicker, no changeColor */
+                    if (o === 'hide') {
+                        const h = e.internal || '#ffff00';
+                        el(String((e.opts || {})['input'] || '')).value = h;
+                        el('.legendSkinColor-picker .input-group-addon i').style['background-color'] = h;
+                        (e.on['hidePicker'] || []).forEach((f) => f.call(e, { color: { toHex: () => h } }));
                     }
                     return api;
                 }
@@ -6247,7 +6286,7 @@ async function runRest() {
         const hex = el('#legendSkinColorHex'), canon = el('#legendSkinColorModal'), picker = el('.legendSkinColor-picker');
         const type = (v) => { hex.value = v; (hex.on['input'] || []).forEach((f) => f.call(hex)); };
         const click = () => (el('#legendSaveBtnModal').on['click'] || []).forEach((f) => f.call(el('#legendSaveBtnModal')));
-        const drag = (v) => (picker.on['changeColor'] || []).forEach((f) => f.call(picker, { color: { toHex: () => v } }));
+        const drag = (v) => { picker.internal = v; (picker.on['changeColor'] || []).forEach((f) => f.call(picker, { color: { toHex: () => v } })); };
         /* the plugin owns only the value uploaded (its input option) */
         const ownsCanon = !!picker.opts && picker.opts['input'] === '#legendSkinColorModal';
         /* #ABC then #12, blur, click: refused, the draft stays marked */
@@ -6279,6 +6318,29 @@ async function runRest() {
         check('#271 SC-R01/R02/R03: the real colour binding and Upload click: an invalid HEX draft stays marked (blur, direct click) and no upload starts; a hidden value that is not valid is refused (no yellow); a picker drag writes the field; #ABC is #AABBCC; black is shown, previewed and uploaded as #000001 with its line; the picker owns only the value uploaded', ran && ownsCanon && r1.abc === '#AABBCC/#AABBCC' && r1.kept === '#12' && r1.invalid === 'true' && r1.uploads === 0 && r1.msg === 'lmx.sd.hexInvalid' &&
             r2.uploads === 0 && r2.invalid === 'true' && r3.field === '#FF5733' && r3.canon === '#FF5733' && r3.invalid === null &&
             r4.uploads === '#FF5733,#000001' && r4.blackMsg === 'lmx.sd.hexBlack' && r4.blackField === '#000001' && r4.blackPreview === '#000001' && warns.length === 3, { ran, ownsCanon, r1, r2, r3, r4, warns });
+        /* #271 SC-R05 (review 7751696376): the plugin's hide() (popup closed, window closed, tab change) rewrites its own
+         * colour without changeColor: the value uploaded and the swatch stay the colour in use (#FF5733, not #ff5733;
+         * black #000001, not #000000); an invalid draft stays as typed and marked */
+        const hide = () => { fq(picker)['colorpicker']('hide'); };
+        const swatch = () => el('.legendSkinColor-picker .input-group-addon i').style['background-color'];
+        const before = uploads.length;
+        type('#FF5733');
+        hide();
+        const h1 = canon.value + '/' + swatch();
+        click();
+        drag('#ffff00');
+        hide();
+        const h2 = canon.value + '/' + swatch() + '/' + hex.value;
+        type('#000000');
+        hide();
+        const h3 = canon.value + '/' + swatch();
+        click();
+        type('#12');
+        hide();
+        const h4 = hex.value + '/' + hex.getAttribute('aria-invalid') + '/' + el('#legendSkinColorMsg').html + '/' + canon.value;
+        click();
+        check('#271 SC-R05: the picker\'s hide() keeps the value uploaded and the swatch canonical (typed #FF5733, a dragged default, black #000001) and an invalid draft marked; uploads go on exactly', h1 === '#FF5733/#FF5733' && h2 === '#FFFF00/#FFFF00/#FFFF00' && h3 === '#000001/#000001' && h4 === '#12/true/lmx.sd.hexInvalid/#000001' &&
+            uploads.slice(before).join() === '#FF5733,#000001', { h1, h2, h3, h4, uploads: uploads.slice(before) });
     }
     /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
      * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
@@ -7672,11 +7734,52 @@ async function runRest() {
      * write the one uploaded value through one setter */
     {
         const m = rd('LMexpress/modules/shop/shop-modal.js');
-        const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/hexColorFields/.test(m);
+        /* #271 SC-R06: no maxlength on the field (a paste is seen whole, never cut to a valid colour) */
+        const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/<input id="legendSkinColorHex"[^>]*maxlength/.test(m) && !/hexColorFields/.test(m);
         const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
         const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(used\)/.test(m) &&
             /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
         check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter, { field, preview, oneSetter });
+    }
+    /* #253 A2-V03: the Special Deals window (the real SpecialDeals reopen and closeSpecialShopModal of shop-modal.js, the real
+     * startShopLoginSync of shop-auth-state.js) opened and closed 3 times, the game configuration not there yet: each close
+     * ends the 800 ms configuration wait, the 3 s login check and the promo refresh it started; nothing of it runs after */
+    {
+        const ms = sourceAst.symbols(rd('LMexpress/modules/shop/shop-modal.js'), 'shop-modal.js');
+        const as = sourceAst.symbols(rd('LMexpress/modules/shop/shop-auth-state.js'), 'shop-auth-state.js');
+        const live = new Map();
+        let tid = 0, promo = 0, ran = 0;
+        const add = (fn) => { live.set(++tid, () => { ran++; fn(); }); return tid; };
+        const modal = { style: { display: 'none' }, querySelector: () => ({ options: [] }), contains: () => false };
+        const jq = (sel) => {
+            const api = new Proxy({ length: 0 }, { get: (t, k) => (k in t ? t[k] : () => api) });
+            if (sel === '#specialShopModal') {
+                api['show'] = () => { modal.style.display = ''; return api; };
+                api['hide'] = () => { modal.style.display = 'none'; return api; };
+            }
+            return api;
+        };
+        const sc = {
+            console, $: jq, setTimeout: add, setInterval: add, clearTimeout: (id) => { live.delete(id); }, clearInterval: (id) => { live.delete(id); },
+            document: { activeElement: null, body: {}, getElementById: (id) => (id === 'specialShopModal' ? modal : id === 'lm-special-deals-btn' ? { focus() { } } : null) },
+            LM: { shop: { stopSkinGridImages() { }, stopLibrarySearch() { } } },
+            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; }
+        };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { }\n' +
+            ['/stopShopViewWork', '/populateShopConfigChoices', '/hideSkinColorPicker', '/closeSpecialShopModal', '/SpecialDeals'].map((n) => ms.symbol(n)).join('\n') + '\n' +
+            as.symbol('/startShopLoginSync') + '\nwindow.startShopLoginSync = startShopLoginSync;', sc, { filename: 'shop-modal.js#lifecycle' });
+        const seen = [];
+        for (let i = 0; i < 3; i++) {
+            vm.runInContext('SpecialDeals("skins")', sc);
+            seen.push(live.size + '/' + promo + '/' + modal.style.display);
+            vm.runInContext('closeSpecialShopModal()', sc);
+            const left = Array.from(live.values());
+            left.forEach((f) => f());
+            seen.push(live.size + left.length + '/' + promo + '/' + modal.style.display);
+        }
+        check('#253 A2-V03 Special Deals window lifecycle (shop-modal.js SpecialDeals / closeSpecialShopModal, shop-auth-state.js startShopLoginSync): 3 cycles: each close ends the configuration wait, the login check and the promo refresh; nothing runs after', seen.every((s, i) => s === (i % 2 ? '0/0/none' : '2/1/')) && ran === 0, { seen, ran });
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

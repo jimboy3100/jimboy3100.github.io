@@ -1056,6 +1056,41 @@ async function clientChecks(): Promise<void> {
         !zArmed && zD.fires < 40 && zIds.indexOf(zLate.id) >= 0 && z39.trials() === 150 && new Set(zIds).size === zIds.length,
         [zArmed, zD, zIds.indexOf(zLate.id), z39.trials(), zIds.length]);
 
+    /* LL-R40 (review 7751776800): a batch without awards (one queued life: agar.io with the pass's slice all
+     * acknowledged, Expanding Land with no award scan, or a stored batch sent after a reload) never takes the award
+     * pass's continuation: 300 awards, the newest 150 acknowledged, no cursor; the timers alone send the older 150 */
+    const run40 = async (user: string, scope: string, mk: string, reload: boolean) => {
+        const who: Login = { user, auth: 'google:tok' + user, session: '1:0' };
+        const list = ledgerOf(scope, 60, 5), led = counted(ledger(list, scope));
+        const daily = { scope: led.d.scope, history: led.d.history, epoch: () => 1 };
+        let dv = device('https://career.test/', daily, who);
+        dv.ls.set('lmLegacyQueue', JSON.stringify({ v: 1, items: [], pending: null, acked: { [core.hash(user) + '|' + scope]: list.map(a => a.id).sort().reverse().slice(0, 150) }, pass: {} }));
+        dv.s.lives([game(clock + 30, { mk })]);
+        if (reload) {
+            /* the life's batch is stored and its answer fails; the reloaded page sends the stored batch */
+            dv.reply = () => ({ status: 503, body: null });
+            await dv.fire();
+            dv = device('https://career.test/', daily, who, dv.ls);
+            await dv.s.sync();
+        }
+        let fires = 0, maxReads = 0;
+        for (; fires < 40; fires++) {
+            const t0 = dv.timers.length, r0 = led.reads();
+            clock += 25000;
+            await dv.fire();
+            maxReads = Math.max(maxReads, led.reads() - r0);
+            if (dv.timers.length === t0) break;
+        }
+        const syncs = dv.syncs();
+        const lives = syncs.reduce((n, x) => n + ((x.body as { lives: unknown[] }).lives || []).length, 0);
+        const sizes = syncs.map(x => ((x.body as { awards: unknown[] }).awards || []).length);
+        const trials = (ask('GET', 'me?ns=agario', null, who).body as { challenges: { all: Dc } }).challenges.all.trials;
+        return { lives, fires, maxReads, trials, sent: sizes.reduce((a, b) => a + b, 0), max: Math.max(...sizes) };
+    };
+    const r40 = [await run40('r40a', 'agario:u41', 'ffa', false), await run40('r40b', 'agario:u42', 'el', false), await run40('r40c', 'agario:u43', 'ffa', true)];
+    check('LL-R40 a batch with one life and no awards (agar.io with the pass\'s slice all acknowledged, Expanding Land, a stored batch sent after a reload) keeps the award pass going: the timers alone send the older 150 awards, each once, 3 reads and 50 awards at most a sync, and stop at the ledger\'s end',
+        r40.every(x => x.lives === 1 && x.trials === 150 && x.sent === 150 && x.fires < 40 && x.maxReads <= 3 && x.max <= 50), r40);
+
     /* LL-R38: an enrolment the server refuses (another game account is bound to the career) leaves the withdrawal and the
      * deletion as they were (both ended before the scope check, and the refusal committed that) */
     const X38: Login = { user: 'x38', auth: 'google:tokX', session: '1:0' };

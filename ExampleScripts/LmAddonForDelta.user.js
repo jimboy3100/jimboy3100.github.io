@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.7
+// @version      1.10.8
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -103,7 +103,7 @@
      * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
      * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
      * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-    const LDA_VERSION = "1.10.7";
+    const LDA_VERSION = "1.10.8";
     const LDA_HISTORY_MAX = 10;
     const LDA_FAV_MAX = 20;
     const LDA_NOTE_MAX = 120;
@@ -224,7 +224,7 @@
         statsPartial: "joined mid-life",
         statsStorage: "Stats could not be saved on this device (storage full or blocked).",
         saveFailed: "Could not be saved on this device (storage full or blocked).",
-        statsBad: "Saved stats were unreadable and were reset.",
+        statsBad: "Saved stats are unreadable; Clear stats starts them again.",
         statsUnavailable: "Delta's spawn and death events are not available: stats are off.",
         end: { death: "death", connection: "connection ended", server: "server changed", stopped: "stopped" },
         clearStats: "Clear stats",
@@ -730,9 +730,9 @@
                 resolveDeath();
             if (life)
                 finish("connection");
-            const gen = recording(), keep = gen >= 0, rev = keep ? clearRev() : 0;
+            const gen = recording(), keep = gen >= 0, cr = keep ? clearRev() : { rev: 0, local: false };
             lbAt = 0;
-            life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep, gen, rev };
+            life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep, gen, rev: cr.rev, local: cr.local };
             if (keep) {
                 sampler = env.setInterval(sample, LDA_SAMPLE_MS);
                 sample();
@@ -986,12 +986,14 @@
         const ID = { root: "lm-cmp-root", win: "lm-cmp-win", body: "lm-cmp-body", tabs: "lm-cmp-tabs", btn: "lm-cmp-btn", style: "lm-cmp-style" };
         const TABS = ["team", "voice", "history", "challenges", "skins", "cloud", "stats"];
         const store = env.store();
-        const read = (k) => { try {
+        /* undefined: the read failed, which is not an absent value (#258 LDA-R41/R42) */
+        const readOk = (k) => { try {
             return store ? store.getItem(k) : null;
         }
         catch (_) {
-            return null;
+            return undefined;
         } };
+        const read = (k) => readOk(k) ?? null;
         const write = (k, v) => { try {
             if (!store)
                 return false;
@@ -1012,6 +1014,10 @@
            tab stores a choice; base: the stored generation when the user made the change (#258 LDA-R38). clearUnsaved: the
            clear revision this tab's clear gives the stats */
         let recUnsaved = null, clearUnsaved = null;
+        /* clearBlind: this tab's clear was made while the stats could not be read, so its revision is chosen again at the
+           first read (#258 LDA-R41); lostClear: this tab's clear that another tab's stored clear replaced (#258 LDA-R43);
+           statsRead: the last read of the stats: read, not valid, or failed */
+        let clearBlind = false, lostClear = -1, statsRead = "ok";
         /* the finished lives this tab could not save yet (bounded): each retry adds them to the stats stored then, and a
            later clear in any tab drops those begun before it (#258 LDA-R34) */
         let pending = [];
@@ -1029,31 +1035,43 @@
         let dayTimer = null;
         /* the recording state as the device has it: the switch and its generation in one stored value, so a write stores
            both or neither (#258 LDA-R07/R32/R35). An older version's values (a bare generation, the switch in its own
-           key) are read when there is no such value */
+           key) are read when there is no such value. null: not known (a read failed, or a value this add-on never writes):
+           nothing is recorded then and nothing is written over the stored choice (#258 LDA-R42) */
         function recStored() {
-            const raw = read(LDA_STATS_GEN_KEY);
+            const raw = readOk(LDA_STATS_GEN_KEY);
+            if (raw === undefined)
+                return null;
             if (raw && raw.charAt(0) === "{") {
                 try {
                     const p = JSON.parse(raw);
                     if (p && typeof p.g === "number" && Number.isSafeInteger(p.g) && p.g >= 0 && typeof p.off === "boolean")
                         return { g: p.g, off: p.off };
                 }
-                catch (_) { /* not ours: read as an older version's below */ }
+                catch (_) { /* not valid */ }
+                return null;
             }
-            const v = Number(raw);
-            return { g: Number.isSafeInteger(v) && v >= 0 ? v : 0, off: read(LDA_STATS_OFF_KEY) === "1" };
+            const v = raw === null ? 0 : Number(raw), o = readOk(LDA_STATS_OFF_KEY);
+            if (!Number.isSafeInteger(v) || v < 0 || o === undefined || (o !== null && o !== "0" && o !== "1"))
+                return null;
+            return { g: v, off: o === "1" };
         }
-        /* the stored state as it is now. An unsaved change of this tab holds only while the stored generation is still
-           the one it was made on: a stored generation that moved is another tab's choice, made after it, and that choice
-           wins; the unsaved change is dropped, never written over it later (#258 LDA-R38) */
+        /* the stored state as it is now (null: not known). An unsaved change of this tab holds only while the stored
+           generation is still the one it was made on: a stored generation that moved is another tab's choice, made after
+           it, and that choice wins; the unsaved change is dropped, never written over it later (#258 LDA-R38). A change
+           made while the stored state was not known has no base: once it is known, recording off is applied on top of it
+           (off is always safe), recording on is not (the stored choice stands) (#258 LDA-R42) */
         function rec() {
             const d = recStored();
+            if (!d)
+                return null;
+            if (recUnsaved && recUnsaved.base === null)
+                recUnsaved = recUnsaved.off && !d.off ? { g: d.g + 1, off: true, base: d.g } : null;
             if (recUnsaved && d.g !== recUnsaved.base)
                 recUnsaved = null;
             return recUnsaved || d;
         }
-        function off() { return rec().off; }
-        function gen() { return rec().g; }
+        function off() { const r = rec(); return !r || r.off; }
+        function gen() { const r = rec(); return r ? r.g : -1; }
         function recWrite(r) {
             if (!write(LDA_STATS_GEN_KEY, JSON.stringify({ g: r.g, off: r.off })))
                 return false;
@@ -1065,46 +1083,84 @@
            change is not rolled back). Not stored: it holds in this tab only, is shown as not saved and is written again at
            the next life's end or save (recRetry). True when stored */
         function setRec(isOff) {
-            const d = rec(), base = recStored().g;
+            const s = recStored();
+            if (!s) {
+                recUnsaved = { g: 0, off: isOff, base: null };
+                return false;
+            }
+            const d = rec() || s, base = s.g;
             const next = { g: Math.max(base, d.g) + 1, off: isOff, base };
             recUnsaved = recWrite(next) ? null : next;
             return recUnsaved === null;
         }
         /* the retry of an unsaved change, as it was made (its generation): a background save, so only while no other tab
-           stored a choice since (rec), never as a new press (#258 LDA-R38/R39) */
+           stored a choice since (rec) and the stored state is known, never as a new press (#258 LDA-R38/R39/R42) */
         function recRetry() {
-            rec();
-            const r = recUnsaved;
-            if (r && recWrite(r))
+            const known = rec(), r = recUnsaved;
+            if (known && r && recWrite(r))
                 recUnsaved = null;
         }
-        /* the clear revision a life begins under: the stored one, or this tab's clear not stored yet */
-        function clearRev() { return Math.max(statsNow().rev || 0, clearUnsaved || 0); }
-        /* the stats as stored now: another tab may have added lives or cleared them since this one read them; a life is
-           added to that, never to an old copy (#258 LDA-R06/R07). Unreadable storage keeps the last stored copy */
-        function statsNow() {
-            let raw;
-            try {
-                if (!store)
-                    return ldaStatsCopy(durable);
-                raw = store.getItem(LDA_STATS_KEY);
+        /* the clear revision a life begins under: the stored one, or this tab's clear not stored yet (local) */
+        function clearRev() {
+            const s = statsNow();
+            reconcile(s);
+            const r = (s || durable).rev || 0;
+            return clearUnsaved !== null && r < clearUnsaved ? { rev: clearUnsaved, local: true } : { rev: r, local: false };
+        }
+        /* the stored stats (now: null when not read) have had as many clears as this tab's clear not stored yet: another
+           tab's clear. One made while the stats could not be read takes the next revision at this first read, with the
+           lives begun under it; otherwise that clear replaces it (#258 LDA-R41/R43) */
+        function reconcile(now) {
+            const rv = (now || durable).rev || 0;
+            if (clearUnsaved !== null && rv >= clearUnsaved) {
+                if (now && clearBlind) {
+                    const nu = rv + 1, old = clearUnsaved, live = observer.life();
+                    for (const l of pending)
+                        if (l.local && l.rev === old)
+                            l.rev = nu;
+                    if (live && live.local && live.rev === old)
+                        live.rev = nu;
+                    clearUnsaved = nu;
+                }
+                else {
+                    lostClear = clearUnsaved;
+                    clearUnsaved = null;
+                }
             }
-            catch (_) {
-                return ldaStatsCopy(durable);
+            if (now)
+                clearBlind = false;
+        }
+        /* the stats as stored now: another tab may have added lives or cleared them since this one read them; a life is
+           added to that, never to an old copy (#258 LDA-R06/R07). null: they could not be read or are not valid; the last
+           stored copy (durable) is then only shown, never written back (#258 LDA-R41) */
+        function statsNow() {
+            const raw = readOk(LDA_STATS_KEY);
+            if (raw === undefined) {
+                statsRead = "fail";
+                return null;
             }
             const s = ldaStatsLoad(raw);
-            if (s.bad)
-                return ldaStatsCopy(durable);
+            if (s.bad) {
+                statsRead = "bad";
+                statsBad = true;
+                return null;
+            }
+            statsRead = "ok";
+            statsBad = false;
             durable = ldaStatsCopy(s.stats);
             return s.stats;
         }
+        /* a life that still counts under clear revision rv: not begun before a clear of any tab (by the revision, not the
+           clock, #258 LDA-R36), nor under this tab's clear that another tab's clear replaced (#258 LDA-R43) */
+        function counts(l, rv) { return l.rev >= rv && !(l.local && l.rev === lostClear); }
         /* the stats as stored now, with this tab's unsaved clear and lives on top; with save they are written (a life's end
            and a clear; the Stats view and its export only read, so an unsaved state stays shown until a write succeeds).
            What another tab cleared stays cleared: an unsaved life begun before that clear is dropped (#258 LDA-R33/R34) */
         function statsSync(save) {
-            let cur = statsNow();
-            /* this tab's clear, unless the stored stats have had as many clears since (another tab's) */
-            if (clearUnsaved !== null && (cur.rev || 0) < clearUnsaved) {
+            const now = statsNow();
+            let cur = now || ldaStatsCopy(durable);
+            reconcile(now);
+            if (clearUnsaved !== null) {
                 cur = ldaStatsEmpty();
                 cur.rev = clearUnsaved;
                 cur.cleared = env.now();
@@ -1114,8 +1170,7 @@
                 session = ldaSessionEmpty();
                 openChart.clear();
             }
-            /* a life begun before a clear of any tab is dropped, by the clear revision, not the clock (#258 LDA-R36) */
-            pending = pending.filter(l => l.rev >= rv);
+            pending = pending.filter(l => counts(l, rv));
             const dirty = pending.length > 0 || clearUnsaved !== null;
             for (const l of pending)
                 ldaStatsRecord(cur, l);
@@ -1126,6 +1181,12 @@
             recRetry();
             if (!dirty)
                 return;
+            /* never written over stats that could not be read or are not valid: held until a read succeeds; only a clear
+               replaces stats that are not valid (#258 LDA-R41) */
+            if (!now && !(statsRead === "bad" && clearUnsaved !== null)) {
+                statsSaveFailed = true;
+                return;
+            }
             /* the stats document's own failure, apart from the recording state's (#258 LDA-R40) */
             const ok = write(LDA_STATS_KEY, JSON.stringify(cur));
             statsSaveFailed = !ok;
@@ -1133,11 +1194,12 @@
                 pending = [];
                 clearUnsaved = null;
                 durable = ldaStatsCopy(cur);
+                statsBad = false;
             }
         }
-        /* one warning for everything this tab holds unsaved: the recording state, or lives and a clear whose write failed;
-           each goes only when its own write succeeds (#258 LDA-R40) */
-        function unsaved() { rec(); return recUnsaved !== null || (statsSaveFailed && (pending.length > 0 || clearUnsaved !== null)); }
+        /* one warning for everything this tab holds unsaved: the recording state (also one that cannot be read), or lives
+           and a clear whose write failed; each goes only when its own write succeeds (#258 LDA-R40/R42) */
+        function unsaved() { const known = rec(); return !known || recUnsaved !== null || (statsSaveFailed && (pending.length > 0 || clearUnsaved !== null)); }
         function saveSession() { historySaveFailed = !env.saveSession(); }
         const observer = ldaObserver(env, {
             life(l) {
@@ -1154,7 +1216,7 @@
                    recording off, when no life is stored) and lives or a clear (#258 LDA-R39/R40) */
                 statsSync(true);
                 /* a life begun before the stats were cleared (in this tab or another) is not stored */
-                if (kept && l.rev >= (stats.rev || 0))
+                if (kept && counts(l, stats.rev || 0))
                     ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
                 if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0, l.start, env.now()))
                     saveSession();
@@ -1829,11 +1891,16 @@
                 if (!env.confirm(LDA_T.clearStatsConfirm))
                     return;
                 pending = [];
-                /* the next clear revision: higher than the stored one and than this tab's own clear not stored yet */
-                clearUnsaved = Math.max(statsNow().rev || 0, clearUnsaved || 0) + 1;
+                /* the next clear revision: higher than the stored one and than this tab's own clear not stored yet; stats
+                   that could not be read give it again at the first read (#258 LDA-R41) */
+                const s = statsNow();
+                clearBlind = !s && statsRead === "fail";
+                clearUnsaved = Math.max((s || durable).rev || 0, clearUnsaved || 0) + 1;
                 session = ldaSessionEmpty();
-                /* the life in progress began before the clear: it is not stored */
-                setRec(off());
+                /* the life in progress began before the clear: it is not stored; a recording state that cannot be read is
+                   left as stored (#258 LDA-R42) */
+                if (rec())
+                    setRec(off());
                 observer.withhold();
                 openChart.clear();
                 statsBad = false;

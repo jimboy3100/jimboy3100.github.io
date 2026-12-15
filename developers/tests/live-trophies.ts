@@ -1859,6 +1859,32 @@ async function activationRetryTests(): Promise<void> {
         tv.pending && tvBefore && tvHeld && storageToasts === 1 && tvStill && tvBack && !!daily(tv.p).live() && tv.keptOk() && !tv.otherTab(),
         { tvBefore, tvHeld, storageToasts, tvStill, tvBack, reason: tv.p.game().reason(), body: tb.innerHTML.slice(0, 300) });
     await tv.p.game().stop();
+    /* #253 A2-V03: the Daily Challenges window (history-badges.js) closed and opened on Today 3 times, each close made
+     * while its Today read is still out: the close stops its 15 s clock, the window leaves the page, and the late read,
+     * a tick or a progress notice of the closed window paint nothing */
+    {
+        const ctx = tv.p.ctx, live = new Map<number, () => void>();
+        let iid = 0;
+        ctx['setInterval'] = (fn: () => void): number => { live.set(++iid, fn); return iid; };
+        ctx['clearInterval'] = (id: number): void => { live.delete(id); };
+        tdoc['createElement'] = tdom.document['createElement'];
+        tdoc['body'] = tdom.body;
+        const run = (code: string): unknown => vm.runInContext(code, ctx);
+        const life: string[] = [];
+        run('_lmDcClose()');
+        for (let i = 0; i < 3; i++) {
+            run("_lmDailyOpen('today')");
+            const opened = live.size === 1 && !!tdom.el('lm-daily-modal');
+            run('_lmDcClose()');
+            const html = tb.innerHTML;
+            await quiet();
+            run('_lmDcTicked(); _lmDailyProgress();');
+            const closed = live.size === 0 && run('_lmDcTimer') === 0 && tdom.el('lm-daily-modal') === null && tb.innerHTML === html;
+            if (!opened || !closed) life.push(i + ': ' + JSON.stringify({ opened, closed, live: live.size, timer: run('_lmDcTimer'), modal: !!tdom.el('lm-daily-modal'), body: tb.innerHTML.slice(0, 80) }));
+        }
+        check('#253 A2-V03 Daily Challenges window lifecycle (history-badges.js _lmDailyOpen / _lmDcClose): 3 cycles closed with the Today read out: the 15 s clock stopped, the window off the page, nothing painted after the close',
+            life.length === 0, life);
+    }
     /* DC-251-R07: an awaited stop() settles only when the retirement did (the old activation released its lease), however
      * many stops joined: two stops while the initial open is pending, and a third after the retirement limit ran out (a
      * spawn); none settles before the release, each does after it; no activation follows a stop (generation-checked) */

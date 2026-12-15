@@ -285,26 +285,25 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
     /** @returns {LmVideoSkinCtx} */
     function context(): LmVideoSkinCtx {
         /** @type {Map<string, number>} */
-        var top5 = new Map<string, number>(), list = env.top5() || [];
+        var top5 = new Map<string, number>(), unknown: string[] = [], list = env.top5() || [];
         for (var i = 0; i < list.length; i++) {
             var p = list[i];
             if (!p) continue;
             /* #255: a teammate's row with Multibox players: each player by its own nick and mass (review 7707671366:
              * also when the row's own nick is empty; a player without a nick is skipped below) */
-            var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p], own = p.nick ? normNick(p.nick) : '', named = false;
+            var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p], own = p.nick ? normNick(p.nick) : '';
             for (var j = 0; j < slots.length; j++) {
                 if (!slots[j] || !slots[j]!.nick) continue;
                 var k = normNick(slots[j]!.nick), m = slots[j]!.mass || 0, had = top5.get(k);
-                if (k === own) named = true;
                 if (had === undefined || m > had) top5.set(k, m);
             }
-            /* #255 R16: the row's own player (the first, unnamed: opcode 30 has no nick of his) is heard by the row's
-             * nick, as a row without players is, unless one of the row's named players has that nick */
-            if (own && !named && slots[0] && !slots[0].nick) {
-                var hm = slots[0].mass || 0, hh = top5.get(own);
-                if (hh === undefined || hm > hh) top5.set(own, hm);
-            }
+            /* #255 R16 / R42: the row's first player is unnamed (opcode 30 has no nick of his), so his mass is nobody's
+             * known mass. The row's nick stays heard (as a row without players is) with an unknown mass, also when a
+             * named player of the row or another row has that nick: the largest player of that nick is not known */
+            if (own && slots[0] && !slots[0].nick) unknown.push(own);
         }
+        /* an unknown mass is 0: the proportional volume does not apply (the level, as for a player without mass) */
+        for (var u = 0; u < unknown.length; u++) top5.set(unknown[u]!, 0);
         var settings = env.settings();
         lastTop5 = top5;
         lastMusic2 = !!(settings && settings.music2);

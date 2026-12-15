@@ -1904,12 +1904,10 @@ class Spect {
         /* #253 ROOT-A02-01: a death's written state (why: the caller's unitTable event, _lmOwnLost) is
          * committed before this life's notifications below (playerDied, the focus move), so their
          * listeners find the unit dead and a respawn chosen there is a legal step */
+        /* (#253 ROOT-A02-03, #266 FX-MB-07: a removal is written REMOVED by its owner, lmMbRemoveUnit,
+         * before it calls this) */
         if (died && why)
             this._lmUnitSync(why);
-        /* #253 ROOT-A02-03: a removal (lmMbRemoveUnit marked it _lmRemoved first) is committed before
-         * its focus move and menu too; lmMbRemoveUnit's own 'remove' step after is then a no-op */
-        else if (reason === 'removed' && this._lmRemoved)
-            this._lmUnitSync('remove');
         if (this.player === true && this.slotId && typeof window.legendmod !== 'undefined' && window.legendmod &&
             typeof window.legendmod._lmFollowRetire === 'function') {
             var _lmFk = (reason === 'removed' || reason === 'close')
