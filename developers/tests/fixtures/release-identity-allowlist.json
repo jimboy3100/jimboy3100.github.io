@@ -1,0 +1,9 @@
+{
+  "about": "TypeScript sources that may hold a string naming a first-party ?v= or starting with '?v=' because they report such a query, never add one. Owner rule 2026-12-16: no first-party URL carries a ?v= version query. Checked by developers/tests/release-identity.js: a source not listed here with such a string fails, and an entry whose file no longer holds one fails too, so the list only shrinks.",
+  "entries": [
+    {
+      "file": "developers/tools/release.ts",
+      "reason": "release.js --bump names the ?v= it finds in play.html in its refusal message ('?v=' + the found value); it writes no URL"
+    }
+  ]
+}

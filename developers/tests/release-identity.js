@@ -8,12 +8,13 @@
  * - the version of LMexpress/extension/manifest.json equals knowledge/extension.json .version;
  * - no tracked page (*.html) or stylesheet (*.css) has a www.legendmod.ml / jimboy3100.github.io URL, or a
  *   relative src / href / srcset / url(), with ?v=; third-party URLs (a YouTube watch?v=, a CDN) keep theirs;
- * - no tracked TypeScript source (developers/tests and the release tool, which report the rule, aside) has a
- *   string with a first-party URL and ?v=, or a string that starts with '?v=' (a version query appended at
- *   runtime: '?v=' + window.OgVer).
+ * - no tracked TypeScript source (developers/tests aside) has a string with a first-party URL and ?v=, or a
+ *   string that starts with '?v=' (a version query appended at runtime: '?v=' + window.OgVer), unless
+ *   fixtures/release-identity-allowlist.json lists the file with a reason (a source that reports such a query,
+ *   never adds one); a listed file that no longer holds one fails too, so the list only shrinks.
  * A built-in self-test on in-memory pages and sources first proves that a first-party ?v= (absolute, relative,
- * appended at runtime), a lower OgVer and disagreeing loader or extension versions fail, and that a third-party
- * ?v= passes.
+ * appended at runtime), a stale or unexplained allowlist entry, a lower OgVer and disagreeing loader or
+ * extension versions fail, and that a third-party ?v= and a listed source pass.
  * node developers/tests/release-identity.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -27,8 +28,7 @@ const USERSCRIPT = 'developers/loader/userscript.ts';
 const EXTENSION_CONTENT = 'developers/loader/extension-content.ts';
 const MANIFEST = 'LMexpress/extension/manifest.json';
 const KNOWLEDGE_EXTENSION = 'knowledge/extension.json';
-/* sources that name the rule in their messages: they report a ?v= they find, they add none */
-const SOURCE_EXCEPTIONS = new Set(['developers/tools/release.ts']);
+const ALLOWLIST = 'developers/tests/fixtures/release-identity-allowlist.json';
 /* a first-party URL (the site under either of its names) with a ?v= query */
 const FIRST_PARTY_QUERY = /(?:https?:)?\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/[^"'\s?#<>()]*\?v=/gi;
 /* a relative src / href / srcset value, or a CSS url(), with a ?v= query */
@@ -97,6 +97,23 @@ function sourceQueries(ts, src, errors) {
     };
     visit(sf);
 }
+function readAllowlist(raw, errors) {
+    if (!isObj(raw) || !Array.isArray(raw['entries'])) {
+        errors.push(ALLOWLIST + ': expected { "about": ..., "entries": [ { "file", "reason" } ] }');
+        return [];
+    }
+    const out = [];
+    raw['entries'].forEach((e, i) => {
+        if (!isObj(e) || !isStr(e['file']) || !isStr(e['reason'])) {
+            errors.push(ALLOWLIST + ': entry ' + i + ' needs a file and a reason');
+            return;
+        }
+        if (out.some(o => o.file === e['file']))
+            errors.push(ALLOWLIST + ': duplicate entry ' + e['file']);
+        out.push({ file: e['file'], reason: e['reason'] });
+    });
+    return out;
+}
 function checkIdentity(ts, inputs) {
     const errors = [];
     const ogVer = readOgVer(inputs.historyBadges, errors);
@@ -121,9 +138,19 @@ function checkIdentity(ts, inputs) {
     /* no first-party ?v= */
     for (const page of inputs.pages)
         pageQueries(page, errors);
-    for (const src of inputs.sources)
-        sourceQueries(ts, src, errors);
-    return { errors, ogVer, pages: inputs.pages.length, sources: inputs.sources.length };
+    const allow = readAllowlist(inputs.allowlist, errors);
+    for (const src of inputs.sources) {
+        const listed = allow.some(a => a.file === src.file);
+        const found = [];
+        sourceQueries(ts, src, listed ? found : errors);
+        if (listed && !found.length)
+            errors.push(ALLOWLIST + ': ' + src.file + ' no longer holds a ?v= string: remove the entry');
+    }
+    for (const a of allow) {
+        if (!inputs.sources.some(s => s.file === a.file))
+            errors.push(ALLOWLIST + ': ' + a.file + ' no longer holds a ?v= string: remove the entry');
+    }
+    return { errors, ogVer, pages: inputs.pages.length, sources: inputs.sources.length, allowed: allow.length };
 }
 /* ---- self-test on in-memory pages and sources ---- */
 function selfTest(ts) {
@@ -144,7 +171,8 @@ function selfTest(ts) {
                 file: 'LMexpress/x.ts',
                 text: "var L = window._lmLoader;\nL.load('a', 'https://www.legendmod.ml/LMexpress/a.js');\n" +
                     "link.href = 'https://www.youtube.com/watch?v=' + id;\n"
-            }],
+            }, { file: 'developers/tools/r.ts', text: "msg = 'found ?v=' + v;\nerr('?v=' + v);\n" }],
+        allowlist: { about: 'fixture', entries: [{ file: 'developers/tools/r.ts', reason: 'fixture: it reports a ?v= it finds' }] },
         latestRelease: '3.709'
     });
     const clean = checkIdentity(ts, base());
@@ -158,6 +186,8 @@ function selfTest(ts) {
         ['a version query appended at runtime', i => { i.sources[0].text += "L.load('b', 'https://www.legendmod.ml/LMexpress/b.js?v=' + window.OgVer);\n"; }, 'LMexpress/x.ts:4:'],
         ['a bare ?v= appended at runtime', i => { i.sources[0].text += "s.src = base + file + '?v=' + ver;\n"; }, 'LMexpress/x.ts:4: "?v="'],
         ['a first-party ?v= in a template', i => { i.sources[0].text += 'u = `https://legendmod.ml/c.js?v=${v}`;\n'; }, 'LMexpress/x.ts:4:'],
+        ['an allowlist entry whose file no longer holds a ?v= string', i => { i.sources[1].text = 'msg = 1;\n'; }, 'developers/tools/r.ts no longer holds a ?v= string'],
+        ['an allowlist entry without a reason', i => { i.allowlist = { entries: [{ file: 'developers/tools/r.ts' }] }; }, 'needs a file and a reason'],
         ['a lower OgVer', i => { i.historyBadges = 'window.OgVer = 3.708;\n'; }, 'lower than the latest "Version 3.709"'],
         ['VERSION.txt ahead of a loader pageVersion', i => { i.versionTxt = '3\n'; }, 'is not VERSION.txt (3)'],
         ['a stale knowledge/extension.json version', i => { i.knowledgeExtension = '{ "version": "1.9.0" }'; }, 'is not the extension manifest version 1.9.1']
@@ -224,7 +254,7 @@ function repoInputs(root, release) {
     } };
     const files = trackedFiles(root).filter(exists);
     const pages = files.filter(f => /\.(?:html?|css)$/i.test(f)).map(file => ({ file, text: read(file) }));
-    const sources = files.filter(f => /\.[cm]?ts$/.test(f) && !/\.d\.[cm]?ts$/.test(f) && !f.startsWith('developers/tests/') && !SOURCE_EXCEPTIONS.has(f))
+    const sources = files.filter(f => /\.[cm]?ts$/.test(f) && !/\.d\.[cm]?ts$/.test(f) && !f.startsWith('developers/tests/'))
         .map(file => ({ file, text: read(file) }))
         .filter(s => s.text.includes('?v='));
     return {
@@ -236,6 +266,7 @@ function repoInputs(root, release) {
         knowledgeExtension: read(KNOWLEDGE_EXTENSION),
         pages,
         sources,
+        allowlist: JSON.parse(read(ALLOWLIST)),
         latestRelease: release
     };
 }
@@ -253,4 +284,4 @@ if (problems.length || report.errors.length) {
     process.exit(1);
 }
 console.log('release-identity: OK (OgVer ' + report.ogVer + '; no first-party ?v= in ' + report.pages + ' pages and stylesheets and ' +
-    report.sources + ' sources that name ?v=; OgVer vs release ' + release.note + '; pageVersion and extension version agree; self-test passed)');
+    report.sources + ' sources that name ?v= (' + report.allowed + ' allowlisted); OgVer vs release ' + release.note + '; pageVersion and extension version agree; self-test passed)');

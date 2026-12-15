@@ -134,8 +134,9 @@ developers/i18n/README.md). The tests:
   `developers/loader/userscript.ts` and `extension-content.ts`; the extension manifest version equals
   `knowledge/extension.json`; no tracked page or stylesheet has a www.legendmod.ml / jimboy3100.github.io URL or a
   relative src / href / srcset / url() with `?v=`, and no tracked TypeScript source has such a string or appends
-  `'?v='` at runtime (third-party URLs such as a YouTube `watch?v=` keep theirs). A self-test on in-memory pages
-  and sources first proves that each of these fails.
+  `'?v='` at runtime (third-party URLs such as a YouTube `watch?v=` keep theirs), unless
+  `fixtures/release-identity-allowlist.json` lists the file with a reason (it only reports a `?v=`; a stale entry
+  fails, so the list only shrinks). A self-test on in-memory pages and sources first proves that each of these fails.
 - `generated.js`: generated files equal their generator's output (`fixtures/generated.json`; `--all` also runs
   the ones whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
   generator lists fails, `lib/generated-plan.ts`; every run also rehashes the hash ledger
