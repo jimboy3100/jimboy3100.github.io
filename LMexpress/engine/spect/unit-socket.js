@@ -279,9 +279,12 @@
                 if (this.socket === socket && this.connectionGeneration === generation)
                     this.onerror(socket, generation);
             };
-            socket.onclose = () => {
-                if (this.socket === socket && this.connectionGeneration === generation)
-                    this.onclose(socket, generation);
+            /* #264 DCE-13: the close's code and cleanliness, kept for this close's evidence only (onclose reads and clears it) */
+            socket.onclose = (ev) => {
+                if (this.socket !== socket || this.connectionGeneration !== generation)
+                    return;
+                this._lmCloseEv = ev && typeof ev.code === 'number' ? { code: ev.code, clean: ev.wasClean === true } : null;
+                this.onclose(socket, generation);
             };
             this._lmUnitSync('connect');
             this._lmArmElStartupNotice();
@@ -451,6 +454,10 @@
              * _lmBadWorldUpdate, _lmServerMove), read before resetConnectionState below clears it: the backoff
              * reset of a socket that stayed open over 60 s needs it */
             const openedAt = this._openedAt;
+            /* #264 DCE-13: what this attempt reached and how it closed, read before the reset below clears it */
+            const rcPhase = !socket ? 'not-created' : !openedAt ? 'never-opened' : this._lmWorldAt ? 'world' : this._lmHello ? 'hello' : 'opened';
+            const rcWorldAt = this._lmWorldAt || 0, rcClose = this._lmCloseEv || null;
+            this._lmCloseEv = null;
             this.connectionOpened = false;
             this.socket = null;
             /* AUTH-3: the state without a socket written before the focus moves below (lmSetMbUnit's
@@ -552,6 +559,8 @@
                 if (openedAt && performance.now() - openedAt > 60000)
                     this._reconnectAttempts = 0;
                 this._openedAt = 0;
+                if (typeof this._lmRcNote === 'function')
+                    this._lmRcNote(rcPhase, rcWorldAt, rcClose, !socket);
                 /* the device is offline (Spect._lmOffline): a reconnect fails at once and says nothing of
                  * the server, so it is not counted toward the give-up; one quiet retry per
                  * Spect.LM_NET_OFFLINE_RETRY_MS, and 'online' (Spect._lmNetworkBack) reconnects at once */
@@ -562,7 +571,7 @@
                     console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
                     /* #254: a typed diagnostic code (a Multibox player or a Full Map tile; nothing of the server is sent) */
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up');
+                        window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up', undefined, undefined, typeof this._lmRcEvidence === 'function' ? this._lmRcEvidence() : undefined);
                     /* lifecycle: closed, no retry (a spectator's slow retry below is no player's) */
                     this._lmUnitSync('socket close');
                     /* its login popup still open: no socket of it will take the answer, and the wait kept
@@ -608,6 +617,72 @@
             }
             /* lifecycle: closed, its reconnect on the way (or none) */
             this._lmUnitSync('socket close');
+        },
+        /* #264 DCE-13: one close of a reconnect episode (an episode starts with the budget: the first close counted
+         * after a socket that stayed open, a server move or a revive): what the attempt reached, its close and the last
+         * world update seen. Plain fields of this unit, read only by the give-up's evidence (_lmRcEvidence); no timer,
+         * no extra work on the connection, nothing kept across episodes. */
+        _lmRcNote(phase, worldAt, close, refused) {
+            const now = performance.now();
+            let ep = this._lmRcEp;
+            if (!ep || !this._reconnectAttempts)
+                ep = this._lmRcEp = { t0: now, nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 0, lastWorld: 0, close: 'unknown', clean: 'unknown', phase: 'never-opened' };
+            if (phase === 'not-created')
+                ep.nRefused++;
+            else if (phase === 'never-opened')
+                ep.nNoOpen++;
+            else if (phase === 'world')
+                ep.nWorld++;
+            else
+                ep.nOpen++;
+            if (worldAt > ep.lastWorld)
+                ep.lastWorld = worldAt;
+            ep.phase = phase;
+            const c = close ? close.code : -1;
+            ep.close = refused ? 'none' : c < 0 ? 'unknown' : c === 1000 ? 'normal' : c === 1001 ? 'away' : c === 1006 ? 'abnormal' : c === 1008 ? 'policy' : c === 1009 ? 'too-big'
+                : c === 1011 ? 'server-error' : c === 1012 ? 'restart' : c === 1013 ? 'try-later' : c >= 4000 && c <= 4999 ? 'app' : 'other';
+            ep.clean = close ? (close.clean ? 'yes' : 'no') : 'unknown';
+        },
+        /** @returns {Record<string, string | number>} the evidence of this episode at its give-up (the server's EVIDENCE schema) */
+        _lmRcEvidence() {
+            const ep = this._lmRcEp, now = performance.now();
+            const cap = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
+            const ev = {
+                obj: this.player ? 'player' : this.tile != null ? 'tile' : this._lmFollow !== undefined ? 'follow' : 'spectator',
+                tries: cap(Number(this._reconnectAttempts) || 0, 99), max: 8,
+                net: Spect._lmOffline() ? 'offline' : 'online',
+                vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                next: this.player ? 'stop' : 'slow-retry'
+            };
+            if (ep) {
+                ev['close'] = ep.close;
+                ev['clean'] = ep.clean;
+                ev['phase'] = ep.phase;
+                ev['nRefused'] = cap(ep.nRefused, 99);
+                ev['nNoOpen'] = cap(ep.nNoOpen, 99);
+                ev['nOpen'] = cap(ep.nOpen, 99);
+                ev['nWorld'] = cap(ep.nWorld, 99);
+                ev['episodeS'] = cap((now - ep.t0) / 1000, 86400);
+                if (ep.lastWorld)
+                    ev['worldAgeS'] = cap((now - ep.lastWorld) / 1000, 86400);
+            }
+            /* the main connection then (open with a world update in the last 5 s) and the Full Map tiles open */
+            const lm = typeof legendmod !== 'undefined' ? legendmod : null;
+            const lastWorld = lm ? Number(lm._lmLastWorldUpdate) || 0 : 0;
+            ev['main'] = lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() && lastWorld && Date.now() - lastWorld < 5000 ? 'ok' : 'down';
+            let tiles = 0, open = 0;
+            const list = Array.isArray(window.spects) ? window.spects : [];
+            for (let i = 0; i < list.length; i++) {
+                const s = list[i];
+                if (!s || s.tile == null)
+                    continue;
+                tiles++;
+                if (s.socket && s.socket.readyState === 1)
+                    open++;
+            }
+            ev['tiles'] = cap(tiles, 99);
+            ev['tilesOpen'] = cap(open, 99);
+            return ev;
         },
         /* #137 gap 1 (multibox README "Main connection lost, server change"): the main connection moves to
          * another server of the same game (world-session.js flushSpecsData 'move'). This unit keeps its
