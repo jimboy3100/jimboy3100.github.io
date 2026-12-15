@@ -476,7 +476,8 @@
         };
         var bStart = btn('start', 'btn-primary', function () { start(); });
         var bStop = btn('stop', 'btn-danger', function () { stop('stopped'); });
-        btn('clear', 'btn-default', function () { clear(); });
+        /* btn-primary like Start: btn-default drew white text on a white button in the LM theme (owner 2026-12-15) */
+        btn('clear', 'btn-primary', function () { clear(); });
         body.appendChild(acts);
         var showStatus = function () {
             st.textContent = t('st.' + status);
