@@ -379,7 +379,10 @@ interface LmApplication {
     _lastTop5Html?: string;
     /* the teamboard list's element when _lastTop5Html was written (_lmTop5Write: stored only after the write) */
     _lastTop5El?: HTMLElement;
-    _lmTop5Write(html: string, mass: number, players: number): void;
+    /* approx (#255 R12): the team total holds a row whose sum is not of one proven send (written with a leading ~) */
+    _lmTop5Write(html: string, mass: number, players: number, approx?: boolean): void;
+    /* #255 R12: a row's mass as the team list shows it: a leading ~ when the sum is not of one proven send */
+    _lmTop5Mass(p: LmTop5Row): string;
     /* the URL the teamboard shows for a teammate's skin (its picture's own URL or the canonical key once
      * ready); '' for no loadable skin URL, while it loads and after it failed (the Legend icon) */
     _lmTeamboardSkinSrc(skinUrl: unknown): string;

@@ -18735,8 +18735,59 @@ pending.push((async () => {
             units.length = 0;
             units.push(mk(2, 1000, 1500, 400, 'Two'));
             ext(tick()[1]);
-            r07['extOne'] = rowOf(clock);
-            check('#255 R07 (reviews 7711121540, 7715915028): one send of three blocks is 950 and exact; a version 2 block that also names slot 2 counts it once (it was counted twice: here the version 2 block alone, 750, not exact); a version 2 block of another send behind its own record holds the last total (950, not exact), then (send A\'s block expired, its players not known) the newest block alone, 675, not exact; on the extras-only route a pair is 950 but not exact, a lone block 1,000 and exact', r07['full'] === '950:exact' && r07['overlap'] === '750:not' && r07['missingV1'] === '950:not' && r07['missingLater'] === '675:not' && r07['extPair'] === '950:not' && r07['extOne'] === '1000:exact', JSON.stringify(r07));
+            r07['extOne'] = rowOf(clock) + ',' + rowOf(clock + 300);
+            check('#255 R07 (reviews 7711121540, 7715915028): one send of three blocks is 950 and exact; a version 2 block that also names slot 2 counts it once (it was counted twice: here the version 2 block alone, 750, not exact); a version 2 block of another send behind its own record holds the last total (950, not exact), then (send A\'s block expired, its players not known) the newest block alone, 675, not exact; on the extras-only route a pair is 950 but not exact, a lone block 1,000, exact once its send is settled (R11: not while a version 2 block of it may still come)', r07['full'] === '950:exact' && r07['overlap'] === '750:not' && r07['missingV1'] === '950:not' && r07['missingLater'] === '675:not' && r07['extPair'] === '950:not' && r07['extOne'] === '1000:not,1000:exact', JSON.stringify(r07));
+            /* R11 (review 7720683191): the reviewer's sequence with the real sender and receiver. P1 600, slots 2-6 of 100
+             * (version 1), slot 7 of 900 (version 2) */
+            const r11 = {};
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            for (let s = 2; s <= 6; s++)
+                units.push(mk(s, 100 * s, -50 * s, 100, 'S' + s));
+            units.push(mk(7, 700, -350, 900, 'S7'));
+            const q1 = tick();
+            feed(q1.slice(0, 2));
+            r11['v1Only'] = rowOf(clock);
+            clock += 20;
+            feed(q1.slice(2));
+            r11['v2In'] = rowOf(clock);
+            /* the next send: P1 800, slots 2-6 gone (an empty version 1 block), its version 2 block late */
+            clock += 1000;
+            LMs['playerMass'] = 800;
+            for (let s = 0; s < 5; s++)
+                units[s].active = false;
+            const q2 = tick();
+            feed(q2.slice(0, 2));
+            r11['emptyV1'] = rowOf(clock);
+            clock += 20;
+            feed(q2.slice(2));
+            r11['newV2'] = rowOf(clock);
+            /* a lost version 2 block: of the send with P7 at 500 only its record comes (its version 1 is no longer sent
+             * after the empty one); the held total of the last settled send (not exact) for 3 s from that send's blocks,
+             * then (the old version 2 expired) his record alone, no total */
+            clock += 1000;
+            units[5].playerMass = 500;
+            const q3 = tick();
+            feed(q3.slice(0, 1));
+            r11['q3'] = String(q3.length);
+            r11['lostV2'] = rowOf(clock + 300);
+            r11['lostLater'] = rowOf(clock + 2100);
+            /* steady state with version 1 only: a tick right after a send (its version 2 could still come) keeps the
+             * exact of the settled send before with the same versions, so the mark does not blink each second */
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            feed(tick());
+            const first = rowOf(clock);
+            clock += 1000;
+            feed(tick());
+            r11['steady'] = first + ',' + rowOf(clock) + ',' + rowOf(clock + 10);
+            check('#255 R11 (review 7720683191): version 1 of a send whose version 2 has not come is 1,100 but not exact (it was exact), with version 2 2,000 exact; after a newer empty version 1 the old head 600 and old version 2 900 are not added up as exact (it was 1,500 exact): the last settled total 2,000 is held, not exact, then 1,700 exact with the new version 2; a send whose version 2 block is lost holds 1,700 not exact (it was exact: the old blocks under a newer record), then (it expired) his record alone, 800; a version 1 only teammate is exact from his second send on, also right after a send', r11['v1Only'] === '1100:not' && r11['v2In'] === '2000:exact' && r11['emptyV1'] === '2000:not' && r11['newV2'] === '1700:exact' &&
+                r11['q3'] === '2' && r11['lostV2'] === '1700:not' && r11['lostLater'] === '800:not' && r11['steady'] === '1000:not,1000:exact,1000:exact', JSON.stringify(r11));
             /* R05: three (then four) teammates with 54 players each (P1 600 and 53 of 10: 1,130) */
             fresh();
             clock += 4000;
@@ -18894,7 +18945,7 @@ pending.push((async () => {
         const now = Date.now();
         const unit = (slot, mass, nick) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1 });
         /* the owner's block of the send before as _lmTeamUnitsIn keeps it (#255 R05: the total comes from it) */
-        const snap = () => ({ seq: 1, v1: { gen: 1, sure: true, head: 600, key: '1,1,600', at: now, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, pPid: 7, pKey: '1,1,600', pAt: now, pGen: 1, pUsed: 1, lost: 0, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', lastPid: 7, agg: -1, aggAt: 0, aggSlots: null });
+        const snap = () => ({ seq: 1, v1: { gen: 1, sure: true, head: 600, key: '1,1,600', at: now - 1000, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, pPid: 7, pKey: '1,1,600', pAt: now, pGen: 1, pUsed: 1, lost: 0, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', lastPid: 7, agg: -1, aggAt: 0, aggSlots: null });
         const out = [];
         let slotNicks = '';
         for (const skins of [false, true]) {
@@ -18911,6 +18962,25 @@ pending.push((async () => {
             const slots = a.top5[0]._lmSlots;
             slotNicks = slots ? slots.map((s) => s.nick + ':' + s.mass).join() : '';
         }
+        /* #255 R12 (review 7720683191): a total that is not of one proven send (row._lmAggExact false) is shown with a
+         * leading ~ in both styles and in the team total; a proven one and a plain record's row as before */
+        const approx = [];
+        const writes2 = [];
+        a['_lmTop5Write'] = (html, _m, _c, ap) => { writes2.push({ html, approx: !!ap }); };
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            for (const rowsIn of [
+                [{ id: 7, nick: 'X', x: 100, y: 0, mass: 1500, lbgpi: 0, _lmAggExact: false }, { id: 8, nick: 'Y', x: 100, y: 0, mass: 900, lbgpi: 0, _lmAggExact: true }, { id: 9, nick: 'Z', x: 100, y: 0, mass: 300, lbgpi: 0 }],
+                [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 900, lbgpi: 0, _lmAggExact: true }, { id: 9, nick: 'Z', x: 100, y: 0, mass: 300, lbgpi: 0 }]
+            ]) {
+                a.top5 = rowsIn;
+                writes2.length = 0;
+                app.displayTop5();
+                const w2 = writes2[writes2.length - 1];
+                const masses = w2 ? (w2.html.replace(/<[^>]*>/g, ' ').match(/\[~?\d+\]/g) || []).join('') : '';
+                approx.push(masses + '/' + (w2 ? w2.approx : 'none'));
+            }
+        }
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];
@@ -18918,6 +18988,7 @@ pending.push((async () => {
         a.top5 = [];
         settings['top5skins'] = false;
         check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
+        check('#255 R12 (review 7720683191, real displayTop5, both styles): a teammate total that is not of one proven send shows [~1500] and makes the team total approximate; a proven total and a plain record show as before, and with no such row the team total is exact', approx.join(';') === '[~1500][900][300]/true;[900][300]/false;[~1500][900][300]/true;[900][300]/false', approx.join(';'));
     }
     /* #257 TT-R02 (review 7710282902): the real displayTop5 marks the selected Team Target teammate's row, by his relay
      * id only (another teammate with his nick is not marked), in both list styles, in the HUD colour; nothing is marked
@@ -23434,6 +23505,83 @@ pending.push((async () => {
                 off === '[Tracking off]' && onAgain === '[500]' && expired === '[No position]' && dead === '[Dead]' && respawn === '[Waiting for position]' &&
                 left.id === 0 && left.st === 'The selected teammate left' && after === 'No teammate selected' &&
                 w1 === 1 && w2 === 1 && w3 === 1 && w4 === 2 && w5 === 4 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
+            info
+        };
+    });
+    /* #257 review 7720687838: TT-R10 his players' total follows #255's exactness (a total not of one proven send carries
+     * the team list's ~); TT-R11 the 60 s unavailable clear times the current selection's current unavailable spell (a
+     * new selection or a return starts it again; the 60 s policy stays); TT-R12 an entry whose place turns unverified
+     * between feeds shows no cached mass, total or summary at once, and the team tick drops the kept position */
+    scen('#257 TT-R10 / TT-R11 / TT-R12: an approximate total is shown as ~1500, an exact one as 1500; a new selection or a return does not inherit an earlier unavailable timer (cancelled after 60 s of its own); a place turned unverified between feeds shows [No position] without mass, total or summary, and a verified feed brings it back', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        const app = s.app;
+        const st = () => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        app.displayTop5 = () => { };
+        const a = s.cell(41, 'A');
+        const b = s.cell(42, 'B');
+        app.teamPlayers = [a, b];
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.readMessage(s.rec16(42, { alive: true }));
+        app.setTarget(41);
+        /* TT-R10 */
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: false }];
+        app._lmTargetHudSync();
+        const approx = st();
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: true }];
+        app._lmTargetHudSync();
+        const exact = st();
+        app.top5 = [];
+        /* TT-R12: his place turns unverified, no new feed */
+        a._lmNoDot = true;
+        app._lmTargetHudSync();
+        const unver = { st: st(), sum: s.node('#target-summary').shown };
+        clock.now += 100;
+        app._lmTargetReapply();
+        const tickDrop = { status: app.targetStatus, pos: !!app._lmTargetPos, st: st() };
+        a._lmNoDot = false;
+        clock.now += 100;
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const back = { st: st(), sum: s.node('#target-summary').shown };
+        /* TT-R11: A dead 59 s, then B (no position yet: unavailable) selected just before the tick */
+        const keep = () => { a.updateTime = clock.now; b.updateTime = clock.now; };
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep();
+        app.updateTeamPlayers();
+        clock.now += 59000;
+        keep();
+        app.updateTeamPlayers();
+        app.setTarget(42);
+        clock.now += 2000;
+        keep();
+        app.updateTeamPlayers();
+        const newSel = { id: app.targetID, status: app.targetStatus };
+        clock.now += 59000;
+        keep();
+        app.updateTeamPlayers();
+        const ownExpiry = app.targetID;
+        /* A unavailable 50 s, back (a position), unavailable again before the next tick: a new spell */
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.setTarget(41);
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep();
+        app.updateTeamPlayers();
+        clock.now += 50000;
+        keep();
+        app.updateTeamPlayers();
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const wasBack = app.targetStatus;
+        app.readMessage(s.rec16(41, { alive: false }));
+        clock.now += 15000;
+        keep();
+        app.updateTeamPlayers();
+        const reSpell = { id: app.targetID, status: app.targetStatus, wasBack };
+        const info = { approx, exact, unver, tickDrop, back, newSel, ownExpiry, reSpell };
+        return {
+            ok: approx === '[500] [All players: ~1500]' && exact === '[500] [All players: 1500]' &&
+                unver.st === '[No position]' && !unver.sum && tickDrop.status === 2 && !tickDrop.pos && tickDrop.st === '[No position]' &&
+                back.st === '[500]' && back.sum &&
+                newSel.id === 42 && newSel.status === 2 && ownExpiry === 0 && reSpell.id === 41 && reSpell.status === 2 && wasBack === 1,
             info
         };
     });

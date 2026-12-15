@@ -77,6 +77,14 @@
         _lmTgSeen(tp) {
             return tp.positionInitialized !== false && !tp._lmNoDot;
         },
+        /* #257 TT-R12 (review 7720687838): the kept position is usable now: there is one, it is fresh (3 s) and the selected
+         * teammate's entry (when the team list has him) still has a verified place (_lmTgSeen). The status line, the summary
+         * and the tick check it again between feeds, as the arrow, distance and sector do (_lmTargetLocal) */
+        _lmTgUsable() {
+            if (!this._lmTargetPos || !this._lmTgFresh(this._lmTargetPosAt)) return false;
+            var ti = this.targetID ? this.checkPlayerID(this.targetID) : null, tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
+            return !(tm && !this._lmTgSeen(tm));
+        },
         /* a relay's coordinate or mass: only a finite number (all three relays read numbers; no null, '',
          * true or text ever becomes 0), else null */
         _lmTgNum(v) {
@@ -375,6 +383,9 @@
                 this._lmTargetMass = null;
                 this._lmTgHadPos = false;
                 this._lmTgDeadSeen = false;
+                /* #257 TT-R11: nor the previous teammate's unavailable timer */
+                this._lmTargetDeadAt = 0;
+                this._lmTargetDeadId = 0;
                 this.targetLbgpi = (teamPlayer.lbgpi !== undefined && teamPlayer.lbgpi !== null) ? teamPlayer.lbgpi : undefined;
             }
             /* selecting a teammate is the choice to target it */
@@ -416,6 +427,11 @@
             else this._lmTargetHudSync();
         },
         setTargetStatus(type) {
+            /* #257 TT-R11 (review 7720687838): the 60 s unavailable clear (updateTeamPlayers) times the selected teammate's
+             * current unavailable spell only: it starts when he becomes unavailable and ends on a cancel, another
+             * selection or his return (before, a later selection inherited a previous teammate's nearly spent timer) */
+            if (type !== 2 || this.targetStatus !== 2) { this._lmTargetDeadAt = 0; this._lmTargetDeadId = 0; }
+            if (type === 2 && !this._lmTargetDeadAt) { this._lmTargetDeadAt = Date.now(); this._lmTargetDeadId = this.targetID; }
             switch (type) {
                 case 0:
                     /* #228 TT-R08: a cancelled target leaves no point for the camera (ws-aim-auth.js follows targetX/Y
@@ -552,27 +568,35 @@
                 var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? list[ti] : null;
                 if (tm && !tm.alive && this._lmTgDeadSeen) st = '[' + this.escapeHTML(typeof Languageletter369 === 'string' ? Languageletter369 : '') + ']';
                 else st = '[' + this.escapeHTML(this._lmTgText(tm && tm.alive && !this._lmTgHadPos ? 'teamtarget.waiting' : 'teamtarget.noPosition')) + ']';
+            } else if (this.targetStatus === 1 && !this._lmTgUsable()) {
+                /* #257 TT-R12 (review 7720687838): his kept position is no longer usable (expired, or his entry's place no
+                 * longer a verified one) before the next feed or team tick: no cached mass or total as if available */
+                st = '[' + this.escapeHTML(this._lmTgText(this._lmTgHadPos ? 'teamtarget.noPosition' : 'teamtarget.waiting')) + ']';
             } else if (this.targeting && this.targetStatus === 1) {
                 var m = this._lmTargetMass;
                 if (typeof m === 'number' && this._lmTgFresh(this._lmTargetMassAt)) st = '[' + this.escapeHTML(this.shortMassFormat(m)) + ']';
                 var all = this._lmTargetOwnerMass();
-                if (all > 0) st += (st ? ' ' : '') + '[' + this.escapeHTML(this._lmTgText('teamtarget.allPlayers', this.shortMassFormat(all))) + ']';
+                if (all) st += (st ? ' ' : '') + '[' + this.escapeHTML(this._lmTgText('teamtarget.allPlayers', all)) + ']';
             }
             if (!this.targeting) st += (st ? ' ' : '') + '[' + this.escapeHTML(this._lmTgText('teamtarget.trackingOff')) + ']';
             return st;
         },
         /* #257 TT-R06: the total of all the selected teammate's players, as his team list row holds it (#255
          * _lmTeamUnitsTick: from his blocks of one send, by his relay id), only when that row counts more than one player;
-         * else 0. Never a mass at his position: the position and the mass in [..] stay the reported player's */
+         * else ''. Never a mass at his position: the position and the mass in [..] stay the reported player's. #257 TT-R10
+         * (review 7720687838): formatted as the team list shows it (app-hud.js _lmTop5Mass), so a total that is not of one
+         * proven send (#255 row._lmAggExact false: held, the newest block alone, an inferred pair, an open send) carries
+         * the same leading ~ and is never shown as an exact one */
         _lmTargetOwnerMass() {
             var rows = this.top5 || [];
             for (var i = 0; i < rows.length; i++) {
                 var row = rows[i];
                 if (!row || row.id !== this.targetID) continue;
                 var n = row._lmSlots ? row._lmSlots.length : 0, mass = Number(row.mass);
-                return n > 1 && Number.isFinite(mass) && mass > 0 ? mass : 0;
+                if (!(n > 1 && Number.isFinite(mass) && mass > 0)) return '';
+                return typeof this._lmTop5Mass === 'function' ? this._lmTop5Mass(row) : (row._lmAggExact === false ? '~' : '') + this.shortMassFormat(mass);
             }
-            return 0;
+            return '';
         },
         /* The one place that decides what the Team Target HUD shows (Show targeting, the selection, its
          * availability, targeting on/off, the open actions), after every change of them and a HUD rebuild. */
@@ -587,7 +611,7 @@
                 var tp = list[i];
                 if (tp && tp.id !== this.targetID && this._lmTargetable(tp)) other = true;
             }
-            var live = has && this.targeting && this.targetStatus === 1 && !!this._lmTargetPos;
+            var live = has && this.targeting && this.targetStatus === 1 && this._lmTgUsable();
             if (this._lmTgSet('#target-hud', 'shown', show && (has || open) ? '1' : '0')) {
                 /* the minimap toolbar keeps off the target box (panel-toggles.js OBSTACLES): placed again when it comes or goes */
                 var ui = window.LM && window.LM.ui;
@@ -653,7 +677,9 @@
         _lmTargetReapply() {
             if (!this.targetID) return;
             if (typeof this._lmTargetMass === 'number' && !this._lmTgFresh(this._lmTargetMassAt)) this._lmTargetMass = null;
-            if (this._lmTargetPos && !this._lmTgFresh(this._lmTargetPosAt)) this._lmTargetPos = null;
+            /* #257 TT-R12: also a position whose entry's place is no longer a verified one (TT-R09) is dropped here,
+             * without waiting for his next feed */
+            if (this._lmTargetPos && !this._lmTgUsable()) { this._lmTargetPos = null; this._lmTargetMass = null; }
             var pos = this._lmTargetPos;
             if (!pos) {
                 if (this.targetStatus === 1) this.setTargetStatus(2);
