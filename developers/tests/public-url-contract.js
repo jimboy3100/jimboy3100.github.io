@@ -3538,11 +3538,12 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     assert.match(js, /function reinjectHudIfMissing\(\)\s*\{[^}]*if \(typeof win\.injectHUD === 'function' && win\.LM_Companion\)\s*win\.LM_Companion\.ensure\(\);\s*\}/, 'reinjectHudIfMissing also keeps the Companion entry');
     assert.match(js, /settingsObserver = new MutationObserver[\s\S]{0,200}?reinjectHudIfMissing\(\);\s*injectSettingsButtons\(\);/, 'the cloud-button body observer re-injects the window');
     assert.match(js, /settingsPoll = setInterval\(\(\) => \{\s*reinjectHudIfMissing\(\);/, 'the cloud-button poll re-injects the window');
-    // The Backspace handler opens the window through openSearch (shared with the Companion's Team tab, #258), which
+    // The search hotkey (Backspace by default, #272) opens the window through openSearch (shared with the Companion's Team tab, #258), which
     // rebuilds the window when missing and null-guards every lookup (no crash on null).
-    const back = js.slice(js.indexOf('e.keyCode === 8'));
-    assert(back.length > 0, 'the Backspace handler exists');
-    assert.match(back.slice(0, back.indexOf('});')), /e\.preventDefault\(\);\s*openSearch\(\);/, 'Backspace opens the search window');
+    assert.match(js, /LDA_SEARCH_DEF = 'BACK_SPACE';[\s\S]{0,400}c === 8 \? 'BACK_SPACE'/, 'Backspace is the default search key');
+    const back = js.slice(js.indexOf('if (ldaChoosing) {'));
+    assert(back.length > 0, 'the search keydown handler exists');
+    assert.match(back.slice(0, back.indexOf('});')), /e\.preventDefault\(\);\s*openSearch\(\);/, 'search key opens the search window');
     const opener = js.slice(js.indexOf('function openSearch()'));
     const handler = opener.slice(0, opener.indexOf('function hideUI()'));
     assert(handler.length > 0, 'openSearch exists');

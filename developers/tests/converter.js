@@ -377,10 +377,9 @@ check('CV-R07: an invalid Delta key or mouse name is not converted and does not 
     skipReason(r, 'hotkeys', 'hk-popSplit = BAD MOUSE', 'unknown Delta mouse button');
     skipReason(r, 'hotkeys', 'hk-split', 'LegendMod keeps its default key for it');
 });
-check('CV-R07: keys Legend Mod refuses (browser keys, Esc of Close window) are reported', () => {
+check('CV-R07: keys Legend Mod refuses (browser keys) are reported', () => {
     const r = conv({ version: 1, deltaHotkeys: { 'hk-pause': D('ESC'), 'hk-feed': D('CTRL+W'), 'hk-split': D('CTRL+ALT+SPACE') } });
-    assert.deepEqual(okOut(r)['ogarioHotkeys'], { 'CTRL+ALT+SPACE': 'hk-split' });
-    skipReason(r, 'hotkeys', 'hk-pause = ESC', 'Close window key');
+    assert.deepEqual(okOut(r)['ogarioHotkeys'], { ESC: 'hk-pause', 'CTRL+ALT+SPACE': 'hk-split' });
     skipReason(r, 'hotkeys', 'hk-feed = CTRL+W', 'the browser keeps it');
 });
 check('CV-R07: a Legend Mod key in Delta\'s spelling is refused, no two Delta actions on one key, the action keeps Delta\'s key', () => {
