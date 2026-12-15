@@ -22769,6 +22769,72 @@ pending.push((async () => {
             info
         };
     });
+    /* #257 review 7720687838: TT-R10 his players' total follows #255's exactness (a total not of one proven send carries
+     * the team list's ~); TT-R11 the 60 s unavailable clear times the current selection's current unavailable spell (a
+     * new selection or a return starts it again; the 60 s policy stays); TT-R12 an entry whose place turns unverified
+     * between feeds shows no cached mass, total or summary at once, and the team tick drops the kept position */
+    scen('#257 TT-R10 / TT-R11 / TT-R12: an approximate total is shown as ~1500, an exact one as 1500; a new selection or a return does not inherit an earlier unavailable timer (cancelled after 60 s of its own); a place turned unverified between feeds shows [No position] without mass, total or summary, and a verified feed brings it back', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        type StApp = TgApp & { top5: unknown[]; top5pos?: unknown; displayTop5(): void };
+        const app = s.app as unknown as StApp;
+        const st = (): string => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        app.displayTop5 = () => { };
+        const a = s.cell(41, 'A') as TgMate & { _lmNoDot?: boolean };
+        const b = s.cell(42, 'B');
+        app.teamPlayers = [a, b];
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.readMessage(s.rec16(42, { alive: true }));
+        app.setTarget(41);
+        /* TT-R10 */
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: false }];
+        app._lmTargetHudSync();
+        const approx = st();
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: true }];
+        app._lmTargetHudSync();
+        const exact = st();
+        app.top5 = [];
+        /* TT-R12: his place turns unverified, no new feed */
+        a._lmNoDot = true;
+        app._lmTargetHudSync();
+        const unver = { st: st(), sum: s.node('#target-summary').shown };
+        clock.now += 100;
+        app._lmTargetReapply();
+        const tickDrop = { status: app.targetStatus, pos: !!app._lmTargetPos, st: st() };
+        a._lmNoDot = false;
+        clock.now += 100;
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const back = { st: st(), sum: s.node('#target-summary').shown };
+        /* TT-R11: A dead 59 s, then B (no position yet: unavailable) selected just before the tick */
+        const keep = (): void => { a.updateTime = clock.now; b.updateTime = clock.now; };
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep(); app.updateTeamPlayers();
+        clock.now += 59000; keep(); app.updateTeamPlayers();
+        app.setTarget(42);
+        clock.now += 2000; keep(); app.updateTeamPlayers();
+        const newSel = { id: app.targetID, status: app.targetStatus };
+        clock.now += 59000; keep(); app.updateTeamPlayers();
+        const ownExpiry = app.targetID;
+        /* A unavailable 50 s, back (a position), unavailable again before the next tick: a new spell */
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.setTarget(41);
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep(); app.updateTeamPlayers();
+        clock.now += 50000; keep(); app.updateTeamPlayers();
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const wasBack = app.targetStatus;
+        app.readMessage(s.rec16(41, { alive: false }));
+        clock.now += 15000; keep(); app.updateTeamPlayers();
+        const reSpell = { id: app.targetID, status: app.targetStatus, wasBack };
+        const info = { approx, exact, unver, tickDrop, back, newSel, ownExpiry, reSpell };
+        return {
+            ok: approx === '[500] [All players: ~1500]' && exact === '[500] [All players: 1500]' &&
+                unver.st === '[No position]' && !unver.sum && tickDrop.status === 2 && !tickDrop.pos && tickDrop.st === '[No position]' &&
+                back.st === '[500]' && back.sum &&
+                newSel.id === 42 && newSel.status === 2 && ownExpiry === 0 && reSpell.id === 41 && reSpell.status === 2 && wasBack === 1,
+            info
+        };
+    });
     /* #257: the real edge drawing (modules/hudhelpers.js frame) with the real projection (mb-camera-hud.js
      * lmWorldToScreen): one Team Target arrow while the point is off the screen, none on it; the direction is the
      * screen direction at every zoom and side; its look is its own (an open chevron and a reticle: strokes and arcs,

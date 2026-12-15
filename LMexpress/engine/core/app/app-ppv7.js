@@ -3822,15 +3822,22 @@
             }
             /* A target that left the party or disconnected stayed on "[dead]" until cancelled by
              * hand. A dead target normally comes back alive on respawn; clear it after 60 s. */
+            /* #257 TT-R11 (review 7720687838): the timer is the selected teammate's current unavailable spell's
+             * (setTargetStatus starts and ends it); one of another selection starts again */
             if (this.targetStatus === 2 && this.targetID) {
-                this._lmTargetDeadAt = this._lmTargetDeadAt || Date.now();
+                if (!this._lmTargetDeadAt || this._lmTargetDeadId !== this.targetID) {
+                    this._lmTargetDeadAt = Date.now();
+                    this._lmTargetDeadId = this.targetID;
+                }
                 if (Date.now() - this._lmTargetDeadAt > 60000) {
                     this._lmTargetDeadAt = 0;
+                    this._lmTargetDeadId = 0;
                     this.cancelTargeting();
                 }
             }
             else {
                 this._lmTargetDeadAt = 0;
+                this._lmTargetDeadId = 0;
             }
             var t = 0;
             for (; t < this.teamPlayers.length; t++) {

@@ -267,6 +267,8 @@ interface LmApplication {
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
     /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
     _lmTgSeen(tp: LmTeamMate): boolean;
+    /* #257 TT-R12: the kept position is there, fresh and (with his entry on the team list) of a verified place */
+    _lmTgUsable(): boolean;
     /* #257 TT-R04: the kept position in the drawn world frame (Expanding Land's raw coordinates kept), the one conversion; the target point from it; the distance shown (NaN: none), measured at most every 250 ms */
     _lmTargetLocal(out: { x: number; y: number }): boolean;
     _lmTargetPoint(): void;
@@ -281,7 +283,7 @@ interface LmApplication {
     /* a teamtarget.* text, with one {0} value when arg is given; '' while the pack lacks it */
     _lmTgText(key: string, arg?: string | number): string;
     /* #257 TT-R06: the selected teammate's team list row total when it counts more than one of his players (#255), else 0 */
-    _lmTargetOwnerMass(): number;
+    _lmTargetOwnerMass(): string;
     /* #257 TT-R07: the selected teammate left the list: the selection clears and the status says so */
     _lmTargetLeft(): void;
     /* #257 TT-R07: this life had a fresh verified position; a relay reported its death; the selected teammate left */
@@ -663,6 +665,8 @@ interface LmApplication {
     _lmWaveRecvN?: number;
     /* Date.now() since the target is dead (0: alive or none) */
     _lmTargetDeadAt?: number;
+    /* #257 TT-R11: the selected teammate (targetID) whose unavailable spell _lmTargetDeadAt times */
+    _lmTargetDeadId?: number | string;
     connect(): void;
     closeConnection(keepRecovery?: boolean): void;
     reconnect(): void;
