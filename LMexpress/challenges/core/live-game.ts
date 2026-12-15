@@ -1810,9 +1810,11 @@
     function valid(a: LmLiveAward | null | undefined, scope: string): a is LmLiveAward {
         return !!a && a.scope === scope && typeof a.id === 'string' && a.slot >= 1 && a.slot <= 5 && /^\d\d-\d\d$/.test(String(a.date));
     }
-    function summary(): Promise<LmDailySummary> {
+    /* fresh: the ledger is read again, not the cached totals (the Today view found another ledger state in its own
+     * read, an award of another tab: #251 MED-DC-LEDGER-EPOCH) */
+    function summary(fresh?: boolean): Promise<LmDailySummary> {
         const scope = scopeOf(), now = Date.now(), date = utcDate(now), hit = summaries.get(scope);
-        if (hit && hit.date === date && hit.epoch === ledgerEpoch && now >= hit.at && now - hit.at < SUMMARY_TTL) return hit.p;
+        if (fresh !== true && hit && hit.date === date && hit.epoch === ledgerEpoch && now >= hit.at && now - hit.at < SUMMARY_TTL) return hit.p;
         const p = buildSummary(scope, now, ledgerEpoch);
         keep(summaries, scope, { at: now, date, epoch: ledgerEpoch, p }, SCOPES_MAX);
         p.catch(function () { const h = summaries.get(scope); if (h && h.p === p) summaries.delete(scope); });
@@ -1872,15 +1874,29 @@
         const v = a.view();
         return v ? Object.freeze({ scope: a.scope, year: a.year, date: a.date, state: v.status, slots: v.slots, joined: !!life && lifeJoined }) : null;
     }
+    /* #251 / #265 MED-DC-DAY-SNAPSHOT: one Today snapshot is one scope and one UTC day. The reads are awaited, so a
+     * read that ends after the day or the account changed is read again for the current one (at most TODAY_READS in
+     * all), and the live counters are taken only when they belong to the snapshot's scope and day.
+     * MED-DC-LEDGER-EPOCH: its epoch is the ledger epoch when the read started (an award committed during the read
+     * moves the epoch past it, so the view reads again), never the epoch after the awaits. */
+    const TODAY_READS = 3;
     async function today(): Promise<LmDailyToday> {
-        const scope = scopeOf(), now = Date.now();
+        for (let n = 1; ; n++) {
+            const t = await todayOnce();
+            const now = DailyTrophies.utcDay(Date.now());
+            if ((t.scope === scopeOf() && t.year === now.year && t.date === now.date) || n >= TODAY_READS) return t;
+        }
+    }
+    async function todayOnce(): Promise<LmDailyToday> {
+        const scope = scopeOf(), now = Date.now(), e0 = ledgerEpoch;
         const store = await ledger();
         const L = DailyTrophies, d = L.utcDay(now);
         let read: { readonly awarded: readonly number[] };
         try { read = await store.read(L.key(scope, d.year, d.date)); } catch (e) { profileStore = null; throw e; }
         let day: LmDailyDescription | null = null;
         try { day = await describe(d.date); } catch (e) { day = null; }
-        const v = live(), a = act;
+        const lv = live(), a = act;
+        const v = lv && lv.scope === scope && lv.year === d.year && lv.date === d.date ? lv : null;
         /* #251 DC-P03: today is tracked here but no day runs in the SDK (its package or ledger failed, another tab):
          * Today names that state, never a counting slot. DC-251-R03: checked for the current scope and date, it wins over the
          * page's host reason (a gameplay notice such as mode or source), which would otherwise hide why nothing is tracked */
@@ -1890,7 +1906,7 @@
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
             /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
              * live slot completion is this page's evaluation, awarded is the ledger's commit */
-            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (held || reason || (v ? v.state : '') || (day ? '' : 'unpublished')), epoch: ledgerEpoch
+            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (held || reason || (v ? v.state : '') || (day ? '' : 'unpublished')), epoch: e0
         });
     }
     async function history(before: string | null, limit: number): Promise<LmDailyPage> {

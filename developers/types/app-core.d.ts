@@ -695,14 +695,15 @@ interface LmDailyToday {
     readonly joined: boolean;
     /* why today is not tracked here ('' while it is) */
     readonly reason: string;
-    /* the page's ledger epoch at the read */
+    /* the page's ledger epoch when the read started (#251 MED-DC-LEDGER-EPOCH: an award committed during it moves past it) */
     readonly epoch?: number;
 }
 interface LmDailyAward { readonly id: string; readonly year: number; readonly date: string; readonly slot: number; readonly trophies: number; readonly at: number; readonly revision?: number }
 interface LmDailyPage { readonly scope: string; readonly awards: readonly LmDailyAward[]; readonly next: string | null }
 interface LmDailyApi {
     scope(): string;
-    summary(): Promise<LmDailySummary>;
+    /* fresh: read the ledger again, not the cached totals (#251 MED-DC-LEDGER-EPOCH: Today found another ledger state) */
+    summary(fresh?: boolean): Promise<LmDailySummary>;
     today(): Promise<LmDailyToday>;
     /* one page (1-50) of awards, newest first, after the id before (null: the newest) */
     history(before: string | null, limit: number): Promise<LmDailyPage>;

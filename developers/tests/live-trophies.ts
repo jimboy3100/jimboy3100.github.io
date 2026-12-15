@@ -1301,6 +1301,33 @@ async function rolloverDoneTests(): Promise<void> {
     check('DC-C02 (#238) the next day unpublished (06-16 not in the manifest): the finished day still ends at midnight, the collector is off, nothing more is tracked',
         !lf.hooks() && lf.game().reason() === 'unpublished' && [...(lf.idb.data.get('awards') || new Map()).keys()].every(k => /06-15/.test(k)), [lf.game().reason(), lf.loads]);
 }
+/* #251 MED-DC-DAY-SNAPSHOT (review intake 7721603973): a Today read that starts a moment before UTC midnight and ends
+ * after it, with the next day's tracker running by then, never labels the next day's counters with the day before: it
+ * is read again for the current day. The snapshot's epoch is the one at its start (MED-DC-LEDGER-EPOCH). */
+async function todaySnapshotTests(): Promise<void> {
+    const caps = ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'];
+    const p = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'none', caps);
+    p.ctx['lmTrophyFixtureDate'] = '06-16';
+    p.setWall(Date.UTC(2027, 5, 16, 0, 0, 10));
+    own(p, 41, 50);
+    p.conn.play = true; p.conn._lmLife = 1;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-16/r1') >= 0);
+    await quiet();
+    p.packet();
+    await quiet();
+    const tracked = daily(p).live();
+    /* the read starts at 23:59:59 of 06-15; the clock is past midnight when its awaits end */
+    p.setWall(Date.UTC(2027, 5, 15, 23, 59, 59));
+    const e0 = daily(p).epoch();
+    const pending = daily(p).today();
+    p.setWall(Date.UTC(2027, 5, 16, 0, 0, 20));
+    const t = await pending as DailyToday & { year: number; resetAt: number; epoch?: number };
+    check('MED-DC-DAY-SNAPSHOT (#251) a Today read across UTC midnight is read again for the current day: 06-16 with its own counters and reset (not 06-15 labels on 06-16 counters); its epoch is the one at its start',
+        !!tracked && tracked.date === '06-16' && t.date === '06-16' && !!t.live && t.resetAt === Date.UTC(2027, 5, 17) && t.epoch === e0,
+        [tracked && tracked.date, t.date, !!t.live, t.resetAt, t.epoch, e0]);
+    await p.game().stop();
+}
 /* #238 DC-V01: readiness. A transient load failure: the spawns within 5 minutes load nothing and nothing waits for it;
  * the first spawn after them activates again through the same loader, and the life running then is a joined one (its
  * spawn came before the collector was installed: never a confirmed spawn); the next spawn is a confirmed one */
@@ -2557,6 +2584,39 @@ async function profileTests(): Promise<void> {
         (cal.match(/class="lm-dc-day[ "]/g) || []).length === 30 && !dayBtn(31) && /aria-current="date"/.test(dayBtn(15)) && /lm-dc-is-today/.test(dayBtn(15)) && /lm-dc-is-future/.test(dayBtn(16)) && !/lm-dc-is-future/.test(dayBtn(14)) &&
         (dayBtn(2).match(/lm-dc-pip on/g) || []).length === 5 && (dayBtn(15).match(/lm-dc-pip on/g) || []).length === 2 && (dayBtn(3).match(/lm-dc-pip on/g) || []).length === 0 &&
         /lm-dc-on/.test(dayBtn(2)) && !/lm-dc-on/.test(dayBtn(3)) && (cal.match(/<span aria-hidden="true"><\/span>/g) || []).length === 1 && cal.indexOf(inHtml('modules.daily.calSummary', { days: 2, full: 1 })) >= 0, cal.slice(0, 600));
+    /* #251 MED-DC-DAY-SNAPSHOT / MED-DC-LEDGER-EPOCH (review intake 7721603973): Today's two reads are one snapshot. An
+     * award of another tab between the reads (the day's trials [1] but the totals' [1, 3]) or a read of another UTC day
+     * is read once more, the totals fresh from the ledger; a difference that stays is shown after that one re-read (no
+     * loop); the view keeps the older of the reads' start epochs */
+    {
+        const calls = { today: 0, fresh: 0, cached: 0 };
+        let todays: object[] = [], sums: object[] = [];
+        const nextOf = (list: object[]): object => (list.length > 1 ? list.shift() as object : list[0] as object);
+        const Gv = { daily: Object.assign({}, (G as { daily: object }).daily, {
+            scope: () => 'agario:u1', epoch: () => 5, live: () => null,
+            today: () => { calls.today++; return Promise.resolve(nextOf(todays)); },
+            summary: (fresh?: boolean) => { if (fresh) calls.fresh++; else calls.cached++; return Promise.resolve(nextOf(sums)); }
+        }) };
+        const tday = (o: object): object => Object.assign({}, today, { reason: '', epoch: 5 }, o);
+        const sday = (o: object): object => Object.assign({}, sum, { todaySlots: [1, 3], epoch: 5 }, o);
+        if (!dom.el('lm-daily-modal')) dom.add('lm-daily-modal');
+        o.ctx['LMLiveGame'] = Gv;
+        const paint = async (t: object[], s: object[]): Promise<{ calls: string; shown: unknown; epoch: unknown }> => {
+            calls.today = calls.fresh = calls.cached = 0; todays = t; sums = s;
+            vm.runInContext("_lmDcView.tab = 'today'; _lmDcView.detail = null; _lmDcView.today = null; _lmDcView.painting = 0; _lmDcPaint(++_lmDcGen)", o.ctx);
+            for (let i = 0; i < 8; i++) await settle();
+            const v = vm.runInContext('_lmDcView', o.ctx) as { today: { awarded: number[]; date: string } | null; shownEpoch: number };
+            return { calls: calls.today + '/' + calls.cached + '/' + calls.fresh, shown: v.today ? v.today.date + ':' + v.today.awarded.join('') : null, epoch: v.shownEpoch };
+        };
+        const join = await paint([tday({ awarded: [1] }), tday({ awarded: [1, 3] })], [sday({})]);
+        const dayChange = await paint([tday({ date: '06-16', awarded: [] }), tday({ awarded: [1, 3] })], [sday({})]);
+        const stays = await paint([tday({ awarded: [1] })], [sday({})]);
+        const epochs = await paint([tday({ awarded: [1, 3], epoch: 4 })], [sday({ epoch: 5 })]);
+        o.ctx['LMLiveGame'] = G;
+        check('MED-DC-DAY-SNAPSHOT / MED-DC-LEDGER-EPOCH (#251) Today\'s reads are one snapshot: trials [1] against totals [1, 3] (an award of another tab between the reads) and a read of another UTC day are read once more with fresh totals and shown consistent; a difference that stays is shown after that one re-read (no loop); the view keeps the older start epoch (4, not 5)',
+            join.calls === '2/1/1' && join.shown === '06-15:13' && dayChange.calls === '2/1/1' && dayChange.shown === '06-15:13' && stays.calls === '2/1/1' && stays.shown === '06-15:1' &&
+            epochs.calls === '1/1/0' && epochs.epoch === 4, [join, dayChange, stays, epochs]);
+    }
     o.ctx['LMLiveGame'] = undefined; o.ctx['_lmLoader'] = undefined;
     vm.runInContext('_lmBadgesReset()', o.ctx);
     open();
@@ -3804,6 +3864,7 @@ async function trophyDbCloseTests(): Promise<void> {
     await pureSkillTests();
     await teamsMultiboxTests();
     await rolloverDoneTests();
+    await todaySnapshotTests();
     await readinessTests();
     await activationRetryTests();
     await relayClaimTests();

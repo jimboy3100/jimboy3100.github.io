@@ -1079,6 +1079,24 @@ function _lmDcLoadTitles(G: LmLiveGameApi, gen: number, el: HTMLElement) {
         }).catch(function () { /* the tile keeps 'Trial n' */ });
     });
 }
+/* Today's two reads (the day and the totals) as one snapshot (#251, review intake 7721603973). MED-DC-DAY-SNAPSHOT:
+ * both of one scope and one UTC day; MED-DC-LEDGER-EPOCH: of one ledger state, today's awarded trials the totals'
+ * trials of today. Reads that disagree (the day changed between them, an award of another tab landed between them)
+ * are read once more, the totals from the ledger, not the cache; a difference that stays (an award merged from
+ * another device has no day record) is shown as read: no loop. */
+var _lmDcTodayReads = 2;
+function _lmDcTodaySame(t: LmDailyToday, s: LmDailySummary): boolean {
+    if (t.scope !== s.scope || t.year !== s.year || t.date !== s.date) return false;
+    var a = t.awarded.slice().sort().join(), b = s.todaySlots.slice().sort().join();
+    return a === b;
+}
+function _lmDcTodayRead(G: LmLiveGameApi, n?: number): Promise<[LmDailyToday, LmDailySummary]> {
+    var tries = n || 1;
+    return Promise.all([G.daily.today(), G.daily.summary(tries > 1)]).then(function (r): [LmDailyToday, LmDailySummary] | Promise<[LmDailyToday, LmDailySummary]> {
+        if (_lmDcTodaySame(r[0], r[1]) || tries >= _lmDcTodayReads || G.daily.scope() !== r[0].scope) return r;
+        return _lmDcTodayRead(G, tries + 1);
+    });
+}
 function _lmDcPaint(gen: number, keep?: boolean) {
     var body = document.getElementById('lm-daily-body');
     if (!body) return;
@@ -1100,9 +1118,11 @@ function _lmDcPaint(gen: number, keep?: boolean) {
             show(_lmDcDetailHtml(G, dd, ds, r[0], r[1], lv));
             if (cur) _lmDcTick(true);
         }); }
-        if (tab === 'today') return Promise.all([G.daily.today(), G.daily.summary()]).then(function (r) {
+        if (tab === 'today') return _lmDcTodayRead(G).then(function (r) {
             if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope) return;
-            v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.shownEpoch = r[1].epoch;
+            /* MED-DC-LEDGER-EPOCH: the older of the two reads' start epochs, so an award committed during either read
+             * reads the view again (the 15 s clock compares it) */
+            v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.shownEpoch = Math.min(r[1].epoch, typeof r[0].epoch === 'number' ? r[0].epoch : r[1].epoch);
             show(_lmDcStats(r[1]) + _lmDcToday(G, r[0], r[1]));
         });
         if (tab === 'month') return G.daily.summary().then(function (s) {
