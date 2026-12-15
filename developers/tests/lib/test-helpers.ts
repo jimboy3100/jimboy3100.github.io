@@ -12,6 +12,8 @@
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
  *   actionPolicySource() / loadActionPolicy(ctx)  the manual action policy (runtime-globals.js
  *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
+ *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
+ *                                   LmCoordSpaces, lmCoords), the same way
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  * const { codeBlock } = require('./lib/test-helpers.js'); */
@@ -139,6 +141,18 @@ function actionPolicySource(): string {
 function loadActionPolicy(ctx: vm.Context): void {
     vm.runInContext(actionPolicySource(), ctx);
 }
+/* the coordinate-space converter (engine/spect/coords.js: class LmCoordSpaces and its one instance,
+ * lmCoords, #253 RC-06) for a harness that runs the real camera, cursor, map-circle, Rotate Map or
+ * connection-transform code; the old global wrappers (lmMainCentre ...) are cut by the harness itself */
+function coordSpacesSource(): string {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'engine', 'spect', 'coords.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cls = codeBlock(src, 'var LmCoordSpaces = class LmCoordSpaces {'), inst = 'var lmCoords = new LmCoordSpaces();';
+    if (!cls || src.indexOf(inst) < 0) throw new Error('coords.js: class LmCoordSpaces / lmCoords not found');
+    return cls + ';\n' + inst + '\n';
+}
+function loadCoordSpaces(ctx: vm.Context): void {
+    vm.runInContext(coordSpacesSource(), ctx);
+}
 
 /* the localStorage a harness stands in for: what modules/utils/_namespace.js calls on it */
 interface LmStorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void; }
@@ -227,5 +241,5 @@ function scenarioGroups(names: readonly string[], argv: readonly string[] = proc
     };
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, realLmUtil, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, finishPromise, scenarioGroups };
 export = api;

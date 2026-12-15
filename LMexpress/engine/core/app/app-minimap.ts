@@ -135,15 +135,11 @@
             if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(LM.viewX) || !Number.isFinite(LM.viewY)) return;
             LM._worldSpecPanX = wx - LM.viewX;
             LM._worldSpecPanY = wy - LM.viewY;
-            /* the same circular clamp as the World Spectate camera */
-            var mnX = Number(LM.mapMinX), mxX = Number(LM.mapMaxX), mnY = Number(LM.mapMinY), mxY = Number(LM.mapMaxY);
-            if (Number.isFinite(mnX) && Number.isFinite(mxX) && mxX > mnX && Number.isFinite(mnY) && Number.isFinite(mxY) && mxY > mnY) {
-                var cx = (mnX + mxX) / 2, cy = (mnY + mxY) / 2, rad = Math.min(mxX - mnX, mxY - mnY) / 2;
-                var dx = wx - cx, dy = wy - cy, dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > rad && dist > 0) {
-                    LM._worldSpecPanX = cx + dx * rad / dist - LM.viewX;
-                    LM._worldSpecPanY = cy + dy * rad / dist - LM.viewY;
-                }
+            /* the World Spectate camera's circular clamp (lmCoords.mapCircleClamp, #253 ROOT-A09-04) */
+            var on = { x: 0, y: 0 };
+            if (lmCoords.mapCircleClamp(LM, wx, wy, on)) {
+                LM._worldSpecPanX = on.x - LM.viewX;
+                LM._worldSpecPanY = on.y - LM.viewY;
             }
         },
         drawMiniMap() {

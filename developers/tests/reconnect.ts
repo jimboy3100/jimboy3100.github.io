@@ -5834,7 +5834,7 @@ groups.on() && (() => {
         ctx['application'] = app;
         const dr: Record<string, unknown> = { getMultiboxFrame: () => null, setScale() { } };
         ctx['drawRender'] = dr;
-        vm.createContext(ctx);
+        vm.createContext(ctx); testHelpers.loadCoordSpaces(ctx);
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
                 .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
@@ -8198,8 +8198,8 @@ groups.on() && (() => {
         legendmod: LM, spects: [], _lmHooks: { has: (n: string) => n === 'mapFlip', emit: (n: string, d: { conn: CamLM; x: boolean; y: boolean }) => { emits.push(n + (d.conn === LM ? ':' : '?') + +d.x + +d.y); } }
     };
     const wantEmits: string[] = [];
-    const flipper = (new Function('window', 'lmMbCameraHoldFlip', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});') as
-        (w: unknown, hf: CamApi['holdFlip']) => { _retranslateAllOnFlip(this: unknown, ox: number, oy: number, nm: number[]): void })(flipWin, api.holdFlip);
+    const flipper = (new Function('window', 'lmMbCameraHoldFlip', 'lmCoords', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});') as
+        (w: unknown, hf: CamApi['holdFlip'], co: unknown) => { _retranslateAllOnFlip(this: unknown, ox: number, oy: number, nm: number[]): void })(flipWin, api.holdFlip, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', { window: flipWin }));
     const B0: Box = { x: -750, y: -650, size: 100, minX: -895, maxX: -645, minY: -780, maxY: -595, mainSeq: 4, slotEpoch: 6 };
     const same = (a: Box | undefined, b: Box): boolean => !!a && a.x === b.x && a.y === b.y && a.size === b.size && a.minX === b.minX && a.maxX === b.maxX && a.minY === b.minY && a.maxY === b.maxY;
     const pairBad: string[] = [];
@@ -9897,8 +9897,8 @@ groups.on() && (function miniMapConnectionViews(): void {
         const nA = cur;
         const LMw: { _isWorldSpectating: boolean; isLegendWorld: boolean; play: boolean; _lmMmHover?: boolean; mapSize: number; viewX: number; viewY: number; mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; _worldSpecPanX?: number; _worldSpecPanY?: number } =
             { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
-        const S = (new Function('LM', 'document', 'ogario', 'defaultSettings', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});') as (...a: unknown[]) => { miniMap?: unknown; _lmMmSpecPE(): void; _lmMmSpecClick(e: unknown): void })(
-            LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
+        const S = (new Function('LM', 'document', 'ogario', 'defaultSettings', 'lmCoords', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});') as (...a: unknown[]) => { miniMap?: unknown; _lmMmSpecPE(): void; _lmMmSpecClick(e: unknown): void })(
+            LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 }, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', {}));
         S.miniMap = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 200, height: 220 }) };
         S._lmMmSpecPE();
         const n = (m: MmNode): number => Object.keys(m.on).reduce((a, k) => a + m.on[k]!.length, 0);
@@ -23324,7 +23324,7 @@ if (groups.on()) {
         hc['window'] = hc;
         let drawOk = false, drawInfo: unknown = null, r08Ok = false, r08Info: unknown = null, tt1525: { ok: boolean; info: unknown } = { ok: false, info: 'not run' };
         try {
-            vm.createContext(hc);
+            vm.createContext(hc); testHelpers.loadCoordSpaces(hc);
             vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };

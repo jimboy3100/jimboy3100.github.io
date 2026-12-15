@@ -3836,7 +3836,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         g['lmPieceSound'] = () => { };
         (P as unknown as { calculatePlayerMassAndPosition(): void }).calculatePlayerMassAndPosition();
         const fin = (v: unknown): boolean => typeof v === 'number' && v > 0 && v < Infinity;
-        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + '}); })', g)(P) as { scale: number; _lmFrameF: number; getZoom(): number; setScale(s: number, f: number, u: boolean): void; getTargetScale(s: number, u: boolean): number };
+        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + ',\n' + code.symbol('_lmScaleCap') + '}); })', g)(P) as { scale: number; _lmFrameF: number; getZoom(): number; setScale(s: number, f: number, u: boolean): void; getTargetScale(s: number, u: boolean): number };
         Object.assign(cam, { scale: 1, _lmFrameF: 1, getZoom: () => 1 });
         Object.assign(P, { autoZoom: true, play: true });
         const target = cam.getTargetScale(P['playerSize'] as number, false);

@@ -970,6 +970,8 @@ interface LmConnection {
     _lmOwnPt?: { x: number; y: number; mass: number; } | undefined;
     /* the Limit position / dance aim (lmLineAim, ws-aim-auth.js sendPosition), kept between sends */
     _lmLineAimPt?: { x: number; y: number; } | undefined;
+    /* the point under the mouse (getCursorPosition through lmCoords.screenToDisplay), kept between calls */
+    _lmCursorPick?: LmScreenPick | undefined;
     getLineSplitAimPoint(cell: LmCell, cursorX: number, cursorY: number): { x: number; y: number; } | null;
     getLineSplitCell(unitNumber: number): LmCell | null;
     getLineSplitSettings(): LmLineSplitSettings;

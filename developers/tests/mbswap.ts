@@ -3325,7 +3325,7 @@ if (groups.on()) {
         wfire('blur', { target: vm.runInContext('window', wc) }); out();
         wfire('mousemove', move); out();
         const panSrc = block(rfSrc, 'var _mbAlive = typeof lmMbLiving ===');
-        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) as (this: object, l: object, w: object, f: number) => number : null;
+        const pan = panSrc ? vm.runInNewContext(testHelpers.coordSpacesSource() + '(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) as (this: object, l: object, w: object, f: number) => number : null;
         const panX = (pointerOut: boolean) => pan ? pan.call({ canvasWidth: 1920, canvasHeight: 1080 }, { _isWorldSpectating: true, isLegendWorld: true, play: false,
             clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: pointerOut }, { innerWidth: 1920, innerHeight: 1080 }, 1) : NaN;
         check('World Spectate: the pointer off the page or the window unfocused stops the cursor pan; another element\'s mouseout or a field\'s blur do not, the next mousemove pans again',
@@ -3595,7 +3595,7 @@ if (groups.on()) {
     const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
+    vm.runInContext([testHelpers.coordSpacesSource(), coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
         'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
         'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); window.multiboxPlayerEnabled = t || null; return true; } };',
         /* P1's life input (_lmMbMainLost) and the unit in focus (alive: lmMbAlive) */
@@ -5514,6 +5514,7 @@ if (groups.on()) {
             lmGhostOfName: () => -1,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v: number) => v,
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5645,7 +5646,7 @@ if (groups.on()) {
 
         /* Rotate Map flip across active bursts */
         const rotSrc = testHelpers.needBlock(ppv7Js, '        _retranslateAllOnFlip(', 'app-ppv7.js');
-        const rotFn = vm.runInContext('(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx) as (ox: boolean, oy: boolean, m: number[]) => void;
+        const rotFn = vm.runInContext(testHelpers.coordSpacesSource() + '(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx) as (ox: boolean, oy: boolean, m: number[]) => void;
         sCtx['_lmMbTrails'] = [];
         rotFn.call({ targetStatus: 0 }, false, false, [1, 1]);
         const afterRot = dr._spawnEffects.getEffects().slice();
@@ -5709,7 +5710,7 @@ if (groups.on()) {
             }),
             lmUnitProfileIdx: (sp: { slotId?: number; number: number }) => sp.slotId || sp.number,
             lmPreloadUnitSkin() { }, loadMultiCellSkin() { }, lmMbPlayerEvent() { }, pauseVideos() { },
-            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1,
+            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1, lmDisplayFlip: (v: number) => v,
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5947,6 +5948,7 @@ if (groups.on()) {
     rCtxObj['legendmod'] = rCtxObj['LM'] = rCtxObj['ogario'] = rLM;
     rCtxObj['window'] = rCtxObj;
     const rCtx = vm.createContext(rCtxObj);
+    testHelpers.loadCoordSpaces(rCtx);
     const wcuAst = sourceAst.symbols(wcuJs, 'world-cell-updates.js');
     const ppAst = sourceAst.symbols(appPpv7, 'app-ppv7.js');
     vm.runInContext(
@@ -7164,6 +7166,7 @@ if (groups.on()) {
             lmWorldToRaw: (x: number, off: number, s: number, d: number, k: number) => (x - d) / (s * k) - off,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v: number) => v,
             lmXfFwd: (raw: number, axis: number, t: { ok: boolean; same: boolean; cx: number; cy: number; sx: number; sy: number; dx: number; dy: number; kx: number; ky: number; mx: number; my: number; mkx: number; mky: number }) => {
                 const cx = axis ? t.cy : t.cx, s = axis ? t.sy : t.sx, d = axis ? t.dy : t.dx, k = axis ? t.ky : t.kx, m = axis ? t.my : t.mx, mk = axis ? t.mky : t.mkx;
                 return t.same ? (raw - m) * mk : s * k * (raw - cx) + d;
@@ -7681,7 +7684,7 @@ if (groups.on()) {
         'var _mbAlive = typeof lmMbLiving ===');
     let panAlive = NaN, panAllDead = NaN;
     if (rfPan) {
-        const panTest = vm.runInNewContext('(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {}) as
+        const panTest = vm.runInNewContext(testHelpers.coordSpacesSource() + '(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {}) as
             (this: object, l: object, w: object, liv: () => number, f: number) => number;
         const makeLm = () => ({ _isWorldSpectating: true, isLegendWorld: true, play: false, clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: false });
         panAlive = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 1, 1);
@@ -9367,6 +9370,90 @@ if (groups.on()) {
         dance && inactive === 'target,hold,move,hold,hold' && rep === 'true,false,false,false,false,false,false' &&
         ops === '28/26/27 28/26/27 28/26/27 28/26/27 0/0/0 0/0/0 0/0/0' && kinds === '1,2,3,4,-1,0,0,0,0' && same === 'true,false,false,false,false,false,false',
         JSON.stringify({ dance, inactive, rep, ops, kinds, same }));
+}
+
+/* #253 RC-06: one coordinate converter (spect/coords.js LmCoordSpaces, its instance lmCoords). The real generated
+ * lmWorldToScreen (mb-camera-hud.js) and getCursorPosition (aim-controller.js) are one camera projection both ways:
+ * round trips on an off-origin camera at several zooms and viewports, also before the canvas is sized (the inverse
+ * fell back to a 0 px viewport, the forward one to the window: ROOT-A09-01). A unit's getX / getY equal its
+ * snapshot transform (lmXfFwd of _lmXf) in all four Rotate Map turns, on agar.io and on an Expanding Land main
+ * frame with a stale border scale (ROOT-A09-03: the fast path took the main border's scale and centre on its
+ * own). Rotate Map's reflection of a cell and a point is self-inverse in every turn of an off-origin map
+ * (ROOT-A09-07), and the map circle keeps a pan point on the circle (ROOT-A09-04). */
+if (groups.on()) {
+    const eng = (p: string): string => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', p), 'utf8');
+    const cCtx: Record<string, unknown> = { Math, Number, Object, innerWidth: 1366, innerHeight: 768 };
+    cCtx['window'] = cCtx;
+    vm.createContext(cCtx);
+    vm.runInContext(eng('spect/coords.js'), cCtx);
+    const hudSrc = sourceAst.symbols(eng('core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen');
+    const aimSrc = sourceAst.symbols(eng('core/world/aim-controller.js'), 'aim-controller.js').symbol('getCursorPosition');
+    const ut = sourceAst.symbols(eng('spect/unit-transform.js'), 'unit-transform.js');
+    vm.runInContext(hudSrc + '\nvar legendmod = window.legendmod = { ' + aimSrc + ' };\nvar unitXf = ({' + ['getX', 'getY', '_lmXf'].map((m) => ut.members(m)).join(',\n') + '});', cCtx);
+    type CLm = Record<string, unknown> & { getCursorPosition(): void; cursorX: number; cursorY: number };
+    const LMc = cCtx['legendmod'] as CLm;
+    const toScreen = cCtx['lmWorldToScreen'] as (lm: object, p: { x: number; y: number }) => { x: number; y: number };
+    /* 1. the camera both ways */
+    let maxErr = 0, rounds = 0;
+    const views: Array<[number | undefined, number | undefined, number, number, number]> = [[1920, 1080, 1, 5000, -3000], [1280, 720, 0.37, -6900, 6900], [390, 844, 2.5, 123.5, -77.25], [undefined, undefined, 0.8, 4000, 2000]];
+    for (const [w, h, z, cx, cy] of views) {
+        Object.assign(LMc, { canvasWidth: w, canvasHeight: h, viewScale: z, viewX: 0, viewY: 0, lineSplitActive: false, scanTrickHeld: false });
+        cCtx['drawRender'] = { camX: cx, camY: cy };
+        for (const [px, py] of [[cx, cy], [cx + 900, cy - 400], [cx - 3333.3, cy + 1234.5], [-7071, 7071]] as Array<[number, number]>) {
+            const s = toScreen(LMc, { x: px, y: py });
+            LMc['clientX'] = s.x; LMc['clientY'] = s.y;
+            LMc.getCursorPosition();
+            maxErr = Math.max(maxErr, Math.abs(LMc.cursorX - px), Math.abs(LMc.cursorY - py));
+            rounds++;
+        }
+    }
+    check('#253 ROOT-A09-01: the camera projection and the cursor are one converter: ' + rounds + ' round trips (off-origin camera, 4 viewports and zooms, also an unsized canvas) come back within 1e-6',
+        rounds === 16 && maxErr < 1e-6, 'max error ' + maxErr);
+    /* 2. a unit's fast path and its snapshot, 4 turns x 2 main frames x 2 own mirrors */
+    const fwd = cCtx['lmXfFwd'] as (v: number, a: number, T: unknown) => number;
+    const unit = cCtx['unitXf'] as Record<string, unknown> & { getX(v: number): number; getY(v: number): number; _lmXf(): unknown };
+    let xfBad = 0, xfN = 0;
+    for (const el of [false, true]) for (let vnr = 0; vnr < 4; vnr++) for (const s of [1, -1]) {
+        cCtx['legendmod'] = Object.assign(LMc, {
+            isLegendWorld: el, serverType: el ? 'expandingland' : 'agario', vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr,
+            mapMinX: -2000, mapMaxX: 12000, mapMinY: -9000, mapMaxY: 3000, mapOffsetX: -5000, mapOffsetY: 3000,
+            _lmBorderCX: 5100, _lmBorderCY: -2950, _lmBorderKX: el ? 1.02 : 0.99, _lmBorderKY: el ? 0.97 : 1.01
+        });
+        Object.assign(unit, { mapOffsetFixed: true, _lmSameFrame: false, fixX: s, fixY: -s, fix3x: 3.5, fix3y: -2.25, _lmKX: 1.003, _lmKY: 0.998,
+            mapOffsetX: -7000, mapOffsetY: 7000, _lmServerType: 'agario' });
+        const T = unit._lmXf();
+        for (const v of [-6000, 0, 1000, 7071.5]) {
+            xfN++;
+            if (Math.abs(unit.getX(v) - fwd(v, 0, T)) > 1e-9 || Math.abs(unit.getY(v) - fwd(v, 1, T)) > 1e-9) xfBad++;
+        }
+    }
+    check('#253 ROOT-A09-03: a unit\'s getX / getY equal its snapshot (lmXfFwd of _lmXf) in all 4 Rotate Map turns, on agar.io and on an Expanding Land main frame with a stale border scale (' + xfN + ' points)',
+        xfN === 64 && xfBad === 0, xfBad + ' differ');
+    /* 3. Rotate Map's reflection on an off-origin map: self-inverse for a cell and a point, a velocity changes sign */
+    const C = cCtx['lmCoords'] as {
+        reflectCell(c: Record<string, number>, fx: boolean, fy: boolean): void; reflectPoint(p: { x: number; y: number }, fx: boolean, fy: boolean): void;
+        displayFlip(v: number, a: number): number; mapCircleClamp(lm: object, x: number, y: number, o: { x: number; y: number }): boolean;
+    };
+    let flipBad = 0;
+    for (let vnr = 0; vnr < 4; vnr++) {
+        LMc['vnr'] = vnr;
+        const fx = vnr === 1 || vnr === 3, fy = vnr === 2 || vnr === 3;
+        const cell: Record<string, number> = { x: 100, y: -200, targetX: 150, targetY: -250, oldX: 90, oldY: -190, startX: 80, startY: -180, _lmVX: 0.5, _lmVY: -0.25 };
+        const before = JSON.stringify(cell);
+        C.reflectCell(cell, fx, fy);
+        const once = { ...cell };
+        C.reflectCell(cell, fx, fy);
+        const pt = { x: 4000.5, y: -8999 };
+        C.reflectPoint(pt, fx, fy);
+        const ptOk = pt.x === (fx ? 12000 - (4000.5 + 2000) : 4000.5) && pt.y === (fy ? 3000 - (-8999 + 9000) : -8999);
+        const shown = [C.displayFlip(100, 0), C.displayFlip(-200, 1)];
+        if (JSON.stringify(cell) !== before || !ptOk || once['x'] !== shown[0] || once['y'] !== shown[1] || once['_lmVX'] !== (fx ? -0.5 : 0.5) || once['_lmVY'] !== (fy ? 0.25 : -0.25)) flipBad++;
+    }
+    const on = { x: 0, y: 0 };
+    LMc['mapMinX'] = -2000; LMc['mapMaxX'] = 12000; LMc['mapMinY'] = -9000; LMc['mapMaxY'] = 3000;
+    const outside = C.mapCircleClamp(LMc, 20000, -3000, on), r = Math.hypot(on.x - 5000, on.y + 3000), inside = C.mapCircleClamp(LMc, 5000, -3000, { x: 0, y: 0 });
+    check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it',
+        flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
 }
 
 groups.done();

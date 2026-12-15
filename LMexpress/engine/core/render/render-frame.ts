@@ -133,20 +133,12 @@
                 LM._worldSpecPanY += _wsPanDY * _wsPanSpeed;
                 /* Keep the camera on the (circular) map: the pan grew without
                  * limit, so holding the mouse at an edge drifted into the void
-                 * and took as long to come back. */
-                var _wsMinX = Number(LM.mapMinX), _wsMaxX = Number(LM.mapMaxX);
-                var _wsMinY = Number(LM.mapMinY), _wsMaxY = Number(LM.mapMaxY);
-                if (Number.isFinite(_wsMinX) && Number.isFinite(_wsMaxX) && _wsMaxX > _wsMinX &&
-                    Number.isFinite(_wsMinY) && Number.isFinite(_wsMaxY) && _wsMaxY > _wsMinY) {
-                    var _wsCX = (_wsMinX + _wsMaxX) / 2, _wsCY = (_wsMinY + _wsMaxY) / 2;
-                    var _wsRad = Math.min(_wsMaxX - _wsMinX, _wsMaxY - _wsMinY) / 2;
-                    var _wsDX = targetCamX + LM._worldSpecPanX - _wsCX;
-                    var _wsDY = targetCamY + LM._worldSpecPanY - _wsCY;
-                    var _wsDist = Math.sqrt(_wsDX * _wsDX + _wsDY * _wsDY);
-                    if (_wsDist > _wsRad && _wsDist > 0) {
-                        LM._worldSpecPanX = _wsCX + _wsDX * _wsRad / _wsDist - targetCamX;
-                        LM._worldSpecPanY = _wsCY + _wsDY * _wsRad / _wsDist - targetCamY;
-                    }
+                 * and took as long to come back. The minimap click's clamp too
+                 * (lmCoords.mapCircleClamp, #253 ROOT-A09-04). */
+                var _wsIn = this._lmPanPt || (this._lmPanPt = { x: 0, y: 0 });
+                if (lmCoords.mapCircleClamp(LM, targetCamX + LM._worldSpecPanX, targetCamY + LM._worldSpecPanY, _wsIn)) {
+                    LM._worldSpecPanX = _wsIn.x - targetCamX;
+                    LM._worldSpecPanY = _wsIn.y - targetCamY;
                 }
                 targetCamX += LM._worldSpecPanX;
                 targetCamY += LM._worldSpecPanY;
@@ -282,8 +274,7 @@
          * approach as the camera lerp so the zoom speed is the same at every refresh rate. */
         setScale(size, fit, unitPlaying) {
             if (!(fit > 0 && fit < 1)) fit = 1;
-            var resScale = Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
-            var maxScale = 200 * resScale;
+            var maxScale = this._lmScaleCap();
             var target = this.getTargetScale(size, unitPlaying) * fit;
             /* #116 B3: only finite positive numbers move the zoom (valid inputs glide exactly as
              * before): an invalid target keeps the scale, an invalid scale restarts from the last
@@ -421,9 +412,8 @@
             var mode = defaultmapsettings.middleMultiView ? 2 : defaultmapsettings.middleMultiViewWhenClose ? 1 : 0;
             /* #116 B3: no fit without a valid zoom for the controlled player's size (it fitted with
              * a scale of 1): the camera stays on that player and setScale keeps the scale */
-            var resScale = Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
             var baseScale = mode && f.n > 1 ? this.getTargetScale(act.size, true) : NaN;
-            if (baseScale > 0 && baseScale <= 200 * resScale) {
+            if (baseScale > 0 && baseScale <= this._lmScaleCap()) {
                 var cw = (this.canvasWidth || 1) * 0.9, ch = (this.canvasHeight || 1) * 0.9, bs = baseScale > 0 ? baseScale : 1;
                 var b, x0, x1, y0, y1, fit, w;
                 /* each other player's weight with the controlled one alone: no slot order */
@@ -471,6 +461,11 @@
             out.both = both;
             out.size = act.size;
             return out;
+        },
+        /* #253 ROOT-A09-06: the largest valid camera scale, 200 at a 1080 x 1920 or smaller viewport and as much more as
+         * the viewport is larger: setScale's limit of a glide and getMultiboxFrame's of a fit (each had its own copy) */
+        _lmScaleCap(): number {
+            return 200 * Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
         },
         getZoom() {
             var zv = Number(LM.zoomValue);
