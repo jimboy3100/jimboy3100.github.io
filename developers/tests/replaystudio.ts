@@ -483,7 +483,18 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath(late) {\n'),
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
         resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
-        menu: cut4('        showMenu(value) {\n', '        escapeHTML: function'),
+        /* showMenu(value, mode): its Expanding Land death mode (#266 FX-WORLD-25); an older core: showMenu(value) */
+        menu: cut4('        showMenu(value, mode) {\n', '        escapeHTML: function') || cut4('        showMenu(value) {\n', '        escapeHTML: function'),
+        /* the menu owner's put-off show (app-menu-visibility.js lmNow, sessionNow, LmMenuPending, pending: #266
+         * FX-UI-01 / FX-UI-02) that showMenu and hideMenu use; outside the merged block, so not in ogario.v4.js.
+         * A core whose menu has no put-off show needs none. */
+        menuOwn: ((): string | null => {
+            const m = cut4('        showMenu(value', '        escapeHTML: function') || '';
+            if (!/\bpending\./.test(m)) return '/* no put-off show */';
+            const mv = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8');
+            const end = 'var pending = new LmMenuPending();', a = mv.indexOf('    function lmNow() {'), b = mv.indexOf(end, a);
+            return a < 0 || b < 0 ? null : mv.slice(a, b + end.length);
+        })(),
         render: cut4('        render() {\n', '        init() {\n'),
         /* the FPS count the game loop calls after a shown frame */
         fps: cut4('        countFps() {\n', '        render() {\n')
@@ -1011,7 +1022,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.ogario = l; /* the game's ogario is its protocol object (window.legendmod) */
             const noop = (): void => { };
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: (tgt, k) => (typeof k === 'string' && k in tgt ? Reflect.get(tgt, k) : noop) });
-            const app = vm.runInContext('with (__env) { ({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
+            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
             Object.assign(g.application, app, {
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x: unknown) => x, escapeHTML: (x: unknown) => String(x), addChatUser: noop, isChatUserMuted: () => false,

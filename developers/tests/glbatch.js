@@ -105,6 +105,7 @@ const bench = require("./bench-dense");
 const offline = require("./lib/offline");
 const MB = require("./lib/mbplayers");
 const cellProto = require("./lib/cell-proto");
+const testHelpers = require("./lib/test-helpers");
 const { readSource: _lmReadSource } = sourcePaths;
 const { spawn, execFileSync } = cp;
 const root = path.join(__dirname, '..', '..');
@@ -8040,6 +8041,8 @@ function frameClockChecks(check) {
     };
     sb['window'] = sb;
     vm.createContext(sb);
+    /* the coordinate converter (lmCoords): setView's World Spectate pan clamp (#253 ROOT-A09-04) */
+    testHelpers.loadCoordSpaces(sb);
     for (const f of ['world/frame-step.js', 'world/cell-motion.js', 'render/render-frame.js']) {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8'), sb, { filename: f });
     }

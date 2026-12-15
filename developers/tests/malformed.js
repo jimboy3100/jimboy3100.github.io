@@ -2112,6 +2112,9 @@ let fmInflateProbe = () => Promise.resolve();
      * age it stops (the bound stays). On the old source the busy tile was stale: its cells hidden. */
     {
         const ctx = fmEnv();
+        /* the dead main view's hold as its owner reads it (mb-players.js lmMbMainHeld: the flag only, #266
+         * FX-MB-05); mb-ghosts' lmSrcMainFresh calls it unguarded. No unit here holds it. */
+        vm.runInContext('function lmMbMainHeld() { return !!window.mainPlayerDeadMbActive; }', ctx);
         vm.runInContext(R('LMexpress/engine/core/multibox/mb-ghosts.js'), ctx, { filename: 'mb-ghosts.js' });
         let clock = 100000;
         class FakeDate extends Date {
