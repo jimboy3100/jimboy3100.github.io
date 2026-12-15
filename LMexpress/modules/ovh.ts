@@ -260,7 +260,13 @@
             if (o['isalive'] && Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 1e6 && Math.abs(y) < 1e6) {
                 m.x = Math.round(x); m.y = Math.round(y);
                 var size = Math.max(0, Number(o['size']) || 0);
-                m.mass = Math.min(249999, Math.round(size * size / 100));
+                /* owner report 2026-12-15: two Agarbot.ovh players showed 250k (the old cap) on the team list while the
+                 * leaderboard had them at 60k and 44k: their client's size is not the radius LM sends. A radius over
+                 * 5000 (a mass over 250k, more than an agar.io cell reaches) is not believed: the mass is unknown,
+                 * shown as ? on the team list and left out of the team total, never shown as an exact number */
+                var mass = Math.round(size * size / 100);
+                m.massUnknown = mass > 250000;
+                m.mass = m.massUnknown ? 0 : mass;
                 if (moved) m.t = now;
                 m.hasPos = true;
                 /* owner report 2026-12-14: our own place given back under another id (not our sid) was a
@@ -360,6 +366,7 @@
                 p._lmNoDot = !(f && f.verified(m));
                 p.setPosition(xy[0]!, xy[1]!);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
+                p._lmMassUnknown = !!m.massUnknown;
                 p.alive = true;
                 p.updateTime = now;
             } else {

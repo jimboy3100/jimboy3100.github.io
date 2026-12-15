@@ -765,6 +765,8 @@
             return this.escapeHTML((typeof title === 'string' && title !== 'teamtarget.title' ? title + ': ' : '') + (o + 1) + '. ' + (row && row.nick ? row.nick : ''));
         },
         _lmTop5Mass(p) {
+            if (p && p._lmMassUnknown)
+                return '?';
             return (p && p._lmAggExact === false ? '~' : '') + this.shortMassFormat(p ? p.mass : 0);
         },
         /* #257 TT-R02: a team list row is the selected Team Target teammate's (his relay id, never his nick), while Show

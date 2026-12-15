@@ -7410,6 +7410,14 @@ function teamFramesCtx(lm) {
     O._test.tick();
     const twinHidden = !app.teamPlayers.some((p) => p.id === 'ovh:p2') && app.teamPlayers.some((p) => p.id === 5);
     check('Agarbot.ovh: a player whose nick a relay teammate has is shown once that teammate leaves the list, and hidden again when it is back', twinShown && twinHidden, JSON.stringify(app.teamPlayers.map((p) => p.id)));
+    /* owner report 2026-12-15: a size that is not a believable radius (over 5000: mass over 250k) shows as unknown
+     * (?), never as the old 250k cap; a normal radius still gives its mass */
+    {
+        srv('42' + JSON.stringify(['updatePos', { big: { name: 'BigOvh', isalive: true, x: 50, y: 50, size: 60600, lasttime: 21, room }, ok: { name: 'OkOvh', isalive: true, x: 60, y: 60, size: 2449, lasttime: 21, room } }]));
+        O._test.tick();
+        const big = app.teamPlayers.find((p) => p.id === 'ovh:big'), ok = app.teamPlayers.find((p) => p.id === 'ovh:ok');
+        check('Agarbot.ovh: an unbelievable size is an unknown mass (?), not 250k; a normal radius keeps its mass', !!big && big._lmMassUnknown === true && big.mass === 1 && !!ok && !ok._lmMassUnknown && Math.abs(ok.mass - 59976) <= 1, JSON.stringify({ big: big && [big.mass, big._lmMassUnknown], ok: ok && [ok.mass, ok._lmMassUnknown] }));
+    }
     /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies mirrored): a relay teammate's
      * Agarbot.ovh copy at the mirrored place (Rotate Map off and on) is one row, the relay's; another player of that nick
      * far away in every orientation is its own row; a frame not known yet draws no minimap dot, the row stays */
