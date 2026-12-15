@@ -6827,13 +6827,15 @@ if (groups.on()) {
     hs.setHotkeysMenu();
     hs.setHotkeysMenu();
     const html = appended.join('\n');
-    const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 3 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
+    const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 2 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
     const noWindowParts = !/hotkeys-inst|close-hotkeys|lm-hk-title|hotkeys-menu/.test(html) && /^<div class="submenu-panel"><div id="hotkeys-cfg"><\/div><\/div><div class="restore-settings"><a href="#" id="reset-hotkeys" data-i18n="pkg.hksave.restore">/.test(appended[0] || '');
     const exactClass = (html.match(/class="custom-key-in form-control input-sm"/g) || []).length === 4 && html.indexOf('value="Hi &quot;there&quot;"') > 0 && hs.inputClassName === 'custom-key-in form-control input-sm';
     const help = attrs.some((a) => /lmHkKeyboard/.test(a[0]) && J(a[1]).indexOf('"id":"hotkeys-help"') >= 0 && J(a[1]).indexOf('T:pkg.mb.hkInstMouse') >= 0) &&
         attrs.some((a) => /lmHkGamepad/.test(a[0]) && J(a[1]).indexOf('T:pkg.rm3w.hkInstPad') >= 0);
     const on = (ev, s) => (ons.find((o) => o[0] === ev && o[1] === s) || [])[2];
-    const tabClick = on('click', '.menu-tabs a'), resetClick = on('click', '#reset-hotkeys'), cmdInput = on('input', '#hotkeys .command-in');
+    /* #253 ROOT-A12-05: the Hotkeys tab is entered and left on the one tab transition's menuTab hook (no tab click listener) */
+    const tabHook = hooks['menuTab'], resetClick = on('click', '#reset-hotkeys'), cmdInput = on('input', '#hotkeys .command-in');
+    const tabClick = tabHook ? { call(c) { tabHook({ panel: c.cls === 'hotkeys-link' ? '#hotkeys' : '#og-settings' }); } } : null;
     let leave = false, open = false, autosave = false, restore = false, clear = false;
     if (tabClick && resetClick && cmdInput) {
         tabClick.call({ cls: 'hotkeys-link' });
@@ -12169,6 +12171,105 @@ if (groups.on()) {
     const res = wallet ? [wallet({ coins: null, dna: null }), wallet({ coins: 1200, dna: null }), wallet({ coins: null, dna: 0 }), wallet({ coins: 5, dna: 7 })] : [];
     check('#254 BGI-R21: the profile view\'s wallet names each value only while it is known (nothing for an unknown one, a confirmed 0 shown)', !!wallet && J(res) === J(['', '💰 ' + (1200).toLocaleString(), '🧬 0', '💰 5 · 🧬 7']) && !/toLocaleString\(\) : '\?'/.test(ps), J({ found: !!wallet, res }));
 }
+{
+    /* #253 UI5-01 / ROOT-A12-06: the language pack (utils/LanguagePackHandler.js, the whole file in a page whose jQuery
+     * records every call) binds no second copy-button hover or leaderboard-menu leave (their one owner is
+     * event-bindings.js) and clicks no #MAINBTBtn (the old code did both, twice the click) */
+    const lp = fs.readFileSync(path.join(root, 'LMexpress/utils/LanguagePackHandler.js'), 'utf8');
+    const calls = [];
+    const mkQ = (sel) => {
+        const q = new Proxy(function () { }, {
+            get(_t, k) {
+                if (k === 'length')
+                    return 1;
+                if (k === 'val')
+                    return () => '';
+                if (k === Symbol.toPrimitive || k === 'toString' || k === 'valueOf')
+                    return () => '';
+                if (typeof k !== 'string' || /^\d+$/.test(k))
+                    return undefined;
+                return (...a) => { calls.push(String(sel) + ' ' + k + (typeof a[0] === 'string' ? ' ' + a[0] : '')); return q; };
+            }
+        });
+        return q;
+    };
+    const lc = { $: mkQ, jQuery: mkQ, console, setTimeout: () => 0, clearTimeout() { },
+        document: { getElementById: () => null, querySelectorAll: () => [], createTextNode: (t) => ({ t }) }, languagemod: 1, translator: 'T' };
+    for (const m of lp.matchAll(/\b((?:Language|Premade|External)letter\w*)\b/g))
+        lc[m[1]] = 'x';
+    lc['window'] = lc;
+    let lpErr = '';
+    /* the page's other globals the pack reads (counters, flags): given as 0 when it asks for one */
+    for (let tries = 0; tries < 40; tries++) {
+        calls.length = 0;
+        lpErr = '';
+        try {
+            vm.runInNewContext(lp + '\n;if (typeof window.lmApplyLanguagePack === "function") window.lmApplyLanguagePack();', lc);
+            break;
+        }
+        catch (e) {
+            lpErr = String(e);
+            const miss = /ReferenceError: (\w+) is not defined/.exec(lpErr);
+            if (!miss)
+                break;
+            lc[miss[1]] = 0;
+        }
+    }
+    const dupHover = calls.filter((c) => /^#copySIPBtn (on|mouseenter)|^#leaderboard-menu (on|mouseleave)/.test(c));
+    const mainBt = calls.filter((c) => /^#MAINBTBtn /.test(c));
+    const sipTexts = calls.filter((c) => /^#copySIPBtn text/.test(c)).length, lbTexts = calls.filter((c) => /^#copyLBBtn text/.test(c)).length;
+    const ebSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.js'), 'utf8');
+    check('#253 UI5-01 / ROOT-A12-06: the language pack binds no second copy-button hover or leaderboard-menu leave (event-bindings.js is their one owner) and clicks no #MAINBTBtn; it sets the copy button once per run', !lpErr && calls.length > 20 && !dupHover.length && !mainBt.length && sipTexts >= 1 && sipTexts === lbTexts && /\$\('#copySIPBtn'\)\.mouseenter\(/.test(ebSrc) && /\$\('#leaderboard-menu'\)\.mouseleave\(/.test(ebSrc), J({ lpErr, calls: calls.length, dupHover, mainBt, sipTexts, lbTexts }));
+}
+{
+    const fel = (id, attrs) => {
+        const a = Object.assign({}, attrs || {});
+        return { id, attrs: a, hasAttribute: (k) => k in a, setAttribute: (k, v) => { a[k] = v; } };
+    };
+    const box = (title, ctl) => ({ querySelector: (sel) => (/title-box/.test(sel) ? title : ctl) });
+    const sTitle = fel(''), sCtl = fel('zoomSpeedValue2-slider'), cTitle = fel('t1'), cCtl = fel('massFormat');
+    const named = fel('x', { 'aria-label': 'X' }), nTitle = fel('');
+    const boxes = [box(sTitle, sCtl), box(cTitle, cCtl), box(nTitle, named), box(null, fel('lonely')), box(fel(''), null)];
+    let lblOk = false, lblInfo = null;
+    try {
+        const lab = vm.runInNewContext('({' + mainAst.symbol('_lmLabelControls') + '})', {});
+        lab._lmLabelControls({ querySelectorAll: () => boxes });
+        lblInfo = { s: [sTitle.id, sCtl.attrs['aria-labelledby']], c: [cTitle.id, cCtl.attrs['aria-labelledby']], named: named.attrs['aria-labelledby'], nTitle: nTitle.id };
+        lblOk = sTitle.id === 'zoomSpeedValue2-slider-lbl' && sCtl.attrs['aria-labelledby'] === sTitle.id && cTitle.id === 't1' && cCtl.attrs['aria-labelledby'] === 't1' &&
+            named.attrs['aria-labelledby'] === undefined && nTitle.id === '';
+    }
+    catch (e) {
+        lblInfo = String(e);
+    }
+    check('#253 UI5-04: a Settings / Theme box\'s field is named by its box\'s title (aria-labelledby, the title given an id when it has none); a named field and a box without a title or field are left alone', lblOk, J(lblInfo));
+}
+{
+    /* #253 A2-04: the profile tab's 5 s menu sync (profile-sync.js, its real start code) starts only while the menu is
+     * shown: a menu already hidden when it starts (the old code started it anyway) waits for the menuVisibility hook */
+    const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
+    const a = ps.indexOf('var syncT = 0;'), b = ps.indexOf("_lmHooks.on('menuVisibility'", a);
+    const end = b > 0 ? ps.indexOf('});', b) + 3 : -1;
+    const run = (shown) => {
+        let started = 0, cleared = 0;
+        const hooks = {};
+        const c = {
+            document: { hidden: false, getElementById: () => null },
+            application: { _lmMenuVisibleNow: () => shown },
+            _lmHooks: { on(n, f) { hooks[n] = f; } },
+            setInterval() { started++; return 7; }, clearInterval() { cleared++; },
+            initMenuButtons: () => true, syncProfileTabUI() { }, revealFriendsBtnFromData() { }
+        };
+        c['window'] = c;
+        vm.runInNewContext(ps.slice(a, end), c);
+        const atStart = started;
+        hooks['menuVisibility']?.({ visible: true });
+        const afterShow = started;
+        hooks['menuVisibility']?.({ visible: false });
+        return { atStart, afterShow, cleared };
+    };
+    const hidden = a > 0 && end > 0 ? run(false) : null, shownRun = a > 0 && end > 0 ? run(true) : null;
+    check('#253 A2-04: the profile sync starts at load only with the menu shown; a hidden menu starts it on its show, a hide stops it', !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1, J({ hidden, shownRun }));
+}
 if (groups.on()) {
     /* MED-QUICK-HUD-RESTORE-01: the real Quick HUD switch with a storage that refuses everything: the Quick Menu open
      * before Battle Royale comes back after it (it was lost) */
@@ -12557,13 +12658,23 @@ if (groups.on()) {
     const mu = mc['LM'].ui;
     mu['showMenu']();
     mu['hideMenu']();
-    const menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    let menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    /* #253 UI5-07: with the application there, the helpers go through its showMenu / hideMenu (the one visibility
+     * owner) and do not write #overlays themselves */
+    mlog.length = 0;
+    mc['application'] = { showMenu() { mlog.push('app show'); }, hideMenu() { mlog.push('app hide'); } };
+    mu['showMenu']();
+    mu['hideMenu']();
+    const ownerOk = mlog.join() === 'app show,click a[href="#main-panel"],app hide';
+    menuOk = menuOk && ownerOk;
+    delete mc['application'];
+    mlog.length = 0;
     mu['showBotNameHud']();
     mc['legendmod'].botNicks = [];
     mu['showBotNameHud']();
     const botsOk = lines.length === 2 && lines[0].indexOf('&lt;b&gt;Bot&lt;/b&gt;') > 0 && lines[0].indexOf('2&lt;') > 0 && lines[0].indexOf('wss://x&quot;y') > 0 &&
         lines[0].indexOf('<b>Bot') < 0 && lines[1].indexOf('lmx.ex.noBotsFound') > 0;
-    check('menu helpers: the menu opens on its main tab and closes; bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu', menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
+    check('menu helpers: the menu opens on its main tab and closes (#253 UI5-07: through application.showMenu / hideMenu when the application is there); bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu', menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
 }
 groups.done();
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

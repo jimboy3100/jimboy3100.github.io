@@ -175,6 +175,9 @@ interface LmHookMap {
      * and i18n-bridge.js (the first-visit language chooser) (EVT-5); on 19 February 2027 only, the
      * anniversary banner (utils/ModAnniversary/ModAnniversaryBanner.js, #138) */
     menuVisibility: { readonly visible: boolean };
+    /* app-menu-panels.js switchMenuTabs, the one main menu tab transition (#253 ROOT-A12-05): the panel shown now
+     * ('#hotkeys', '#og-settings' ...). Listener: hotkeys-setup.js (enters or leaves the Hotkeys tab's keys) */
+    menuTab: { readonly panel: string };
     /* the lifecycle steps the merge timer and the cell timer follow (event-driven EV-3); each is sent
      * where the core called MergeTimerController.reset / celltimerstop before, at the same position.
      * Listeners: mergetimer.js (MergeTimerController.reset: window.legendmod's merge timing, whatever

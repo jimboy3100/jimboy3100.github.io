@@ -3771,7 +3771,7 @@
             if (r && he && he.owns && he.owns('minimap') && (r.left + r.width / 2 < vw / 2 || r.top + r.height / 2 < vh / 2)) r = null;
             /* A 0-sized or off-screen rect is a hidden minimap (option off, HUD hidden): the
              * fallback, as without one. Returning kept the buttons around the old minimap spot.
-             * This runs every 2.5 s and on resize/rotation, so they move back once it shows. */
+             * This runs every 5 s and on resize/rotation, so they move back once it shows. */
             if (r && !(r.width < 10 || r.height < 10 || r.right < 0 || r.bottom < 0)) {
                 // SPLIT/FEED: column to LEFT of minimap, bottom-aligned at 4px
                 var rRight = vw - r.left + GAP;
@@ -3881,7 +3881,7 @@
          * and the minimap below them. Expanding Land sends 20 rows: at the normal size they ran
          * down over SPLIT/FEED, 4x/16x and the minimap. Rows get tighter and the box smaller
          * until it fits, never below half size; every row stays. A HUD layout that places the
-         * leaderboard sizes it itself. Runs with repositionButtons (resize, rotation, 2.5 s). */
+         * leaderboard sizes it itself. Runs with repositionButtons (resize, rotation, 5 s). */
         function fitLeaderboard() {
             /* phones only: a touch laptop's leaderboard keeps its desktop size and every row */
             if (!_lmmTouchOnly) return;
