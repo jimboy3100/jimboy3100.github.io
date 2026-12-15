@@ -203,17 +203,26 @@
                 var app = this;
                 this._lmStartMacroFeedLoop('macrobotFeedActive', 'macrobotFeedTimer', '_lmBotFeedTok', 'bot', function (to) { app.Botseject(to); });
             }
-            else {
+            else
+                this._lmStopFeed('bot');
+        },
+        /* #266 FX-INPUT-09: the one stop of a feed loop (its token, flag and timer): macroFeed(false), macrobotFeed(false),
+         * the end of a life and a change of the player you control (app-life-events.js) */
+        _lmStopFeed(kind) {
+            if (kind === 'bot') {
                 this._lmBotFeedTok = (this._lmBotFeedTok || 0) + 1;
                 this.macrobotFeedActive = false;
                 if (this.macrobotFeedTimer != null) {
                     clearTimeout(this.macrobotFeedTimer);
                     this.macrobotFeedTimer = null;
                 }
-                if (this.feedInterval) {
-                    clearInterval(this.feedInterval);
-                    this.feedInterval = null;
-                }
+                return;
+            }
+            this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
+            this.macroFeedActive = false;
+            if (this.macroFeedTimer != null) {
+                clearTimeout(this.macroFeedTimer);
+                this.macroFeedTimer = null;
             }
         },
         macroFeed(on) {
@@ -236,16 +245,7 @@
                     return;
                 }
                 var wasOn = !!this.macroFeedActive;
-                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-                if (this.feedInterval) {
-                    clearInterval(this.feedInterval);
-                    this.feedInterval = null;
-                }
+                this._lmStopFeed('held');
                 if (N) {
                     try {
                         N.feedRelease(wasOn ? 0 : 2);

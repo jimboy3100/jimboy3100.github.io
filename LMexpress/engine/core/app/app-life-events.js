@@ -449,14 +449,8 @@
              * press in the next life must not be masked by a still-active old feed loop. The
              * phone's intentional same-player continuation is handled by its existing hooks. */
             window._lmFeedInputEpoch = (window._lmFeedInputEpoch || 0) + 1;
-            if (!(typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld())) {
-                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-            }
+            if (!(typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld()))
+                this._lmStopFeed('held');
             /* Pause (R) ends with the life: after a respawn the new cell was still
              * held at the old target, with the pause HUD shown. */
             if (this.pause)
@@ -485,15 +479,11 @@
          * bound actions are refused by window.core.act / _lmMacroSame (focus). */
         _lmFocusInputEnd() {
             this._lmLifeInputEnd(true);
-            if (this.macroFeedActive) {
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-            }
+            /* the held feed goes with the focus also when the phone holds it (the life end kept it for the same player) */
+            if (this.macroFeedActive)
+                this._lmStopFeed('held');
             if (this.macrobotFeedActive)
-                this.macrobotFeed(false);
+                this._lmStopFeed('bot');
             var lm = window.legendmod;
             if (lm) {
                 lm.dance = false;

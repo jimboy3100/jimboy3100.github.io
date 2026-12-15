@@ -127,24 +127,7 @@
                 console.log(
                     '[LM] Preserved #home (Vue mount point) before #mainPanel destroy'
                 );
-
-                /*
-                 * Watch for Vue to mount and create #mainui-app inside #home.
-                 * Once it appears, we know the promo buttons will be available.
-                 */
-                var vueObserver = new MutationObserver(function(_mutations) {
-                    var app = document.getElementById('mainui-app');
-                    if (app) {
-                        vueObserver.disconnect();
-                        console.log(
-                            '[LM] Vue mounted #mainui-app — promo buttons now available'
-                        );
-                    }
-                });
-                vueObserver.observe(homeEl, {
-                    childList: true,
-                    subtree: true
-                });
+                /* #266 FX-UI-35: the observers that only logged Vue's mount are gone (the move is what matters) */
             } else {
                 /*
                  * Neither #mainui-app nor #home exist yet.
@@ -162,23 +145,6 @@
                 newHome.style.pointerEvents = 'none';
                 newHome.setAttribute('aria-hidden', 'true');
                 document.body.appendChild(newHome);
-
-
-
-                /* Watch for Vue to mount on it */
-                var placeholderObserver = new MutationObserver(function() {
-                    var app = document.getElementById('mainui-app');
-                    if (app) {
-                        placeholderObserver.disconnect();
-                        console.log(
-                            '[LM] Vue mounted #mainui-app on placeholder #home'
-                        );
-                    }
-                });
-                placeholderObserver.observe(newHome, {
-                    childList: true,
-                    subtree: true
-                });
             }
 
             $("#mainPanel").empty().remove();
@@ -230,7 +196,6 @@
 					<button id="brStopFill" class="btn btn-danger btn-sm" style="margin-top:4px;display:none" data-i18n="game2.brStop">${_lmG1e(lmT('game2.brStop'))}</button>
 					</div>
 					</div>`);
-            if (!this.protocolMode) $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_shop']) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_free_coins']) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_gifts']) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_dailyquests']) + '"></a>');
             $(".party-dialog, .partymode-info").remove();
             $(".agario-party-6").appendTo($(".center-container"));
             $(".right-container").empty();
@@ -760,24 +725,17 @@
             if (window.lmDiag) window.lmDiag.setEnabled(defaultmapsettings.errorReports !== false);
             $('.lm-presets-row').first().appendTo($('#og-options > .options-box.profiles').first());
             /* the developer console switch (#226, it was in Stats) is in Extras, beside Copy debug info */
-            if (!this.protocolMode) {
-                this.addOptions(["blockPopups", "hideUserForms", "showDevConsole"], "extrasGroup");
-            } else {
-                this.addOptions(["hideUserForms", "showDevConsole"], "extrasGroup");
-                /* noSkins and noColors are LM's own checkboxes (created by addOptions with
-                 * class js-switch): they already get a Switchery from the js-switch loop.
-                 * Adding js-switch-vanilla to them caused a SECOND Switchery (duplicate toggle).
-                 * Only skipStats is a true agar.io vanilla checkbox here. */
-                $("#skipStats").addClass("js-switch-vanilla");
-                //$(".skinsGroup h5").after('<label class="noSkins">' + textLanguage.noSkins + " </label>");
-                //$("#noSkins").appendTo($(".noSkins")); 
-                //$(".transparencyGroup h5").after('<label class="noColors">' + textLanguage.noColors + " </label>");
-                //$("#noColors").appendTo($(".noColors"));
-                $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage['skipStats']) + " </label>");
-                $("#skipStats").appendTo($(".skipStats"));
-                $("#options").remove();
-                $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
-            }
+            /* #266 FX-UI-34: protocol mode is always on (app-core.js): the branch without it (blockPopups) is gone */
+            this.addOptions(["hideUserForms", "showDevConsole"], "extrasGroup");
+            /* noSkins and noColors are LM's own checkboxes (created by addOptions with
+             * class js-switch): they already get a Switchery from the js-switch loop.
+             * Adding js-switch-vanilla to them caused a SECOND Switchery (duplicate toggle).
+             * Only skipStats is a true agar.io vanilla checkbox here. */
+            $("#skipStats").addClass("js-switch-vanilla");
+            $(".extrasGroup h5").after('<label class="skipStats">' + this.escapeHTML(textLanguage['skipStats']) + " </label>");
+            $("#skipStats").appendTo($(".skipStats"));
+            $("#options").remove();
+            $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
             this.addSliderBox(".animationGroup", "animation", 5, 200, 1);
             this.addSliderBox(".animationGroup", "fpsLimit", 0, 240, 10);
             /* one choice for the mass text ("Short mass" was a second switch for the same) */

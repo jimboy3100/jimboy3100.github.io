@@ -64,16 +64,10 @@
         displayPartyBots() {
             this.syncQuickPanels();
         },
+        /* protocol mode is always on (app-core.js): the popup blocker's warning stays hidden (#266 FX-UI-34: the branch
+         * without protocol mode is gone; the blockPopups setting has no switch) */
         setBlockPopups() {
-            if (this.protocolMode) {
-                $('#block-warn').hide();
-                return;
-            }
-            if (defaultmapsettings.blockPopups) {
-                this.blockPopups();
-            } else {
-                this.unblockPopups();
-            }
+            $('#block-warn').hide();
         },
         blockPopups() {
             $('#openfl-content, #openfl-overlay').hide();

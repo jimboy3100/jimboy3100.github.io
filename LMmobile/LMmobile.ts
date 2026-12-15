@@ -541,8 +541,9 @@
          * and a 4 s timer) that undid the core's layout every few seconds; the core refits on
          * resize, orientation, visualViewport and menu size changes, and keeps the layout while
          * the phone keyboard is open for a field in the menu. ── */
+        /* window._lm_fitHC: the public alias (LMEvents.md); this file calls lmMenuFit itself (#266 FX-UI-06) */
         window._lm_fitHC = function () { if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); };
-        window._lm_fitHC();
+        if (typeof window.lmMenuFit === 'function') window.lmMenuFit();
         /* ── Phone visuals: a fainter grid and smaller food than the theme says. The core calls
          * window._lmPhoneVis(true) right before it draws a frame and (false) right after it, so the
          * theme keeps the player's own values: this wrote the reduced ones into the theme itself, so a
@@ -2118,7 +2119,7 @@
                 /* jQuery show() leaves display '' on a visible menu: judge by #overlays too */
                 if (hc.style.display === 'none' || !isMenuVisible()) {
                     hc.style.display = 'block';
-                    if (window._lm_fitHC) window._lm_fitHC(); /* scale instantly */
+                    if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); /* scale instantly */
                     if (typeof application !== 'undefined' && application.showMenu) {
                         application.showMenu();
                     }
