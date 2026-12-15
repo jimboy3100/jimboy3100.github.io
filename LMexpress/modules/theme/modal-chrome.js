@@ -611,7 +611,7 @@
             if (!at || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || at.isContentEditable)
                 at = document.body;
             var noop = function () { };
-            this.route({ type: 'keydown', key: '', keyCode: 0, which: 0, repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false,
+            return this.route({ type: 'keydown', key: '', keyCode: 0, which: 0, repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false,
                 target: at, _lmCloseCmd: true, preventDefault: noop, stopPropagation: noop, stopImmediatePropagation: noop });
         }
     }
@@ -640,7 +640,7 @@
         return true;
     }
     var closeRoute = new LmCloseRoute();
-    LM.ui.closePress = function () { closeRoute.press(); };
+    LM.ui.closePress = function () { return closeRoute.press(); };
     /* One window's close key, focus and Tab, on the close route above, the window stack (winstack.js, looked up at
      * each press: it may load later) and trapFocus. Each window keeps its own build, open, close and look; this owns:
      * - the close key: the Hotkeys window's "Close window" command (LMWinStack.closeKey; Escape without the stack,

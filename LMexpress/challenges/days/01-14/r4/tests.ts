@@ -27,6 +27,7 @@ interface DirectorWindow {
     LMDyingLight: { _lm: number; addPart(p: DirectorPart): void; intensity(): string; isEnabled(): boolean; replay(): null; replayScoped(): boolean };
     LMDyingLightDirector?: { trophyCycle(): TrophyDyingLightView };
     _lmReplayQuiet?: boolean;
+    lmUtil?: unknown;
 }
 const {sdk,A}=(new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js')+'\nreturn {sdk:DailyTrophies,A:LMTrophyAdapter};') as () => { sdk: TrophySdkGlobal; A: LmTrophyAdapterApi })();
 (async()=>{
@@ -152,6 +153,7 @@ const {sdk,A}=(new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+re
  const dispatch=(m: Map<string, Set<Listener>>,k: string,v: unknown)=>{for(const f of m.get(k)||[])f(v);};
  const W: DirectorWindow={performance:{now:()=>time},document:{hidden:false,addEventListener(k,f){vis.set(k,f);},removeEventListener(k){vis.delete(k);}},defaultmapsettings:{dyingLightCycle:true},LMEvents:listeners(events),_lmHooks:listeners(hooks),
  LMDyingLight:{_lm:1,addPart(p){parts[p.name]=p;},intensity:()=>intensity,isEnabled:()=>enabled,replay:()=>null,replayScoped:()=>false}};
+ (new Function('window','setTimeout','clearTimeout',read('../../../../modules/utils/_namespace.js')) as (window: DirectorWindow, setTimeout: () => number, clearTimeout: () => void) => void)(W,()=>1,()=>{});
  (new Function('window','setTimeout','clearTimeout',script.slice(script.lastIndexOf('(function () {',marker))) as (window: DirectorWindow, setTimeout: () => number, clearTimeout: () => void) => void)(W,()=>1,()=>{});
  const director=parts.director;
  director.start(1);
