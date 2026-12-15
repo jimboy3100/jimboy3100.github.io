@@ -36,6 +36,8 @@ const PAGES = {
     'features.html': 'strict-origin-when-cross-origin',
     'changelog.html': 'strict-origin-when-cross-origin',
     'compare.html': 'strict-origin-when-cross-origin',
+    /* #261 Save Agar.io campaign page */
+    'extras/nobots.html': 'strict-origin-when-cross-origin',
     '404.html': 'strict-origin-when-cross-origin',
     /* #246 Legend Voice: an invitation link (#join=) names a room */
     'voice/index.html': 'no-referrer'

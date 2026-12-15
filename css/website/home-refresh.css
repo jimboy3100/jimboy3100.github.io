@@ -166,9 +166,20 @@ html.lm-themed-root {
 }
 html.lm-themed-root .lm-dev-current,html.lm-themed-root .lm-legacy { color:var(--lm-tc)!important; }
 /* Navigation: compact, readable labels with the established Font Awesome set. */
-#nav a[name] { display:inline-flex!important;align-items:center;justify-content:center;gap:7px;padding:10px 12px!important; }
-#nav a[name] .lm-nav-icon { font-size:.9em;color:inherit!important; }
-#nav a[name]>span { color:inherit!important; }
+/* a[name] opens a homepage tab; a.lm-nav-page is a link to another page (no name: the tab router leaves it alone) */
+#nav :is(a[name],a.lm-nav-page) { display:inline-flex!important;align-items:center;justify-content:center;gap:7px;padding:10px 12px!important; }
+#nav :is(a[name],a.lm-nav-page) .lm-nav-icon { font-size:.9em;color:inherit!important; }
+#nav :is(a[name],a.lm-nav-page)>span { color:inherit!important; }
+/* #261 Save Agar.io: one static campaign banner (no script, no animation) */
+.lm-save-banner { box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;max-width:1160px;margin:16px auto;padding:18px 22px;border:1px solid #578675;border-radius:12px;background:#12241d;color:#eef6f1;text-align:left; }
+.lm-save-banner>div { flex:1;min-width:min(240px,100%); }
+.lm-save-banner>div>span { display:block;color:#94e5b7;font-size:.75rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase; }
+.lm-save-banner strong { display:block;color:#fff;font-size:clamp(20px,4vw,30px);line-height:1.25;margin:3px 0; }
+.lm-save-banner p { margin:3px 0;color:#dae9e1;font-size:15px; }
+.lm-save-banner>a { display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:8px;background:#94e5b7;color:#12241d!important;font-weight:750;text-decoration:none!important; }
+.lm-save-banner>a:hover { background:#c4f5d8; }
+.lm-save-banner>a:focus-visible { outline:3px solid #fff;outline-offset:4px; }
+@media(max-width:600px) { .lm-save-banner { margin:12px 10px;text-align:center;justify-content:center; } .lm-save-banner>a { width:100%; } }
 #nav a[name].active { color:#fff!important; }
 html.lm-themed-root #nav a[name].active { color:var(--lm-btn-tc)!important; }
 #nav a[name=LMmobile] { display:none!important; } /* kept available by the mobile-guide link */
