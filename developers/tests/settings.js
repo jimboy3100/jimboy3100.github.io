@@ -11474,7 +11474,28 @@ if (groups.on()) {
         st6.session.getItem('lmSessionStats') === '{"g":2}' && st6.session.getItem('lmUpdateNoticeShown') === 'major 7' && !('lmSessionStats' in sMem) &&
         J(JSON.parse(sMem['lmStoreSession'] || '{}')['lmSessionStats']) === '{"g":2}';
     const cases = { moved, damaged, rolledBack, wrote, refusedSel, moved3, moved4 };
-    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back; phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move too; phase 3.4: the features, histories, device choices, sync revision, the Legend Mod part (legendSettings bag) and the session part move, the language, webhooks and image data stay outside', Object.values(cases).every(Boolean), J(cases));
+    /* #269 storage.json: the storage itself is one document (localStorage lmStore, its session part lmStoreSession) and the
+     * IndexedDB databases; every other key of the catalogue is a section of the document (in, as the real store says) or
+     * kept outside with its reason */
+    {
+        const cat = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8'));
+        const st = cat.store || {}, out = st.outside || {}, s7 = p6.c['lmStore'];
+        const wrong = cat.keys.filter((e) => {
+            if (e.key === 'lmStore' || e.key === 'lmStoreSession' || /^idb:/.test(e.key))
+                return false;
+            if (e.in === 'lmStore')
+                return !s7.isSection(e.key) || e.key in out;
+            if (e.in === 'lmStoreSession')
+                return !s7.session.isSection(e.key) || e.key in out;
+            return s7.isSection(e.key) || s7.session.isSection(e.key) || typeof out[e.key] !== 'string' || !out[e.key];
+        }).map((e) => e.key);
+        const idbs = cat.keys.filter((e) => /^idb:/.test(e.key)).map((e) => e.key.slice(4)).sort();
+        cases['catalogue'] = wrong.length === 0 && J(st.localStorage) === '["lmStore"]' && J(st.sessionStorage) === '["lmStoreSession"]' &&
+            J((st.indexedDB || []).slice().sort()) === J(idbs);
+        if (wrong.length)
+            console.log('  storage.json: not a section and no reason kept outside: ' + wrong.join(', '));
+    }
+    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back; phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move too; phase 3.4: the features, histories, device choices, sync revision, the Legend Mod part (legendSettings bag) and the session part move, the language, webhooks and image data stay outside; storage.json lists the one document, its session part and the IndexedDB databases, every other key a section or kept outside with its reason', Object.values(cases).every(Boolean), J(cases));
 }
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs
  * (extension chrome.storage, userscript GM storage, cookies) of developers/audit/storage.json stay true */

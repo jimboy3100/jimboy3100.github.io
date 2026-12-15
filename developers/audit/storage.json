@@ -12,7 +12,8 @@
     "recovery: what protects a stored value of that store. lmBroken: a value its owner cannot use is copied once to <key>.lmBroken before it is replaced (lmUtil.lsKeepBroken), and a failed read never authorises an overwrite; guard: the failed-read guard only (a malformed value reads as the owner's defaults); validate: the owner drops entries it cannot use and keeps the rest; transaction: written with its coupled keys by one transaction with rollback (profiles, Multibox slots); alias: a second copy of a theme value (the theme holds the first, #212 F05); meta: bookkeeping its owner rebuilds (sync revision, adoption state); cache: rebuilt from its source; idb: an IndexedDB database whose owner checks each record; legacy: read once by a fold; scalar: one small string, an unusable value reads as the default. S10 checks every structured entry has both fields and that each lmBroken owner calls lsKeepBroken.",
     "fixtures (#212): the fixture matrix of the persistence regression checks: each scenario of the issue with the stores it covers and the settings.js checks that run it on the real owner code. S10 checks that every named check exists.",
     "backendOutputs: generated loaders and the loader source that owns their storage (developers/loader/build.js).",
-    "backendExternal: third-party bundles whose own storage code is not Legend Mod persistence, with the reason."
+    "backendExternal: third-party bundles whose own storage code is not Legend Mod persistence, with the reason.",
+    "store (#269): the storage itself: localStorage lmStore and sessionStorage lmStoreSession (the one document and its session part), the IndexedDB databases, and every key kept outside with the reason. in: the document a key entry is a section of."
   ],
   "keys": [
     {
@@ -23,18 +24,20 @@
       "contract": [
         "LmStoreDoc",
         "LM_STORE_SECTIONS",
+        "LM_STORE_SESSION_SECTIONS",
         "LM_STORE_SECTION_MAX",
-        "LM_STORE_DOC_MAX"
+        "LM_STORE_DOC_MAX",
+        "lmStoreRules"
       ],
       "recovery": "lmBroken",
-      "note": "#269 the one stored document: the Export Settings JSON (same section names, legendSettings as its bag) grown with every other stored text; holds the sections of LM_STORE_SECTIONS (a section's old key is moved in once, verified, then removed); _lmStore {v, owned}. Export, import and sync use its sections; kept outside: IndexedDB stores and caches, agar.io's, the loaders' and the public add-ons' keys"
+      "note": "#269 the one stored document: the Export Settings JSON (same section names, the Legend Mod part in its legendSettings bag) grown with every other stored text; holds the sections of LM_STORE_SECTIONS (entries with in: lmStore; an old key is moved in once, verified, then removed); _lmStore {v, owned}. Export, import and sync use its sections and the one copy of the rules (window.lmStoreRules). Kept outside: store.outside (IndexedDB stores, caches, secrets and account keys, agar.io's, the loaders' and the public add-ons' keys)"
     },
     {
       "key": "lmStoreSession",
       "owner": "LMexpress/modules/utils/_namespace.ts",
       "domain": "session",
       "export": "no",
-      "note": "#269 the session-only part of the store (sessionStorage), window.lmStore.session"
+      "note": "#269 the session-only part of the store (sessionStorage), window.lmStore.session: the sections of LM_STORE_SESSION_SECTIONS (entries with in: lmStoreSession)"
     },
     {
       "key": "_lmSyncMeta",
@@ -47,7 +50,8 @@
         "touchSyncTimestamp"
       ],
       "recovery": "meta",
-      "note": "cross-site revision {updatedAt, origin}; written by settings-io.ts and the hub frame"
+      "note": "#269 a section of lmStore; cross-site revision {updatedAt, origin}; written by settings-io.ts and the hub frame",
+      "in": "lmStore"
     },
     {
       "key": "AdminClanSymbol",
@@ -106,14 +110,16 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudScreenImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudScreenImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "checkonlyonce",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "debug",
@@ -223,7 +229,8 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "getLatestID",
@@ -293,14 +300,16 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "imgUrl",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "isActualUsingSpecialEffectsSkin",
@@ -319,7 +328,8 @@
         "fnConfigSave"
       ],
       "recovery": "scalar",
-      "note": "voice chat prefix and speech language"
+      "note": "#269 a section of lmStore; voice chat prefix and speech language",
+      "in": "lmStore"
     },
     {
       "key": "languagemod",
@@ -334,7 +344,8 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "leadbimg",
@@ -347,7 +358,8 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudLeaderboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudLeaderboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "leadbtext",
@@ -360,7 +372,8 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudLeaderboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudLeaderboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "legendmod_discord",
@@ -396,7 +409,8 @@
         "saveCfg"
       ],
       "recovery": "lmBroken",
-      "note": "read / write wrappers of director.ts"
+      "note": "#269 a section of lmStore; read / write wrappers of director.ts",
+      "in": "lmStore"
     },
     {
       "key": "lm-director-bookmarks",
@@ -411,7 +425,8 @@
         "MAX_BOOKMARKS"
       ],
       "recovery": "lmBroken",
-      "note": "read / write wrappers of director.ts"
+      "note": "#269 a section of lmStore; read / write wrappers of director.ts",
+      "in": "lmStore"
     },
     {
       "key": "lm-director-watch",
@@ -426,7 +441,8 @@
         "MAX_WATCH"
       ],
       "recovery": "lmBroken",
-      "note": "watch list: exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12; lmWatchFits at the import)"
+      "note": "#269 a section of lmStore; watch list: exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12; lmWatchFits at the import)",
+      "in": "lmStore"
     },
     {
       "key": "lm-launch-url",
@@ -453,7 +469,8 @@
         "LMexpress/engine/core/settings/map-settings.ts#LM_TOUCH_MAX_NAMED"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); touch controls layouts (cleanStore; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); touch controls layouts (cleanStore; a failed read blocks the save, #212)",
+      "in": "lmStore"
     },
     {
       "key": "lm-mobile-prefs",
@@ -467,7 +484,8 @@
         "PREF_DEFAULTS"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); touch controls preferences (readPrefs: each value checked; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); touch controls preferences (readPrefs: each value checked; a failed read blocks the save, #212)",
+      "in": "lmStore"
     },
     {
       "key": "lm_lastSeenMaxGameplayId",
@@ -553,7 +571,9 @@
       "key": "lm_session_id",
       "owner": "LMexpress/modules/server/snez-relay.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmLegacyConsent",
@@ -565,7 +585,8 @@
         "readEnrol"
       ],
       "recovery": "validate",
-      "note": "#269 a section of lmStore (moved in from its old key); #259 Legend Legacy: per login on this device (a hash of the login): when it was enrolled (on by default, the setting legendRanking), its re-enrolment time and pending enrol, and the deletion fence"
+      "note": "#269 a section of lmStore (moved in from its old key); #259 Legend Legacy: per login on this device (a hash of the login): when it was enrolled (on by default, the setting legendRanking), its re-enrolment time and pending enrol, and the deletion fence",
+      "in": "lmStore"
     },
     {
       "key": "lmLegacyQueue",
@@ -578,7 +599,8 @@
         "QUEUE_MAX"
       ],
       "recovery": "validate",
-      "note": "#259 Legend Legacy: the lives waiting for the career sync (at most 200), the batch in flight and the acknowledged award ids per login and scope (at most 400)"
+      "note": "#269 a section of lmStore; #259 Legend Legacy: the lives waiting for the career sync (at most 200), the batch in flight and the acknowledged award ids per login and scope (at most 400)",
+      "in": "lmStore"
     },
     {
       "key": "lmAnalyticsGames",
@@ -592,7 +614,8 @@
         "MAX_GAMES"
       ],
       "recovery": "lmBroken",
-      "note": "match records: device-local"
+      "note": "#269 a section of lmStore; match records: device-local",
+      "in": "lmStore"
     },
     {
       "key": "lmAnalyticsGoals",
@@ -605,7 +628,9 @@
         "saveGoals",
         "MAX_CUSTOM"
       ],
-      "recovery": "lmBroken"
+      "recovery": "lmBroken",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmAnalyticsTracks",
@@ -619,7 +644,8 @@
         "MAX_TRACKS"
       ],
       "recovery": "lmBroken",
-      "note": "match records: device-local"
+      "note": "#269 a section of lmStore; match records: device-local",
+      "in": "lmStore"
     },
     {
       "key": "lmAutoDiscord",
@@ -646,13 +672,17 @@
       "key": "lmBrStartPlayers",
       "owner": "LMexpress/engine/core/ui/gui-context-chat.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmChatSentHist",
       "owner": "LMexpress/engine/core/app/app-chat-state.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmCineProjects",
@@ -671,7 +701,9 @@
       "key": "lmClaimRemind",
       "owner": "LMexpress/modules/economy/rewards.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmCloudSyncCode",
@@ -772,7 +804,8 @@
         "cleanAction"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); gamepad button map {v:1,map} (cleanConfig; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); gamepad button map {v:1,map} (cleanConfig; a failed read blocks the save, #212)",
+      "in": "lmStore"
     },
     {
       "key": "LMgamepad",
@@ -806,7 +839,8 @@
         "lmHudAdopt"
       ],
       "recovery": "meta",
-      "note": "#269 a section of lmStore (moved in from its old key); theme adoption state"
+      "note": "#269 a section of lmStore (moved in from its old key); theme adoption state",
+      "in": "lmStore"
     },
     {
       "key": "lmHudLayouts",
@@ -821,31 +855,40 @@
         "MAX_LAYOUTS"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key)"
+      "note": "#269 a section of lmStore (moved in from its old key)",
+      "in": "lmStore"
     },
     {
       "key": "lmLab",
       "owner": "LMexpress/modules/lab.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmLangAsked",
       "owner": "LMexpress/modules/i18n/i18n-bridge.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmLastPrivateServer",
       "owner": "LMexpress/engine/core/boot/runtime-globals.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmLastRoom",
       "owner": "LMexpress/engine/core/rooms/private-rooms.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmDeltioFp",
@@ -866,7 +909,8 @@
       "owner": "LMexpress/modules/boot/dom-setup.ts",
       "domain": "device",
       "export": "no",
-      "note": "#269 a section of lmStore (moved in from its old key)"
+      "note": "#269 a section of lmStore (moved in from its old key)",
+      "in": "lmStore"
     },
     {
       "key": "lmLegacyCheck",
@@ -883,7 +927,8 @@
         "_lmMatchHistory"
       ],
       "recovery": "lmBroken",
-      "note": "player records: device-local"
+      "note": "#269 a section of lmStore; player records: device-local",
+      "in": "lmStore"
     },
     {
       "key": "lmMbAccounts",
@@ -906,7 +951,8 @@
       "owner": "LMexpress/engine/spect/mb-login.ts",
       "domain": "session",
       "export": "no",
-      "note": "#240 PACC-R08 (sessionStorage): this tab detached from stored profile-account bindings it could not remove; holds the text of that stored record (profile places and saved-account ids, never a token), so another tab's change ends the detachment (PACC-R11)"
+      "note": "#269 a section of lmStoreSession; #240 PACC-R08 (sessionStorage): this tab detached from stored profile-account bindings it could not remove; holds the text of that stored record (profile places and saved-account ids, never a token), so another tab's change ends the detachment (PACC-R11)",
+      "in": "lmStoreSession"
     },
     {
       "key": "lmMbProfileSlots",
@@ -918,7 +964,8 @@
         "LMexpress/engine/core/app/app-profiles.ts#_lmCommitProfileSelection"
       ],
       "recovery": "transaction",
-      "note": "lmMbSlotsPack: profile numbers of P1..P6 only"
+      "note": "#269 a section of lmStore; lmMbSlotsPack: profile numbers of P1..P6 only",
+      "in": "lmStore"
     },
     {
       "key": "lmMonTagHashes",
@@ -955,7 +1002,8 @@
         "saveNow"
       ],
       "recovery": "lmBroken",
-      "note": "only 'muted' is exported; read mark and filter stay on the device"
+      "note": "#269 a section of lmStore; only 'muted' is exported; read mark and filter stay on the device",
+      "in": "lmStore"
     },
     {
       "key": "lmNotifications",
@@ -969,7 +1017,9 @@
         "MAX_ITEMS",
         "MAX_BYTES"
       ],
-      "recovery": "lmBroken"
+      "recovery": "lmBroken",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmPerfBackup",
@@ -996,7 +1046,8 @@
         "_lmPersonalBests"
       ],
       "recovery": "lmBroken",
-      "note": "player records: device-local"
+      "note": "#269 a section of lmStore; player records: device-local",
+      "in": "lmStore"
     },
     {
       "key": "lmPluginApproved",
@@ -1018,7 +1069,8 @@
         "sanitizeConfig"
       ],
       "recovery": "lmBroken",
-      "note": "sanitizeConfig; a failed read blocks the save (#212)"
+      "note": "#269 a section of lmStore; sanitizeConfig; a failed read blocks the save (#212)",
+      "in": "lmStore"
     },
     {
       "key": "lmPracticeStore",
@@ -1033,7 +1085,8 @@
         "LMexpress/engine/core/settings/map-settings.ts#lmPracticeBestsFit"
       ],
       "recovery": "lmBroken",
-      "note": "Practice bests: user records; their bests (v, best) exported with the settings (LM_EXPORT_KEYS only v/best, owner decision #212 2026-12-12; lmPracticeBestsFit at the import), the run history stays on the device (validateStore; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore; Practice bests: user records; their bests (v, best) exported with the settings (LM_EXPORT_KEYS only v/best, owner decision #212 2026-12-12; lmPracticeBestsFit at the import), the run history stays on the device (validateStore; a failed read blocks the save, #212)",
+      "in": "lmStore"
     },
     {
       "key": "lmPresetUndo",
@@ -1044,13 +1097,16 @@
         "lmPresetUndo"
       ],
       "recovery": "validate",
-      "note": "clear: true (an import without it clears it)"
+      "note": "#269 a section of lmStore; clear: true (an import without it clears it)",
+      "in": "lmStore"
     },
     {
       "key": "lmQuickBeforeBR",
       "owner": "LMexpress/engine/core/app/app-menu-panels.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmRadialMenu",
@@ -1063,7 +1119,8 @@
         "cleanRadial"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key)"
+      "note": "#269 a section of lmStore (moved in from its old key)",
+      "in": "lmStore"
     },
     {
       "key": "lmRecentParties",
@@ -1108,7 +1165,8 @@
       "owner": "LMexpress/modules/replaystudio/replaystudio-ui.ts",
       "domain": "device",
       "export": "no",
-      "note": "#269 a section of lmStore (moved in from its old key)"
+      "note": "#269 a section of lmStore (moved in from its old key)",
+      "in": "lmStore"
     },
     {
       "key": "lmRoomOwnerKeys",
@@ -1130,7 +1188,9 @@
       "key": "lmServerBrowser",
       "owner": "LMexpress/engine/core/ui/server-browser.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmServerHistory",
@@ -1149,7 +1209,8 @@
         "_lmSessionStats"
       ],
       "recovery": "guard",
-      "note": "player records: device-local"
+      "note": "#269 a section of lmStoreSession; player records: device-local",
+      "in": "lmStoreSession"
     },
     {
       "key": "lmSettingsBackups",
@@ -1171,7 +1232,8 @@
         "HISTORY_MAX"
       ],
       "recovery": "validate",
-      "note": "bounded settings history"
+      "note": "#269 a section of lmStore; bounded settings history",
+      "in": "lmStore"
     },
     {
       "key": "lmSettingsProfiles",
@@ -1260,7 +1322,9 @@
       "key": "lmSkipStatsByAutoResp",
       "owner": "LMexpress/engine/core/app/app-respawn.ts",
       "domain": "session",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmSmallTools",
@@ -1274,7 +1338,8 @@
         "cleanShotOpts"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key)"
+      "note": "#269 a section of lmStore (moved in from its old key)",
+      "in": "lmStore"
     },
     {
       "key": "lmThemeWorkshop",
@@ -1291,20 +1356,24 @@
         "MAX_STORE_CHARS"
       ],
       "recovery": "lmBroken",
-      "note": "saved themes (cleanStore, fitStore; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore; saved themes (cleanStore, fitStore; a failed read blocks the save, #212)",
+      "in": "lmStore"
     },
     {
       "key": "lmUpdateNoticeShown",
       "owner": "LMexpress/modules/boot/version.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStoreSession",
+      "note": "#269 a section of lmStoreSession"
     },
     {
       "key": "lmVoiceDirectConsent",
       "owner": "LMexpress/modules/voice/voice-room.ts",
       "domain": "device",
       "export": "no",
-      "note": "#269 a section of lmStore (moved in from its old key); consent and microphone lease: device and session only"
+      "note": "#269 a section of lmStore (moved in from its old key); consent and microphone lease: device and session only",
+      "in": "lmStore"
     },
     {
       "key": "lmVoiceMicLease",
@@ -1441,7 +1510,8 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudMinimapImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudMinimapImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "nebula-hotkeys",
@@ -1473,7 +1543,8 @@
         "saveCommands"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); custom chat commands"
+      "note": "#269 a section of lmStore (moved in from its old key); custom chat commands",
+      "in": "lmStore"
     },
     {
       "key": "ogarioHotkeys",
@@ -1487,7 +1558,8 @@
         "resetHotkeys"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioHotkeysKnown (written together, rolled back together)"
+      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioHotkeysKnown (written together, rolled back together)",
+      "in": "lmStore"
     },
     {
       "key": "ogarioHotkeysKnown",
@@ -1501,7 +1573,8 @@
         "_lmCommitBindings"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); the commands the bindings were saved with (#146 LM-ORG-04)"
+      "note": "#269 a section of lmStore (moved in from its old key); the commands the bindings were saved with (#146 LM-ORG-04)",
+      "in": "lmStore"
     },
     {
       "key": "ogarioPlayerProfiles",
@@ -1515,7 +1588,8 @@
         "_lmCommitProfilePartition"
       ],
       "recovery": "transaction",
-      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioSettings.profileCount"
+      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioSettings.profileCount",
+      "in": "lmStore"
     },
     {
       "key": "ogarioPlayerProfilesExtra",
@@ -1527,7 +1601,8 @@
         "LMexpress/engine/core/app/app-profiles.ts#_lmCommitProfilePartition"
       ],
       "recovery": "transaction",
-      "note": "#269 a section of lmStore (moved in from its old key); profiles beyond the visible count; removed when an import brings ogarioPlayerProfiles"
+      "note": "#269 a section of lmStore (moved in from its old key); profiles beyond the visible count; removed when an import brings ogarioPlayerProfiles",
+      "in": "lmStore"
     },
     {
       "key": "ogarioProtocolVersion",
@@ -1546,7 +1621,8 @@
         "_lmCommitProfileSelection"
       ],
       "recovery": "transaction",
-      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
+      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots",
+      "in": "lmStore"
     },
     {
       "key": "ogarioSelectedProfile",
@@ -1558,7 +1634,8 @@
         "_lmCommitProfileSelection"
       ],
       "recovery": "transaction",
-      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
+      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots",
+      "in": "lmStore"
     },
     {
       "key": "ogarioSettings",
@@ -1575,7 +1652,8 @@
         "LMexpress/engine/core/settings/map-settings.ts#lmBagText"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); LM_SETTINGS_SCHEMA (map-settings.ts) through lmSettingSet / application.saveSettings; settingsAutoSync is the sync switch"
+      "note": "#269 a section of lmStore (moved in from its old key); LM_SETTINGS_SCHEMA (map-settings.ts) through lmSettingSet / application.saveSettings; settingsAutoSync is the sync switch",
+      "in": "lmStore"
     },
     {
       "key": "ogarioThemeSettings",
@@ -1590,7 +1668,8 @@
         "LMexpress/engine/core/settings/map-settings.ts#lmBagText"
       ],
       "recovery": "lmBroken",
-      "note": "#269 a section of lmStore (moved in from its old key); LM_THEME_SCHEMA (theme-presets.ts)"
+      "note": "#269 a section of lmStore (moved in from its old key); LM_THEME_SCHEMA (theme-presets.ts)",
+      "in": "lmStore"
     },
     {
       "key": "ogarioXProtoVersion",
@@ -1609,7 +1688,8 @@
         "fnConfigSave"
       ],
       "recovery": "scalar",
-      "note": "voice chat prefix and speech language"
+      "note": "#269 a section of lmStore; voice chat prefix and speech language",
+      "in": "lmStore"
     },
     {
       "key": "PremiumLimitedDateStart",
@@ -1630,7 +1710,8 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "proLicenceUID",
@@ -1662,7 +1743,8 @@
       "domain": "general",
       "export": "no",
       "sync": true,
-      "note": "menu scale; synced across sites, not in the export"
+      "note": "#269 a section of lmStore; menu scale; synced across sites, not in the export",
+      "in": "lmStore"
     },
     {
       "key": "SHOSHOBtn",
@@ -1674,21 +1756,24 @@
         "lmFoldShortcutsRow"
       ],
       "recovery": "legacy",
-      "note": "folded once into showShortcuts (lmFoldShortcutsRow, #203); still exported for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); folded once into showShortcuts (lmFoldShortcutsRow, #203); still exported for older versions",
+      "in": "lmStore"
     },
     {
       "key": "showPlayer",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "showTK",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "storeObjectInfo",
@@ -1708,7 +1793,8 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudTeamboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudTeamboardImage of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "teambtext",
@@ -1721,7 +1807,8 @@
         "LMexpress/engine/core/settings/theme-presets.ts#LM_THEME_HUD_KEYS"
       ],
       "recovery": "alias",
-      "note": "HUD pictures and titles: also the theme value hudTeamboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions"
+      "note": "#269 a section of lmStore (legendSettings bag); HUD pictures and titles: also the theme value hudTeamboardTitle of ogarioThemeSettings (#212 owner decision 2026-12-12, LM_THEME_HUD_KEYS): this key wins at the load when it holds another usable value and is written by a theme save of a changed value (settings-theme.ts); kept for older versions",
+      "in": "lmStore"
     },
     {
       "key": "TIMEcalBtn",
@@ -1736,7 +1823,8 @@
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "general",
       "export": "legend",
-      "note": "legendSettings (SIMPLE_KEYS / MAPPED_KEYS)"
+      "note": "#269 a section of lmStore (legendSettings bag); legendSettings (SIMPLE_KEYS / MAPPED_KEYS)",
+      "in": "lmStore"
     },
     {
       "key": "totalPlayerMass",
@@ -1794,24 +1882,27 @@
       "domain": "content",
       "export": "legend",
       "owner": "LMexpress/modules/boot/dom-setup.ts",
-      "note": "notes 1-7",
-      "sample": "note"
+      "note": "#269 sections of lmStore (legendSettings bag); notes 1-7",
+      "sample": "note",
+      "in": "lmStore"
     },
     {
       "pattern": "^(pic|yt)[1-6](urlimg|dataimg)$",
       "domain": "content",
       "export": "legend",
       "owner": "LMexpress/modules/chat/chat-media.ts",
-      "note": "chat media shortcuts",
-      "sample": "urlimg"
+      "note": "#269 the links (urlimg) are sections of lmStore (legendSettings bag); the image data (dataimg) stays in its own keys (owner 2026-12-15: images stay as today); chat media shortcuts",
+      "sample": "urlimg",
+      "in": "lmStore (urlimg)"
     },
     {
       "pattern": "^(Userscript|UserscriptEnabled|Userscripttexture|Userscripttext1)[1-5]$",
       "domain": "content",
       "export": "legend",
       "owner": "LMexpress/modules/plugins.ts",
-      "note": "user scripts 1-5: imported scripts stay off until approved",
-      "sample": "UserscriptEnabled"
+      "note": "#269 sections of lmStore (legendSettings bag); user scripts 1-5: imported scripts stay off until approved",
+      "sample": "UserscriptEnabled",
+      "in": "lmStore"
     },
     {
       "pattern": "\\.lmBroken$",
@@ -2525,5 +2616,152 @@
         "S10 storage policy"
       ]
     }
-  ]
+  ],
+  "store": {
+    "//": [
+      "#269: what Legend Mod writes to the browser storage. One document per user: localStorage lmStore (window.lmStore, LMexpress/modules/utils/_namespace.ts) holds every stored text and configuration as sections; its session part is sessionStorage lmStoreSession.",
+      "Export, import and sync use the document's sections with the one copy of the rules (window.lmStoreRules: shapes, secrets, pairs, size limits). Each section keeps its entry under keys (in: lmStore or lmStoreSession) for its owner and export / sync policy.",
+      "IndexedDB stays as it is (images, skins, recordings, audio and files: not migrated, not exported, not synced). outside: every key kept outside the document, with the reason."
+    ],
+    "localStorage": [
+      "lmStore"
+    ],
+    "sessionStorage": [
+      "lmStoreSession"
+    ],
+    "indexedDB": [
+      "LegendModSkinCache",
+      "lm_fake_detector",
+      "lmLiveTrophies",
+      "lmReplayStudio",
+      "lmSkinStudio"
+    ],
+    "sections": 68,
+    "sessionSections": 3,
+    "outside": {
+      "AdminClanSymbol": "an admin tool choice read with the admin password key",
+      "AdminPassword": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "agarioEncodedUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "agarioID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "agarioUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "bannedUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "debug": "third-party code's key",
+      "discord_oauth_nonce": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "discwebhook1": "a secret (Discord webhook URL): device-only, never exported or synced, kept out of the document",
+      "discwebhook2": "a secret (Discord webhook URL): device-only, never exported or synced, kept out of the document",
+      "dyinglight1load": "a legacy flag read once by its fold (utils/dyinglight.js, launch-params.js) and removed",
+      "EnvConfig.configVersion": "agar.io's own key or a protocol key written for it: not ours to move",
+      "EnvConfig.fb_app_id": "agar.io's own key or a protocol key written for it: not ours to move",
+      "EnvConfig.google_client_id": "agar.io's own key or a protocol key written for it: not ours to move",
+      "EnvConfig.master_url": "agar.io's own key or a protocol key written for it: not ours to move",
+      "equippedSkinId": "the equipped Shop skin of the account (account data)",
+      "equippedSkinImage": "the equipped Shop skin of the account (account data)",
+      "expandingLandUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "fnp": "retired: only removed by the cleanup, never written",
+      "fnp2": "retired: only removed by the cleanup, never written",
+      "getLatestID": "agar.io's own key or a protocol key written for it: not ours to move",
+      "isActualUsingSpecialEffectsSkin": "the Shop special effect, written by shopscript.js, which can run without the store; checked again when read",
+      "languagemod": "read before the store loads by the public loaders, the boot screen and lm-i18n.js of the public pages, and mirrored to the extension storage",
+      "legendmod_discord": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "legendmod_discord_profile": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "legendmod_discord_session": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "lm-launch-url": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lm-loader-owner": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lm_lastSeenMaxGameplayId": "the shop's newest-skin mark, read by shop pages that load no store",
+      "lm_monitor_auth": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "lm_monitor_key": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "LM_OVERLORD_VAULT_FINAL": "a public add-on userscript reads and writes it by name",
+      "LM_Server_Current": "a public add-on userscript reads and writes it by name",
+      "LM_Private_Server": "a public add-on userscript reads and writes it by name",
+      "LM_Delta_Stats": "a public add-on userscript reads and writes it by name",
+      "LM_Delta_Stats_Off": "a public add-on userscript reads and writes it by name",
+      "lm_ref_time": "retired: only removed by the cleanup, never written",
+      "lm_referrer": "retired: only removed by the cleanup, never written",
+      "LM_Server_History": "a public add-on userscript reads and writes it by name",
+      "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
+      "lmBadges": "retired: only removed by the cleanup, never written",
+      "lmBleedingModAudio": "a public add-on userscript reads and writes it by name",
+      "lmCineProjects": "recordings and files (owner 2026-12-15: they stay as today, not in the document)",
+      "lmCloudSyncCode": "the cloud settings code (a secret): device-only",
+      "lmCommandCentre": "retired: only removed by the cleanup, never written",
+      "lmCompanionPrivacy": "retired: only removed by the cleanup, never written",
+      "lmCustomMacros": "retired: only removed by the cleanup, never written",
+      "lmDebugLogout": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "lmDiscordSharePass": "a public add-on userscript reads and writes it by name",
+      "lmDiscover": "retired: only removed by the cleanup, never written",
+      "lmExpressCacheRecoveryPending": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmExpressEnabled": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmExpressLeft": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmFakeDetectorCache": "a cache rebuilt from its source (owner 2026-12-15: no caches in the document)",
+      "LMgamepad": "retired: only removed by the cleanup, never written",
+      "lmGamepadPending": "retired: only removed by the cleanup, never written",
+      "lmHkMouseMoved": "retired: only removed by the cleanup, never written",
+      "lmDeltioFp": "the delt.io client fingerprint kept with its protocol code (Delta's join code, owner 2026-12-15)",
+      "lmDiagConsent": "a retired opt-in its owner removes at load",
+      "lmLegacyCheck": "the one-time legacy Premium check date, read with the licence keys it guards",
+      "lmMbAccounts": "Multibox login accounts (credentials): device-only",
+      "lmMbProfileAcc": "Multibox account choice per profile (credentials): device-only",
+      "lmMonTagHashes": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "lmNetHistory": "retired: only removed by the cleanup, never written",
+      "lmNewBadgesSeen": "retired: only removed by the cleanup, never written",
+      "lmPerfBackup": "retired: only removed by the cleanup, never written",
+      "lmPerfDiagPos": "retired: only removed by the cleanup, never written",
+      "lmPluginApproved": "the approval of user script code (a security gate): device-only, kept with its keys",
+      "lmRecentParties": "retired: only removed by the cleanup, never written",
+      "lmRecentServers": "retired: only removed by the cleanup, never written",
+      "lmRenderer": "a legacy key read once by its fold and removed",
+      "lmReplayStudio": "recordings (owner: they stay as today)",
+      "lmRoomOwnerKeys": "private room owner keys (secrets): device-only",
+      "LMscore": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "lmServerHistory": "retired: only removed by the cleanup, never written",
+      "lmSettingsBackups": "retired: only removed by the cleanup, never written",
+      "lmSettingsProfiles": "retired: only removed by the cleanup, never written",
+      "lmSettingsProfilesLast": "retired: only removed by the cleanup, never written",
+      "lmSettingsProfilesRules": "retired: only removed by the cleanup, never written",
+      "lmSettingsProfilesUndo": "retired: only removed by the cleanup, never written",
+      "lmSkinCheckerSaved": "files of the skin checker page (owner: files stay as today)",
+      "lmSkinCollections": "import-only: an older export's skin collections, merged into the profiles and removed",
+      "lmSkinStudioHexFields": "a choice of the skin checker page, which loads no store",
+      "lmSkinStudioStylesV1": "files of the skin checker page (owner: files stay as today)",
+      "lmVoiceMicLease": "a cross-tab microphone lease: each tab watches its own key's storage events",
+      "lmVoiceTurnCfg": "a secret or account credential: device-only, never exported or synced, kept out of the document",
+      "lmx-boot": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-boot-resources": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-boot-retry": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-failed-release": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-late-noreload": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-legacy-sw-reloaded": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-recover": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmx-vanilla": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmxUserCacheRecoveryPending": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "lmxUserCacheReload": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
+      "localStoredBotsAmount": "a public add-on userscript reads and writes it by name",
+      "localStoredBotsName": "a public add-on userscript reads and writes it by name",
+      "localstoredBotsRemoteIP": "a public add-on userscript reads and writes it by name",
+      "location": "agar.io's own key or a protocol key written for it: not ours to move",
+      "loginType": "a public add-on userscript reads and writes it by name",
+      "MAINBTBtn": "retired: read once by the theme fold and removed",
+      "nebula-hotkeys": "a public add-on userscript reads and writes it by name",
+      "nebula-settings": "a public add-on userscript reads and writes it by name",
+      "ogarioClientVersionString": "agar.io's own key or a protocol key written for it: not ours to move",
+      "ogarioProtocolVersion": "agar.io's own key or a protocol key written for it: not ours to move",
+      "ogarioXProtoVersion": "agar.io's own key or a protocol key written for it: not ours to move",
+      "PremiumLimitedDateStart": "retired: only removed by the cleanup, never written",
+      "presentationLoaded": "read by index.html, which loads no store",
+      "proLicenceUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "ProLicenceUsersreason": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "s/s": "retired: only removed by the cleanup, never written",
+      "storeObjectInfo": "agar.io's own key or a protocol key written for it: not ours to move",
+      "TIMEcalBtn": "retired: only removed by the cleanup, never written",
+      "totalPlayerMass": "agar.io's own key or a protocol key written for it: not ours to move",
+      "totalPlayerMassBigFFA": "retired: only removed by the cleanup, never written",
+      "url": "the launch link the loaders hand to the page before the store loads",
+      "userData": "agar.io's own key or a protocol key written for it: not ours to move",
+      "userfirstname": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "userid": "account data read with the login keys",
+      "userlastname": "account data of the login owners (other pages read it too): device-only, never exported or synced",
+      "<key>.lmBroken": "the raw copy of a damaged value (#212 recovery), kept beside the document so a damaged document can be copied too",
+      "lmPluginSettings.<id>": "per plugin settings under a name made at run time (the store registers fixed sections)"
+    }
+  }
 }
