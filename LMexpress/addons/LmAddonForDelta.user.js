@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.4
+// @version      1.10.5
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -103,7 +103,7 @@
      * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
      * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
      * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-    const LDA_VERSION = "1.10.4";
+    const LDA_VERSION = "1.10.5";
     const LDA_HISTORY_MAX = 10;
     const LDA_FAV_MAX = 20;
     const LDA_NOTE_MAX = 120;
@@ -119,6 +119,8 @@
     const LDA_SKIN_FIELD_MAX = 70;
     const LDA_JSON_MAX = 65536;
     const LDA_STATS_KEY = "LM_Delta_Stats";
+    /* the recording generation of the device: every switch change and every clear moves it (#258 LDA-R32) */
+    const LDA_STATS_GEN_KEY = "LM_Delta_Stats_Gen";
     const LDA_STATS_OFF_KEY = "LM_Delta_Stats_Off";
     const LDA_VIDEO_KEY = "LM_Delta_VideoSkins";
     const LDA_CHALLENGE_BASE = "https://www.legendmod.ml/LMexpress/challenges/";
@@ -518,6 +520,7 @@
             return { stats: ldaStatsEmpty(), bad: true };
         }
     }
+    function ldaStatsCopy(st) { return ldaStatsLoad(JSON.stringify(st)).stats; }
     /* "Longest life" counts only a life observed from its spawn to its confirmed death. A life joined in progress, or
        one whose observation ended without a confirmed death (connection ended, server changed, stopped), keeps its
        observed time in the history and the weekly time, but is no full life (#258 LDA-04-R04) */
@@ -587,7 +590,8 @@
             LDA_T.rank + " " + (a.rank || "-"), LDA_T.lb + " " + ldaDur(a.lb)].join(" · ");
     }
     /* ---- the shared local observation adapter (LDA-01/04/05, LDA-02 practice) ---- */
-    function ldaObserver(env, hooks, sampling) {
+    /* recording: the device's recording generation, -1 while recording is off */
+    function ldaObserver(env, hooks, recording) {
         let app;
         let ok = false;
         let life = null;
@@ -666,6 +670,16 @@
                 stopSampler();
                 return;
             }
+            /* recording off in any tab stops this life's recording; a generation moved meanwhile (off and on again, or a
+               clear) leaves it unstored even when recording is on again (#258 LDA-R32) */
+            const g = recording();
+            if (g < 0) {
+                l.keep = false;
+                stopSampler();
+                return;
+            }
+            if (g !== l.gen)
+                l.keep = false;
             const u = liveUnit();
             const mass = u && typeof u.mass === "number" && isFinite(u.mass) && u.mass > 0 ? u.mass : 0;
             /* no mass observed: the leaderboard time does not run through this sample */
@@ -713,9 +727,9 @@
                 resolveDeath();
             if (life)
                 finish("connection");
-            const keep = sampling();
+            const gen = recording(), keep = gen >= 0;
             lbAt = 0;
-            life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep };
+            life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep, gen };
             if (keep) {
                 sampler = env.setInterval(sample, LDA_SAMPLE_MS);
                 sample();
@@ -801,7 +815,7 @@
             withhold() {
                 if (life)
                     life.keep = false;
-                if (!sampling())
+                if (recording() < 0)
                     stopSampler();
             },
             stop() {
@@ -987,11 +1001,17 @@
         let tab = "team";
         let isOpen = false;
         const loaded = ldaStatsLoad(read(LDA_STATS_KEY));
-        let stats = loaded.stats;
+        /* stats: what this tab shows (the stored stats with its unsaved lives); durable: the stored stats as last read or
+           written (#258 LDA-R33/R34) */
+        let stats = loaded.stats, durable = ldaStatsCopy(loaded.stats);
         let statsBad = loaded.bad, statsSaveFailed = false, historySaveFailed = false, videoSaveFailed = false;
         let statsOff = read(LDA_STATS_OFF_KEY) === "1";
-        /* this tab's switch when it could not be saved: it holds here, whatever the storage says (#258 LDA-R08) */
-        let offUnsaved = null, statsUnsaved = false;
+        /* this tab's switch, generation and clear when they could not be saved: they hold here, whatever the storage says
+           (#258 LDA-R08) */
+        let offUnsaved = null, genUnsaved = null, clearUnsaved = null;
+        /* the finished lives this tab could not save yet (bounded): each retry adds them to the stats stored then, and a
+           later clear in any tab drops those begun before it (#258 LDA-R34) */
+        let pending = [];
         let session = ldaSessionEmpty();
         const video = ldaVideoLoad(read(LDA_VIDEO_KEY));
         const videoFailed = new Set();
@@ -1011,37 +1031,78 @@
             statsOff = read(LDA_STATS_OFF_KEY) === "1";
             return statsOff;
         }
+        /* the recording generation as the device has it (#258 LDA-R32) */
+        function gen() {
+            if (genUnsaved !== null)
+                return genUnsaved;
+            const v = Number(read(LDA_STATS_GEN_KEY));
+            return Number.isSafeInteger(v) && v >= 0 ? v : 0;
+        }
+        function nextGen() {
+            const n = gen() + 1;
+            genUnsaved = write(LDA_STATS_GEN_KEY, String(n)) ? null : n;
+        }
         /* the stats as stored now: another tab may have added lives or cleared them since this one read them; a life is
-           added to that, never to an old copy (#258 LDA-R06/R07). Unreadable storage keeps this tab's copy */
+           added to that, never to an old copy (#258 LDA-R06/R07). Unreadable storage keeps the last stored copy */
         function statsNow() {
             let raw;
             try {
                 if (!store)
-                    return stats;
+                    return ldaStatsCopy(durable);
                 raw = store.getItem(LDA_STATS_KEY);
             }
             catch (_) {
-                return stats;
+                return ldaStatsCopy(durable);
             }
             const s = ldaStatsLoad(raw);
-            return s.bad ? stats : s.stats;
+            if (s.bad)
+                return ldaStatsCopy(durable);
+            durable = ldaStatsCopy(s.stats);
+            return s.stats;
+        }
+        /* the stats as stored now, with this tab's unsaved clear and lives on top; with save they are written (a life's end
+           and a clear; the Stats view and its export only read, so an unsaved state stays shown until a write succeeds).
+           What another tab cleared stays cleared: an unsaved life begun before that clear is dropped (#258 LDA-R33/R34) */
+        function statsSync(save) {
+            let cur = statsNow();
+            if (clearUnsaved !== null && !(cur.cleared !== undefined && cur.cleared >= clearUnsaved)) {
+                cur = ldaStatsEmpty();
+                cur.cleared = clearUnsaved;
+            }
+            const cl = cur.cleared;
+            if (cl !== stats.cleared) {
+                session = ldaSessionEmpty();
+                openChart.clear();
+            }
+            if (cl !== undefined)
+                pending = pending.filter(l => l.start >= cl);
+            const dirty = pending.length > 0 || clearUnsaved !== null;
+            for (const l of pending)
+                ldaStatsRecord(cur, l);
+            stats = cur;
+            if (!dirty || !save)
+                return;
+            const ok = write(LDA_STATS_KEY, JSON.stringify(cur));
+            statsSaveFailed = !ok;
+            if (ok) {
+                pending = [];
+                clearUnsaved = null;
+                durable = ldaStatsCopy(cur);
+            }
         }
         function saveSession() { historySaveFailed = !env.saveSession(); }
         const observer = ldaObserver(env, {
             life(l) {
-                /* only a life recorded from its start to its end; the history keeps counting lives and deaths */
-                if (l.keep && !off()) {
-                    /* after a failed save this tab's copy holds lives the storage lacks: it is kept and saved whole */
-                    const cur = statsUnsaved ? stats : statsNow();
-                    if (cur.cleared !== stats.cleared)
-                        session = ldaSessionEmpty();
-                    stats = cur;
+                /* only a life recorded from its start to its end, under the generation it began with; the history keeps
+                   counting lives and deaths */
+                if (l.keep && !off() && l.gen === gen()) {
+                    pending.push(l);
+                    if (pending.length > LDA_LIVES_MAX)
+                        pending.splice(0, pending.length - LDA_LIVES_MAX);
+                    statsSync(true);
                     /* a life begun before the stats were cleared (in this tab or another) is not stored */
-                    if (!(stats.cleared !== undefined && l.start < stats.cleared)) {
-                        ldaSessionAdd(session, ldaStatsRecord(stats, l));
-                        statsUnsaved = !write(LDA_STATS_KEY, JSON.stringify(stats));
-                        statsSaveFailed = statsUnsaved;
-                    }
+                    if (!(stats.cleared !== undefined && l.start < stats.cleared))
+                        ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
                 }
                 if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0, l.start, env.now()))
                     saveSession();
@@ -1064,7 +1125,7 @@
                 if (practiceEl && l && !l.end)
                     practiceEl.textContent = practiceText(l);
             }
-        }, () => !off());
+        }, () => off() ? -1 : gen());
         function byId(id) { return doc.getElementById(id); }
         function el(tag, cls, text) {
             const e = doc.createElement(tag);
@@ -1648,6 +1709,8 @@
             }
         }
         function renderStats(body) {
+            /* shown as stored now: a clear or a life of another tab, never an old copy of this one (#258 LDA-R33) */
+            statsSync(false);
             const lab = add(body, el("label", "lm-cmp-check"));
             const cb = add(lab, el("input"));
             cb.type = "checkbox";
@@ -1659,6 +1722,8 @@
                 const saved = write(LDA_STATS_OFF_KEY, statsOff ? "1" : "0");
                 statsSaveFailed = !saved;
                 offUnsaved = saved ? null : statsOff;
+                /* a life running across the change is not stored, in any tab (#258 LDA-R32) */
+                nextGen();
                 if (statsOff)
                     observer.withhold();
                 render();
@@ -1696,21 +1761,21 @@
             for (const l of stats.lives.slice(0, 10))
                 lifeRow(body, l);
             const tools = add(body, el("div", "lm-cmp-row"));
-            btn(tools, LDA_T.exportFile, () => env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)));
+            btn(tools, LDA_T.exportFile, () => { statsSync(false); env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)); });
             /* the clear is stored as empty stats with its time, so a life begun before it is not stored by any tab, and
                a clear that could not be stored is shown (#258 LDA-R07/R08) */
             btn(tools, LDA_T.clearStats, () => {
                 if (!env.confirm(LDA_T.clearStatsConfirm))
                     return;
-                stats = ldaStatsEmpty();
-                stats.cleared = env.now();
+                pending = [];
+                clearUnsaved = env.now();
                 session = ldaSessionEmpty();
                 /* the life in progress began before the clear: it is not stored */
+                nextGen();
                 observer.withhold();
                 openChart.clear();
                 statsBad = false;
-                statsUnsaved = !write(LDA_STATS_KEY, JSON.stringify(stats));
-                statsSaveFailed = statsUnsaved;
+                statsSync(true);
                 render();
             });
         }

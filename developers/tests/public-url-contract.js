@@ -3458,7 +3458,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.4\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.5\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -4157,7 +4157,7 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
             fetchJson: o.fetchJson || ((url) => { fetches.push(url); return Promise.resolve(JSON.parse(readRepo(url.replace('https://www.legendmod.ml/', '')))); }),
             open: (u) => { opened.push(u); }, join: () => { }, share: () => { }, search: () => { }, cloud: () => { },
             session: () => session, saveSession: o.saveSession || (() => true), animatedSkins: () => true,
-            skinInput: () => null, setInput: () => { }, negotiate: () => null, download: () => { }, confirm: () => true
+            skinInput: () => null, setInput: () => { }, negotiate: () => null, download: o.download || (() => { }), confirm: () => true
         };
         const c = (fnOf('ldaCreateCompanion')(env));
         const all = () => walk(doc.documentElement);
@@ -4278,6 +4278,102 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         fail = false;
         assert(a.text().includes('Could not be saved on this device'), 'Skins shows a failed save');
         a.c.stop();
+    });
+    /* review 7730825443 */
+    const recordBox = (t) => { t.c.open('stats'); return t.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox'); };
+    await sub('R32 recording off in another tab ends a running life, also when it is on again before the death', () => {
+        const store = new Map();
+        const a = tab(store), b = tab(store);
+        a.c.ensure();
+        b.c.ensure();
+        b.unit.cells = [{}];
+        b.unit.mass = 100;
+        b.app.emit('spawn');
+        clock.now += 1000;
+        b.tick();
+        const box = recordBox(a);
+        box['checked'] = false;
+        fire(box, 'change');
+        b.unit.mass = 999;
+        clock.now += 1000;
+        b.tick();
+        assert.equal(b.intervals(), 0, 'the other tab stops sampling the running life');
+        box['checked'] = true;
+        fire(box, 'change');
+        clock.now += 1000;
+        b.app.emit('death');
+        b.flush();
+        assert.deepEqual(peaks(store), [], 'the life that ran while recording was off is not stored');
+        /* off and on again between two samples: the generation moved, the life is not stored */
+        b.unit.cells = [{}];
+        b.unit.mass = 300;
+        b.app.emit('spawn');
+        box['checked'] = false;
+        fire(box, 'change');
+        box['checked'] = true;
+        fire(box, 'change');
+        clock.now += 1000;
+        b.tick();
+        b.app.emit('death');
+        b.flush();
+        assert.deepEqual(peaks(store), [], 'off and on between samples: not stored either');
+        b.life(400);
+        assert.deepEqual(peaks(store), [400], 'the next life starts cleanly');
+        a.c.stop();
+        b.c.stop();
+    });
+    await sub('R33 a clear in another tab is not shown or exported from a stale tab', () => {
+        const store = new Map();
+        const files = [];
+        const a = tab(store, { download: (_n, d) => { files.push(d); } }), b = tab(store);
+        const exported = () => JSON.parse(files[files.length - 1] || '{"lives":[]}').lives.map(l => l.peak);
+        a.c.ensure();
+        b.c.ensure();
+        a.life(100);
+        a.c.open('stats');
+        b.c.open('stats');
+        fire(b.button('Clear stats'), 'click');
+        b.c.close();
+        fire(a.button('Export'), 'click');
+        assert.deepEqual(exported(), [], 'the export of the open stale view holds no cleared life');
+        a.c.close();
+        a.c.open('stats');
+        assert(!a.text().includes('Peak mass 100'), 'the reopened Stats shows the cleared stats');
+        a.c.close();
+        b.life(250);
+        a.c.open('stats');
+        assert(a.text().includes('Peak mass 250'), 'a life the other tab saved shows here without a life of this tab');
+        fire(a.button('Export'), 'click');
+        assert.deepEqual(exported(), [250], 'and is exported');
+        a.c.stop();
+        b.c.stop();
+    });
+    await sub('R34 a failed save does not bring back what a later clear removed', () => {
+        const store = new Map();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats' }), b = tab(store);
+        a.c.ensure();
+        b.c.ensure();
+        fail = true;
+        a.life(111);
+        fail = false;
+        assert.deepEqual(peaks(store), [], 'the failed save stored nothing');
+        clock.now += 1000;
+        b.c.open('stats');
+        fire(b.button('Clear stats'), 'click');
+        b.c.close();
+        clock.now += 1000;
+        a.life(222);
+        assert.deepEqual(peaks(store), [222], 'only the life after the clear is stored');
+        /* a failed save, then a life of the other tab, then the recovery: both lives stay */
+        fail = true;
+        a.life(333);
+        fail = false;
+        b.life(444);
+        a.life(555);
+        assert.deepEqual(peaks(store).slice().sort((x, y) => x - y), [222, 333, 444, 555], 'the retry adds to what is stored now, once each');
+        a.c.stop();
+        b.c.stop();
     });
     await sub('R10 a life ending after a Play click for another server stays with its server', () => {
         const s = { current: { nick: '', tag: '', server: 'aaa', region: '', mode: '' }, history: [] };
