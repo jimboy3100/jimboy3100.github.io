@@ -528,8 +528,24 @@ check('fold: an older set (no mark) with Accessory physics off ("false" too) get
 check('Inactive players: Keep moving by default (as the shipped switches: keep moving on, freeze off), choices target / move / stay only', D.mbInactive === 'move' && J(SCH['mbInactive'].choices) === J(['target', 'move', 'stay']) && V('mbInactive', 'stay') === 'stay' && V('mbInactive', 'target') === 'target' &&
     V('mbInactive', 'freeze') === undefined && V('mbInactive', true) === undefined && V('mbInactive', 'Target') === undefined);
 check('Inactive players: the old switches are no settings any more (readable only by the fold)', ['multiKeepMoving', 'mbFreeze'].every((k) => !(k in D) && !(k in SCH) && V(k, true) === undefined));
-check('Inactive players: one dropdown in Settings > MultiBox (Move to last target, Keep moving, Stay still), the old switches gone from it', main.includes('this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [[\'target\', \'settings.mbInactiveTarget\'], [\'move\', \'settings.mbInactiveMove\'], [\'stay\', \'settings.mbInactiveStay\']]);') &&
+check('Inactive players: one dropdown in Settings > MultiBox (Move to last target, Keep moving, Stay still), the old switches gone from it', main.includes('this.addChoiceBox(".multiBox", "mbInactive");') && J(SCH['mbInactive'].menu) === J({ target: 'settings.mbInactiveTarget', move: 'settings.mbInactiveMove', stay: 'settings.mbInactiveStay' }) &&
     !/addOptions\(\[[^\]]*"(multiKeepMoving|mbFreeze)"/.test(main));
+/* #253 Workstream D: a dropdown's options are its setting's menu in the schema (one declaration): every offered value
+ * is a valid value, every dropdown the menu builds has a menu, and lmSetting(key) is the one model (fit = lmSettingValue,
+ * saved = the player's value, effective = the live one) */
+{
+    const menus = Object.keys(SCH).filter((k) => SCH[k].menu);
+    const badVal = menus.filter((k) => Object.keys(SCH[k].menu).some((v) => {
+        const typed = typeof D[k] === 'number' ? Number(v) : v;
+        return V(k, typed) !== typed;
+    }));
+    const badText = menus.filter((k) => Object.values(SCH[k].menu).some((x) => !/^(settings|pkg)\.[\w.]+$/.test(x)));
+    const calls = Array.from(main.matchAll(/addChoiceBox\("[^"]+", "(\w+)"([^)]*)\)/g), (m) => [m[1], m[2]]);
+    const noMenu = calls.filter((c) => menus.indexOf(c[0]) < 0 || c[1] !== '').map((c) => c[0]);
+    const model = vm.runInContext('(function () { var s = lmSetting("massFormat"), n = lmSetting("noSuchSetting"); return [n === null, s === lmSetting("massFormat"), s.fit("2") === lmSettingValue("massFormat", "2"), s.fit(9), s.def === LM_SETTINGS_DEFAULTS.massFormat, JSON.stringify(s.range), s.saved() === lmSettingsUserView().massFormat, s.effective() === defaultmapsettings.massFormat, JSON.stringify(lmSetting("renderBackend").menuEntries().map(function (e) { return e[0]; }))]; })()', ctx);
+    check('#253 D: dropdowns from the schema menu (' + menus.length + ' settings, ' + calls.length + ' dropdowns): valid values, text keys, every dropdown declared; lmSetting is the one setting model', menus.length >= 12 && calls.length >= 12 && !badVal.length && !badText.length && !noMenu.length &&
+        J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]']), J([badVal, badText, noMenu, model]));
+}
 {
     const keep = S.mbInactive;
     const mode = (v) => { if (v === undefined)
@@ -3068,7 +3084,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const build = () => {
             page.kids.length = 0;
             const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx);
-            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode', 'settings.cellPhysicsMode', [['classic', 'a'], ['jelly', 'b'], ['liquid', 'c']]);
+            builder.addChoiceBox('.animationGroup', 'cellPhysicsMode');
             const sel = all(page, []).find((x) => x.attrs['id'] === 'cellPhysicsMode');
             return !sel ? 'none' : sel.tag + ':' + sel.attrs['class'] + ':' + sel.kids.map((o) => o.tag + '=' + o.attrs['value']).join() + ':' + sel.value;
         };

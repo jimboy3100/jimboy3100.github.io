@@ -12,6 +12,9 @@ interface LmSettingRule {
     readonly from?: readonly string[];
     /* a copy kept for scripts and older versions */
     readonly alias?: string;
+    /* the Settings dropdown (application.addChoiceBox): each offered value as text, in menu order -> the text
+     * key of its name (the title is settings.<key>) */
+    readonly menu?: Readonly<Record<string, string>>;
 }
 /* the shipped defaults, frozen before anything loads a setting */
 declare var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues>;

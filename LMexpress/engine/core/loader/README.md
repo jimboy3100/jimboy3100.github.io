@@ -62,7 +62,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 - A feature started at boot stays idle while its option is off or its window closed (the comment at
   each `L.load` says what runs; analytics records every game, the gamepad reads only connected pads).
 - The bootstrap copies stay identical (`loader-contract.js`); change all of them in one commit.
-- Public loader URLs never move (`developers/audit/public-urls.json`). The userscript and extension share
+- Public loader URLs never move (`developers/audit/public-urls.json`; every public contract:
+  [public compatibility manifest](../../../../developers/REPOSITORY.md#public-compatibility-manifest)). The userscript and extension share
   `developers/loader/shared.js` (generated into them by `node developers/loader/build.js`).
 - `feature-loaders.js` sets `window._lmEngineBootReady` and starts `thelegendmodproject()` when
   `engine/ogario.v4.static.js` ran first.

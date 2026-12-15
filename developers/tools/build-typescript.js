@@ -137,6 +137,7 @@ function manifest() {
             !(/^(?:LMexpress|LMmobile|lib|nicks|skins|themes|tools)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/physics-lab/capture.ts' || row.source === 'developers/tests/lib/bench-scene.ts' || row.source === 'languages/LanguagePackHandlerExternals.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
+            (row.module !== undefined && row.module !== true) ||
             seen.has(row.output.toLowerCase())) {
             throw new Error('Invalid, duplicate or non-sibling source/output: ' + JSON.stringify(row));
         }
@@ -160,11 +161,83 @@ function failDiagnostics(ts, diagnostics, label) {
         throw new Error(label + '\n' + ts.formatDiagnosticsWithColorAndContext(errors, host));
     }
 }
+/* the sources the manifest marks "module": true (read once; compileClassic's callers pass the source path) */
+let explicitModuleSet = null;
+function explicitModuleSources() {
+    if (!explicitModuleSet) {
+        const data = JSON.parse(fs.readFileSync(MANIFEST, 'utf8'));
+        explicitModuleSet = new Set(data.sources.filter(r => r.module === true).map(r => r.source));
+    }
+    return explicitModuleSet;
+}
+/* An explicit module source (#253 workstream G pilot, developers/REPOSITORY.md "Explicit module sources")
+ * as the classic script its public URL has always served. Its export keywords and its type-only
+ * imports and exports are dropped (they have no runtime meaning in one file), the rest is compiled
+ * as a classic script and wrapped in one strict function, so none of its top-level names becomes a
+ * global: what the page sees is only what the module's own facade assigns to window. A runtime
+ * import is refused: a classic script has no loader for it (no second loader, no ESM on the page);
+ * a dependency is taken through its window facade, its types with `import type`. */
+function compileExplicitModule(ts, sf, source, fileName) {
+    const cuts = [];
+    const refuse = (n, what) => {
+        const { line } = sf.getLineAndCharacterOfPosition(n.getStart(sf));
+        throw new Error(fileName + ':' + (line + 1) + ': an explicit module source cannot have ' + what);
+    };
+    for (const st of sf.statements) {
+        if (ts.isImportDeclaration(st)) {
+            if (!st.importClause || !st.importClause.isTypeOnly)
+                refuse(st, 'a runtime import (use import type and the window facade)');
+            cuts.push([st.getStart(sf), st.end]);
+        }
+        else if (ts.isImportEqualsDeclaration(st)) {
+            refuse(st, 'import = require()');
+        }
+        else if (ts.isExportDeclaration(st)) {
+            if (!st.isTypeOnly)
+                refuse(st, 'an export list (put export on the declaration)');
+            cuts.push([st.getStart(sf), st.end]);
+        }
+        else if (ts.isExportAssignment(st)) {
+            refuse(st, 'export = / export default');
+        }
+        else {
+            const mods = ts.canHaveModifiers(st) ? ts.getModifiers(st) || [] : [];
+            for (const m of mods) {
+                if (m.kind === ts.SyntaxKind.DefaultKeyword)
+                    refuse(st, 'export default');
+                if (m.kind === ts.SyntaxKind.ExportKeyword) {
+                    let end = m.end;
+                    while (end < source.length && (source[end] === ' ' || source[end] === '\t'))
+                        end++;
+                    cuts.push([m.getStart(sf), end]);
+                }
+            }
+        }
+    }
+    let classic = source;
+    for (const [a, b] of cuts.sort((x, y) => y[0] - x[0]))
+        classic = classic.slice(0, a) + classic.slice(b);
+    const body = compileClassic(ts, classic, fileName);
+    const out = ts.createSourceFile(fileName.replace(/\.ts$/, '.js'), body, ts.ScriptTarget.ES2020, true, ts.ScriptKind.JS);
+    const first = out.statements[0];
+    if (!first)
+        throw new Error(fileName + ': an explicit module source without statements');
+    /* the file's header comments stay above the wrapper; the first declaration's own JSDoc moves in with it */
+    const lead = ts.getLeadingCommentRanges(body, first.pos) || [];
+    const doc = lead.length > 1 ? lead[lead.length - 1] : null;
+    const at = doc && body.startsWith('/**', doc.pos) ? doc.pos : first.getStart(out);
+    const wrapped = body.slice(0, at) + '(function () {\n\'use strict\';\n' + body.slice(at).replace(/\s*$/, '\n') + '})();\n';
+    new vm.Script(wrapped, { filename: fileName.replace(/\.ts$/, '.js') });
+    return wrapped;
+}
 function compileClassic(ts, source, fileName) {
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TS);
     failDiagnostics(ts, sf.parseDiagnostics, fileName);
-    if (ts.isExternalModule(sf))
-        throw new Error(fileName + ': phase 1 requires a classic script (no imports/exports)');
+    if (ts.isExternalModule(sf)) {
+        if (!explicitModuleSources().has(fileName))
+            throw new Error(fileName + ': phase 1 requires a classic script (no imports/exports); an explicit module source is marked "module": true in developers/typescript.sources.json');
+        return compileExplicitModule(ts, sf, source, fileName);
+    }
     function visit(n) {
         if (ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n) ||
             (ts.isParameter(n) && ts.isParameterPropertyDeclaration(n, n.parent))) {

@@ -77,6 +77,26 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
    `ExampleScripts/agario-bots2/config.json`; `extras/legendffa.html` moved back from quarantine to its
    public address.
 
+## Public compatibility manifest
+
+What other code, older installations and external pages rely on. Each row names the one place that records
+the contract and what checks it; change the record and the code together. The records are the manifest; this
+table is only their index (no second list).
+
+| Contract | What must stay | Recorded in | Checked by |
+| --- | --- | --- | --- |
+| Public addresses | every entry page, script, asset and download players, wrappers and old installs open: their path, response type and loading (no HTML redirect for a script) | `developers/audit/public-urls.json` (`entryPoints`, `compatibility`, `protectedPaths`, `dataDrivenCollections`, `externalConsumers`, `crossRepos`) | `public-url-contract.js`, `repo-integrity.js`, `deletion-guard.js` (section below) |
+| Retired pages | the old address answers with a redirect that keeps the query and hash | the routes of `lib/lm-public-redirects.ts` | `public-url-contract.js` |
+| Classic scripts | each registered source is served as one classic script at its sibling `.js` URL (no ES module, no bundler on the site), also an explicit module source ([below](#explicit-module-sources-pilot)) | `developers/typescript.sources.json`, `developers/tests/fixtures/generated.json` | `build-typescript.js --check`, `generated.js` |
+| Script order of the pages | `play.html`'s parser-blocking order, the `lm-core-modules` list and its bundle files (each module keeps its own URL and its fallback tag) | `play.html`, `LMexpress/engine/ogario.v4.ts` (`lm-core-modules`), `developers/tools/build-core-bundle.ts` | `loader-contract.js`, `build-core-bundle.js --check` |
+| Loaders | the `lm-loader bootstrap` copies, `window.init(modVersion, loaderName)` (synchronous), the userscript and extension bootstrap, the `_lmLoader` ids and the lazy stand-ins | [loader README](../LMexpress/engine/core/loader/README.md) (Entry points), `developers/loader/` | `loader-contract.js`, `node developers/loader/build.js --check` |
+| Window facades | `window.core`, `legendmod`, `application`, `drawRender`, `Settings`, `spects`, the `window.LM` namespace and the old global names a module keeps for older scripts | ARCHITECTURE.md (Compatibility layer, State ownership), their declarations on `Window` in `developers/types/*.d.ts` | `typecheck.js`; the area tests |
+| Script events | `window.LMEvents` names, payloads and the emit-while-listened rule | [LMEvents.md](LMEvents.md) | the area tests |
+| Saved data | every storage key and family, its owner, export and sync policy | `developers/audit/storage.json` | `settings.js` (S10) |
+| Release identity | `window.OgVer`, the `?v=` of the pages, content-hash vendor refs, `VERSION.txt`, the extension version | [RELEASE.md](RELEASE.md) | `release-identity.js` |
+| Third-party scripts | pinned CDN scripts with `integrity`, the vendored files | `developers/audit/vendor.json`, `lib/README.md` | `thirdparty.js`, `repo-integrity.js` |
+| Protocols | the LegendWorld protocol (changed only backward compatibly: Delta and Agar2 use it), the separate Legend Mod and Delta relay formats | `LMexpress/protocols/` | the world and multibox tests |
+
 ## Public URL and deletion safety gate
 
 The static host is not the whole system. Keep separate inventories for static host aliases,
@@ -227,6 +247,52 @@ loader right after `replaystudio.js` (`replayStudioUI`).
     }
 })();
 ```
+
+### Explicit module sources (pilot)
+
+The module boundary of #253 workstream G, tried on one leaf first: `LMexpress/modules/utils/css-color.ts`
+(pure colour helpers: no socket, world or render). Its source is a TypeScript module; the public URL still
+serves the same classic script. The pattern for the next owner that follows it:
+
+```ts
+/* the owner's interface: named exports (a function, a small class, a typed factory object) */
+export function hexToRgb(hex: number | string): string { ... }
+/* an owner with state: export class Owner { private ...; method() { ... } } and one instance for the facade */
+
+/* the classic facade, last: the namespace fields and old global names, as thin wrappers */
+if (!window._lmCssColorLoaded) {
+    window._lmCssColorLoaded = true;
+    var LM: LmModules = window.LM || (window.LM = {});
+    LM.utils = LM.utils || {};
+    LM.utils.hexToRgb = hexToRgb;
+}
+```
+
+- **Mark it:** `"module": true` on the source's row in `developers/typescript.sources.json`. `build-typescript.js`
+  (`compileExplicitModule`, the existing owner of the classic emit) drops the `export` keywords and the
+  `import type` / `export type` lines, compiles the rest as before and wraps it in one strict function, so no
+  export becomes a global name: the page sees only what the facade assigns. An unmarked source with
+  `import` / `export` is still refused.
+- **No runtime import.** A classic script has no loader for it, so `import { x } from` is refused (no second
+  loader, no ES modules on the site). A caller takes the code through the facade it already uses
+  (`LM.utils.hexToRgb`) and its types from the module: `developers/types/lm-globals.d.ts` declares the
+  `LM.utils` colour fields as `LmCssColorModule['hexToRgb']`, the `typeof import(...)` of the source, so the
+  implementation's signature is the only declaration. A `.ts` caller that wants a type writes `import type`.
+- **Object-oriented owners.** A class or typed factory with private state is exported the same way; the
+  window name stays a thin wrapper over its one instance (old scripts and userscripts keep working).
+  Composition, not inheritance trees; one owner per behaviour, so a repeated copy elsewhere is replaced by a
+  call through the facade.
+- **Same contract.** The output keeps its URL, load order, load guard (`_lmCssColorLoaded`), public names and
+  behaviour; only its layout changes (the helpers before the facade, inside the wrapper). Proof for each
+  converted file: `build-typescript.js --parity <base>` passes printer parity for every other output, and an
+  existing test runs the emitted script (`loader-contract.js` `verifyExplicitModulePilot`: only the facade
+  globals appear, the same `LM.utils` fields and results, a second load keeps the first one's functions, the
+  refusals above).
+- **Rollback:** take the commit back (`git revert`), or by hand remove `"module": true` from the row, put the
+  body back into the old `(function () { 'use strict'; if (window._lmXxxLoaded) return; ... })();` form
+  without `export`, restore the hand-written `LmUtils` field types, then `build-typescript.js --write`: the
+  output is again the pre-pilot script (printer parity against the commit before the pilot).
+- Not for socket, world or render orchestration yet; convert one small leaf at a time.
 
 **Same-name helpers that are not clones (#80 A9 audit).** These names appear
 in several modules; compared by behaviour, they stay separate (merging them would change a contract):

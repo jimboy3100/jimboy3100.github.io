@@ -393,6 +393,10 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
  *              other folds below; dyinglight1load: LMexpress.js; the old mouse switches:
  *              hotkeys-setup.js migrateMouseControls)
  *   alias      a copy kept for scripts and older versions that follows that setting
+ *   menu       the Settings dropdown of a setting that is one of a few values (application.addChoiceBox):
+ *              each value it offers (as text, in menu order) with the text key of its name; every one is
+ *              a valid value (settings.js checks it); a valid value it leaves out is not offered (webgpu)
+ * The text key of a setting's own label is settings.<key> (textLanguage[key], the dropdown's title).
  * range and choices are the one rule for loading, importing, profiles, the Theme Workshop, the
  * cloud download and the sliders (application.addSliderBox builds its range from it), so a value
  * the slider cannot show (fps limit -1, mass format 1.7) never reaches the game. Ranges and steps
@@ -403,7 +407,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
-    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
+    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
     graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food'] },
@@ -427,7 +431,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
-    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
+    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], menu: { auto: 'settings.renderBackendAuto', webgl: 'settings.renderBackendWebgl', canvas: 'settings.renderBackendCanvas' }, from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'musicfx', 'render-frame-layers', 'render-pixi-deathfx', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -443,8 +447,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showChatMyOwn: { owner: 'chat', consumers: ['frame-step'] },
     oneColoredSpectator: { owner: 'multibox', consumers: ['runtime-globals'] },
     multiBoxShadow: { owner: 'multibox', consumers: ['app-menu', 'app-ui-bindings', 'app-profiles', 'app-skin-upload', 'runtime-globals', 'render-2d-pixi-removed', 'cell-model'] },
-    mbInactive: { owner: 'multibox', choices: ['target', 'move', 'stay'], from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu-build', 'map-settings'] },
-    spectFollowViews: { owner: 'multibox', choices: [0, 1, 4], consumers: ['app-menu-build', 'spect-controller'] },
+    mbInactive: { owner: 'multibox', choices: ['target', 'move', 'stay'], menu: { target: 'settings.mbInactiveTarget', move: 'settings.mbInactiveMove', stay: 'settings.mbInactiveStay' }, from: ['multiKeepMoving', 'mbFreeze'], consumers: ['app-menu-build', 'map-settings'] },
+    spectFollowViews: { owner: 'multibox', choices: [0, 1, 4], menu: { 0: 'settings.spectFollowOff', 1: 'settings.spectFollow1', 4: 'settings.spectFollow4' }, consumers: ['app-menu-build', 'spect-controller'] },
     middleMultiView: { owner: 'multibox', consumers: ['render-frame', 'hotkeysCommand'] },
     middleMultiViewWhenClose: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
     /* how many players Add Player may open, the main one included (lmMbCapacity); it opens no
@@ -463,7 +467,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
     virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
-    virMassType: { owner: 'mass', choices: [0, 1, 2, 3], consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'cell-model', 'render-pixi-label-atlas'] },
+    virMassType: { owner: 'mass', choices: [0, 1, 2, 3], menu: { 0: 'settings.virMassOff', 1: 'settings.virMassFull', 2: 'settings.virMassShort', 3: 'settings.virMassSimple' }, consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'cell-model', 'render-pixi-label-atlas'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     vanillaSkins: { owner: 'skins', consumers: ['app-visibility', 'app-visual-controls', 'app-menu', 'app-profile-identity', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'gui-context-chat'] },
@@ -486,7 +490,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showGrid: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'hotkeysCommand', 'hudeditor-ui'] },
     showBgSectors: { owner: 'map', consumers: ['app-visibility', 'render-frame', 'render-pixi-land-pack', 'map-settings', 'hotkeysCommand', 'auto-join'] },
     showCustomMapBg: { owner: 'map', consumers: ['app-visibility', 'render-frame-layers', 'render-2d-map'] },
-    customBgSectorsSymbol: { owner: 'map', type: 'string', consumers: ['render-2d-borders-food', 'render-pixi-land-pack'] },
+    customBgSectorsSymbol: { owner: 'map', consumers: ['render-2d-borders-food', 'render-pixi-land-pack'] },
     showMapBorders: { owner: 'map', consumers: ['app-menu-build', 'render-frame', 'render-pixi-land-pack', 'auto-join'] },
     showGhostCells: { owner: 'helpers', consumers: ['app-visibility', 'map-settings', 'render-2d-overlays', 'auto-join'] },
     ghostCellsNames: { owner: 'helpers', consumers: ['render-2d-overlays'] },
@@ -529,7 +533,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     hudEdgeTeammates: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['hudhelpers'] },
     hudEdgeThreats: { owner: 'hud helpers (modules/hudhelpers)', consumers: ['hudhelpers'] },
     /* 0 ("as Short mass") of older versions is folded before the check (lmFoldLegacySettings) */
-    massFormat: { owner: 'mass', range: [1, 3, 1], from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers', 'setting-writer'] },
+    massFormat: { owner: 'mass', range: [1, 3, 1], menu: { 1: 'pkg.mg.massExact', 2: 'pkg.mg.massShort', 3: 'pkg.mg.massAuto' }, from: ['shortMass'], consumers: ['app-menu', 'app-minimap', 'app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'match-results', 'hudhelpers', 'setting-writer'] },
     virusesRange: { owner: 'helpers', consumers: ['app-menu-build', 'render-frame', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'auto-join'] },
     namesStroke: { owner: 'names', consumers: ['render-2d-overlays', 'render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-labels'] },
     fitLongNames: { owner: 'names', consumers: ['render-pixi-label-atlas', 'render-2d-overlays', 'cell-labels'] },
@@ -576,7 +580,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     lbHideBots: { owner: 'hud', consumers: ['leaderboard'] },
     lbPassToast: { owner: 'hud', consumers: ['leaderboard'] },
     showTime: { owner: 'stats', consumers: ['app-hud', 'app-visibility', 'app-menu', 'app-menu-build', 'app-skin-upload', 'hotkeysCommand', 'dom-setup'] },
-    timeHudTemplate: { owner: 'stats', choices: ['', '%H:%i:%s', '%Y-%m-%d %H:%i:%s', '%d.%m.%Y, %H:%i:%s', '%m/%d/%Y %h:%i:%s %A', '%d/%m/%Y %h:%i:%s %A'], consumers: ['app-hud', 'app-menu'] },
+    timeHudTemplate: { owner: 'stats', choices: ['', '%H:%i:%s', '%Y-%m-%d %H:%i:%s', '%d.%m.%Y, %H:%i:%s', '%m/%d/%Y %h:%i:%s %A', '%d/%m/%Y %h:%i:%s %A'], menu: { '': 'settings.timeFmtDefault', '%H:%i:%s': 'settings.timeFmtClock', '%Y-%m-%d %H:%i:%s': 'settings.timeFmtIso', '%d.%m.%Y, %H:%i:%s': 'settings.timeFmtEu', '%m/%d/%Y %h:%i:%s %A': 'settings.timeFmtUs', '%d/%m/%Y %h:%i:%s %A': 'settings.timeFmtUk' }, consumers: ['app-hud', 'app-menu'] },
     showDevConsole: { owner: 'stats', consumers: ['app-hud', 'app-menu-build', 'proto-account', 'profiler'] },
     centeredLb: { owner: 'hud', consumers: ['app-visual-controls', 'app-menu'] },
     tweenMaxEffect: { owner: 'hud', consumers: ['app-visual-controls', 'app-menu', 'app-menu-build'] },
@@ -644,9 +648,9 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     volGameplay: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-audio', 'notifications', 'utils/dyinglight'] },
     volNotifications: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-audio', 'notifications'] },
     audioDucking: { owner: 'sounds', consumers: ['notifications'] },
-    audioProfile: { owner: 'sounds', choices: ['classic', 'spatial', 'immersive'], consumers: ['app-audio'] },
-    audioPack: { owner: 'sounds', choices: ['classic', 'competitive', 'minimal', 'retro', 'dyinglight'], consumers: ['app-audio'] },
-    audioListener: { owner: 'sounds', choices: ['camera', 'unit'], consumers: ['app-audio'] },
+    audioProfile: { owner: 'sounds', choices: ['classic', 'spatial', 'immersive'], menu: { classic: 'settings.audioProfileClassic', spatial: 'settings.audioProfileSpatial', immersive: 'settings.audioProfileImmersive' }, consumers: ['app-audio'] },
+    audioPack: { owner: 'sounds', choices: ['classic', 'competitive', 'minimal', 'retro', 'dyinglight'], menu: { classic: 'settings.audioPackClassic', competitive: 'settings.audioPackCompetitive', minimal: 'settings.audioPackMinimal', retro: 'settings.audioPackRetro', dyinglight: 'settings.audioPackDyinglight' }, consumers: ['app-audio'] },
+    audioListener: { owner: 'sounds', choices: ['camera', 'unit'], menu: { camera: 'settings.audioListenerCamera', unit: 'settings.audioListenerUnit' }, consumers: ['app-audio'] },
     audioMono: { owner: 'sounds', consumers: ['app-audio'] },
     splitMergeSound: { owner: 'sounds', consumers: ['agar-world-updates', 'player-metrics'] },
     eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
@@ -675,8 +679,8 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     obsStatsFontSize: { owner: 'OBS statistics output (modules/obs-stats)', range: [12, 96, 1], consumers: ['obs-stats'] },
     obsStatsOther: { owner: 'OBS statistics output (modules/obs-stats)', consumers: ['obs-stats'] },
     musicFx: { owner: 'Music FX (modules/musicfx)', consumers: ['musicfx'] },
-    musicFxStyle: { owner: 'Music FX (modules/musicfx)', choices: ['spectrum', 'pulse', 'particles'], consumers: ['app-menu-build', 'musicfx'] },
-    musicFxColor: { owner: 'Music FX (modules/musicfx)', choices: ['pink', 'cyan', 'gold', 'green', 'orange', 'purple', 'white', 'team'], consumers: ['app-menu-build', 'musicfx'] },
+    musicFxStyle: { owner: 'Music FX (modules/musicfx)', choices: ['spectrum', 'pulse', 'particles'], menu: { spectrum: 'settings.musicFxStyleSpectrum', pulse: 'settings.musicFxStylePulse', particles: 'settings.musicFxStyleParticles' }, consumers: ['app-menu-build', 'musicfx'] },
+    musicFxColor: { owner: 'Music FX (modules/musicfx)', choices: ['pink', 'cyan', 'gold', 'green', 'orange', 'purple', 'white', 'team'], menu: { pink: 'settings.musicFxColorPink', cyan: 'settings.musicFxColorCyan', gold: 'settings.musicFxColorGold', green: 'settings.musicFxColorGreen', orange: 'settings.musicFxColorOrange', purple: 'settings.musicFxColorPurple', white: 'settings.musicFxColorWhite', team: 'settings.musicFxColorTeam' }, consumers: ['app-menu-build', 'musicfx'] },
     musicFxIntensity: { owner: 'Music FX (modules/musicfx)', range: [0.2, 1, 0.05], consumers: ['musicfx'] },
     musicFxVolume: { owner: 'Music FX (modules/musicfx)', range: [0, 1, 0.05], consumers: ['musicfx'] },
     musicFxMuted: { owner: 'Music FX (modules/musicfx)', consumers: ['musicfx'] },
@@ -724,31 +728,66 @@ function lmSchemaNumber(value) {
     return Number.isFinite(n) ? n : undefined;
 }
 function lmSettingValue(key, value) {
+    var s = lmSetting(key);
+    return s ? s.fit(value) : undefined;
+}
+/* #253 Workstream D: one gameplay setting as its definition (LM_SETTINGS_DEFAULTS and LM_SETTINGS_SCHEMA) and
+ * its two values: saved() the player's value (what a save, the export and the dropdowns keep: lmSettingsUserView)
+ * and effective() the value the game uses now (defaultmapsettings, where an owner's override may force another
+ * for a while: lmSettingsOverride). fit() is the one validation (lmSettingValue is its wrapper); a write goes
+ * through lmSettingWrite (setting-writer.js), effects and the save stay with their owners. One instance per
+ * key, from lmSetting(key); the public globals (defaultmapsettings, LM_SETTINGS_SCHEMA, lmSettingValue) stay. */
+class LmSetting {
+    constructor(key) {
+        this.key = key;
+        this.rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[key] : null;
+    }
+    /* the shipped default */
+    get def() { return LM_SETTINGS_DEFAULTS[this.key]; }
+    /* [min, max, step] of a number setting with a range, else null */
+    get range() { return this.rule && Array.isArray(this.rule.range) ? this.rule.range : null; }
+    /* the Settings dropdown: [value as text, text key of its name] in menu order, else null */
+    menuEntries() {
+        var m = this.rule && this.rule.menu;
+        return m ? Object.keys(m).map(function (v) { return [v, m[v]]; }) : null;
+    }
+    /* A stored/imported value made to fit the setting, or undefined when it cannot be used (the default
+     * stays). "true"/"false" and numeric strings from old saves are converted; NaN/Infinity and values
+     * outside a list of choices are refused; a number outside its range or between steps is brought onto it. */
+    fit(value) {
+        var def = this.def, rule = this.rule;
+        if (typeof def === 'boolean')
+            return lmSchemaBoolean(value);
+        if (typeof def === 'number') {
+            var n = lmSchemaNumber(value);
+            if (n === undefined)
+                return undefined;
+            if (rule && rule.choices)
+                return rule.choices.indexOf(n) >= 0 ? n : undefined;
+            return rule && rule.range ? lmSchemaFit(rule.range, n) : n;
+        }
+        if (typeof def === 'string') {
+            if (typeof value !== 'string')
+                return undefined;
+            if (rule && rule.choices)
+                return rule.choices.indexOf(value) >= 0 ? value : undefined;
+            /* an old sound address (moved or deleted file, theme-presets.js lmAssetAddress, which loads
+             * first): where it is served now */
+            return typeof lmAssetAddress === 'function' ? lmAssetAddress(value) : value;
+        }
+        return typeof value === typeof def ? value : undefined;
+    }
+    /* the value the game uses now (an override's forced value while one holds the key) */
+    effective() { return defaultmapsettings[this.key]; }
+    /* the player's value: the one a save keeps (the live one while no override holds the key) */
+    saved() { return lmSettingsUserView()[this.key]; }
+}
+var _lmSettingDefs = Object.create(null);
+/* the definition of gameplay setting key, or null for a key that is no setting */
+function lmSetting(key) {
     if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key))
-        return undefined;
-    /* key: an own key of LM_SETTINGS_DEFAULTS (checked just above) */
-    var def = LM_SETTINGS_DEFAULTS[ /** @type {LmSettingKey} */(key)];
-    var rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[ /** @type {LmSettingKey} */(key)] : null;
-    if (typeof def === 'boolean')
-        return lmSchemaBoolean(value);
-    if (typeof def === 'number') {
-        var n = lmSchemaNumber(value);
-        if (n === undefined)
-            return undefined;
-        if (rule && rule.choices)
-            return rule.choices.indexOf(n) >= 0 ? n : undefined;
-        return rule && rule.range ? lmSchemaFit(rule.range, n) : n;
-    }
-    if (typeof def === 'string') {
-        if (typeof value !== 'string')
-            return undefined;
-        if (rule && rule.choices)
-            return rule.choices.indexOf(value) >= 0 ? value : undefined;
-        /* an old sound address (moved or deleted file, theme-presets.js lmAssetAddress, which loads
-         * first): where it is served now */
-        return typeof lmAssetAddress === 'function' ? lmAssetAddress(value) : value;
-    }
-    return typeof value === typeof def ? value : undefined;
+        return null;
+    return _lmSettingDefs[key] || (_lmSettingDefs[key] = new LmSetting(key));
 }
 /* #203: the Tools tab button Show / Hide Shortcuts (localStorage SHOSHOBtn: "true" shown, "false" hidden; never
  * pressed: hidden) became Settings > HUD "Show Shortcuts", on by default. A stored set from before it (no

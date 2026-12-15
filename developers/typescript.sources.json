@@ -7,7 +7,8 @@
     },
     {
       "source": "LMexpress/modules/utils/css-color.ts",
-      "output": "LMexpress/modules/utils/css-color.js"
+      "output": "LMexpress/modules/utils/css-color.js",
+      "module": true
     },
     {
       "source": "LMexpress/modules/utils/_namespace.ts",
