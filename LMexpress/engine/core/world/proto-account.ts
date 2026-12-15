@@ -239,14 +239,9 @@
                  * of its own 50 ms later opened the next agar.io socket before the old one's close
                  * (the overlap of reason 3), left the menu hidden over a world the player was no
                  * longer in, and took back a server pick or a disconnect made in those 50 ms.
-                 * onClose runs after this message, while this socket is still the connection's. */
-                var ovSock = selfLM.socket, ovSeq = seq;
-                ovSock.onopen = null; ovSock.onmessage = null; ovSock.onerror = null; ovSock.onclose = null;
-                try { ovSock.close(); } catch (eOvClose) { }
-                setTimeout(function () {
-                    if (selfLM.socket !== ovSock || (selfLM._connectSeq || 0) !== ovSeq) return;
-                    selfLM.onClose({ code: 4413, reason: 'protobuf 102 queue overflow', target: ovSock });
-                }, 0);
+                 * onClose runs after this message, while this socket is still the connection's
+                 * (#266 FX-WORLD-17: the watchdog's drop, ws-lifecycle.ts _lmDropAsLost, deferred). */
+                selfLM._lmDropAsLost(selfLM.socket, 4413, 'protobuf 102 queue overflow', seq);
             }
         },
         unpackageMessage: function (r) {
@@ -954,11 +949,6 @@
             }
             window._lmHasVIPSubscription = this.user.hasVIPSubscription;
 
-            if (window.coinsTimer) clearTimeout(window.coinsTimer);
-            window.coinsTimer = setTimeout(() => {
-                window.autocoins()
-            }, 3000);
-
             /* Update agarversion with fresh configId from server and rebuild skin map.
              * Only an official agar.io login carries a real config id: Expanding Land
              * sends 1, which made agarversion "v15/1/" (saved for the next page load). */
@@ -995,6 +985,13 @@
                 var _hbNow = Date.now();
                 window._lmTimedEventState['hourlyBonus'] = { eventId: 'hourlyBonus', nextAvailableInSeconds: 0, receivedAt: _hbNow, readyAt: _hbNow, raw: null };
                 window.hourlyBonusFinalTimer = _hbNow;
+                /* #266 FX-WORLD-20: the free coins are claimed once from the timed-event state: available now, 3 s after
+                 * the login (updateEvents arms the deadline of a listed hourlyBonus). The login armed this 3 s timer first
+                 * for every login, and the event list replaced it. */
+                if (window.coinsTimer) clearTimeout(window.coinsTimer);
+                window.coinsTimer = setTimeout(() => {
+                    window.autocoins();
+                }, 3000);
             }
 
             try { this.displayActiveQuests(u.userActiveQuests); } catch (e) { console.error('[LW 102] displayActiveQuests error:', e); }

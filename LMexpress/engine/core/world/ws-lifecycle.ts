@@ -99,10 +99,7 @@
             /* Complete deferred stability retry reset if world traffic arrives after delay elapsed. */
             if ((this._reconnAttempts || 0) > 0 && !this._reconnStabilityTimer && this._connOpenTime) {
                 var _wuDelay = this.serverType === 'deltio' ? 30000 : 5000;
-                if (Date.now() - this._connOpenTime >= _wuDelay && (typeof this.isSocketOpen !== 'function' || this.isSocketOpen())) {
-                    this._reconnAttempts = 0;
-                    this._reconnStartTime = 0;
-                }
+                if (Date.now() - this._connOpenTime >= _wuDelay && (typeof this.isSocketOpen !== 'function' || this.isSocketOpen())) this._lmConnStable();
             }
         },
         /* Non-secret phase classification for diagnostics (never inspect tokens, keys, or URLs). */
@@ -359,6 +356,27 @@
             }
             this._lmConnCloseEnd(_lmMasterRecovery);
             if (window._lmHooks) window._lmHooks.emit('connectionCloseEnd', { conn: this });
+        },
+        /* #266 FX-WORLD-17: a socket of this connection dropped as lost (the connection watchdog _lmConnWatch,
+         * the protobuf 102 queue overflow _lmProtoOverflow): its handlers go at once (nothing more of it is read),
+         * it is marked closed by us (_lmConnWatchClosed: a Senpa WASM socket's own close callback is a closure
+         * that would run onClose a second time), closed, and onClose runs with code and why, the one reconnect
+         * path. It stays this.socket, as after any close. laterSeq: onClose waits until the message in progress
+         * is done (setTimeout 0) and runs only while this socket and that connection generation are still the
+         * connection's; without it onClose runs now. */
+        _lmDropAsLost(sock: WebSocket, code: number, why: string, laterSeq?: number) {
+            try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; } catch (e) { }
+            this._lmConnWatchClosed = sock;
+            try { sock.close(); } catch (e) { }
+            if (laterSeq === undefined) {
+                this.onClose({ code: code, reason: why, target: sock });
+                return;
+            }
+            var self = this;
+            setTimeout(function () {
+                if (self.socket !== sock || (self._connectSeq || 0) !== laterSeq) return;
+                self.onClose({ code: code, reason: why, target: sock });
+            }, 0);
         },
         /* ── Main connection state (window.legendmod; a multibox unit or spectator is a Spect with its
          * own socket and does not use these). One value, LM._lmConnState, next to the flags that

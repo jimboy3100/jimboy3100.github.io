@@ -1638,7 +1638,7 @@
     },
     {
       "key": "proLicenceUID",
-      "owner": "LMexpress/modules/boot/init.ts",
+      "owner": "LMexpress/modules/boot/premium.ts",
       "domain": "account",
       "export": "no",
       "sensitive": true,

@@ -359,6 +359,10 @@ interface LmIdentity {
     _friendListData: LmFriendListData | null;
 }
 type LmIdentityCells = { readonly [K in keyof LmIdentity]: LmStateCell<LmIdentity[K]> };
+/* #253 ROOT-A02-10: P1's life (application._lmP1LifeTo, app-life-events.ts): 'lobby' before its first life
+ * and after a life left without a death, 'alive' from its spawn, 'dead' from its death; the step words */
+type LmP1LifeState = 'lobby' | 'alive' | 'dead';
+type LmP1LifeStep = 'spawn' | 'death' | 'end';
 /* lmStateTable (engine/core/boot/lib-guard.js, STATE-2): the transition writer of a state S kept on
  * each object O (connection, multibox unit, spectator tile); P: the patterns of the table's rows */
 type LmStateTableRow<P, W extends string = string> = readonly [P, W, P];

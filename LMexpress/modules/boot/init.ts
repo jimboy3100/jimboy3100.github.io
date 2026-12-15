@@ -103,8 +103,8 @@
                 if (css !== 'none') $('#legend').css('background-image', css);
             }
         };
+        /* #266 FX-BOOT-14: once; nothing else writes #legend's background (it was applied again on the copy buttons' blur) */
         applyBg();
-        $('#copyLBBtn, #copyLBBtn2, #copySIPandPass, #copySIPPassLB').blur(applyBg);
 
         /* Settings > HUD Show Shortcuts and Show Everything (#203; the Tools tab buttons before) once the HUD exists */
         var appV = window.application;
@@ -164,13 +164,7 @@
 
     /** @param {string} modVersion */
     function initializeLM(modVersion: string) {
-        if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
-            window.proLicenceUID = null;
-            window.lmUtil.lsSet('proLicenceUID', String(window.proLicenceUID));   /* 'null', as setItem stored it */
-            if (typeof boot.premiumMark === 'function') {
-                try { boot.premiumMark(); } catch (e) { console.error('[Init] premium mark refresh failed:', e); }
-            }
-        }
+        /* a MegaFFA licence is dropped at load (premium.js, #266 FX-BOOT-12) */
         /* by their agar.io text key too */
         if (typeof boot.buildDom !== 'function') throw new Error('Mandatory boot module missing: boot/dom-setup.js');
         if (typeof boot.bindEvents !== 'function') throw new Error('Mandatory boot module missing: boot/event-bindings.js');
@@ -325,8 +319,8 @@
             if (boot.snapshotThemeInputs) boot.snapshotThemeInputs();
             if (boot.requiredFailed || engineFailed()) return;
 
+            /* legendModFromWebsite: set once by the engine (agar-auth.js, the same host test, #266 FX-BOOT-13) */
             if (typeof window._lmOnLegendWebsite === 'function' && window._lmOnLegendWebsite()) {
-                window.legendModFromWebsite = true;
                 $('#region').val('Private').change();
                 if (boot.requiredFailed || engineFailed()) return;
                 optionalStartup('hide region', function () { $('#region').hide(); });

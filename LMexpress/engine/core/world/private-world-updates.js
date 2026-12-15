@@ -23,16 +23,10 @@
                 if (this._playerCellIDSet)
                     this._playerCellIDSet.add(id);
             }
+            /* P1's life starts (own-cell-lifecycle.ts): without an acknowledgement, Garix sends none */
             if (!this.play) {
-                this._lmLife = (this._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                this.play = true;
-                this._lmSpawnEndsSpectate();
-                application.hideMenu();
                 this.playerColor = null;
-                application.onPlayerSpawn();
-                window.userBots.isAlive = true;
-                if (window.userBots.startedBots)
-                    window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                this._lmLifeStart(false);
             }
             if (lmIdxOf(this.playerCells, cellObj, '_playerIdx') === -1) {
                 cellObj.isPlayerCell = true;

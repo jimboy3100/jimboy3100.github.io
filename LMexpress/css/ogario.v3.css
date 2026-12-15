@@ -658,7 +658,7 @@ input.hide-url::selection,input.stream-mode::selection{
     display:none;
     float:right 
 }
-#quick-bots,#quick-br{
+#quick-bots,#quick-br,#quick-delta{
     width:300px;
     height:auto;
     padding-bottom:10px;
@@ -730,6 +730,41 @@ input.hide-url::selection,input.stream-mode::selection{
 }
 .quick-replay {
     right: 60px;
+}
+/* the Delta HUD (delt.io): rows like Delta's own items list, the theme's colours */
+#quick-delta{
+    padding:0 10px 10px;
+    color:#fff;
+    text-align:center
+}
+#quick-delta .lm-delta-acc,#quick-delta .lm-delta-shop{
+    margin:4px 0
+}
+#quick-delta .lm-delta-row{
+    display:flex;
+    align-items:center;
+    gap:4px;
+    text-align:left;
+    padding:2px 4px;
+    border-radius:var(--lm-radius,6px);
+    background:var(--lm-pc2,rgba(0,0,0,.3));
+    margin-top:2px
+}
+#quick-delta .lm-delta-row span{
+    flex:1 1 auto;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap
+}
+#quick-delta .lm-delta-off{
+    opacity:.55
+}
+#quick-delta .lm-delta-empty{
+    opacity:.45
+}
+/* Purchase (delt.io only): right of the menu button, as Replay is left of Skins */
+.quick-purchase{
+    left:60px
 }
 .quick-skins{
     right:15px 

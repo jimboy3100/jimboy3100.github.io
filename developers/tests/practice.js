@@ -473,7 +473,8 @@ check('determinism: every exercise runs and repeats exactly', allEx);
         /* every other name the handler touches (EL effects, HUD hooks) resolves to a no-op */
         g.__h = null;
         g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in gObj), get: (t, k) => typeof k === 'string' && k in t ? t[k] : noop }); /* implicit globals of the handler (cell, cellUpdateCells) keep their values */
-        const code = 'with (__env) { __h = ({' + hm + ',\n' + uc + (se ? ',\n' + se : '') + '}); }';
+        /* the world reset the spawn gate's end uses (#266 FX-WORLD-07: world-session.js _lmWorldReset 'spawn-gate') */
+        const code = 'with (__env) { __h = ({' + hm + ',\n' + uc + (se ? ',\n' + se : '') + ',\n' + srcAst.members('_lmWorldReset') + '}); }';
         try {
             vm.runInContext(code, gObj);
             const L = g.__h;

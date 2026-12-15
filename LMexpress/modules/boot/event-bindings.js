@@ -352,21 +352,18 @@
             $('#userscripts').show();
         });
     }
+    var disconnectHooked = false;
     function bindServerConnectionHooks() {
-        /* window.core.disconnect with this wrapper's mark (set below: it is wrapped once) */
-        var coreDisconnect = window.core && typeof window.core.disconnect === 'function' ? window.core.disconnect : null;
-        if (coreDisconnect && !coreDisconnect._lmExpressWrapped) {
-            var originalCoreDisconnect = coreDisconnect;
-            var wrappedCoreDisconnect = /** @this {unknown} */ function () {
+        /* #266 FX-BOOT-02: a disconnect (core.disconnect, core-init.js) updates the address bar and pauses the videos
+         * through its hook, before the connection leaves; window.core.disconnect is no longer wrapped here */
+        if (window._lmHooks && !disconnectHooked) {
+            disconnectHooked = true;
+            window._lmHooks.on('disconnectRequested', function () {
                 if (typeof window.adres === 'function')
                     window.adres(null, $('#gamemode').val(), $('#region').val());
                 if (typeof window.pauseVideos === 'function')
                     window.pauseVideos();
-                /* it takes no arguments */
-                return originalCoreDisconnect.call(this);
-            };
-            wrappedCoreDisconnect._lmExpressWrapped = true;
-            window.core.disconnect = wrappedCoreDisconnect;
+            });
         }
         $('#server-reconnect').click(function () {
             setTimeout(function () {
