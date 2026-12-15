@@ -547,6 +547,8 @@
             /* a spectator's written state: connecting (the give-up below writes failed) */
             this._lmTileSync();
             console.log('closed');
+            /* the retries are over (8 counted reconnects): no timer of a player's, its state FAILED */
+            let gaveUp = false;
             if (shouldReconnect) {
                 /*
                  * Exponential backoff with a cap. Reconnecting every second forever
@@ -564,56 +566,60 @@
                 const offline = Spect._lmOffline();
                 if (!offline)
                     this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
-                if (!offline && Number(this._reconnectAttempts) > 8) {
+                gaveUp = !offline && Number(this._reconnectAttempts) > 8;
+                if (gaveUp) {
                     console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
                     /* #254: a typed diagnostic code (a Multibox player or a Full Map tile; nothing of the server is sent) */
                     if (typeof window.lmDiagCode === 'function')
                         window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up', undefined, undefined, typeof this._lmRcEvidence === 'function' ? this._lmRcEvidence() : undefined);
-                    /* lifecycle: closed, no retry (a spectator's slow retry below is no player's) */
-                    this._lmUnitSync('socket close');
-                    /* its login popup still open: no socket of it will take the answer, and the wait kept
-                     * window.MultiPending, so the main player's own next login went to multibox
-                     * (ogario.v4.master.js) */
-                    if (window.MultiPending === this)
-                        this._lmLoginEnd(false);
-                    /* a spectator stays in spects and holds its slot (a Full Map tile is not opened
-                     * again by LM.addSpect); window.lmFullMapRetry reconnects it at once. A1: after
-                     * ~2 min of a short outage it stayed failed for good (nothing else reopens it), so
-                     * it is tried again every 3 min with a new budget, on this timer (connect() and
-                     * closeConnection() clear it: lmFullMapRetry, Full Map off, a server change) */
-                    if (!this.player) {
-                        this._lmTileTo('failed', 'retries over', 'gave up after 8 reconnects');
-                        const failTimer = setTimeout(() => {
-                            if (this.reconnectTimer !== failTimer)
-                                return;
-                            this.reconnectTimer = null;
-                            if (!this._lmPassiveRetryAllowed(generation))
-                                return;
-                            this._reconnectAttempts = 0;
-                            this._lmRetryPassiveConnect('3m retry', true);
-                        }, 180000);
-                        this.reconnectTimer = failTimer;
-                    }
-                    return;
                 }
-                var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));
-                const retryTimer = setTimeout(() => {
-                    if (this.reconnectTimer !== retryTimer)
+                else {
+                    var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));
+                    const retryTimer = setTimeout(() => {
+                        if (this.reconnectTimer !== retryTimer)
+                            return;
+                        this.reconnectTimer = null;
+                        if (this.player) {
+                            if (!this.closedByUser && this.connectionGeneration === generation)
+                                this.connect();
+                            return;
+                        }
+                        if (!this._lmPassiveRetryAllowed(generation))
+                            return;
+                        this._lmRetryPassiveConnect('retry', true);
+                    }, reconnectDelay);
+                    this.reconnectTimer = retryTimer;
+                }
+            }
+            /* #266 FX-MB-07: the one lifecycle write after the reset: closed, its reconnect on the way, none,
+             * or given up (FAILED: no retry; a spectator's slow retry below is no player's). The write before
+             * the focus move above stays: lmSetMbUnit's takes read the state without a socket. */
+            this._lmUnitSync('socket close');
+            if (!gaveUp)
+                return;
+            /* its login popup still open: no socket of it will take the answer, and the wait kept
+             * window.MultiPending, so the main player's own next login went to multibox
+             * (ogario.v4.master.js) */
+            if (window.MultiPending === this)
+                this._lmLoginEnd(false);
+            /* a spectator stays in spects and holds its slot (a Full Map tile is not opened
+             * again by LM.addSpect); window.lmFullMapRetry reconnects it at once. A1: after
+             * ~2 min of a short outage it stayed failed for good (nothing else reopens it), so
+             * it is tried again every 3 min with a new budget, on this timer (connect() and
+             * closeConnection() clear it: lmFullMapRetry, Full Map off, a server change) */
+            if (!this.player) {
+                this._lmTileTo('failed', 'retries over', 'gave up after 8 reconnects');
+                const failTimer = setTimeout(() => {
+                    if (this.reconnectTimer !== failTimer)
                         return;
                     this.reconnectTimer = null;
-                    if (this.player) {
-                        if (!this.closedByUser && this.connectionGeneration === generation)
-                            this.connect();
-                        return;
-                    }
                     if (!this._lmPassiveRetryAllowed(generation))
                         return;
-                    this._lmRetryPassiveConnect('retry', true);
-                }, reconnectDelay);
-                this.reconnectTimer = retryTimer;
+                    this._reconnectAttempts = 0;
+                    this._lmRetryPassiveConnect('3m retry', true);
+                }, 180000);
+                this.reconnectTimer = failTimer;
             }
-            /* lifecycle: closed, its reconnect on the way (or none) */
-            this._lmUnitSync('socket close');
         },
         /* #264 DCE-13: one close of a reconnect episode (an episode starts with the budget: the first close counted
          * after a socket that stayed open, a server move or a revive): what the attempt reached, its close and the last

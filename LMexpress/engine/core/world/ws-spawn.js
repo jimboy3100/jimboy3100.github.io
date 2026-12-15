@@ -197,17 +197,10 @@
              * ================================================================
              */
             var sendSpawn = /** @param {string} token */ function (token) {
-                /* [0][<skin>nick][0][token][0]. #146 LM-B04: '<skin>nick' is one UTF-8 encoding (the
-                 * server reads UTF-8, LegendWorld client.c on_join): the skin URL went out one UTF-16
-                 * unit per byte (δ, CE B4, became B4). A pure-ASCII packet is byte for byte the same; a
-                 * lone surrogate becomes U+FFFD (encodeURIComponent threw URIError out of Play). */
-                var joinBytes = new TextEncoder().encode(_getSkinPrefix() + self.playerNick);
-                var view = self.createView(1 + joinBytes.length + 1 + token.length + 1);
-                new Uint8Array(view.buffer, view.byteOffset, view.byteLength).set(joinBytes, 1);
-                /* the 0 after the nickname, then the token */
-                var pos = 1 + joinBytes.length + 1;
-                for (var ti = 0; ti < token.length; ti++, pos++)
-                    view.setUint8(pos, token.charCodeAt(ti));
+                /* [0][<skin>nick][0][token][0], the one spawn packet of the main player and the units
+                 * (lmActionPolicy.spawnView, #267 MB-A01; #146 LM-B04: one UTF-8 encoding, the skin URL went
+                 * out one UTF-16 unit per byte before, and a lone surrogate threw URIError out of Play) */
+                var view = lmActionPolicy.spawnView(function (n) { return self.createView(n); }, _getSkinPrefix() + self.playerNick, token);
                 if ((typeof self.isSocketOpen === 'function' && !self.isSocketOpen()) ||
                     (self.connectionOpened && self.connectionIntegrity && !self.clientKey) ||
                     (self._lmConnState && self._lmConnState !== 'practice' && typeof self._lmConnIs === 'function' && !self._lmConnIs('live') && self.connectionOpened !== true)) {

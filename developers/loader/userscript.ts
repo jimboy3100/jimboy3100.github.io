@@ -147,7 +147,7 @@ var modes: { legendmod: LmxModeSpec; normal: LmxModeSpec; [mode: string]: LmxMod
 };
 /* "/Normal/" and "/normal" are the same mode */
 var modeName = location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-var mode: LmxModeSpec = Object.prototype.hasOwnProperty.call(modes, modeName) ? modes[modeName] : modes.legendmod;
+var mode: LmxModeSpec = Object.prototype.hasOwnProperty.call(modes, modeName) ? modes[modeName]! : modes.legendmod;
 /*
  * vanilla: agar.io/normal plays agar.io without the mod in agar.io's own page, not a copy downloaded and
  * written over another one. /normal leaves a note in sessionStorage (VANILLA_KEY "go:<time>", 10 s) and sends
@@ -236,7 +236,7 @@ var lmxLang = (function (): number {
 /* the text of key in the chosen language (English when it has none); {0} {1} take vars[0] vars[1] */
 function lmxText(key: string, vars?: (string | number | undefined)[]): string {
     var row = LMX_US_TEXTS[key];
-    var text = row ? (row[lmxLang - 1] || row[0]) : key;
+    var text = row ? (row[lmxLang - 1] || row[0]!) : key;
     return vars == null ? text : text.replace(/\{(\d+)\}/g, function (m, i: string) {
         var val = vars[Number(i)];
         return val != null ? String(val) : m;
@@ -438,7 +438,7 @@ function launchUrl(): string {
     if (startedLate) {
         try {
             var nav = performance.getEntriesByType('navigation')[0];
-            var navUrl = nav && String(nav.name || '');
+            var navUrl = nav ? String(nav.name || '') : '';
             if (navUrl.indexOf(location.origin + '/') === 0 && navUrl.split('#')[0] !== location.href.split('#')[0]) {
                 return navUrl.indexOf('#') < 0 ? navUrl + location.hash : navUrl;
             }
@@ -611,9 +611,9 @@ function loadLegendPage(): void {
         for (var i = 0; i < raw.length; i++) {
             var item = raw[i] as { sum?: unknown; time?: unknown } | null;
             if (!item || typeof item.sum !== 'number' || !isFinite(item.sum) || typeof item.time !== 'number' || !isFinite(item.time)) continue;
-            if (!bySum[item.sum] || item.time > bySum[item.sum].time) bySum[item.sum] = { sum: item.sum, time: item.time };
+            if (!bySum[item.sum] || item.time > bySum[item.sum]!.time) bySum[item.sum] = { sum: item.sum, time: item.time };
         }
-        for (var k in bySum) out.push(bySum[k as unknown as number]);
+        for (var k in bySum) out.push(bySum[k as unknown as number]!);
         out.sort(function (a, b) { return b.time - a.time; });
         return out;
     }
@@ -651,8 +651,8 @@ function loadLegendPage(): void {
             try {
                 var syncIdx = normalizeIndex(GM_getValue(CACHE_INDEX_KEY, null));
                 for (var si = 0; si < syncIdx.length; si++) {
-                    if (cached && syncIdx[si].sum === cached.sum) continue;
-                    var scRaw = GM_getValue(CACHE_KEY + ':r:' + syncIdx[si].sum, null);
+                    if (cached && syncIdx[si]!.sum === cached.sum) continue;
+                    var scRaw = GM_getValue(CACHE_KEY + ':r:' + syncIdx[si]!.sum, null);
                     if (scRaw && lmxUsableRelease(scRaw, legendPage)) {
                         var scRel = scRaw as LmxRelease;
                         if ((!failedId || !lmxSameRelease(scRel, failedId)) && (!cached || scRel.time > cached.time)) {
@@ -766,8 +766,8 @@ function loadLegendPage(): void {
                                                 }
                                                 store.get(CACHE_INDEX_KEY, function (postIdxRaw) {
                                                     var postIdx = normalizeIndex(postIdxRaw);
-                                                    if (postIdx.length && postIdx[0].sum !== saveCandidate.sum && postIdx[0].time > saveCandidate.time) {
-                                                        store.get(CACHE_KEY + ':r:' + postIdx[0].sum, function (newerCandVal, ncProb) {
+                                                    if (postIdx.length && postIdx[0]!.sum !== saveCandidate.sum && postIdx[0]!.time > saveCandidate.time) {
+                                                        store.get(CACHE_KEY + ':r:' + postIdx[0]!.sum, function (newerCandVal, ncProb) {
                                                             if (!ncProb && newerCandVal && lmxUsableRelease(newerCandVal, legendPage)) {
                                                                 store.set(CACHE_KEY, newerCandVal, function () { });
                                                             }

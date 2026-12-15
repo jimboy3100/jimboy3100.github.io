@@ -130,24 +130,8 @@
                  * (render-pixi-deathfx.js, #266 FX-RENDER-27) */
                 if (typeof window.lmClearElDeathEffects === 'function')
                     window.lmClearElDeathEffects();
-                window
-                    ._elPendingGameSessionStats =
-                    null;
-                window
-                    ._elPendingGameSessionStatsForced =
-                    false;
-                /*
-                 * A new life invalidates any Game Stats callback
-                 * belonging to the previous death.
-                 */
-                if (window
-                    ._elGameOverStatsTimer) {
-                    clearTimeout(window
-                        ._elGameOverStatsTimer);
-                    window
-                        ._elGameOverStatsTimer =
-                        null;
-                }
+                /* a new life drops the previous death's put-off game-over card (its one cancel, proto-arena.js) */
+                spawnConn._lmElGameOverCancel();
                 if (window.drawRender &&
                     window.drawRender
                         .overlayCanvas) {

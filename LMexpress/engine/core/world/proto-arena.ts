@@ -169,6 +169,16 @@
                 console.warn("[LM] Error parsing Battle Royale arena phase:", brpErr);
             }
         },
+        /* #266 FX-MB-12: the one cancel of the Expanding Land game-over card put off until the death cinematic's
+         * UI lock ends (one per death): its timer and its stats (window._elGameOverStatsTimer and
+         * _elPendingGameSessionStats stay its public view). A new life calls it (the P1 spawn, app-life-events;
+         * a unit's first own cell, spect/unit-own), and so do a new card and the put-off card when it runs. The
+         * console switch window._forceGameOverStats is not touched: the death that uses it consumes it. */
+        _lmElGameOverCancel(): void {
+            if (window._elGameOverStatsTimer != null) clearTimeout(window._elGameOverStatsTimer);
+            window._elGameOverStatsTimer = null;
+            window._elPendingGameSessionStats = null;
+        },
         /* #80 C4: game over, unchanged order of its state, timers and events (unpackageMessage case 62) */
         _lmProtoGameOver(u, fromPrevLife, accountOk) {
             /*
@@ -332,8 +342,9 @@
                 var _gameOverStatsForced =
                     !!window
                         ._forceGameOverStats;
-                /* consumed here (the queued Expanding Land path keeps its own copy):
-                 * a leftover flag showed the card on a later death with the setting off */
+                /* the console switch, consumed here by the death that uses it (the queued Expanding Land
+                 * card keeps its own copy): a leftover flag showed the card on a later death with the
+                 * setting off */
                 window._forceGameOverStats = false;
 
                 /* A partial Multibox death must never queue the session-ending card, while still emitting gameStats (#186 MB-R03). */
@@ -378,55 +389,19 @@
                             _gameOverStatsData
                         );
                     }
-
-
-                    window
-                        ._forceGameOverStats =
-                        false;
-
-
-                    window
-                        ._elPendingGameSessionStats =
-                        null;
-
-
-                    window
-                        ._elPendingGameSessionStatsForced =
-                        false;
+                    /* an earlier death's put-off card is over */
+                    this._lmElGameOverCancel();
                 }
 
                 /*
                  * Expanding Land cinematic still running.
                  */
                 else {
+                    /* only one put-off card may exist for one death */
+                    this._lmElGameOverCancel();
                     window
                         ._elPendingGameSessionStats =
                         _gameOverStatsData;
-
-
-                    window
-                        ._elPendingGameSessionStatsForced =
-                        _gameOverStatsForced;
-
-
-                    /*
-                     * Only one delayed game-stats callback may
-                     * exist for one death.
-                     */
-                    if (
-                        window
-                            ._elGameOverStatsTimer
-                    ) {
-                        clearTimeout(
-                            window
-                                ._elGameOverStatsTimer
-                        );
-
-
-                        window
-                            ._elGameOverStatsTimer =
-                            null;
-                    }
 
 
                     /*
@@ -456,10 +431,7 @@
                         if (!owns() || window._elGameOverStatsTimer !== timer ||
                             window._elPendingGameSessionStats !== data) return;
 
-                        window._elGameOverStatsTimer = null;
-                        window._elPendingGameSessionStats = null;
-                        window._elPendingGameSessionStatsForced = false;
-                        window._forceGameOverStats = false;
+                        conn._lmElGameOverCancel();
 
                         var _lmDelayedPartial = (typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') ||
                             (conn._lmPartialDeathLife !== undefined && conn._lmPartialDeathLife === (+conn._lmLife || 0));

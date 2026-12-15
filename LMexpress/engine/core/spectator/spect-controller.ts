@@ -65,9 +65,8 @@
              * socket is closed anyway, Spect.closeConnection) is reported and does not stop the
              * loop: it skipped the connections after it and the compaction of spects. The kept
              * ones stay in the same array (lmSpects.retain, STATE-12) */
-            var units = 0;
             lmSpects.retain((s) => {
-                if (s.player) { units++; return true; }
+                if (s.player) return true;
                 /* a follow view has its own owner (_lmFollowSync): no mode closes it (a multibox
                  * start turns the in-game spectator off, _lmMbStart) */
                 if (s._lmFollow !== undefined) return true;
@@ -76,11 +75,8 @@
                 return false;
             }, 'spec-mode ' + mode);
             /* no unit left: a stale "a multibox player exists" made the next death spawn one */
-            if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
-            else if (!units && this.multiBoxPlayerExists) {
-                this.multiBoxPlayerExists = false;
-                if (window.legendmod) window.legendmod.multiBoxPlayerExists = false;
-            }
+            /* its one writer (mb-players.js, core bundle core-01, before this file: #266 FX-MB-20) */
+            lmMbSyncExists();
             /* Reconcile whenever a spectator mode is requested (_lmSpecReconcile is idempotent and
              * fills any missing Full Map slots or ensures the single in-game spectator exists). */
             if (mode !== 'off') this.addSpect();

@@ -60,6 +60,17 @@ var LmCoordSpaces = class LmCoordSpaces {
     constructor() {
         this.cam = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, scale: 1, w: 0 as ScreenPx, h: 0 as ScreenPx };
     }
+    /** #266 FX-MB-19: the one border rule of every connection (the main client's _lmBorderValid, a unit's or
+     * tile's _lmAcceptBorder and setMapOffset): four finite numbers with max at least 1 above min on both
+     * axes, a finite span (-1e308 .. 1e308 is four finite numbers whose span is Infinity: a frame of scale 0)
+     * and a finite centre (-1e308 .. -9.7e307: min + max is -Infinity, the offset, the camera and every cell
+     * at Infinity). A reversed border (min > max) is no border either.
+     * @param {number} l @param {number} t @param {number} r @param {number} b @returns {boolean} */
+    borderValid(l: number, t: number, r: number, b: number): boolean {
+        return Number.isFinite(l) && Number.isFinite(t) && Number.isFinite(r) && Number.isFinite(b) &&
+            r - l >= 1 && b - t >= 1 && r - l < Infinity && b - t < Infinity &&
+            Number.isFinite(l + r) && Number.isFinite(t + b);
+    }
     /** the main connection's border centre on an axis (its raw frame); an older core: its mapOffsetX
      * @param {number} axis 0: x, 1: y @returns {RawCoord} */
     mainCentre(axis: number): RawCoord {

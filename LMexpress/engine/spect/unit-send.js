@@ -452,30 +452,17 @@
                 //this.sendNickOnce=true
                 const self = this;
                 const sendSpawn = /** @param {string} token */ function (token) {
-                    //var token = grecaptcha.getResponse();
-                    let wire;
-                    try {
-                        wire = window.unescape(window.encodeURIComponent(nick));
-                    }
-                    catch (e) {
-                        return false;
-                    }
+                    /* the profile skin on Expanding Land ('<skin>nick'), within the server's limits: a skin of at
+                     * most 127 UTF-8 bytes, the whole join at most 255 */
+                    let join = nick;
                     if (self._lmServerType === 'expandingland' && profileSkin && !/[<>\x00]/.test(profileSkin)) {
-                        try {
-                            const skinWire = window.unescape(window.encodeURIComponent(profileSkin));
-                            if (skinWire.length <= 127 && skinWire.length + 2 + wire.length <= 255) {
-                                wire = '<' + skinWire + '>' + wire;
-                            }
-                        }
-                        catch (e) { /* malformed optional skin text must not prevent spawning */ }
+                        const skinLen = lmActionPolicy.utf8Len(profileSkin);
+                        if (skinLen <= 127 && skinLen + 2 + lmActionPolicy.utf8Len(nick) <= 255)
+                            join = '<' + profileSkin + '>' + nick;
                     }
-                    const view = self.createView(1 + wire.length + 1 + token.length + 1);
-                    let pos = 1;
-                    for (let length = 0; length < wire.length; length++, pos++)
-                        view.setUint8(pos, wire.charCodeAt(length));
-                    pos++;
-                    for (let length = 0; length < token.length; length++, pos++)
-                        view.setUint8(pos, token.charCodeAt(length));
+                    /* the main player's spawn packet (lmActionPolicy.spawnView, #267 MB-A01: one UTF-8 encoding;
+                     * a lone surrogate in the nick no longer refuses the spawn, as #146 LM-B04 for the main player) */
+                    const view = lmActionPolicy.spawnView((n) => self.createView(n), join, token);
                     return owns() && self.sendMessage(view) === true;
                 };
                 /* Like the main client (LM.sendNick) and Delta: spawn with token "0" on every
