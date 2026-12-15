@@ -551,6 +551,13 @@
                     app.saveProfileFields();
                 }, 250);
             });
+            /* #270 PROFILE-01: a colour picked within those 250 ms before the page goes (a reload) is saved now and written
+             * with the store's batch (the store's own pagehide write can come first; the timer never runs) */
+            window.addEventListener('pagehide', function () {
+                if (!app._lmProfColorT) return;
+                app.saveProfileFields();
+                try { if (window.lmStore) window.lmStore.flush(); } catch (eF) { }
+            });
             $(document).on("change", "#og-options input[type='checkbox']", /** @this {HTMLElement} */ function (this: HTMLElement) {
                 var template = $(this);
                 app.setSettings(template.attr("id"), template.prop("checked"));

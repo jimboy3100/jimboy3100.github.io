@@ -22075,6 +22075,22 @@ groups.on() && (() => {
             lockHeld && lockShown === 'fadeIn:#overlays+show:#helloContainer' && lockHidden === '' &&
             deathMode === 'show:#overlays+show:#helloContainer+show:.ogario-menu+show:#main-panel',
             JSON.stringify({ lockHeld, lockShown, lockHidden, deathMode }));
+        /* #270 RESP-08 (second half): a menu the player asks for (Escape, Start, the phone's menu button: mode 'user')
+         * during the death lock or right after auto-respawn's Play is shown at once, so a spawn or a living unit cannot
+         * drop it with the put-off death menu; the automatic death menu asked before it is retired (no second show). */
+        delete mCtx['MC'];
+        const SM = A as { showMenu(v?: number, m?: string): void };
+        shown.length = 0; now += 1000; mCtx['_elDeathUiLockedUntil'] = now + 600; A._lmAutoRespAt = now;
+        SM.showMenu(300);
+        const autoHeld = shown.length === 0;
+        SM.showMenu(0, 'user');
+        const userAt = shown.join('+'), pend = timers.size;
+        shown.length = 0; mCtx['lmMbSteersLiving'] = () => true; now += 3100; fire();
+        const after = shown.join('+');
+        mCtx['_elDeathUiLockedUntil'] = 0; A._lmAutoRespAt = 0; mCtx['lmMbSteersLiving'] = () => false;
+        check('#270 RESP-08: an explicit menu request during the death lock / auto-respawn wait is shown at once and the put-off death menu is retired',
+            autoHeld && userAt === 'show:#overlays+show:#helloContainer' && after === '' && pend === 0,
+            JSON.stringify({ autoHeld, userAt, after, pend }));
     }
 
     /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js

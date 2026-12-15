@@ -34,7 +34,7 @@
     /** Show the main menu overlay and activate the main panel tab. */
     function showMenu() {
         var app = menuOwner();
-        if (app) app.showMenu(); else $('#overlays').show();
+        if (app) app.showMenu(0, 'user'); else $('#overlays').show();
         $('a[href="#main-panel"]').click();
     }
 

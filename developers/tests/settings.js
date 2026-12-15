@@ -5892,7 +5892,7 @@ if (groups.on()) {
     catch (e) {
         return '';
     } };
-    const BT = vm.runInContext('({\n' + optM('_lmThemeKept') + optM('lmMiniMapW') + optM('lmMiniMapTop') + optM('_lmMiniMapFit') +
+    const BT = vm.runInContext('({\n' + optM('_lmThemeKept') + optM('lmMiniMapW') + optM('lmMiniMapTop') + optM('_lmMiniMapFit') + optM('_lmMiniBigRefit') +
         mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('_lmHudKeep') + ',\n_lmHudKept: null,\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
         mainAst.symbol('Settings/setMiniMap') + ',\n' + mainAst.symbol('setMiniMapWidth') +
         ',\nsetMiniMapFont() { }, setGameFilter() { }, setMiniMapSectorsOpacity() { }, _lmThemeLoadPending: false })', bctx);
@@ -5917,6 +5917,24 @@ if (groups.on()) {
     const saved2 = savedW();
     BT.lmToggleBigMinimap();
     const on2 = geo();
+    /* #270 MM-06: the viewport resize owner fits the big minimap again: a window of 500x400 caps it at 320 (80% of
+     * 400); 300x300 (cap 240, not bigger than 300) ends it; the chosen width stays */
+    const win = bctx.window;
+    const refit = BT._lmMiniBigRefit;
+    win.innerWidth = 500;
+    win.innerHeight = 400;
+    if (refit)
+        refit.call(BT);
+    const shrunk = geo();
+    win.innerWidth = 300;
+    win.innerHeight = 300;
+    if (refit)
+        refit.call(BT);
+    const ended = geo();
+    check('#270 MM-06: the big minimap follows the window on resize (500x400: 320; 300x300: ended), the chosen width stays 300', J(shrunk) === J([320, 32, 320, 352, 300, 30, 222]) && J(ended) === J([300, 30, 300, 330, 300, 30, 222]), J({ shrunk, ended }));
+    win.innerWidth = 1600;
+    win.innerHeight = 900;
+    BT.lmToggleBigMinimap();
     dsT['miniMapWidth'] = 250;
     BT.setMiniMap();
     const preset = geo();
@@ -6058,7 +6076,7 @@ if (groups.on()) {
     const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
     const sCtx = {};
     vm.createContext(sCtx);
-    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, panel = { style: {} }, M = null;\n' +
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, pdrag = null, panel = { style: {} }, M = null;\n' +
         'function byId(id) { return { id: id }; } function measure() { return M; } function entry() { return cur; }\n' +
         'function positioned(id, r, s) { return { r: r, s: s }; } function setEntry(id, e) { got.push(e); } function update() { }\n' +
         'function select() { } function otherRects() { return []; } function heUiNeed(v) { return v; }\n' +
@@ -6092,6 +6110,34 @@ if (groups.on()) {
         ['endDrag', 'onResize'].map((n) => hs.symbol(n)).join('\n') + '\nonResize();', rCtx, { filename: 'hudeditor-ui.js#onResize' });
     const got = vm.runInContext('[drag === null, panel.style.opacity, refreshed].join(",")', rCtx);
     check('HUD editor: a resize or rotation mid-drag ends the box drag (its start was measured in the old viewport)', got === 'true,,1', got);
+}
+/* #270 LAYOUT-04 / LAYOUT-05: the real startDrag / endDrag / onResize of hudeditor-ui.js: one gesture owner. A second
+ * pointer neither takes over a box drag nor starts one under a panel drag; the same pointer starts again; a release of
+ * another pointer leaves the drag; a resize ends the panel drag too. The editor binds lostpointercapture (root and panel
+ * head, the head's end checks the pointer) and close clears the open's 400 ms timer. */
+if (groups.on()) {
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const gCtx = {};
+    vm.createContext(gCtx);
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, drag = null, pdrag = null, frames = {}, panel = { style: {} }, M = { main: {}, union: {}, scale: 1 }, refreshed = 0;\n' +
+        'var HE = { refreshNow: function () { refreshed++; } };\n' +
+        'function isOpen() { return true; } function placeFrames() { } function renderList() { } function clampPanel() { } function dockPanel() { }\n' +
+        'function guides() { } function update() { } function heUiNeed(v) { return v; } function byId(id) { return { id: id }; } function measure() { return M; }\n' +
+        'function entry() { return null; } function select() { } function otherRects() { return []; } function baseScale() { return 1; }\n' +
+        'function pe(id) { return { button: 0, pointerId: id, clientX: 0, clientY: 0, preventDefault() { }, stopPropagation() { }, currentTarget: { setPointerCapture() { }, classList: { contains() { return false; } } } }; }\n' +
+        ['endDrag', 'onResize', 'startDrag'].map((n) => hs.symbol(n)).join('\n'), gCtx, { filename: 'hudeditor-ui.js#gesture' });
+    const run = (code) => vm.runInContext(code, gCtx);
+    const r = {
+        second: run('startDrag(pe(1), { id: "a" }, "move"); startDrag(pe(2), { id: "b" }, "move"); drag && drag.comp.id + ":" + drag.id'),
+        otherUp: run('endDrag(pe(2)); drag ? "held" : "ended"'),
+        samePtr: run('startDrag(pe(1), { id: "c" }, "move"); drag.comp.id'),
+        underPanel: run('endDrag(pe(1)); pdrag = { id: 5, x0: 0, y0: 0, l: 0, t: 0 }; startDrag(pe(6), { id: "d" }, "move"); drag ? "started" : "none"'),
+        resize: run('onResize(); pdrag ? "panel held" : "panel ended"')
+    };
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8');
+    const binds = /root\.addEventListener\('lostpointercapture'/.test(src) && /'lostpointercapture', endP/.test(src) &&
+        /ev\.pointerId === pdrag\.id\)\s*pdrag = null/.test(src) && /drag = null;\s*pdrag = null;\s+if \(hintT\) \{\s*clearTimeout\(hintT\);\s*hintT = 0;\s*\}/.test(src);
+    check('#270 LAYOUT-04/05: HUD editor: one gesture owner (a second pointer is ignored, another release leaves it, the same pointer restarts, none under a panel drag, a resize ends the panel drag); capture loss bound; close clears the 400 ms timer ' + J(r), r.second === 'a:1' && r.otherUp === 'held' && r.samePtr === 'c' && r.underPanel === 'none' && r.resize === 'panel ended' && binds, J({ binds }));
 }
 /* #270 LAYOUT-01/02/03: the real saveDraft / done of hudeditor-ui.js. Done with an unchanged draft whose layout cannot be
  * chosen stays open (it closed as if kept); Save stores the layout with its choice (activate); a store that refuses the
@@ -7993,6 +8039,29 @@ if (groups.on()) {
             const mobOk = mp['targetMode'] === false && mp['swipeSplit'] === true && mp['respawnBtn'] === false && mp['zoomBtns'] === true &&
                 mp['freeSpecBtn'] === false && mp['lbCompact'] === false && mp['quickCmds'] === true;
             check('#270 MOB-01: mobile on/off preferences read "false"/0 as off, "true"/1 as on, any other value as the default', mobOk, J({ targetMode: mp['targetMode'], swipeSplit: mp['swipeSplit'], respawnBtn: mp['respawnBtn'], zoomBtns: mp['zoomBtns'], freeSpecBtn: mp['freeSpecBtn'], lbCompact: mp['lbCompact'] }));
+        }
+        /* #270 MOB-02 (decided): the real shouldUsePowerSaver: the app's own battery report decides when it gives one (a
+         * charging or 50% app report is no low battery even when the browser's Battery API latched low); without an app
+         * battery value the browser's feed decides as before; the app's low battery, low power and heat still turn it on */
+        {
+            let pr2 = {};
+            try {
+                const ps = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8'), 'LMmobile.js').symbol('shouldUsePowerSaver');
+                const pw = (dev, webLow) => {
+                    const c = { prefs: { powerSaver: 'auto' }, _lmmTouchOnly: true, _webBatteryLow: webLow, __lmxDeviceState: dev };
+                    c['window'] = c;
+                    vm.createContext(c);
+                    return vm.runInContext(ps + '\nshouldUsePowerSaver()', c);
+                };
+                pr2 = {
+                    charging: pw({ batteryPct: 15, charging: true }, true), half: pw({ batteryPct: 50 }, true), noBat: pw({ thermalState: 'nominal' }, true),
+                    noDev: pw(null, true), low: pw({ batteryPct: 15 }, false), hot: pw({ batteryPct: 80, thermalState: 'serious' }, false)
+                };
+            }
+            catch (eP) {
+                pr2 = { error: String(eP) };
+            }
+            check('#270 MOB-02: the app\'s battery report decides over the browser\'s when it has one; the browser\'s decides without it ' + J(pr2), pr2['charging'] === false && pr2['half'] === false && pr2['noBat'] === true && pr2['noDev'] === true && pr2['low'] === true && pr2['hot'] === true);
         }
         /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
          * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
@@ -13089,6 +13158,27 @@ if (groups.on()) {
         onEx.call({ href: 'https://i.imgur.com/x.png' }, { preventDefault() { } });
     check('#265 MED-PROFILE-PREVIEW / #254 BGI-R28: a skin typed shows on its profile after 300 ms, but not on a list an import or a sync loaded meanwhile (the old edit replaced the new profile\'s preview)', !!onSkin && typed === 'skin-preview=new,profile-2=new' && replaced === '', J({ typed, replaced }));
     check('#254 BGI-R26: a skin example picked is saved in the profile at once (only typing saved the field; a reload brought the old skin back)', !!onEx && saves === 1, J({ found: !!onEx, saves }));
+    /* #270 PROFILE-01: the real colour picker handler and its pagehide settle: a colour picked within the 250 ms before the
+     * page goes is saved at pagehide and the store's batch written (flush); nothing waiting: nothing saved */
+    const pickM = /\$\(document\)\.on\("changeColor\.colorpicker", "\.skin", (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    const hideM = /window\.addEventListener\('pagehide', (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    let flushes = 0;
+    saves = 0;
+    const pApp = { _lmProfColorT: null, saveProfileFields() { saves++; this['_lmProfColorT'] = null; } };
+    const pc0 = { app: pApp, clearTimeout() { }, setTimeout: () => 7, lmStore: { flush() { flushes++; return true; } } };
+    pc0['window'] = pc0;
+    vm.createContext(pc0);
+    const pr = {};
+    if (pickM && hideM) {
+        const onPick = vm.runInContext('(' + pickM[1] + ')', pc0);
+        const onHide = vm.runInContext('(' + hideM[1] + ')', pc0);
+        onHide();
+        pr['idle'] = saves + '/' + flushes;
+        onPick();
+        onHide();
+        pr['picked'] = saves + '/' + flushes;
+    }
+    check('#270 PROFILE-01: a profile colour picked within 250 ms of a reload is saved at pagehide and written (flush); nothing waiting saves nothing ' + J(pr), !!pickM && !!hideM && pr['idle'] === '0/0' && pr['picked'] === '1/1');
 }
 if (groups.on()) {
     /* BGI-R27: the real saveProfileFields / setPlayerSettings: '' is the server's colour (a profile without one was given
@@ -13664,6 +13754,57 @@ if (groups.on()) {
     }
     check('#264 DCE-12b: Test Vibration counts only a pad that played the rumble: every effect rejected (or a pulse answering false) says noVibration (it said nothing); one that played says nothing; a pad that lists no dual-rumble effect is not asked; no pad or no vibration API says it as before ' + J(res), res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
         res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
+    /* #270 INPUT-06: the real buildTuning slider and settlePreview: a value dragged (input) with no release (change) is saved
+     * once when the window closes or the page goes; a released value is not saved twice; Reset tuning drops the preview */
+    let r6 = {};
+    try {
+        const ui6 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
+        const saves = [];
+        let range = null;
+        const v6 = { SLIDERS: [['gamepadDeadzone', 0, 1, 0.05]], TOGGLES: [], t: (k) => k, msgEl: null, Object, parseFloat, String };
+        v6['window'] = v6;
+        vm.createContext(v6);
+        vm.runInContext('var previewed = null;\n' + ui6.symbol('settlePreview') + '\n' + ui6.symbol('buildTuning'), v6);
+        Object.assign(v6, {
+            el: mkEl, btn: (text) => mkEl('button', '', text),
+            document: { createElement: () => (range = mkEl()) },
+            G: () => ({ getOpts: () => ({ gamepadDeadzone: 0.1 }), setOpts(p) { saves.push(JSON.stringify(p)); }, resetOpts() { saves.push('reset'); }, pads: () => [] }),
+            show() { }
+        });
+        const fire = (n, ev) => (n ? n._ls[ev] || [] : []).forEach((f) => f());
+        const settle = v6['settlePreview'];
+        const w6 = v6['buildTuning']({ mc: '#fff' });
+        const rg = range;
+        if (rg) {
+            rg.value = '0.3';
+            fire(rg, 'input');
+        }
+        settle();
+        r6['dragged'] = saves.join('|');
+        saves.length = 0;
+        settle();
+        r6['once'] = saves.length;
+        if (rg) {
+            rg.value = '0.4';
+            fire(rg, 'input');
+            fire(rg, 'change');
+        }
+        settle();
+        r6['released'] = saves.join('|');
+        saves.length = 0;
+        if (rg) {
+            rg.value = '0.5';
+            fire(rg, 'input');
+        }
+        fire(find(w6, 'lm-gp-reset-tuning'), 'click');
+        settle();
+        r6['reset'] = saves.join('|');
+        r6['closeSettles'] = /function close\(\) \{\s+settlePreview\(\);/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'));
+    }
+    catch (e6) {
+        r6 = { error: String(e6) };
+    }
+    check('#270 INPUT-06: a gamepad slider dragged without a release is saved once at close / pagehide; a released one is not saved again; Reset tuning drops the preview ' + J(r6), r6['dragged'] === '{"gamepadDeadzone":0.3}' && r6['once'] === 0 && r6['released'] === '{"gamepadDeadzone":0.4}' && r6['reset'] === 'reset' && r6['closeSettles'] === true);
 }
 if (groups.on()) {
     /* MED-SETTINGS-RESET-PENDING: the real restoreSettings: a reset the storage or the sync stamp refused (nothing

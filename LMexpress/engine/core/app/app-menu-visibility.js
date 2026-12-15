@@ -13,15 +13,19 @@
         /* mode 'death': the Expanding Land death screen: the menu on its main panel (and agar.io's stats when
          * agarStatsAfterDeath), without MC's nick dialog, which hides and shows the panels and the stats on its own
          * (#266 FX-WORLD-25) */
+        /* mode 'user' (#270 RESP-08): the player asked for the menu (Escape, the gamepad's Start, the phone's menu
+         * button, LM.ui.showMenu): shown at once. Neither auto-respawn's put-off nor the death lock holds it, so a
+         * spawn or a living unit cannot drop it with the automatic death menu. */
         showMenu(value, mode) {
             /* not for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet)
                 return;
             var _lmApp = this;
+            var byUser = mode === 'user';
             /* auto-respawn just pressed Play (_lmMenuAwaitRespawn): the death handlers' showMenu(300) faded the
              * menu back in over the respawn (for the whole captcha / round trip). Put off; if the respawn did
              * not happen within 3 s, the menu is shown after all. */
-            if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
+            if (!byUser && defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
                 pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
@@ -29,12 +33,14 @@
              * plays, the menu does not fade in over the canvas. The show waits for the lock's end (it was
              * dropped, and its callers set their own timers to ask again). */
             var lm = lmNow();
-            var lockLeft = lm && _isExpandingLandClient(lm) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
+            var lockLeft = !byUser && lm && _isExpandingLandClient(lm) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
             if (lockLeft > 0) {
                 pending.defer(lockLeft + 10, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
+            if (byUser)
+                pending.cancel();
             if (mode === 'death') {
                 $('#overlays').stop(true, true).show();
                 $('#helloContainer').stop(true, true).show();

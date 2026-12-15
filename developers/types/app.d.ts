@@ -44,7 +44,7 @@ type LmToastType = 'success' | 'info' | 'warning' | 'error';
  * messageHtml was parsed from (#193 SH-V01: the history parses a line with media again with the media
  * settings of now); noBubble: the
  * sender's cells are not known, a chat picture was taken out, or a command holds markup; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
-type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
+type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; senderKnown?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
 /* the group of one sender's repeated chat line (_lmChatRepeat): how often it came, when last, and the first
  * line's history entry, chat box row and popup that show the count (null: not shown or gone) */
 /* #254: one group of the same errors (rooms/private-rooms.js lmNoteErrorGroup). kind: error | rejection |
@@ -108,7 +108,12 @@ interface LmAudioRtVoice {
     endAt: number;
     stop: () => void;
     isAlive?: () => boolean;
+    /* #270 AUD-01: its mixer channel, and what takes that channel's new volume (> 0) while it plays */
+    ch?: LmSoundChannel;
+    relevel?: (vol: number) => void;
 }
+/* a synthesized cue outside the voice limits (bypassScheduler): its stop, with its channel and re-level (#270 AUD-01) */
+type LmAudioStopHandle = (() => void) & { ch?: LmSoundChannel; relevel?: (vol: number) => void };
 interface LmAudioRtState {
     ctx: AudioContext | null;
     gestured: boolean;
@@ -125,7 +130,7 @@ interface LmAudioRtState {
     cueMap?: Map<string, { at: number; cd: number }> | null;
     cueOrder: string[];
     classicMedia: HTMLAudioElement[];
-    unmanagedStops?: (() => void)[] | undefined;
+    unmanagedStops?: LmAudioStopHandle[] | undefined;
     pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
     hrtfWarned: boolean;
 }
@@ -468,7 +473,7 @@ interface LmApplication {
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
     /* mode 'death': the Expanding Land death screen (app-menu-visibility.js) */
-    showMenu(value?: number, mode?: 'death'): void;
+    showMenu(value?: number, mode?: 'death' | 'user'): void;
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */

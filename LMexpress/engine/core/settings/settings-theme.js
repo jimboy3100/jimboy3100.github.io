@@ -320,6 +320,21 @@
             }
             this._lmMiniMapFit();
         },
+        /* #270 MM-06: the big minimap's width again for the window as it is now (a rotation, a smaller or larger
+         * window): the same rule as the toggle, with the window's size now; when it is no longer bigger than the
+         * chosen width, it ends. The viewport resize owner calls this (input-handlers.js _lmScheduleViewportResize). */
+        _lmMiniBigRefit() {
+            if (!this._lmMiniBigW)
+                return;
+            var _lmO = this._lmMiniBigOrig || defaultSettings.miniMapWidth;
+            var _lmB = Math.min(Math.round(_lmO * 1.8), 600, Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.8));
+            if (!(_lmB > _lmO))
+                _lmB = 0;
+            if (_lmB === this._lmMiniBigW)
+                return;
+            this._lmMiniBigW = _lmB;
+            this._lmMiniMapFit();
+        },
         /* The effective minimap geometry, the one reader of everything that draws, sizes or maps the minimap
          * (app-minimap.js, app-theme-apply.js _lmMiniMapFit): the enlarged width while the big minimap is on,
          * else the chosen width; the top band follows the width (setMiniMapWidth's 20 px per 200) */
