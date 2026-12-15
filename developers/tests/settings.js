@@ -11551,6 +11551,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             }
             if (!/\.ts$/.test(e.name) || /\.d\.ts$/.test(e.name) || p === 'LMexpress/engine/core/settings/setting-writer.ts')
                 continue;
+            /* a day package's tests.ts (LMexpress/challenges, tsconfig.trophy-tests.json) is a node test of its own window stand-in, not runtime code */
+            if (e.name === 'tests.ts' && /^LMexpress\/challenges\//.test(dir))
+                continue;
             srcOf(p).split('\n').forEach((line, i) => {
                 const code = line.replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
                 if (/\b(?:defaultmapsettings|legendmod5)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)|\(\(defaultmapsettings\) as \w+\)\[[^\]]*\]\s*=(?!=)/.test(code))
