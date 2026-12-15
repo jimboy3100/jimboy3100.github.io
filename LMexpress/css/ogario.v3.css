@@ -348,9 +348,16 @@ label:hover{
 /*
 .progress-bar-star{
     font-weight:700;
-    right:-5px 
+    right:-5px
 }
 */
+/* The level star of the profile panel: star.png is 90x84, so background-size:cover on the 50x50 box (master.css)
+   made it 54 px wide and cut its right tip off; contain shows the whole star. */
+.agario-profile-panel .progress-bar-star{
+    background-size:contain;
+    background-position:center;
+    background-repeat:no-repeat
+}
 .agario-panel-freecoins,.agario-panel-gifting,.agario-shop-panel{
     padding:5px 15px 
 }
