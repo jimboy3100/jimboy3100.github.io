@@ -4392,12 +4392,30 @@ if (groups.on()) {
     sio.applyPulledSync({ ogarioHotkeys: '[]' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 42 }), languagemod: 'el' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: hkOk, ogarioHotkeysKnown: J([42]) }, 10, from);
-    check('#146 RA-16-01: malformed known domains reject the entire snapshot without accepting a language or inventory',
-        store.getItem('languagemod') === null && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
+    /* #269 (per section, superseding RA-16-01's whole-snapshot refusal): the malformed section is refused alone, the
+     * language of the same snapshot is taken; a pair (bindings and their command list) is refused together; the
+     * revision does not move while a section was refused */
+    check('#146 RA-16-01 / #269: a malformed section is refused alone (the language of the same snapshot is taken), the bindings and their command list are refused together, the revision stays',
+        store.getItem('languagemod') === 'el' && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
     const keptHk = J(sctx['hotkeys']) === hkOk && store.getItem('ogarioHotkeys') === hkOk && rev() === 5;
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 10, from);
     check('#146 LM-ORG-06 sync: damaged (or array) bindings pulled change no stored or live binding and no revision; a valid map is taken',
         keptHk && J(sctx['hotkeys']) === J({ SPACE: 'hk-split' }) && rev() === 10, J([sctx['hotkeys'], store.getItem('ogarioHotkeys'), rev()]));
+    /* #269: the store's size limits (lmStore.limits, small here): a section over the section limit is refused alone (the
+     * others of the copy are taken, the revision stays); a copy over the document limit is not taken at all */
+    {
+        const pageLs = sctx['lmStore'], hkNow = store.getItem('ogarioHotkeys');
+        sctx['lmStore'] = { limits: { section: 40, doc: 120 }, getItem: (k: string) => store.getItem(k), setItem: (k: string, v: string) => store.setItem(k, v), removeItem: (k: string) => store.removeItem(k), flush: () => true };
+        sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split', W: 'x'.repeat(50) }), languagemod: 'de' }, 20, from);
+        const sectionCap = store.getItem('ogarioHotkeys') === hkNow && store.getItem('languagemod') === 'de' && rev() === 10;
+        /* four sections each within the section limit, together over the document limit */
+        sio.applyPulledSync({ languagemod: 'x'.repeat(35), scale_setting: 'y'.repeat(35), ogarioCommands: J({ a: 'z'.repeat(25) }), ogarioSettings: J({ a: 'w'.repeat(25) }) }, 21, from);
+        const docCap = store.getItem('languagemod') === 'de' && store.getItem('scale_setting') !== 'y'.repeat(35) && rev() === 10;
+        sctx['lmStore'] = pageLs;
+        store.setItem('languagemod', 'el');
+        check('#269 sync size limits: a pulled section over the section limit is refused alone (the rest taken, the revision stays), a copy over the document limit is not taken',
+            sectionCap && docCap, J({ sectionCap, docCap }));
+    }
     /* LM-ORG-04: the command list travels with the bindings; bindings without one leave no unrelated list */
     const knownKept = store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']);
     refuseRemove.add('ogarioHotkeysKnown');

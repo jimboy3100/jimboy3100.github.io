@@ -1463,6 +1463,10 @@
             return true;
         if (typeof remoteAt !== 'number' || !Number.isFinite(remoteAt) || remoteAt <= 0)
             return true;
+        /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone, the device keeps its
+         * own value; a coupled pair (the profiles and the settings, the bindings and their command list) is refused
+         * together. A copy over the document's size limit is not taken at all. */
+        var lim = window.lmStore && window.lmStore.limits, refused = Object.create(null), total = 0;
         for (var vi = 0; vi < SYNC_ALLOW_KEYS.length; vi++) {
             var vk = SYNC_ALLOW_KEYS[vi];
             if (WEBHOOK_KEYS[vk] || SYNC_SECRET_RE.test(vk))
@@ -1470,10 +1474,24 @@
             if (!Object.prototype.hasOwnProperty.call(payload, vk))
                 continue;
             var pv = payload[vk];
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv))
-                return true;
+            if (typeof pv === 'string')
+                total += pv.length;
+            if (typeof pv !== 'string' || !syncValueUsable(vk, pv) || (lim && pv.length > lim.section))
+                refused[vk] = true;
         }
-        var clean = stripSecretsFromSyncBag(payload);
+        if (lim && total > lim.doc)
+            return true;
+        [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']].forEach(function (pair) {
+            if (refused[pair[0]] || refused[pair[1]]) {
+                refused[pair[0]] = true;
+                refused[pair[1]] = true;
+            }
+        });
+        var taken = {};
+        for (var tk in payload)
+            if (Object.prototype.hasOwnProperty.call(payload, tk) && !refused[tk])
+                taken[tk] = payload[tk];
+        var clean = stripSecretsFromSyncBag(taken);
         var keys = Object.keys(clean);
         if (!keys.length)
             return true;
@@ -1664,7 +1682,11 @@
             /* #269: the revision moves only once the pulled sections are kept */
             if (!writeFailed && window.lmStore && !window.lmStore.flush())
                 writeFailed = true;
-            if (!writeFailed)
+            /* #269: with a section refused the copy is not this device's state: the revision stays (no retry is due: the
+             * next pull of the same copy stores the same sections, and this device's next change is sent over it) */
+            if (!writeFailed && Object.keys(refused).length)
+                stored = true;
+            else if (!writeFailed)
                 stored = touchSyncTimestamp(remoteAt, srcOrigin);
             else if (pairedProfiles && !profilesAccepted) {
                 try {

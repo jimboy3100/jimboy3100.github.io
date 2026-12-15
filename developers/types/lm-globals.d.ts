@@ -69,6 +69,7 @@ interface LmStoreSpec { kind: 'json' | 'text'; bag?: string; name?: string; }
 interface LmStoreApi {
     readonly blocked: boolean;                          /* the stored document could not be read: sections read and write as a blocked storage */
     session: LmStoreApi | null;                         /* the session-only part (sessionStorage 'lmStoreSession'); null on itself */
+    readonly limits: { section: number; doc: number };  /* the size limits in characters: a section, the whole document */
     isSection(k: string): boolean;                      /* k is a section of the document (any other key passes through to the storage) */
     getItem(k: string): string | null;                  /* as localStorage: the text, null when none; throws when unreadable */
     setItem(k: string, value: string): void;            /* as localStorage; throws (QuotaExceededError) when refused: kind, rule or size */

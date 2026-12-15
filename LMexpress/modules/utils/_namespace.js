@@ -124,6 +124,8 @@
             this.resetDoc = false;
             /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
             this.session = null;
+            /* the size limits (characters), the one rule export, import and sync check a section and a document against */
+            this.limits = { section: LM_STORE_SECTION_MAX, doc: LM_STORE_DOC_MAX };
             this.docKey = docKey;
             this.area = area;
             this.specs = specs;

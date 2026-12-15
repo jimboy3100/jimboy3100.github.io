@@ -118,6 +118,8 @@
         private resetDoc = false;
         /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
         session: LmStoreApi | null = null;
+        /* the size limits (characters), the one rule export, import and sync check a section and a document against */
+        readonly limits = { section: LM_STORE_SECTION_MAX, doc: LM_STORE_DOC_MAX };
         constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>) {
             this.docKey = docKey;
             this.area = area;

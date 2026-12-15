@@ -163,16 +163,31 @@
     function writeSafePayload(data: Record<string, unknown>, updatedAt: number, srcOrigin: string) {
         if (!isPlainRecord(data)) return;
         if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0) return;
-        var validCount = 0;
+        /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone and this site keeps
+         * its own value; a coupled pair is refused together; a push over the document's size limit is not taken */
+        var lim = typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null;
+        var refused: Record<string, boolean> = Object.create(null), total = 0, validCount = 0;
         for (var vi = 0; vi < SYNC_KEYS.length; vi++) {
             var vk = SYNC_KEYS[vi];
             if (SECRET_KEY_RE.test(vk)) continue;
             if (!Object.prototype.hasOwnProperty.call(data, vk)) continue;
             var pv = data[vk];
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv)) return;
+            if (typeof pv === 'string') total += pv.length;
+            if (typeof pv !== 'string' || !syncValueUsable(vk, pv) || (lim && pv.length > lim.section)) refused[vk] = true;
+        }
+        if (lim && total > lim.doc) return;
+        [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']].forEach(function (pair) {
+            if (refused[pair[0]!] || refused[pair[1]!]) { refused[pair[0]!] = true; refused[pair[1]!] = true; }
+        });
+        var taken: Record<string, unknown> = {};
+        for (var ti = 0; ti < SYNC_KEYS.length; ti++) {
+            var tk = SYNC_KEYS[ti]!;
+            if (SECRET_KEY_RE.test(tk) || refused[tk] || !Object.prototype.hasOwnProperty.call(data, tk)) continue;
+            taken[tk] = data[tk];
             validCount++;
         }
         if (!validCount) return;
+        data = taken;
         /* a key the storage refused: the revision stays, so the same push is taken again later
          * instead of being acknowledged as complete (#146 LM-ORG-02) */
         var failed = false;
@@ -254,7 +269,8 @@
                 }
             }
         }
-        if (failed || !kept()) return;
+        /* a refused section: this site's revision stays (the push is not its state) */
+        if (failed || !kept() || Object.keys(refused).length) return;
         try {
             store().setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
         } catch (eMeta) { }
