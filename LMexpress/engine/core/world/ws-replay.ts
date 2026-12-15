@@ -118,7 +118,8 @@ lmSetRecLive(false, 'initial'); /* the start value (set in runtime-globals.js be
 /* lmRecSuspend / lmRecResume: the recording of the main connection set aside by a mode that plays on it unrecorded
  * (Practice: modules/practice.js) and given back when it ends; the recorder's slot (window.temporaryRecordedProtocol)
  * and flag stay written here only (#253 ROOT-A14-05, #266 FX-OTHER-09: Practice wrote both itself). Resume gives
- * the slot back only while none was opened meanwhile (a live connection that replaced the mode keeps its own). */
+ * the slot and the flag back only while no slot was opened meanwhile: a live connection that replaced the mode keeps
+ * its recording whole, its flag too (#253 RECHECK-253-02: the old hold's flag was written over the new recording's). */
 interface LmRecHold { slot: string | null | undefined; live: boolean | undefined }
 function lmRecSuspend(why: string): LmRecHold {
     var hold: LmRecHold = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
@@ -127,6 +128,7 @@ function lmRecSuspend(why: string): LmRecHold {
     return hold;
 }
 function lmRecResume(hold: LmRecHold, why: string): void {
-    if (window.temporaryRecordedProtocol == null) window.temporaryRecordedProtocol = hold.slot;
+    if (window.temporaryRecordedProtocol != null) return;
+    window.temporaryRecordedProtocol = hold.slot;
     lmSetRecLive(!!hold.live, why);
 }
