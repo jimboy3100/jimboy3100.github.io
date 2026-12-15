@@ -1093,6 +1093,8 @@ interface LmRoll3d {
     qx: number; qy: number; qz: number; qw: number; s: boolean;
     /* #252 3D-01: q is the roll since the life began; a the life's starting turn (_lm3dSeed); p the shown turn (q * a, w >= 0 rebuilt: _lm3dShow) */
     ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number;
+    /* #252 L3D-R15/R14: the world key (_lm3dWorld) the life started in */
+    wk: number;
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
     jr: number; jf: number; np: boolean;

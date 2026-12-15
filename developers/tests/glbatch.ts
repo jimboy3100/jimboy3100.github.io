@@ -6703,7 +6703,7 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
  * ordered frame stay classic without touching the setting; the nick is printed on the ball only
  * where it fits. */
 function legend3dChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean;
+    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean; wk?: number;
         ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number }
     interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; isEjected?: boolean; _eatPulseTime?: number; _lm3d?: L3Roll }
     interface L3Shader { id?: string; glProgram?: { vertex: string; fragment: string }; resources: Record<string, unknown> }
@@ -7107,6 +7107,57 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         if (oldWs === undefined) delete lmw.ws; else lmw.ws = oldWs;
         check('#252 L3D-R11 life identity: one id on one server is one turn (its Multibox / Full Map copies agree), on another server another; with no server address the seeds of before',
             noWs === sh(a1) && srvA === srvA2 && srvA !== srvB && srvA !== noWs, JSON.stringify({ noWs, srvA, srvB }));
+        /* L3D-R14 (review 7715965008): a split piece takes its parent's turn only from a parent stepped in the current
+         * replay epoch and world: the review's fixture (parent id 321 on server B moved 100 units in 100 ms, a seek before
+         * the parent is stepped again, a piece 654 inherits) starts the piece at its own fresh turn, not the old one */
+        {
+            const lmw2 = LM as typeof LM & { ws?: string };
+            const wsKeep = lmw2.ws;
+            lmw2.ws = 'wss://b.example.invalid:443';
+            ms['graphics3d'] = true;
+            const ep1 = sbe._lmReplayEpoch || 0;
+            const par = mk(321, 100);
+            R._lm3dRoll(par);
+            for (let i = 0; i < 6; i++) { frame(100 / 6); par.x += 100 / 6; R._lm3dRoll(par); }
+            const parTurn = sh(par);
+            frame(); sbe._lmReplayEpoch = ep1 + 1;
+            const kid = mk(654, 100);
+            R._lm3dInherit(kid, par);
+            R._lm3dRoll(kid);
+            const freshKid = mk(654, 100);
+            R._lm3dRoll(freshKid);
+            const staleRefused = sh(kid) !== parTurn && sh(kid) === sh(freshKid);
+            /* the parent stepped in the new epoch first: the piece shows its (new) turn, as in live play */
+            R._lm3dRoll(par);
+            const kid2b = mk(655, 100);
+            R._lm3dInherit(kid2b, par);
+            const liveKept = sh(kid2b) === sh(par);
+            /* L3D-R15: a retained object whose world changed (server A to B, same id and object, drawn every frame) starts
+             * again at the new world's turn, as a fresh object there; copies of one world still agree */
+            lmw2.ws = 'wss://a.example.invalid:443';
+            frame();
+            const kept = mk(777, 100);
+            R._lm3dRoll(kept);
+            frame(); kept.x += 10; R._lm3dRoll(kept);
+            lmw2.ws = 'wss://b.example.invalid:443';
+            frame(); R._lm3dRoll(kept);
+            const freshB = mk(777, 100);
+            R._lm3dRoll(freshB);
+            const worldReset = sh(kept) === sh(freshB) && q(kept) === '0,0,0,1';
+            const par2 = mk(888, 100);
+            R._lm3dRoll(par2);
+            lmw2.ws = 'wss://a.example.invalid:443';
+            frame();
+            const kid3 = mk(889, 100);
+            R._lm3dInherit(kid3, par2);
+            const worldInherit = kid3._lm3d === undefined;
+            ms['graphics3d'] = false;
+            sbe._lmReplayEpoch = ep1;
+            if (wsKeep === undefined) delete lmw2.ws; else lmw2.ws = wsKeep;
+            frame();
+            check('#252 L3D-R14/R15 a split piece inherits only a turn of the current replay epoch and world (after a seek it starts at its own turn; stepped in the new epoch first, the parent\'s turn as in live play); a retained object whose world changed starts again at that world\'s turn',
+                staleRefused && liveKept && worldReset && worldInherit, JSON.stringify({ staleRefused, liveKept, worldReset, worldInherit, parTurn, kid: sh(kid), fresh: sh(freshKid) }));
+        }
         const seedSrc = String((R as unknown as Record<string, unknown>)['_lm3dSeed']);
         check('#252 3D-01 orientation: the seed draws no random number and reads no frame count, camera or clock', !/Math\.random|_jellyFrameId|_glSkinFrame|camX|Date\.now|performance/.test(seedSrc));
     }

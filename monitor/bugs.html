@@ -903,8 +903,10 @@
         button('lm-bugs-ignore').disabled = i.status === IGNORED;
         button('lm-bugs-reopen').disabled = isOpen(i);
     }
+    /* BGI-R09: an action goes only to the incident whose details are shown, one of the list as last loaded (a row
+     * that a reload removed, or a sign-out, leaves nothing to act on) */
     function act(body) {
-        if (!selected)
+        if (!selected || !list.some((x) => x.id === selected))
             return;
         status(t('saving', 'Saving…'), false);
         gate.apiFetch(ADMIN + '/incidents/' + selected, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {

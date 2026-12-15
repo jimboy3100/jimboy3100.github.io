@@ -139,7 +139,7 @@ interface DiagStore {
     expire(): { batches: number; sessions: number; incidents: number };
 }
 interface DiagModule {
-    createDiagnostics(db: unknown, o: { adminKey: string; monitorKeySha256?: string; now?: () => number; threshold?: { sessions24h?: number; newIssuesPerDay?: number }; autoPublish?: boolean }): DiagStore;
+    createDiagnostics(db: unknown, o: { adminKey: string; monitorKeySha256?: string; now?: () => number; threshold?: { sessions24h?: number; newIssuesPerDay?: number }; autoPublish?: boolean; batchRowsMax?: number }): DiagStore;
     DIAG_CODES?: Record<string, { component: string; category: string }>;
     incidentId(i: { kind: string; cls: string; src: string; fn: string; text: string }): string;
     validateBatch(body: string): unknown;
@@ -555,6 +555,93 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         actions.join() === 'ignore,reopen,resolve' && (body.match(/class="stat-card"/g) || []).length === 3 && buttons === 4 &&
         !/<(input|select)\b/.test(body.split('id="login-overlay"')[0] || '') && !/approve|unlink|reclassify|unmerge|\/forget|\/publisher/.test(ctl) &&
         !/lm-bugs-(forget|approve|merge|pause|audit)/.test(body), [actions, buttons]);
+
+    /* BGI-R09 (review 7715949903), on the simple Bugs page: the details shown are always the selected row's (taken from
+     * the list, no second request), and an action goes only to that incident while it is in the list as last loaded: a
+     * second click closes it (no action), a reload without it or a sign-out leaves nothing to act on. The generated
+     * controller runs on an inert DOM and a fake gate: no network, no admin action */
+    try {
+        class FakeEl {
+            id = ''; textContent = ''; hidden = false; disabled = false; value = ''; className = ''; tabIndex = 0; dataset: Record<string, string> = {};
+            children: FakeEl[] = []; listeners: Record<string, Array<(e: { key: string }) => void>> = {};
+            classList = { add: (): void => undefined, toggle: (): void => undefined };
+            appendChild(c: FakeEl): FakeEl { this.children.push(c); return c; }
+            replaceChildren(): void { this.children.length = 0; }
+            setAttribute(): void { /* inert */ }
+            addEventListener(n: string, f: (e: { key: string }) => void): void { (this.listeners[n] = this.listeners[n] || []).push(f); }
+            click(): void { (this.listeners['click'] || []).forEach((f) => f({ key: '' })); }
+        }
+        const els: Record<string, FakeEl> = {};
+        const byId = (id: string): FakeEl => els[id] || (els[id] = Object.assign(new FakeEl(), { id }));
+        byId('lm-bugs-detail').hidden = true;
+        const pend: Array<{ url: string; res: (v: unknown) => void }> = [];
+        const posts: string[] = [];
+        let gateCfg: { onAuthorized(): void; onUnauthorized(): void } | null = null;
+        const gateObj = {
+            bind: (): void => undefined, isAuthorized: (): boolean => true, checkAuth: (): boolean => false,
+            apiJson: (url: string): Promise<unknown> => new Promise((res) => { pend.push({ url, res }); }),
+            apiFetch: (url: string): Promise<unknown> => { posts.push(url); return new Promise(() => { /* never answers: no reload */ }); },
+            readJson: (): Promise<unknown> => Promise.resolve({})
+        };
+        const mctx: Record<string, unknown> = {
+            document: { getElementById: byId, createElement: (): FakeEl => new FakeEl() }, URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
+            LMMonitorCommon: { translate: (_k: string, en: string): string => en, createGate: (c: { onAuthorized(): void; onUnauthorized(): void }) => { gateCfg = c; return gateObj; } },
+            HTMLInputElement: FakeEl, HTMLSelectElement: FakeEl, HTMLButtonElement: FakeEl
+        };
+        mctx['window'] = mctx;
+        vm.createContext(mctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.js'), 'utf8'), mctx);
+        const flush = async (): Promise<void> => { for (let i = 0; i < 5; i++) await tick(); };
+        const inc = (id: string, lastSeen: number): Record<string, unknown> => ({ id, kind: 'error', cls: 'first', src: 'LMexpress/x.js', fn: 'f', text: 'fault ' + id, at: [],
+            firstSeen: 1, lastSeen, occurrences: 1, reportingSessions24h: 1, builds: { '3.999': 1 }, status: 'new', component: 'render' });
+        const g = gateCfg as { onAuthorized(): void; onUnauthorized(): void } | null;
+        if (!g) throw new Error('no gate');
+        const fixed = (): number => { const n = posts.length; byId('lm-bugs-fixed-btn').click(); return posts.length - n; };
+        const rows = (): FakeEl[] => byId('lm-bugs-rows').children;
+        g.onAuthorized();
+        pend[pend.length - 1]!.res({ incidents: [inc('aaaa', 3), inc('bbbb', 2)] });
+        await flush();
+        const before = { hidden: byId('lm-bugs-detail').hidden, posts: fixed() };
+        rows()[0]!.click();
+        const openA = { hidden: byId('lm-bugs-detail').hidden, posts: fixed(), url: posts[posts.length - 1] || '' };
+        rows()[0]!.click();
+        const closed = { hidden: byId('lm-bugs-detail').hidden, posts: fixed() };
+        rows()[1]!.click();
+        const openB = { posts: fixed(), url: posts[posts.length - 1] || '' };
+        byId('lm-bugs-refresh').click();
+        pend[pend.length - 1]!.res({ incidents: [inc('aaaa', 3)] });
+        await flush();
+        const gone = { hidden: byId('lm-bugs-detail').hidden, posts: fixed() };
+        rows()[0]!.click();
+        g.onUnauthorized();
+        const signedOut = { hidden: byId('lm-bugs-detail').hidden, posts: fixed() };
+        check('BGI-R09 the Bugs page acts only on the incident whose details are shown: nothing before a row is chosen; the chosen row\'s Fixed goes to it; a second click closes it and posts nothing; after a reload without it, or a sign-out, nothing is posted',
+            before.hidden && before.posts === 0 && !openA.hidden && openA.posts === 1 && /\/incidents\/aaaa$/.test(openA.url) && closed.hidden && closed.posts === 0 &&
+            openB.posts === 1 && /\/incidents\/bbbb$/.test(openB.url) && gone.hidden && gone.posts === 0 && signedOut.hidden && signedOut.posts === 0,
+            JSON.stringify({ before, openA, closed, openB, gone, signedOut }));
+    } catch (e) {
+        check('BGI-R09 the Bugs page acts only on the incident whose details are shown', false, String(e));
+    }
+
+    /* #254 (on by default, 2026-12-15): the store of batch ids stays bounded at the intake's full rate: 1000 batches with
+     * a limit of 100 keep 100 (the oldest go), a retry of a recent batch is still counted once */
+    {
+        let clock = Date.UTC(2026, 11, 15, 12);
+        const bdb = new DatabaseSync(':memory:');
+        const bs = mod.createDiagnostics(bdb, { adminKey: 'k', now: () => clock, batchRowsMax: 100 });
+        const body = (i: number): string => JSON.stringify({ v: 1, batchId: 'cap' + String(i).padStart(15, '0'), session: 'sessioncap0001', build: '3.999',
+            env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'render.fallback', n: 1 }] });
+        const post = (i: number): number => bs.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: body(i), ip: '203.0.113.' + (i % 200) }).status;
+        let ok = 0;
+        for (let i = 0; i < 1000; i++) { clock += 150; if (post(i) === 202) ok++; }
+        const rows = Number((bdb.prepare('SELECT COUNT(*) AS n FROM diag_batches').get() as { n: number }).n);
+        const oldest = (bdb.prepare('SELECT batch_id FROM diag_batches ORDER BY at, batch_id LIMIT 1').get() as { batch_id: string }).batch_id;
+        const before = (bs.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'render.fallback', fn: '', text: '' })) || { occurrences: 0 }).occurrences;
+        post(999);
+        const afterRetry = (bs.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'render.fallback', fn: '', text: '' })) || { occurrences: 0 }).occurrences;
+        check('#254 volume: the batch ids kept for the duplicate test stay bounded (1000 batches, limit 100: 100 kept, the oldest gone), a retry of a recent batch is still counted once',
+            ok === 1000 && rows === 100 && oldest > 'cap000000000000800' && before === 1000 && afterRetry === 1000, JSON.stringify({ ok, rows, oldest, before, afterRetry }));
+    }
 }
 
 /* #254 review findings BGI-R01..R06 (2026-12-14, comments 7707613132 and 7707633634): each on its own store */

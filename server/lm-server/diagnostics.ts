@@ -70,6 +70,11 @@ const MAP_MAX = 20;                         // builds and environments kept per 
 const SESSIONS_PER_INCIDENT = 200;          // enough to judge the threshold
 const DAY = 24 * 3600 * 1000;
 const BATCH_KEEP_MS = 7 * DAY;
+/* #254 (on by default since 2026-12-15): at most this many batch ids are kept (oldest go first, checked every
+ * BATCH_TRIM_EVERY batches), so the store stays small at the intake's full rate (REPORTS_PER_MINUTE for 7 days would
+ * be 6 million rows). A client retries a batch within about 2 minutes, so the duplicate test needs far fewer. */
+const BATCH_ROWS_MAX = 100000;
+const BATCH_TRIM_EVERY = 500;
 const SESSION_KEEP_MS = 2 * DAY;
 const INCIDENT_KEEP_MS = 90 * DAY;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -151,6 +156,8 @@ export interface DiagnosticsOptions {
   log?: (line: string) => void;
   threshold?: { sessions24h?: number; newIssuesPerDay?: number };
   autoPublish?: boolean;
+  /** The most batch ids kept for the duplicate test (default BATCH_ROWS_MAX). */
+  batchRowsMax?: number;
 }
 
 export interface CleanIncident { kind: string; cls: string; src: string; fn: string; text: string; at: string[]; n: number }
@@ -312,6 +319,7 @@ export function ensureSchema(db: SqlDb): void {
     CREATE INDEX IF NOT EXISTS diag_incidents_last_idx ON diag_incidents(last_seen);
     CREATE TABLE IF NOT EXISTS diag_sessions (incident TEXT NOT NULL, session TEXT NOT NULL, last_at INTEGER NOT NULL, PRIMARY KEY (incident, session));
     CREATE TABLE IF NOT EXISTS diag_batches (batch_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS diag_batches_at_idx ON diag_batches(at);
     CREATE TABLE IF NOT EXISTS diag_audit (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, incident TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS diag_publish (incident TEXT PRIMARY KEY, state TEXT NOT NULL, issue_number INTEGER, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS diag_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -409,6 +417,14 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     return true;
   }
 
+  /* the batch ids beyond batchRowsMax, oldest first (one indexed delete) */
+  const batchRowsMax = Math.max(1, opts.batchRowsMax || BATCH_ROWS_MAX);
+  let batchInserts = 0;
+  function trimBatches(): void {
+    const n = Number((db.prepare('SELECT COUNT(*) AS n FROM diag_batches').get() as { n: number }).n);
+    if (n > batchRowsMax) db.prepare('DELETE FROM diag_batches WHERE batch_id IN (SELECT batch_id FROM diag_batches ORDER BY at LIMIT ?)').run(n - batchRowsMax);
+  }
+
   /** One accepted batch: every incident's delta counts, once per batch id. */
   function ingest(b: CleanBatch): { duplicate: boolean; stored: number; overflow: number } {
     return inTransaction(db, () => {
@@ -418,6 +434,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         return { duplicate: true, stored: 0, overflow: 0 };
       }
       db.prepare('INSERT INTO diag_batches(batch_id, at) VALUES (?, ?)').run(b.batchId, t);
+      if (++batchInserts % BATCH_TRIM_EVERY === 0) trimBatches();
       addMeta('batches', 1);
       addMeta('clientDropped', b.dropped);
       let stored = 0, overflow = 0;
