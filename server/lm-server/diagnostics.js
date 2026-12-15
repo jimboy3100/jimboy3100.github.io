@@ -254,7 +254,14 @@ const STATE_DTO_SCHEMA = Object.freeze({
     ren: ['webgl2', 'webgpu', 'canvas', 'other'],
     vis: ['visible', 'hidden'],
     fullMap: ['active', 'inactive'],
-    mbUnitsB: ['0', '1-9', '10-99', '100-499', '500-1999', '2000+', 'unknown']
+    mbUnitsB: ['0', '1-9', '10-99', '100-499', '500-1999', '2000+', 'unknown'],
+    cfgAutoResp: ['on', 'off', 'na'],
+    cfgMbAutoResp: ['on', 'off', 'na'],
+    cfgRender: ['auto', 'webgl', 'webgpu', 'canvas', 'na'],
+    cfgWebgl2: ['on', 'off', 'na'],
+    cfgPhysics: ['classic', 'jelly', 'liquid', 'na'],
+    cfgHighDpi: ['on', 'off', 'na'],
+    cfgChat: ['off', 'on', 'na']
 });
 const SAFE_SETTING_KEYS = Object.freeze(['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera']);
 const DECISION_OWNERS = Object.freeze(['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'render-pixi', 'voice-core', 'replaystudio', 'feature-loaders', 'action-policy']);
@@ -949,10 +956,10 @@ function validateBatch(body) {
         /* the source must fit its class: a first-party path, or a fixed word */
         if ((kind === 'resource') !== (cls === 'resource'))
             return 'kind/cls';
-        /* a typed code: a known code, no text and no frame (#254 BGI-02) */
+        /* v1 typed code accepts no frames; v2 allows bounded detection-site frames (#264 DCE-18) */
         if ((kind === 'code') !== (cls === 'code'))
             return 'kind/cls';
-        if (cls === 'code' && (!Object.prototype.hasOwnProperty.call(exports.DIAG_CODES, src) || text !== '' || at.length))
+        if (cls === 'code' && (!Object.prototype.hasOwnProperty.call(exports.DIAG_CODES, src) || text !== '' || (v1 && at.length)))
             return 'code';
         if (cls === 'first' && !firstPartyPath(src))
             return 'src';
@@ -981,6 +988,7 @@ function validateBatch(body) {
         /* only a first-party fault keeps its text and frames: other origins, resources and faults of no known
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
+        const keepAt = cls === 'first' || cls === 'code';
         const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
         /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16: registered evidence, stack depth/cause, causal ops, state DTO & blocking decision */
         let ev = null;
@@ -1029,7 +1037,7 @@ function validateBatch(body) {
         }
         const norm = keep ? normalizeText(text) : '';
         const safeTxt = keep ? safeErrorText(norm) : '';
-        const inc = { kind, cls, src, fn, text: safeTxt, at: keep ? frames : [], ctx, n };
+        const inc = { kind, cls, src, fn, text: safeTxt, at: keepAt ? frames : [], ctx, n };
         if (keep && looksPrivate(text))
             inc.privateFlag = true;
         if (ev)
@@ -1050,7 +1058,7 @@ function validateBatch(body) {
             inc.decision = decDto;
         incidents.push(inc);
     }
-    return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
+    return { batchId, session, build, env: envParts.join('/'), incidents, dropped, schemaVersion: Number(ver) };
 }
 /** The stable identity of an incident: normalization version + kind + class + source + top function + text,
  *  never a line number, a build or a count. */
@@ -1304,7 +1312,7 @@ function createDiagnostics(db, opts) {
             entry = { sha, registry: null, maps: {}, gh: github };
             releaseCache.set(build, entry);
         }
-        if (!entry.sha || r.cls !== 'first')
+        if (!entry.sha || (r.cls !== 'first' && r.cls !== 'code'))
             return { sha: entry.sha, places: [] };
         const read = github.readFileAt;
         if (typeof read !== 'function')
@@ -1409,16 +1417,22 @@ function createDiagnostics(db, opts) {
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
                 db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + ?, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
                     .run(t, inc.n, firstInBatch ? 1 : 0, bump(r.builds, b.build, inc.n), firstInBatch ? bump(r.envs, b.env, 1) : r.envs, newCtxInBatch ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
-                /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
-                const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
+                /* #264 DCE-02 / DCE-18: other caller chains of the same fault or boundary are kept as variants */
+                const variants = (inc.cls === 'first' || inc.cls === 'code') ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)
                     db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
-                /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b: registered code evidence + atomic per-episode errType/stackTotal/cause/ops/state/decision with snapshot provenance */
+                /* #264 DCE-18: upgrade historical stackless code row when a newer/equal build delivers a detection-site stack */
+                if (inc.cls === 'code' && inc.at.length && r.sample_at === '[]' && compareBuilds(b.build, r.sample_build || '') >= 0) {
+                    db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?')
+                        .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx || r.sample_ctx, id);
+                    r = row(id) || r;
+                }
+                /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
                 if (inc.ev)
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
                 else if (inc.evOther && exports.EVIDENCE[inc.src])
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
-                if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision) {
+                if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision || b.schemaVersion >= 2) {
                     let prevMeta = {};
                     try {
                         const p = JSON.parse(r.meta_json || '{}');
@@ -1429,26 +1443,32 @@ function createDiagnostics(db, opts) {
                         prevMeta = {};
                     }
                     const prevBuild = typeof prevMeta['metaBuild'] === 'string' ? prevMeta['metaBuild'] : '';
-                    /* Do not let an older build overwrite a newer build's metadata snapshot, and replace every snapshot field together so episodes never mix */
-                    if (!prevBuild || compareBuilds(b.build, prevBuild) >= 0) {
-                        const nextMeta = { metaBuild: b.build };
-                        if (inc.ctx)
-                            nextMeta['metaCtx'] = inc.ctx;
-                        if (inc.at.length)
-                            nextMeta['metaAt'] = inc.at;
-                        if (inc.errType)
-                            nextMeta['errType'] = inc.errType;
-                        if (inc.stackTotal)
-                            nextMeta['stackTotal'] = inc.stackTotal;
-                        if (inc.cause)
-                            nextMeta['cause'] = inc.cause;
-                        if (inc.ops)
-                            nextMeta['ops'] = inc.ops;
-                        if (inc.state)
-                            nextMeta['state'] = inc.state;
-                        if (inc.decision)
-                            nextMeta['decision'] = inc.decision;
+                    const hasSnapshot = !!(inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision);
+                    /* Do not let an older build overwrite a newer build's metadata snapshot, and keep richer snapshot fields when a v2 ping has no extra snapshot */
+                    if (!prevBuild || (hasSnapshot && compareBuilds(b.build, prevBuild) >= 0)) {
+                        const nextMeta = hasSnapshot ? { metaBuild: b.build, schema: b.schemaVersion } : { ...prevMeta, schema: b.schemaVersion };
+                        if (hasSnapshot) {
+                            if (inc.ctx)
+                                nextMeta['metaCtx'] = inc.ctx;
+                            if (inc.at.length)
+                                nextMeta['metaAt'] = inc.at;
+                            if (inc.errType)
+                                nextMeta['errType'] = inc.errType;
+                            if (inc.stackTotal)
+                                nextMeta['stackTotal'] = inc.stackTotal;
+                            if (inc.cause)
+                                nextMeta['cause'] = inc.cause;
+                            if (inc.ops)
+                                nextMeta['ops'] = inc.ops;
+                            if (inc.state)
+                                nextMeta['state'] = inc.state;
+                            if (inc.decision)
+                                nextMeta['decision'] = inc.decision;
+                        }
                         db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
+                    }
+                    else if (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion) {
+                        db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify({ ...prevMeta, schema: b.schemaVersion }), id);
                     }
                 }
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
@@ -1568,10 +1588,12 @@ function createDiagnostics(db, opts) {
     }
     function parseIncidentMeta(json) {
         let errType = '', stackTotal = 0, cause = [], ops = [], stateDto = null, decision = null;
-        let metaBuild = '', metaContext = '', metaAt = [];
+        let metaBuild = '', metaContext = '', metaAt = [], schema = 0;
         try {
             const p = JSON.parse(json || '{}');
             if (isRecord(p)) {
+                if (typeof p['schema'] === 'number')
+                    schema = p['schema'];
                 if (typeof p['metaBuild'] === 'string')
                     metaBuild = p['metaBuild'];
                 if (typeof p['metaCtx'] === 'string')
@@ -1593,7 +1615,7 @@ function createDiagnostics(db, opts) {
             }
         }
         catch (e) { /* invalid meta json */ }
-        return { errType, stackTotal, cause, ops, stateDto, decision, metaBuild, metaContext, metaAt };
+        return { errType, stackTotal, cause, ops, stateDto, decision, metaBuild, metaContext, metaAt, schema };
     }
     function view(r, t = now()) {
         const ev = evaluate(r, t);
@@ -1622,14 +1644,17 @@ function createDiagnostics(db, opts) {
         const at = JSON.parse(r.sample_at);
         const cached = r.sample_build ? releaseCache.get(r.sample_build) : undefined;
         const releaseCommit = cached && cached.sha ? cached.sha : '';
-        const places = cached && releaseCommit && r.cls === 'first' ? cachedPlacesFor(cached, at) : [];
+        const places = cached && releaseCommit && (r.cls === 'first' || r.cls === 'code') && at.length ? cachedPlacesFor(cached, at) : [];
         const sourceMapping = r.cls === 'code'
-            ? (exports.PRODUCERS[r.src] ? (releaseCommit ? 'verified-release' : 'registered-producer') : 'unverified')
+            ? (releaseCommit && (places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')))
+                ? 'verified-release'
+                : exports.PRODUCERS[r.src] ? (releaseCommit ? 'verified-release' : 'registered-producer') : 'unverified')
             : r.cls !== 'first' ? 'not-applicable'
                 : !releaseCommit ? 'unverified'
                     : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
         const metaInfo = parseIncidentMeta(r.meta_json);
         const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision);
+        const reportSchema = metaInfo.schema || (hasMeta ? 2 : 1);
         const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
         const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
         const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (metaBuild === (r.sample_build || '') ? at : [])) : [];
@@ -1649,7 +1674,11 @@ function createDiagnostics(db, opts) {
         const stNonMain = !!(stDto && stDto['subject'] && ['unit', 'spectator', 'fullmap', 'relay'].indexOf(stDto['subject']) >= 0);
         const quality = {
             message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
-            stack: r.cls !== 'first' ? 'unsupported' : !at.length ? 'missing' : (stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated' : 'observed',
+            stack: (r.cls !== 'first' && r.cls !== 'code') ? 'unsupported'
+                : (r.cls === 'code' && r.src === 'perf.long-task') ? 'unavailable-longtask-api'
+                    : !at.length ? 'missing'
+                        : (r.cls === 'first' && stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated'
+                            : 'observed',
             evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
             stateDto: !stDto ? 'missing' : (stNonMain && stDto['scope'] !== 'affected-owner' ? 'main-summary' : 'observed'),
             decision: dec ? 'observed' : 'missing',
@@ -1659,7 +1688,7 @@ function createDiagnostics(db, opts) {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
             sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
             errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
-            metaBuild, metaContext, metaAt,
+            metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: exports.SCHEMA_VERSION,
             quality, differential,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
@@ -1955,8 +1984,11 @@ function createDiagnostics(db, opts) {
             field('Variants (merged incidents)', v.members ? v.members + ' merged: ' + v.memberIds.join(', ') + ' (own occurrences ' + v.ownOccurrences + ')' : 'none'),
             '',
             '### Message and first-party stack',
-            ...(first
-                ? ['Normalized message and up to ' + MAX_FRAMES + ' first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + (v.stackTotal && v.stackTotal > v.at.length ? '; total stack frames: ' + v.stackTotal : '') + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
+            ...((first || (r.cls === 'code' && v.at.length > 0))
+                ? [(first
+                        ? 'Normalized message and up to ' + MAX_FRAMES + ' first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + (v.stackTotal && v.stackTotal > v.at.length ? '; total stack frames: ' + v.stackTotal : '') + '):'
+                        : 'Verified first-party detection-site call chain (up to ' + MAX_FRAMES + ' frames; boundary detection site, not an uncaught Error):'),
+                    '```', ...(first ? [codeSafe(r.text)] : []), ...v.at.map(codeSafe), '```',
                     ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => {
                             const pl = places.find(p => p.frame === f);
                             const link = linkOf(f);
@@ -1969,7 +2001,11 @@ function createDiagnostics(db, opts) {
                     /* #264 DCE-02: other caller chains of the same fault (up to 3; the same chain at other lines is not one) */
                     ...(v.variants.length ? ['', 'Other caller chains seen (' + v.variants.length + ' of at most ' + VARIANTS_MAX + '; build and context of the report that brought each):',
                         ...v.variants.flatMap(x => ['```', '# build ' + codeSafe(x.build) + (x.ctx ? ', ' + codeSafe(x.ctx) : ''), ...x.at.map(codeSafe), '```'])] : ['', 'Other caller chains seen: none'])]
-                : [NA + ': no message, stack or address is collected for this class.']),
+                : [r.cls === 'code' && r.src === 'perf.long-task'
+                        ? NA + ': Browser Long Tasks API exposes duration and visibility only (no JS culprit call stack).'
+                        : r.cls === 'code'
+                            ? NA + ': no detection-site stack captured in this sample (report schema v' + v.reportSchema + ').'
+                            : NA + ': no message, stack or address is collected for this class.']),
             '',
             '### How to check (a suggestion, not a reproduction)',
             howTo,
@@ -2287,7 +2323,7 @@ function createDiagnostics(db, opts) {
             return { status: 202, body: { ok: true, duplicate: res.duplicate, stored: res.stored, overflow: res.overflow } };
         }
         if (req.path === '/diag/v1/health' && req.method === 'GET')
-            return { status: 200, body: { ok: true, schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION } };
+            return { status: 200, body: { ok: true, schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-18' } };
         if (req.path.indexOf('/diag/v1/admin/') !== 0)
             return { status: 404, body: { error: 'not found' } };
         const denied = adminGate(req);
@@ -2334,7 +2370,7 @@ function createDiagnostics(db, opts) {
             const sevRank = (s) => s === 'high' ? 2 : s === 'normal' ? 1 : 0;
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
                 sevRank(b.severity) - sevRank(a.severity) || b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
-            return { status: 200, body: { summary: summary(), incidents: rows.slice(0, limit) } };
+            return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-18' }, incidents: rows.slice(0, limit) } };
         }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);
         if (m && m[1]) {
@@ -2343,7 +2379,7 @@ function createDiagnostics(db, opts) {
                 const r = row(id);
                 if (!r)
                     return { status: 404, body: { error: 'no such incident' } };
-                return { status: 200, body: { incident: view(r), audit: db.prepare('SELECT at, action, detail FROM diag_audit WHERE incident = ? ORDER BY seq DESC LIMIT 100').all(id) } };
+                return { status: 200, body: { incident: view(r), audit: db.prepare('SELECT at, action, detail FROM diag_audit WHERE incident = ? ORDER BY seq DESC LIMIT 100').all(id), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-18' } };
             }
             if (req.method === 'POST') {
                 let body;

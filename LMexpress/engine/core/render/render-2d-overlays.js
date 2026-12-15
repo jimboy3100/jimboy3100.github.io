@@ -740,6 +740,7 @@
                             /* #264 DCE-03 / DCE-14: world update gap + measured rate/queue/renderer + active freeze summary (zero new profiling) */
                             if (typeof window.lmDiagCode === 'function') {
                                 var _stPx = drawRender._lmPixi, _stRen = _stPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_stPx) : '';
+                                var _stFz = window.clientProfiler && window.clientProfiler.freeze;
                                 var _stEv = {
                                     kind: 'stall',
                                     ms: Math.max(0, Math.min(300000, Math.round(_gap))),
@@ -748,9 +749,35 @@
                                     ren: _stRen === 'webgpu' ? 'webgpu' : _stRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _stPx ? 'webgl2' : 'other',
                                     pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
-                                    fz: window.clientProfiler && window.clientProfiler.freeze && window.clientProfiler.freeze.on ? 'on' : 'off'
+                                    fz: _stFz && _stFz.on ? 'on' : 'off'
                                 };
-                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle', undefined, _stEv);
+                                try {
+                                    if (_stFz && _stFz.on && typeof _stFz.report === 'function') {
+                                        var _sRep = _stFz.report();
+                                        if (_sRep && Array.isArray(_sRep.incidents)) {
+                                            _stEv['fzStalls'] = Math.max(0, Math.min(99, _sRep.incidents.length));
+                                            var _sMax = 0;
+                                            for (var _sfi = 0; _sfi < _sRep.incidents.length; _sfi++) {
+                                                var _sInc = _sRep.incidents[_sfi];
+                                                if (_sInc && typeof _sInc.stallMs === 'number' && _sInc.stallMs > _sMax)
+                                                    _sMax = _sInc.stallMs;
+                                            }
+                                            if (_sMax > 0)
+                                                _stEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_sMax)));
+                                        }
+                                    }
+                                }
+                                catch (_eFz) { }
+                                var _stOwner = {
+                                    subject: 'world',
+                                    scope: 'affected-owner',
+                                    life: _fl.play ? 'playing' : _fl.isSpectateEnabled === true ? 'spectating' : 'menu',
+                                    sockState: 'open',
+                                    worldAgeB: typeof window.lmDiagBucketMs === 'function' ? window.lmDiagBucketMs(Math.max(0, _gap)) : 'unknown',
+                                    cellsB: Array.isArray(_fl.cells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.cells.length) : 'unknown',
+                                    ownCellsB: Array.isArray(_fl.playerCells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.playerCells.length) : 'unknown'
+                                };
+                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle', undefined, _stEv, _fl._lmLastConnDiagEp || undefined, _stOwner);
                             }
                             /* Only log every 3rd short stall to avoid console spam */
                             if (drawRender._lmStallCount % 3 === 1) {
@@ -769,7 +796,8 @@
                             drawRender._lmFreezeLogged = Date.now();
                             if (typeof window.lmDiagCode === 'function') {
                                 var _mjPx = drawRender._lmPixi, _mjRen = _mjPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_mjPx) : '';
-                                window.lmDiagCode('world.stall', _fl.play ? 'major-playing' : 'major-idle', undefined, {
+                                var _mjFz = window.clientProfiler && window.clientProfiler.freeze;
+                                var _mjEv = {
                                     kind: 'major-stall',
                                     ms: Math.max(0, Math.min(300000, Math.round(_gap))),
                                     state: _fl.play ? 'playing' : 'idle',
@@ -777,8 +805,35 @@
                                     ren: _mjRen === 'webgpu' ? 'webgpu' : _mjRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _mjPx ? 'webgl2' : 'other',
                                     pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
-                                    fz: window.clientProfiler && window.clientProfiler.freeze && window.clientProfiler.freeze.on ? 'on' : 'off'
-                                });
+                                    fz: _mjFz && _mjFz.on ? 'on' : 'off'
+                                };
+                                try {
+                                    if (_mjFz && _mjFz.on && typeof _mjFz.report === 'function') {
+                                        var _mRep = _mjFz.report();
+                                        if (_mRep && Array.isArray(_mRep.incidents)) {
+                                            _mjEv['fzStalls'] = Math.max(0, Math.min(99, _mRep.incidents.length));
+                                            var _mMax = 0;
+                                            for (var _mfi = 0; _mfi < _mRep.incidents.length; _mfi++) {
+                                                var _mInc = _mRep.incidents[_mfi];
+                                                if (_mInc && typeof _mInc.stallMs === 'number' && _mInc.stallMs > _mMax)
+                                                    _mMax = _mInc.stallMs;
+                                            }
+                                            if (_mMax > 0)
+                                                _mjEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_mMax)));
+                                        }
+                                    }
+                                }
+                                catch (_eMjFz) { }
+                                var _mjOwner = {
+                                    subject: 'world',
+                                    scope: 'affected-owner',
+                                    life: _fl.play ? 'playing' : _fl.isSpectateEnabled === true ? 'spectating' : 'menu',
+                                    sockState: 'open',
+                                    worldAgeB: typeof window.lmDiagBucketMs === 'function' ? window.lmDiagBucketMs(Math.max(0, _gap)) : 'unknown',
+                                    cellsB: Array.isArray(_fl.cells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.cells.length) : 'unknown',
+                                    ownCellsB: Array.isArray(_fl.playerCells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.playerCells.length) : 'unknown'
+                                };
+                                window.lmDiagCode('world.stall', _fl.play ? 'major-playing' : 'major-idle', undefined, _mjEv, _fl._lmLastConnDiagEp || undefined, _mjOwner);
                             }
                             /* host only: the address may carry a token */
                             var _flHost = (/^[a-z][a-z0-9+.\-]*:\/\/(?:[^\/?#@]*@)?(\[[^\]\/?#]*\]|[^\/?#:]+)/i.exec(String(_fl.ws || '')) || [])[1] || '';

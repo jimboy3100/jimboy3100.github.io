@@ -172,6 +172,26 @@
             var _lmCloseOpenAt = this._connOpenTime || 0;
             var _lmCloseSock = (t && (t.currentTarget || t.target)) || this.socket || null;
             var _lmWatchDropped = !!(this._lmConnWatchClosed && _lmCloseSock && this._lmConnWatchClosed === _lmCloseSock);
+            /* #264 DCE-18: capture pre-cleanup owner state BEFORE flushCellsData / play=false resets live fields */
+            var _lmPreCloseOwner;
+            try {
+                if (this === window.legendmod) {
+                    var _preBCount = typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount : null;
+                    var _preBMs = typeof window.lmDiagBucketMs === 'function' ? window.lmDiagBucketMs : null;
+                    var _preRs = _lmCloseSock && typeof _lmCloseSock.readyState === 'number' ? Number(_lmCloseSock.readyState) : -1;
+                    var _preLw = Number(this._lmLastWorldUpdate) || 0;
+                    _lmPreCloseOwner = {
+                        subject: 'world',
+                        scope: 'affected-owner',
+                        life: this.play ? 'playing' : this.isSpectateEnabled === true ? 'spectating' : _preRs === 1 ? 'menu' : 'offline',
+                        sockState: _preRs === 0 ? 'connecting' : _preRs === 1 ? 'open' : _preRs === 2 ? 'closing' : _preRs === 3 ? 'closed' : 'none',
+                        worldAgeB: _preLw > 0 && _preBMs ? _preBMs(Math.max(0, Date.now() - _preLw)) : 'none',
+                        cellsB: Array.isArray(this.cells) && _preBCount ? _preBCount(this.cells.length) : 'unknown',
+                        ownCellsB: Array.isArray(this.playerCells) && _preBCount ? _preBCount(this.playerCells.length) : 'unknown'
+                    };
+                }
+            }
+            catch (_ePre) { }
             /* #253 ROOT-A03-01: the team relay join still pending for this game connection (and a Create
              * poll waiting for its party token) end with it, as in closeConnection (ws-close.js), before
              * the hooks below: a connect() inside them makes its own join, and a relay that opens during
@@ -346,15 +366,16 @@
                 var _lmDiagEp = this._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
                 this._lmLastConnDiagEv = _lmConnEv;
                 this._lmLastConnDiagEp = _lmDiagEp;
+                this._lmLastConnDiagOwner = _lmPreCloseOwner;
                 if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
                     window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed', undefined, _lmDiagEp || undefined);
                 }
                 if (_lmOutdated)
-                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined);
+                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
                 else if (_closePhase !== 'active')
-                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined);
+                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
                 else if (_lmCc !== 1000)
-                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined);
+                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
             }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try {
@@ -585,7 +606,7 @@
                         var gaveEv = Object.assign({}, _oDiag._lmLastConnDiagEv || {
                             phase: 'connecting', close: 'unknown', clean: 'unknown', origin: 'unknown', world: 'no', tries: 0, max: 8
                         }, { next: 'stop', trail: log.slice(-16) });
-                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined);
+                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined, _oDiag._lmLastConnDiagOwner);
                     }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });

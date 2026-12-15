@@ -7378,5 +7378,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.monitor.history.bugs.jsonDossier": {
+    "en": "Complete diagnostic JSON dossier",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.monitor.history.bugs.copyJson": {
+    "en": "Copy JSON",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
