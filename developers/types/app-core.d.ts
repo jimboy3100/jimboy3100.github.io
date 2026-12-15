@@ -280,6 +280,8 @@ interface LmApplication {
     _lmQuickAudit(r: LmQuickRequest, outcome: LmQuickResult, detail?: string): void;
     /* Date.now() auto-respawn pressed Play (app-menu-visibility.js _lmMenuAwaitRespawn) */
     _lmAutoRespAt?: number;
+    /* app-respawn.js: whether auto-respawn presses Play for P1 after a death now (the effective policy) */
+    _lmAutoRespawnDue(): boolean;
     /* app-menu-visibility.js: drops the menu's put-off show; auto-respawn's Play (hide: the menu goes now) */
     _lmMenuCancelPending?(): void;
     _lmMenuAwaitRespawn(hide: boolean): void;

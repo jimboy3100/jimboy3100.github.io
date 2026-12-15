@@ -402,7 +402,9 @@
                                 conn.showSessionStats(data);
                             return;
                         }
-                        if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
+                        /* the effective auto-respawn policy (#270 RESP-03), as the card's own (showSessionStats) */
+                        var _lmAutoDue = window.application && typeof window.application._lmAutoRespawnDue === 'function' ? window.application._lmAutoRespawnDue() : !!defaultmapsettings.autoResp;
+                        if (!_lmAutoDue && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
                             if (!owns())
                                 return;
                             /* the death screen: the menu owner (#266 FX-UI-01) */

@@ -866,7 +866,7 @@ if (groups.on()) {
  * pressed before P1 spawns sends no second one (it stays on the living P2). An auto-respawn that
  * pressed nothing (no enabled Play button) holds nothing back. */
 if (groups.on()) {
-    const ar = block(v4, '        autoResp() {');
+    const ar = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].every(Boolean) ? [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n') : '';
     for (const clicked of [true, false]) {
         const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
         const plays = p1Lobby(e.ctx);
@@ -1486,6 +1486,8 @@ if (groups.on()) {
                 socket: { readyState: 1, OPEN: 1 },
                 _lmSpawnReady() { return !!this.socket && this.socket.readyState === 1; }
             };
+            if (o.card)
+                ctx.legendmod['_lmGameOverCard'] = { retire() { log.push('cardRetired'); } };
             vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
             (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn() { log.push('respawn ' + this.number); },
                 rejoin() { log.push('rejoin ' + this.number); return true; } }, u)));
@@ -1500,8 +1502,30 @@ if (groups.on()) {
                 ctx.LMPractice = { on: o.session === 'practice', restart() { log.push('practice restart'); } };
             }
             ctx.application.quickResp();
+            /* #270 RESP-09: Quick Respawn turned off while its request waits */
+            if (o.cancel)
+                vm.runInContext('defaultmapsettings.quickResp = false; application.showMenu = function () { window.log.push("showMenu"); }; if (application._lmQuickReq) application._lmQuickPump(application._lmQuickReq);', ctx);
             return { log: log.join(), units: ctx.spects.length, play: ctx.legendmod.play };
         };
+        /* #270 RESP-02: an accepted Quick Respawn retires the Game Over card of the life it replaces, before its Play
+         * (showSessionStats opens none while it runs) */
+        const qrCard = run({ mainAlive: false, focus: null, card: true });
+        check('#270 RESP-02: Quick Respawn of the dead main player retires its open Game Over card before Play', qrCard.log === 'cardRetired,playClick', qrCard.log);
+        /* #270 RESP-10: auto-respawn puts the death menu off (and retires the card) only after its Play was really pressed;
+         * none pressed (no enabled Play button): no wait, the manual death menu comes at once */
+        const arSrc = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n');
+        const arRun = (press) => {
+            const c = { defaultmapsettings: { autoResp: true }, awaited: 0, cardRetired: 0, press };
+            c['window'] = c;
+            vm.createContext(c);
+            vm.runInContext('var legendmod = window.legendmod = { _lmGameOverCard: { retire() { window.cardRetired++; } } };\n' +
+                'var application = { setAutoResp() { }, _lmMenuAwaitRespawn() { window.awaited++; }, _lmTriggerMenuPlay() { return window.press; },\n' + arSrc + '\n};\napplication.autoResp();', c);
+            return c['awaited'] + '/' + c['cardRetired'];
+        };
+        const arPressed = arRun(true), arNone = arRun(false);
+        check('#270 RESP-10: auto-respawn waits for the respawn (menu put off, card retired) only after a Play really pressed; none pressed: no wait', arPressed === '1/1' && arNone === '0/0', JSON.stringify({ arPressed, arNone }));
+        const qrOff = run({ mainAlive: false, focus: null, cancel: true });
+        check('#270 RESP-09: Quick Respawn turned off while its request waits gives the dead player the menu back (it was hidden at the press)', qrOff.log === 'playClick,showMenu', qrOff.log);
         let r = run({ mainAlive: true, focus: 2, units: [{ number: 2, active: false }, { number: 3 }] });
         check('quick respawn, a dead unit selected: only that unit respawns, no reconnect, the units stay', r.log === 'respawn 2' && r.units === 2 && r.play === true, r.log);
         r = run({ mainAlive: false, focus: null, units: [{ number: 2 }] });
@@ -1542,7 +1566,7 @@ if (groups.on()) {
                 const ctx = { console, toastr: {}, clicks: 0, Date: { now: () => clock } };
                 ctx.window = ctx;
                 vm.createContext(ctx);
-                const ar = block(v4, '        autoResp() {');
+                const ar = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].every(Boolean) ? [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n') : '';
                 vm.runInContext(v4.slice(a, b) + '\n' + playDoc + fns.join('\n') +
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
@@ -7988,6 +8012,17 @@ if (groups.on()) {
     const driftAfterCancel = e02.ctx.lmMbPlayers.stateDrift();
     const stateAfterCancel = e02.ctx.lmMbPlayers.stateName(u02);
     check('#186 MB-R02: disabling Auto-respawn cancels pending auto-respawn timer and syncs unit back to DEAD_IDLE with 0 drift', u02._lmAutoRespTimer === null && u02._lmRespKind === '' && stateAfterCancel === 'DEAD_IDLE' && driftAfterCancel === 0, JSON.stringify({ timer: u02._lmAutoRespTimer, stateAfterCancel, driftAfterCancel }));
+    /* #270 RESP-04: Game Over stats turned off retires an open card (it stayed until its timer or a spawn) */
+    let goToggleRetired = 0;
+    const goToggleLm = { _lmGameOverCard: { retire() { goToggleRetired++; } } };
+    const goPrevLm = menuRec['legendmod'];
+    vm.runInContext('window.legendmod = legendmod = __goLm;', Object.assign(e02.ctx, { __goLm: goToggleLm }));
+    menuRec['LM_SETTINGS_DEFAULTS']['gameOverStats'] = false;
+    menuRec['appMenuTest'].setSettings('gameOverStats', true);
+    const goToggleOn = goToggleRetired;
+    menuRec['appMenuTest'].setSettings('gameOverStats', false);
+    vm.runInContext('window.legendmod = legendmod = __goPrev;', Object.assign(e02.ctx, { __goPrev: goPrevLm }));
+    check('#270 RESP-04: turning Game Over stats off retires the open card; on leaves it', goToggleOn === 0 && goToggleRetired === 1, JSON.stringify({ goToggleOn, goToggleRetired }));
     /* MB-R03: partial multibox death still emits gameStats once while suppressing modal, even if P2 dies afterward */
     const mrSrc = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
     const emittedStats = [];
@@ -8267,6 +8302,67 @@ if (groups.on()) {
     mrLm09.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
     mrLm09.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
     check('#186 R09: duplicate all-dead Game Over packet preserves existing current modal without recreating or double-emitting', mrCreated09 === 1 && mrRetired09 === 0 && mrEmitted09.length === 1, JSON.stringify({ mrCreated09, mrRetired09, emitted: mrEmitted09.length }));
+    /* owner 2026-12-15: no Game Over card for a death auto-respawn respawns (application._lmAutoRespawnDue) nor during a
+     * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
+     * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
+     * a new life came meanwhile (the faded card stayed over the page) */
+    const goRun = (app) => {
+        const timers = [];
+        const clicks = [];
+        const themeHooks = new Set();
+        const graphCanvas = { isConnected: true, width: 276, height: 60, getContext() { throw new Error('no canvas'); } };
+        const el = {
+            id: 'lm-gameover-modal', innerHTML: '', style: {}, dataset: {},
+            querySelector: (s) => s === '#lm-go-graph' ? graphCanvas : null, querySelectorAll: () => [], addEventListener() { }
+        };
+        const closeBtn = { style: {}, addEventListener: (_t, f) => { clicks.push(f); } };
+        let made = 0;
+        const conn = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false };
+        const emitted = [];
+        const body = { appendChild(x) { x['parentNode'] = { removeChild(y) { y['parentNode'] = null; } }; } };
+        const ctx = {
+            window: null, legendmod: conn, ogario: conn,
+            defaultmapsettings: { gameOverStats: true, autoResp: !!app['_auto'], massFormat: 0 },
+            lmDeathScope: () => 'all',
+            LMEvents: { _has: () => true, emit: (_ev, d) => emitted.push(d) },
+            _lmHooks: { on(n, f) { if (n === 'themeChange')
+                    themeHooks.add(f); }, off(n, f) { if (n === 'themeChange')
+                    themeHooks.delete(f); } }, _lmTH: (k) => k, lmT: (k) => k, lmThemeEffective: () => ({}),
+            lmKillerShown: () => null, _lmPersonalBests: () => ({ best: null }),
+            lmMbLiving: () => 0, lmMbAlive: () => false, _isExpandingLandClient: () => false,
+            navigator: {}, profiles: [], application: app,
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            document: {
+                head: { appendChild() { } },
+                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '' }; },
+                getElementById: (id) => id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
+                body
+            },
+            setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(mrSrc09, ctx);
+        conn.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
+        const fire = () => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
+        const close = () => clicks.forEach((f) => f({ stopPropagation() { } }));
+        return { conn, el, made, emitted, fire, close, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+    };
+    const goAuto = goRun({ selectedProfile: 0, _auto: true, _lmAutoRespawnDue: () => true });
+    const goQuick = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmQuickReq: { id: 1 } });
+    const goLate = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmMassHist: [10, 20, 30] });
+    const lateShown = goLate.shown(), lateHooked = goLate.hooks(), lateRow = typeof goLate.conn['_lmRefreshBestRow'] === 'function';
+    goLate.conn['_lmLife'] = 3;
+    goLate.close();
+    const lateClosed = !goLate.shown();
+    /* #270 RESP-11: the graph's theme hook and the best row refresh go with the card */
+    const lateCleaned = goLate.hooks() === 0 && goLate.conn['_lmRefreshBestRow'] === undefined;
+    const goFade = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false });
+    goFade.close();
+    goFade.conn['_lmLife'] = 3;
+    goFade.fire();
+    check('owner 2026-12-15: no Game Over card with auto-respawn or during a Quick Respawn (gameStats still sent); its ✕ closes it after a new life too, and a fade ends with it gone', goAuto.made === 0 && !goAuto.shown() && goAuto.emitted.length === 1 && goQuick.made === 0 && goQuick.emitted.length === 1 &&
+        lateShown && lateClosed && !goFade.shown() && lateHooked === 1 && lateRow && lateCleaned, JSON.stringify({ auto: [goAuto.made, goAuto.emitted.length], quick: [goQuick.made, goQuick.emitted.length], lateShown, lateClosed, fade: goFade.shown(), lateHooked, lateRow, lateCleaned }));
     /* R11: _lmMbStop immediately retires unit follow views and clears _lmMmView.at while preserving tiles and P1 follow */
     const wsSessSrc = fs.readFileSync('LMexpress/engine/core/world/world-session.js', 'utf8');
     const mbStopFn = sourceAst.symbols(wsSessSrc, 'world-session.js').members('_lmMbStop');

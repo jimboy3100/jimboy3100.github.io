@@ -158,17 +158,20 @@
      * asked in: a session of another kind, a replaced connection or a living controlled multibox unit drops it
      * (#146 LM-B49 / RA-02-06), a player alive again too; so do any hideMenu (a spawn, Spectate, a Play, a replay
      * or Practice started), a newer put-off show and application._lmMenuCancelPending(). */
+    /* #270 RESP-08: also the life it was asked in (a life that started and ended meanwhile on the same connection) and
+     * the menu's revision (application._lmMenuRev: any showMenu / hideMenu made since decided the menu already) */
     class LmMenuPending {
         private timer: ReturnType<typeof setTimeout> | null = null;
         defer(ms: number, show: () => void): void {
             this.cancel();
             var self = this, sess = sessionNow(), lm = lmNow();
             var seq = lm ? (lm._connectSeq || 0) : 0, sock = lm ? (lm.socket || null) : null;
+            var life = lm ? (+lm._lmLife || 0) : 0, rev = application._lmMenuRev || 0;
             this.timer = setTimeout(function () {
                 self.timer = null;
-                if (sessionNow() !== sess) return;
+                if (sessionNow() !== sess || (application._lmMenuRev || 0) !== rev) return;
                 var cur = lmNow();
-                if (cur && ((cur._connectSeq || 0) !== seq || (cur.socket || null) !== sock)) return;
+                if (cur && ((cur._connectSeq || 0) !== seq || (cur.socket || null) !== sock || (+cur._lmLife || 0) !== life)) return;
                 if (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving()) return;
                 if (!ogario.play) show();
             }, ms);

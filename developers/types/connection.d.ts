@@ -24,6 +24,8 @@ type LmUnrecordedServerType = 'sigmally' | 'senpa';
 /* the protocols a replay is recorded and read as (LM_REPLAY_PROTOCOLS, replay-runtime.js) */
 type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
 interface LmGameOverCardControl {
+    /* #270 RESP-11: what the card registered beyond its node (its graph's theme hook, its best row refresh) goes with it */
+    onRetire(fn: () => void): void;
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;

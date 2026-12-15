@@ -197,18 +197,17 @@
 
 
                                 /*
-                                 * Auto-respawn owns the screen when enabled.
-                                 *
-                                 * onPlayerDeath() -> autoResp() may start a
-                                 * new spawn. Never reopen death UI over it.
+                                 * Alive again: nothing. onPlayerDeath() ->
+                                 * autoResp() may have pressed Play: the death
+                                 * screen below goes through the menu owner, which
+                                 * puts it off while that Play is on the way and
+                                 * shows it if the player is still dead (#270
+                                 * RESP-03 / RESP-10: no auto-respawn effectively
+                                 * due, or no Play pressed: at once). It returned
+                                 * here with auto-respawn on: a refused join left
+                                 * the player dead with no menu.
                                  */
-                                if (
-                                    defaultmapsettings
-                                        .autoResp ||
-                                    _elDeadClient.play
-                                ) {
-                                    return;
-                                }
+                                if (_elDeadClient.play) return;
 
 
                                 /*
@@ -270,21 +269,12 @@
                      * then). With no living unit this used to call multiboxswap, which hid the menu
                      * and spawned the dead unit, also with "Background auto-respawn" off.
                      * On Expanding Land beside a multibox unit (dead or connecting) the eat FX's
-                     * death UI lock (_elDeathUiLockedUntil) may still run: showMenu drops a call
-                     * then and nothing called it again, so the menu never came back. It waits for
-                     * the lock's end, unless the player or a unit plays again meanwhile. */
+                     * death UI lock (_elDeathUiLockedUntil) may still run: the menu owner puts the
+                     * show off to the lock's end (LmMenuPending: dropped for another connection,
+                     * socket, life or session, a hideMenu or a living unit; #270 RESP-07: a timer of
+                     * its own here held only the connection object, reused across servers). */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                        var _lmDeadMain = this;
-                        var _lmUiLockLeft = _isExpandingLandClient(this) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
-                        if (_lmUiLockLeft > 0) {
-                            setTimeout(function () {
-                                if (!_lmDeadMain.play && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) application.showMenu(300);
-                            }, _lmUiLockLeft + 10);
-                        } else {
-                            application.showMenu(
-                                300
-                            );
-                        }
+                        application.showMenu(300);
                     }
                 }
             }

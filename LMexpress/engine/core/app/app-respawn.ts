@@ -163,6 +163,19 @@
                         why === 'gave-up' || why === 'outdated' || why === 'idle' ? 'game1.qresp.noConnection' : 'game1.qresp.refused';
                     if (typeof toastr !== 'undefined' && toastr && typeof toastr.warning === 'function') toastr.warning(lmT(failKey));
                 }
+            } else if (result === 'cancelled' && why === 'invalid') {
+                /* #270 RESP-09: cancelled with nothing taking over (Quick Respawn turned off while it waited, by the
+                 * switch, a profile or an import): the dead player gets the menu and its Play back (it was hidden at the
+                 * press). Not when something else owns the screen now: another connection, socket or session, a
+                 * spectate, a living unit, or P1 alive. */
+                var cl = window.legendmod;
+                var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+                var unitsAlive = typeof lmMbUnits === 'function' && lmMbUnits().length && typeof lmMbLiving === 'function' && lmMbLiving();
+                if (cl && cl === r.target && !cl.play && !ogario.play && !unitsAlive && sess !== 'practice' && sess !== 'replay' &&
+                    !cl.isSpectateEnabled && !cl._isWorldSpectating && (r.pendingConnect || ((cl._connectSeq || 0) === r.generation && (!r.socket || cl.socket === r.socket)))) {
+                    if (typeof this.unlockButtons === 'function') this.unlockButtons();
+                    if (typeof this.showMenu === 'function') this.showMenu(0);
+                }
             }
         },
         _lmQuickStart(r) {
@@ -174,6 +187,9 @@
             }
             this._lmQuickCancel('superseded');
             this._lmQuickReq = r;
+            /* no Game Over card stays for the life a Quick Respawn replaces (#270 RESP-02; showSessionStats opens
+             * none while it runs) */
+            var goLm = window.legendmod; if (goLm && goLm._lmGameOverCard) goLm._lmGameOverCard.retire();
             this._lmQuickPump(r);
         },
         _lmQuickPump(r) {
@@ -431,6 +447,7 @@
             };
             this._lmQuickCancel('superseded');
             this._lmQuickReq = plannedReq;
+            var goLm = window.legendmod; if (goLm && goLm._lmGameOverCard) goLm._lmGameOverCard.retire();
             this._lmQuickConnecting = true;
             try {
                 if (!ogario.play && curLm && curLm._lmConnState === 'gave-up' && typeof curLm._lmReopenLost === 'function' && curLm._lmReopenLost()) {
@@ -458,32 +475,46 @@
                 this._lmQuickPump(plannedReq);
             }
         },
-        autoResp() {
-            /* a death Replay Studio handles again to rebuild is no reason to respawn (lmReplayChatCut) */
-            if (defaultmapsettings.autoResp !== true || window._lmReplayQuiet) {
-                return;
-            }
-            /* multibox units open: the main player is one of the players, and "Background
-             * auto-respawn" decides for it as for the units (the Multibox preset leaves auto-respawn
-             * on: P1 respawned by itself after every death). Selecting it still spawns it (_lmMbFocus). */
+        /* Whether auto-respawn presses Play for the main player after its death now (autoResp below): the
+         * setting is on, the death is not one Replay Studio handles again to rebuild (lmReplayChatCut) and,
+         * with multibox units open, "Background auto-respawn" decides for it as for the units (the Multibox
+         * preset leaves auto-respawn on: P1 respawned by itself after every death; selecting it still spawns
+         * it, _lmMbFocus). The Game Over card asks it too: no card for a death that respawns by itself. */
+        _lmAutoRespawnDue(): boolean {
+            if (defaultmapsettings.autoResp !== true || window._lmReplayQuiet) return false;
             var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
-            if (mbUnits && mbUnits.length && !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true))) {
+            return !(mbUnits && mbUnits.length && !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true)));
+        },
+        autoResp() {
+            if (!this._lmAutoRespawnDue()) return;
+            /* a Quick Respawn on the way owns this respawn: no second Play beside it (#270 RESP-06); the death
+             * menu waits for it as for auto-respawn's own Play (no fade over the respawn) */
+            if (this._lmQuickReq) {
+                this._lmMenuAwaitRespawn(false);
                 return;
             }
+            var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
             this.setAutoResp();
-            /* the death callers run showMenu(300) right after this: the menu owner puts it off */
             var bg = !!(mbUnits && mbUnits.length);
-            this._lmMenuAwaitRespawn(!bg);
             this._lmBackgroundPlayDispatch = bg;
             this._lmAutoRespDispatch = true;
+            var pressed = false;
             try {
-                /* a Play pressed is on the way: the switch keys press no second one for it before P1
-                 * spawns (lmMbPlayers.noteP1Play, #120) */
-                if (this._lmTriggerMenuPlay() && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
+                pressed = this._lmTriggerMenuPlay();
             } finally {
                 this._lmAutoRespDispatch = false;
                 this._lmBackgroundPlayDispatch = false;
             }
+            /* #270 RESP-10: only a Play really pressed puts the death menu off (the death callers run showMenu right
+             * after this: the menu owner waits for the respawn); none pressed (no enabled Play button): the manual
+             * death menu comes at once */
+            if (!pressed) return;
+            this._lmMenuAwaitRespawn(!bg);
+            /* the card of the life it replaces goes (#270 RESP-02) */
+            var goLm = window.legendmod; if (goLm && goLm._lmGameOverCard) goLm._lmGameOverCard.retire();
+            /* a Play pressed is on the way: the switch keys press no second one for it before P1 spawns
+             * (lmMbPlayers.noteP1Play, #120) */
+            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.noteP1Play === 'function') lmMbPlayers.noteP1Play();
         },
         setAutoResp() {
             /* agar.io keeps #skipStats across a reload: so does the note that auto-respawn ticked it
