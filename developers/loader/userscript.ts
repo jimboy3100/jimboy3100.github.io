@@ -43,7 +43,7 @@
  * them (at most one guarded reload per cause, never a loop). Parts, in this order:
  *   owner        only one loader per page: the Legend Express extension or this userscript
  *   router       the mode and the launch link (?sip= ?pass= ?replay= party)
- *   takeover     agar.io's page replaced at once by a local loading screen: nothing slow before it
+ *   takeover     agar.io's page replaced at once by the loading screen's background: nothing slow before it
  *   environment  Tampermonkey / Violentmonkey (GM_*), Greasemonkey 4 and Safari managers (GM.*), plain fetch
  *   transport    https-only downloads
  *   release      play.html kept in the manager's storage, checked on every visit
@@ -183,35 +183,23 @@ if (modeName === 'normal' && !vanillaWanted()) {
 var timing = lmxStartTiming();
 var startedLate = timing !== 'early';
 
-/* ---- takeover: agar.io's page is replaced by a loading screen in the player's menu colours.
+/* ---- takeover: agar.io's page is replaced by the background of play.html's loading screen (#lm-boot).
  * document.open() stops its parser and drops the rest of it with its scripts. Not window.stop(): it
  * marks the parser as aborted, and the browser then ignored the later write of the mode's page
  * (a white page). Nothing of agar.io is disabled: WebSocket, timers, fetch... stay as they are.
  * One exception on a partial or late start: AdinPlay's interstitial is switched off in agar.io's world at the
  * takeover (LMX_AD_GUARD of the shared part: agar.io's ad SDK may already have started). ---- */
-var themeBg = '#00243e', themeBar = '#01d9cc';
+/* No second loading screen (owner 2026-12-16): only the boot screen's background (lmxBootBackground of the
+ * shared part), so play.html's boot screen appears on it with no flash. The note says only a restart. */
 var adGuard = startedLate ? LMX_AD_GUARD : '';
-try {
-    /* #269: the theme is a section of Legend Mod's one stored document (lmStore); one not moved in yet is under its old key */
-    var storeDoc: unknown = null;
-    try { storeDoc = JSON.parse(localStorage.getItem('lmStore') || 'null'); } catch (e) { }
-    var storeTheme: unknown = storeDoc && typeof storeDoc === 'object' && Object.prototype.hasOwnProperty.call(storeDoc, 'ogarioThemeSettings') ? (storeDoc as Record<string, unknown>)['ogarioThemeSettings'] : undefined;
-    var savedTheme = (storeTheme && typeof storeTheme === 'object' ? storeTheme : JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}')) as { menuPanelColor?: unknown; menuMainColor?: unknown };
-    if (typeof savedTheme.menuPanelColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(savedTheme.menuPanelColor)) themeBg = savedTheme.menuPanelColor;
-    if (typeof savedTheme.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(savedTheme.menuMainColor)) themeBar = savedTheme.menuMainColor;
-} catch (e) { }
-/* the same look as play.html's own loading screen (#lm-boot), which takes over from it */
 try {
     writeDocument('<!DOCTYPE html><html ' + LMX_OWNER_ATTR + '="' + OWNER + '"><head><meta charset="utf-8">' + adGuard +
         '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Legend Mod</title></head>' +
-        '<body style="margin:0;background:' + themeBg + ';"><div id="lmx-loading" style="position:fixed;left:0;top:0;right:0;bottom:0;' +
-        'z-index:2147483000;background:' + themeBg + ';color:#fff;font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;' + /* i18n-ok: style */
-        'align-items:center;justify-content:center;"><div style="width:min(360px,80vw);text-align:center;">' +
-        '<div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
-        '<div id="lmx-loading-text" style="margin:10px 0 12px;opacity:.85;min-height:22px;"></div>' +
-        '<div style="height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;">' +
-        '<div style="height:100%;width:3%;border-radius:3px;background:' + themeBar + ';"></div></div>' +
-        '<div id="lmx-loading-note" style="margin-top:8px;font-size:12px;opacity:.6;min-height:18px;"></div></div></div></body></html>');
+        '<body style="margin:0;background:#282a33;"><div id="lmx-loading" style="position:fixed;left:0;top:0;right:0;bottom:0;' +
+        'z-index:2147483000;background-color:#282a33;color:#fff;font:12px/1.5 Ubuntu,Arial,sans-serif;display:flex;' + /* i18n-ok: style */
+        'align-items:center;justify-content:center;"><div id="lmx-loading-note" style="opacity:.6;text-align:center;"></div></div></body></html>');
+    var loadingBox = document.getElementById('lmx-loading');
+    if (loadingBox) lmxBootBackground(loadingBox, 'https://i.imgur.com/oNKOdq4.png');
 } catch (e) { }
 claimOwner();
 var tookOverAt = 0;
@@ -248,7 +236,6 @@ function setLoadingText(id: string, text: string): void {
     el.textContent = text;
     if (lmxLang === 6) el.dir = 'rtl';
 }
-setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj: LmxGmApi | null = typeof GM !== 'undefined' && GM ? GM : null;

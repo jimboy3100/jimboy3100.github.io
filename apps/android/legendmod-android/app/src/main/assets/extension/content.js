@@ -109,6 +109,37 @@ function lmxAgarScriptRan() {
     }
     return false;
 }
+/* ---- the background of play.html's loading screen (#lm-boot, boot-screen.ts): the saved menu panel colour and
+ * menu image (#269: the theme is a section of the one stored document lmStore, one not moved in yet is under its
+ * old key). A loader covers agar.io's page with only this until the boot screen is written over it: no second
+ * loading screen (owner 2026-12-16). The image goes through CSSOM, never into HTML. The default image is the
+ * adapter's (boot-screen.ts's default menuBg): a page image, not a request of the loader (no @connect). ---- */
+function lmxBootBackground(box, defaultImage) {
+    var color = '#282a33', image = defaultImage;
+    try {
+        var doc = null;
+        try {
+            doc = JSON.parse(localStorage.getItem('lmStore') || 'null');
+        }
+        catch (e) { }
+        var own = doc && typeof doc === 'object' && Object.prototype.hasOwnProperty.call(doc, 'ogarioThemeSettings') ? doc['ogarioThemeSettings'] : undefined;
+        var theme = (own && typeof own === 'object' ? own : JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
+        if (typeof theme.menuPanelColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(theme.menuPanelColor))
+            color = theme.menuPanelColor;
+        if (typeof theme.menuBg === 'string')
+            image = theme.menuBg.trim();
+    }
+    catch (e) { }
+    var st = box.style;
+    st.backgroundColor = color;
+    st.backgroundSize = '100vw 100vh';
+    st.backgroundPosition = 'center';
+    st.backgroundRepeat = 'no-repeat';
+    if (image && !/[\u0000-\u001f\u007f\\]/.test(image) &&
+        (!/^[a-z][a-z0-9+.-]*:/i.test(image) || /^(?:https?:|blob:|data:image\/)/i.test(image))) {
+        st.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+    }
+}
 /* ---- agar.io's ads on a partial or late start: agar.io's head (window.aiptag, then the async AdinPlay tag)
  * may already have started its ad SDK, which still runs after document.open(). Its automatic interstitial has
  * no ad unit in AdinPlay's agar.io config ("agar-io_interstitial", no adserver id), so GPT logged
@@ -1277,21 +1308,13 @@ function writeLegendPage(html, source, boot) {
         catch (e) { }
     }
 }
-/* Same look as play.html's loading screen (#lm-boot), shown until the page is written */
+/* No second loading screen (owner 2026-12-16): only the background of play.html's loading screen (#lm-boot,
+ * lmxBootBackground of the shared part), covering agar.io's page until the boot screen is written */
 function showLoading() {
     try {
         const box = document.createElement('div');
-        box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#00243e;color:#fff;' +
-            'font:15px/1.5 Ubuntu,Arial,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;';
-        /* the same text as play.html's loading screen (boot.loading) */
-        box.innerHTML = '<div><div style="font-size:26px;font-weight:700;letter-spacing:1px;">Legend Mod</div>' +
-            '<div style="margin-top:10px;opacity:.85;"></div></div>';
-        const msg = box.firstChild ? box.firstChild.lastChild : null;
-        if (msg) {
-            msg.textContent = text('boot.loading');
-            if (lang === 6)
-                msg.dir = 'rtl';
-        }
+        box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background-color:#282a33;';
+        lmxBootBackground(box, 'https://i.imgur.com/oNKOdq4.png');
         document.documentElement.appendChild(box);
     }
     catch (e) { }
