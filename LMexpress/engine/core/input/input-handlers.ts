@@ -43,7 +43,8 @@
      *      Settings panel builders for desktop and mobile.
      * ═══════════════════════════════════════════════════════════════════════════ */
     /* Main menu layout (#helloContainer). This is the only code that sizes and places the menu
-     * (LMmobile calls it too). The scale is the player's hudScale, made smaller only when the
+     * (LMmobile calls it too), unless the active HUD layout moves it (hudeditor.js 'mainMenu', desktop
+     * only): the layout's !important rules then place and scale it, and this still sizes its scroll list. The scale is the player's hudScale, made smaller only when the
      * menu would not fit the window. The open tab's scroll list (.submenu-panel) gets the
      * height that is left after the real header, tab bar and footer, so the whole menu stays
      * inside the window and every setting is reached by scrolling. Before, the scale was

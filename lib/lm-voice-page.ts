@@ -526,6 +526,13 @@ interface Window {
         mesh.cancelMicrophone();
     }
 
+    // V246-R20: a press of Listen is a new explicit choice: its join gets the whole retry budget again. The automatic
+    // entries (a reconnect, a TURN reply, the retry timer, a returning speaker) call startListen and keep the count.
+    function pressListen(): void {
+        listenRetries = 0;
+        startListen();
+    }
+
     function startListen(): void {
         if (!connected) return;
         // V246-R12: Listen is the latest choice before any readiness or availability branch below returns
@@ -587,9 +594,12 @@ interface Window {
         connect();
     }
 
+    // V246-R20: the listen retry budget belongs to the room session: leaving the room (also before an explicit join of
+    // another one) gives the next session the whole budget
     function leaveRoom(quiet?: boolean): void {
         leaveVoice();
         room = null;
+        listenRetries = 0;
         clearReconnect();
         ++wsGen;
         var s = ws;
@@ -876,7 +886,7 @@ interface Window {
         var formEl = byId<HTMLFormElement>('vp-form');
         if (formEl) formEl.addEventListener('submit', function (ev) { ev.preventDefault(); joinRoom(); });
         bind('vp-leave-room', function () { leaveRoom(); });
-        bind('vp-listen', startListen);
+        bind('vp-listen', pressListen);
         bind('vp-mic', pressMic);
         bind('vp-mute', function () { mesh.setMuted(!mesh.txState.muted); });
         bind('vp-deafen', function () { mesh.setDeafened(!mesh.deafened); });
@@ -900,8 +910,15 @@ interface Window {
             });
         }
         document.addEventListener('pointerdown', function () { if (mesh.playbackBlocked) mesh.retryPlayback(); });
-        // Closing the page ends the voice membership and stops the microphone and the camera at once.
-        window.addEventListener('pagehide', function () { leaveRoom(true); });
+        // Closing the page ends the voice membership and stops the microphone and the camera at once. V246-R19: the
+        // controls and the status show the room left (a page kept in the back-forward cache comes back that way); a
+        // restored page shows it again without the old error, and joins or captures nothing by itself.
+        window.addEventListener('pagehide', function () { leaveRoom(); });
+        window.addEventListener('pageshow', function (ev: PageTransitionEvent) {
+            if (!ev.persisted) return;
+            lastError = '';
+            leaveRoom();
+        });
         window._lmVoicePage = {
             mesh: mesh,
             status: function () { return statusKey; },

@@ -13,7 +13,7 @@
  *
  * The positions are one stylesheet of !important rules: they win over the theme settings (HUD
  * scale, minimap size), the phone stylesheet and the
- * inline styles other code writes, and removing the stylesheet restores all of that unchanged.
+ * inline styles other code writes (the main menu's centring and fitted scale), and removing the stylesheet restores all of that unchanged.
  */
 /* this: read only where there is no window (never: browsers and the tests' vm context have one) */
 ( /** @this {unknown} */function () {
@@ -54,7 +54,13 @@
         { id: 'bell', sel: '#lm-notif-bell' },
         /* the Multibox players roster (app-core.js _lmMbRosterBox): under the stats line unless a
          * layout or its own handle (api.place) puts it elsewhere */
-        { id: 'mbRoster', sel: '#lm-mb-roster' }
+        { id: 'mbRoster', sel: '#lm-mb-roster' },
+        /* the main menu. The menu fit (input-handlers.js ogarhusettings) centres and scales it with inline
+         * styles; a layout that moves it wins over those (its rules are !important) and the fit still sizes
+         * the menu's scroll list. host: #overlays, hidden with the menu, is shown invisibly with it for the
+         * editor's measurement. noHide: never hidden (a hide flag is dropped). desktop: phones place their
+         * menu beside the touch controls (the fit's _lmMenuFitAvoid, LMmobile), so it is not offered there. */
+        { id: 'mainMenu', sel: '#helloContainer', host: '#overlays', noHide: true, desktop: true }
     ];
     /** @type {Record<string, HeComp>} */
     var BY_ID = {};
@@ -110,6 +116,12 @@
             if (!own.call(c, id) || !own.call(BY_ID, id))
                 continue;
             var e = cleanEntry(c[id]);
+            /* a box that is never hidden (the main menu) keeps no hide flag */
+            if (e && e.hide && BY_ID[id].noHide) {
+                delete e.hide;
+                if (!e.h && !e.lock)
+                    e = null;
+            }
             if (e)
                 out[id] = e;
         }
@@ -503,6 +515,8 @@
     function hasWork(c) { for (var k in c)
         if (own.call(c, k))
             return true; return false; }
+    /* a desktop-only box (the main menu) is left to its own code on a phone: not drawn, not offered */
+    function usable(comp) { return !comp.desktop || !W.LM_IS_MOBILE; }
     function view() {
         var de = D.documentElement;
         return { w: W.innerWidth || (de && de.clientWidth) || 0, h: W.innerHeight || (de && de.clientHeight) || 0 };
@@ -520,7 +534,7 @@
         var css = '', editing = !!(preview && preview.editing);
         for (var i = 0; i < COMPONENTS.length; i++) {
             var id = COMPONENTS[i].id;
-            if (!own.call(c, id))
+            if (!own.call(c, id) || !usable(COMPONENTS[i]))
                 continue;
             css += cssFor(COMPONENTS[i].sel, eff[id] || withBoost(id, c[id]), editing);
         }
@@ -604,6 +618,8 @@
             return;
         for (var i = 0; i < COMPONENTS.length; i++) {
             var comp = COMPONENTS[i], e = c[comp.id];
+            if (!usable(comp))
+                continue;
             var el = D.querySelector(comp.sel);
             if (el && e && e.h)
                 stashInline(el, true);
@@ -683,7 +699,7 @@
         var back = false;
         for (var i = 0; i < COMPONENTS.length; i++) {
             var id = COMPONENTS[i].id;
-            if (c && c[id] && c[id].h)
+            if (c && c[id] && c[id].h && usable(COMPONENTS[i]))
                 continue;
             var el = D.querySelector(COMPONENTS[i].sel);
             if (el && stashInline(el, false))
@@ -820,7 +836,9 @@
         return true;
     };
     /* true when the drawn layout moves this box (runtime code that places it itself then defers) */
-    api.owns = function (id) { var c = comps(); return !!(c && c[id] && c[id].h); };
+    api.owns = function (id) { var c = comps(); return !!(c && c[id] && c[id].h && own.call(BY_ID, id) && usable(BY_ID[id])); };
+    /* false for a box this device does not offer (the main menu on a phone): the editor leaves it out */
+    api.usable = function (id) { return own.call(BY_ID, id) && usable(BY_ID[id]); };
     /* temporary size factor for a moved box (0 or 1: none), clamped to the screen like the rest */
     api.boost = function (id, f) {
         if (!own.call(BY_ID, id))
@@ -1065,6 +1083,11 @@
     ['resize', 'orientationchange'].forEach(function (n) { W.addEventListener(n, refreshSoon); });
     D.addEventListener('fullscreenchange', refreshSoon);
     D.addEventListener('webkitfullscreenchange', refreshSoon);
+    /* a moved main menu is measured (kept on screen) only while it is shown: when it opens, at once (one frame) */
+    var hooks = W._lmHooks;
+    if (hooks && typeof hooks.on === 'function')
+        hooks.on('menuVisibility', function (d) { if (d && d.visible && api.owns('mainMenu'))
+            refreshSoon(); });
     /* the saved layout, only when one is active (an old position setting first goes into it) */
     if (!adoptPending() && load().active)
         render();

@@ -1560,7 +1560,7 @@
                             var tq = this.teamPlayers[qi];
                             if (!this._lmQNeeds(tq, nowQ)) continue;
                             var askN = tq._lmQAsk || 0, askAt = tq._lmQAskAt || 0;
-                            var heardQ = !!tq.alive && tq.mass > 0 && typeof tq.updateTime === 'number' && nowQ - tq.updateTime < 3000;
+                            var heardQ = !!tq.alive && tq.mass > 0 && typeof tq.updateTime === 'number' && nowQ >= tq.updateTime && nowQ - tq.updateTime < 3000;
                             if ((heardQ && (nowQ < askAt || nowQ - askAt >= (askN < 8 ? 900 : 10000))) ||
                                 ((tq._lmQReqAt || 0) >= askAt && nowQ - askAt >= 900)) dueQ = true;
                         }
@@ -1568,7 +1568,7 @@
                             var qr = this.createView(2);
                             qr.setUint8(0, 43);
                             qr.setUint8(1, qOut);
-                            if (this.sendBuffer(qr)) {
+                            if (this._lmOriSend(qr)) {
                                 for (var qj = 0; qj < this.teamPlayers.length; qj++) {
                                     var tr = this.teamPlayers[qj];
                                     if (!this._lmQNeeds(tr, nowQ)) continue;
@@ -3378,13 +3378,28 @@
             var v = this.createView(2);
             v.setUint8(0, 43);
             v.setUint8(1, 255);
-            if (!this.sendBuffer(v)) return false;
+            var sent = this.sendBuffer(v);
+            /* given to the relay (sent, or cached by the wrapper): sendPlayerPosition's own 43 255 (a change) is not sent behind it */
+            if (sent) this._lmSentBgpi = 255;
+            /* #235 ORI-R235-12 (review 7730801968): only a request handed to Agile spends the budget (_lmOriHanded) */
+            if (!sent || !this._lmOriHanded()) return false;
             ori.asks++;
             if (retry) ori.retries++;
             ori.askAt = now;
-            /* sent: sendPlayerPosition's own 43 255 (a change) is not sent behind it */
-            this._lmSentBgpi = 255;
             return true;
+        },
+        /* #235 ORI-R235-12 (review 7730801968): opcode 43 (an orientation request or answer) goes to the Agile relay only
+         * (standby-server send). Through the relay wrapper it is handed to the transport only while its Agile connection
+         * is ready (canSendAgile); otherwise the wrapper only caches it (the last one goes out when Agile is back), which
+         * is no request of the ask budget and no answer of the refresh pacing. Any other socket: handed when sent */
+        _lmOriHanded() {
+            var s = this.socket as { isFake?: boolean; canSendAgile?: () => boolean } | null;
+            return !(s && s.isFake === true && typeof s.canSendAgile === 'function') || !!s.canSendAgile();
+        },
+        /* an answer (43 with our quadrant): true only when it was handed to Agile */
+        _lmOriSend(v) {
+            var handed = this._lmOriHanded();
+            return !!this.sendBuffer(v) && handed;
         },
 
         /* #213 ORI-R06: a teammate heard alive in the last 3 s (the evidence window of updatevnr) that may
@@ -3395,7 +3410,8 @@
         _lmQNeeds(p, now) {
             if (!p) return false;
             var asked = typeof p._lmQReqAt === 'number' && now >= p._lmQReqAt && now - p._lmQReqAt < 3000;
-            if (!asked && (!p.alive || !(p.mass > 0) || typeof p.updateTime !== 'number' || !(now - p.updateTime < 3000))) return false;
+            /* #235 ORI-R235-11: a position dated after now (the clock went back) is not heard */
+            if (!asked && (!p.alive || !(p.mass > 0) || typeof p.updateTime !== 'number' || !(now >= p.updateTime && now - p.updateTime < 3000))) return false;
             var q = Number(p.lbgpi);
             if (!(Number.isInteger(q) && q >= 0 && q <= 3)) return true;
             var lm = window.legendmod, t = this._lmVnrFor(q, lm.bgpi);
@@ -3552,7 +3568,8 @@
                 if (!p) continue;
                 var q = Number(p.lbgpi);
                 var at = typeof p.updateTime === 'number' ? p.updateTime : 0;
-                var fresh = relayOpen && !!p.alive && p.mass > 0 && at > 0 && now - at < 3000;
+                /* #235 ORI-R235-11 (review 7730801968): a position dated after now (the clock went back) is no fresh life */
+                var fresh = relayOpen && !!p.alive && p.mass > 0 && at > 0 && now >= at && now - at < 3000;
                 /* ORI-R06: the records that carried a quadrant, not every packet (updateTime) */
                 var qSeq = p._lmQSeq || 0;
                 var ok = fresh && Number.isInteger(q) && q >= 0 && q <= 3;
@@ -3569,9 +3586,11 @@
                 var broke = (p._lmOriI || 0) !== qBrk;
                 /* #235 ORI-R235-09 (review 7715998943): a sample is dated when its record arrived (_lmQAt, readPpv7), not
                  * when this tick reads it: a team tick delayed 15 s made the record held since then a fresh first sample,
-                 * and the 12 s between two samples measured ticks, not records. A receipt time ahead of the clock is
-                 * now; none (an entry this build's readPpv7 did not make) is now, as before */
-                var qAt = typeof p._lmQAt === 'number' && p._lmQAt > 0 ? Math.min(p._lmQAt, now) : now;
+                 * and the 12 s between two samples measured ticks, not records. None (an entry this build's readPpv7 did
+                 * not make) is now, as before. #235 ORI-R235-11 (review 7730801968): a receipt time ahead of the clock (it
+                 * went back after the record came) is no fresh sample: dated 0, it holds nothing and corroborates
+                 * nothing (before: dated now, so one more record turned us) */
+                var qAt = typeof p._lmQAt === 'number' && p._lmQAt > 0 ? (p._lmQAt > now ? 0 : p._lmQAt) : now;
                 if (broke || p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
                     /* #235 ORI-N02: since when this quadrant is held in this connection (not restarted when only
                      * ours changes) */
