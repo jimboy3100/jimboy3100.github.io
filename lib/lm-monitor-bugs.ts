@@ -415,14 +415,16 @@
             showDetail();
         };
         gate.apiFetch(ADMIN + '/incidents/' + id + path, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
+            if (mine !== session) return;
             const answer = await gate.readJson(r).catch(() => ({})) as { error?: string; code?: string; issue?: unknown; created?: unknown };
+            if (mine !== session) return;
             /* gone already (deleted elsewhere): remove stale row and reconcile list */
             if (r.status === 404) { removeLocal(id); finish(t('gone', 'It is no longer in the list.'), true, true); return; }
             if (!r.ok) { finish(refusal(answer, r.status), true, false); return; }
             if (body['action'] === 'delete') removeLocal(id);
             finish(done(answer, id), false, true);
         }).catch((e: unknown) => {
-            if (e instanceof Error && e.message === 'unauthorized') return;
+            if (mine !== session || (e instanceof Error && e.message === 'unauthorized')) return;
             finish(failure(e), true, false);
         });
     }
@@ -452,12 +454,14 @@
             const id = ids[k] || '';
             actStatus(t('deletingChecked', 'Deleting {0} of {1}…').replace('{0}', fmt(k + 1)).replace('{1}', fmt(ids.length)), false);
             gate.apiFetch(ADMIN + '/incidents/' + id, { timeoutMs: 20000, post: JSON.stringify({ action: 'delete' }) }).then((r) => {
+                /* BGI-R36: verify session ownership BEFORE any local list, total, selection or DOM mutation */
+                if (mine !== session) return;
                 if (r.status === 404) { absent++; removeLocal(id); render(); }
                 else if (r.ok) { deleted++; removeLocal(id); render(); }
                 else kept.push(id);
                 next(k + 1, r.status === 403 || r.status === 503);
             }).catch((e: unknown) => {
-                if (e instanceof Error && e.message === 'unauthorized') return;
+                if (mine !== session || (e instanceof Error && e.message === 'unauthorized')) return;
                 /* BGI-R35: no response (timeout/network failure) — server may already have deleted it; distinguish as unconfirmed */
                 unconfirmed++;
                 kept.push(id);

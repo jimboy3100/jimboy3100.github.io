@@ -1348,6 +1348,50 @@ async function senderChecks(mod, DatabaseSync) {
             rFailedLoad.unlocked && rFailedLoad.keptChecked && rFailedLoad.warn &&
             rFailedLoad.msg.indexOf('Deleted 1, already gone 0, unconfirmed (no response) 1, not deleted 1.') >= 0 &&
             rFailedLoad.msg.indexOf('List could not be refreshed') >= 0, JSON.stringify({ afterR1, rDuringLoad, rFailedLoad }));
+        /* BGI-R36: delayed bulk and single deletion responses from a signed-out session cannot alter a newly signed-in session */
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        toggle(boxOf('s1'));
+        click('lm-bugs-delete');
+        const oldBulkPost = posts[posts.length - 1];
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        rowOf('s1').click();
+        const loadsBeforeStaleBulk = pend.length;
+        oldBulkPost.res({ ok: true, status: 200, json: { deleted: 's1' } });
+        await flush();
+        const afterStaleBulk = {
+            rows: rows().length,
+            s1Present: rows().some((tr) => tr.children[3].textContent === 'Error: fault s1'),
+            total: byId('lm-bugs-total').textContent,
+            detailOpen: !byId('lm-bugs-detail').hidden && byId('lm-bugs-detail-fields').children.some((c) => /fault s1/.test(c.textContent)),
+            reloads: pend.length - loadsBeforeStaleBulk
+        };
+        /* Same race on single-incident Delete */
+        rowOf('s2').click();
+        click('lm-bugs-delete');
+        const oldSinglePost = posts[posts.length - 1];
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        rowOf('s2').click();
+        const loadsBeforeStaleSingle = pend.length;
+        oldSinglePost.res({ ok: true, status: 200, json: { deleted: 's2' } });
+        await flush();
+        const afterStaleSingle = {
+            rows: rows().length,
+            s2Present: rows().some((tr) => tr.children[3].textContent === 'Error: fault s2'),
+            total: byId('lm-bugs-total').textContent,
+            detailOpen: !byId('lm-bugs-detail').hidden && byId('lm-bugs-detail-fields').children.some((c) => /fault s2/.test(c.textContent)),
+            reloads: pend.length - loadsBeforeStaleSingle
+        };
+        check('#254 BGI-R36: delayed bulk and single deletion responses from an earlier session never modify the new session list, totals, or selection', afterStaleBulk.rows === 2 && afterStaleBulk.s1Present && afterStaleBulk.total === '2' && afterStaleBulk.detailOpen && afterStaleBulk.reloads === 0 &&
+            afterStaleSingle.rows === 2 && afterStaleSingle.s2Present && afterStaleSingle.total === '2' && afterStaleSingle.detailOpen && afterStaleSingle.reloads === 0, JSON.stringify({ afterStaleBulk, afterStaleSingle }));
     }
     catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
