@@ -1175,13 +1175,13 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const els: Record<string, FakeEl> = {};
         const byId = (id: string): FakeEl => els[id] || (els[id] = Object.assign(new FakeEl(), { id }));
         byId('lm-bugs-detail').hidden = true;
-        const pend: Array<{ url: string; res: (v: unknown) => void }> = [];
+        const pend: Array<{ url: string; res: (v: unknown) => void; rej: (e: unknown) => void }> = [];
         const posts: Array<{ url: string; body: string; res: (v: unknown) => void; rej: (e: unknown) => void }> = [];
         let gateCfg: { onAuthorized(): void; onUnauthorized(): void } | null = null;
         let confirmAnswer = true, confirms = 0, confirmText = '';
         const gateObj = {
             bind: (): void => undefined, isAuthorized: (): boolean => true, checkAuth: (): boolean => false,
-            apiJson: (url: string): Promise<unknown> => new Promise((res) => { pend.push({ url, res }); }),
+            apiJson: (url: string): Promise<unknown> => new Promise((res, rej) => { pend.push({ url, res, rej }); }),
             apiFetch: (url: string, o: { post?: string }): Promise<unknown> => new Promise((res, rej) => { posts.push({ url, body: String(o.post), res, rej }); }),
             readJson: (r: { json: unknown }): Promise<unknown> => Promise.resolve(r.json)
         };
@@ -1308,6 +1308,11 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         await answer(false, 409, { error: 'pending', code: 'pending' });
         const bulkPosts = posts.slice(postsBefore + 1).map((p) => p.url.replace(/^.*\/incidents\//, '') + ' ' + p.body);
         const reloads = pend.length - loads0;
+        const duringReload = {
+            gone: !rows().some((tr) => tr.children[3]!.textContent === 'Error: fault d1') && !rows().some((tr) => tr.children[3]!.textContent === 'Error: fault d4'),
+            locked: boxOf('d2').disabled && boxOf('d3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled && byId('lm-bugs-create').disabled,
+            extraDeleteBlocked: click('lm-bugs-delete') === 0
+        };
         /* the reload: d1 and d4 gone, d3 still there (its delete was refused), d5 new */
         pend[pend.length - 1]!.res({ incidents: [inc('d2', 8), inc('d3', 7, 77), inc('d5', 10)], summary: { incidents: 9, linked: 1 } });
         await flush();
@@ -1329,10 +1334,55 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             none.line === '' && none.off && none.label === 'Delete' && none.panel &&
             cancel === 0 && /^Delete 3 incidents from the Monitor\?/.test(cancelText) && /\/incidents\/d2\/issue$/.test(createUrl) &&
             bulk === 1 && asked === 1 && during.boxOff && during.buttonsOff && during.act === 'Deleting 1 of 3…' &&
+            duringReload.gone && duringReload.locked && duringReload.extraDeleteBlocked &&
             J(bulkPosts) === J(['d1 {"action":"delete"}', 'd4 {"action":"delete"}', 'd3 {"action":"delete"}']) && reloads === 1 &&
             after.line === 'Deleted 1, already gone 1, not deleted 1.' && after.kept && after.fresh && after.count === '1 of 3 loaded incidents checked.' && after.label === 'Delete selected (1)' && after.linkedShown &&
             authLoss.posts === 1 && authLoss.reloads === 0 && authLoss.line === '' && !authLoss.all,
-            JSON.stringify({ order, one, keys, rowKey, allOn, uncheckOne, none, cancel, cancelText, createUrl, bulk, asked, during, bulkPosts, reloads, after, authLoss }));
+            JSON.stringify({ order, one, keys, rowKey, allOn, uncheckOne, none, cancel, cancelText, createUrl, bulk, asked, during, duringReload, bulkPosts, reloads, after, authLoss }));
+
+        /* BGI-R33 / BGI-R34 / BGI-R35: immediate removal of confirmed deletes, controls stay locked until refresh completes,
+         * timeout stops cleanly as unconfirmed (distinct from not deleted), and failed refresh leaves updated totals & error notice */
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1]!.res({ incidents: [inc('r1', 9), inc('r2', 8, 55), inc('r3', 7)], summary: { incidents: 5, linked: 1 } });
+        await flush();
+        toggle(allBox);
+        const rPosts0 = posts.length, rLoads0 = pend.length;
+        click('lm-bugs-delete');
+        await answer(true, 200, { deleted: 'r1' });
+        const afterR1 = {
+            r1Gone: !rows().some((tr) => tr.children[3]!.textContent === 'Error: fault r1'),
+            totalNow: byId('lm-bugs-total').textContent,
+            boxesLocked: boxOf('r2').disabled && boxOf('r3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled
+        };
+        const toErr = Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+        posts[posts.length - 1]!.rej(toErr);
+        await flush();
+        const rDuringLoad = {
+            postsSent: posts.length - rPosts0,
+            reloads: pend.length - rLoads0,
+            r2StillLocked: boxOf('r2').disabled && boxOf('r3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled,
+            noToggleDuringReload: (() => { toggle(allBox); return byId('lm-bugs-delete').disabled && boxOf('r2').checked && boxOf('r3').checked; })()
+        };
+        pend[pend.length - 1]!.rej(new Error('HTTP 500'));
+        await flush();
+        const rFailedLoad = {
+            rows: rows().length,
+            r1StillGone: !rows().some((tr) => tr.children[3]!.textContent === 'Error: fault r1'),
+            counts: ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'].map((id) => byId(id).textContent),
+            unlocked: !boxOf('r2').disabled && !boxOf('r3').disabled && !allBox.disabled && !byId('lm-bugs-delete').disabled,
+            keptChecked: boxOf('r2').checked && boxOf('r3').checked,
+            warn: byId('lm-bugs-status').warn,
+            msg: byId('lm-bugs-status').textContent
+        };
+        check('#254 BGI-R33 / BGI-R34 / BGI-R35: confirmed delete leaves list immediately, controls remain disabled through reload, timeout reports unconfirmed distinctly from not deleted, and failed refresh keeps removed rows gone with updated counts and unlocked controls',
+            afterR1.r1Gone && afterR1.totalNow === '4' && afterR1.boxesLocked &&
+            rDuringLoad.postsSent === 2 && rDuringLoad.reloads === 1 && rDuringLoad.r2StillLocked && rDuringLoad.noToggleDuringReload &&
+            rFailedLoad.rows === 2 && rFailedLoad.r1StillGone && J(rFailedLoad.counts) === J(['4', '3', '1']) &&
+            rFailedLoad.unlocked && rFailedLoad.keptChecked && rFailedLoad.warn &&
+            rFailedLoad.msg.indexOf('Deleted 1, already gone 0, unconfirmed (no response) 1, not deleted 1.') >= 0 &&
+            rFailedLoad.msg.indexOf('List could not be refreshed') >= 0,
+            JSON.stringify({ afterR1, rDuringLoad, rFailedLoad }));
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }
