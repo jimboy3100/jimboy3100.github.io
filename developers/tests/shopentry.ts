@@ -7228,6 +7228,31 @@ async function runRest(): Promise<void> {
             { a, b, result, opened, promoId: offersVm['promoId'], hasCallback: typeof offersVm['promoCallback'] });
     }
 
+    /* #265 MED-DEALS-TIMER: the 750 ms opening cooldown is the newest opening's: the timer of a failed
+     * earlier opening does not end it early (a virtual clock; before: cleared at 1750 inside 1200's cooldown) */
+    {
+        let now = 0;
+        const timers: Array<{ at: number, f: () => void, id: number }> = [];
+        let ids = 0, fail = true, opens = 0;
+        const dctx = vm.createContext({ document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+            console: { log() { }, warn() { }, error() { } }, Object, Date,
+            setTimeout: (f: () => void, ms: number) => { const id = ++ids; timers.push({ at: now + ms, f, id }); return id; },
+            clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+            toastr: { info() { }, error() { } }, _lmUE: String, LM: { auth: { isLoggedIn: () => true } },
+            _lmOfficialPromotion: { offerId: 'o', callback: () => { if (fail) throw new Error('stale'); opens++; } } }) as vm.Context & Record<string, unknown>;
+        dctx['window'] = dctx;
+        vm.runInContext(rd('LMexpress/modules/store/daily-deals.js'), dctx, { filename: 'daily-deals.js' });
+        const open = dctx['openDailyDealsModal'] as () => boolean;
+        const runTo = (t: number): void => { now = t; for (let i = 0; i < timers.length; i++) if (timers[i]!.at <= t) { const x = timers.splice(i--, 1)[0]!; x.f(); } };
+        now = 1000; const first = open();
+        fail = false; now = 1200; const second = open();
+        runTo(1750); const heldAt1750 = dctx['_lmDailyDealOpening'] === true, third = open();
+        runTo(1950); const freeAt1950 = dctx['_lmDailyDealOpening'] === false;
+        check('#265 MED-DEALS-TIMER: a failed opening\'s cooldown timer does not end the next opening\'s cooldown early',
+            first === false && second === true && heldAt1750 && third === false && opens === 1 && freeAt1950,
+            { first, second, heldAt1750, third, opens, freeAt1950 });
+    }
+
     /* the free coins claim of the Shop had no button since its UI was removed: claimFreeCoins, its
      * #claimFreeCoinsBtn and its _freeCoinsTimeout stay gone */
     {

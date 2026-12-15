@@ -25,9 +25,13 @@
             window.agarApp.API.playSound('sfxClick');
         }
     }
+    /* the cooldown is the newest opening's: an earlier (failed) opening's timer is cancelled (#265 MED-DEALS-TIMER) */
+    var cooldownTimer = null;
     function armOpenCooldown() {
         window._lmDailyDealOpening = true;
-        setTimeout(function () { window._lmDailyDealOpening = false; }, 750);
+        if (cooldownTimer !== null)
+            clearTimeout(cooldownTimer);
+        cooldownTimer = setTimeout(function () { cooldownTimer = null; window._lmDailyDealOpening = false; }, 750);
     }
     /* 's promotion badge button */
     function findPromoButtonInDom() {
