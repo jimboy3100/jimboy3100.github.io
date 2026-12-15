@@ -2412,6 +2412,8 @@ ctx.$ = box;
 ctx.ogarcopythelb = {};
 const P = vm.runInContext('({\n' + mainAst.span('loadProfiles', 'setProfile') + '\n})', ctx);
 P.saveSettings = app.saveSettings;
+/* #253 ROOT-A11-05: the profile count's slider is shown by the real Settings slider refresh (app-menu.js) */
+P['_lmSliderShow'] = vm.runInContext('({' + mainAst.symbol('_lmSliderShow') + '})', ctx)['_lmSliderShow'];
 ctx.application = P;
 P.setSkinPreview = function () { };
 P.profiling = function () { };
@@ -6212,6 +6214,10 @@ if (groups.on()) {
     twCtx['application']['setCommandSound'] = () => { };
     twCtx['application']['setvirusSound'] = () => { };
     vm.createContext(twCtx);
+    /* #253 ROOT-A11-01: the Workshop applies its values through the real Settings.lmThemeApply (app-theme-controls.js) */
+    const twTp = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
+    vm.runInContext([twTp.symbol('lmThemeWrite'), twTp.symbol('lmThemeMirror')].join('\n'), twCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), twCtx, { filename: 'app-theme-controls.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), twCtx, { filename: 'setting-writer.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
@@ -11666,6 +11672,27 @@ if (groups.on()) {
         delete og['menuBg'];
         check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy', TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
     }
+    /* #253 ROOT-A11-01: the theme's one application (Settings.lmThemeApply): an import's value goes through the one
+     * theme write, so a value off its slider is kept fitted (the import wrote the raw value over the fitted one), a
+     * refused one is left out, the theme is applied once and none of it is the player's input */
+    {
+        const og = tw['ogario'];
+        const apply = S['lmThemeApply'];
+        let themes = 0, quietIn = null;
+        S['setTheme'] = () => { themes++; quietIn = S['_lmThemeQuiet']; };
+        const wasW = ds['miniMapWidth'], wasBg = ds['menuBg'], wasC = ds['mainColor'];
+        og['miniMapWidth'] = wasW;
+        const keys = apply ? apply.call(S, { miniMapWidth: 401, menuBg: 'javascript:alert(1)' }, 'fit') : [];
+        const fit = [keys.join(), ds['miniMapWidth'], og['miniMapWidth'], ds['menuBg'] === wasBg, themes, quietIn, S['_lmThemeQuiet'] === undefined].join();
+        const asIs = apply ? apply.call(S, { mainColor: '#123456' }, 'as-is').join() + ',' + ds['mainColor'] : '';
+        ds['miniMapWidth'] = wasW;
+        ds['menuBg'] = wasBg;
+        ds['mainColor'] = wasC;
+        delete og['miniMapWidth'];
+        delete S['setTheme'];
+        const fitted = TVAL('miniMapWidth', 401);
+        check('#253 ROOT-A11-01: Settings.lmThemeApply writes an imported theme value fitted (lmThemeWrite, with its ogario copy; the import kept the raw one), leaves a refused one out, applies the theme once and quietly', typeof apply === 'function' && fitted !== 401 && fit === ['miniMapWidth', fitted, fitted, true, 1, true, true].join() && asIs === 'mainColor,#123456', [fit, asIs, fitted]);
+    }
     /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
      * observer of the html style did it before) */
     {
@@ -12427,7 +12454,8 @@ if (groups.on()) {
         profiles: [{ nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, { nick: 'B', clanTag: '', skinURL: '', color: '' }],
         ogarcopythelb: { nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, ogario: { play: false }, $: (s) => ({ val: () => field[s] }) };
     vm.createContext(pc);
-    const o = vm.runInContext('({' + idSyms.symbol('saveProfileFields') + ',\n' + idSyms.symbol('setPlayerSettings') + '})', pc);
+    const o = vm.runInContext('({' + idSyms.symbol('saveProfileFields') + ',\n' + idSyms.symbol('setPlayerSettings') + ',\n' + idSyms.symbol('_lmProfileDraft') + ',\n' +
+        sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profiles.js'), 'utf8'), 'app-profiles.js').symbol('_lmProfileColorOk') + '})', pc);
     Object.assign(o, { selectedProfile: 1, checkSkinURL: (s) => s, saveSettings() { }, _lmProfileLabels() { }, clearOwnCustomSkin() { }, sendElClanTag() { }, findOwnedVanillaSkin() { } });
     o.setPlayerSettings();
     const list = pc['profiles'];
@@ -12439,6 +12467,16 @@ if (groups.on()) {
     o.saveProfileFields();
     const picked = list[0].color === '#00ff00';
     check('#254 BGI-R27: an empty profile colour (the server\'s) is kept at Play and saved from the field; a picked one as before', play && cleared && picked, J({ play, cleared, picked, list, ogar: pc['ogarcopythelb'] }));
+    /* #253 ROOT-A11-10: the profile draft has the profile load's colour rule: seven characters that are no colour were
+     * saved and at Play made P1's colour, and the next load replaced them with the theme's main colour */
+    field['#color'] = 'zzzzzzz';
+    o.saveProfileFields();
+    const savedBad = list[0].color;
+    o['selectedProfile'] = 1;
+    field['#color'] = 'red1234';
+    o.setPlayerSettings();
+    const playBad = [list[1].color, pc['ogarcopythelb'].color];
+    check('#253 ROOT-A11-10: a profile colour field that is no colour (#rrggbb or empty) is neither saved nor made P1\'s colour (the profile load replaced it later)', savedBad === '#00ff00' && J(playBad) === J(['', '']), J({ savedBad, playBad }));
 }
 if (groups.on()) {
     /* #254 BGI-R22/R23: the real _lmReadProfileList with the real lmUtil (utils/_namespace.js): a stored visible or hidden

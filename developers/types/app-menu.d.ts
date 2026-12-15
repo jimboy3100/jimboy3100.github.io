@@ -58,6 +58,8 @@ interface LmApplication {
     _lmSliderCb?: Record<string, LmAppCallback | null>;
     /* moves a slider's knob to the value its hidden input holds (rangeslider.js 'update') */
     _lmSliderKnob(id: string): void;
+    /* #253 ROOT-A11-05: a Settings slider and its value text show v (with knob: its rangeslider knob too) */
+    _lmSliderShow(id: string, v: unknown, knob: boolean): void;
     /* _lmSliderKnob runs: the plugin's 'input' is not a drag */
     _lmKnobSync?: boolean | undefined;
     /* the Switchery switches, rangeslider sliders and Theme colour pickers of a settings sub-panel are made when it is
@@ -139,7 +141,16 @@ interface LmApplication {
     /* the latest load of each preview (only it may show its picture) */
     _lmSkinPreviewReq?: Record<string, number>;
     _lmProfColorT?: number | null;
+    /* #253 ROOT-A11-11: set while the profile tab shows a profile (its colour picker's change is not a pick) */
+    _lmProfColorQuiet?: boolean | undefined;
     saveProfileFields(stageOnly?: boolean): void;
+    /* #253 ROOT-A11-10: the profile fields of the menu read and normalised once (a field not there is left out) */
+    _lmProfileDraft(): { nick?: string; clanTag?: string; skinURL?: string; color?: string };
+    /* a profile colour: '#rrggbb' or '' (the server's colour) */
+    _lmProfileColorOk(c: unknown): c is string;
+    /* app-profiles.js: a new profile (number i + 1), and a stored entry made usable (a new one when it is no object) */
+    _lmProfileNew(i: number): LmPlayerProfile;
+    _lmProfileFix(p: unknown, i: number): LmPlayerProfile;
     findOwnedVanillaSkin(): void;
     setPlayerSettings(): void;
     /* Expanding Land: the clan tag to the server (onlyIfSet: not when it is empty) */

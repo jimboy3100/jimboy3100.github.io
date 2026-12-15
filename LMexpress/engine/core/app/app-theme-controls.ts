@@ -6,6 +6,62 @@
 (function () {
     var Settings = window.Settings;
     window._lmMergeDescriptors(Settings, {
+        /* #253 ROOT-A11-05: the one presentation refresh of a theme value's controls in the Theme tab, from its live
+         * value (defaultSettings): the colour picker, the slider (its change moves the rangeslider knob) and its value
+         * text, the text box or list, the switch (its change moves the Switchery). Not the player's input: the Theme
+         * tab's auto-save does not count it (_lmThemeQuiet). The cursor list follows setTheme (setCustomCursor). */
+        showThemeControl(k: string) {
+            if (typeof $ !== 'function') return;
+            var ds: LmThemeByName = defaultSettings, v = ds[k], text = v == null ? '' : String(v);
+            var quiet = this._lmThemeQuiet;
+            this._lmThemeQuiet = true;
+            try {
+                var pk = $('#theme .' + k + '-picker');
+                if (pk.length && pk.colorpicker) pk.colorpicker('setValue', text);
+                var sl = $('#' + k + '-slider');
+                if (sl.length && sl.closest('#theme').length) {
+                    sl.val(text).trigger('change');
+                    $('#' + k + '-value').text(text);
+                }
+                var box = $('#theme input[type=text]#' + k + ', #theme select#' + k);
+                if (box.length) box.val(text);
+                var cb = $('#theme input[type=checkbox]#' + k);
+                if (cb.length) cb.prop('checked', v === true).trigger('change');
+            } finally {
+                this._lmThemeQuiet = quiet;
+            }
+        },
+        /* #253 ROOT-A11-01: the one application of a set of theme values (an import, a pulled sync or a restored
+         * history entry, the Theme Workshop's preview, Keep and Revert). Each value is written (how 'fit': through the
+         * one theme write lmThemeWrite, a refused value is left out; 'as-is': a value its caller already checked, with
+         * its ogario copy), its controls are shown (showThemeControl), a value a control's own event wrote in another
+         * form (a colour picker gives its own format) is put back, and the theme is applied once (setTheme; its error
+         * goes to the caller). None of it is the player's input (_lmThemeQuiet). Returns the keys written. */
+        lmThemeApply(values: Record<string, unknown>, how: 'fit' | 'as-is'): string[] {
+            var ds: LmThemeByName = defaultSettings, done: Record<string, unknown> = {}, keys: string[] = [];
+            for (var k in values) {
+                if (!Object.prototype.hasOwnProperty.call(values, k)) continue;
+                var v = how === 'fit' ? lmThemeWrite(k, values[k]) : values[k];
+                if (v === undefined) continue;
+                if (how !== 'fit') { ds[k] = v; lmThemeMirror(k); }
+                done[k] = v;
+                keys.push(k);
+            }
+            var quiet = this._lmThemeQuiet;
+            this._lmThemeQuiet = true;
+            try {
+                for (var i = 0; i < keys.length; i++) { try { this.showThemeControl(keys[i]!); } catch (eUi) { } }
+                for (var j = 0; j < keys.length; j++) {
+                    var kj = keys[j]!;
+                    if (ds[kj] !== done[kj]) { ds[kj] = done[kj]; lmThemeMirror(kj); }
+                }
+                this.setTheme();
+                if (typeof this.setFoodColor === 'function') this.setFoodColor();
+            } finally {
+                this._lmThemeQuiet = quiet;
+            }
+            return keys;
+        },
         addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter) {
             var ds: LmThemeByName = defaultSettings;
             for (var option in $(id).append('<div class=\"preset-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>'), options) {

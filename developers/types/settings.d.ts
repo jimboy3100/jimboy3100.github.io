@@ -85,6 +85,10 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmMiniMapFit(): void;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
+    /* app-theme-controls.js (#253 ROOT-A11-01 / -05): a theme value's controls shown from its live value, and the
+     * one application of a set of theme values ('fit': through lmThemeWrite; 'as-is': already checked) */
+    showThemeControl(k: string): void;
+    lmThemeApply(values: Record<string, unknown>, how: 'fit' | 'as-is'): string[];
     /* setThemeMenu: drop (true: one was waiting) / run now / start the pending auto-save of the Theme tab */
     _lmThemeSaveCancel?: () => boolean;
     lmFlushThemeSave?: () => void;
