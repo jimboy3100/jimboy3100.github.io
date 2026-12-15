@@ -19826,7 +19826,7 @@ groups.on() && (function elDeferredDeath() {
         const app = {
             _lmLifeStartAt: 9000, _lmSpawnGen: 0,
             sendPlayerDeath() { log.push('relayDeath@' + lm._lmLife); }, sendPlayerSpawn() { log.push('relaySpawn@' + lm._lmLife); },
-            autoResp() { log.push('autoResp'); }, showMenu() { log.push('showMenu'); }, hideMenu() { }, agarStatsAfterDeath: () => false,
+            autoResp() { log.push('autoResp'); }, showMenu(_v, mode) { log.push(mode ? 'showMenu:' + mode : 'showMenu'); }, hideMenu() { }, agarStatsAfterDeath: () => false,
             updateDeathLocations() { }, unlockButtons() { }
         };
         const jq = (sel) => {
@@ -19915,7 +19915,8 @@ groups.on() && (function elDeferredDeath() {
         b.spawn(12);
         b.runMs(2000);
         r['after'] = b.log.join();
-        const after = b.log.join() === death1 + ',autoResp,deathUI,relaySpawn@2,playerSpawned@2';
+        /* #266 FX-WORLD-25: the death screen through the menu owner (showMenu, death mode), not written by hand */
+        const after = b.log.join() === death1 + ',autoResp,showMenu:death,relaySpawn@2,playerSpawned@2';
         /* multibox on: no deferral, the death at once; the respawn adds none */
         const c = make(true);
         c.die();
@@ -19936,7 +19937,7 @@ groups.on() && (function elDeferredDeath() {
         d.runMs(2000);
         const dDeaths = d.log.filter((x) => x.indexOf('relayDeath') === 0).join();
         r['double'] = d.log.join();
-        const double = dDeaths === 'relayDeath@1,relayDeath@2' && d.log.filter((x) => x === 'deathUI').length === 1 &&
+        const double = dDeaths === 'relayDeath@1,relayDeath@2' && d.log.filter((x) => x === 'showMenu:death').length === 1 && d.log.indexOf('deathUI') < 0 &&
             d.log.indexOf('relayDeath@1') < d.log.indexOf('relaySpawn@2') && d.log.indexOf('relaySpawn@2') < d.log.indexOf('relayDeath@2');
         /* a server change in the window (not Expanding Land any more): that life was lost, not finalised as a death */
         const e = make();
