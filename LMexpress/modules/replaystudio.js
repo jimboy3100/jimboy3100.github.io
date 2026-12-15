@@ -1702,35 +1702,17 @@
      * dispatcher's case 18; any other "clear all" drops them again when it is handled), and the
      * next world update builds its lookup (_playerCellIDSet) from the list. P.base has an empty list (the
      * world was just emptied). */
-    /** @type {(keyof LmConnection)[]} */ var CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
-        'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
-        'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
-        'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY'];
     var CP_MAX = 64;
-    /* a copy one level deep (leaderboard rows, colours by name); frozen values are shared */
-    function copy1(v) {
-        if (!v || typeof v !== 'object' || Object.isFrozen(v))
-            return v;
-        if (Array.isArray(v))
-            return v.map(copy1Obj);
-        return copy1Obj(v);
-    }
-    function copy1Obj(v) {
-        if (!v || typeof v !== 'object' || Object.isFrozen(v))
-            return v;
-        return Array.isArray(v) ? v.slice() : Object.assign(Object.create(Object.getPrototypeOf(v)), v);
-    }
+    /* #253 ROOT-A14-03: the checkpoint itself (its fields, copy, stamp, validation and write) is the replay
+     * runtime's (replay-runtime.js lmReplayCheckpointTake / lmReplayCheckpointPut); the Studio keeps when to take
+     * and put one and whether its session still owns the client */
     function grab() {
-        var l = LM(), o = {};
+        var l = LM();
         if (!l)
             return null;
-        for (var i = 0; i < CARRY.length; i++)
-            o[CARRY[i]] = copy1(l[CARRY[i]]);
-        if (typeof lmReplayCarryStamp === 'function')
-            lmReplayCarryStamp(l, o);
-        return o;
+        return lmReplayCheckpointTake(l);
     }
-    /** @param {RsCarry | null | undefined} o (the game mode goes back through its writer world-state.js lmSetGameMode: a change sends gameModeChange, EV-10a) */
+    /** @param {RsCarry | null | undefined} o */
     /* RP-CARRY: false (nothing changed) for a checkpoint that cannot be put back (lmReplayCarryRestore: its orientation, bounds).
      * null: superseded. The game mode writer sends gameModeChange synchronously; a listener that
      * changed the connection (socket, generation), ended the session or started another seek
@@ -1739,20 +1721,8 @@
         var l = LM();
         if (!l || !o)
             return false;
-        /** @type {RsCarry} */ var u = {};
-        for (var i = 0; i < CARRY.length; i++)
-            u[CARRY[i]] = copy1(o[CARRY[i]]);
-        if (typeof lmReplayCarryRestore === 'function' && !lmReplayCarryRestore(l, o, u, originMatches(l)))
-            return false;
-        var sock = l.socket, seq = l._connectSeq || 0, ep = playEpoch;
-        if (typeof u['gameMode'] === 'string' && typeof window.lmSetGameMode === 'function') {
-            window.lmSetGameMode(u['gameMode'], 'replay seek');
-            delete u['gameMode'];
-        }
-        if (LM() !== l || l.socket !== sock || (l._connectSeq || 0) !== seq || playEpoch !== ep)
-            return null;
-        Object.assign(l, u);
-        return true;
+        var ep = playEpoch;
+        return lmReplayCheckpointPut(l, o, originMatches(l), function () { return LM() === l && playEpoch === ep; });
     }
     /* the newest checkpoint at or before packet i whose starting state is known (else 0) */
     function startFor(i) {
