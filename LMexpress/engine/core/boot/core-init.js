@@ -30,18 +30,10 @@
             if (LM &&
                 typeof LM.closeConnection ===
                     "function") {
-                /* a new connection generation: an async connect still starting (Garix fingerprint,
-                 * Senpa WASM) sees it is stale and does not open after this disconnect */
-                LM._connectSeq = /** @type {ConnectionGeneration} */ ((LM._connectSeq || 0) + 1);
-                if (LM._accountDomainSwitchTimer) {
-                    clearTimeout(LM._accountDomainSwitchTimer);
-                    LM._accountDomainSwitchTimer = null;
-                }
-                /* D-20: a replay join still pending (its 500 ms timer, Replay Studio's offered ticket) is
-                 * cancelled before the socket goes: it never plays after this disconnect */
-                if (application && typeof application.cancelReplayJoin === 'function')
-                    application.cancelReplayJoin();
-                LM.closeConnection();
+                /* the main connection's one exit (ws-close.js _lmLeave, #253 A6-08): a new generation (an async
+                 * connect still starting does not open after this disconnect), a replay join still pending
+                 * cancelled before the socket goes (D-20), the socket and its timers closed */
+                LM._lmLeave();
                 if (typeof LM._lmConnTo === "function")
                     LM._lmConnTo('idle', 'disconnect');
                 return;

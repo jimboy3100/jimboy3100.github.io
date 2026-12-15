@@ -1107,6 +1107,15 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * auto-respawn on this socket and life in the last 15 s, _lmP1Play: noteP1Play). The roster's
      * choice does not ask this: it recovers an offline unit too. Reads only; cold path (a switch key press).
      * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
+    /* #253 ROOT-A02-06: P1's life identity (its socket, connection generation and life), taken by the Play and
+     * focus records below; p1Holds(m, lm, life) is their one check (life false: the socket and generation only) */
+    function p1Mark(lm) {
+        return { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0 };
+    }
+    function p1Holds(m, lm, life) {
+        var now = p1Mark(lm);
+        return m.socket === now.socket && m.gen === now.gen && (!life || m.life === now.life);
+    }
     function p1PlayInFlight(now) {
         var lm = window.legendmod;
         if (!lm || lm.play || lm._lmRemoved || lm.isSpectateEnabled || lm._isWorldSpectating)
@@ -1121,7 +1130,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         now = now || Date.now();
         /* a Play stamped before a wall clock set back (a negative age) holds nothing back: it did until the clock caught up */
         var playAge = m ? now - m.at : -1;
-        return !!(m && !refused && m.socket === lm.socket && m.gen === (+(lm._connectSeq || 0) || 0) && m.life === (+lm._lmLife || 0) && playAge >= 0 && playAge < 15000);
+        return !!(m && !refused && p1Holds(m, lm, true) && playAge >= 0 && playAge < 15000);
     }
     function switchRecoverable(p) {
         if (!p || lmMbAlive(p))
@@ -1177,18 +1186,20 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * the switch key pressed while P1's auto-respawn spawn was on the way sent a second Play). */
     function noteP1Play() {
         var lm = window.legendmod;
-        if (lm)
-            reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+        if (lm) {
+            var m = p1Mark(lm);
+            reg._lmP1Play = { socket: m.socket, gen: m.gen, life: m.life, at: Date.now() };
+        }
     }
     /** Pending focus choice for dead P1 while a living multibox survivor keeps control (#186 MB-R01 / R10). */
     function noteP1Focus() {
         var lm = window.legendmod;
         if (!lm)
             return;
-        var life = +lm._lmLife || 0;
+        var m = p1Mark(lm), life = m.life;
         reg._lmP1Focus = {
-            socket: lm.socket || null,
-            gen: +(lm._connectSeq || 0) || 0,
+            socket: m.socket,
+            gen: m.gen,
             life: life,
             nextLife: life + 1,
             selSeq: reg.selectCount || 0,
@@ -1213,10 +1224,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         now = now || Date.now();
         var age = now - f.at;
-        if (refused || age < 0 || age >= 25000 ||
-            f.socket !== (lm.socket || null) ||
-            f.gen !== (+(lm._connectSeq || 0) || 0) ||
-            f.life !== (+lm._lmLife || 0)) {
+        if (refused || age < 0 || age >= 25000 || !p1Holds(f, lm, true)) {
             reg._lmP1Focus = null;
             return false;
         }
@@ -1228,9 +1236,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             return false;
         var refused = lm && lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         var age = Date.now() - f.at;
-        if (!lm || lm._lmRemoved || refused || age < 0 || age >= 25000 ||
-            f.socket !== (lm.socket || null) ||
-            f.gen !== (+(lm._connectSeq || 0) || 0)) {
+        if (!lm || lm._lmRemoved || refused || age < 0 || age >= 25000 || !p1Holds(f, lm, false)) {
             reg._lmP1Focus = null;
             return false;
         }
