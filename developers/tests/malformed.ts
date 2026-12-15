@@ -210,6 +210,8 @@ function client(src: string): MalformedClient {
     } as unknown as vm.Context & MalformedGlobal;
     gObj['window'] = gObj; gObj['self'] = gObj; gObj['global'] = gObj;
     vm.createContext(gObj);
+    /* the coordinate owner (spect/coords.js, loaded before any socket opens): the one border rule (#266 FX-MB-19) */
+    testHelpers.loadCoordSpaces(gObj);
     /* the packet reader the source wraps its bytes in: LmByteReader, or window.buffer.Buffer before it */
     vm.runInContext(/window\.buffer\.Buffer\b/.test(src) ? bufferSrc() : byteReaderSrc, gObj);
     vm.runInContext(p.helpers! + '\n' + p.helperFns!.map(f => 'this.' + f + ' = ' + f + ';').join(' ') + '\n' + p.isEl! + '\nthis._isExpandingLandClient = _isExpandingLandClient;', gObj);
@@ -3258,6 +3260,7 @@ interface PoolCtx {
         wCtx['legendmod'] = wCtx['LM'] = wCtx['ogario'] = wLm;
         wCtx['window'] = wCtx;
         vm.createContext(wCtx);
+        testHelpers.loadCoordSpaces(wCtx);
         vm.runInContext(byteReaderSrc, wCtx);
         for (const rel of [
             'LMexpress/engine/core/protocols/opcode-readers.js',
@@ -4109,6 +4112,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
             console: { log() { }, warn() { }, error() { } }, setTimeout: () => 0, Number, Math, Object, Date
         } as unknown as vm.Context;
         vm.createContext(bCtx);
+        testHelpers.loadCoordSpaces(bCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'world', 'map-bounds.js'), 'utf8'), bCtx);
         const onB = bLM['_lmOnServerBorder'] as (a: number, b: number, c: number, d: number, s: string) => boolean;
         const ovf = onB.call(bLM, -1e308, -1e308, 1e308, 1e308, 'packet');
@@ -4125,6 +4129,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         const tProto: Record<string, unknown> = {};
         const tCtx = { window: { _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s) }, Spect: { prototype: tProto }, legendmod: { isLegendWorld: false, serverType: '', mapOffsetFixed: false }, Number, Math, Object } as unknown as vm.Context;
         vm.createContext(tCtx);
+        testHelpers.loadCoordSpaces(tCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'spect', 'unit-transform.js'), 'utf8'), tCtx);
         let tSet = 0;
         const tUnit: Record<string, unknown> = { setMapOffset() { tSet++; } };

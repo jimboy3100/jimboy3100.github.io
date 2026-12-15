@@ -3451,7 +3451,7 @@ if (groups.on()) {
     const sc = {
         console, Date, Math, proLicenceUID: null, lmSpecMode: 'off', spects: [], legendmod: lmo,
         _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
-        lmSpects: { retain: () => undefined },
+        lmSpects: { retain: () => undefined }, lmMbSyncExists: () => false,
         lmWorldDom: (op, noSp) => { dom.push(op + (noSp ? ':noSp' : '')); return op === 'specShow'; },
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2] }),
         $: () => { throw new Error('the nick / clan tag is read'); },
@@ -3492,7 +3492,7 @@ if (groups.on()) {
     const settings = { spectFollowViews: 4 };
     const sc = {
         console, Date, Math, Map, Set, performance, lmSpecMode: 'off', spects, legendmod: lmo, defaultmapsettings: settings,
-        LM_WORLD_SIZE: 14142.135623730952, lmDisplayFlip: (v) => v, lmMainCentre: () => 0, lmMainScale: () => 1,
+        LM_WORLD_SIZE: 14142.135623730952, lmDisplayFlip: (v) => v, lmMainCentre: () => 0, lmMainScale: () => 1, lmMbSyncExists: () => false,
         _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
         lmSpects: {
             add: (s) => { spects.push(s); return true; },
@@ -5513,7 +5513,7 @@ if (groups.on()) {
             playerCells: [], playerCellsMulti: [], playerCellIDs: [],
             mapOffsetX: 3200, mapOffsetY: -1800, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
             viewXTrue: 9000, viewYTrue: -9000, playerX: 9000, playerY: -9000,
-            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario', _lmElGameOverCancel() { },
             vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr: 0,
             indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: [],
             translateX: (x) => -x,
@@ -5727,7 +5727,7 @@ if (groups.on()) {
             play: false, playerColor: null, gameMode: ':ffa',
             playerCells: [], playerCellsMulti: [], playerCellIDs: [],
             mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
-            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario', _lmElGameOverCancel() { },
             vector: [[0, 0]], vnr: 0, indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: []
         };
         const spCtx = {
@@ -5854,6 +5854,7 @@ if (groups.on()) {
         };
         rCtx['window'] = rCtx;
         vm.createContext(rCtx);
+        testHelpers.loadCoordSpaces(rCtx);
         vm.runInContext(sourcePaths.readStateTable(), rCtx);
         vm.runInContext([
             'var spects = window.spects = [];',
@@ -5868,7 +5869,7 @@ if (groups.on()) {
             'function Cell(id, x, y, size, color, isFood, isVirus) { this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus; this.removed = false; }',
             'Cell.prototype.removeCell = function () { if (this.removed) return; this.removed = true; var L = window.legendmod, i = L.cells.indexOf(this); if (i >= 0) L.cells.splice(i, 1); if (L.indexedCells[this.id] === this) delete L.indexedCells[this.id]; if (typeof lmObsUntrack === "function") lmObsUntrack(this); };',
             'window.legendmod1 = Cell;',
-            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
+            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, _lmElGameOverCancel() {}, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
             'function _lmFoodFeeds() { return false; } function lmFoodAdd() {} function lmFoodTouch() {} function lmMbWorldPacket() {}',
             'function lmUnitCellId(id, n) { return id + n * 4294967296; }',
             'function lmMbLookPut() { return null; } function lmMbApplyLook() {} function lmMbRawNote() {}',
@@ -7370,6 +7371,7 @@ if (groups.on()) {
         };
         ctx.window = ctx;
         vm.createContext(ctx);
+        testHelpers.loadCoordSpaces(ctx);
         vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
         const uxfAst = sourceAst.symbols(R('LMexpress/engine/spect/unit-transform.js'));
         const uxfMethods = ['transformReady', '_lmOriSet', '_lmOriIndex', '_lmOriVote', '_lmOwnCellVote', '_lmXf', '_lmApplyTransform', '_lmReproject', '_lmForEachUnitCell', '_lmSetElBorder', 'setMapOffset']
@@ -7918,6 +7920,7 @@ if (groups.on()) {
             play: false, playerCellsMulti: [],
             /* #253 ROOT-A02-03: what the life start's first effect finds (its life and written step) */
             _lmGameOverCard: { retire() { uoState.retired++; uoState.atRetire = 'life ' + String(uoInst['_lmLife']) + ' synced ' + String(uoInst['synced']); } },
+            _lmElGameOverCancel() { },
             _lmWorldReset: (scope) => { if (scope === 'main-only')
                 uoState.resets++; }
         },
@@ -8090,7 +8093,7 @@ if (groups.on()) {
     fxCtx['_elDeathUiLockedUntil'] = Date.now() + 2000;
     const uo05Ctx = {
         window: null, Spect: function () { }, spects: [],
-        legendmod: { play: false, _lmWorldReset() { } },
+        legendmod: { play: false, _lmWorldReset() { }, _lmElGameOverCancel() { } },
         lmMbPlayers: { setMainHeld() { } },
         drawRender: fxCtx['drawRender'],
         lmClearElDeathEffects: fxCtx['lmClearElDeathEffects'],

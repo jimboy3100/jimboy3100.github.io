@@ -66,8 +66,8 @@ function addBox(): Spect | null {
         }
     }
     if (!spect) return null;
-    if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
-    else legendmod.multiBoxPlayerExists = true;
+    /* the one writer of multiBoxPlayerExists (mb-players.js, core bundle core-01: loaded before this file) */
+    lmMbSyncExists();
     if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerAdded', spect);
     return spect;
 }

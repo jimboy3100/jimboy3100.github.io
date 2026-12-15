@@ -19413,7 +19413,7 @@ groups.on() && (function elDeferredDeath(): void {
         const lm = {
             serverType: 'expandingland', multiBoxPlayerExists: multibox, play: true, _lmLife: 1, _connectSeq: 1, socket: { id: 1 },
             removePlayerCell: false, playerCells: [{}], playerCellIDs: [], indexedCells: {}, playerX: 0, playerY: 0, playerColor: '#ff0000',
-            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }
+            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }, _lmElGameOverCancel() { }
         } as unknown as ElConn;
         const app = {
             _lmLifeStartAt: 9000, _lmSpawnGen: 0,
@@ -20612,7 +20612,7 @@ groups.on() && (() => {
 
         /* Expanding Land _elGameOverStatsTimer ignores obsolete connection/socket/life */
         const prSrc = rd('LMexpress/engine/core/world/proto-arena.js');
-        const goMethod = sourceAst.symbols(prSrc, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod = (() => { const pa = sourceAst.symbols(prSrc, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const prTimers: Array<{ id: number; fn: () => void }> = [];
         let prShown = 0, prTid = 1;
         const prConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; play: boolean; showSessionStats(): void; updateProducts(): void; displayStats(): void } = {
@@ -20839,7 +20839,7 @@ groups.on() && (() => {
             spects: [] as unknown[], lmFmGrid: () => [], lmMbCanRunFullMap: () => ({ ok: true }),
             lmFollowPlans: () => [], lmSetSpecMode(m: string) { scCtx['lmSpecMode'] = m; }, lmSpecMode: 'off',
             lmSpects: { retain(fn: (s: unknown) => boolean) { const arr = scCtx['spects'] as unknown[]; for (let i = arr.length - 1; i >= 0; i--) if (!fn(arr[i])) arr.splice(i, 1); } },
-            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { },
+            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { }, lmMbSyncExists: () => false,
             addSpectator() { added++; (scCtx['spects'] as unknown[]).push({ player: false, tile: null }); return true; },
             lmReplayActive: () => false, lmReplayPlaybackPaused: () => false,
             defaultmapsettings: {}, application: {}, toastr: { info() { }, warning() { } },
@@ -20972,6 +20972,7 @@ groups.on() && (() => {
         aCtx['legendmod'] = aCtx['LM'] = conn;
         aCtx['window'] = aCtx;
         vm.createContext(aCtx);
+        testHelpers.loadCoordSpaces(aCtx);
         vm.runInContext(mbJs + '\n' + recJs + '\n' + guardJs + '\n' + sigJs + '\n' + spJs, aCtx);
         const onMsg = (conn as { onMessage(m: { data: unknown }): void }).onMessage.bind(conn);
 
@@ -22847,7 +22848,7 @@ groups.on() && (() => {
         const mrSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.js'), 'utf8');
         const prSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8');
         const uoSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-own.js'), 'utf8');
-        const goMethod09 = sourceAst.symbols(prSrc09, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod09 = (() => { const pa = sourceAst.symbols(prSrc09, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const emitted09: Array<Record<string, unknown>> = [];
         const timers09: Array<{ id: number; fn: () => void; cleared: boolean }> = [];
         let tid09 = 1, modalShows09 = 0;

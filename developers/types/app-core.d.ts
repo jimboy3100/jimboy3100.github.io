@@ -102,11 +102,9 @@ interface Window {
     /* the Expanding Land death UI lock (Date.now() until which the menu stays away; written by
      * world/agar-world-updates.js, own-cell-lifecycle.js, render-pixi-deathfx.js, app-life-events.js) */
     _elDeathUiLockedUntil?: number;
-    /* world/proto-arena.js: the Game Over stats held until that lock ends, whether the card was asked
-     * for (shown with the setting off), and the timer that shows them; app-life-events.js drops them at
-     * a new life */
+    /* world/proto-arena.js: the Game Over stats held until that lock ends and the timer that shows them;
+     * their one cancel is LM._lmElGameOverCancel (a new life, a new card) */
     _elPendingGameSessionStats?: LmSessionStats | null;
-    _elPendingGameSessionStatsForced?: boolean;
     _elGameOverStatsTimer?: ReturnType<typeof setTimeout> | null;
     /* a replay rebuild runs quietly (1: no sound or menu; 2: no chat either): written by
      * lmSetReplayQuiet (replay/replay-runtime.js) for modules/replaystudio.js */
