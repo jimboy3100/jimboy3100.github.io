@@ -1512,6 +1512,8 @@
         refreshQueued = false;
         if (profileEl && profileEl.isConnected) void profile(profileEl);
         try { if (typeof W._lmDailyRefresh === 'function') W._lmDailyRefresh(); } catch (e) { /* a view never reaches the game */ }
+        /* #259 LL-R39: the Legend Legacy sync sends a committed or merged award after its delay (a timer: nothing waits) */
+        try { const L = W.LMLegendLegacy; if (L && typeof L.ledger === 'function') L.ledger(); } catch (e) { /* the ranking never reaches the game */ }
     }
     /* the day of the month of an award (its badge's category) */
     function dayOf(date: string): number { const d = Number(String(date).slice(3)); return d >= 1 && d <= 31 ? d : 1; }

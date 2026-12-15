@@ -322,6 +322,11 @@
          * ledger again, so an older award merged in after the pass is sent without a reload */
         const passed = new Map();
         const passAfter = new Map();
+        /* LL-R39: the ledger's epoch when the running pass started on this page (-1: resumed from an earlier page's
+         * cursor, its start unknown). The pass's end certifies only that epoch: an award committed or merged in behind
+         * the cursor during the pass (also while its last batch waits for the answer) leaves it uncovered, and one
+         * more bounded pass walks the ledger again */
+        const passStart = new Map();
         /* the nick published per login on this page */
         const published = new Map();
         const enrolment = () => readEnrol(env.read(KEY_CONSENT));
@@ -546,7 +551,8 @@
         function passTo(mk, next) {
             const x = readQueue(env.read(KEY_QUEUE));
             if (next === null) {
-                passed.set(mk, ledgerEpoch());
+                passed.set(mk, passStart.has(mk) ? passStart.get(mk) : -1);
+                passStart.delete(mk);
                 delete x.pass[mk];
             }
             else
@@ -557,6 +563,13 @@
             const D = env.daily();
             return D && typeof D.epoch === 'function' ? D.epoch() : 0;
         }
+        /* LL-R39: the pass reached the ledger's end with no change since it started */
+        function covered(mk) { return passed.has(mk) && passed.get(mk) === ledgerEpoch(); }
+        /* LL-R39: an award committed or merged in on this page (live-game.js, once per batch of changes): an enrolled
+         * login's next sync comes after the usual delay, so a completed pass walks again without a new life or a reload.
+         * A timer already set (a delay or a retry's backoff) is kept: its sync sees the change */
+        function ledger() { if (timer === null && since(env.login(), false))
+            soon(SYNC_DELAY_MS); }
         /* the awards to send: not acknowledged yet, committed after a re-enrolment. LL-R34: at most AWARD_PASS_PAGES page
          * reads a sync: the newest page first (a new award goes at once), then the pass on from its cursor, kept over a
          * reload, so every page load goes on where the last one stopped (no lifetime ceiling); LL-R08: a page with nothing
@@ -575,8 +588,10 @@
                 return none;
             const mk = u + '|' + scope, acked = new Set(q.acked[mk] || []), fresh = enrolment().fresh[u] || 0;
             /* LL-R37: an award committed or merged in since the pass ended: walk again (only what was never acknowledged goes) */
-            if (passed.has(mk) && passed.get(mk) !== ledgerEpoch())
+            if (passed.has(mk) && !covered(mk))
                 passed.delete(mk);
+            /* LL-R39: the epoch before the newest page is read: a new pass covers the ledger as it was then */
+            const e0 = ledgerEpoch();
             const unsent = function (pg) {
                 const awards = [], ids = [];
                 for (const a of pg.awards) {
@@ -597,6 +612,10 @@
             /* no pass on this page any more (done), or new awards above the pass: the newest page's, the cursor stays */
             if (cursor === undefined || (cursor !== null && h.awards.length))
                 return { scope, ...h, next: undefined };
+            if (cursor === null)
+                passStart.set(mk, e0);
+            else if (!passStart.has(mk))
+                passStart.set(mk, -1);
             if (cursor === null && h.awards.length)
                 return { scope, ...h, next: head.next };
             let before = cursor;
@@ -614,8 +633,9 @@
                 passTo(mk, pg.next);
                 before = pg.next;
             }
-            /* LL-R37: the budget ran out before the ledger's end: not done, only nothing to send in this slice */
-            return { scope, awards: [], ids: [], next: undefined, more: before !== null };
+            /* LL-R37: the budget ran out before the ledger's end: not done, only nothing to send in this slice.
+             * LL-R39: or the end was reached but the ledger changed during the pass: one more pass walks it again */
+            return { scope, awards: [], ids: [], next: undefined, more: before !== null || !covered(mk) };
         }
         /* out.more (LL-R37): nothing to send now, but the award pass has pages left */
         async function build(login, q, valid, out) {
@@ -761,7 +781,7 @@
                     if (!valid())
                         return (end = 'done');
                     /* lives still queued, or an award pass still going (LL-R34: one batch a delay, never a burst) */
-                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (sent.scope && !passed.has(u + '|' + sent.scope)))
+                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (sent.scope && !covered(u + '|' + sent.scope)))
                         soon(SYNC_DELAY_MS);
                     /* LL-R30: an open Legend tab shows the accepted batch (one read, no polling) */
                     if (env.synced)
@@ -825,7 +845,7 @@
             const r = await env.request('POST', 'delete', '{}', login);
             return r && r.status === 200 ? 'deleted' : 'failed';
         }
-        return { lives, sync, soon, status, setEnabled, resume, data, enrolled: function () { return !!since(env.login(), false); } };
+        return { lives, sync, soon, ledger, status, setEnabled, resume, data, enrolled: function () { return !!since(env.login(), false); } };
     }
     /* ---------------------------------------------------------------- the browser environment */
     const U = W.lmUtil;
@@ -1372,7 +1392,7 @@
         step();
     }
     W.LMLegendLegacy = Object.freeze({
-        lives: sync.lives, open, close, status: sync.status, setEnabled: sync.setEnabled, dataLink,
+        lives: sync.lives, ledger: sync.ledger, open, close, status: sync.status, setEnabled: sync.setEnabled, dataLink,
         core: Object.freeze({ make, hash, nsOf, lifeOf, awardOf, readQueue, readEnrol, summaryOf, cleanDetails, SERVICE, QUEUE_MAX, LIVES_PER_BATCH, SYNC_DELAY_MS, RETRY_MS, RETRIES, ACKED_MAX })
     });
 })();

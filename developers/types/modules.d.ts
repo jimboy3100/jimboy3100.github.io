@@ -949,6 +949,9 @@ interface LmLegacyRanking {
 interface LmLegendLegacyApi {
     /* the lives analytics.js just stored, with the login that was current then (another login drops them) */
     lives(games: readonly LmLegacyGame[], who?: LmLegacyLogin | null): void;
+    /* an award committed or merged into the daily ledger on this page (live-game.js, once per batch): the award pass
+     * walks again after the usual delay (#259 LL-R39) */
+    ledger(): void;
     /* the Legend tab into the Leagues window's area; close() drops every late answer */
     open(area: HTMLElement): void;
     close(): void;
