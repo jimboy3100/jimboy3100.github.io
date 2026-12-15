@@ -11506,32 +11506,37 @@ if (groups.on()) {
         lblOk, J(lblInfo));
 }
 {
-    /* #253 A2-04: the profile tab's 5 s menu sync (profile-sync.js, its real start code) starts only while the menu is
-     * shown: a menu already hidden when it starts (the old code started it anyway) waits for the menuVisibility hook */
+    /* #253 A2-04 / A6-06: the profile tab's 5 s menu sync (profile-sync.js, its real start code) and the economy
+     * countdown run on the menu's one 5 s clock (app-menu-visibility.js LmMenuClock, the real class): one interval
+     * for both views (each had its own), only while the menu is shown: a menu already hidden at the start waits
+     * for its show (A2-04), a hide stops it; the profile knows the economy redraws itself */
     const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
-    const a = ps.indexOf('var syncT = 0;'), b = ps.indexOf("_lmHooks.on('menuVisibility'", a);
-    const end = b > 0 ? ps.indexOf('});', b) + 3 : -1;
+    const mv = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-visibility.js'), 'utf8');
+    const cls = testHelpers.braceBlock(mv, 'class LmMenuClock');
+    const a = ps.indexOf('var tick = function'), b = ps.indexOf("every('profile', tick);", a);
+    const end = b > 0 ? b + "every('profile', tick);".length : -1;
     const run = (shown: boolean) => {
-        let started = 0, cleared = 0;
-        const hooks: Record<string, (d: { visible: boolean }) => void> = {};
+        let started = 0, cleared = 0, skipped: unknown = null;
         const c: Record<string, unknown> = {
             document: { hidden: false, getElementById: () => null },
-            application: { _lmMenuVisibleNow: () => shown },
-            _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void) { hooks[n] = f; } },
             setInterval() { started++; return 7; }, clearInterval() { cleared++; },
-            initMenuButtons: () => true, syncProfileTabUI() { }, revealFriendsBtnFromData() { }
+            initMenuButtons: () => false, syncProfileTabUI(skip: unknown) { skipped = skip; }, revealFriendsBtnFromData() { }
         };
         c['window'] = c;
-        vm.runInNewContext(ps.slice(a, end), c);
+        vm.runInNewContext('var lastShown = ' + shown + ';\n' + cls + '\nwindow.lmMenuClock = new LmMenuClock();\n' +
+            "window.lmMenuClock.every('economy', function () { });\n" + ps.slice(a, end) +
+            '\nwindow.show = function (v) { lastShown = v; window.lmMenuClock.sync(); }; window.tickNow = tick;', c);
         const atStart = started;
-        hooks['menuVisibility']?.({ visible: true });
+        (c['show'] as (v: boolean) => void)(true);
         const afterShow = started;
-        hooks['menuVisibility']?.({ visible: false });
-        return { atStart, afterShow, cleared };
+        (c['show'] as (v: boolean) => void)(false);
+        (c['tickNow'] as () => void)();
+        return { atStart, afterShow, cleared, skipped };
     };
-    const hidden = a > 0 && end > 0 ? run(false) : null, shownRun = a > 0 && end > 0 ? run(true) : null;
-    check('#253 A2-04: the profile sync starts at load only with the menu shown; a hidden menu starts it on its show, a hide stops it',
-        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1,
+    const ok = !!cls && a > 0 && end > 0;
+    const hidden = ok ? run(false) : null, shownRun = ok ? run(true) : null;
+    check('#253 A2-04 / A6-06: one 5 s menu clock for the profile sync and the economy countdown, started at load only with the menu shown; a hidden menu starts it on its show, a hide stops it; the profile skips the economy',
+        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1 && shownRun.skipped === true,
         J({ hidden, shownRun }));
 }
 if (groups.on()) {
