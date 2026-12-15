@@ -713,8 +713,50 @@
       "release": false
     },
     "hk-closeWindow": {
-      "label": "Close window",
+      "label": "Close window / open menu",
       "key": "ESC",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineAddKey": {
+      "label": "Cinematic editor: add camera key",
+      "key": "ALT+K",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineNudgeBack": {
+      "label": "Cinematic editor: move key back",
+      "key": "[",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineNudgeFwd": {
+      "label": "Cinematic editor: move key forward",
+      "key": "]",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineNudgeBackBig": {
+      "label": "Cinematic editor: move key back 1 s",
+      "key": "ALT+[",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineNudgeFwdBig": {
+      "label": "Cinematic editor: move key forward 1 s",
+      "key": "ALT+]",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cineDeleteKey": {
+      "label": "Cinematic editor: delete key",
+      "key": "ALT+DEL",
+      "type": "normal",
+      "release": false
+    },
+    "hk-cinePreview": {
+      "label": "Cinematic editor: preview",
+      "key": "ALT+P",
       "type": "normal",
       "release": false
     },

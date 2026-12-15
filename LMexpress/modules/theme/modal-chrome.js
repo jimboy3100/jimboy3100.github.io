@@ -605,7 +605,7 @@
             return overlayEsc(e);
         }
         /* the press "Close window" makes for a mouse or gamepad button: at the focused element (the page when that
-         * is a text field, whose own rules would keep it) */
+         * is a text field, whose own rules would keep it); true: a window took it */
         press() {
             var at = document.activeElement;
             if (!at || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || at.isContentEditable)

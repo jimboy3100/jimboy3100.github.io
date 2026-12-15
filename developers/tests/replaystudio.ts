@@ -399,6 +399,32 @@ check('file: game info padded for old readers (skins slot)', same(L.fileSpec([5]
             !!fnSrc && !rejected && failed === null && toldFailed === 1 && stale === null && told === 1 && !!ok && (ok as { entry: number }).entry === 1);
     })());
 }
+/* owner 2026-12-15 (no reserved keys): while the Studio drives a replay its key block follows the Hotkeys window's
+ * bindings (the real listener): split moved to X is blocked, Space bound to Show grid is not, a keyup is never
+ * blocked (a hold taken before the replay ends), typing is never blocked. The fixed key list blocked Space and
+ * let X split. */
+{
+    const rsJs = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+    const at = rsJs.indexOf('    var BLOCK_CMDS = {');
+    const end = at < 0 ? -1 : rsJs.indexOf('    }, true);\n', at);
+    const blockSrc = at < 0 || end < 0 ? '' : rsJs.slice(at, end + 14);
+    const lis: Record<string, Array<(e: unknown) => void>> = {};
+    const names: Record<number, string> = { 32: 'SPACE', 88: 'X', 87: 'W' };
+    const win = {
+        hotkeys: { X: 'hk-split', SPACE: 'hk-showGrid', W: 'hk-feed' } as Record<string, string>,
+        hotkeysSetup: { getPressedKey: (e: { keyCode: number }) => names[e.keyCode] || '' }
+    };
+    const doc = { addEventListener: (t: string, f: (e: unknown) => void) => { (lis[t] = lis[t] || []).push(f); } };
+    if (blockSrc) (new Function('window', 'document', 'P', 'active', blockSrc) as (...a: unknown[]) => void)(win, doc, { driving: true }, () => true);
+    const press = (type: string, keyCode: number, tagName = 'CANVAS') => {
+        const ev = { keyCode, target: { tagName }, stopped: false, stopImmediatePropagation() { ev.stopped = true; }, preventDefault() { } };
+        (lis[type] || []).forEach((f) => f(ev));
+        return ev.stopped;
+    };
+    const got = [press('keydown', 88), press('keydown', 32), press('keydown', 87), press('keyup', 88), press('keydown', 88, 'INPUT')];
+    check('owner 2026-12-15: the Replay Studio key block follows the bindings (split on X blocked, Space on Show grid and a keyup not, typing not) (' + got.join() + ')',
+        !!blockSrc && got.join() === 'true,false,true,false,false');
+}
 check('file: an older Studio object is replaced, not doubled', L.fileSpec([1, 'm', 'r', 'n', '{}', { lmrs: 1 }], { lmrs: 1, x: 1 }).filter((v) => v && typeof v === 'object').length === 1);
 
 /* 6. library entries */

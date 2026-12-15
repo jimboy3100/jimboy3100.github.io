@@ -1255,23 +1255,40 @@
     /* Node tests load this file without a page */
     if (!window.document || !window.document.createElement)
         return;
-    /* P0 fix: block game-action keys (split, feed, spawn, spectate) from reaching
+    /* P0 fix: block game-action commands (split, feed, spawn, spectate) from reaching
      * the game engine while Replay Studio is driving playback. This prevents macros
      * from firing, the player from accidentally spawning, and camera desyncs.
-     * active(): a paused replay left for a live server must not keep blocking them. */
-    var BLOCK_KEYS = { ' ': 1, w: 1, W: 1, e: 1, E: 1, r: 1, R: 1, t: 1, T: 1, Enter: 1, Escape: 1 };
+     * active(): a paused replay left for a live server must not keep blocking them.
+     * Owner 2026-12-15 (no reserved keys): blocked by the command the key is bound to in the Hotkeys window,
+     * not by a fixed key (Space, W, E, R, T, Enter, Esc were blocked whatever they were bound to, and split
+     * or feed moved to another key still ran). These are those keys' commands and their kin. A keyup is
+     * never blocked: the key handler releases only a press it took, and a hold taken before the replay
+     * (macro feed) ends on its keyup. */
+    var BLOCK_CMDS = {
+        'hk-split': 1, 'hk-doubleSplit': 1, 'hk-tripleSplit': 1, 'hk-popSplit': 1, 'hk-split16': 1, 'hk-crazyDoubleSplit': 1,
+        'hk-lineSplit': 1, 'hk-starburst': 1, 'hk-feed': 1, 'hk-macroFeed': 1, 'hk-macroFeedPerm': 1, 'hk-pause': 1,
+        'hk-showTop5': 1, 'hk-chatMessage': 1, 'hk-closeWindow': 1, 'hk-quickResp': 1, 'hk-freeSpectate': 1
+    };
     /* typing in a text box is not game input: those letters, space, Enter and Esc could not be
      * typed (a search box, chat, renaming a recording) and Esc did not close the box */
     /** @param {unknown} t an event target (an element or not) */
     var typingIn = function (t) { return !!(t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)); };
-    document.addEventListener('keydown', function (e) {
-        if (P.driving && BLOCK_KEYS[e.key] && !typingIn(e.target) && active()) {
-            e.stopImmediatePropagation();
-            e.preventDefault();
+    /* the game-action command a key press runs (the Hotkeys window's binding), else '' */
+    function rsBlockedCmd(e) {
+        var hs = window.hotkeysSetup, hk = window.hotkeys, name = '';
+        if (!hs || typeof hs.getPressedKey !== 'function' || !hk || typeof hk !== 'object')
+            return '';
+        try {
+            name = hs.getPressedKey(e);
         }
-    }, true);
-    document.addEventListener('keyup', function (e) {
-        if (P.driving && BLOCK_KEYS[e.key] && !typingIn(e.target) && active()) {
+        catch (eKey) {
+            return '';
+        }
+        var cmd = name && name !== 'spec-messageKey' && name !== 'spec-freeSpectate' && Object.prototype.hasOwnProperty.call(hk, name) ? hk[name] : '';
+        return cmd && Object.prototype.hasOwnProperty.call(BLOCK_CMDS, cmd) ? cmd : '';
+    }
+    document.addEventListener('keydown', function (e) {
+        if (P.driving && !typingIn(e.target) && rsBlockedCmd(e) && active()) {
             e.stopImmediatePropagation();
             e.preventDefault();
         }

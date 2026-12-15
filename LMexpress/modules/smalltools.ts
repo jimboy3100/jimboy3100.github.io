@@ -115,9 +115,7 @@
     /* what the browser does with a key of BROWSER_KEYS, in the chosen language ("closes the tab") */
     /** @param {string[]} b */
     function browserWhat(b: string[]) { return t('bk.' + b[1]); }
-    /* keys Legend Mod itself uses outside the hotkeys list (name of their use: a text key) */
-    /** @type {Record<string, string>} */
-    var BUILTIN_KEYS: Record<string, string> = { 'ESC': 'menuEsc' };
+    /* Legend Mod keeps no key outside the Hotkeys window (owner 2026-12-15): Esc is "Close window"'s default only */
 
     /* Report text without private data: the strings in secrets (nicks, clan tags, skin URLs,
      * ids) wherever they appear, key=value pairs of tokens / passwords / ids, JWTs, long hex or
@@ -394,7 +392,14 @@
     }
     /** @param {KeyboardEvent} e */
     function ringKey(e: KeyboardEvent) {
-        if (ring && (e.key === 'Escape' || e.keyCode === 27)) { e.preventDefault(); e.stopPropagation(); ringClose(false); }
+        if (ring && closeKey(e)) { e.preventDefault(); e.stopPropagation(); ringClose(false); }
+    }
+    /* the Hotkeys window's "Close window" key (hk-closeWindow, Escape by default; LMWinStack.closeKey), Escape
+     * without the window stack: a rebound key closes these, Escape bound to another command runs only that one */
+    /** @param {KeyboardEvent} e */
+    function closeKey(e: KeyboardEvent): boolean {
+        var ws = W.LMWinStack;
+        return ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27;
     }
     /* the right stick of the first connected pad (window.LMGamepad) */
     function ringPad() {
@@ -634,10 +639,10 @@
         if (s.chip.parentNode) s.chip.parentNode.removeChild(s.chip);
         D.body.classList.remove('lm-shot-on');
     }
-    /* Esc leaves screenshot mode only (it does not open the menu as well) */
+    /* the close key (Esc by default) leaves screenshot mode only (it does not open the menu as well) */
     /** @param {KeyboardEvent} e */
     function shotKey(e: KeyboardEvent) {
-        if (shot && (e.key === 'Escape' || e.keyCode === 27)) {
+        if (shot && closeKey(e)) {
             e.preventDefault();
             e.stopImmediatePropagation();
             if (D.getElementById('lm-st-shot-preview')) closePreview(); else shotOff();
@@ -979,13 +984,12 @@
     api['compose'] = function () { return composeShot(shotOpts()); };
     api['redactReport'] = redactReport;
     /* Checked by the hotkeys window when a key is pressed for a command (ogario.v4.js setHotkey):
-     * null = fine; { level: 'block' } = the browser or Legend Mod keeps that key, so it is refused;
+     * null = fine; { level: 'block' } = the browser keeps that key, so it is refused;
      * { level: 'warn' } = allowed, but the browser may still act on it. */
     api['keyCheck'] = /** @param {string | null | undefined} key the key name as the hotkeys window stores it */ function (key: string | null | undefined) {
         key = String(key || '');
         /* what: the reason in the chosen language; msg: the whole message for the toast */
         var res = /** @param {string} level @param {string} what */ function (level: string, what: string) { return { level: level, what: what, msg: t(level === 'block' ? 'kcBlock' : 'kcWarn', [key, what]) }; };
-        if (own(BUILTIN_KEYS, key)) return res('block', t('usedBy', t(BUILTIN_KEYS[key])));
         if (own(BROWSER_KEYS, key)) {
             var b = BROWSER_KEYS[key];
             if (b[0] === 'block' || b[0] === 'warn') return res(b[0], browserWhat(b));

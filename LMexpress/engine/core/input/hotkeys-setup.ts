@@ -503,7 +503,8 @@
             { id: 'chat', key: 'pkg.hk.catChat', icon: 'ogicon-bubbles3', ids: ['hk-chatMessage', 'hk-clearChat', 'hk-hideChat', 'hk-voiceChat', 'hk-wave', 'hk-minimapDraw'] },
             { id: 'commands', key: 'pkg.hk.catCommands', icon: 'ogicon-menu', ids: [] },
             { id: 'bots', key: 'pkg.hk.catBots', icon: 'ogicon-trophy', ids: ['hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-doubleBotSplit', 'hk-tripleBotSplit', 'hk-popBotSplit', 'hk-splitBot16', 'hk-splitBot32'] },
-            { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow'] }
+            { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow',
+                'hk-cineAddKey', 'hk-cineNudgeBack', 'hk-cineNudgeFwd', 'hk-cineNudgeBackBig', 'hk-cineNudgeFwdBig', 'hk-cineDeleteKey', 'hk-cinePreview'] }
         ],
         /* the category shown (Gameplay when the page opens) */
         _lmHkCat: 'gameplay',
@@ -938,14 +939,14 @@
         },
         setHotkey(key, id) {
             if (id && (this.lastPressedKey !== key || this.lastKeyId !== id)) {
-                /* A key the browser or Legend Mod keeps (Ctrl+W, Ctrl+T, Alt+F4, Esc...) would never reach
-                 * the game: refuse it and keep the old binding. Keys the browser may still act on are
-                 * allowed with a warning. (Another command's key moves that command, as before.) */
-                /* Esc is the "Close window" command's own (#233: its default, Esc never reaches another command) */
-                if (key !== 'DEL' && !(key === 'ESC' && id === 'hk-closeWindow')) {
+                /* A key the browser keeps (Ctrl+W, Ctrl+T, Alt+F4...) would never reach the game: refuse it and keep
+                 * the old binding. Keys the browser may still act on are allowed with a warning. Legend Mod keeps no
+                 * key of its own (owner 2026-12-15): Esc is "Close window"'s default, and another command may take it
+                 * as any key (it moves that command, as before). */
+                if (key !== 'DEL') {
                     var _lmKc = null;
                     try { _lmKc = window.LMSmallTools && typeof window.LMSmallTools.keyCheck === 'function' ? window.LMSmallTools.keyCheck(key) : null; } catch (eKc) { }
-                    if (!_lmKc && /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/.test(key)) _lmKc = { level: 'block', what: lmT('game2.hkKeptByBrowser') };
+                    if (!_lmKc && /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4)$/.test(key)) _lmKc = { level: 'block', what: lmT('game2.hkKeptByBrowser') };
                     if (_lmKc && _lmKc.level === 'block') {
                         this.showKeys(id);
                         if (window.toastr) toastr.warning(lmT('game2.hkBlocked', [_lmG1e(key), _lmG1e(_lmKc.what)]));

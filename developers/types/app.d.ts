@@ -1561,7 +1561,7 @@ declare var lmCounters: LmCounters;
 /* modules/smalltools.js (window.LMSmallTools); lmDebugReport checks it and redactReport before the call */
 /* the module's other tools too, and _core (the pure parts, developers/tests/smalltools.js) */
 /* keyCheck: a key the hotkeys window is given (hotkeys-setup.js setHotkey): null = fine, level 'block' =
- * the browser or Legend Mod keeps it, 'warn' = the browser may still act on it; what: the reason, msg: the toast */
+ * the browser keeps it, 'warn' = the browser may still act on it; what: the reason, msg: the toast */
 declare var LMSmallTools: {
     redactReport?(text: string): string;
     keyCheck?(key: string | null | undefined): { level: string; what: string; msg: string } | null;

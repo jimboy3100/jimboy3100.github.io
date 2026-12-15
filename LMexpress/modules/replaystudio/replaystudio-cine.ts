@@ -488,6 +488,8 @@
         _cineDragMoved?: boolean | undefined;
     };
     var selKey: CineSelKey | null = null;
+    /* the editor's key actions (set when its UI is built; RS.cine.key) */
+    var cineKeyAct: ((action: string) => boolean) | null = null;
     var tlZoom = 1;
     var tlPanStartMs = 0;
     var dragCleanup: (() => void) | null = null;
@@ -2148,27 +2150,21 @@
         rowKeyEdit.appendChild(btnDelSelKey);
         editArea.appendChild(rowKeyEdit);
 
-        wrapEl.addEventListener('keydown', function (ev) {
-            if (!canEnterCinematic().ok || activeExport) return;
-            var tgt = ev.target as { tagName?: string; isContentEditable?: boolean } | null;
-            if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)) return;
-            var ke = ev as KeyboardEvent;
-            if (ke.key === 'k' || ke.key === 'K') {
-                ke.preventDefault(); ke.stopPropagation();
-                addCameraKeyAtPlayhead();
-            } else if (ke.key === '[') {
-                ke.preventDefault(); ke.stopPropagation();
-                nudgeSelectedKey(ke.shiftKey ? -1000 : -200);
-            } else if (ke.key === ']') {
-                ke.preventDefault(); ke.stopPropagation();
-                nudgeSelectedKey(ke.shiftKey ? 1000 : 200);
-            } else if (ke.key === 'Delete' || ke.key === 'Backspace') {
-                if (selKey) { ke.preventDefault(); ke.stopPropagation(); deleteSelectedKey(); }
-            } else if (ke.key === ' ') {
-                ke.preventDefault(); ke.stopPropagation();
-                if (stateMode === 'preview') { stopPreview(true); paint(); } else startPreview();
+        /* #272: the editor's keys are Hotkeys window commands (hk-cineAddKey, hk-cineNudgeBack / Fwd, the large nudges,
+         * hk-cineDeleteKey, hk-cinePreview), run through RS.cine.key while the editor is shown; no key of its own */
+        cineKeyAct = function (action: string): boolean {
+            if (!canEnterCinematic().ok || activeExport) return false;
+            switch (action) {
+                case 'addKey': addCameraKeyAtPlayhead(); return true;
+                case 'nudgeBack': nudgeSelectedKey(-200); return true;
+                case 'nudgeFwd': nudgeSelectedKey(200); return true;
+                case 'nudgeBackBig': nudgeSelectedKey(-1000); return true;
+                case 'nudgeFwdBig': nudgeSelectedKey(1000); return true;
+                case 'deleteKey': if (!selKey) return false; deleteSelectedKey(); return true;
+                case 'preview': if (stateMode === 'preview') { stopPreview(true); paint(); } else startPreview(); return true;
             }
-        });
+            return false;
+        };
 
         /* Preview & Export bar + miniature compositor preview */
         var rowExp = document.createElement('div');
@@ -2546,6 +2542,12 @@
         onDispose: onDispose,
         onHide: onHide,
         isBusy: function () { return stateMode === 'preview' || !!activeExport; },
-        cancel: cancelExport
+        cancel: cancelExport,
+        /* #272: a cine editor command of the Hotkeys window (hotkeysCommand hk-cine*): runs only while the editor is
+         * shown; false when it did nothing */
+        key: function (action: string): boolean {
+            if (!cineKeyAct || !hostEl || !hostEl.isConnected || !hostEl.getClientRects().length) return false;
+            return cineKeyAct(action);
+        }
     };
 })();

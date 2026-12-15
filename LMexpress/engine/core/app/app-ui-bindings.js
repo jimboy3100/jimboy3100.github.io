@@ -374,7 +374,9 @@
                     if (!$(ev.target).closest('.lm-mb-slot-menu').length)
                         closeMbSlotMenu();
                 }).on('keydown.lmMbSlotMenu', /** @param {LmJqEvent} ev */ function (ev) {
-                    if (ev.key === 'Escape' || ev.keyCode === 27)
+                    /* the "Close window" key (Escape by default, LMWinStack.closeKey) */
+                    var wsS = window.LMWinStack;
+                    if (wsS && typeof wsS.closeKey === 'function' ? wsS.closeKey(ev) : ev.key === 'Escape' || ev.keyCode === 27)
                         closeMbSlotMenu();
                 });
             });
@@ -547,7 +549,8 @@
                     if (!$(e3.target).closest('.lm-pacc-menu').length)
                         closeAccMenu();
                 }).on('keydown.lmPaccMenu', function (e3) {
-                    if (e3.key === 'Escape' || e3.keyCode === 27) {
+                    var wsA = window.LMWinStack;
+                    if (wsA && typeof wsA.closeKey === 'function' ? wsA.closeKey(e3) : e3.key === 'Escape' || e3.keyCode === 27) {
                         closeAccMenu();
                         badge.focus();
                     }

@@ -2663,6 +2663,7 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                         </div>
                         <input id="lm-wh2" class="lm-wh-in" style="margin-left: 30px; width: calc(100% - 30px);" placeholder="Discord Webhook URL 2" value="${lmEsc(win.LM_MASTER.discord.webhook2)}">
                         <label style="font-size:10px;color:#9aa0a6;margin-left:30px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;"><input type="checkbox" id="lm-auto-d" ${win.LM_MASTER.discord.autoSend ? 'checked' : ''} style="margin:0;width:13px;height:13px;accent-color:#5865F2;"> Auto-post to Discord on "Play"</label>
+                        <div style="font-size:10px;color:#9aa0a6;margin-left:30px;">Open this window: <button type="button" id="lm-search-key" class="lm-btn-s" style="padding:0 6px;font-size:10px;">${lmEsc(ldaSearchKey() || '—')}</button></div>
                     </div>
                 </div>
             </div>
@@ -2688,6 +2689,12 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
             const checked = (e.target as HTMLInputElement).checked;
             localStorage.setItem("lmAutoDiscord", String(checked));
             win.LM_MASTER.discord.autoSend = checked;
+        };
+
+        document.getElementById('lm-search-key')!.onclick = (e) => {
+            e.preventDefault();
+            ldaChoosing = !ldaChoosing;
+            ldaShowSearchKey();
         };
 
         setupDragging(document.getElementById('lm-main-win')!, document.getElementById('lm-drag')!);
@@ -2758,7 +2765,49 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         });
     }
 
-    /* the player search window: Backspace in the menu and the Companion's Team tab (#258) */
+    /* #272: the key that opens the player search (Backspace by default), named as Delta names its keys (its global
+     * Keyboard.resolveKey: BACK_SPACE, CTRL+F...). Saved in lmDeltaSearchKey ('' none). A key Delta's own Hotkeys use
+     * is Delta's: it is refused when chosen, and a Delta binding made later wins at the press (no second action). */
+    const LDA_SEARCH_KEY = 'lmDeltaSearchKey', LDA_SEARCH_DEF = 'BACK_SPACE';
+    function ldaKeyName(e: KeyboardEvent): string {
+        const kb = (win as unknown as { Keyboard?: { resolveKey?(ev: KeyboardEvent): { key: string } } }).Keyboard;
+        try { if (kb && typeof kb.resolveKey === 'function') return String(kb.resolveKey(e).key || ''); } catch (_) { }
+        const c = e.keyCode, bare = c === 8 ? 'BACK_SPACE' : c >= 65 && c <= 90 || c >= 48 && c <= 57 ? String.fromCharCode(c) : c >= 112 && c <= 123 ? 'F' + (c - 111) : '';
+        if (!bare) return '';
+        return (e.ctrlKey ? 'CTRL+' : '') + (e.altKey ? 'ALT+' : '') + bare;
+    }
+    function ldaSearchKey(): string {
+        try { const v = localStorage.getItem(LDA_SEARCH_KEY); return v === null ? LDA_SEARCH_DEF : v; } catch (_) { return LDA_SEARCH_DEF; }
+    }
+    /* Delta's own Hotkeys window binds this key (its keyMaster index by key, BindField.key = 0) */
+    function ldaDeltaUses(name: string): boolean {
+        const km = win.keyMaster as unknown as { by?: Record<number, Record<string, unknown[] | undefined> | undefined> } | undefined;
+        const list = km && km.by && km.by[0] ? km.by[0][name] : undefined;
+        return !!(list && list.length);
+    }
+    let ldaChoosing = false;
+    function ldaShowSearchKey(): void {
+        const b = document.getElementById('lm-search-key');
+        if (b) b.textContent = ldaChoosing ? 'press a key…' : (ldaSearchKey() || '—');
+    }
+    /* a key pressed while choosing: Esc keeps it, Delete unbinds, a key Delta uses is refused, another is saved */
+    function ldaChooseKey(e: KeyboardEvent): void {
+        const name = ldaKeyName(e);
+        if (!name || /^(CTRL|ALT|SHIFT)$/.test(name)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        ldaChoosing = false;
+        if (name === 'ESC') { ldaShowSearchKey(); return; }
+        if (name !== 'DEL' && ldaDeltaUses(name)) {
+            if (win.toastr) win.toastr.warning('[LM] ' + lmEsc(name) + ' is used by a Delta hotkey');
+            ldaShowSearchKey();
+            return;
+        }
+        try { localStorage.setItem(LDA_SEARCH_KEY, name === 'DEL' ? '' : name); } catch (_) { }
+        ldaShowSearchKey();
+    }
+
+    /* the player search window: its key (Backspace by default) in the menu and the Companion's Team tab (#258) */
     function openSearch(): void {
         /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
         if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in')) injectHUD();
@@ -2939,10 +2988,15 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
                 if (pss) hijackUI(lmDeltaInput(document, "tag"), pss);
 
                 // --- LISTENERS ---
+                /* #272: the search key is the one chosen in the search window (Backspace by default); a key Delta's own
+                 * Hotkeys bind is Delta's (no second action), typing never opens it */
                 document.addEventListener('keydown', (e) => {
+                    if (ldaChoosing) { ldaChooseKey(e); return; }
+                    if (e.repeat) return;
                     const active = document.activeElement as HTMLElement | null;
                     const isEditable = !!active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable);
-                    if (e.keyCode === 8 && !isEditable) {
+                    const key = ldaSearchKey(), name = key && !isEditable ? ldaKeyName(e) : '';
+                    if (name && name === key && !ldaDeltaUses(name)) {
                         e.preventDefault();
                         openSearch();
                     }

@@ -120,14 +120,143 @@
     }
     /* the R / T macros still running (setIntervalX): stopped with the held keys (#133 D1) */
     var _tinyMacroTimers = new Set();
+    /* the action each held key started (keyCode -> action id): its keyup ends that one, also after a rebind */
+    var _tinyHeldAct = {};
     function _tinyReleaseHeldKeys() {
         keysHold = {};
+        _tinyHeldAct = {};
         if (ejectorLoop) {
             clearInterval(ejectorLoop);
             ejectorLoop = null;
         }
         _tinyMacroTimers.forEach(function (id) { window.clearInterval(id); });
         _tinyMacroTimers.clear();
+    }
+    var TINY_ACTS = [
+        { id: 'list', def: '`', label: 'Toggle selectable leaderboard list' },
+        { id: 'eject', def: 'E', label: 'Shoot mass cont.' },
+        { id: 'feed7', def: 'R', label: 'Shoot mass 7 times' },
+        { id: 'split4', def: 'T', label: 'Split into 16 pieces' },
+        { id: 'stop', def: 'S', label: 'Stop movement' },
+        { id: 'skins', def: 'V', label: 'Skin panel' },
+        { id: 'shop', def: 'B', label: 'Shop panel' },
+        { id: 'xp', def: 'N', label: 'XP Boost panel' },
+        { id: 'mass', def: 'M', label: 'Mass Boost panel' },
+        { id: 'coins', def: ',', label: 'Free coins panel' },
+        { id: 'up', def: 'UP', label: 'Move up' }, { id: 'left', def: 'LEFT', label: 'Move left' },
+        { id: 'down', def: 'DOWN', label: 'Move down' }, { id: 'right', def: 'RIGHT', label: 'Move right' },
+        { id: 'up2', def: 'I', label: 'Move up (2)' }, { id: 'left2', def: 'J', label: 'Move left (2)' },
+        { id: 'down2', def: 'K', label: 'Move down (2)' }, { id: 'right2', def: 'L', label: 'Move right (2)' },
+        { id: 'feedOut', def: 'W', label: "Game's feed key", out: true },
+        { id: 'splitOut', def: 'SPACE', label: "Game's split key", out: true }
+    ];
+    for (var _tinyN = 1; _tinyN <= 10; _tinyN++)
+        TINY_ACTS.push({ id: 'copy' + _tinyN, def: String(_tinyN % 10), label: 'Copy leaderboard name #' + _tinyN });
+    var TINY_NAMES = { 32: 'SPACE', 13: 'ENTER', 27: 'ESC', 8: 'BACKSPACE', 46: 'DEL', 9: 'TAB', 37: 'LEFT', 38: 'UP', 39: 'RIGHT', 40: 'DOWN',
+        188: ',', 190: '.', 191: '/', 192: '`', 219: '[', 220: '\\', 221: ']', 186: ';', 222: "'" };
+    /* a key press's name (CTRL+ / ALT+ / SHIFT+ and the key), '' for a bare modifier */
+    function _tinyKeyName(e) {
+        var kc = e.which || e.keyCode, k = kc >= 65 && kc <= 90 || kc >= 48 && kc <= 57 ? String.fromCharCode(kc) : (TINY_NAMES[kc] || '');
+        if (!k)
+            return '';
+        return (e.ctrlKey ? 'CTRL+' : '') + (e.altKey ? 'ALT+' : '') + (e.shiftKey ? 'SHIFT+' : '') + k;
+    }
+    var tinyKeys = {};
+    function _tinyKeysLoad() {
+        var saved = {};
+        try {
+            var v = JSON.parse(_tinyLsGet('tinyKeys') || '{}');
+            if (v && typeof v === 'object' && !Array.isArray(v))
+                saved = v;
+        }
+        catch (_e) { }
+        var next = {}, used = {};
+        TINY_ACTS.forEach(function (a) {
+            var k = Object.prototype.hasOwnProperty.call(saved, a.id) && typeof saved[a.id] === 'string' ? String(saved[a.id]) : a.def;
+            /* a key saved twice stays with the first action (the list order), the later one is unbound */
+            if (k && !a.out) {
+                if (used[k])
+                    k = '';
+                else
+                    used[k] = a.id;
+            }
+            next[a.id] = k;
+        });
+        tinyKeys = next;
+    }
+    /* the action a key name runs ('' none) */
+    function _tinyKeyAction(name) {
+        if (!name)
+            return '';
+        for (var i = 0; i < TINY_ACTS.length; i++)
+            if (!TINY_ACTS[i].out && tinyKeys[TINY_ACTS[i].id] === name)
+                return TINY_ACTS[i].id;
+        return '';
+    }
+    /* gives the key to the action ('' unbinds); returns the action that lost it ('' none) */
+    function _tinyKeySet(id, key) {
+        var lost = '', act = TINY_ACTS.filter(function (a) { return a.id === id; })[0];
+        if (!act)
+            return '';
+        if (key && !act.out)
+            TINY_ACTS.forEach(function (a) { if (!a.out && a.id !== id && tinyKeys[a.id] === key) {
+                tinyKeys[a.id] = '';
+                lost = a.id;
+            } });
+        tinyKeys[id] = key;
+        _tinyLsSet('tinyKeys', JSON.stringify(tinyKeys));
+        return lost;
+    }
+    /* a game key the macros press, as its keyCode (0: unbound or no code here) */
+    function _tinyOutCode(id) {
+        var k = tinyKeys[id] || '';
+        if (/^[A-Z0-9]$/.test(k))
+            return k.charCodeAt(0);
+        for (var c in TINY_NAMES)
+            if (TINY_NAMES[c] === k)
+                return +c;
+        return 0;
+    }
+    function _tinyPressGameKey(id) {
+        var code = _tinyOutCode(id);
+        if (!code)
+            return;
+        if (window.onkeydown)
+            window.onkeydown({ keyCode: code });
+        if (window.onkeyup)
+            window.onkeyup({ keyCode: code });
+    }
+    _tinyKeysLoad();
+    /* the action whose key is being chosen ('' none) */
+    var _tinyCapture = '';
+    function _tinyRenderKeys() {
+        var box = document.getElementById('tinyKeys');
+        if (!box)
+            return;
+        box.textContent = '';
+        var host = box;
+        TINY_ACTS.forEach(function (a) {
+            var row = document.createElement('span'), b = document.createElement('b');
+            b.setAttribute('data-tiny-act', a.id);
+            b.style.cssText = 'background-color:#333;color:#EEE;padding:1px 5px;border-radius:3px;min-width:20px;display:inline-block;margin:1px 4px 1px 0;text-align:center;cursor:pointer;';
+            b.textContent = _tinyCapture === a.id ? 'press a key…' : (tinyKeys[a.id] || '—');
+            row.style.cssText = 'display:inline-block;min-width:150px;';
+            row.appendChild(b);
+            row.appendChild(document.createTextNode(a.label));
+            host.appendChild(row);
+        });
+    }
+    /* a key pressed while choosing: Esc keeps the old key, Backspace / Delete unbinds, another key is given */
+    function _tinyCaptureKey(e) {
+        var name = _tinyKeyName(e);
+        if (!name)
+            return;
+        e.preventDefault();
+        var id = _tinyCapture;
+        _tinyCapture = '';
+        if (name !== 'ESC')
+            _tinyKeySet(id, name === 'BACKSPACE' || name === 'DEL' ? '' : name);
+        _tinyRenderKeys();
     }
     function _tinyGetCanvas() {
         return document.getElementById('canvas');
@@ -215,12 +344,19 @@
         }
         $('#instructions')
             .html('<div style="text-align: center;"><strong>Instructions</strong>Move your mouse to control your cell<br>Press <b>Space</b> to split<br>Press <b>W</b> to eject some mass</div><hr style="margin: 10px 0px;">')
-            .append('<div><strong>Ingame Shortcuts / Macros</strong><span style="width: 300px; text-align: center;"><b>~</b> Toggle selectable leaderboard list</span><span style="width: 300px; text-align: center;"><b>1</b> - <b>0</b> Copy leaderboard name #1 to #10</span><span style="width: 300px; text-align: center;"><b>Arrow</b> OR <b>IJKL</b> Alternate movement keys</span><span style="margin-top: 6px;"><b>E</b> Shoot mass cont.</span><span><b>R</b> Shoot mass 7 times</span><span><b>T</b> Split into 16 pieces</span><span><b>S</b> Stop movement</span><span><b>V</b> Skin panel</span><span><b>B</b> Shop panel</span><span><b>N</b> XP Boost panel</span><span><b>M</b> Mass Boost panel</span><span><b>,</b> Free coins panel</span></div>')
+            .append('<div><strong>Ingame Shortcuts / Macros</strong><small>Click a key to change it</small><div id="tinyKeys"></div></div>')
             .after('<div style="font-size: 75%; float: right; margin-bottom: 6px !important;">Part of the Legend Mod Project. <a href="#" class="modInfo-toggler">More Info</a></div>');
         $('#instructions div').css({ 'color': '#555', 'padding': '0px 10px', 'font-size': '12px', 'margin': '12px 0px' });
         $('#instructions strong').css({ 'color': '#333', 'display': 'block', 'margin-bottom': '6px', 'text-align': 'center', 'font-size': '16px' });
         $('#instructions b').css({ 'background-color': '#333', 'color': '#EEE', 'padding': '1px 5px', 'border-radius': '3px', 'min-width': '20px', 'display': 'inline-block', 'margin': '1px 0px', 'text-align': 'center' });
         $('#instructions span').css({ 'display': 'inline-block', 'min-width': '150px' });
+        _tinyRenderKeys();
+        $(document).on('click', '[data-tiny-act]', function (ev) {
+            ev.preventDefault();
+            var id = this.getAttribute('data-tiny-act') || '';
+            _tinyCapture = _tinyCapture === id ? '' : id;
+            _tinyRenderKeys();
+        });
         $('footer.tosBox.left').removeClass('left').addClass('gamemodes').css({ 'position': 'absolute', 'bottom': '32px', 'right': '0px', 'font-size': '12px', 'background-color': '#3071A9', 'border-radius': '15px 0px 0px 15px', 'padding-left': '18px' });
         $('footer.tosBox.right').removeClass('right').addClass('tos').css({ 'position': 'absolute', 'bottom': '2px', 'right': '0px', 'font-size': '12px', 'background-color': '#3071A9', 'border-radius': '15px 0px 0px 15px', 'padding-left': '18px' })
             .after('<footer class="tosBox homepage" style="position: absolute; bottom: 0px; right: 280px; background-color: #398439; border-radius: 5px 5px 0px 0px;"><a href="https://legendmod.joomla.com/en/" target="_blank">Homepage</a></footer>');
@@ -443,10 +579,11 @@
         }
     }
     function hookKeys() {
-        /* Standalone Tiny keeps its historical shortcuts. When full Legend Mod is
-         * active, its configurable hotkey dispatcher owns the keyboard exclusively;
-         * hard-coded Tiny V/B/E/etc must not act beside user-defined bindings. */
-        var legendOwnsKeys = function () { return !!(window._lmInputHandlersBound && window.hotkeysSetup); };
+        /* Standalone Tiny's keys are its own map (tinyKeys, click a key in the instructions to change it). When full
+         * Legend Mod is active, its Hotkeys window owns the keyboard exclusively: no Tiny key acts beside it (#272) */
+        var legendOwnsKeys = function () {
+            return !!(window._lmInputHandlersBound && window.hotkeysSetup) || !!(document.documentElement && document.documentElement.hasAttribute('data-lm-hotkeys'));
+        };
         $(document).on('keyup', function (e) {
             if (legendOwnsKeys()) {
                 _tinyReleaseHeldKeys();
@@ -454,94 +591,96 @@
             }
             var key = e.which || e.keyCode;
             keysHold[key] = false;
-            if (key == 69) { // key E
+            /* the action this key's press started ends (also after a rebind meanwhile) */
+            var act = _tinyHeldAct[key];
+            delete _tinyHeldAct[key];
+            if (act === 'eject') {
                 if (ejectorLoop)
                     clearInterval(ejectorLoop);
                 ejectorLoop = null;
             }
-            else if (key >= 37 && key <= 40 || key >= 73 && key <= 76)
+            else if (act && _tinyMoveActs[act])
                 handleMovementKeys();
         });
         $(document).on('keydown', function (e) {
+            if (_tinyCapture) {
+                _tinyCaptureKey(e);
+                return;
+            }
             if (legendOwnsKeys()) {
                 _tinyReleaseHeldKeys();
                 return;
             }
             var key = e.which || e.keyCode;
-            var spKeys = e.ctrlKey || e.altKey || e.shiftKey;
             var ae = document.activeElement;
             var inEditable = !!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable));
-            if ($('#overlays').is(':hidden') && !spKeys && !inEditable) {
-                if (key == 27) {
-                    overlaysOpened = true; // key ESC
-                    _tinyReleaseHeldKeys();
-                }
-                if (!keysHold[key]) {
-                    if (key == 69) { // key E
-                        if (!ejectorLoop) {
-                            ejectorLoop = setInterval(function () {
-                                if (window.onkeydown)
-                                    window.onkeydown({ keyCode: 87 });
-                                if (window.onkeyup)
-                                    window.onkeyup({ keyCode: 87 });
-                            }, 10);
-                        }
-                    }
-                    else if (key == 82) { // key R
-                        setIntervalX(function () {
-                            if (window.onkeydown)
-                                window.onkeydown({ keyCode: 87 }); // key W
-                            if (window.onkeyup)
-                                window.onkeyup({ keyCode: 87 });
-                        }, 120, 7);
-                    }
-                    else if (key == 84) { // key T
-                        setIntervalX(function () {
-                            if (window.onkeydown)
-                                window.onkeydown({ keyCode: 32 }); // key SPACE
-                            if (window.onkeyup)
-                                window.onkeyup({ keyCode: 32 });
-                        }, 60, 4);
-                    }
-                    else if (key == 83) { // key S
-                        var cEl = _tinyGetCanvas();
-                        if (cEl)
-                            cEl.dispatchEvent(new MouseEvent('mousemove', { 'clientX': window.innerWidth / 2, 'clientY': window.innerHeight / 2 }));
-                    }
-                    else if (key == 86)
-                        showPanel(2); // key V
-                    else if (key == 66)
-                        showPanel(1); // key B
-                    else if (key == 78)
-                        showPanel(3); // key N
-                    else if (key == 77)
-                        showPanel(4); // key M
-                    else if (key == 188)
-                        showPanel(5); // key ,
-                }
-                keysHold[key] = true;
-                if (key >= 37 && key <= 40 || key >= 73 && key <= 76)
-                    handleMovementKeys();
+            if (inEditable)
+                return;
+            var spKeys = e.ctrlKey || e.altKey || e.shiftKey;
+            /* agar.io's own Esc opens its menu: the held macros end (the game's key, not one of Tiny's) */
+            if (key == 27 && !spKeys && $('#overlays').is(':hidden')) {
+                overlaysOpened = true;
+                _tinyReleaseHeldKeys();
             }
-            if (!inEditable) {
-                if (key == 192) { // key ~
-                    $('#playerListBox a').eq(0).click();
-                    keysHold[key] = true;
-                }
-                else if (key >= 48 && key <= 57 && !spKeys) { // keys 0-9
-                    var playerPos = key == 48 ? 9 : key - 49;
-                    if (topPlayers[playerPos] !== undefined) {
-                        var newName = topPlayers[playerPos];
-                        var cnfrm = confirm('Copy "' + newName + '" to current profile?');
-                        if (cnfrm)
-                            $('#nick').val(newName).change();
-                    }
-                }
+            var act = _tinyKeyAction(_tinyKeyName(e));
+            if (!act || keysHold[key])
+                return;
+            keysHold[key] = true;
+            _tinyHeldAct[key] = act;
+            /* the leaderboard list and the name copies work with the menu shown too, the macros only while playing */
+            if (act === 'list') {
+                $('#playerListBox a').eq(0).click();
+                return;
             }
+            if (/^copy\d+$/.test(act)) {
+                var playerPos = parseInt(act.slice(4), 10) - 1;
+                if (topPlayers[playerPos] !== undefined) {
+                    var newName = topPlayers[playerPos];
+                    var cnfrm = confirm('Copy "' + newName + '" to current profile?');
+                    if (cnfrm)
+                        $('#nick').val(newName).change();
+                }
+                return;
+            }
+            if (!$('#overlays').is(':hidden'))
+                return;
+            if (act === 'eject') {
+                if (!ejectorLoop)
+                    ejectorLoop = setInterval(function () { _tinyPressGameKey('feedOut'); }, 10);
+            }
+            else if (act === 'feed7')
+                setIntervalX(function () { _tinyPressGameKey('feedOut'); }, 120, 7);
+            else if (act === 'split4')
+                setIntervalX(function () { _tinyPressGameKey('splitOut'); }, 60, 4);
+            else if (act === 'stop') {
+                var cEl = _tinyGetCanvas();
+                if (cEl)
+                    cEl.dispatchEvent(new MouseEvent('mousemove', { 'clientX': window.innerWidth / 2, 'clientY': window.innerHeight / 2 }));
+            }
+            else if (act === 'skins')
+                showPanel(2);
+            else if (act === 'shop')
+                showPanel(1);
+            else if (act === 'xp')
+                showPanel(3);
+            else if (act === 'mass')
+                showPanel(4);
+            else if (act === 'coins')
+                showPanel(5);
+            else if (_tinyMoveActs[act])
+                handleMovementKeys();
         });
     }
+    /* the movement actions (two keys each by default: the arrows and IJKL) */
+    var _tinyMoveActs = { up: true, left: true, down: true, right: true, up2: true, left2: true, down2: true, right2: true };
+    function _tinyMoveHeld(dir) {
+        for (var k in _tinyHeldAct)
+            if (keysHold[+k] && (_tinyHeldAct[k] === dir || _tinyHeldAct[k] === dir + '2'))
+                return true;
+        return false;
+    }
     function handleMovementKeys() {
-        var left = keysHold[37] || keysHold[74], up = keysHold[38] || keysHold[73], right = keysHold[39] || keysHold[76], down = keysHold[40] || keysHold[75];
+        var left = _tinyMoveHeld('left'), up = _tinyMoveHeld('up'), right = _tinyMoveHeld('right'), down = _tinyMoveHeld('down');
         var cEl = _tinyGetCanvas();
         if (!cEl)
             return;

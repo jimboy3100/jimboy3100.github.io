@@ -302,7 +302,9 @@
                 $(document).on('mousedown.lmMbSlotMenu', /** @param {LmJqEvent} ev */ function (ev: LmJqEvent) {
                     if (!$(ev.target).closest('.lm-mb-slot-menu').length) closeMbSlotMenu();
                 }).on('keydown.lmMbSlotMenu', /** @param {LmJqEvent} ev */ function (ev: LmJqEvent) {
-                    if (ev.key === 'Escape' || ev.keyCode === 27) closeMbSlotMenu();
+                    /* the "Close window" key (Escape by default, LMWinStack.closeKey) */
+                    var wsS = window.LMWinStack;
+                    if (wsS && typeof wsS.closeKey === 'function' ? wsS.closeKey(ev as unknown as KeyboardEvent) : ev.key === 'Escape' || ev.keyCode === 27) closeMbSlotMenu();
                 });
             });
             if (!app._lmMbSlotEv && window.LMEvents && typeof window.LMEvents.on === 'function') {
@@ -460,7 +462,8 @@
                 $(document).on('mousedown.lmPaccMenu', function (e3: LmJqEvent) {
                     if (!$(e3.target).closest('.lm-pacc-menu').length) closeAccMenu();
                 }).on('keydown.lmPaccMenu', function (e3: LmJqEvent) {
-                    if (e3.key === 'Escape' || e3.keyCode === 27) { closeAccMenu(); badge.focus(); }
+                    var wsA = window.LMWinStack;
+                    if (wsA && typeof wsA.closeKey === 'function' ? wsA.closeKey(e3 as unknown as KeyboardEvent) : e3.key === 'Escape' || e3.keyCode === 27) { closeAccMenu(); badge.focus(); }
                 });
             });
             $(document).on("click", "#prev-profile", function () {
