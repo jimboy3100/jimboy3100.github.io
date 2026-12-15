@@ -497,11 +497,11 @@
                 /* data-i18n: the row follows a language change */
                 row.append($('<span class="lm-presets-title"></span>').append($('<span data-i18n="lmPresets"></span>').text(_lmMhT('lmPresets', 'Presets')), ':'));
                 Object.keys(presets).forEach(function (id) {
-                    var pBtn = $('<button type="button" class="btn btn-xs lm-preset-btn"></button>').attr({ 'data-preset': id, 'data-i18n': presets[id].key }).text(_lmMhT(presets[id].key, presets[id].en)).appendTo(row);
+                    var pBtn = $('<button type="button" class="btn btn-xs btn-default lm-preset-btn"></button>').attr({ 'data-preset': id, 'data-i18n': presets[id].key }).text(_lmMhT(presets[id].key, presets[id].en)).appendTo(row);
                     if (presets[id].tip)
                         pBtn.attr({ title: _lmMhT(/** @type {string} checked just before */ (presets[id].tip), ''), 'data-i18n-title': presets[id].tip });
                 });
-                var undoBtn = $('<button type="button" class="btn btn-xs lm-preset-undo" data-i18n="lmPresetUndo"></button>').text(_lmMhT('lmPresetUndo', 'Undo preset')).appendTo(row);
+                var undoBtn = $('<button type="button" class="btn btn-xs btn-default lm-preset-undo" data-i18n="lmPresetUndo"></button>').text(_lmMhT('lmPresetUndo', 'Undo preset')).appendTo(row);
                 undoBtn.toggle(!!undoSnap);
                 /* the stored copy read again (after an import): Undo then puts back the imported
                  * copy, or nothing when the import had none, never the values from before it */
@@ -658,12 +658,11 @@
                 if (!document.getElementById('lm-presets-style')) {
                     var st2 = document.createElement('style');
                     st2.id = 'lm-presets-style';
-                    /* owner 2026-12-15: the theme's colours (as the small buttons of the windows, .lm-mini-btn), a row's 12px name */
+                    /* owner 2026-12-15: the theme's colours (btn-default, the one neutral button rule of setMenuButtons, as the small buttons of the windows), a row's 12px name */
                     st2.textContent = '.lm-presets-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-top:4px;padding-bottom:4px;font-size:12px}' +
                         '.lm-presets-row .lm-presets-title{margin-right:2px}' +
-                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;color:var(--lm-tc,#fff);background:var(--lm-w-btn,rgba(255,255,255,.12));border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px)}' +
-                        '.lm-presets-row .btn:hover,.lm-presets-row .btn:focus{color:var(--lm-tc,#fff);background:var(--lm-w-btn-h,rgba(255,255,255,.2))}' +
-                        '.lm-presets-row .lm-preset-undo{border-color:var(--lm-mc,#01d9cc)}';
+                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;border-radius:var(--lm-radius-s,4px)}' +
+                        '.lm-presets-row .btn.lm-preset-undo{border-color:var(--lm-mc,#01d9cc)!important}';
                     document.head.appendChild(st2);
                 }
             })();

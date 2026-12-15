@@ -7888,8 +7888,10 @@ if (groups.on()) {
             /'\.lm-hist-row\{[^}']*background:var\(--lm-w-field,var\(--lm-pc2,#002f52\)\);/.test(hist) && hist.indexOf('background:var(--lm-w-btn,rgba(255,255,255,.04))') < 0 &&
             pot.indexOf("background:linear-gradient(' + colors.bg + ',' + colors.bg + '),var(--lm-w-field,' + t.pc2 + ');") > 0 &&
             pot.indexOf(";background:' + colors.bg + ';") < 0 &&
-            /* the preview's Cancel (btn-default) is not white on white (headless Chrome: contrast 1:1) */
-            hist.indexOf("'.lm-hist-pbtns .btn-default{background:var(--lm-w-btn,rgba(255,255,255,.06));") > 0;
+            /* the preview's Cancel (btn-default) is not white on white (headless Chrome: contrast 1:1): the one
+             * .btn-default rule of setMenuButtons gives it the menu text colour on a light tint of it */
+            hist.indexOf('.lm-hist-pbtns .btn-default{') < 0 &&
+            rdJs('LMexpress/engine/core/app/app-theme-apply.ts').indexOf("'.btn.btn-default{color:var(--lm-tc,#fff)!important;background-color:var(--lm-w-btn,rgba(255,255,255,.12))!important;border:1px solid var(--lm-pc2,rgba(255,255,255,.2))!important}'") > 0;
         check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, no referral link on the game over card (Share: the plain site address), fields, title bars, Settings History rows and potion cards backed by panel colour 2',
             Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goNoRef && fieldBacking && restBacking,
             J({ trap, histFocus, goTouch, goNoRef, fieldBacking, restBacking }));
