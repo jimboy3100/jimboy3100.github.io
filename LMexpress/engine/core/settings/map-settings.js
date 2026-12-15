@@ -419,7 +419,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     autoOpenFullPotions: { owner: 'mass', consumers: ['app-menu', 'potions', 'economy-handlers'] },
     autoSkipBrewTokens: { owner: 'mass', consumers: ['app-menu', 'potions', 'economy-handlers'] },
     quickResp: { owner: 'respawn', consumers: ['app-respawn', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
-    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
+    autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
     deathParticles: { owner: 'effects', consumers: ['render-pixi-deathfx'] },
     eatPulse: { owner: 'effects', consumers: ['map-settings', 'render-pixi-deathfx', 'agar-world-updates'] },
     clanTrophyReports: { owner: 'daily trophies (challenges/core/live-game, clan-ffa)', consumers: ['live-game'] },

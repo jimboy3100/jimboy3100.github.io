@@ -488,7 +488,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         sound: cut4('\n        playSound(audio) {\n', '        setFBIDs() {'),
         spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath(late) {\n'),
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
-        resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
+        /* autoResp with the check it asks first (_lmAutoRespawnDue, #270 RESP-03); an older core: autoResp alone */
+        resp: cut4('        _lmAutoRespawnDue() {\n', '        setAutoResp() {') || cut4('        autoResp() {\n', '        setAutoResp() {'),
         /* showMenu(value, mode): its Expanding Land death mode (#266 FX-WORLD-25); an older core: showMenu(value) */
         menu: cut4('        showMenu(value, mode) {\n', '        escapeHTML: function') || cut4('        showMenu(value) {\n', '        escapeHTML: function'),
         /* the menu owner's put-off show (app-menu-visibility.js lmNow, sessionNow, LmMenuPending, pending: #266
