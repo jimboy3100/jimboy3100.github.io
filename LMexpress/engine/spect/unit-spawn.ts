@@ -9,22 +9,33 @@
 (function () {
     'use strict';
     window._lmMergeDescriptors(Spect.prototype, {
-        /** @param {boolean} [releaseOnly] */
         /*
          * If the multibox login popup is cancelled or blocked, window.MultiPending
          * stayed set and hijacked the next MAIN login. Release it after 60 s and let
          * this unit play as guest (_lmLoginEnd: a unit nobody asked for meanwhile waits for the
-         * player's choice instead of spawning by itself).
+         * player's choice instead of spawning by itself). The timer is the login wait's own
+         * (#266 FX-MB-11): a socket of this unit that closes or reconnects meanwhile leaves it
+         * running (clearAsyncState does not touch it), so the wait ends within its 60 s whatever
+         * the sockets do. Only the socket that waited plays as guest (_lmLoginEnd: _lmPendBound); a
+         * later one sent its nick itself.
          */
-        _armMultiPendingTimeout(releaseOnly?: boolean) {
+        _armMultiPendingTimeout() {
             var spect = this;
             if (this._multiPendingTimer) clearTimeout(this._multiPendingTimer);
             this._multiPendingTimer = setTimeout(function () {
                 spect._multiPendingTimer = null;
                 if (window.MultiPending === spect) console.warn('[SPECT] Multibox login not completed; continuing as guest');
-                /* only on the socket that waited (a later one sent its nick itself) */
-                spect._lmLoginEnd(!releaseOnly, true);
+                spect._lmLoginEnd(true, true);
             }, 60000);
+        },
+
+        /* The login wait of this unit let go (#266 FX-MB-11: its one release): window.MultiPending free
+         * for the main player's login again and its 60 s timer gone. _lmLoginEnd (no token: cancelled,
+         * blocked, 60 s, logout), lmMbLoginDone (the popup answered: the token is sent after) and
+         * closeConnection (closed for good) end the wait through here. */
+        _lmLoginRelease() {
+            if (window.MultiPending === this) window.MultiPending = null;
+            if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null; }
         },
 
         /** @param {string} provider */
@@ -35,7 +46,6 @@
             /* Resolve any earlier pending unit while it still owns window.MultiPending so its
              * timer is cancelled and it falls back cleanly to guest instead of staying stranded. */
             if (prev && prev !== this && typeof prev._lmLoginEnd === 'function') prev._lmLoginEnd(true)
-            if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null }
             window.MultiPending = this
             this._lmPendId = (this._lmPendId || 0) + 1
             this._lmPendProv = provider || null
@@ -68,8 +78,7 @@
          * the guest spawn goes now, as before. */
         _lmLoginEnd(guest: boolean, timedOut?: boolean): boolean {
             if (window.MultiPending !== this) return false;
-            window.MultiPending = null;
-            if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null; }
+            this._lmLoginRelease();
             var bound = this._lmPendBound();
             /* a token that still comes for this popup is not sent (MultiTokenReady): it plays as guest */
             this._lmPendGen = -1;

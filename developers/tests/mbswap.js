@@ -2192,7 +2192,7 @@ if (groups.on()) {
         '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     /* MB-HOLD (below): the end of a login wait (spect/unit-spawn.js); its check fails when they are missing */
-    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
+    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmLoginRelease() {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
     if (real.some((m) => !m) || !gap)
         check('MB-WAIT: Spect#onclose, respawn and _lmSpawn found', false, names.filter((_n, i) => !real[i]).join());
@@ -2255,7 +2255,7 @@ if (groups.on()) {
          * _lmLoginEnd(true, true) of _armMultiPendingTimeout). It spawned a guest at once; now it sends nothing
          * and waits connected (_lmHoldGuest, chip "dead"), a reconnect's hello spawns nothing either, and the
          * switch key (#118 'switch-respawn') spawns it. Fails on the old code (one guest spawn at the end). */
-        const holdOk = holdReal.length === 2;
+        const holdOk = holdReal.length === 3;
         e = scene({ auto: false, lived: false });
         const hp = e.p2;
         if (hp.socket)
@@ -2695,6 +2695,54 @@ if (groups.on()) {
     const ill0 = R.illegalSteps || 0;
     c.application.mbRemovePlayer(2);
     check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')', inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
+}
+/* #266 FX-MB-05: the dead main client's view held for a living unit (mainPlayerDeadMbActive, held at P1's
+ * death beside P2) is released by the unit lifecycle (lmMbPlayers.unitTo) at the step that leaves no unit
+ * living: P2's death, its lost socket, its removal. A watchdog on the main world updates released it 1.5 s
+ * later. Fails on the old code (the flag stayed set). */
+if (groups.on()) {
+    const held = (how) => {
+        const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+        MB.populate(s);
+        s.step(2);
+        const c = s.ctx;
+        s.kill(1);
+        c.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
+        s.kill(3);
+        const one = !!c.mainPlayerDeadMbActive;
+        if (how === 'death')
+            s.kill(2);
+        else if (how === 'socket')
+            s.reconnect(2, { respawn: false });
+        else
+            c.application.mbRemovePlayer(2);
+        return one + '>' + !!c.mainPlayerDeadMbActive;
+    };
+    const d = held('death'), k = held('socket'), r = held('remove');
+    check('#266 FX-MB-05: the main view held at P1\'s death stays while P2 lives (P3 dead) and is released at P2\'s death (' + d + '), lost socket (' + k + ') and removal (' + r + ')', d === 'true>false' && k === 'true>false' && r === 'true>false');
+}
+/* #266 FX-MB-06: the end of the main session (LM.flushSpecsData) selects P1 before it closes the units, so no
+ * unit's close finds the focus on a unit already taken out (the read-time repair lmMbFocusCheck, counted as
+ * mbFocusRepairs, moved it when a close read it). Fails on the old code (one repair). */
+if (groups.on()) {
+    const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+    MB.populate(s);
+    s.step(2);
+    const c = s.ctx;
+    c.application.mbSelectPlayer(3);
+    s.step(2);
+    const focus0 = s.focus();
+    let repairs = 0;
+    c.lmCounters = { inc(n) { if (n === 'mbFocusRepairs')
+            repairs++; } };
+    for (const u of c.spects) {
+        if (!u || !u.player)
+            continue;
+        const close = u.closeConnection;
+        u.closeConnection = function () { vm.runInContext('lmMbFocused();', s.ctx); return close.call(this); };
+    }
+    c.legendmod.flushSpecsData();
+    check('#266 FX-MB-06: the end of the session with P3 in focus moves the focus to P1 before any unit closes (no read-time repair during the closes)', focus0 > 0 && repairs === 0 && s.focus() === 0 && c.lmMbPlayers.selectWhy === 'session', JSON.stringify({ focus0, repairs, focus: s.focus(), why: c.lmMbPlayers.selectWhy }));
 }
 /* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
  * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
@@ -3804,6 +3852,18 @@ if (groups.on()) {
         const keptSlot = tu.reconnectTimer === newer && newer !== null && tu.connects === 0;
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once', !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
+         * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
+         * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
+        {
+            const tt = mkN({ number: 15, player: false, tile: 5 });
+            const writes = [];
+            let cbu = false, drops = 0;
+            Object.defineProperty(tt, 'closedByUser', { get() { return cbu; }, set(v) { writes.push(v); cbu = v; }, configurable: true });
+            Object.assign(tt, { connect() { throw new Error('socket'); }, _lmDropSocket() { drops++; return null; } });
+            const ok = tt._lmRetryPassiveConnect('retry', true);
+            check('#266 FX-MB-23: a tile retry whose connect throws drops its socket and state once and is never closed for good (closedByUser untouched); failed, its slow retry armed', ok === false && drops === 1 && writes.length === 0 && !cbu && tt.log.join() === 'failed' && tt.reconnectTimer !== null, JSON.stringify({ ok, drops, writes, log: tt.log, timer: tt.reconnectTimer }));
+        }
     }
 }
 groups.at('economy');

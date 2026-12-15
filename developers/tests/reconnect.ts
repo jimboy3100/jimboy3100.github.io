@@ -1129,7 +1129,7 @@ groups.on() && (() => {
         agarioNextXP?: number;
         legendModFromWebsite?: boolean;
         expandingLandUID?: string;
-        MultiPending?: { unit: string } | null;
+        MultiPending?: { _lmLoginEnd(guest: boolean): boolean } | null;
         _isUserManualLogout?: boolean;
         _lastScript?: HarnessEl;
         _lmLastDisconnect?: Record<string, unknown>;
@@ -2115,7 +2115,9 @@ groups.on() && (() => {
         h.m.accessToken = null; h.m.context = ''; h.s.loggedIn = false;
         h.elemMap['gplusLogin'].listeners['click'][0]();
         h.gisPrompts[h.gisPrompts.length - 1]({ isSkippedMoment: () => true });
-        h.s.MultiPending = { unit: 'mb1' };
+        /* the waiting unit (a Spect: its login wait's owner, _lmLoginEnd, frees MultiPending) */
+        const waitingUnit = (): { _lmLoginEnd(g: boolean): boolean } => ({ _lmLoginEnd(_g: boolean) { h.s.MultiPending = null; return true; } });
+        h.s.MultiPending = waitingUnit();
         h.s._isUserManualLogout = true;
         h.s.logout!();
         h.s._isUserManualLogout = false;
@@ -2123,7 +2125,7 @@ groups.on() && (() => {
         check('GIS logout hides #lm-gis-btn, clears MultiPending, and blocks post-logout fallback credential',
             fbEl.style['display'] === 'none' && h.s.MultiPending === null && h.m.accessToken === null && h.s.loggedIn === false);
 
-        h.s.MultiPending = { unit: 'mb2' };
+        h.s.MultiPending = waitingUnit();
         h.m.logout();
         check('master.logout() directly clears window.MultiPending', h.s.MultiPending === null);
     }
@@ -7928,6 +7930,26 @@ groups.on() && (() => {
     check('bhmbiso (LM-R01): P2 waiting for its saved account\'s sign-in click keeps its wait when P3\'s hello runs the old flow: P3 plays as guest, P2 is not spawned as a guest and its notice still signs it in',
         e.ctx['MultiPending'] === e.unit && e.log.join() === 'p3 spawn:hello' && p2Offer.length === 1 && [...e.timers.values()].some((t) => t.ms === 60000),
         JSON.stringify({ log: e.log, p2Waits: e.ctx['MultiPending'] === e.unit }));
+
+    /* #266 FX-MB-11: the 60 s bound is the login wait's own (_armMultiPendingTimeout .. _lmLoginRelease), not its
+     * socket's: P2's socket closing while it waits (Spect#clearAsyncState, part of every close and reconnect) leaves
+     * it running, so the wait ends at 60 s (MultiPending free for P1's login) however late the reconnect, with no
+     * guest spawn on the later socket. It was cleared with the socket and armed again only by the next connect().
+     * Fails on the old code (MultiPending still P2 after the 60 s). */
+    {
+        const sockSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'unit-socket.js'), 'utf8').replace(/\r\n/g, '\n'), 'unit-socket.js');
+        const w = scene({ p1: 'facebook' });
+        w.hello();
+        const waited = w.ctx['MultiPending'] === w.unit;
+        w.ctx['lmNetTick'] = { remove() { } };
+        const clear = vm.runInContext('({' + sockSyms.symbol('clearAsyncState') + '})', w.ctx) as { clearAsyncState(this: unknown): void };
+        Object.assign(w.unit, { _lmClearElStartupTimer() { }, _lmCancelAutoResp() { } });
+        clear.clearAsyncState.call(w.unit);
+        w.unit.connectionGeneration = 2;
+        w.expire();
+        check('#266 FX-MB-11: P2\'s socket closing while it waits for its login keeps the wait\'s 60 s bound: at 60 s the wait ends (MultiPending free), no guest spawn on the later socket',
+            waited && w.ctx['MultiPending'] === null && w.log.join() === '', JSON.stringify({ waited, stillP2: w.ctx['MultiPending'] === w.unit, log: w.log }));
+    }
 })();
 
 /* mbacc: the saved multibox accounts in Settings > MultiBox (owner request 2026-12-09: "saved when someone
@@ -8261,8 +8283,8 @@ groups.on() && (() => {
     const noop = (): void => { };
     const closer: Held = Object.assign({
         _multiPendingTimer: null, socket: null, clearAsyncState() { throw new Error('clearAsyncState'); },
-        flushCellsData: noop, _lmDropLooks: noop, resetConnectionState: noop, _lmUnitSync: noop, _lmTileSync: noop
-    }, (new Function('window', 'lmSpectNextGen', 'return ({' + us.symbol('closeConnection') + '});') as (w: unknown, g: () => number) => Held)({ MultiPending: null }, () => 1));
+        flushCellsData: noop, _lmDropLooks: noop, resetConnectionState: noop, _lmUnitSync: noop, _lmTileSync: noop, _lmLoginRelease: noop
+    }, (new Function('window', 'lmSpectNextGen', 'return ({' + us.symbol('closeConnection') + ',\n' + us.symbol('_lmDropSocket') + '});') as (w: unknown, g: () => number) => Held)({ MultiPending: null }, () => 1));
     closer.closedByUser = false; closer._lmCamLast = box();
     let threw = false;
     try { if (closer.closeConnection) closer.closeConnection(); } catch (_e) { threw = true; }

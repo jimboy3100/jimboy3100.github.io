@@ -994,7 +994,6 @@ interface LmConnection {
     /* LMexpress/engine/core/world/cell-identity-scan.ts */
     _lmCellIdentityScan(view: LmWuBuffer, offset: number): boolean;
     _lmKeepMainSuppressed(): boolean;
-    _lmMultiCellsSeenAt?: number | undefined;
     /* LMexpress/engine/core/world/cell-jelly.ts */
     _lmJellyAdoptTmp?: Float64Array | undefined;
     _lmJellyPointType?: LmJellyViewConstructor | undefined;

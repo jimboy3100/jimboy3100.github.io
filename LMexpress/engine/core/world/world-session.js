@@ -682,6 +682,14 @@
                 }, 'flush ' + carry);
             }
             else {
+                /* every unit is closed: P1 takes the focus first, through the selection operation
+                 * (automatic: lmSetMbUnit), so no step of a unit's close finds the focus on a unit
+                 * already taken out (#266 FX-MB-06: lmMbFocusCheck moved it there when read; a focus
+                 * left on a closed unit froze the main cell and camera, HUD "[MB 2/1]") */
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer)
+                    lmMbPlayers.selectPlayer(null, 'session');
+                else
+                    lmSetMbUnit(0);
                 /* every connection runs its closing path (socket, timers, generation): one that
                  * throws left the ones after it open on the old server, still in spects. A copy is
                  * walked, and the same array is emptied after (lmSpects.clear, STATE-12) */
@@ -714,14 +722,6 @@
                 this.multiBoxPlayerExists = false;
                 if (window.legendmod)
                     window.legendmod.multiBoxPlayerExists = false;
-            }
-            /* every unit is closed: a focus left on one froze the main cell and camera
-             * (HUD "[MB 2/1]"); back to P1 through the selection operation (automatic: lmSetMbUnit) */
-            if (!keepUnits) {
-                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer)
-                    lmMbPlayers.selectPlayer(null, 'session');
-                else
-                    lmSetMbUnit(0);
             }
             /* the session ended or the server changed (flushCellsData of the main connection, which
              * also ends the main player's life and already gave it the focus) with multibox units:
