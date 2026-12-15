@@ -414,7 +414,16 @@
                 return;
             if (!_lmBootStep('Settings.init', function () { Settings.init(); }))
                 return;
-            if (!_lmBootStep('application.init', function () { application.init(); }))
+            /* #253 A3-06: the application's own startup is essential: it builds the menu (Play, the servers, the profiles)
+             * and its failure is final (_lmAppInitState 'failed': "reload required"), so it fails the boot (the boot screen
+             * offers the reload) instead of an engine-ready over a half-built menu. The other unmarked steps stay optional:
+             * the theme (Settings.init keeps the defaults), the defaults read, the connection (application.connect, server
+             * work never blocks offline Practice) and the master's SDK and sign-in (master.init). */
+            if (!_lmBootStep('application.init', function () {
+                application.init();
+                if (application._lmAppInitState === 'failed')
+                    throw new Error('Application startup failed');
+            }, true))
                 return;
             if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); }))
                 return;

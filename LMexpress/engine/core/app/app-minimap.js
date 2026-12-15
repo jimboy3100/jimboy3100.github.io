@@ -169,7 +169,12 @@
                  * with !important, which made the circle square again */
                 var _lmMmHud = document.getElementById('minimap-hud');
                 if (_lmMmHud) {
-                    _lmMmHud.style.setProperty('border-radius', _isCircle ? '50%' : '0', _isCircle ? 'important' : '');
+                    /* #253 ROOT-A13-10: back to a square box the inline value goes (the theme's corners, setHudCorners,
+                     * are the box's one writer again); it wrote an inline 0 over them */
+                    if (_isCircle)
+                        _lmMmHud.style.setProperty('border-radius', '50%', 'important');
+                    else
+                        _lmMmHud.style.removeProperty('border-radius');
                     /* the toolbar on the sector label's line takes a background of its own outside the circle (#199) */
                     _lmMmHud.classList.toggle('lm-mm-circle', _isCircle);
                     /* the circle clips the two minimap canvases, not the box: the button rows above the
