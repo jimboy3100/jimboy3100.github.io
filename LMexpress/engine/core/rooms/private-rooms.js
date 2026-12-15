@@ -1366,23 +1366,17 @@ function _lmRoomOpen(tab, code) {
     /* with another window open that closes on Esc, only the one in front closes (winstack.js): the
      * room window closed itself under a newer window, or the older window closed under this one */
     md._lmEsc = true;
-    var onKey = function (e) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = window.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
-            return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(md, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-    };
+    /* the Hotkeys window's "Close window" key (#233) through the shared window controller (modal-chrome.js
+     * LM.ui.windowControl, #266 FX-UI-19): only while this window is in front, the press taken and not passed on */
+    var lmUi = window.LM && window.LM.ui;
+    var ctl = lmUi && typeof lmUi.windowControl === 'function' ? lmUi.windowControl({ root: function () { return md; }, close: function () { close(); } }) : null;
     /* closed without joining: the server list shows the server the player is still on */
     /* true: another window replaces it (an Event when called as HTMLElement._lmClose) */
     var close = function (replaced) {
         modalClosed = true;
         connectionRequest = null;
-        window.removeEventListener('keydown', onKey, true);
+        if (ctl)
+            ctl.closed();
         if (md.parentNode)
             md.parentNode.removeChild(md);
         if (replaced === true || typeof $ !== 'function')
@@ -1394,7 +1388,8 @@ function _lmRoomOpen(tab, code) {
     };
     md._lmClose = close;
     x.addEventListener('click', function (e) { e.stopPropagation(); close(); });
-    window.addEventListener('keydown', onKey, true);
+    if (ctl)
+        ctl.opened();
     document.body.appendChild(md);
     paint(tab === 'rejoin' && _lmRoomState.lost ? _lmMhT('roomLost', 'Disconnected from the private room.') : undefined, tab === 'rejoin');
     if (view === 'list')
