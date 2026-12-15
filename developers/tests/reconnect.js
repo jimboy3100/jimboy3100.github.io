@@ -22530,9 +22530,14 @@ pending.push((async () => {
         noPanel: /background:none/.test(panel) && /border:0/.test(panel) && /box-shadow:none/.test(panel) && !/--lm-w-/.test(panel),
         hudText: /color:inherit/.test(panel) && /color:inherit/.test(item) && /font-size:15px/.test(panel),
         hudAccent: /#lm-target-actions a>span\[aria-hidden="true"\],#lm-target-actions a\.active\{color:' \+ _lmCssVal\(S\.hudMainColor/.test(apply),
-        inHud: /<div id="target-hud" class="hud">[\s\S]*?id="lm-target-actions"/.test(rdS('LMexpress/engine/core/app/app-menu-build.js'))
+        inHud: /<div id="target-hud" class="hud">[\s\S]*?id="lm-target-actions"/.test(rdS('LMexpress/engine/core/app/app-menu-build.js')),
+        /* owner 2026-12-15: the items' text in the theme's HUD text colour (the leaderboard and Team list rows), the status
+         * line in the title colour; an unavailable item dims only its icon, never its text */
+        themeText: /,#lm-target-actions a\{color:' \+ _lmCssVal\(S\.hudTextColor/.test(apply) &&
+            /<span id="target-status" class="hud-main-color">/.test(rdS('LMexpress/engine/core/app/app-menu-build.js')),
+        textNotDimmed: !/opacity/.test(ruleT('#lm-target-actions a[aria-disabled="true"]')) && /opacity:\.5/.test(ruleT('#lm-target-actions a[aria-disabled="true"]>span[aria-hidden="true"]'))
     };
-    check('#228 Team Target actions: the HUD look (no panel of their own, HUD text, Team list size, HUD accent icons)', Object.values(look).every(Boolean), JSON.stringify(look));
+    check('#228 Team Target actions: the HUD look (no panel of their own, HUD text, Team list size, HUD accent icons, theme text colour live)', Object.values(look).every(Boolean), JSON.stringify(look));
 }
 /* #228 Team Target: the real app-targeting.js with the real relay readers of app-ppv7.js (readMessage, opcode 30
  * updateTeamPlayerPosition, updateTeamPlayers, checkPlayerID), the target point (world-init.js
@@ -22777,11 +22782,11 @@ pending.push((async () => {
         const info = { first, second, wrapped, nextOff, kept: app.targetID, open: app._lmTargetMenuOpen };
         return { ok: first === 11 && second === 13 && wrapped === 11 && nextOff === 'true' && app.targetID === 11 && app._lmTargetMenuOpen === true, info };
     });
-    scen('empty team list: the actions say so and are disabled; no silent no-op', () => {
+    scen('empty team list: the actions open, disabled, with no status line (owner 2026-12-15: no "No living teammate"); no silent no-op', () => {
         const { app, node } = make();
         app.setTargeting();
-        const info = { hud: node('#target-hud').shown, actions: node('#lm-target-actions').shown, status: node('#target-status').html, dis: ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].map((s) => node(s).attrs['aria-disabled']) };
-        return { ok: info.hud && info.actions && info.status === 'No living teammate' && info.dis.every((d) => d === 'true') && app.targetID === 0 && !app.targeting, info };
+        const info = { hud: node('#target-hud').shown, actions: node('#lm-target-actions').shown, status: node('#target-status').shown, dis: ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].map((s) => node(s).attrs['aria-disabled']) };
+        return { ok: info.hud && info.actions && !info.status && info.dis.every((d) => d === 'true') && app.targetID === 0 && !app.targeting, info };
     });
     /* tgtphone (Chrome sample 2026-12-14): at 412 x 915 the desktop HUD's target box (skin, nick, summary) lay over the
      * team list's header and first row; it goes below the team list (and the leaderboard) where it meets them and then
@@ -23037,7 +23042,7 @@ pending.push((async () => {
         const empty = ['mouse', 'touch', 'keyboard'].every((how) => {
             ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].forEach((sel) => press(he[sel], how));
             return e.app.targetID === 0 && !e.app.targeting && !e.world.targeting && !e.app.privateMiniMap;
-        }) && e.node('#target-status').html === 'No living teammate' && e.app._lmTargetMenuOpen === true;
+        }) && !e.node('#target-status').shown && e.app._lmTargetMenuOpen === true;
         const c = make();
         const hc = actionHandlers(c.ctx, c.app);
         c.app.teamPlayers = [c.mate(11, 'A', true, 2000, 0, 500), c.mate(12, 'B', true, 900, 900, 400), c.mate(13, 'C', true, -3000, 0, 300)];
@@ -23503,7 +23508,7 @@ pending.push((async () => {
         return {
             ok: waiting === '[Waiting for position]' && live === '[500]' && total === '[500] [All players: 1500]' && combined === '800' && single === '[500]' &&
                 off === '[Tracking off]' && onAgain === '[500]' && expired === '[No position]' && dead === '[Dead]' && respawn === '[Waiting for position]' &&
-                left.id === 0 && left.st === 'The selected teammate left' && after === 'No teammate selected' &&
+                left.id === 0 && left.st === 'The selected teammate left' && after === '' &&
                 w1 === 1 && w2 === 1 && w3 === 1 && w4 === 2 && w5 === 4 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
             info
         };
