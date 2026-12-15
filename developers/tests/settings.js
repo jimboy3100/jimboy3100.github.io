@@ -721,7 +721,7 @@ if (groups.on()) {
     const zsrc = mainAst.symbol('setScale');
     const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} };
     vm.createContext(zctx);
-    const cam = vm.runInContext('({' + zsrc + '})', zctx);
+    const cam = vm.runInContext('({' + zsrc + ',\n' + mainAst.symbol('_lmScaleCap') + '})', zctx);
     cam.getTargetScale = () => 2;
     cam.scale = 1;
     cam._lmFrameF = 1;
@@ -741,7 +741,7 @@ if (groups.on()) {
     zc.window = zc;
     vm.createContext(zc);
     vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);
-    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\ngetZoom() { return z; } })', zc);
+    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\ngetZoom() { return z; } })', zc);
     let same = 0, n = 0;
     for (const size of [1, 64, 65, 100, 250, 500, 1000, 10000])
         for (const zoom of [0.2, 1, 3])
@@ -775,7 +775,7 @@ if (groups.on()) {
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
-    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
+    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
         ',\ngetZoom() { return z; }, canvasWidth: 1920, canvasHeight: 1080, camX: 5, camY: 6, _lmPixi: null })', zc);
     const zcx = zc;
     const run = (dev) => {
