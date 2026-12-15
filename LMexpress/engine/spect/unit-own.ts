@@ -128,9 +128,8 @@
             if (!this.active) {
                 this._lmElSpawnNotice = null;
                 this._lmClearElStartupTimer();
-                /* the 25 s grace is over, or began before a wall clock set back (it lasted the whole jump) */
-                if (this._lmWantFocusAt &&
-                    (Date.now() - this._lmWantFocusAt >= 25000 || Date.now() < this._lmWantFocusAt)) {
+                /* its focus choice's grace is over (lmMbWantGrace, #266 FX-MB-09) */
+                if (this._lmWantFocusAt && !lmMbWantGrace(this)) {
                     this._lmFocusOnSpawn = false;
                     this._lmFocusWait = 0;
                     this._lmWantFocusAt = 0;
