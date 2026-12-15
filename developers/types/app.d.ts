@@ -267,6 +267,8 @@ interface LmApplication {
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
     /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
     _lmTgSeen(tp: LmTeamMate): boolean;
+    /* #257 TT-R12: the kept position is there, fresh and (with his entry on the team list) of a verified place */
+    _lmTgUsable(): boolean;
     /* #257 TT-R04: the kept position in the drawn world frame (Expanding Land's raw coordinates kept), the one conversion; the target point from it; the distance shown (NaN: none), measured at most every 250 ms */
     _lmTargetLocal(out: { x: number; y: number }): boolean;
     _lmTargetPoint(): void;
@@ -281,7 +283,7 @@ interface LmApplication {
     /* a teamtarget.* text, with one {0} value when arg is given; '' while the pack lacks it */
     _lmTgText(key: string, arg?: string | number): string;
     /* #257 TT-R06: the selected teammate's team list row total when it counts more than one of his players (#255), else 0 */
-    _lmTargetOwnerMass(): number;
+    _lmTargetOwnerMass(): string;
     /* #257 TT-R07: the selected teammate left the list: the selection clears and the status says so */
     _lmTargetLeft(): void;
     /* #257 TT-R07: this life had a fresh verified position; a relay reported its death; the selected teammate left */
@@ -604,13 +606,16 @@ interface LmTeamBind { ok: boolean; gen: number; sure: boolean }
  * record of the route (its id, 17-byte key, arrival, gen and the versions already bound to it, bits 1 and 2); lost the
  * versions whose block expired with no newer one (bits 1 and 2: their players not known, no exact total); last*:
  * the block before (on a route without plain records a version 2 block pairs only with the version 1 block right
- * before it); agg / aggAt / aggSlots the last total of one send (-1: none), held 3 s while the two versions are of
- * different sends */
+ * before it); agg / aggAt / aggSlots the last total of one settled send (-1: none; aggAt the time of that send's
+ * blocks, not of the tick that added it up), held 3 s (never exact) while the two versions are of different sends;
+ * prevVer the versions (bits 1 and 2) of the send before the newest one. #255 R11: e1 / e2 the newest empty block of each version (slots []; null when the newest is v1 / v2 or
+ * none came): an empty block keeps its send (gen, sure, time) */
 interface LmTeamSnap {
     seq: number; v1: LmTeamSnapBlock | null; v2: LmTeamSnapBlock | null;
+    e1?: LmTeamSnapBlock | null; e2?: LmTeamSnapBlock | null;
     pPid: number; pKey: string; pAt: number; pGen: number; pUsed: number; lost: number;
     lastVer: number; lastAt: number; lastGen: number; lastKey: string; lastPid: number;
-    agg: number; aggAt: number; aggSlots: Array<{ nick: string; mass: number }> | null;
+    agg: number; aggAt: number; aggSlots: Array<{ nick: string; mass: number }> | null; prevVer?: number;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
@@ -622,7 +627,9 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
  * colour, skin URL, agar.io skin id and map fingerprint). #255: a teammate with Multibox players is one
  * row whose mass is the sum of all of them; _lmSlots then lists each player's nick and own mass (the
  * first one: the player its position is from) for the readers that go by a player's nick; _lmAggExact (#255 R07)
- * whether that sum is of one proven send (false: a held total, the newest block alone or an inferred pair) */
+ * whether that sum is of one proven send (false: a held total, the newest block alone, an inferred pair, a send that
+ * may still get a block or one whose other version is of an older send; #255 R12 the team list and the Team Target
+ * show such a total with a leading ~) */
 interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
@@ -658,6 +665,8 @@ interface LmApplication {
     _lmWaveRecvN?: number;
     /* Date.now() since the target is dead (0: alive or none) */
     _lmTargetDeadAt?: number;
+    /* #257 TT-R11: the selected teammate (targetID) whose unavailable spell _lmTargetDeadAt times */
+    _lmTargetDeadId?: number | string;
     connect(): void;
     closeConnection(keepRecovery?: boolean): void;
     reconnect(): void;

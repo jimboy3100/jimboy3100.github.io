@@ -155,6 +155,8 @@ interface Window {
         isBlockedNick: function () { return false; },
         onUpdate: function () {
             if (mesh.mode !== 'off' && mesh.membershipConfirmed) { listenRetries = 0; joinFailed = false; }
+            // V246-R17: a confirmed microphone ends the upgrade: the intent before the press no longer applies
+            if (mesh.mode === 'speak' && mesh.membershipConfirmed) speakFrom = 'off';
             checkStable();
             turnRenewal.sync();
             render();
@@ -459,10 +461,14 @@ interface Window {
         ++micOp;
         micPending = false;
     }
+    // V246-R17: speakFrom is the intent before the press, kept by the automatic resume after a reconnect (its want was
+    // set aside for the new connection): an upgrade from listening (confirmed or waiting for a speaker) that a
+    // reconnect interrupted still goes back to listening when it is cancelled, refused or fails. A confirmed microphone
+    // has no intent before it any more (onUpdate): its failed resume ends at off (V246-R14, decided).
     function startSpeak(resumed?: boolean): void {
         if (!connected) return;
         lastError = '';
-        if (want !== 'speak') speakFrom = want;
+        if (want !== 'speak' && resumed !== true) speakFrom = want;
         want = 'speak';
         speakResumed = resumed === true;
         endMicAction();
@@ -474,8 +480,13 @@ interface Window {
         void mesh.enableMicrophone().finally(function () {
             if (op !== micOp) return;
             micPending = false;
-            // A refused microphone keeps a listen session (the core keeps it) and ends any other.
-            if (want === 'speak' && mesh.mode !== 'speak') want = mesh.mode === 'listen' ? 'listen' : 'off';
+            // A refused microphone (or a speaking membership the core could not send) keeps a listen session (the core
+            // keeps it) and ends any other. V246-R17: the listening chosen before the press comes back too (a listener
+            // waiting for a speaker, or one whose session a reconnect replaced).
+            if (want === 'speak' && mesh.mode !== 'speak') {
+                want = mesh.mode === 'listen' || speakFrom === 'listen' ? 'listen' : 'off';
+                if (want === 'listen' && mesh.mode === 'off') startListen();
+            }
             render();
         });
         render();

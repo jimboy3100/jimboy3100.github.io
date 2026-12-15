@@ -645,6 +645,24 @@
             c.urls.push(url);
             return layer;
         },
+        /* R244-11: an aborted pack attempt (_lmAbortCellBatch, after it reset the flags of its cells) keeps no
+         * candidate of its own: only those a pack still holds (cell._webglRendered) stay, so the retry of the
+         * same frame (the ordered pack, the ordered-hint re-pack) marks its cells again, and a cell of that
+         * URL and nick the retry draws is not hidden behind one it no longer draws. The list keeps its order;
+         * at most 64 plus the eligible nicks, on the abort path only */
+        _lmVidCandDrop() {
+            var c = this._lmVidCand;
+            if (!c || !c.cells.length) return;
+            var n = c.cells.length, k = 0;
+            for (var i = 0; i < n; i++) {
+                if ((c.cells[i] as LmCell)._webglRendered !== true) continue;
+                c.cells[k] = c.cells[i] as LmCell;
+                c.urls[k] = c.urls[i] as string;
+                k++;
+            }
+            c.cells.length = k;
+            c.urls.length = k;
+        },
         /* ok: PixiJS drew the cells of this frame (unifiedWebGLWorldOK). Candidates of another frame, of a
          * failed scene or not kept by the batch are dropped; the list is emptied either way. The kept ones
          * are shows of the PixiJS route (gpu), counted only if the stage is submitted (_lmVidFrameDone).

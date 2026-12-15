@@ -14339,6 +14339,7 @@ pending.push((async () => {
         const mkTrack = (kind) => ({ kind, readyState: 'live', enabled: true, muted: false, onended: null, onmute: null, onunmute: null, stop() { stopped.push(kind); this.readyState = 'ended'; } });
         /* V246 review checks: a refused or a held (answered later by the test) permission, and every track made */
         let gumMode = 'ok';
+        /* a held request is answered with its grant, or with a refusal (deny true) */
         const gumHeld = [];
         const madeTracks = [];
         class FakePc {
@@ -14392,7 +14393,7 @@ pending.push((async () => {
                         madeTracks.push(t);
                         const s = { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] };
                         if (gumMode === 'defer')
-                            return new Promise((res) => { gumHeld.push(() => res(s)); });
+                            return new Promise((res, rej) => { gumHeld.push((deny) => deny ? rej(Object.assign(new Error('denied'), { name: 'NotAllowedError' })) : res(s)); });
                         return s;
                     } } },
             WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
@@ -14543,6 +14544,10 @@ pending.push((async () => {
         click('vp-mic');
         await tick3();
         const pressUnmutes = pm.mode === 'speak' && !pm.txState.muted && lastAudio().enabled === true;
+        /* (a confirmed microphone: its refused resume ends at off; an unconfirmed upgrade from listening goes back to
+         * listening, V246-R17 below) */
+        lastWs().recv(rosterOf('r01', 1, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'listen', nick: 'Bob' }]));
+        await tick3();
         gumMode = 'deny';
         lastWs().drop();
         nextOneShot();
@@ -15063,6 +15068,209 @@ pending.push((async () => {
         const cancel16 = gum === g16 && pm.mode === 'listen' && statusIs('stListening') && !micPressed() && speakJoins(wX16, fromX16) === 0;
         click('vp-leave-room');
         check('#246 V246-R16: a confirmed listener\'s Mic that cannot get TURN (no reply in 4 s, or the request not sent) keeps listening as the chosen voice (no capture; a reconnect resumes listening, not the microphone); a second press cancels the wait', turnAsk16 && waitFailed16 && reListen16 && listenBack16 && sendFailed16 && sendListenBack16 && cancel16, JSON.stringify({ turnAsk16, waitFailed16, reListen16, listenBack16, sendFailed16, sendListenBack16, cancel16, status: els.get('vp-status').textContent }));
+        /* #246 review 7720653200 (V246-R17): the listening chosen before a Mic press survives the reconnects of that
+         * upgrade: a confirmed listener presses Mic and the relay drops while the permission, the TURN reply or the
+         * speaking confirmation is still awaited; the resumed upgrade that is then cancelled, refused, cannot get TURN or
+         * is never confirmed goes back to listening (never off); late grants change nothing and the next reconnect
+         * resumes listening, not the microphone. A listener waiting for a speaker keeps waiting after a refusal; a
+         * speaking membership that cannot be sent steps back to listening */
+        const r17 = {};
+        const confirmedListener = async (epoch) => {
+            const w = joinAs('TAG', true);
+            click('vp-listen');
+            w.recv(rosterOf(epoch, 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+            await tick3();
+            return w;
+        };
+        const reconnect17 = async () => { lastWs().drop(); nextOneShot(); const w = lastWs(); w.open(); await tick3(); return w; };
+        /* (a) pending permission, two reconnects, then a cancel: listening on the new connection; the late grants of
+         * all three requests turn nothing on; the next reconnect listens again with no permission request */
+        await confirmedListener('k17a');
+        gumMode = 'defer';
+        const gA17 = gum;
+        click('vp-mic');
+        await tick3();
+        await reconnect17();
+        const wA17 = await reconnect17();
+        r17['pendingKept'] = statusIs('stMicAsk') && micPressed() && gum === gA17 + 3;
+        click('vp-mic');
+        await tick3();
+        r17['cancelListens'] = pm.mode === 'listen' && !micPressed() && listenJoins(wA17, 0) === 1 && speakJoins(wA17, 0) === 0;
+        while (gumHeld.length) {
+            gumHeld.shift()();
+            await tick3();
+        }
+        gumMode = 'ok';
+        r17['lateGrants'] = pm.mode === 'listen' && speakJoins(wA17, 0) === 0 && lastAudio().readyState === 'ended';
+        const wA17b = await reconnect17();
+        r17['thenListen'] = pm.mode === 'listen' && gum === gA17 + 3 && listenJoins(wA17b, 0) === 1 && speakJoins(wA17b, 0) === 0;
+        click('vp-leave-room');
+        /* (b) pending permission, reconnect, the resumed request refused: listening */
+        await confirmedListener('k17b');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'deny';
+        const wB17 = await reconnect17();
+        gumMode = 'ok';
+        r17['denyListens'] = pm.mode === 'listen' && !micPressed() && listenJoins(wB17, 0) === 1 && speakJoins(wB17, 0) === 0;
+        gumHeld.shift()();
+        await tick3();
+        click('vp-leave-room');
+        /* (c) granted but not yet confirmed, reconnect: the resumed speaking membership is never confirmed: listening */
+        await confirmedListener('k17c');
+        click('vp-mic');
+        await tick3();
+        const wC17 = await reconnect17();
+        const resumedC17 = pm.mode === 'speak' && speakJoins(wC17, 0) === 1;
+        fire(5000);
+        await tick3();
+        r17['timeoutListens'] = resumedC17 && pm.mode === 'listen' && !micPressed() && listenJoins(wC17, 0) === 1;
+        const wC17b = await reconnect17();
+        r17['timeoutThenListen'] = pm.mode === 'listen' && speakJoins(wC17b, 0) === 0;
+        click('vp-leave-room');
+        /* (d) a relay-only listener: pending permission, reconnect, the resumed upgrade gets no TURN reply: listening
+         * stays the chosen voice (the next reconnect asks TURN for listening and joins as a listener) */
+        const gD17 = gum;
+        await relayListener('k17d');
+        lastWs().recv(turnReply('k17d'));
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        const wD17 = await reconnect17();
+        const turnAskD17 = turnAsks16(wD17, 0) === 1 && statusIs('stTurn');
+        fire(4000);
+        await tick3();
+        const wD17b = await reconnect17();
+        wD17b.recv(turnReply('k17d2'));
+        await tick3();
+        r17['turnListens'] = turnAskD17 && listenJoins(wD17b, 0) === 1 && speakJoins(wD17b, 0) === 0 && gum === gD17 + 1;
+        gumHeld.shift()();
+        await tick3();
+        click('vp-leave-room');
+        /* (e) a listener waiting for a speaker refuses the microphone: still waiting, and listens once a speaker comes */
+        const wE17 = joinAs('', false);
+        wE17.recv(new Uint8Array([48, 3, 0, 0, 0]));
+        wE17.recv(turnReply('k17e'));
+        click('vp-listen');
+        gumMode = 'deny';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        const waitE17 = pm.mode === 'off' && !micPressed() && statusIs('stWaitSpeaker');
+        wE17.recv(new Uint8Array([48, 3, 1, 1, 0]));
+        await tick3();
+        r17['waitingKept'] = waitE17 && listenJoins(wE17, 0) === 1 && speakJoins(wE17, 0) === 0;
+        click('vp-leave-room');
+        /* (f) the speaking membership of the upgrade cannot be sent: listening stays the chosen voice (the reconnect
+         * joins as a listener, no permission request) */
+        const wF17 = await confirmedListener('k17f');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        gumMode = 'ok';
+        wF17.bufferedAmount = 1e9;
+        gumHeld.shift()();
+        await tick3();
+        wF17.bufferedAmount = 0;
+        const gF17 = gum;
+        const wF17b = await reconnect17();
+        r17['sendFailListens'] = pm.mode === 'listen' && gum === gF17 && listenJoins(wF17b, 0) === 1 && speakJoins(wF17b, 0) === 0;
+        click('vp-leave-room');
+        /* the confirmed microphone still comes back by itself after a reconnect (V246-R01/R14 kept) */
+        await confirmedListener('k17g');
+        click('vp-mic');
+        await tick3();
+        lastWs().recv(rosterOf('k17g', 2, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const wG17 = await reconnect17();
+        r17['confirmedResumes'] = pm.mode === 'speak' && speakJoins(wG17, 0) === 1;
+        click('vp-leave-room');
+        check('#246 V246-R17: a listener\'s Mic upgrade interrupted by reconnects goes back to listening when it is then cancelled, refused, cannot get TURN or is never confirmed (late grants change nothing, the next reconnect listens); a waiting listener keeps waiting after a refusal; a speaking membership that cannot be sent keeps listening; a confirmed microphone still resumes', Object.keys(r17).length === 11 && Object.values(r17).every(Boolean), JSON.stringify({ r17, status: els.get('vp-status').textContent, mode: pm.mode }));
+        /* V246-R18: an unconfirmed listen keeps its own confirmation deadline through a Mic press: cancelled before the
+         * deadline, the deadline still fails it; cancelled or refused after it, it fails at once (the normal listen
+         * failure: OFF sent, the listen retry); repeated presses arm no new deadline; a late grant joins with its own */
+        const r18 = {};
+        const confirms = () => timers.filter((x) => !x.done && x.ms === 5000).length;
+        const offSent = (w, from) => w.sent.slice(from).some((b) => is48(b, 1) && b[2] === 0);
+        const listenRetry = () => timers.some((x) => !x.done && x.ms === 10000);
+        /* cancel before the deadline */
+        const wP18 = joinAs('TAG', true);
+        click('vp-listen');
+        gumMode = 'defer';
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        click('vp-mic');
+        await tick3();
+        r18['oneDeadline'] = confirms() === 1 && pm.mode === 'listen';
+        const fromP18 = wP18.sent.length;
+        fire(5000);
+        await tick3();
+        r18['cancelBefore'] = pm.mode === 'off' && offSent(wP18, fromP18) && listenRetry();
+        while (gumHeld.length) {
+            gumHeld.shift()();
+            await tick3();
+        }
+        fire(10000);
+        await tick3();
+        wP18.recv(rosterOf('p18', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        r18['retryListens'] = pm.mode === 'listen' && statusIs('stListening') && speakJoins(wP18, 0) === 0;
+        click('vp-leave-room');
+        /* cancel after the deadline */
+        const wQ18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        const fromQ18 = wQ18.sent.length;
+        fire(5000);
+        await tick3();
+        const heldQ18 = pm.mode === 'listen' && statusIs('stMicAsk');
+        click('vp-mic');
+        await tick3();
+        fire(0);
+        await tick3();
+        r18['cancelAfter'] = heldQ18 && pm.mode === 'off' && offSent(wQ18, fromQ18) && listenRetry();
+        while (gumHeld.length) {
+            gumHeld.shift()();
+            await tick3();
+        }
+        click('vp-leave-room');
+        /* refused after the deadline */
+        const wR18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        const fromR18 = wR18.sent.length;
+        fire(5000);
+        await tick3();
+        gumHeld.shift()(true);
+        await tick3();
+        fire(0);
+        await tick3();
+        r18['denyAfter'] = pm.mode === 'off' && offSent(wR18, fromR18) && listenRetry() && !micPressed();
+        click('vp-leave-room');
+        /* granted after the deadline: the speaking membership with its own deadline, confirmed by a late roster */
+        const wS18 = joinAs('TAG', true);
+        click('vp-listen');
+        click('vp-mic');
+        await tick3();
+        fire(5000);
+        await tick3();
+        gumHeld.shift()();
+        await tick3();
+        const grantS18 = pm.mode === 'speak' && speakJoins(wS18, 0) === 1 && confirms() === 1;
+        wS18.recv(rosterOf('s18', 1, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        r18['grantAfter'] = grantS18 && pm.mode === 'speak' && statusIs('stSpeaking');
+        gumMode = 'ok';
+        click('vp-leave-room');
+        check('#246 V246-R18: an unconfirmed listen keeps its confirmation deadline through a pending Mic press: a cancel before it still fails at the deadline, a cancel or a refusal after it fails at once (OFF sent, the listen retry joins again); repeated presses add no deadline; a late grant joins with its own and is confirmed', Object.keys(r18).length === 6 && Object.values(r18).every(Boolean), JSON.stringify({ r18, status: els.get('vp-status').textContent, mode: pm.mode, confirms: confirms() }));
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
         const wJ = joinAs('TAG', true);
@@ -15796,8 +16004,35 @@ pending.push((async () => {
         const ctUnmuteKept = cam.keyFor(bob) === null;
         elB.currentTime = 7;
         const ctUnmuteBack = cam.keyFor(bob) === keyB;
+        /* CAM-R14 (review 7720654813): without requestVideoFrameCallback, a currentTime that moved before or while the
+         * picture was unusable (seen first in that state) is no new frame after the recovery; only a later move is */
+        const r14 = {};
+        elB.currentTime = 8;
+        rB.muted = true;
+        r14['muteMovedNull'] = cam.keyFor(bob) === null;
+        rB.muted = false;
+        r14['unmuteNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 9;
+        r14['unmuteMoveBack'] = cam.keyFor(bob) === keyB;
+        elB.currentTime = 10;
+        elB.seeking = true;
+        r14['seekMovedNull'] = cam.keyFor(bob) === null;
+        elB.seeking = false;
+        r14['seekNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 11;
+        r14['seekMoveBack'] = cam.keyFor(bob) === keyB;
+        elB.currentTime = 12;
+        elB.readyState = 1;
+        r14['dataMovedNull'] = cam.keyFor(bob) === null;
+        elB.currentTime = 12.5;
+        r14['dataMovedAgainNull'] = cam.keyFor(bob) === null;
+        elB.readyState = 4;
+        r14['dataNoMoveKept'] = cam.keyFor(bob) === null;
+        elB.currentTime = 13;
+        r14['dataMoveBack'] = cam.keyFor(bob) === keyB;
         elBx['requestVideoFrameCallback'] = rvfcFn;
         check('#245 camera skins (CAM-R13): a muted track or lost frame data gives the ordinary skin and drops the kept frame: unmuted or ready again, only a new frame brings the camera back (with and without requestVideoFrameCallback)', muteNull && unmuteKept && unmuteBack && dataNull && dataKept && dataBack && ctFresh && ctDataNull && ctSameKept && ctNewBack && ctMuteNull && ctUnmuteKept && ctUnmuteBack, JSON.stringify({ muteNull, unmuteKept, unmuteBack, dataNull, dataKept, dataBack, ctFresh, ctDataNull, ctSameKept, ctNewBack, ctMuteNull, ctUnmuteKept, ctUnmuteBack }));
+        check('#245 camera skins (CAM-R14): without requestVideoFrameCallback a currentTime that moved before or during a mute, a seek or lost frame data is no new frame after the recovery; only a move after it brings the camera back', Object.keys(r14).length === 10 && Object.values(r14).every(Boolean), JSON.stringify(r14));
         /* CAM-R09: a dropped camera key leaves the video registry at its next tick (not after 60 s), track listeners go
          * with their connection, and the hidden senders are bounded and kept per room */
         vsk.draw(keyB, 'Bob', 0);
@@ -18500,8 +18735,59 @@ pending.push((async () => {
             units.length = 0;
             units.push(mk(2, 1000, 1500, 400, 'Two'));
             ext(tick()[1]);
-            r07['extOne'] = rowOf(clock);
-            check('#255 R07 (reviews 7711121540, 7715915028): one send of three blocks is 950 and exact; a version 2 block that also names slot 2 counts it once (it was counted twice: here the version 2 block alone, 750, not exact); a version 2 block of another send behind its own record holds the last total (950, not exact), then (send A\'s block expired, its players not known) the newest block alone, 675, not exact; on the extras-only route a pair is 950 but not exact, a lone block 1,000 and exact', r07['full'] === '950:exact' && r07['overlap'] === '750:not' && r07['missingV1'] === '950:not' && r07['missingLater'] === '675:not' && r07['extPair'] === '950:not' && r07['extOne'] === '1000:exact', JSON.stringify(r07));
+            r07['extOne'] = rowOf(clock) + ',' + rowOf(clock + 300);
+            check('#255 R07 (reviews 7711121540, 7715915028): one send of three blocks is 950 and exact; a version 2 block that also names slot 2 counts it once (it was counted twice: here the version 2 block alone, 750, not exact); a version 2 block of another send behind its own record holds the last total (950, not exact), then (send A\'s block expired, its players not known) the newest block alone, 675, not exact; on the extras-only route a pair is 950 but not exact, a lone block 1,000, exact once its send is settled (R11: not while a version 2 block of it may still come)', r07['full'] === '950:exact' && r07['overlap'] === '750:not' && r07['missingV1'] === '950:not' && r07['missingLater'] === '675:not' && r07['extPair'] === '950:not' && r07['extOne'] === '1000:not,1000:exact', JSON.stringify(r07));
+            /* R11 (review 7720683191): the reviewer's sequence with the real sender and receiver. P1 600, slots 2-6 of 100
+             * (version 1), slot 7 of 900 (version 2) */
+            const r11 = {};
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            for (let s = 2; s <= 6; s++)
+                units.push(mk(s, 100 * s, -50 * s, 100, 'S' + s));
+            units.push(mk(7, 700, -350, 900, 'S7'));
+            const q1 = tick();
+            feed(q1.slice(0, 2));
+            r11['v1Only'] = rowOf(clock);
+            clock += 20;
+            feed(q1.slice(2));
+            r11['v2In'] = rowOf(clock);
+            /* the next send: P1 800, slots 2-6 gone (an empty version 1 block), its version 2 block late */
+            clock += 1000;
+            LMs['playerMass'] = 800;
+            for (let s = 0; s < 5; s++)
+                units[s].active = false;
+            const q2 = tick();
+            feed(q2.slice(0, 2));
+            r11['emptyV1'] = rowOf(clock);
+            clock += 20;
+            feed(q2.slice(2));
+            r11['newV2'] = rowOf(clock);
+            /* a lost version 2 block: of the send with P7 at 500 only its record comes (its version 1 is no longer sent
+             * after the empty one); the held total of the last settled send (not exact) for 3 s from that send's blocks,
+             * then (the old version 2 expired) his record alone, no total */
+            clock += 1000;
+            units[5].playerMass = 500;
+            const q3 = tick();
+            feed(q3.slice(0, 1));
+            r11['q3'] = String(q3.length);
+            r11['lostV2'] = rowOf(clock + 300);
+            r11['lostLater'] = rowOf(clock + 2100);
+            /* steady state with version 1 only: a tick right after a send (its version 2 could still come) keeps the
+             * exact of the settled send before with the same versions, so the mark does not blink each second */
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            feed(tick());
+            const first = rowOf(clock);
+            clock += 1000;
+            feed(tick());
+            r11['steady'] = first + ',' + rowOf(clock) + ',' + rowOf(clock + 10);
+            check('#255 R11 (review 7720683191): version 1 of a send whose version 2 has not come is 1,100 but not exact (it was exact), with version 2 2,000 exact; after a newer empty version 1 the old head 600 and old version 2 900 are not added up as exact (it was 1,500 exact): the last settled total 2,000 is held, not exact, then 1,700 exact with the new version 2; a send whose version 2 block is lost holds 1,700 not exact (it was exact: the old blocks under a newer record), then (it expired) his record alone, 800; a version 1 only teammate is exact from his second send on, also right after a send', r11['v1Only'] === '1100:not' && r11['v2In'] === '2000:exact' && r11['emptyV1'] === '2000:not' && r11['newV2'] === '1700:exact' &&
+                r11['q3'] === '2' && r11['lostV2'] === '1700:not' && r11['lostLater'] === '800:not' && r11['steady'] === '1000:not,1000:exact,1000:exact', JSON.stringify(r11));
             /* R05: three (then four) teammates with 54 players each (P1 600 and 53 of 10: 1,130) */
             fresh();
             clock += 4000;
@@ -18659,7 +18945,7 @@ pending.push((async () => {
         const now = Date.now();
         const unit = (slot, mass, nick) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1 });
         /* the owner's block of the send before as _lmTeamUnitsIn keeps it (#255 R05: the total comes from it) */
-        const snap = () => ({ seq: 1, v1: { gen: 1, sure: true, head: 600, key: '1,1,600', at: now, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, pPid: 7, pKey: '1,1,600', pAt: now, pGen: 1, pUsed: 1, lost: 0, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', lastPid: 7, agg: -1, aggAt: 0, aggSlots: null });
+        const snap = () => ({ seq: 1, v1: { gen: 1, sure: true, head: 600, key: '1,1,600', at: now - 1000, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, pPid: 7, pKey: '1,1,600', pAt: now, pGen: 1, pUsed: 1, lost: 0, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', lastPid: 7, agg: -1, aggAt: 0, aggSlots: null });
         const out = [];
         let slotNicks = '';
         for (const skins of [false, true]) {
@@ -18676,6 +18962,25 @@ pending.push((async () => {
             const slots = a.top5[0]._lmSlots;
             slotNicks = slots ? slots.map((s) => s.nick + ':' + s.mass).join() : '';
         }
+        /* #255 R12 (review 7720683191): a total that is not of one proven send (row._lmAggExact false) is shown with a
+         * leading ~ in both styles and in the team total; a proven one and a plain record's row as before */
+        const approx = [];
+        const writes2 = [];
+        a['_lmTop5Write'] = (html, _m, _c, ap) => { writes2.push({ html, approx: !!ap }); };
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            for (const rowsIn of [
+                [{ id: 7, nick: 'X', x: 100, y: 0, mass: 1500, lbgpi: 0, _lmAggExact: false }, { id: 8, nick: 'Y', x: 100, y: 0, mass: 900, lbgpi: 0, _lmAggExact: true }, { id: 9, nick: 'Z', x: 100, y: 0, mass: 300, lbgpi: 0 }],
+                [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 900, lbgpi: 0, _lmAggExact: true }, { id: 9, nick: 'Z', x: 100, y: 0, mass: 300, lbgpi: 0 }]
+            ]) {
+                a.top5 = rowsIn;
+                writes2.length = 0;
+                app.displayTop5();
+                const w2 = writes2[writes2.length - 1];
+                const masses = w2 ? (w2.html.replace(/<[^>]*>/g, ' ').match(/\[~?\d+\]/g) || []).join('') : '';
+                approx.push(masses + '/' + (w2 ? w2.approx : 'none'));
+            }
+        }
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];
@@ -18683,6 +18988,7 @@ pending.push((async () => {
         a.top5 = [];
         settings['top5skins'] = false;
         check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
+        check('#255 R12 (review 7720683191, real displayTop5, both styles): a teammate total that is not of one proven send shows [~1500] and makes the team total approximate; a proven total and a plain record show as before, and with no such row the team total is exact', approx.join(';') === '[~1500][900][300]/true;[900][300]/false;[~1500][900][300]/true;[900][300]/false', approx.join(';'));
     }
     /* #257 TT-R02 (review 7710282902): the real displayTop5 marks the selected Team Target teammate's row, by his relay
      * id only (another teammate with his nick is not marked), in both list styles, in the HUD colour; nothing is marked
@@ -23199,6 +23505,83 @@ pending.push((async () => {
                 off === '[Tracking off]' && onAgain === '[500]' && expired === '[No position]' && dead === '[Dead]' && respawn === '[Waiting for position]' &&
                 left.id === 0 && left.st === 'The selected teammate left' && after === 'No teammate selected' &&
                 w1 === 1 && w2 === 1 && w3 === 1 && w4 === 2 && w5 === 4 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
+            info
+        };
+    });
+    /* #257 review 7720687838: TT-R10 his players' total follows #255's exactness (a total not of one proven send carries
+     * the team list's ~); TT-R11 the 60 s unavailable clear times the current selection's current unavailable spell (a
+     * new selection or a return starts it again; the 60 s policy stays); TT-R12 an entry whose place turns unverified
+     * between feeds shows no cached mass, total or summary at once, and the team tick drops the kept position */
+    scen('#257 TT-R10 / TT-R11 / TT-R12: an approximate total is shown as ~1500, an exact one as 1500; a new selection or a return does not inherit an earlier unavailable timer (cancelled after 60 s of its own); a place turned unverified between feeds shows [No position] without mass, total or summary, and a verified feed brings it back', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        const app = s.app;
+        const st = () => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        app.displayTop5 = () => { };
+        const a = s.cell(41, 'A');
+        const b = s.cell(42, 'B');
+        app.teamPlayers = [a, b];
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.readMessage(s.rec16(42, { alive: true }));
+        app.setTarget(41);
+        /* TT-R10 */
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: false }];
+        app._lmTargetHudSync();
+        const approx = st();
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }], _lmAggExact: true }];
+        app._lmTargetHudSync();
+        const exact = st();
+        app.top5 = [];
+        /* TT-R12: his place turns unverified, no new feed */
+        a._lmNoDot = true;
+        app._lmTargetHudSync();
+        const unver = { st: st(), sum: s.node('#target-summary').shown };
+        clock.now += 100;
+        app._lmTargetReapply();
+        const tickDrop = { status: app.targetStatus, pos: !!app._lmTargetPos, st: st() };
+        a._lmNoDot = false;
+        clock.now += 100;
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const back = { st: st(), sum: s.node('#target-summary').shown };
+        /* TT-R11: A dead 59 s, then B (no position yet: unavailable) selected just before the tick */
+        const keep = () => { a.updateTime = clock.now; b.updateTime = clock.now; };
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep();
+        app.updateTeamPlayers();
+        clock.now += 59000;
+        keep();
+        app.updateTeamPlayers();
+        app.setTarget(42);
+        clock.now += 2000;
+        keep();
+        app.updateTeamPlayers();
+        const newSel = { id: app.targetID, status: app.targetStatus };
+        clock.now += 59000;
+        keep();
+        app.updateTeamPlayers();
+        const ownExpiry = app.targetID;
+        /* A unavailable 50 s, back (a position), unavailable again before the next tick: a new spell */
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.setTarget(41);
+        app.readMessage(s.rec16(41, { alive: false }));
+        keep();
+        app.updateTeamPlayers();
+        clock.now += 50000;
+        keep();
+        app.updateTeamPlayers();
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const wasBack = app.targetStatus;
+        app.readMessage(s.rec16(41, { alive: false }));
+        clock.now += 15000;
+        keep();
+        app.updateTeamPlayers();
+        const reSpell = { id: app.targetID, status: app.targetStatus, wasBack };
+        const info = { approx, exact, unver, tickDrop, back, newSel, ownExpiry, reSpell };
+        return {
+            ok: approx === '[500] [All players: ~1500]' && exact === '[500] [All players: 1500]' &&
+                unver.st === '[No position]' && !unver.sum && tickDrop.status === 2 && !tickDrop.pos && tickDrop.st === '[No position]' &&
+                back.st === '[500]' && back.sum &&
+                newSel.id === 42 && newSel.status === 2 && ownExpiry === 0 && reSpell.id === 41 && reSpell.status === 2 && wasBack === 1,
             info
         };
     });

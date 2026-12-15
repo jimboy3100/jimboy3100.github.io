@@ -3962,6 +3962,57 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         M.stop();
         r18['stopped'] = timers.length === 0 && noListener();
         check('mfx: the retry count starts again only after 30 s of media that really played: 15 s playing + a 20 s stall, repeated, ends after 6 retries; a 40 s pause is no playback; 31 s of playback (hidden part included) is (MFX-R18)', Object.keys(r18).length === 5 && Object.values(r18).every(Boolean), J({ r18, stalls, st: M.state() }));
+        /* #243 review 7720648089 MFX-R19: a replay draws nothing (not active) but the radio plays on there, so its
+         * playback is still watched (the tick, with the sampler off in a hidden tab), with no analyser read and no
+         * packet; the return to a live game, hidden or shown, makes the own effect active and drawn again */
+        const r19 = {};
+        const drawn = () => { batches.length = 0; clock += 16; M.draw(dr); return batches.length === 1 && batches[0] > 0; };
+        M.start();
+        run(1000);
+        r19['live'] = M.active && T17().tick && T17().sampler;
+        /* live -> replay (shown): nothing active or drawn, the tick stays, the sampler reads nothing and sends nothing */
+        curSess = 'replay';
+        const q0 = st17();
+        run(1000);
+        const q1 = st17();
+        r19['replayShown'] = M.state() === 'playing' && !M.active && T17().tick && q1.reads === q0.reads && q1.sent === q0.sent && !drawn();
+        /* replay -> hidden: healthy media plays on for 45 s; frozen media is a stall: the bounded retry, which recovers */
+        doc.hidden = true;
+        vis()?.();
+        run(45000);
+        r19['replayHiddenHealthy'] = M.state() === 'playing' && !M.active && T17().tick && !T17().sampler && st17().reads === q0.reads;
+        freeze();
+        run(20500);
+        r19['replayHiddenStall'] = M.state() === 'retry' && elR.src === '';
+        elR.frozen = -1;
+        untilPlaying();
+        r19['replayHiddenRecovers'] = M.state() === 'playing' && !M.active && T17().tick && st17().reads === q0.reads && st17().sent === q0.sent;
+        /* hidden exit to live: active again from the tick (no teammate packet, no restart); shown: sampled and drawn */
+        curSess = 'live';
+        run(300);
+        r19['liveHidden'] = M.active && T17().tick && !T17().sampler;
+        doc.hidden = false;
+        vis()?.();
+        run(500);
+        r19['liveShown'] = M.active && T17().sampler && st17().reads > q0.reads && drawn();
+        /* shown exit: replay and back with the tab shown */
+        curSess = 'replay';
+        run(500);
+        const rd = st17().reads;
+        r19['replayAgain'] = !M.active && !drawn();
+        curSess = 'live';
+        run(300);
+        r19['shownExit'] = M.active && drawn() && st17().reads > rd;
+        /* a stop during a hidden replay ends everything */
+        curSess = 'replay';
+        doc.hidden = true;
+        vis()?.();
+        run(500);
+        M.stop();
+        r19['stopInReplay'] = M.state() === 'off' && !M.active && timers.length === 0 && noListener();
+        curSess = 'live';
+        doc.hidden = false;
+        check('mfx: a replay draws and samples none of it but still watches the playing radio (a hidden stall retries, healthy media plays on); back in a live game, hidden or shown, the own effect is active and drawn again; a stop in a replay ends all (MFX-R19)', Object.keys(r19).length === 10 && Object.values(r19).every(Boolean), J({ r19, st: M.state() }));
     }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
