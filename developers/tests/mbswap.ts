@@ -8443,6 +8443,8 @@ if (groups.on()) {
         Date, Math, console: { warn() { }, error() { }, log() { } },
         lmMbPlayers: { ST: { RESPAWN_REQUESTED: 'respawn', CONNECTING: 'connect' }, isCurrent: () => true, unitCan: () => allowCan },
         lmSpectNextGen: () => 2,
+        /* the focus choice's steady clock (mb-players.js, #266 FX-MB-09) */
+        lmMbWantNow: () => Date.now(),
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
     spCtx['window'] = spCtx;
