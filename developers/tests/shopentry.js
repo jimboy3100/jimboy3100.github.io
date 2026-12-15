@@ -6215,8 +6215,16 @@ async function runRest() {
                     }
                     /* the plugin's setValue: it writes its own input (the input option) and sends changeColor */
                     if (o === 'setValue') {
-                        el(String((e.opts || {})['input'] || '')).value = String(v).toLowerCase();
+                        e.internal = String(v).toLowerCase();
+                        el(String((e.opts || {})['input'] || '')).value = e.internal;
                         (e.on['changeColor'] || []).forEach((f) => f.call(e, { color: { toHex: () => String(v).toLowerCase() } }));
+                    }
+                    /* the plugin's hide(): update() writes its own colour (toHex: lowercase) to its input and swatch, then hidePicker, no changeColor */
+                    if (o === 'hide') {
+                        const h = e.internal || '#ffff00';
+                        el(String((e.opts || {})['input'] || '')).value = h;
+                        el('.legendSkinColor-picker .input-group-addon i').style['background-color'] = h;
+                        (e.on['hidePicker'] || []).forEach((f) => f.call(e, { color: { toHex: () => h } }));
                     }
                     return api;
                 }
@@ -6247,7 +6255,7 @@ async function runRest() {
         const hex = el('#legendSkinColorHex'), canon = el('#legendSkinColorModal'), picker = el('.legendSkinColor-picker');
         const type = (v) => { hex.value = v; (hex.on['input'] || []).forEach((f) => f.call(hex)); };
         const click = () => (el('#legendSaveBtnModal').on['click'] || []).forEach((f) => f.call(el('#legendSaveBtnModal')));
-        const drag = (v) => (picker.on['changeColor'] || []).forEach((f) => f.call(picker, { color: { toHex: () => v } }));
+        const drag = (v) => { picker.internal = v; (picker.on['changeColor'] || []).forEach((f) => f.call(picker, { color: { toHex: () => v } })); };
         /* the plugin owns only the value uploaded (its input option) */
         const ownsCanon = !!picker.opts && picker.opts['input'] === '#legendSkinColorModal';
         /* #ABC then #12, blur, click: refused, the draft stays marked */
@@ -6279,6 +6287,29 @@ async function runRest() {
         check('#271 SC-R01/R02/R03: the real colour binding and Upload click: an invalid HEX draft stays marked (blur, direct click) and no upload starts; a hidden value that is not valid is refused (no yellow); a picker drag writes the field; #ABC is #AABBCC; black is shown, previewed and uploaded as #000001 with its line; the picker owns only the value uploaded', ran && ownsCanon && r1.abc === '#AABBCC/#AABBCC' && r1.kept === '#12' && r1.invalid === 'true' && r1.uploads === 0 && r1.msg === 'lmx.sd.hexInvalid' &&
             r2.uploads === 0 && r2.invalid === 'true' && r3.field === '#FF5733' && r3.canon === '#FF5733' && r3.invalid === null &&
             r4.uploads === '#FF5733,#000001' && r4.blackMsg === 'lmx.sd.hexBlack' && r4.blackField === '#000001' && r4.blackPreview === '#000001' && warns.length === 3, { ran, ownsCanon, r1, r2, r3, r4, warns });
+        /* #271 SC-R05 (review 7751696376): the plugin's hide() (popup closed, window closed, tab change) rewrites its own
+         * colour without changeColor: the value uploaded and the swatch stay the colour in use (#FF5733, not #ff5733;
+         * black #000001, not #000000); an invalid draft stays as typed and marked */
+        const hide = () => { fq(picker)['colorpicker']('hide'); };
+        const swatch = () => el('.legendSkinColor-picker .input-group-addon i').style['background-color'];
+        const before = uploads.length;
+        type('#FF5733');
+        hide();
+        const h1 = canon.value + '/' + swatch();
+        click();
+        drag('#ffff00');
+        hide();
+        const h2 = canon.value + '/' + swatch() + '/' + hex.value;
+        type('#000000');
+        hide();
+        const h3 = canon.value + '/' + swatch();
+        click();
+        type('#12');
+        hide();
+        const h4 = hex.value + '/' + hex.getAttribute('aria-invalid') + '/' + el('#legendSkinColorMsg').html + '/' + canon.value;
+        click();
+        check('#271 SC-R05: the picker\'s hide() keeps the value uploaded and the swatch canonical (typed #FF5733, a dragged default, black #000001) and an invalid draft marked; uploads go on exactly', h1 === '#FF5733/#FF5733' && h2 === '#FFFF00/#FFFF00/#FFFF00' && h3 === '#000001/#000001' && h4 === '#12/true/lmx.sd.hexInvalid/#000001' &&
+            uploads.slice(before).join() === '#FF5733,#000001', { h1, h2, h3, h4, uploads: uploads.slice(before) });
     }
     /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
      * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
@@ -7672,7 +7703,8 @@ async function runRest() {
      * write the one uploaded value through one setter */
     {
         const m = rd('LMexpress/modules/shop/shop-modal.js');
-        const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/hexColorFields/.test(m);
+        /* #271 SC-R06: no maxlength on the field (a paste is seen whole, never cut to a valid colour) */
+        const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/<input id="legendSkinColorHex"[^>]*maxlength/.test(m) && !/hexColorFields/.test(m);
         const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
         const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(used\)/.test(m) &&
             /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
