@@ -226,6 +226,10 @@ interface LmApplication {
     macroFeedPerm(on?: boolean): void;
     macrobotFeed(on?: boolean): void;
     dance(on?: boolean): void;
+    /* #266 FX-INPUT-08: the aim modes' owner (Limit position, the crazy double split's lock, their end) */
+    limitPosition(on: boolean): void;
+    _lmAimLock(to: unknown): () => void;
+    _lmAimEnd(focus: boolean): void;
     Botsplit(bound?: LmMacroId | null): boolean;
     Botseject(bound?: LmMacroId | null): boolean;
     _lmMacroId(): LmMacroId;

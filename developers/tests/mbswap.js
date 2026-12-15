@@ -2312,7 +2312,7 @@ if (groups.on()) {
 if (groups.on()) {
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
     const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', '_lmStartMacroFeedLoop(', '_lmStopFeed(', 'macroFeed(', 'macrobotFeed(', 'macroFeedPerm(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
-        'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
+        'split(', 'split16(', 'setPause(', 'dance(', 'limitPosition(', '_lmAimEnd('].map((m) => block(v4, '\n        ' + m));
     const au = block(v4, 'function lmActiveUnit(');
     /* (a file without _lmFocusInputEnd runs the same checks without it) */
     const fe = block(v4, '\n        _lmFocusInputEnd(');
@@ -2487,7 +2487,7 @@ if (groups.on()) {
             const rd = (o, k) => o[k];
             const t = make();
             t.app.dance(true);
-            t.c.followStraight = true;
+            t.app.limitPosition(true);
             t.tab();
             check('dance and Limit position held on P1, the switch to P2: both end at the switch (P2 does not dance / keep the line)', t.c.legendmod.dance === false && rd(t.c, 'followStraight') === false, 'dance ' + t.c.legendmod.dance + ', straight ' + t.c.followStraight);
         }
@@ -6508,7 +6508,7 @@ if (groups.on()) {
         if (padMap)
             store['lmGamepad'] = JSON.stringify({ v: 1, map: padMap });
         const names = { 69: 'E', 68: 'D', 78: 'N', 76: 'L', 90: 'Z', 67: 'C', 66: 'B' };
-        const st = { focus: 'P1', dance: false, scan: false, zoom: false, hist: false, bots: false, ring: false };
+        const st = { focus: 'P1', dance: false, straight: false, scan: false, zoom: false, hist: false, bots: false, ring: false };
         const c = {
             console, Object, Number, String, Math, isFinite, parseFloat, JSON, Date,
             performance: { now: () => 1000 }, setTimeout: () => 0, clearTimeout() { },
@@ -6530,6 +6530,7 @@ if (groups.on()) {
             application: {
                 macroFeed(onF) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
                 dance(onD) { st.dance = !!onD; },
+                limitPosition(onL) { st.straight = !!onL; },
                 resetZoom(onZ) { st.zoom = !!onZ; },
                 displayChatHistory(onH) { st.hist = !!onH; },
                 macrobotFeed(onB) { st.bots = !!onB; },
@@ -6674,7 +6675,7 @@ if (groups.on()) {
      * held) and the bots' macro feed ended at the first of a key and a pad button let go */
     const holds = [
         ['hk-scanTrick', 78, (b) => b.st.scan],
-        ['hk-limitposition', 76, (b) => !!b.ctx['followStraight']],
+        ['hk-limitposition', 76, (b) => b.st.straight],
         ['hk-resetZoom', 90, (b) => b.st.zoom],
         ['hk-clearChat', 67, (b) => b.st.hist],
         ['hk-bots-macrofeed', 66, (b) => b.st.bots]
@@ -7592,6 +7593,31 @@ if (groups.on()) {
     const winBlurOk = scApp['_lmWindowBlur'] === true && scState.hudVisible === true && scState.hudText === 'settings.noFocus' && scApp['pause'] === false && scState.pauseCalled === 0;
     (scOn['focus'] || []).forEach((f) => f({ target: scWin }));
     const winFocusOk = scApp['_lmWindowBlur'] === false && scState.hudVisible === false && scState.cursorRefreshed === 1;
+    /* #266 FX-INPUT-11: the pause HUD has one owner. The anti-beat note (anti.js) over Auto Play's note: after its
+     * 3 s the owner shows Auto Play's note again (anti.js put "Pause" back, over Auto Play) */
+    {
+        let html = '', timer = null;
+        const hud = { length: 1, text: (t) => { html = t; }, html: (h) => { html = h; }, show() { }, hide() { } };
+        const app = { pause: false };
+        const ctx = {
+            console, application: app, ogario: { pause: false }, legendmod: { play: true }, autoPlay: true,
+            $: (s) => s === '#pause-hud' ? hud : { length: 0 }, lmT: (k) => k,
+            setTimeout: (fn) => { timer = fn; return 1; }, clearTimeout() { },
+            _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)), addEventListener() { }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(scSrc, ctx);
+        const note = app['_lmPauseHudNote'];
+        if (note) {
+            note.call(app, 'auto', 'teammate');
+            note.call(app, 'beat', 'beat 1%');
+        }
+        const during = html;
+        if (timer)
+            timer();
+        check('#266 FX-INPUT-11: the anti-beat note over Auto Play\'s note, then Auto Play\'s note again (the pause HUD\'s one owner)', !!note && during === 'beat 1%' && html === 'teammate', JSON.stringify({ during, html }));
+    }
     /* 2. world-init.js + render-scene-gate.js: mousemove still steers on both global & canvas handlers while blurred, the periodic tick keeps sending, mousedown ignores mobile emulated taps while keeping desktop focus click without LMB scanTrick */
     const wiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'world-init.js'), 'utf8');
     const rsgSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.js'), 'utf8');

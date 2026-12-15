@@ -12,9 +12,6 @@ var mybiggercell = { mass: 0 };
 var mysmallercell = { mass: 25000 };
 /** @type {number | null} */
 var _antiTimerInterval = null;
-/** @type {number | null} */
-var _antiPauseResetTimer = null;
-var _antiPauseText = ''; /* the text we put in #pause-hud, in the chosen language */
 function CellTimerTrigger() {
     if (_antiTimerInterval)
         return; // already running
@@ -94,19 +91,10 @@ function celltimer() {
                 else if (1 - mycellshistoryMassbottom / mycellshistoryMasstop < 1000) {
                     var tempshow = Number((1 - mycellshistoryMassbottom / mycellshistoryMasstop).toFixed(5)) * 100; /* the rounded text as a number (it was coerced by the *) */
                     if (tempshow < 10 && tempshow > 0.1) {
-                        // Cancel previous reset timer before setting new one
-                        if (_antiPauseResetTimer)
-                            clearTimeout(_antiPauseResetTimer);
-                        _antiPauseText = lmT('game2.antiBeat', [tempshow.toFixed(5)]);
-                        $('#pause-hud').text(_antiPauseText);
-                        _antiPauseResetTimer = setTimeout(function () {
-                            /* only undo our own text: it overwrote the replay's "Loading..." and
-                             * the translated pause text with a hard-coded English one */
-                            if ($('#pause-hud').text() === _antiPauseText) {
-                                $('#pause-hud').text(lmT('settings.pause'));
-                            }
-                            _antiPauseResetTimer = null;
-                        }, 3000);
+                        /* a 3 s note on the pause HUD, through its owner (#266 FX-INPUT-11: app-spectator-controls.js
+                         * _lmPauseHudNote; the text shown before comes back after it) */
+                        if (window.application && typeof window.application._lmPauseHudNote === 'function')
+                            window.application._lmPauseHudNote('beat', lmT('game2.antiBeat', [tempshow.toFixed(5)]));
                     }
                 }
             }

@@ -17298,8 +17298,9 @@ groups.on() && (function teamRelayTransports(): void {
             const ctx = vm.createContext(win);
             vm.runInContext('var application = window.application, ogario = window.ogario, legendmod = window.legendmod, LM = window.LM, ogarcopythelb = window.ogarcopythelb, defaultmapsettings = window.defaultmapsettings, defaultSettings = window.defaultSettings, lmPpv7Codec;\n' +
                 ppv7CodecJs + '\nwindow.lmPpv7Codec = lmPpv7Codec;\n' + standbyJs + '\n' + partyStateJs + '\n' + ppv7Js + '\n' + lifeJs + '\n' + hudJs +
-                /* the feed owner (app-input-actions.js _lmStopFeed, #266 FX-INPUT-09) is not loaded here: no feed runs */
-                '\napplication._lmStopFeed = function () { };', ctx);
+                /* the feed and aim mode owner (app-input-actions.js _lmStopFeed, _lmAimEnd: #266 FX-INPUT-09, FX-INPUT-08) is
+                 * not loaded here: no feed or aim mode runs */
+                '\napplication._lmStopFeed = function () { };\napplication._lmAimEnd = function () { };', ctx);
             const runMs = (ms: number) => {
                 const limit = nowMs + ms;
                 for (;;) {

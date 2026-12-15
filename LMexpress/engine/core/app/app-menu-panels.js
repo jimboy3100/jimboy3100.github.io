@@ -439,11 +439,10 @@
                 this._lmQuickSwitchBR(inBR);
             if (known && !inBR && this._lmQuickBR)
                 this.setQuickPanel(null);
-            /* a hidden button: its panel is closed too (also after a settings import or a profile) */
-            if (!bots && defaultmapsettings.showQuickBots) {
-                lmSettingSet('showQuickBots', false, 'quick panels');
-                this.applyQuickPanels();
-            }
+            /* #266 FX-UI-33: a saved open bots panel is checked once, where the setting is applied (applyQuickPanels:
+             * the load, an import, a profile, a change), not again at every connect: the bots button is hidden on
+             * every server (_lmQuickBotsButton). Decided (reversible): the setting is kept; a button shown again
+             * needs applyQuickPanels when it hides. */
             /* the Battle Royale HUD's lobby line and Fill state follow the server and the mode */
             if (typeof window._brUpdateSection === 'function')
                 window._brUpdateSection();

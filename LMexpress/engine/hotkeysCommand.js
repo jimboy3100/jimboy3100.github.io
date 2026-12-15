@@ -244,10 +244,10 @@ hotkeysCommand = {
         },
         defaultKey: '',
         keyDown() {
-            window.followStraight = true;
+            application && application.limitPosition(true);
         },
         keyUp() {
-            window.followStraight = false;
+            application && application.limitPosition(false);
         },
         type: 'normal'
     },

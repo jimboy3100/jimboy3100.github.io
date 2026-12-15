@@ -184,14 +184,12 @@
             ;
             if (window.autoPlay === false) {
                 lmSetAutoPlay(true);
-                $('#pause-hud').text('AI');
-                $('#pause-hud').show();
             }
             else {
                 lmSetAutoPlay(false);
-                $('#pause-hud').text(textLanguage['pause']);
-                $('#pause-hud').hide();
             }
+            /* the pause HUD's owner shows Auto Play's note ('AI' first) or what it shows without it (#266 FX-INPUT-11) */
+            application._lmSyncPauseHud();
         },
         setShowSplitInd() {
             /* from the settings themselves (the menu can change them): both on -> both off,

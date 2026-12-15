@@ -1433,16 +1433,7 @@
                     el.dispatchEvent(new Event('change', { bubbles: false }));
                 }
                 catch (e) { }
-                /* the "Needs: ..." dimming of the Settings tab, once for a batch of changes; while
-                 * the menu is hidden (a hotkey), once it shows (menuVisibility, app-menu-build.js) */
-                var app = this, ov = document.getElementById('overlays');
-                if (ov && ov.style.display === 'none')
-                    app._lmDepStale = true;
-                else if (typeof app._lmDepRefresh === 'function' && !app._lmDepT)
-                    app._lmDepT = setTimeout(function () { app._lmDepT = null; try { /** @type {() => void} checked when the timer was set */
-                        (app._lmDepRefresh)();
-                    }
-                    catch (e) { } }, 0);
+                /* the "Needs: ..." notes follow settingApplied (app-menu-build.js, #266 FX-UI-37) */
             }
             else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);

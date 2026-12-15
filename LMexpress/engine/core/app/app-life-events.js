@@ -501,10 +501,8 @@
                 clearTimeout(this.feedIntervalPerm);
                 this.feedIntervalPerm = null;
             }
-            if (window._lmLockBy) {
-                window._lmLockBy = null;
-                window.lockPosition = false;
-            }
+            /* the crazy double split's aim lock (the aim mode owner, app-input-actions.js) */
+            this._lmAimEnd(false);
             if (window._lmHooks)
                 window._lmHooks.emit('lifeInputEnd', { lost: lost === true });
         },
@@ -523,15 +521,15 @@
                 this._lmStopFeed('held');
             if (this.macrobotFeedActive)
                 this._lmStopFeed('bot');
+            /* dance and Limit position (the aim mode owner, app-input-actions.js) */
+            this._lmAimEnd(true);
             var lm = window.legendmod;
             if (lm) {
-                lm.dance = false;
                 if (lm.lineSplitActive && typeof lm.stopLineSplit === 'function')
                     lm.stopLineSplit();
                 if (lm.scanTrickHeld && typeof lm.setScanTrickHeld === 'function')
                     lm.setScanTrickHeld(false);
             }
-            window.followStraight = false;
         },
     });
     window._lmCore_app_life_events = true;

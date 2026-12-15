@@ -2467,7 +2467,8 @@
             evReplay(false, 'stopped');
         evReplay(true, '', p.pos || 0);
         setPaused(!p.autoplay);
-        $('#pause-hud').hide();
+        if (window.application && typeof window.application._lmPauseHudNote === 'function')
+            window.application._lmPauseHudNote('hide');
         seekTo(p.pos || 0, !!p.autoplay);
         ui();
         return true;

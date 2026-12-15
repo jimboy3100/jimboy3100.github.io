@@ -893,13 +893,22 @@
                 };
                 /* owner 2026-12-15: a dependent row looks like every other row (no fading, no line of its own: the
                  * same name, switch and dropdown) and stays usable; its why is the row's tooltip (title, set by mark) */
-                /* the change handler that saves the setting may run after this one */
-                $(document).on('change', '#og-options input[type="checkbox"], #og-options select', function () { setTimeout(refresh, 0); });
-                /* hotkeys, profiles and the server change it without a change event: check again on view */
+                /* #266 FX-UI-37: every applied setting (setSettings: a switch, a list, a hotkey, a preset, an import,
+                 * a profile, a script) sends settingApplied with its value in place: one check after the batch;
+                 * with the menu hidden, once it shows (menuVisibility) */
+                if (window._lmHooks) {
+                    window._lmHooks.on('settingApplied', function (d) {
+                        if (d.same) return;
+                        var ov = document.getElementById('overlays');
+                        if (ov && ov.style.display === 'none') { app._lmDepStale = true; return; }
+                        if (!app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; refresh(); }, 0);
+                    });
+                    window._lmHooks.on('menuVisibility', function (d) { if (d.visible && app._lmDepStale) refresh(); });
+                }
+                /* kept: the silent writes (lmSettingSet: an owner's repair, the quick panels; lmSettingsOverride: a preview,
+                 * Replay's cinema) send no settingApplied by design: check again on view */
                 $('#og-settings').on('mouseenter', refresh);
                 $(document).on('click', 'a[href="#og-settings"]', function () { setTimeout(refresh, 0); });
-                /* a switch a hotkey moved while the menu was hidden (_lmOptionUi): once it shows */
-                if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible && app._lmDepStale) refresh(); });
                 try {
                     /* connectionReady (once per connection, the server type is known then); not serverChange:
                      * the common game events have no listener unless a feature is switched on */
