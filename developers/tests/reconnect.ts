@@ -5809,7 +5809,7 @@ pending.push((async () => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
-        'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
+        'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamSnapDrop', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
     interface Ori { gen: number; why: string; joined: boolean; commits: number; flips: number; pend?: string; peers?: number; samples?: number; stale?: number; asks?: number; degraded?: string }
@@ -10648,6 +10648,7 @@ pending.push((async () => {
                 ast.symbol('_lmTeamRoom'),
                 ast.symbol('checkPlayerID'),
                 ast.symbol('readPpv7'),
+                ast.symbol('_lmTeamSnapDrop'),
                 '_lmTeamSkinUrl: (u) => u || ""',
                 'cacheCustomSkin: () => {}'
             ].join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
@@ -17225,7 +17226,7 @@ pending.push((async () => {
     interface TeamApp {
         playerID: number; socket: { readyState: number; OPEN: number; send(b: ArrayBuffer): void } | null; teamPlayers: Cell[]; top5: Array<{ id?: number | string; nick: string; x: number; y: number; mass: number }>;
         targeting: boolean; _lmTeamUnits?: Cell[]; _lmTeamUnitsSent?: boolean;
-        sendPlayerPosition(): void; sendPlayerState(state: number): void; readMessage(v: DataView): void; _lmTeamUnitsTick(now: number): void; lmTeamWorldXY(x: number, y: number, out: number[]): number[];
+        sendPlayerPosition(): void; sendPlayerState(state: number): void; readMessage(v: DataView, meta?: { extPosOnly?: boolean; altColorPid?: number }): void; _lmTeamUnitsTick(now: number): void; lmTeamWorldXY(x: number, y: number, out: number[]): number[];
         _lmTeamSnapDrop(owner: Cell, now: number): void;
     }
     let made: { sent: ArrayBuffer[]; app: TeamApp; LM: Record<string, unknown>; units: Unit[]; win: { legendmod: Record<string, unknown>; LMPractice: { on: boolean } | null }; ctl: { focus: number; session: string } } | null = null;
@@ -17236,7 +17237,7 @@ pending.push((async () => {
         const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
         MiniCell = (new Function('defaultSettings', 'defaultmapsettings', 'window', cellSrc + '\nreturn minimapCell;') as (d: unknown, m: unknown, w: unknown) => typeof MiniCell)({ miniMapTeammatesColor: '#ffffff' }, {}, {});
         const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', 'sendPlayerState', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
-            'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+            'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamUnitsIn', '_lmTeamUnitsTick', '_lmTeamSnapDrop'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
         const build = (playerID: number) => {
             const sent: ArrayBuffer[] = [];
             const LM: Record<string, unknown> = { play: true, playerCells: [{}], playerCellsMulti: [{}], viewXTrue: 100, viewYTrue: -200, playerMass: 500, isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
@@ -17341,9 +17342,11 @@ pending.push((async () => {
     /* a second client: the receiver (a fresh app of the same real methods) */
     const other = (() => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-        /* #255 _lmTeamSnapDrop (his death record, a new registration of his id): a no-op where a build has none */
-        const drop = ((): string => { try { return ppv7.symbol('application/_lmTeamSnapDrop'); } catch (e) { return '_lmTeamSnapDrop() { }'; } })();
-        const body = ['createView', 'lmTeamScale', 'lmTeamWorldIn', 'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).concat([drop]).join(',\n');
+        /* #255 _lmTeamSnapDrop (his death record), _lmTeamSendOf (R06-R08) and _lmReadExtTeamUnits (the extras-only route): a
+         * stand-in where a build has none (an older build checked against these checks) */
+        const opt = (n: string, alt: string): string => { try { return ppv7.symbol('application/' + n); } catch (e) { return alt; } };
+        const body = ['createView', 'lmTeamScale', 'lmTeamWorldIn', 'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n))
+            .concat([opt('_lmTeamSnapDrop', '_lmTeamSnapDrop() { }'), opt('_lmTeamSendOf', '_lmTeamSendOf() { return { ok: true, gen: 0, sure: false }; }'), opt('_lmReadExtTeamUnits', '_lmReadExtTeamUnits() { }')]).join(',\n');
         const RLM = { isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
         const rctl = { session: 'live' };
         const r = Object.assign((new Function('window', 'LM', 'lmSessionType', 'minimapCell', 'console', 'return ({' + body + '});') as (...a: unknown[]) => object)(
@@ -17766,56 +17769,173 @@ pending.push((async () => {
             feed([se[2]!]);
             r02['t3200'] = boardAt(t0 + 3200);
             clock = t0 + 4000;
-            check('#255 R02: a total is of one send only (a version 2 block pairs with the version 1 block right before it, not by the 17 bytes, which stayed the same here): 1,100; a new version 1 beside the old version 2 holds 1,100 (it was 1,500), then 1,700; version 2 before version 1 holds the last total; just joined, version 1 and 2 of two sends give the newest block alone (900, not 1,700); the held total lasts 3 s, then the newest block alone (900, not 1,700)',
-                sameHead && r02['first'] === '42=1100' && r02['v1New'] === '42=1100' && r02['bothNew'] === '42=1700' && r02['v2First'] === '42=1700' && r02['v1After'] === '42=1700' &&
-                r02['inOrder'] === '42=1550' && r02['joinMixed'] === '42=900' && r02['t0'] === '42=1100' && r02['t2500'] === '42=1100' && r02['t3200'] === '42=900',
+            check('#255 R02 (and R07, review 7715915028): a total is of one send only (both blocks bound to the plain record of their send, not paired by the 17 bytes, which stayed the same here): 1,100; a new version 1 beside the old version 2 holds 1,100 (it was 1,500), then 1,700; version 2 of a send before its version 1 holds the last total, then its version 1 behind the same record completes that send (1,550); just joined, version 1 and 2 of two sends give the newest block alone (900, not 1,700); the held total lasts 3 s; a version 2 block whose own record is missing (400 ms after the last one) is refused, so after the old version 2 expired the newest block alone counts (1,400, not 1,700)',
+                sameHead && r02['first'] === '42=1100' && r02['v1New'] === '42=1100' && r02['bothNew'] === '42=1700' && r02['v2First'] === '42=1700' && r02['v1After'] === '42=1550' &&
+                r02['inOrder'] === '42=1550' && r02['joinMixed'] === '42=900' && r02['t0'] === '42=1100' && r02['t2500'] === '42=1100' && r02['t3200'] === '42=1400',
                 JSON.stringify({ sameHead, r02 }));
 
-            /* R03: a late copy of a replaced block brings nothing back */
-            const r03: Record<string, string> = {};
+            /* R03 / R06 (reviews 7711121540, 7715915028): a real send counts, also when it is what an earlier one was; an
+             * older packet is refused by its route's order and his life, never by its content. P1 600 stays put */
+            const r06: Record<string, string> = {};
+            const ids = (): string => units2().map((x) => String(x.id)).sort().join();
             fresh();
             clock += 4000;
             units.length = 0;
             units.push(mk(2, 1000, 1500, 400, 'Two'));
             const a = tick();
             feed(a);
-            r03['a'] = board();
-            clock += 1000;
+            r06['A'] = board();
+            clock += 500;
+            units[0]!.playerMass = 500;
+            feed(tick());
+            r06['B'] = board();
+            clock += 500;
+            units[0]!.playerMass = 400;
+            feed(tick());
+            r06['Aagain'] = board();
+            /* he dies (an empty block), then comes back the same: where and what he was */
+            clock += 500;
             units[0]!.active = false;
             feed(tick());
-            r03['empty'] = board();
+            r06['empty'] = board();
             clock += 500;
-            feed([a[1]!]);
-            r03['lateCopy'] = board() + '/' + units2().map((c) => c.id).join();
-            /* the copy again after the newer block moved the record (another key) */
+            units[0]!.active = true;
+            feed(tick());
+            r06['back'] = board();
+            /* a focus round trip standing still: the P2 entry again, not the P1 one beside the record */
+            clock += 500;
+            ctl.focus = 2;
+            feed(tick());
+            r06['focus2'] = board() + '/' + ids();
+            clock += 500;
+            ctl.focus = 1;
+            feed(tick());
+            r06['focus1'] = board() + '/' + ids();
+            /* R08: an older packet of this route after a newer send (another place, P2 120): refused whole, his record too
+             * (his place, mass, the Team Target); a second copy of the last block too */
             clock += 500;
             LMs['viewXTrue'] = 140;
-            feed(tick());
+            units[0]!.playerMass = 120;
+            const n1 = tick();
+            feed(n1);
+            const R2 = R as unknown as Record<string, unknown>;
+            const fedX: number[] = [];
+            R2['targetID'] = 42; R2['_lmTargetFeed'] = (c: Cell) => { fedX.push(c.x); };
+            const at0 = owner.x + ',' + owner.mass;
+            clock += 50;
             feed([a[1]!]);
-            r03['lateMoved'] = board() + '/' + units2().map((c) => c.id).join();
-            LMs['viewXTrue'] = 100;
-            /* a real return of that player (a new block) counts at once */
-            clock += 500;
-            units[0]!.active = true; units[0]!.playerMass = 120;
-            const c = tick();
-            feed(c);
-            r03['respawn'] = board();
-            /* his death record or a new registration of his id: his blocks go, a late copy of them brings none back */
-            clock += 100;
-            R._lmTeamSnapDrop(owner, clock);
-            r03['dropped'] = board() + '/' + (snapOf(owner) ? String(snapOf(owner)!.agg) : 'none');
-            clock += 100;
-            feed([c[1]!]);
-            r03['dropLate'] = board();
-            /* the slot taken by another player (a new block) counts */
+            const staleKept = owner.x + ',' + owner.mass === at0;
+            feed([n1[1]!]);
+            r06['stale'] = board() + '/' + (staleKept && owner.x + ',' + owner.mass === at0) + '/' + fedX.length;
+            /* a plain record alone still counts (as for every build): his place and the target follow */
+            clock += 50;
+            feed([n1[0]!]);
+            r06['plain'] = board() + '/' + fedX.length;
+            R2['targetID'] = 0; delete R2['_lmTargetFeed'];
+            /* his death record: his entries go and a full packet of before (its record and block) revives nothing; his
+             * next send counts */
             clock += 400;
-            units[0]!.nick = 'Other'; units[0]!.playerMass = 50;
+            owner.alive = false; owner.mass = 0;
+            R._lmTeamSnapDrop(owner, clock);
+            r06['dead'] = board() + '/' + ids() + '/' + (snapOf(owner) ? String(snapOf(owner)!.agg) : 'none');
+            clock += 100;
+            feed([n1[1]!]);
+            r06['deadLate'] = owner.alive + '/' + owner.mass + '/' + ids() + '/' + board();
+            clock += 400;
             feed(tick());
-            r03['reuse'] = board() + '/' + units2().map((x) => x.id + ':' + x.nick).join();
-            units[0]!.nick = 'Two';
-            check('#255 R03: a block that a newer one replaced is refused (3 s): P2 dead (an empty block: 600), its late copy keeps 600 and no P2 entry (it gave 1,000 again), also after the record moved; a new block of P2 counts at once (720); after his death record or a new registration a late copy brings nothing back; another player in that slot counts',
-                r03['a'] === '42=1000' && r03['empty'] === '42=600' && r03['lateCopy'] === '42=600/' && r03['lateMoved'] === '42=600/' && r03['respawn'] === '42=720' &&
-                r03['dropped'] === '42=600/-1' && r03['dropLate'] === '42=600' && r03['reuse'] === '42=650/42:2:Other', JSON.stringify(r03));
+            r06['reborn'] = owner.alive + '/' + board() + '/' + ids();
+            /* the extras-only route (his record over Delta, his blocks over Agile under his Agile id 77): a block of
+             * before his death that comes after it is refused until his next record (at most 3 s) */
+            const ext = (b: ArrayBuffer): void => { const c2 = b.slice(0); new DataView(c2).setUint32(1, 77, true); R.readMessage(new DataView(c2), { extPosOnly: true, altColorPid: 42 }); };
+            clock += 1000;
+            const e1 = tick();
+            feed([e1[0]!]);
+            clock += 30;
+            ext(e1[1]!);
+            r06['ext'] = board() + '/' + ids();
+            clock += 100;
+            owner.alive = false; owner.mass = 0;
+            R._lmTeamSnapDrop(owner, clock);
+            clock += 100;
+            ext(e1[1]!);
+            r06['extDeadLate'] = owner.alive + '/' + ids();
+            clock += 400;
+            const e2 = tick();
+            ext(e2[1]!);
+            r06['extBeforeRecord'] = ids();
+            clock += 10;
+            feed([e2[0]!]);
+            clock += 10;
+            ext(e2[1]!);
+            r06['extAfterRecord'] = board() + '/' + ids();
+            /* his Agile id equal to his Delta id (the relays count apart): his Delta record is no plain record of the
+             * extras-only route, so a block 400 ms after it still counts */
+            clock += 1000;
+            units[0]!.playerMass = 130;
+            const e3 = tick();
+            feed([e3[0]!]);
+            clock += 400;
+            R.readMessage(new DataView(e3[1]!), { extPosOnly: true, altColorPid: 42 });
+            r06['extSameId'] = board() + '/' + ids();
+            LMs['viewXTrue'] = 100;
+            check('#255 R03/R06/R08 (reviews 7711121540, 7715915028): a send counts also when it repeats an earlier one: A 1,000, B 1,100, A again 1,000 (it stayed 1,100); dead 600, back the same 1,000 (it stayed 600); a focus round trip standing still shows the P2 entry again; an older full packet and a second copy of the last block are refused whole (his place, mass and Team Target kept: it gave back the old ones), a plain record counts; after his death record a packet of before revives nothing (it gave him alive, 600), his next send counts; on the extras-only route a block of before his death is refused until his next record, then taken, also with an Agile id equal to his Delta id',
+                r06['A'] === '42=1000' && r06['B'] === '42=1100' && r06['Aagain'] === '42=1000' && r06['empty'] === '42=600' && r06['back'] === '42=1000' &&
+                r06['focus2'] === '42=1000/42:1' && r06['focus1'] === '42=1000/42:2' && r06['stale'] === '42=720/true/0' && r06['plain'] === '42=720/1' &&
+                r06['dead'] === '//-1' && r06['deadLate'] === 'false/0//' && r06['reborn'] === 'true/42=720/42:2' &&
+                r06['ext'] === '42=720/42:2' && r06['extDeadLate'] === 'false/' && r06['extBeforeRecord'] === '' && r06['extAfterRecord'] === '42=720/42:2' && r06['extSameId'] === '42=730/42:2',
+                JSON.stringify(r06));
+
+            /* R07: blocks of one send count once each slot and only when the send is shown to be one */
+            const r07: Record<string, string> = {};
+            const rowOf = (now: number): string => { const r = rowsAt(now)[0] as { mass: number; _lmAggExact?: boolean } | undefined; return r ? r.mass + ':' + (r._lmAggExact === true ? 'exact' : 'not') : '-'; };
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            for (let s = 2; s <= 8; s++) units.push(mk(s, 100 * s, -50 * s, 10 * s, 'S' + s));
+            /* the full route: P1 600, version 1 slots 2-6 (200), version 2 slots 7-8 (150), all bound to one record */
+            const f1 = tick();
+            feed(f1);
+            r07['full'] = rowOf(clock);
+            /* a version 2 block naming slot 2 too (a block of the version 1 slots): slot 2 is not counted twice */
+            fresh();
+            clock += 1000;
+            const f2 = tick();
+            const over = f2[2]!.slice(0);
+            new DataView(over).setUint8(20, 2);
+            feed([f2[0]!, f2[1]!, over]);
+            r07['overlap'] = rowOf(clock);
+            /* the version 1 block of send A, then send B's version 2 behind B's own record (the same 17 bytes): two sends */
+            fresh();
+            clock += 1000;
+            const sA = tick();
+            feed(sA);
+            rowOf(clock);
+            clock += 1000;
+            units[0]!.playerMass = 25; units[6]!.playerMass = 5;
+            const sB = tick();
+            clock += 10;
+            feed([sB[0]!, sB[2]!]);
+            r07['missingV1'] = rowOf(clock);
+            clock += 2100;
+            r07['missingLater'] = rowOf(clock);
+            /* the extras-only route: a version 2 block right behind a version 1 block with the same 17 bytes is only
+             * inferred to be one send (not exact); a lone block is exact */
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            for (let s = 2; s <= 8; s++) units.push(mk(s, 100 * s, -50 * s, 10 * s, 'S' + s));
+            const x1 = tick();
+            ext(x1[1]!); clock += 5; ext(x1[2]!);
+            r07['extPair'] = rowOf(clock);
+            fresh();
+            clock += 1000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            ext(tick()[1]!);
+            r07['extOne'] = rowOf(clock);
+            check('#255 R07 (reviews 7711121540, 7715915028): one send of three blocks is 950 and exact; a version 2 block that also names slot 2 counts it once (it was counted twice: here the version 2 block alone, 750, not exact); a version 2 block of another send behind its own record holds the last total (950, not exact), then (send A\'s block expired, its players not known) the newest block alone, 675, not exact; on the extras-only route a pair is 950 but not exact, a lone block 1,000 and exact',
+                r07['full'] === '950:exact' && r07['overlap'] === '750:not' && r07['missingV1'] === '950:not' && r07['missingLater'] === '675:not' && r07['extPair'] === '950:not' && r07['extOne'] === '1000:exact',
+                JSON.stringify(r07));
 
             /* R05: three (then four) teammates with 54 players each (P1 600 and 53 of 10: 1,130) */
             fresh();
@@ -17973,7 +18093,7 @@ pending.push((async () => {
         const now = Date.now();
         const unit = (slot: number, mass: number, nick: string) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1 });
         /* the owner's block of the send before as _lmTeamUnitsIn keeps it (#255 R05: the total comes from it) */
-        const snap = () => ({ seq: 1, v1: { gen: 1, head: 600, key: '1,1,600', at: now, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, sig1: 'a', sig2: null, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', old: [], agg: -1, aggAt: 0, aggSlots: null });
+        const snap = () => ({ seq: 1, v1: { gen: 1, sure: true, head: 600, key: '1,1,600', at: now, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, pPid: 7, pKey: '1,1,600', pAt: now, pGen: 1, pUsed: 1, lost: 0, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', lastPid: 7, agg: -1, aggAt: 0, aggSlots: null });
         const out: string[] = [];
         let slotNicks = '';
         for (const skins of [false, true]) {
@@ -18414,7 +18534,7 @@ pending.push((async () => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
         const body = ['readMessage', 'readPlayerRemove', '_lmTeamRoom', 'readPpv7', 'checkPlayerID', 'updateTeamPlayer', 'updateTeamPlayerPosition', 'lmTeamScale', 'lmTeamWorldIn',
-            '_lmTeamUnitsIn'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+            '_lmTeamUnitsIn', '_lmTeamSendOf', '_lmTeamSnapDrop'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
         const g: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { }, debug() { } }, defaultSettings: { miniMapTeammatesColor: '#ffffff' }, defaultmapsettings: {},
             LM: { isLegendWorld: false }, lmSessionType: () => 'live'
@@ -18468,6 +18588,23 @@ pending.push((async () => {
         } catch (e) { info = e instanceof Error ? e.message : String(e); }
         check('relay crafted 2: in the compatibility userscript a player info 20 with player id 0 adds no teammate (300 of them filled its 256 entries and pushed the real teammate out)',
             ids.join() === '501', JSON.stringify({ info, count: ids.length, first: ids.slice(0, 3) }));
+    }
+    /* 3: #255 R10 (reviews 7711121540, 7715915028): his player info 20 again with another nick (a rename) is the same relay
+     * player: his Multibox block (P2 400 behind his record), his total and his P2 minimap entry stay (the total was
+     * dropped while the entry stayed) */
+    {
+        const { app } = make();
+        app.readMessage(op20(501, 'Mate', 'https://i.imgur.com/mate.png'));
+        const rec = [30].concat(le(501, 4), le(100, 4), le(200, 4), le(600, 4));
+        app.readMessage(pkt(rec));
+        app.readMessage(pkt(rec.concat([0x4C, 1, 1, 2], le(300, 4), le(400, 4), le(400, 4), [0])));
+        type Kept = { _lmTeamUnits?: Array<{ id: string }>; teamPlayers: Array<CrCell & { _lmTeamSnap?: { v1: unknown } | null }> };
+        const k = app as unknown as Kept;
+        const before = (k._lmTeamUnits || []).map((u) => u.id).join() + '/' + !!(k.teamPlayers[0]!._lmTeamSnap && k.teamPlayers[0]!._lmTeamSnap.v1);
+        app.readMessage(op20(501, 'Renamed', 'https://i.imgur.com/mate.png'));
+        const after = (k._lmTeamUnits || []).map((u) => u.id).join() + '/' + !!(k.teamPlayers[0]!._lmTeamSnap && k.teamPlayers[0]!._lmTeamSnap.v1) + '/' + k.teamPlayers[0]!.nick;
+        check('relay crafted 3 (#255 R10): a teammate\'s player info 20 with another nick is a rename of the same relay player: his Multibox block, total and minimap entry stay (the total was dropped, the entry kept)',
+            before === '501:2/true' && after === '501:2/true/Renamed', JSON.stringify({ before, after }));
     }
 })();
 
@@ -21423,7 +21560,7 @@ pending.push((async () => {
             tg: rdT('LMexpress/engine/core/app/app-targeting.js'),
             /* the PPv7 reader (readPpv7 through readMessage) and the leave 12 (readPlayerRemove) too: #228 TT-R06..R08 */
             ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers',
-                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove'].map((s) => ppv7.symbol(s)).join(',\n'),
+                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove', 'application/_lmTeamSendOf', 'application/_lmTeamSnapDrop'].map((s) => ppv7.symbol(s)).join(',\n'),
             codec: rdT('LMexpress/engine/core/protocols/ppv7.js'),
             /* the real teammate entry (positionInitialized, setPosition's observation time _lmPosAt) */
             cell: sourceAst.symbols(rdT('LMexpress/engine/core/ui/gui-context-chat.js'), 'gui-context-chat.js').symbol('/minimapCell'),

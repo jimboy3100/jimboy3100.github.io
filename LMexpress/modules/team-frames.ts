@@ -374,7 +374,10 @@
      * place is no live row of the list anyway, and another player of that name kept his own row. TWIN_TOL is 600
      * (1500 took a player of that name 700 away). A row of the list is the copy of one player of a network only
      * (claims: a second player of that name there, another id, keeps his own row; a claim its player renews on each
-     * sync lapses CLAIM_MS after the last one: the network ticks once a second) */
+     * sync lapses CLAIM_MS after the last one: the network ticks once a second).
+     * #255 R09 (reviews 7711121540, 7715915028): even so the row found is a guess, not the player's identity (that is
+     * only an id: AgarTool's ogIds, agartool.js ogOnList). The callers keep the player's own row, mark it (_lmTwinOf)
+     * and draw no minimap dot for it, and ask again on every sync: nothing is hidden or remembered by name and place */
     var TWIN_TOL = 600, TWIN_FAR_MS = 3000, CLAIM_MAX = 600, CLAIM_MS = 1500;
     var claims: Record<string, { p: Voter, t: number }> = Object.create(null), claimN = 0;
     /** @param {Voter} p @param {string} key network prefix and row id @param {number} now */

@@ -637,12 +637,9 @@
                             /* #235 ORI-R235-06: a break in its orientation records (updatevnr: a later quadrant
                              * starts a new run of samples, even when it comes before the next team tick) */
                             lifePeer._lmQBrk = (lifePeer._lmQBrk || 0) + 1;
-                            var units = this._lmTeamUnits;
-                            if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
-                                if (units[ui]._lmTeamOwner === playerID) units.splice(ui, 1);
-                            }
-                            /* #255: his team list total from blocks before the death goes too */
-                            if (typeof this._lmTeamSnapDrop === 'function') this._lmTeamSnapDrop(lifePeer, Date.now());
+                            /* his Multibox players' minimap entries and (#255) his team list total from blocks before
+                             * the death go; a block sent before it that comes later revives nothing (_lmTeamSnapDrop) */
+                            this._lmTeamSnapDrop(lifePeer, Date.now());
                         }
                     }
 
@@ -2077,9 +2074,9 @@
             if (userId === null && id && id === ((this.playerID || 0) >>> 0)) id = 0;
 
             if (userId !== null) {
-                /* #255: his id registered again under another nick (the relay gave it to a new player): his
-                 * Multibox blocks of before are no total of the new one */
-                if (this.teamPlayers[userId].nick !== nick && typeof this._lmTeamSnapDrop === 'function') this._lmTeamSnapDrop(this.teamPlayers[userId], Date.now());
+                /* #255 R10 (reviews 7711121540, 7715915028): his metadata again, with another nick or not, is the same
+                 * relay player (the id is the identity: the relay gives an id to another player only after its opcode
+                 * 12 removed the first one, readPlayerRemove), so a rename keeps his blocks, total and minimap entries */
                 this.teamPlayers[
                     userId
                 ].nick = nick;
@@ -2137,7 +2134,11 @@
                     a = message.getUint32(13, true);
                 if (a > 249999) return; //to stop the spammer
                 //if (a > 360000) return;
-                var n = this.teamPlayers[i];
+                var n = this.teamPlayers[i], now = Date.now();
+                /* #255 R08 (reviews 7711121540, 7715915028): a packet with a Legend Mod block is taken whole or not at
+                 * all, decided before its record changes his place, mass, life or the Team Target (_lmTeamSendOf) */
+                var bind = this._lmTeamSendOf(message, n, now);
+                if (!bind.ok) return;
                 /* world units back to our centred coordinates; an older build's as they come */
                 if (this.lmTeamWorldIn(n, s, o)) {
                     s /= this.lmTeamScale(0);
@@ -2146,10 +2147,12 @@
                 n.setPosition(s, o);
                     n.mass = a,
                     n.alive = true,
-                    n.updateTime = Date.now(),
+                    n.updateTime = now,
                     this.targetID && e === this.targetID && this._lmTargetFeed(n);
+                /* his position record: alive again, his blocks are taken again (_lmTeamSnapDrop) */
+                n._lmTeamDeadAt = 0;
                 /* #141 item 12: the teammate's other players, behind the 17 bytes (_lmTeamUnitsOut) */
-                if (message.byteLength > 17) this._lmTeamUnitsIn(message, n);
+                if (message.byteLength > 17) this._lmTeamUnitsIn(message, n, bind);
             }
         },
         _lmReadExtTeamUnits(view, ownerDeltaPid) {
@@ -2158,7 +2161,65 @@
             if (i === null) return;
             var owner = this.teamPlayers[i];
             if (!owner) return;
-            this._lmTeamUnitsIn(view, owner);
+            /* the extras-only route (his record comes over Delta): the block alone, his record untouched */
+            var bind = this._lmTeamSendOf(view, owner, Date.now(), true);
+            if (bind.ok) this._lmTeamUnitsIn(view, owner, bind);
+        },
+        /* #255 R06-R08 (reviews 7711121540, 7715915028): which send of the owner a position packet's block belongs to,
+         * decided before any of it is applied. The 17 bytes are no sequence number and a block's content is no order
+         * (a player may come back to where and what he was), so neither is used as one. What is used:
+         * - one route is one ordered socket: the relay forwards a sender's packets in the order it sent them, Legend
+         *   Mod's blocks travel on Agile only (sendAltExtPos30; the relay wrapper drops a longer opcode 30 on Delta's
+         *   socket) and its replays (deliverAltBufferedPeers, promoteAgileOnly, replayAgileOnlyPeers) give the newest
+         *   block of each version to a new owner entry. Per route the later block is the newer one;
+         * - the full route (his record and blocks on one socket): each send is his plain 17-byte record, then the
+         *   version 1 and 2 blocks behind the same 17 bytes, at once (sendPlayerPosition, _lmTeamUnitsOut). That plain
+         *   record is the send: a block binds to the last one of its route id when its 17 bytes are those, within
+         *   250 ms, once per version. Anything else there (an older copy, a block whose record is missing) is refused
+         *   whole, record included: a bound block's record is the plain one again, so refusing loses nothing. A route
+         *   that gave no plain record for 2.5 s (an older or extras-mode sender heard over Agile only) has its blocks
+         *   taken in its own order;
+         * - the extras-only route (his record over Delta, the blocks over Agile, another socket): no common record,
+         *   so a version 2 block counts as the send of the version 1 block right before it (same 17 bytes and route
+         *   id, within 250 ms) only as an inference (sure false: _lmTeamUnitsTick never calls that total exact);
+         * - his life: after his death record (_lmTeamSnapDrop) no block is taken until his next position record, at
+         *   most 3 s: a block from before the death that comes later over the other route revives nothing.
+         * A late copy on one route cannot happen there; it is refused on the full route and, on the extras-only route,
+         * taken as the newest of that route (documented limit: no ordering field without a compatibility review).
+         * A plain record (17 bytes) starts a send here; Practice and replays take no block. extOnly: the extras-only
+         * route, never bound to a plain record (that one came over Delta, whose ids are counted apart from Agile's) */
+        _lmTeamSendOf(view, owner, now, extOnly) {
+            var none: LmTeamBind = { ok: true, gen: 0, sure: false };
+            if (!owner || view.byteLength < 17) return none;
+            var pid = view.getUint32(1, true);
+            var head = view.getUint32(13, true);
+            if (head > 249999) head = 0;
+            var key = view.getInt32(5, true) + ',' + view.getInt32(9, true) + ',' + head;
+            var S = owner._lmTeamSnap;
+            if (!S) S = owner._lmTeamSnap = { seq: 0, v1: null, v2: null, pPid: 0, pKey: '', pAt: 0, pGen: 0, pUsed: 0, lost: 0, lastVer: 0, lastAt: 0, lastGen: 0, lastKey: '', lastPid: 0, agg: -1, aggAt: 0, aggSlots: null };
+            if (view.byteLength === 17) {
+                S.pPid = pid; S.pKey = key; S.pAt = now; S.pGen = ++S.seq; S.pUsed = 0;
+                return none;
+            }
+            /* no Legend Mod block (an older build reads the 17 bytes, so do we); Practice or a replay: no block */
+            var ver = view.byteLength >= 20 && view.getUint8(17) === 0x4C ? view.getUint8(18) : 0;
+            if (ver !== 1 && ver !== 2) return none;
+            var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            if (st === 'practice' || st === 'replay') return none;
+            /* his death record came after his last position record (that one lifts it) */
+            var dead = owner._lmTeamDeadAt || 0;
+            if (dead && now >= dead && now - dead < 3000) return { ok: false, gen: 0, sure: false };
+            var bit = ver === 1 ? 1 : 2;
+            if (!extOnly && S.pPid === pid && now >= S.pAt && now - S.pAt < 2500) {
+                if (S.pKey !== key || now - S.pAt > 250 || (S.pUsed & bit)) return { ok: false, gen: 0, sure: false };
+                S.pUsed |= bit;
+                S.lastVer = ver; S.lastAt = now; S.lastGen = S.pGen; S.lastKey = key; S.lastPid = pid;
+                return { ok: true, gen: S.pGen, sure: true };
+            }
+            var paired = ver === 2 && S.lastVer === 1 && S.lastKey === key && S.lastPid === pid && now >= S.lastAt && now - S.lastAt <= 250;
+            var gen = paired ? S.lastGen : ++S.seq;
+            S.lastVer = ver; S.lastAt = now; S.lastGen = gen; S.lastKey = key; S.lastPid = pid;
+            return { ok: true, gen: gen, sure: false };
         },
         /* #141 item 12: a teammate's other living players from the block behind its second opcode 30
          * (_lmTeamUnitsOut). Kept apart from teamPlayers (they are no relay players: no chat user, no
@@ -2166,7 +2227,7 @@
          * colour (at most 3 x 53, see below). A slot missing from the owner's newest block is dropped at once, one
          * with no block for 3 s by _lmTeamUnitsTick. Another version, a cut block or our own Practice
          * or replay changes nothing. */
-        _lmTeamUnitsIn(view, owner) {
+        _lmTeamUnitsIn(view, owner, bind) {
             /* #240: version 1 (at most 5, slots 1-6) and version 2 (the owner's further players, slots
              * 1-54; _lmTeamUnitsOut): each block drops only the owner's players it carried before */
             var ver = view.byteLength >= 20 ? view.getUint8(18) : 0;
@@ -2199,34 +2260,17 @@
                 seen.push(g.slot);
                 recs.push(g);
             }
-            /* #255 R03 (review 7707671366): an observation that a newer block of this version already replaced is
-             * refused for 3 s, so a late copy (another route, a queue) no longer brings back a player that left or
-             * an old total. Arrival time is no send order and the 17 bytes are no sequence: the observation is the
-             * whole block from byte 5 on (the record's x, y and mass and every player's slot, place, mass and nick;
-             * bytes 1-4 are the route's id), a copy is that exactly. A new send that is that exactly again (nothing
-             * moved, nothing changed) shows nothing else, so refusing it loses nothing */
-            var sig = headKey;
-            for (k = 0; k < recs.length; k++) sig += '|' + recs[k].slot + ',' + recs[k].x + ',' + recs[k].y + ',' + recs[k].mass + ',' + recs[k].nick;
+            /* #255 R02, R06-R08: which send (_lmTeamSendOf, decided by the caller before the record was applied; a
+             * block's content is no order, so no content is refused for being seen before: a player back where and
+             * what he was counts again) */
+            var b = bind || this._lmTeamSendOf(view, owner, now);
             var S = owner._lmTeamSnap;
-            if (!S) S = owner._lmTeamSnap = { seq: 0, v1: null, v2: null, sig1: null, sig2: null, lastVer: 0, lastAt: 0, lastGen: 0, lastKey: '', old: [], agg: -1, aggAt: 0, aggSlots: null };
-            var old = S.old;
-            for (i = old.length - 1; i >= 0; i--) if (now - old[i].at >= 3000 || now < old[i].at) old.splice(i, 1);
-            for (i = 0; i < old.length; i++) if (old[i].ver === ver && old[i].sig === sig) return;
-            var prevSig = ver === 1 ? S.sig1 : S.sig2;
-            if (prevSig !== null && prevSig !== sig) {
-                old.push({ ver: ver, sig: prevSig, at: now });
-                while (old.length > 8) old.shift();
-            }
-            if (ver === 1) S.sig1 = sig; else S.sig2 = sig;
-            /* #255 R02: which send. A version 2 block comes right behind the version 1 block of its send (one socket,
-             * _lmTeamUnitsOut sends both at once, the same 17 bytes in front): only then it shares that block's gen;
-             * any other block is a send of its own. Two versions of different gens are no total of one send */
-            var gen = ver === 2 && S.lastVer === 1 && S.lastKey === headKey && now >= S.lastAt && now - S.lastAt <= 250 ? S.lastGen : ++S.seq;
-            S.lastVer = ver; S.lastAt = now; S.lastGen = gen; S.lastKey = headKey;
+            if (!b.ok || !b.gen || !S) return;
             var snapSlots: Array<{ slot: number; nick: string; mass: number }> = [];
             for (k = 0; k < recs.length; k++) snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick || String(owner.nick || ''), mass: recs[k].mass });
-            var snap = snapSlots.length ? { gen: gen, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots } : null;
+            var snap = snapSlots.length ? { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots } : null;
             if (ver === 1) S.v1 = snap; else S.v2 = snap;
+            S.lost &= ver === 1 ? 2 : 1;
             /* the minimap entries: at most 3 owners of the most players (3 x 53, LM_MB_MAX_PLAYERS 54). #255 R05: beyond,
              * the owner with the most entries gives up his oldest (never all of one owner first); the team list
              * total comes from the blocks above, never from these entries */
@@ -2272,16 +2316,21 @@
                 if (li._lmTeamOwner === owner.id && (li._lmTeamVer || 1) === ver && seen.indexOf(li._lmTeamSlot) === -1) list.splice(i, 1);
             }
         },
-        /* #255: an owner's blocks are forgotten (his death record, a new registration of his id: readPpv7,
-         * updateTeamPlayer); what they replaced stays refused for 3 s (R03), so a late copy brings none back */
+        /* #255 R03, R08, R10 (reviews 7707671366, 7711121540, 7715915028): his life ended (his death record, readPpv7):
+         * his blocks, his total and his players' minimap entries go together, and no block of his is taken until his
+         * next position record lifts it, at most 3 s (_lmTeamSendOf), so one sent before the death that comes later
+         * over the other route revives nothing. A rename is no end of his life (updateTeamPlayer) */
         _lmTeamSnapDrop(owner, now) {
-            var S = owner && owner._lmTeamSnap;
+            if (!owner) return;
+            owner._lmTeamDeadAt = now > 0 ? now : 1;
+            var units = this._lmTeamUnits;
+            if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
+                if (units[ui]._lmTeamOwner === owner.id) units.splice(ui, 1);
+            }
+            var S = owner._lmTeamSnap;
             if (!S) return;
-            if (S.sig1 !== null) S.old.push({ ver: 1, sig: S.sig1, at: now });
-            if (S.sig2 !== null) S.old.push({ ver: 2, sig: S.sig2, at: now });
-            while (S.old.length > 8) S.old.shift();
             S.v1 = S.v2 = null;
-            S.sig1 = S.sig2 = null;
+            S.pUsed = 3;
             S.lastVer = 0;
             S.agg = -1; S.aggAt = 0; S.aggSlots = null;
         },
@@ -2314,19 +2363,35 @@
                 var owner = this.teamPlayers[p], S = owner ? owner._lmTeamSnap : null;
                 if (!S) continue;
                 if (off) { owner._lmTeamSnap = null; continue; }
-                if (S.v1 && (now - S.v1.at >= 3000 || now < S.v1.at)) S.v1 = null;
-                if (S.v2 && (now - S.v2.at >= 3000 || now < S.v2.at)) S.v2 = null;
+                /* lost: a version whose block expired (not one an empty block ended): its players are not known */
+                if (S.v1 && (now - S.v1.at >= 3000 || now < S.v1.at)) { S.v1 = null; S.lost |= 1; }
+                if (S.v2 && (now - S.v2.at >= 3000 || now < S.v2.at)) { S.v2 = null; S.lost |= 2; }
                 var s1 = S.v1, s2 = S.v2;
                 if (!s1 && !s2) { S.agg = -1; S.aggSlots = null; continue; }
-                var total = 0, slots: Array<{ nick: string; mass: number }> = [], from: LmTeamSnapBlock[] = [];
-                if (!s1 || !s2 || s1.gen === s2.gen) {
+                var total = 0, slots: Array<{ nick: string; mass: number }> = [], from: LmTeamSnapBlock[] = [], exact = false;
+                /* #255 R07 (reviews 7711121540, 7715915028): two blocks are one send only with one gen, the same 17 bytes
+                 * and the sender's split (_lmTeamUnitsOut: no slot in both, a version 2 slot of 1-6 only behind a full
+                 * version 1 block of five); each slot counts once. Exact only when the send is proven (both bound to one
+                 * plain record: sure) or one version stands alone; an inferred pair, a held total or the newest block
+                 * alone is not (row._lmAggExact false) */
+                var one = !s1 || !s2;
+                if (!one && s1!.gen === s2!.gen && s1!.key === s2!.key) {
+                    one = true;
+                    for (i = 0; i < s2!.slots.length && one; i++) {
+                        var sl = s2!.slots[i].slot;
+                        if (sl <= 6 && s1!.slots.length < 5) one = false;
+                        for (k = 0; k < s1!.slots.length && one; k++) if (s1!.slots[k].slot === sl) one = false;
+                    }
+                }
+                if (one) {
                     if (s1) from.push(s1);
                     if (s2) from.push(s2);
+                    exact = !S.lost && (!s1 || !s2 || (s1.sure && s2.sure));
                 } else if (S.agg >= 0 && S.aggSlots && now - S.aggAt < 3000 && now >= S.aggAt) {
                     total = S.agg;
                     slots = S.aggSlots.slice();
                 } else {
-                    from.push(s1.gen > s2.gen ? s1 : s2);
+                    from.push(s1!.gen > s2!.gen ? s1! : s2!);
                 }
                 if (from.length) {
                     total = from[0].head;
@@ -2337,8 +2402,8 @@
                             slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
                         }
                     }
-                    /* a total of one send only (both versions of one gen, or one version alone) is the one held */
-                    if (from.length === 2 || !s1 || !s2) { S.agg = total; S.aggAt = now; S.aggSlots = slots.slice(); }
+                    /* a total of one send only (both versions of one send, or one version alone) is the one held */
+                    if (one) { S.agg = total; S.aggAt = now; S.aggSlots = slots.slice(); }
                 }
                 var row: LmTop5Row | null = null;
                 for (i = 0; i < this.top5.length && !row; i++) if (this.top5[i] && this.top5[i].id === owner.id) row = this.top5[i];
@@ -2348,6 +2413,7 @@
                 }
                 row.mass = total;
                 row._lmSlots = slots;
+                row._lmAggExact = exact;
             }
         },
         /*

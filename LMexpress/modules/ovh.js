@@ -43,9 +43,13 @@
     var S = {
         ws: null, open: false, ready: false, sid: '', joined: '', tries: 0,
         retry: 0, readyTimer: 0, keep: 0, tick: 0, n: 0, lastPos: 0, sentDead: false, refStamp: -1,
-        members: new Map(), colors: new Map(), lastOwn: [], self: new Set()
+        members: new Map(), colors: new Map(), lastOwn: [], echo: new Map()
     };
-    var SELF_MAX = 16; /* ids found to be our own echo (ownEcho), this connection */
+    /* #255 R09 (reviews 7711121540, 7715915028): S.echo, ids whose place was ours (our nick at a place we sent,
+     * team-frames.js isOwn) and when (Date.now()). No identity: such a player is held out of the list and the votes
+     * while that holds and OWN_HOLD_MS after, then he is a player again (another player of our nick). Only our sid is
+     * ours for good. At most SELF_MAX ids */
+    var SELF_MAX = 16, OWN_HOLD_MS = 5000;
     var xy = [0, 0];
     /* ---------- game state ---------- */
     function app() { return root.application || null; }
@@ -122,7 +126,7 @@
         S.open = S.ready = false;
         S.sid = '';
         S.joined = '';
-        S.self.clear();
+        S.echo.clear();
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try {
@@ -177,7 +181,7 @@
             S.open = S.ready = false;
             S.sid = '';
             S.joined = '';
-            S.self.clear();
+            S.echo.clear();
             dropMembers();
             if (S.tick)
                 scheduleRetry();
@@ -318,7 +322,7 @@
     }
     /** @param {string} id @returns {OvhMember | null} */
     function member(id) {
-        if (!id || id === S.sid || S.self.has(id))
+        if (!id || id === S.sid)
             return null;
         var m = S.members.get(id);
         if (!m && S.members.size < MAX_MEMBERS) {
@@ -359,20 +363,19 @@
                     m.t = now;
                 m.hasPos = true;
                 /* owner report 2026-12-14: our own place given back under another id (not our sid) was a
-                 * teammate of ourselves, drawn mirrored with Rotate Map on (team-frames.js isOwn). That id is
-                 * ours for this connection: left out from now on, also once we stand still or die */
-                if (f && f.isOwn('ovh', m.nick, m.x, m.y, now)) {
-                    S.members.delete(m.id);
-                    if (S.self.size >= SELF_MAX)
-                        S.self.clear();
-                    S.self.add(m.id);
-                    continue;
+                 * teammate of ourselves, drawn mirrored with Rotate Map on (team-frames.js isOwn). #255 R09: held
+                 * out (S.echo) while that holds and OWN_HOLD_MS after, not for the whole connection */
+                var echo = !!(f && f.isOwn('ovh', m.nick, m.x, m.y, now));
+                if (echo) {
+                    if (!S.echo.has(m.id) && S.echo.size >= SELF_MAX)
+                        S.echo.clear();
+                    S.echo.set(m.id, now);
                 }
                 m.alive = now - m.t <= STALE_MS;
                 /* PR #247 review 7701355352 R247-08: the sender's ghost list only with a new position of it (lasttime
                  * changed) while it is alive; its age and whether that list was used already: team-frames.js */
                 var ffa = o['ffa'];
-                if (f && moved && m.alive && ffa && typeof ffa === 'object')
+                if (f && !echo && moved && m.alive && ffa && typeof ffa === 'object')
                     f.alignByReference(m, ffa['reference'], ffa);
             }
             else {
@@ -442,25 +445,24 @@
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers))
             return;
-        var list = a.teamPlayers, f = frames(), shown = /** @type {Record<string, boolean>} */ ({}), i;
-        /* a nick a relay or AgarTool teammate has: shown from there. PR #247 review 7696502941: the networks share
-         * no player id, so a nick is all that links them, and two players with one nick on different networks show
-         * as one (the relay's or AgarTool's). That is ambiguous by design, not an identity; the Agarbot.ovh
-         * player is shown again on the next tick once that teammate leaves the list */
+        var list = a.teamPlayers, f = frames(), shown = /** @type {Record<string, number | string>} */ ({}), i;
+        /* a nick a relay or AgarTool teammate has. PR #247 review 7696502941: the networks share no player id, so a
+         * nick is all that links them; that is ambiguous by design, not an identity */
         for (i = 0; i < list.length; i++) {
             var other = list[i];
             if (other.nick && !(typeof other.id === 'string' && other.id.indexOf(KEY) === 0))
-                shown[other.nick] = true;
+                shown[other.nick] = other.id;
         }
         var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now();
         S.members.forEach(function (m) {
-            if (!m.nick || now - m.seen > FORGET_MS)
+            if (!m.nick || now - m.seen > FORGET_MS || S.echo.has(m.id))
                 return;
-            /* owner report 2026-12-14 (relay teammates two and three times on the list): the same player as a relay or
-             * AgarTool row by its name and place in either frame (team-frames.js twinOf: nick alone when no place can
-             * be compared), so two players of one name far apart are two rows; the nick alone without team-frames.js */
-            if (f ? f.twinOf(m, list, [KEY], now) : shown[m.nick])
-                return;
+            /* owner report 2026-12-14 (relay teammates two and three times on the list): perhaps the same player as a
+             * relay or AgarTool row by its name and place in either frame (team-frames.js twinOf), the nick alone without
+             * team-frames.js. #255 R09 (reviews 7711121540, 7715915028): no identity, so he keeps his own row, marked
+             * (_lmTwinOf) and with no minimap dot (the row he matches draws one there), looked at again on every tick */
+            var tw = f ? f.twinOf(m, list, [KEY], now) : null;
+            var twId = f ? (tw ? tw.id : null) : (Object.prototype.hasOwnProperty.call(shown, m.nick) ? shown[m.nick] : null);
             var key = KEY + m.id;
             want[key] = true;
             var idx = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(key) : null;
@@ -473,6 +475,7 @@
                 p.setColor(m.color, '');
                 list.push(p);
             }
+            p._lmTwinOf = twId;
             if (p.nick !== m.nick) {
                 p.nick = m.nick;
                 p.skinID = m.nick;
@@ -488,7 +491,7 @@
                 }
                 /* owner report 2026-12-14: no minimap dot at a guessed (perhaps mirrored) place while the frame is
                  * not known; the team list row stays */
-                p._lmNoDot = !(f && f.verified(m));
+                p._lmNoDot = twId !== null || !(f && f.verified(m));
                 p.setPosition(xy[0], xy[1]);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;
@@ -535,10 +538,15 @@
             else if (m.alive && now - m.t > STALE_MS)
                 m.alive = false;
         });
-        /* the votes once a second (team-frames.js) */
         var f = frames();
+        S.echo.forEach(function (t, id) { if (now - t >= OWN_HOLD_MS || now < t || !S.members.has(id))
+            S.echo.delete(id); });
+        /* the votes once a second (team-frames.js), not of a player held out as our own echo (#255 R09) */
+        var voters = [];
+        S.members.forEach(function (m, id) { if (!S.echo.has(id))
+            voters.push(m); });
         if (f && ++S.n % 4 === 0)
-            f.calibrate(S.members.values(), now);
+            f.calibrate(voters, now);
         syncTeam();
     }
     function start() {
