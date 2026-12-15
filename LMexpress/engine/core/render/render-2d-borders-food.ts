@@ -1,12 +1,13 @@
 // @ts-check
-/* render-2d-borders-food.js: the Canvas2D ring, sectors, commander, map borders, virus range,
+/* render-2d-borders-food.js: the Canvas2D ring, sectors, map borders, virus range,
  * the view bounds (calMinMax) and food (drawFood, drawCachedFood).
  * Split unchanged out of render-2d-overlays.js (ARCH-OVERLAYS-SPLIT): merged into drawRender in the
  * original order, loaded just before render-2d-overlays.js in the order of the render-2d-* files.
+ * (#266 FX-RENDER-26: the spawn "commander" painters, off since the owner disabled spawn effects,
+ * and their flags are removed.)
  */
 (function () {
     var LM = window.legendmod;
-    var ogario = window.ogario;
     var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
@@ -65,117 +66,6 @@
                     }
                 }
             }
-        },
-        drawCommander(ctx) {
-            if (LM.drawCommander) {
-                var pickerAxes = ctx;
-                var spawnX = isNaN(ogario.spawnX) ? 0 : ogario.spawnX;
-                var spawnY = isNaN(ogario.spawnY) ? 0 : ogario.spawnY;
-                if (!this._cmdrImg || this._cmdrImg._src !== defaultSettings.commanderImage) {
-                    this._cmdrImg = new Image();
-                    this._cmdrImg._src = defaultSettings.commanderImage;
-                    this._cmdrImg.src = defaultSettings.commanderImage;
-                }
-                if (!this._cmdrImg1 || this._cmdrImg1._src !== defaultSettings.commanderImage1) {
-                    this._cmdrImg1 = new Image();
-                    this._cmdrImg1._src = defaultSettings.commanderImage1;
-                    this._cmdrImg1.src = defaultSettings.commanderImage1;
-                }
-                if (!this._cmdrImg2 || this._cmdrImg2._src !== defaultSettings.commanderImage2) {
-                    this._cmdrImg2 = new Image();
-                    this._cmdrImg2._src = defaultSettings.commanderImage2;
-                    this._cmdrImg2.src = defaultSettings.commanderImage2;
-                }
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(spawnX, spawnY);
-                pickerAxes.rotate(LM.cAngle);
-                if (this._cmdrImg.complete) pickerAxes.drawImage(this._cmdrImg, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(spawnX, spawnY);
-                pickerAxes.rotate(LM.cAngle1);
-                if (this._cmdrImg1.complete) pickerAxes.drawImage(this._cmdrImg1, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(spawnX, spawnY);
-                pickerAxes.rotate(LM.cAngle2);
-                if (this._cmdrImg2.complete) pickerAxes.drawImage(this._cmdrImg2, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.globalAlpha = 1;
-                this.updateCommander();
-            }
-        },
-        drawCommander2(ctx) {
-            if (LM.drawCommander2) {
-                var pickerAxes = ctx;
-                var targetX = (typeof window.targetingLeadX === "number" && !isNaN(window.targetingLeadX)) ? window.targetingLeadX : 0;
-                var targetY = (typeof window.targetingLeadY === "number" && !isNaN(window.targetingLeadY)) ? window.targetingLeadY : 0;
-                if (!this._cmdrImg3 || this._cmdrImg3._src !== defaultSettings.commanderImage3) {
-                    this._cmdrImg3 = new Image();
-                    this._cmdrImg3._src = defaultSettings.commanderImage3;
-                    this._cmdrImg3.src = defaultSettings.commanderImage3;
-                }
-                if (!this._cmdrImg4 || this._cmdrImg4._src !== defaultSettings.commanderImage4) {
-                    this._cmdrImg4 = new Image();
-                    this._cmdrImg4._src = defaultSettings.commanderImage4;
-                    this._cmdrImg4.src = defaultSettings.commanderImage4;
-                }
-                if (!this._cmdrImg5 || this._cmdrImg5._src !== defaultSettings.commanderImage5) {
-                    this._cmdrImg5 = new Image();
-                    this._cmdrImg5._src = defaultSettings.commanderImage5;
-                    this._cmdrImg5.src = defaultSettings.commanderImage5;
-                }
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(targetX, targetY);
-                pickerAxes.rotate(LM.cAngle);
-                if (this._cmdrImg3.complete) pickerAxes.drawImage(this._cmdrImg3, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(targetX, targetY);
-                pickerAxes.rotate(LM.cAngle1);
-                if (this._cmdrImg4.complete) pickerAxes.drawImage(this._cmdrImg4, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.save();
-                pickerAxes.globalAlpha = LM.cAlpha;
-                pickerAxes.translate(targetX, targetY);
-                pickerAxes.rotate(LM.cAngle2);
-                if (this._cmdrImg5.complete) pickerAxes.drawImage(this._cmdrImg5, -LM.cRadius / 2, -LM.cRadius / 2, LM.cRadius, LM.cRadius);
-                pickerAxes.restore();
-                pickerAxes.globalAlpha = 1;
-                if (!LM.drawCommander) this.updateCommander();
-            }
-        },
-        updateCommander() {
-            /* the step of one frame at 60 fps (1 until the first second is counted: fps is 0) */
-            var k = drawRender.fps > 0 ? 60 / drawRender.fps : 1;
-            LM.cRadius += 7 * k;
-            LM.cAngle += .007 * k;
-            LM.cAngle1 -= .006 * k;
-            LM.cAngle2 += .003 * k;
-            if (2025 <= LM.cRadius) {
-                LM.cAlpha *= 1 - (1 * k / 20);
-                //LM.cAlpha *= .95;
-            }
-            if (0.05 >= LM.cAlpha) {
-                this.resetCommander();
-            }
-        },
-        resetCommander() {
-            console.log('reset commander')
-            LM.cRadius = 10; //LM.clientX
-            LM.cAngle = 4;
-            LM.cAngle1 = 0;
-            LM.cAngle2 = 0;
-            LM.cAlpha = 1;
-            LM.drawCommander = false;
-            LM.drawCommander2 = false;
-            ogario.spawnX = 0;
-            ogario.spawnY = 0;
         },
         /*
                 drawMapBorders(t, e, i, s, o, a, n, r) {

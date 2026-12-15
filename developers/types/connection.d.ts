@@ -861,7 +861,6 @@ interface LmConnection {
     _lmPieRgbOf?: number[] | undefined;
     pieChartRgb?: string[] | null | undefined;
     /* LMexpress/engine/core/render/render-2d-borders-food.ts */
-    drawCommander2?: boolean | undefined;
     spawnX: number;
     spawnY: number;
     /* LMexpress/engine/core/render/render-2d-guides.ts */

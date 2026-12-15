@@ -5763,6 +5763,7 @@ interface SkinR {
     _lmSkinPutGl: SkinGl | null;
     _lmGlGen: number;
     _glSkinFrame: number;
+    _lmGlAge: number;
     glSkinArray: SkinArr | null;
     glSkinArray2: SkinArr | null;
     glSkinTexSize: number;
@@ -5787,6 +5788,9 @@ interface SkinR {
     _lmSkinVerify(gl: unknown, arr: SkinArr, layer: number, src: object, viaPut: boolean): boolean;
     _lmSkinGpuNo?: number;
     _lmSkinLayerUsed(layer: number): void;
+    _lmGlFrameStart(now: number): void;
+    _lmPixiTick(now: number): void;
+    _lmSkinStale(job: { seen: number }): boolean;
     _lmRawGlFence(gl: unknown): object | null;
     _lmRawGlSyncDone(gl: unknown, sync: object): boolean;
     _lmRawGlSyncFree(gl: unknown, sync: object): void;
@@ -5893,7 +5897,7 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
     const first = build({ gb: 1 });
     const nodes: object[] = [];
     const layerOf: number[] = [];
-    R._glSkinFrame = 10;
+    R._lmGlAge = 10;
     for (let i = 0; i < 64; i++) { nodes.push({}); layerOf.push(R.uploadSkinTexture('s' + i, nodes[i]!)); }
     const extra = {};
     const full = R.uploadSkinTexture('s64', extra);
@@ -5913,20 +5917,39 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
         !!first && new Set(layerOf).size === 64 && Math.min(...layerOf) === 0 && Math.max(...layerOf) === 63 && full === -1 &&
         R.glSkinMap['s64'] === undefined && R.glSkinArray2 === null && allocs[allocs.length - 1] === first && fresh() === '',
         'layers ' + layerOf.join(',') + '; 65th ' + full + '; ' + fresh());
-    R._glSkinFrame = 12;
+    R._lmGlAge = 12;
     for (let i = 0; i < 32; i++) R._lmSkinLayerUsed(layerOf[i]!);
     const took = R.uploadSkinTexture('s64', extra);
     const lost = layerOf.indexOf(took);
     check('skin array budget, 64 layers, two frames on: the 65th skin takes a layer not drawn in this or the previous frame; the skin that had it loses its keys',
         took >= 0 && lost >= 32 && R.glSkinMap['s' + lost] === undefined && !R.glSkinNodeMap.has(nodes[lost]!) && R.glSkinMap['s64'] === took &&
         R.glSkinArray2 === null && fresh() === '', 'took ' + took + ' (skin s' + lost + '); ' + fresh());
-    R._glSkinFrame = 14;
+    R._lmGlAge = 14;
     for (let i = 0; i < 32; i++) R._lmSkinLayerUsed(layerOf[i]!);
     R._lmSkinLayerUsed(took);
     const back = lost >= 0 ? R.uploadSkinTexture('s' + lost, nodes[lost]!) : -1;
     check('skin array budget, 64 layers: the evicted skin drawn again is uploaded again into a layer not drawn in two frames, every key on its own pixels',
         back >= 0 && back !== took && layerOf.slice(0, 32).indexOf(back) < 0 && R.glSkinMap['s' + lost] === back && fresh() === '',
         'back ' + back + '; ' + fresh());
+    /* #253 A4-R02: the skin ages count rendered frames (_lmGlFrameStart), not scene-gate attempts.
+     * Every frame here asks the gate twice (ordinary, then ordered, as _lmPixiCanScene does): a skin
+     * job a draw asked for in a frame is still wanted 30 frames later and stale only after 60 */
+    {
+        const tick = R._lmPixiTick;
+        R._lmPixiTick = (): void => undefined;
+        const frame = (): void => { R._lmGlFrameStart(0); R._glSkinFrame = (R._glSkinFrame || 0) + 2; };
+        frame();
+        const job = { seen: R._lmGlAge };
+        for (let i = 0; i < 30; i++) frame();
+        const wanted30 = !R._lmSkinStale(job);
+        for (let i = 0; i < 30; i++) frame();
+        const wanted60 = !R._lmSkinStale(job);
+        frame();
+        const stale61 = R._lmSkinStale(job);
+        R._lmPixiTick = tick;
+        check('#253 A4-R02 frame age: with two scene-gate attempts per frame a skin job asked for in a frame is still wanted 30 and 60 frames later and stale after 61 (the attempt stamp made it stale after 31)',
+            wanted30 && wanted60 && stale61, 'wanted after 30 ' + wanted30 + ', after 60 ' + wanted60 + ', stale after 61 ' + stale61 + ', age ' + R._lmGlAge + ', attempt ' + R._glSkinFrame);
+    }
 
     /* a context restore (webglcontextrestored: _lmPixiSkinsReset, the next frame _lmPixiSkinsMake)
      * makes the array again at the same size, the old one destroyed, its layers empty */
@@ -7596,6 +7619,33 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     }
     ms['graphics3d'] = false;
 }
+/* #253 RES-09: an adoption resets the text caches once. _lmPixiAdopt runs _lmPixiCachesReset and then
+ * _lmPixiBuild, whose label layer (_lmPixiTextBuild) is made in the same context generation with no
+ * text resource made in between: it does not reset them a second time */
+function textResetChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const made: string[] = [];
+    class Px { constructor(public o?: unknown) { made.push('px'); } addChild(): void { } }
+    const doc = { createElement: (): object => ({ getContext: (): object => ({}) }) };
+    const tsb: Record<string, unknown> = {
+        drawRender: {}, document: doc, WeakMap, Map, Float32Array,
+        _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        PIXI: { GlProgram: Px, Buffer: Px, BufferUsage: { VERTEX: 1 }, TextureSource: Px, RenderContainer: Px, Container: Px }
+    };
+    tsb['window'] = tsb;
+    vm.createContext(tsb);
+    for (const f of ['render-pixi-init.js', 'render-pixi-text.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), tsb, { filename: f });
+    const R = tsb['drawRender'] as Record<string, unknown> & { _lmPixiCachesReset(): void; _lmPixiTextBuild(P: object): void };
+    let resets = 0;
+    const P = { layers: { text: new Px() } };
+    Object.assign(R, {
+        _lmPixi: P, _lmPixiTextReset: (): void => { resets++; },
+        _lmGlslTextAtlas: (): object => ({ vs: '', fs: '' }), _lmGlslTextOwn: (): object => ({ vs: '', fs: '' })
+    });
+    R._lmPixiCachesReset();
+    R._lmPixiTextBuild(P);
+    check('#253 RES-09 adoption: the text caches are reset once (the cache reset of the adoption), the label layer is built after it (text on, its pool made)',
+        resets === 1 && (P as { text?: boolean }).text === true && made.length > 0, 'resets ' + resets);
+}
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [] as FcCell[], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions(): void { }, getCursorPosition(): void { }, sortCells(): void { }, compareCells(): void { } };
@@ -8809,6 +8859,9 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     sb['window'] = sb;
     vm.createContext(sb);
     for (const f of fs.readdirSync(dir).filter((n) => /^render-.*\.js$/.test(n))) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sb, { filename: f });
+    /* the world owner's jelly view test, which the packer's _lmJellyInView asks (#253 RP-03) */
+    const wsJ = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8').replace(/\r\n/g, '\n'), 'world-state.js').symbol('jellyInView');
+    vm.runInContext('Object.assign(legendmod, {' + wsJ + '});', sb);
     const R = sb['drawRender'] as Record<string, unknown>;
     const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
     type P = { x: number; y: number; rl: number };
@@ -9003,6 +9056,14 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     asks = 0; drawn.length = 0;
     call('_lmFrameCells', true, false, R['ctx']);
     const regenOk = asks === notGpu;
+    /* #253 RP-05: the same camera in the next frame is a new box too, so a cell object recycled between
+     * two frames (cells are pooled; packets are applied between frames or in the frame step, before any
+     * cull of the frame) never keeps an earlier frame's "off screen" answer */
+    R['_jellyFrameId'] = (R['_jellyFrameId'] as number) + 1;
+    asks = 0; drawn.length = 0;
+    call('_lmFrameCells', true, false, R['ctx']);
+    const nextFrameOk = asks === notGpu;
+    check('#253 RP-05: the cull cache holds within one box only: the next frame with the same camera asks every left-out cell again (' + asks + ' of ' + notGpu + ')', nextFrameOk);
     check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + packReads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set; the real pack list gives the bands and labels of the full walk (0 instead of ' + walkReads + ' world reads) and a PixiJS teardown keeps none of its cells (PERF256-V02)',
         jellyOk && passOk && regenOk && compactOk && consumersOk && teardownOk,
         JSON.stringify({ consumersOk, listReads, walkReads, labels: labelIds.length, bands: PB.bandGeom.instanceCount, teardownOk, dropThrew, jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));
@@ -9119,6 +9180,7 @@ async function selfTest(): Promise<number> {
     try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { pieSpriteChecks(check); } catch (e: unknown) { check('teams pie sprite checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { frameClockChecks(check); } catch (e: unknown) { check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { textResetChecks(check); } catch (e: unknown) { check('#253 RES-09 text reset checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { cameraSmoothnessChecks(check); } catch (e: unknown) { check('camera smoothness checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { accessoryChecks(check); } catch (e: unknown) { check('#208 accessory physics checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { legend3dChecks(check); } catch (e: unknown) { check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }

@@ -4,7 +4,9 @@
 
     window._lmMergeDescriptors(drawRender, {
         /* the label layer, made once with the renderer (_lmPixiBuild), and the text state the pass
-         * needs (caches, raster canvas, instance array) */
+         * needs (caches, raster canvas, instance array). The text caches are already those of this
+         * context: _lmPixiAdopt reset them (_lmPixiCachesReset) right before _lmPixiBuild, and nothing
+         * makes a text resource in between (#253 RES-09: they were reset a second time here) */
         _lmPixiTextBuild(P) {
             var X = window.PIXI as LmPixiApi;
             var banks = this.glTextAtlasBanks = this.glTextAtlasBanks || 8;
@@ -12,7 +14,6 @@
                 this.glTextAtlasMax = 1024;
                 this.glTextAtlasData = new Float32Array(this.glTextAtlasMax * 11);
             }
-            this._lmPixiTextReset();
             if (!this._textCanvas) {
                 this._textCanvas = document.createElement('canvas');
                 this._textCtx = this._textCanvas.getContext('2d')!;

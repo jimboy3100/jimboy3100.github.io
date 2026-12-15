@@ -802,7 +802,7 @@ function irenderfromagario() {
                         this._lmMgLen = _mgLen;
                         this._lmMgS = this.size;
                         this._lmMgZ = drawRender.scale;
-                        this._lmMgF = drawRender._glSkinFrame;
+                        this._lmMgF = drawRender._lmGlAge;
                     }
                 }
                 ///

@@ -82,7 +82,7 @@
             var key = JSON.stringify([str, ctx.font, radius, angle, !!stroke, fs, ss, ctx.lineWidth, q,
                 ctx.textAlign, ctx.textBaseline, ctx.direction, ctx.lineJoin, ctx.lineCap, ctx.miterLimit,
                 ctx.lineDashOffset, ctx._dash]);
-            var cache = this._lmPxArcs || (this._lmPxArcs = new Map<string, HTMLCanvasElement>()), cv = cache.get(key), fr = this._glSkinFrame || 0;
+            var cache = this._lmPxArcs || (this._lmPxArcs = new Map<string, HTMLCanvasElement>()), cv = cache.get(key), fr = this._lmGlAge || 0;
             if (!cv) {
                 cv = document.createElement('canvas');
                 cv.width = cv.height = Math.max(1, Math.ceil(2 * hw * q));
@@ -114,7 +114,7 @@
                 var cl = cv as LmMarkSource;
                 cl._lmCl = true; cl._lmClV = 0; cl._lmClU = ''; cl._lmClW = cv.width; cl._lmClH = cv.height;
                 /* LRU of 48 rasters and 64 MiB (the larger cap allows 16 MiB rasters). A raster drawn
-                 * in this frame (_glSkinFrame) is not evicted: with more labels in a frame than that
+                 * in this frame (_lmGlAge) is not evicted: with more labels in a frame than that
                  * holds, LRU evicted each one before its next use and every raster was made again in
                  * every frame; the new one is drawn without being kept instead */
                 var bytes = cv.width * cv.height * 4, keep = true;
