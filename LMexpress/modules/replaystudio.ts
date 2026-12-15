@@ -1361,7 +1361,6 @@
         dlEnd();
         overlayClear();
         window._lmReplayCineCam = null;
-        window._lmReplayCinePrivacy = null;
         if (RS.cine && typeof RS.cine.onDispose === 'function') RS.cine.onDispose(reason);
         if (window._lmEvReplayOn && !inReplay()) evReplay(false, reason === 'left' ? 'left' : 'stopped');
         if (RS.ui && typeof RS.ui.onDispose === 'function') RS.ui.onDispose(reason);
