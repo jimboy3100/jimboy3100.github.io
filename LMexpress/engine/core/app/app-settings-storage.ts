@@ -158,9 +158,12 @@
                      * the caller still gets the error and the next save writes every setting */
                     if (!saved && !_lmSettingsUnsaved) { try { if (window.toastr) toastr.warning(lmT(this._lmSettingsReadBlocked ? 'game1.storage.settingsPaused' : 'modules.smalltools.storageFull')); } catch (eW) { } }
                     /* #254: a typed diagnostic code, once per run of failed saves */
-                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') window.lmDiagCode('settings.save-failed', undefined, undefined, {
-                        stage: 'write', outcome: this._lmSettingsReadBlocked ? 'forbidden' : 'refused', obj: 'settings'
-                    });
+                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') {
+                        var _saveEp = (window as unknown as { _lmActiveSettingEp?: number })._lmActiveSettingEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
+                        window.lmDiagCode('settings.save-failed', undefined, undefined, {
+                            stage: 'write', outcome: this._lmSettingsReadBlocked ? 'forbidden' : 'refused', obj: 'settings'
+                        }, _saveEp || undefined);
+                    }
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }

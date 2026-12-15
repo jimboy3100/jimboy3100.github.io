@@ -209,10 +209,12 @@
                         catch (eW) { }
                     }
                     /* #254: a typed diagnostic code, once per run of failed saves */
-                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function')
+                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') {
+                        var _saveEp = window._lmActiveSettingEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
                         window.lmDiagCode('settings.save-failed', undefined, undefined, {
                             stage: 'write', outcome: this._lmSettingsReadBlocked ? 'forbidden' : 'refused', obj: 'settings'
-                        });
+                        }, _saveEp || undefined);
+                    }
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }

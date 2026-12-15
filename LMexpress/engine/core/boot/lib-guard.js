@@ -631,11 +631,23 @@ function lmStateTable(name, table, opts) {
                 o.illegal(obj, pair);
             if (diagCode && typeof window.lmDiagCode === 'function') {
                 try {
+                    var _stepEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                     if (window.lmDiag && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision(diagCode.split('.')[0] || 'lib-guard', 'state-table', applied ? 'deferred' : 'blocked', 'illegal-step');
+                        window.lmDiag.decision(diagCode.split('.')[0] || 'lib-guard', 'state-table', applied ? 'deferred' : 'blocked', 'illegal-step', undefined, undefined, _stepEp || undefined);
                     }
                     var stepObj = diagCode.indexOf('multibox') === 0 ? 'unit' : diagCode.indexOf('fullmap') === 0 ? 'tile' : 'main';
-                    window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24), { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') }, { stage: 'step', outcome: 'forbidden', obj: stepObj, applied: applied ? 'yes' : 'no' });
+                    var _stepOwner = undefined;
+                    if ((diagCode === 'multibox.illegal-step' || diagCode === 'fullmap.illegal-step') && obj && typeof obj === 'object') {
+                        var _uRec = obj;
+                        var _uRs = _uRec.socket ? _uRec.socket.readyState : -1;
+                        var _uSs = _uRs === 0 ? 'connecting' : _uRs === 1 ? 'open' : _uRs === 2 ? 'closing' : _uRs === 3 ? 'closed' : 'none';
+                        _stepOwner = {
+                            subject: diagCode === 'multibox.illegal-step' ? 'unit' : 'fullmap',
+                            life: _uRec.player ? (_uRec.active ? 'playing' : _uSs === 'open' ? 'menu' : 'offline') : (_uSs === 'open' ? 'spectating' : 'offline'),
+                            sockState: _uSs
+                        };
+                    }
+                    window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24), { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') }, { stage: 'step', outcome: 'forbidden', obj: stepObj, applied: applied ? 'yes' : 'no' }, _stepEp || undefined, _stepOwner);
                 }
                 catch (eD) { }
             }

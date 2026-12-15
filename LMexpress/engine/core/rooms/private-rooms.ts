@@ -1425,13 +1425,17 @@ function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap
 }
 /* #264 DCE-R18..R22 / DCE-15B / DCE-15C / DCE-16A / DCE-16B: domain-scoped causal rings and strict allowlisted
  * decision/operation/state attribution so unrelated subsystems never cross-contaminate and off-mode drops history. */
+var _lmDiagNextEp = 0;
 var _lmDiagOps: string[] = [];
 var _lmDiagOpsByOp: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
 var _lmDiagOpMeta: Record<string, Array<{ tok: string; at: number; gen: number; ep?: number }>> = Object.create(null) as Record<string, Array<{ tok: string; at: number; gen: number; ep?: number }>>;
 var _lmDiagLastDecision: LmDiagDecisionMap | null = null;
 var _lmDiagDecisionsByOp: Record<string, LmDiagDecisionMap> = Object.create(null) as Record<string, LmDiagDecisionMap>;
-var _lmDiagDecisionMeta: Record<string, { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }> = Object.create(null) as Record<string, { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }>;
+var _lmDiagDecisionMeta: Record<string, Array<{ dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }>> = Object.create(null) as Record<string, Array<{ dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }>>;
 var LM_DIAG_CAUSAL_TTL_MS = 120000;
+function lmDiagBeginEp(): number {
+    return typeof lmDiagState !== 'undefined' && lmDiagState.on ? ++_lmDiagNextEp : 0;
+}
 var LM_DIAG_DECISION_AGE_BUCKETS = ['0-99', '100-249', '250-999', '1000-2999', '3000-9999', '10000+'];
 var LM_DIAG_OP_OWNERS = ['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'mb-unit', 'fullmap-tile', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'standby-server', 'unit-socket', 'render-pixi', 'feature-loaders', 'voice-core', 'replaystudio', 'action-policy', 'boot-screen', 'storage'];
 var LM_DIAG_OP_STAGES = ['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'mediaacquire', 'featureload', 'clipsave', 'conntransition', 'spectateready'];
@@ -1571,47 +1575,55 @@ function lmDiagDecision(owner: string, gate: string, result: string, reason: str
         var now = Date.now(), genNow = typeof lmDiagState !== 'undefined' ? lmDiagState.gen : 0;
         _lmDiagLastDecision = d;
         _lmDiagDecisionsByOp[opKey] = d;
+        var dList = _lmDiagDecisionMeta[opKey] || (_lmDiagDecisionMeta[opKey] = []);
         var dMeta: { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number } = { dec: d, at: now, gen: genNow };
         if (ep !== undefined) dMeta.ep = ep;
-        _lmDiagDecisionMeta[opKey] = dMeta;
+        dList.push(dMeta);
+        if (dList.length > 8) dList.shift();
         lmDiagOp(o, g.toLowerCase(), res, expectedGen, ep);
     } catch (e) { }
 }
-function lmDiagCaptureCoherent(opKey: string, subject: string, includeState: boolean, errObj?: unknown, stack?: unknown, cls?: string, ep?: number): {
+/* #264 DCE-R23: only verified episode IDs (ep > 0) attach causal ops & decisions to incident groups;
+ * un-episoded calls preserve absence so domain coincidence or stale unrelated blockers never misattribute. */
+function lmDiagCaptureCoherent(opKey: string, subject: string, includeState: boolean, errObj?: unknown, stack?: unknown, cls?: string, ep?: number, ownerState?: LmDiagOwnerState): {
     ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[];
 } {
     var out: { ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[] } = {};
     if (typeof lmDiagState === 'undefined' || !lmDiagState.on) return out;
     var now = Date.now(), genNow = lmDiagState.gen;
     var fresh = function (at: number, gen: number): boolean { return gen === genNow && at <= now + 5000 && (now - at) <= LM_DIAG_CAUSAL_TTL_MS; };
+    var hasEp = typeof ep === 'number' && ep > 0;
     var metaList = typeof _lmDiagOpMeta !== 'undefined' ? _lmDiagOpMeta[opKey] : undefined;
     if (metaList && metaList.length) {
         var keptMeta = metaList.filter(function (m) { return !!m && fresh(m.at, m.gen); });
         _lmDiagOpMeta[opKey] = keptMeta;
         _lmDiagOpsByOp[opKey] = keptMeta.map(function (m) { return m.tok; });
-        var scoped = ep === undefined ? keptMeta : keptMeta.filter(function (m) { return m.ep === ep; });
-        if (scoped.length) out.ops = scoped.slice(-12).map(function (m) { return m.tok; });
-    } else {
-        var opOps = typeof _lmDiagOpsByOp !== 'undefined' ? _lmDiagOpsByOp[opKey] : undefined;
-        if (opOps && opOps.length) out.ops = opOps.slice(-12);
-    }
-    var dMeta = typeof _lmDiagDecisionMeta !== 'undefined' ? _lmDiagDecisionMeta[opKey] : undefined;
-    if (dMeta) {
-        if (!fresh(dMeta.at, dMeta.gen)) {
-            delete _lmDiagDecisionMeta[opKey];
-            delete _lmDiagDecisionsByOp[opKey];
-        } else if (ep === undefined || dMeta.ep === ep) {
-            var cloned: LmDiagDecisionMap = {};
-            for (var dk in dMeta.dec) if (Object.prototype.hasOwnProperty.call(dMeta.dec, dk)) cloned[dk] = dMeta.dec[dk]!;
-            var age = lmDiagBucketMs(Math.max(0, now - dMeta.at));
-            if (LM_DIAG_DECISION_AGE_BUCKETS.indexOf(age) >= 0) cloned['ageB'] = age;
-            out.decision = cloned;
+        if (hasEp) {
+            var scoped = keptMeta.filter(function (m) { return m.ep === ep; });
+            if (scoped.length) out.ops = scoped.slice(-12).map(function (m) { return m.tok; });
         }
-    } else if (ep === undefined) {
-        var opDec = typeof _lmDiagDecisionsByOp !== 'undefined' ? _lmDiagDecisionsByOp[opKey] : undefined;
-        if (opDec) out.decision = opDec;
     }
-    if (includeState && typeof window.legendmod !== 'undefined') out.state = lmDiagStateDto(subject);
+    var dRaw = typeof _lmDiagDecisionMeta !== 'undefined' ? _lmDiagDecisionMeta[opKey] : undefined;
+    var dList: Array<{ dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }> = Array.isArray(dRaw) ? dRaw : (dRaw ? [dRaw] : []);
+    if (dList.length) {
+        var keptDecs = dList.filter(function (m) { return !!m && fresh(m.at, m.gen); });
+        if (keptDecs.length) _lmDiagDecisionMeta[opKey] = keptDecs;
+        else { delete _lmDiagDecisionMeta[opKey]; delete _lmDiagDecisionsByOp[opKey]; }
+        if (hasEp) {
+            for (var di = keptDecs.length - 1; di >= 0; di--) {
+                var dMatch = keptDecs[di]!;
+                if (dMatch.ep === ep) {
+                    var cloned: LmDiagDecisionMap = {};
+                    for (var dk in dMatch.dec) if (Object.prototype.hasOwnProperty.call(dMatch.dec, dk)) cloned[dk] = dMatch.dec[dk]!;
+                    var age = lmDiagBucketMs(Math.max(0, now - dMatch.at));
+                    if (LM_DIAG_DECISION_AGE_BUCKETS.indexOf(age) >= 0) cloned['ageB'] = age;
+                    out.decision = cloned;
+                    break;
+                }
+            }
+        }
+    }
+    if (includeState && (typeof window.legendmod !== 'undefined' || ownerState)) out.state = lmDiagStateDto(subject, ownerState);
     if (cls === 'first') {
         var et = lmErrorClass(errObj, stack);
         if (et) out.errType = et;
@@ -1649,8 +1661,13 @@ function lmDiagBucketMs(ms: number): string {
     if (ms < 10000) return '3000-9999';
     return '10000+';
 }
-function lmDiagStateDto(subject?: string): LmDiagStateDtoMap {
-    var dto: LmDiagStateDtoMap = { subject: /^(main|world|relay|unit|spectator|fullmap|settings|loader|render)$/.test(String(subject || '')) ? String(subject) : 'main' };
+/* #264 DCE-R24: explicitly mark whether state describes main/global summary vs owner-supplied unit/tile state */
+function lmDiagStateDto(subject?: string, ownerState?: LmDiagOwnerState): LmDiagStateDtoMap {
+    var rawSubj = String((ownerState && ownerState.subject) || subject || '');
+    var dto: LmDiagStateDtoMap = {
+        subject: /^(main|world|relay|unit|spectator|fullmap|settings|loader|render)$/.test(rawSubj) ? rawSubj : 'main',
+        scope: 'main-summary'
+    };
     try {
         var lm = window.legendmod as unknown as {
             serverType?: unknown; play?: unknown; isSpectateEnabled?: unknown; isSocketOpen?: () => boolean;
@@ -1681,6 +1698,15 @@ function lmDiagStateDto(subject?: string): LmDiagStateDtoMap {
             if (spList) for (var si = 0; si < spList.length; si++) if (spList[si] && spList[si]!.player) mbCount++;
             dto['mbUnitsB'] = lmDiagBucketCount(mbCount);
         } catch (e6) { dto['mbUnitsB'] = 'unknown'; }
+        if (ownerState && typeof ownerState === 'object') {
+            var hasOwnerField = false;
+            if (typeof ownerState.life === 'string' && /^(playing|spectating|menu|offline)$/.test(ownerState.life)) { dto['life'] = ownerState.life; hasOwnerField = true; }
+            if (typeof ownerState.sockState === 'string' && /^(connecting|open|closing|closed|none)$/.test(ownerState.sockState)) { dto['sockState'] = ownerState.sockState; hasOwnerField = true; }
+            if (typeof ownerState.worldAgeB === 'string' && /^(none|0-99|100-249|250-999|1000-2999|3000-9999|10000\+|unknown)$/.test(ownerState.worldAgeB)) { dto['worldAgeB'] = ownerState.worldAgeB; hasOwnerField = true; }
+            if (typeof ownerState.cellsB === 'string' && /^(0|1-9|10-99|100-499|500-1999|2000\+|unknown)$/.test(ownerState.cellsB)) { dto['cellsB'] = ownerState.cellsB; hasOwnerField = true; }
+            if (typeof ownerState.ownCellsB === 'string' && /^(0|1-9|10-99|100-499|500-1999|2000\+|unknown)$/.test(ownerState.ownCellsB)) { dto['ownCellsB'] = ownerState.ownCellsB; hasOwnerField = true; }
+            if (hasOwnerField) dto['scope'] = ownerState.scope === 'main-summary' ? 'main-summary' : 'affected-owner';
+        }
     } catch (e) { }
     return dto;
 }
@@ -1693,7 +1719,7 @@ function lmErrorGroupSettled(g: LmErrorGroup): void {
     delete g.alt; delete g.ops; delete g.state; delete g.decision; delete g.errType; delete g.stackTotal; delete g.cause;
     g.rearm = true;
 }
-function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown, now: number, by?: string, errObj?: unknown): LmErrorGroup | null {
+function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown, now: number, by?: string, errObj?: unknown, ep?: number): LmErrorGroup | null {
     var store = window._lmErrorGroups;
     var host = String((window.location && location.host) || '');
     var diagOn = typeof lmDiagState === 'undefined' || lmDiagState.on;
@@ -1732,7 +1758,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
     var opKey = lmDiagOpKeyOf(src, fn);
-    var snap = diagOn ? lmDiagCaptureCoherent(opKey, 'main', cls === 'first', errObj, stack, cls) : {};
+    var snap = diagOn ? lmDiagCaptureCoherent(opKey, 'main', cls === 'first', errObj, stack, cls, ep) : {};
     var ctx = diagOn ? lmDiagCtx(by ? { by: by } : undefined) : undefined;
     if (g) {
         if (g.rearm) {
@@ -1828,7 +1854,8 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
             }
         }
         var evOther = !v1Only && cls === 'code' && !!e.evOther && !ev;
-        var sampleCtx = (e.alt && e.alt.ctx) || (e.noEv && g.noEvCtx) || (evOther && g.evOtherCtx) || g.ctx;
+        /* #264 DCE-R25: missing representative context must stay absent rather than inheriting primary g.ctx */
+        var sampleCtx = e.alt ? e.alt.ctx : e.noEv ? g.noEvCtx : evOther ? g.evOtherCtx : g.ctx;
         var sampleOps = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.ops : g.ops) : undefined;
         var sampleState = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.state : g.state) : undefined;
         var sampleDec = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.decision : g.decision) : undefined;
@@ -2064,7 +2091,7 @@ function lmDiagEvidence(code: string, ev: LmDiagEvidenceMap | undefined): LmDiag
     }
     return any ? out : undefined;
 }
-function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap): void {
+function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap, ep?: number, ownerState?: LmDiagOwnerState): void {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code)) return;
         var cat = LM_DIAG_CODES[code];
@@ -2079,7 +2106,8 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, 
         var ctx = diagOn ? lmDiagCtx(extra) : undefined;
         var opKey = lmDiagOpKeyOf(code);
         var includeState = /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code);
-        var snap = diagOn ? lmDiagCaptureCoherent(opKey, code.split('.')[0] || 'main', includeState) : {};
+        var defaultSubj = code.indexOf('multibox.') === 0 ? 'unit' : (code.split('.')[0] || 'main');
+        var snap = diagOn ? lmDiagCaptureCoherent(opKey, defaultSubj, includeState, undefined, undefined, undefined, ep, ownerState) : {};
         var g = store.byKey[key];
         /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / #254 BGI-R32: coherent domain-scoped sample capture */
         if (g) {
@@ -2486,6 +2514,8 @@ window.lmDiag = {
     op: lmDiagOp,
     decision: lmDiagDecision,
     gen: function () { return lmDiagState.gen; },
+    ep: lmDiagBeginEp,
+    bucketMs: lmDiagBucketMs,
     stateDto: lmDiagStateDto,
     exportReport: function (directCopy?: boolean) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting
@@ -2557,12 +2587,16 @@ function lmDebugReport(outSections?: { env: string; health: string; groups: stri
         var eg = window._lmErrorGroups;
         var st = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
         if (st) healthLines.push('Diagnostics health: enabled=' + st.on + ', schemaCap=' + (st.schemaCap || 2) + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', dropped=' + (eg ? eg.dropped : 0));
-        if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length) healthLines.push('Recent causal ops (' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
+        if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length) healthLines.push('Recent operations (unattributed temporal log, ' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
         if (typeof _lmDiagDecisionsByOp !== 'undefined') {
             var dkList = Object.keys(_lmDiagDecisionsByOp);
             for (var dIdx = 0; dIdx < dkList.length; dIdx++) {
                 var domK = dkList[dIdx]!;
-                if (_lmDiagDecisionsByOp[domK]) healthLines.push('Decision (' + domK + '): ' + JSON.stringify(_lmDiagDecisionsByOp[domK]));
+                var dmRaw = typeof _lmDiagDecisionMeta !== 'undefined' ? _lmDiagDecisionMeta[domK] : undefined;
+                var dmArr = Array.isArray(dmRaw) ? dmRaw : (dmRaw ? [dmRaw] : []);
+                var dmTop = dmArr.length ? dmArr[dmArr.length - 1] : undefined;
+                var dmEpTag = dmTop && typeof dmTop.ep === 'number' && dmTop.ep > 0 ? ', ep=' + dmTop.ep : ', unattributed-recent';
+                if (_lmDiagDecisionsByOp[domK]) healthLines.push('Decision (' + domK + dmEpTag + '): ' + JSON.stringify(_lmDiagDecisionsByOp[domK]));
             }
         }
         var baselineDiff = 'unavailable (no saved healthy baseline)';
@@ -2581,7 +2615,7 @@ function lmDebugReport(outSections?: { env: string; health: string; groups: stri
                 }
             }
         } catch (eB) { }
-        healthLines.push('Baseline diff: ' + baselineDiff);
+        healthLines.push('Baseline context (not same-operation control): ' + baselineDiff);
         healthLines.push('Previous tab state: ' + (typeof _lmDiagPrevUnclean !== 'undefined' && _lmDiagPrevUnclean ? 'unclean-exit (crash/reload before pagehide)' : 'normal'));
         var errs = window._lmRecentErrors || [];
         groupLines.push('Last errors (' + errs.length + '):');

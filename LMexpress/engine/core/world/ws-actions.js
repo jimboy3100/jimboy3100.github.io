@@ -76,7 +76,8 @@
             if (!this.isSocketOpen()) {
                 try {
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision('ws-actions', action === 21 ? 'canFeed' : 'canSplit', 'not-ready', 'socket-not-open');
+                        var _aEp1 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                        window.lmDiag.decision('ws-actions', action === 21 ? 'canFeed' : 'canSplit', 'not-ready', 'socket-not-open', undefined, undefined, _aEp1 || undefined);
                     }
                 }
                 catch (eD) { }
@@ -144,7 +145,8 @@
                 fs.socket === this.socket && fs.seq === this._connectSeq) {
                 try {
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision('ws-actions', 'spectateReady', 'blocked', 'sigmally-incomplete');
+                        var _aEp2 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                        window.lmDiag.decision('ws-actions', 'spectateReady', 'blocked', 'sigmally-incomplete', undefined, undefined, _aEp2 || undefined);
                     }
                 }
                 catch (eD) { }
@@ -360,7 +362,8 @@
             if (!aimForAct(this)) {
                 try {
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision('ws-actions', 'canFeed', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing');
+                        var _aEp3 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                        window.lmDiag.decision('ws-actions', 'canFeed', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing', undefined, undefined, _aEp3 || undefined);
                     }
                 }
                 catch (eD) { }
@@ -387,7 +390,8 @@
             if (!aimForAct(this)) {
                 try {
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision('ws-actions', 'canSplit', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing');
+                        var _aEp4 = typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                        window.lmDiag.decision('ws-actions', 'canSplit', 'not-ready', typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'not-playing', undefined, undefined, _aEp4 || undefined);
                     }
                 }
                 catch (eD) { }

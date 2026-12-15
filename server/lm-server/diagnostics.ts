@@ -229,6 +229,7 @@ const REQUIRED_EVIDENCE: Readonly<Record<string, readonly string[]>> = Object.fr
 });
 const STATE_DTO_SCHEMA: Readonly<Record<string, readonly string[]>> = Object.freeze({
   subject: ['main', 'world', 'relay', 'unit', 'spectator', 'fullmap', 'settings', 'loader', 'render'],
+  scope: ['main-summary', 'affected-owner'],
   mode: ['agario', 'expandingland', 'deltio', 'senpa', 'garix', 'sigmally', 'room', 'replay', 'none', 'other'],
   life: ['playing', 'spectating', 'menu', 'offline'],
   sockState: ['connecting', 'open', 'closing', 'closed', 'none'],
@@ -1422,11 +1423,13 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
           ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
           : 'unavailable (no paired healthy baseline)';
     const stackRefLen = metaInfo.metaAt.length || (metaBuild === (r.sample_build || '') ? at.length : 0);
+    const stDto = metaInfo.stateDto;
+    const stNonMain = !!(stDto && stDto['subject'] && ['unit', 'spectator', 'fullmap', 'relay'].indexOf(stDto['subject']) >= 0);
     const quality = {
       message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
       stack: r.cls !== 'first' ? 'unsupported' : !at.length ? 'missing' : (stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated' : 'observed',
       evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
-      stateDto: metaInfo.stateDto ? 'observed' : 'missing',
+      stateDto: !stDto ? 'missing' : (stNonMain && stDto['scope'] !== 'affected-owner' ? 'main-summary' : 'observed'),
       decision: dec ? 'observed' : 'missing',
       sourceMap: sourceMapping
     };

@@ -486,8 +486,20 @@
                 gaveUp = !offline && Number(this._reconnectAttempts) > 8;
                 if (gaveUp) {
                     console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
-                    /* #254: a typed diagnostic code (a Multibox player or a Full Map tile; nothing of the server is sent) */
-                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up', undefined, undefined, typeof this._lmRcEvidence === 'function' ? this._lmRcEvidence() : undefined);
+                    /* #254 / #264 DCE-R23 / DCE-R24: episode-scoped diagnostic code with bounded affected-unit state */
+                    if (typeof window.lmDiagCode === 'function') {
+                        var _uSockState = rcClose ? 'closed' : 'none';
+                        var _uLastW = this._lmRcEp ? this._lmRcEp.lastWorld : 0;
+                        var _uOwner: LmDiagOwnerState = {
+                            subject: this.player ? 'unit' : (this.tile != null ? 'fullmap' : 'spectator'),
+                            life: this.active ? 'playing' : 'offline',
+                            sockState: _uSockState,
+                            worldAgeB: _uLastW > 0 && window.lmDiag && typeof window.lmDiag.bucketMs === 'function' ? window.lmDiag.bucketMs(performance.now() - _uLastW) : 'none'
+                        };
+                        window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up', undefined, undefined,
+                            typeof this._lmRcEvidence === 'function' ? this._lmRcEvidence() : undefined,
+                            this._lmRcEp && this._lmRcEp.diagEp ? this._lmRcEp.diagEp : undefined, _uOwner);
+                    }
                 } else {
                     var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));
                     const retryTimer = setTimeout(() => {
@@ -537,7 +549,10 @@
         _lmRcNote(phase: string, worldAt: number, close: { code: number; clean: boolean } | null, refused: boolean) {
             const now = performance.now();
             let ep = this._lmRcEp;
-            if (!ep || !this._reconnectAttempts) ep = this._lmRcEp = { t0: now, nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 0, lastWorld: 0, close: 'unknown', clean: 'unknown', phase: 'never-opened', trail: [] };
+            if (!ep || !this._reconnectAttempts) {
+                var _newDiagEp = typeof window !== 'undefined' && window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+                ep = this._lmRcEp = { t0: now, nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 0, lastWorld: 0, close: 'unknown', clean: 'unknown', phase: 'never-opened', trail: [], diagEp: _newDiagEp };
+            }
             if (phase === 'not-created') ep.nRefused++;
             else if (phase === 'never-opened') ep.nNoOpen++;
             else if (phase === 'world') ep.nWorld++;
@@ -548,7 +563,7 @@
             ep.trail.push(phase);
             if (ep.trail.length > 24) ep.trail.shift();
             if (typeof window !== 'undefined' && window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
-                window.lmDiag.op(this.player ? 'mb-unit' : 'fullmap-tile', phase, refused ? 'refused' : 'failed');
+                window.lmDiag.op(this.player ? 'mb-unit' : 'fullmap-tile', phase, refused ? 'refused' : 'failed', undefined, ep.diagEp || undefined);
             }
             const c = close ? close.code : -1;
             ep.close = refused ? 'none' : c < 0 ? 'unknown' : c === 1000 ? 'normal' : c === 1001 ? 'away' : c === 1006 ? 'abnormal' : c === 1008 ? 'policy' : c === 1009 ? 'too-big'
