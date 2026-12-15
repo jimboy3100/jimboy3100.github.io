@@ -7018,5 +7018,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.monitor.history.bugs.deletedCheckedUnconfirmed": {
+    "en": "Deleted {0}, already gone {1}, unconfirmed (no response) {2}, not deleted {3}.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "site.monitor.history.bugs.refreshFailed": {
+    "en": "List could not be refreshed ({0}). Counts may exclude unseen changes.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

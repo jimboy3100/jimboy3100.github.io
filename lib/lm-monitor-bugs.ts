@@ -162,17 +162,33 @@
         if (/\(503\)/.test(m)) return t('err.notConfigured', 'The diagnostics service has no admin access configured.');
         return t('err.unavailable', 'The diagnostics service is not available. Nothing else is affected.');
     }
+    /* BGI-R33/R34: remove confirmed deleted/absent rows immediately so stale rows and counts never linger on slow or failed refreshes */
+    function removeLocal(id: string): void {
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+            const removed = list[idx]!;
+            list.splice(idx, 1);
+            if (totals.all >= 0) {
+                totals.all = Math.max(list.length, totals.all - 1);
+                if (issueOf(removed) && totals.linked > 0) totals.linked--;
+                if (totals.linked > totals.all) totals.linked = totals.all;
+            }
+        }
+        checked.delete(id);
+        if (selected === id) selected = '';
+    }
     /* after: the line shown once the list is loaded (an action's confirmed answer whose details are closed) */
     function load(after = ''): void {
         if (!gate.isAuthorized()) return;
         const mine = ++generation;
+        const mineSession = session;
         controller?.abort();
         controller = typeof AbortController === 'function' ? new AbortController() : null;
         status(t('loading', 'Loading…'), false);
         const opts: LmMonitorRequestOptions = { timeoutMs: 20000 };
         if (controller) opts.signal = controller.signal;
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
-            if (mine !== generation) return;
+            if (mine !== generation || mineSession !== session) return;
             const incidents = (raw as ListAnswer).incidents, sum = (raw as ListAnswer).summary;
             /* without an issue first, then the newest */
             list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(!issueOf(b)) - Number(!issueOf(a)) || b.lastSeen - a.lastSeen);
@@ -181,12 +197,16 @@
             if (totals.all < list.length || totals.linked > totals.all) totals = { all: -1, linked: -1 };
             /* a checked incident that is no longer listed is no longer checked */
             for (const id of Array.from(checked)) if (!list.some((x) => x.id === id)) checked.delete(id);
+            if (busy === 'checked' || busy === 'reload') busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
             status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
             render();
         }).catch((e: unknown) => {
-            if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized'))) return;
-            status(failure(e), true);
+            if (mine !== generation || mineSession !== session || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized'))) return;
+            if (busy === 'checked' || busy === 'reload') busy = '';
+            const msg = t('refreshFailed', 'List could not be refreshed ({0}). Counts may exclude unseen changes.').replace('{0}', failure(e));
+            status(after ? after + ' ' + msg : failure(e), true);
+            render();
         });
     }
     function render(): void {
@@ -379,40 +399,53 @@
         actStatus(progress, false);
         const finish = (text: string, warn: boolean, reload: boolean): void => {
             if (mine !== session) return;
+            const here = selected === id;
+            if (reload) {
+                /* BGI-R33: keep conflicting controls disabled until reconciliation load() settles */
+                busy = 'reload';
+                if (here) actStatus(text, warn); else actStatus('', false);
+                render();
+                load(here ? '' : text);
+                return;
+            }
             busy = '';
             /* the details' line while this incident's details stay open; otherwise (deleted, gone, another row
              * chosen meanwhile) the list's line */
-            const here = selected === id;
-            if (here) actStatus(text, warn); else if (!reload) status(text, warn);
-            if (reload) load(here ? '' : text); else showDetail();
+            if (here) actStatus(text, warn); else status(text, warn);
+            showDetail();
         };
         gate.apiFetch(ADMIN + '/incidents/' + id + path, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
+            if (mine !== session) return;
             const answer = await gate.readJson(r).catch(() => ({})) as { error?: string; code?: string; issue?: unknown; created?: unknown };
-            /* gone already (deleted elsewhere): the list is loaded again */
-            if (r.status === 404) { if (selected === id) selected = ''; finish(t('gone', 'It is no longer in the list.'), true, true); return; }
+            if (mine !== session) return;
+            /* gone already (deleted elsewhere): remove stale row and reconcile list */
+            if (r.status === 404) { removeLocal(id); finish(t('gone', 'It is no longer in the list.'), true, true); return; }
             if (!r.ok) { finish(refusal(answer, r.status), true, false); return; }
+            if (body['action'] === 'delete') removeLocal(id);
             finish(done(answer, id), false, true);
         }).catch((e: unknown) => {
-            if (e instanceof Error && e.message === 'unauthorized') return;
+            if (mine !== session || (e instanceof Error && e.message === 'unauthorized')) return;
             finish(failure(e), true, false);
         });
     }
-    /* BGI-07 Delete selected: the checked incidents as confirmed (a fixed list), one request at a time through the
-     * same per-incident delete, then one reload. A sign-out or a refused key stops the rest; a failure is not tried
-     * again by itself (the incident stays checked for another click); a linked GitHub issue is never touched */
+    /* BGI-07 / BGI-R33 / BGI-R34 / BGI-R35 Delete selected: the checked incidents as confirmed (a fixed list),
+     * one request at a time through the same per-incident delete. Confirmed deletions leave the list at once;
+     * controls stay locked until the single reconciliation load() finishes; timeouts are reported as unconfirmed */
     function deleteChecked(ids: string[]): void {
         const mine = session;
         busy = 'checked';
         render();
-        let deleted = 0, absent = 0;
+        let deleted = 0, absent = 0, unconfirmed = 0;
         const kept: string[] = [];
         const next = (k: number, stop: boolean): void => {
             if (mine !== session) return;
             if (stop || k >= ids.length) {
                 for (const id of ids.slice(k)) kept.push(id);
-                busy = '';
-                for (const id of ids) if (kept.indexOf(id) < 0) { checked.delete(id); if (selected === id) selected = ''; }
-                const text = t('deletedChecked', 'Deleted {0}, already gone {1}, not deleted {2}.').replace('{0}', fmt(deleted)).replace('{1}', fmt(absent)).replace('{2}', fmt(kept.length));
+                busy = 'reload';
+                const text = unconfirmed
+                    ? t('deletedCheckedUnconfirmed', 'Deleted {0}, already gone {1}, unconfirmed (no response) {2}, not deleted {3}.')
+                        .replace('{0}', fmt(deleted)).replace('{1}', fmt(absent)).replace('{2}', fmt(unconfirmed)).replace('{3}', fmt(kept.length - unconfirmed))
+                    : t('deletedChecked', 'Deleted {0}, already gone {1}, not deleted {2}.').replace('{0}', fmt(deleted)).replace('{1}', fmt(absent)).replace('{2}', fmt(kept.length));
                 actStatus('', false);
                 render();
                 load(text);
@@ -421,11 +454,16 @@
             const id = ids[k] || '';
             actStatus(t('deletingChecked', 'Deleting {0} of {1}…').replace('{0}', fmt(k + 1)).replace('{1}', fmt(ids.length)), false);
             gate.apiFetch(ADMIN + '/incidents/' + id, { timeoutMs: 20000, post: JSON.stringify({ action: 'delete' }) }).then((r) => {
-                if (r.status === 404) absent++; else if (r.ok) deleted++; else kept.push(id);
+                /* BGI-R36: verify session ownership BEFORE any local list, total, selection or DOM mutation */
+                if (mine !== session) return;
+                if (r.status === 404) { absent++; removeLocal(id); render(); }
+                else if (r.ok) { deleted++; removeLocal(id); render(); }
+                else kept.push(id);
                 next(k + 1, r.status === 403 || r.status === 503);
             }).catch((e: unknown) => {
-                if (e instanceof Error && e.message === 'unauthorized') return;
-                /* no answer (an unknown outcome): this one and the rest stay checked; the reload shows what is left */
+                if (mine !== session || (e instanceof Error && e.message === 'unauthorized')) return;
+                /* BGI-R35: no response (timeout/network failure) — server may already have deleted it; distinguish as unconfirmed */
+                unconfirmed++;
                 kept.push(id);
                 next(k + 1, true);
             });
