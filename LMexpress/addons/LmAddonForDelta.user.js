@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.2
+// @version      1.10.3
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -103,7 +103,7 @@
      * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
      * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
      * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-    const LDA_VERSION = "1.10.2";
+    const LDA_VERSION = "1.10.3";
     const LDA_HISTORY_MAX = 10;
     const LDA_FAV_MAX = 20;
     const LDA_NOTE_MAX = 120;
@@ -490,6 +490,12 @@
             return { stats: ldaStatsEmpty(), bad: true };
         }
     }
+    /* "Longest life" counts only a life observed from its spawn to its confirmed death. A life joined in progress, or
+       one whose observation ended without a confirmed death (connection ended, server changed, stopped), keeps its
+       observed time in the history and the weekly time, but is no full life (#258 LDA-04-R04) */
+    function ldaFullLife(l) {
+        return !l.partial && l.how === "death";
+    }
     /* one finished life into the stats; only a confirmed death counts as a death */
     function ldaStatsRecord(st, l) {
         const how = l.how || "stopped";
@@ -510,7 +516,7 @@
         const key = l.mode || "?";
         const rec = st.records[key] || (st.records[key] = { peak: 0, ms: 0, rank: 0 });
         rec.peak = Math.max(rec.peak, sum.peak);
-        if (!l.partial)
+        if (ldaFullLife(sum))
             rec.ms = Math.max(rec.ms, ms);
         if (l.rank > 0)
             rec.rank = rec.rank ? Math.min(rec.rank, l.rank) : l.rank;
@@ -535,7 +541,7 @@
             if (l.how === "death")
                 deaths++;
             peak = Math.max(peak, l.peak);
-            if (!l.partial)
+            if (ldaFullLife(l))
                 longest = Math.max(longest, l.ms);
             if (l.rank > 0)
                 rank = rank ? Math.min(rank, l.rank) : l.rank;
@@ -557,12 +563,15 @@
         let sampler = null, settle = null;
         let pendingKey = null;
         let key = "", mode = "";
+        /* the server export the listeners were added on (Delta keeps one per app; a replaced one is re-attached) */
+        let srv = undefined;
         const subs = [];
-        /* a callback acts only for the app it was added on: a late call from a replaced app is ignored */
+        /* a callback acts only for the app and server export it was added on: a late call from a replaced one is ignored */
         function sub(owner, src, ev, fn) {
             if (typeof src.on !== "function")
                 throw new Error("no events");
-            const scoped = (...args) => { if (app === owner)
+            const at = owner.server;
+            const scoped = (...args) => { if (app === owner && srv === at)
                 fn(...args); };
             src.on(ev, scoped);
             subs.push([src, ev, scoped]);
@@ -576,6 +585,7 @@
                 catch (_) { }
             }
             app = undefined;
+            srv = undefined;
             ok = false;
         }
         function stopSampler() {
@@ -605,6 +615,7 @@
             if (!l.end)
                 l.end = env.now();
             l.how = how;
+            lbAt = 0;
             life = null;
             hooks.life(l);
         }
@@ -616,6 +627,8 @@
             const s = app ? app.server : undefined;
             finish(pendingKey && pendingKey === key && !!s && s.connected === true ? "death" : "connection");
         }
+        /* the previous sample that saw the own rank on the visible leaderboard: its time, tab and mode (#258 LDA-04-R05) */
+        let lbAt = 0, lbUnit = null, lbMode = "";
         function sample() {
             const l = life;
             if (!l || l.end) {
@@ -624,12 +637,15 @@
             }
             const u = liveUnit();
             const mass = u && typeof u.mass === "number" && isFinite(u.mass) && u.mass > 0 ? u.mass : 0;
-            if (!mass)
+            /* no mass observed: the leaderboard time does not run through this sample */
+            if (!mass || !u) {
+                lbAt = 0;
                 return;
+            }
             const now = env.now();
             const dt = l.last ? now - l.last : 0;
-            /* a throttled background tab: the time between is not credited */
-            const gap = dt > LDA_STALE_MS;
+            /* a throttled background tab or a clock that went back: the time between is not credited */
+            const gap = dt > LDA_STALE_MS || dt < 0;
             if (gap)
                 l.gaps++;
             l.last = now;
@@ -639,9 +655,17 @@
             const r = env.rank();
             if (r > 0) {
                 l.rank = l.rank ? Math.min(l.rank, r) : r;
-                if (dt && !gap)
-                    l.lbMs += dt;
+                /* time on the leaderboard is estimated from samples: an interval counts only when the samples on both
+                   of its ends saw the own row, of the same tab and mode, with no gap between them */
+                const lbDt = now - lbAt;
+                if (lbAt && !gap && lbDt > 0 && lbDt <= LDA_STALE_MS && lbUnit === u && lbMode === mode)
+                    l.lbMs += lbDt;
+                lbAt = now;
+                lbUnit = u;
+                lbMode = mode;
             }
+            else
+                lbAt = 0;
             if ((l.n - 1) % l.stride === 0) {
                 l.series.push(Math.round(mass));
                 if (l.series.length > LDA_SERIES_MAX) {
@@ -658,6 +682,7 @@
             if (life)
                 finish("connection");
             const keep = sampling();
+            lbAt = 0;
             life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep };
             if (keep) {
                 sampler = env.setInterval(sample, LDA_SAMPLE_MS);
@@ -700,10 +725,10 @@
         }
         function attach() {
             const a = env.app();
-            if (a && a === app)
+            if (a && a === app && a.server === srv)
                 return ok;
-            /* the app was removed or replaced: the observation of the old one ends here (a life as "stopped", never
-               a death; its pending death check and sampler with it) and its mode is not carried over */
+            /* the app (or its server export) was removed or replaced: the observation of the old one ends here (a life
+               as "stopped", never a death; its pending death check and sampler with it) and its mode is not carried over */
             if (life)
                 finish("stopped");
             mode = "";
@@ -713,6 +738,7 @@
                 return false;
             }
             app = a;
+            srv = a.server;
             try {
                 sub(a, a, "spawn", onSpawn);
                 sub(a, a, "death", onDeath);
