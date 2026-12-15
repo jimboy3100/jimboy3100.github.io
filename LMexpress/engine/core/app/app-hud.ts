@@ -489,8 +489,9 @@
                     var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
                     //console.log(.top5.length);
                     //console.log(.teamPlayers.length);
-                    for (var t = '', e = 0, s = this.top5.length, o = 0; o < s; o++) {
+                    for (var t = '', e = 0, s = this.top5.length, o = 0, approx = false; o < s; o++) {
                         e += this.top5[o].mass;
+                        if (this.top5[o]._lmAggExact === false) approx = true;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
                             t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
                             /* #257 TT-R02: the selected teammate's target icon is his row's mark (_lmTop5Selected) */
@@ -505,7 +506,7 @@
                             */
                             //
                             t = t + this._lmTop5SectorHtml(this.top5[o], lmPgExpired);
-                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + this._lmTop5SpeakingHtml(this.top5[o]) + '</li>';
+                            t += '<span class=\"top5-mass-color\">[' + this._lmTop5Mass(this.top5[o]) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + this._lmTop5SpeakingHtml(this.top5[o]) + '</li>';
                         }
                     }
                     /* After the loop: inside it, s++ ran past the last entry (TypeError on
@@ -514,7 +515,7 @@
                         e += ogario.playerMass;
                         s++;
                     }
-                    this._lmTop5Write(t, e, s);
+                    this._lmTop5Write(t, e, s, approx);
                 }
             }
             else {
@@ -528,9 +529,10 @@
                     var e = 0;
                     var s = this.top5.length;
                     var o = 0;
-                    var totalMass, barColor, textColor;
+                    var totalMass, barColor, textColor, approx2 = false;
                     for (; o < s; o++) {
                         e = e + this.top5[o].mass;
+                        if (this.top5[o]._lmAggExact === false) approx2 = true;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
                             var p = this.top5[o];
                             var skinUrl = this._lmTeamboardSkinUrl(p);
@@ -567,7 +569,7 @@
                             }
 
                             t += (`<span class="top5-mass-color">
-                                        [` + this.shortMassFormat(this.top5[o].mass) + `]
+                                        [` + this._lmTop5Mass(this.top5[o]) + `]
                                         <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) +
                                         (rowSel ? ' <span class="ogicon-target lm-tgt-sel" aria-hidden="true" style="color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '"></span>' : '') + `</div>
                                         <div class="top5-mass-bar-container">
@@ -581,9 +583,16 @@
                         e = e + ogario.playerMass;
                         s++;
                     }
-                    this._lmTop5Write(t, e, s);
+                    this._lmTop5Write(t, e, s, approx2);
                 }
             }
+        },
+        /* #255 R12 (review 7720683191): a row's mass in the team list (both styles). A teammate's total of all his players
+         * that is not of one proven send (_lmTeamUnitsTick: row._lmAggExact false, a held total, the newest block alone,
+         * an inferred pair or an open send) gets a leading ~, as does the team total that counts it; a plain record's
+         * row (no _lmAggExact) and a proven total show as before */
+        _lmTop5Mass(p) {
+            return (p && p._lmAggExact === false ? '~' : '') + this.shortMassFormat(p ? p.mass : 0);
         },
         /* #257 TT-R02: a team list row is the selected Team Target teammate's (his relay id, never his nick), while Show
          * targeting is on. Only the selection: whether targeting is on and whether his position is available are the
@@ -656,13 +665,13 @@
          * recreates the skin images (blinking) and costs a layout each second. The totals are
          * compared with what the element shows. The list memo keeps the element it was written to (a replaced #top5-pos is
          * written again) and is stored only after the write (a write that throws is retried). */
-        _lmTop5Write(html, mass, players) {
+        _lmTop5Write(html, mass, players, approx) {
             if (this._lastTop5Html !== html || this._lastTop5El !== this.top5pos) {
                 this.top5pos.innerHTML = html;
                 this._lastTop5Html = html;
                 this._lastTop5El = this.top5pos;
             }
-            var m = String(this.shortMassFormat(mass));
+            var m = (approx ? '~' : '') + String(this.shortMassFormat(mass));
             if (this.top5totalMass.textContent !== m) this.top5totalMass.textContent = m;
             var n = String(players);
             if (this.top5totalPlayers.textContent !== n) this.top5totalPlayers.textContent = n;

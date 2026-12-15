@@ -2288,11 +2288,23 @@
             var snapSlots = [];
             for (k = 0; k < recs.length; k++)
                 snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick || String(owner.nick || ''), mass: recs[k].mass });
-            var snap = snapSlots.length ? { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots } : null;
-            if (ver === 1)
+            var blk = { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots };
+            /* #255 R11: a block of a newer send settles the one before (the sender writes a send's blocks at once): its
+             * versions (bits 1 and 2) are kept for the open-send rule of _lmTeamUnitsTick */
+            var o1 = S.v1 || S.e1 || null, o2 = S.v2 || S.e2 || null, og = Math.max(o1 ? o1.gen : 0, o2 ? o2.gen : 0);
+            if (og && b.gen > og)
+                S.prevVer = (o1 && o1.gen === og ? 1 : 0) | (o2 && o2.gen === og ? 2 : 0);
+            var snap = snapSlots.length ? blk : null;
+            /* #255 R11 (review 7720683191): an empty block keeps its send (e1 / e2): "this version has none in that send",
+             * not "nothing known" */
+            if (ver === 1) {
                 S.v1 = snap;
-            else
+                S.e1 = snap ? null : blk;
+            }
+            else {
                 S.v2 = snap;
+                S.e2 = snap ? null : blk;
+            }
             S.lost &= ver === 1 ? 2 : 1;
             /* the minimap entries: at most 3 owners of the most players (3 x 53, LM_MB_MAX_PLAYERS 54). #255 R05: beyond,
              * the owner with the most entries gives up his oldest (never all of one owner first); the team list
@@ -2371,12 +2383,13 @@
             var S = owner._lmTeamSnap;
             if (!S)
                 return;
-            S.v1 = S.v2 = null;
+            S.v1 = S.v2 = S.e1 = S.e2 = null;
             S.pUsed = 3;
             S.lastVer = 0;
             S.agg = -1;
             S.aggAt = 0;
             S.aggSlots = null;
+            S.prevVer = 0;
         },
         /* #141 item 12, once a second (updateTeamPlayers, after the owners' rows): teammates' players with
          * no block for 3 s, or whose owner left the relay list (opcode 12, a flush), are dropped; while we
@@ -2429,14 +2442,32 @@
                     continue;
                 }
                 var total = 0, slots = [], from = [], exact = false;
+                /* #255 R11 (review 7720683191): the send is the newest gen of either version's newest block, an empty one
+                 * included (e1 / e2: an empty block is "none in that send", not "nothing known"). A version whose newest
+                 * block is a non-empty one of an older send is not part of this send yet (late or lost): its old players
+                 * are never added to this send's record (it gave the old head 600 + the old version 2 900 = 1,500 exact
+                 * after a newer empty version 1). A version with no block in this send whose newest block was empty (or
+                 * none came) has none, once the send is settled: 250 ms after its first block (the sender writes all its
+                 * blocks at once); before that, a block of it may still come */
+                var b1 = s1 || S.e1 || null, b2 = s2 || S.e2 || null;
+                var G = Math.max(b1 ? b1.gen : 0, b2 ? b2.gen : 0);
+                var in1 = !!b1 && b1.gen === G, in2 = !!b2 && b2.gen === G;
+                var behind = (!in1 && !!s1) || (!in2 && !!s2);
+                /* on the full route (blocks bound to his plain record) a newer plain record whose blocks did not follow
+                 * within 250 ms: a version that had players has a block of that send late or lost */
+                if (!behind && ((in1 && b1.sure) || (in2 && b2.sure)) && S.pGen > G && now >= S.pAt && now - S.pAt >= 250)
+                    behind = true;
+                var sendAt = Math.min(in1 ? b1.at : Infinity, in2 ? b2.at : Infinity);
+                var open = !behind && (!in1 || !in2) && now >= sendAt && now - sendAt < 250;
                 /* #255 R07 (reviews 7711121540, 7715915028): two blocks are one send only with one gen, the same 17 bytes
                  * and the sender's split (_lmTeamUnitsOut: no slot in both, a version 2 slot of 1-6 only behind a full
                  * version 1 block of five); each slot counts once. Exact only when the send is proven (both bound to one
                  * plain record: sure) or one version stands alone; an inferred pair, a held total or the newest block
                  * alone is not (row._lmAggExact false) */
-                var one = !s1 || !s2;
-                if (!one && s1.gen === s2.gen && s1.key === s2.key) {
-                    one = true;
+                var one = !behind;
+                if (one && in1 && in2 && b1.key !== b2.key)
+                    one = false;
+                if (one && s1 && s2) {
                     for (i = 0; i < s2.slots.length && one; i++) {
                         var sl = s2.slots[i].slot;
                         if (sl <= 6 && s1.slots.length < 5)
@@ -2446,19 +2477,30 @@
                                 one = false;
                     }
                 }
+                if (one && !in1 && !in2)
+                    one = false;
                 if (one) {
-                    if (s1)
+                    if (s1 && in1)
                         from.push(s1);
-                    if (s2)
+                    if (s2 && in2)
                         from.push(s2);
-                    exact = !S.lost && (!s1 || !s2 || (s1.sure && s2.sure));
+                    if (!from.length)
+                        from.push((in1 ? b1 : b2));
+                    exact = !S.lost && (!(in1 && in2) || (b1.sure && b2.sure));
+                    /* an open send (a version that may still come) is exact only when the send before it had the same
+                     * versions (S.prevVer, kept by _lmTeamUnitsIn when a newer send began): the sender's versions change
+                     * only when a sixth or a seventh-slot player comes or goes (documented limit: within those 250 ms
+                     * such a change is not seen yet) */
+                    if (open && exact)
+                        exact = S.prevVer === ((in1 ? 1 : 0) | (in2 ? 2 : 0));
                 }
                 else if (S.agg >= 0 && S.aggSlots && now - S.aggAt < 3000 && now >= S.aggAt) {
                     total = S.agg;
                     slots = S.aggSlots.slice();
                 }
                 else {
-                    from.push(s1.gen > s2.gen ? s1 : s2);
+                    var nb = !s1 ? s2 : !s2 ? s1 : (s1.gen > s2.gen ? s1 : s2);
+                    from.push(nb);
                 }
                 if (from.length) {
                     total = from[0].head;
@@ -2469,10 +2511,11 @@
                             slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
                         }
                     }
-                    /* a total of one send only (both versions of one send, or one version alone) is the one held */
-                    if (one) {
+                    /* a settled total of one send only (both versions of one send, or one version alone) is the one
+                     * held; its time is that send's (its blocks'), not this tick's */
+                    if (one && !open) {
                         S.agg = total;
-                        S.aggAt = now;
+                        S.aggAt = sendAt;
                         S.aggSlots = slots.slice();
                     }
                 }

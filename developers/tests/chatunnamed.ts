@@ -869,7 +869,12 @@ const msgText = (html: string): string | null => {
      * starts its frame votes again (team-frames forget); an update (0xc8) keeps them */
     {
         const forgot: unknown[] = [];
-        ctx['LMTeamFrames'] = { forget: (p: unknown) => { forgot.push(p); } };
+        /* the frames interface agartool.js calls (#255 review 7720683191: a stub with forget only threw
+         * "f.isOwn is not a function" in the team sync); none of it is what this check is about */
+        ctx['LMTeamFrames'] = {
+            forget: (p: unknown) => { forgot.push(p); }, reset() { }, isOwn: () => false, twinOf: () => null,
+            toLocal: (_p: unknown, x: number, y: number, out: number[]) => { out[0] = x; out[1] = y; return out; }, verified: () => true, calibrate: () => false, updateFrame() { }
+        };
         msg([0xc8].concat(le(1, 2), str('p'), [64], le(300, 4)));
         const keptByUpdate = forgot.length === 0;
         msg([0xc9].concat(str('p'), str('Original'), str(''), str(''), [1], le(5, 4), le(6, 4), le(300, 4), str('{}')));
