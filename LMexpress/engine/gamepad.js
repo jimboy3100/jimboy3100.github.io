@@ -445,6 +445,9 @@
     /** @param {string} id @param {boolean} [up] @returns {boolean} */
     function hk(id, up) {
         try {
+            /* a release goes through the input owner: the keyUp on the command's last release (#266 FX-INPUT-02) */
+            if (up && typeof window._lmCommandUp === 'function')
+                return window._lmCommandUp(id);
             var c = hotkey(id);
             var f = c && (up ? c.keyUp : c.keyDown);
             if (typeof f === 'function') {
@@ -534,11 +537,9 @@
         return reg ? +reg.focusSeq || 0 : 0;
     }
     function commandFocus(id) {
-        if (typeof window._lmInputHoldFocus === 'function')
-            return window._lmInputHoldFocus(id);
-        /* Compatibility with installed older input-handlers.js: same player-owned commands. */
-        return id === 'hk-macroFeed' || id === 'hk-bots-macrofeed' || id === 'hk-dance' ||
-            id === 'hk-limitposition' || id === 'hk-scanTrick' ? focusNow() : -1;
+        /* the input owner's one list of the holds a change of the player you control ends (#266 FX-INPUT-03: the
+         * copy kept here for an older input-handlers.js is gone; both ship in the same release) */
+        return typeof window._lmInputHoldFocus === 'function' ? window._lmInputHoldFocus(id) : -1;
     }
     function feedEpoch(id) {
         return id === 'hk-macroFeed' ? window._lmFeedInputEpoch || 0 : 0;
