@@ -47,7 +47,6 @@ interface LmCellMotionMethods {
     _lmLeaveLists(eaten: boolean | undefined, from: number, to: number): void;
     moveCell(): void;
     _lmDropRemoved(): void;
-    _lmFadeDone(): boolean;
     _lmMoveFrom(now: number): number;
     isInView(): boolean;
     isInV(): boolean;
@@ -2390,7 +2389,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                     if (this.setMass(this.size)) {
 
                                         this.drawMass(_tc);
-                                        if (window.ExternalScripts && window.legendmod5.mergeTimer) {
+                                        if (window.MergeTimerController && window.MergeTimerController.secondsOn()) {
                                             this.drawMerge(_tc);
                                         }
                                     }
@@ -2405,7 +2404,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                          * draws after them go on the overlay canvas, at the same place
                          * (this.margin from the nick layout) and with the same alpha (textAlpha). */
                         /* (the GL text pass drew the timer: _lmGlMerge) */
-                        var _mergeOn = !!(window.ExternalScripts && window.legendmod5.mergeTimer) && !drawRender._lmGlMerged(this);
+                        var _mergeOn = !!(window.MergeTimerController && window.MergeTimerController.secondsOn()) && !drawRender._lmGlMerged(this);
                         /* the GL text pass drew the bubble (_lmGlMarks) */
                         if (_glMk) _chatCe = null;
                         /* MB-R02: a profile skin set by the owner prevents nick-based

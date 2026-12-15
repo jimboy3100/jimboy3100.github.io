@@ -18,7 +18,7 @@
             /* AP-16: agar.io's own team colours (opcode 50 7-byte records, R G B) when they belong to
              * this pie; otherwise (4-byte records of private servers, a replay copy) the legacy ones */
             var rgb = LM.pieChartRgb && LM._lmPieRgbOf === shares && LM.pieChartRgb.length === shares.length ? LM.pieChartRgb : null;
-            /* OVL-06: the Agar2 Teams frame calls this every frame, and setting the canvas size
+            /* OVL-06: opcode 50 and every resizeCanvas call this, and setting the canvas size
              * reallocates and clears it: drawn again only when the shares (a new list per opcode 50),
              * their colours or the size changed, the canvas is empty or its last draw failed */
             var cv = this.pieChart;

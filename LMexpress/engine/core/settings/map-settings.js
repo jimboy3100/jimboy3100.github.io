@@ -462,7 +462,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
-    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'render-2d-guides', 'render-frame-layers', 'render-scene-gate', 'map-settings', 'cell-model', 'cell-labels', 'mergetimer'] },
+    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'map-settings', 'mergetimer'] }, /* the merge text and rings ask MergeTimerController.secondsOn (#266 FX-RENDER-23) */
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },

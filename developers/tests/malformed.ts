@@ -3766,8 +3766,8 @@ interface RcCell extends Record<string, unknown> { id: number; removed: boolean 
 /* ---- 13. #119 F3: twins, a hidden death fade and a valid huge cell (the real cell class) ----
  * a: three copies of one cell (the drawn one and two hidden behind it, lmMultiboxPositionTwin) that
  *    leave in one task in any order: exactly one copy plays the removal fade, and it is shown;
- * b: a hidden copy's death fade (_deathSlowMo, never moved while hidden) leaves LM.removedCells when its
- *    600 ms are over (renderFrame's removed cells, _lmFrameRemoved), not before; a hidden copy that
+ * b: a hidden copy's death fade (_deathSlowMo) leaves LM.removedCells when its 600 ms are over (its
+ *    moveCell(), run by renderFrame's removed cells for hidden cells too: #266 FX-RENDER-21), not before; a hidden copy that
  *    leaves without a death plays none;
  * c: a cell of the largest size the packet can carry (u16 65535) is kept as sent (no clamp), on the
  *    main connection; as an own cell its mass, size and the camera's zoom target and scale stay finite
@@ -3816,10 +3816,13 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         const D = mkCell(94, 0), E = mkCell(95, 1), H = mkCell(96, 2);
         for (const h of [D, H]) Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: E, invisible: true });
         D['_deathSlowMo'] = true;
+        /* the GL ownership the last GL frame left ends with the removal (#266 FX-RENDER-21) */
+        Object.assign(D, { _webglRendered: true, _webglCellIdx: 3, _webglZ: 0.5 });
         D.removeCell(true);
         H.removeCell();
         const list = P.removedCells as unknown as TwCell[];
-        const first = list.length === 1 && list[0] === D && D.invisible === true;
+        const first = list.length === 1 && list[0] === D && D.invisible === true &&
+            D['_webglRendered'] === false && D['_webglCellIdx'] === undefined && D['_webglZ'] === undefined;
         P['time'] = 1599; fr._lmFrameRemoved();
         const kept = list.length === 1;
         P['time'] = 1600; fr._lmFrameRemoved();

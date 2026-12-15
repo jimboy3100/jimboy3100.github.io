@@ -3038,11 +3038,8 @@
                     elapsed = 0;
                 }
                 var t = elapsed / fx.duration;
-                if (elapsed < 30 && fx.el !== false) {
-                    if (typeof window !== 'undefined' && typeof window._elDeathVisual !== 'undefined') {
-                        window._elDeathVisual = null;
-                    }
-                }
+                /* (the death cinematic ended when this Expanding Land spawn started: resetDeathScreen in
+                 * _lmOnMainSpawnAck / triggerSpawnEffect; no clear again per frame, #266 FX-RENDER-27) */
                 if (t >= 1) {
                     fx.active = false;
                     return;

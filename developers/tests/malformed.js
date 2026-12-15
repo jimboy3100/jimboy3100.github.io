@@ -4196,10 +4196,13 @@ let fmInflateProbe = () => Promise.resolve();
         for (const h of [D, H])
             Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: E, invisible: true });
         D['_deathSlowMo'] = true;
+        /* the GL ownership the last GL frame left ends with the removal (#266 FX-RENDER-21) */
+        Object.assign(D, { _webglRendered: true, _webglCellIdx: 3, _webglZ: 0.5 });
         D.removeCell(true);
         H.removeCell();
         const list = P.removedCells;
-        const first = list.length === 1 && list[0] === D && D.invisible === true;
+        const first = list.length === 1 && list[0] === D && D.invisible === true &&
+            D['_webglRendered'] === false && D['_webglCellIdx'] === undefined && D['_webglZ'] === undefined;
         P['time'] = 1599;
         fr._lmFrameRemoved();
         const kept = list.length === 1;

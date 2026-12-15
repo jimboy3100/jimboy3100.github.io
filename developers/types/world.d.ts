@@ -122,7 +122,7 @@ type LmFrameView = Pick<DrawRender, 'setView' | 'camX' | 'camY' | 'scale' | 'can
 interface LmConnection {
     /* Date.now() of the last frame (lmWorldFrameStep); 0 before the first one */
     time: number;
-    /* the time the cells are moved to this frame (moveCell, _lmFadeDone): the frame's
+    /* the time the cells are moved to this frame (moveCell): the frame's
      * requestAnimationFrame timestamp on the Date.now() clock, never past time; time without one */
     _lmMoveT?: number;
     /* the server's view centre (opcode 17, or the multibox frame's centre) */

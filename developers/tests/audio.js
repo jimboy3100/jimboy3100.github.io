@@ -1157,8 +1157,23 @@ let duckA06Run = Promise.resolve();
             addEventListener(t, f) { if (t === 'ended')
                 this.ended.push(f); }
         }
+        /* #266 FX-RENDER-28: the effect's own layer (classes); the theme's inline backgrounds are never written */
+        const mkEl = (img) => {
+            const cls = new Set();
+            return { style: { backgroundImage: img, opacity: '0.5' }, cls, classList: { add: (c) => { cls.add(c); }, remove: (c) => { cls.delete(c); } } };
+        };
+        const els = { '#canvas': mkEl('url("theme-canvas")'), '#leaderboard-hud': mkEl('url("theme-lb")'), '#minimap-hud': mkEl('url("theme-mm")') };
+        const timers = [];
+        let tid = 0;
+        const styles = [];
+        const doc = {
+            querySelector: (s) => els[s] || null, getElementById: (id) => (styles.includes(id) ? {} : null),
+            createElement: () => ({ id: '', textContent: '' }), head: { appendChild: (n) => { styles.push(n.id); } }
+        };
         const jq = () => { const o = { css: () => o }; return o; };
-        const ctx = { console: silent, Audio, $: jq, setTimeout: () => 1, clearTimeout() { }, document: { querySelector: () => null } };
+        const ctx = { console: silent, Audio, $: jq, setTimeout: (fn, at) => { timers.push({ id: ++tid, fn, at }); return tid; },
+            clearTimeout: (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+                timers.splice(i, 1); }, document: doc };
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'ui', 'effects.js'), 'utf8'), ctx);
@@ -1169,6 +1184,14 @@ let duckA06Run = Promise.resolve();
         audios[0].ended.forEach((f) => f());
         troll();
         check('troll effect LM-B79: a repeated effect stops the sound of the one before (' + playing + ' playing of ' + audios.length + '); one sound at a time after an old ended event', audios.length === 3 && playing === 1 && audios[0].paused && audios[1].paused && !audios[2].paused, audios.map((a) => a.paused).join());
+        const during = [...els['#canvas'].cls].join() + '|' + [...els['#minimap-hud'].cls].join();
+        els['#leaderboard-hud'].style.backgroundImage = 'url("theme-lb-new")'; /* the theme changes it meanwhile */
+        for (const t of timers.slice().sort((a, b) => a.at - b.at))
+            t.fn();
+        const after = Object.values(els).map((e) => e.cls.size).join();
+        check('troll effect #266 FX-RENDER-28: shown by its own layer (classes) and taken away at its end; the theme backgrounds are never written (a theme change meanwhile stays)', during === 'lm-troll-a|lm-troll-a' && after === '0,0,0' && styles.length === 1 &&
+            els['#canvas'].style.backgroundImage === 'url("theme-canvas")' && els['#canvas'].style.opacity === '0.5' &&
+            els['#leaderboard-hud'].style.backgroundImage === 'url("theme-lb-new")' && els['#minimap-hud'].style.backgroundImage === 'url("theme-mm")', during + ' / ' + after + ' / ' + els['#canvas'].style.backgroundImage);
     }
     /* LM-B73 / LM-B74: the real frame() with the threat arrows on */
     {

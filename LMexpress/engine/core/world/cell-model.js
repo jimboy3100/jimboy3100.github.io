@@ -1970,7 +1970,7 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                 if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && this.size < 148))))) {
                                     if (this.setMass(this.size)) {
                                         this.drawMass(_tc);
-                                        if (window.ExternalScripts && window.legendmod5.mergeTimer) {
+                                        if (window.MergeTimerController && window.MergeTimerController.secondsOn()) {
                                             this.drawMerge(_tc);
                                         }
                                     }
@@ -1986,7 +1986,7 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                          * draws after them go on the overlay canvas, at the same place
                          * (this.margin from the nick layout) and with the same alpha (textAlpha). */
                         /* (the GL text pass drew the timer: _lmGlMerge) */
-                        var _mergeOn = !!(window.ExternalScripts && window.legendmod5.mergeTimer) && !drawRender._lmGlMerged(this);
+                        var _mergeOn = !!(window.MergeTimerController && window.MergeTimerController.secondsOn()) && !drawRender._lmGlMerged(this);
                         /* the GL text pass drew the bubble (_lmGlMarks) */
                         if (_glMk)
                             _chatCe = null;

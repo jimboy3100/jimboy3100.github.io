@@ -354,7 +354,7 @@ interface irenderfromagario {
             if (!this.massCanvas) {
                 this.massCanvas = new (irenderfromagario as typeof irenderfromagario & { new(): LmCellLabelRenderer })();
             }
-            if (window.legendmod5.mergeTimer && window.ExternalScripts && !this.mergeCanvas) {
+            if (!this.mergeCanvas && window.MergeTimerController && window.MergeTimerController.secondsOn()) {
                 this.mergeCanvas = new (irenderfromagario as typeof irenderfromagario & { new(): LmCellLabelRenderer })();
             }
             if (!this.chatCanvas) {
@@ -838,16 +838,11 @@ interface irenderfromagario {
                 mergeCanvas.setFontSize(this.massSize);
                 mergeCanvas.setScale(this.scale);
 
-                if (window.ExternalScripts && defaultmapsettings.mergeTimer && window.playerCellsId && this.isPlayerCell && !this.isVirus) {
+                var _mtC = window.MergeTimerController;
+                if (_mtC && _mtC.secondsOn() && this.isPlayerCell && !this.isVirus) {
                     if (typeof CellTimerTrigger === 'function') CellTimerTrigger();
-                    if (window.playerCellsId[this.id] === undefined) {
-                        window.playerCellsId[this.id] = { historyMass: [this.mass] };
-                    } else {
-                        var hMass = window.playerCellsId[this.id].historyMass;
-                        if (!hMass) hMass = window.playerCellsId[this.id].historyMass = [];
-                        hMass.unshift(this.mass);
-                        if (hMass.length > 10) hMass.pop();
-                    }
+                    /* (window.playerCellsId and its historyMass: written by mergetimer.js only,
+                     * once per accepted update, #266 FX-RENDER-24) */
                     /* the whole seconds left of the merge timing state (LMexpress/engine/mergetimer.js, armed from
                      * accepted world updates; the merge rings and sound read the same deadline): null
                      * while unknown or not counting, also for a multibox unit's cells */

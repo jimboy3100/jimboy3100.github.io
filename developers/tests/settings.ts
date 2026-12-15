@@ -1264,6 +1264,28 @@ if (groups.on()) {
         check('#126: a confirmed own split bulges the parent toward its piece (LM.liquidSplit); a refused split request none; none while Liquid does not run',
             on.refused === 0 && on.split === 1 && hit[0] === on.a && (hit[1] as number) > 0 && hit[2] === 0 && off.split === 0, [on.refused, on.split, off.split]);
     }
+    /* #266 FX-RENDER-23 / 24: the readers ask MergeTimerController.secondsOn (not the always-true
+     * window.ExternalScripts); the legacy table window.playerCellsId and its historyMass have one
+     * writer, mergetimer.js: one sample per accepted update (not per drawn frame), newest first, 10 at most */
+    {
+        const MT = real as { onWorldCommit(o: unknown, c: unknown[]): void; secondsOn?(): boolean };
+        const keepLm = ctx.legendmod, keepPerf = ctx['performance'], keepTable = ctx['playerCellsId'], keepMt = S.mergeTimer;
+        let tNow = 90000;
+        ctx['performance'] = { now: () => (tNow += 40) };
+        const cellA: Record<string, unknown> = { id: 5, targetSize: 100, targetX: 0, targetY: 0, isPlayerCell: true };
+        const owner = { _connectSeq: 9, indexedCells: { 5: cellA } };
+        ctx.legendmod = owner; ctx['playerCellsId'] = {};
+        S.mergeTimer = true;
+        for (let k = 0; k < 12; k++) { cellA['targetSize'] = 100 + k; MT.onWorldCommit(owner, [cellA]); }
+        const ent = (ctx['playerCellsId'] as Record<string, { historyMass?: number[] }>)['5'];
+        const hm = ent && ent.historyMass ? ent.historyMass : [];
+        const sOn = typeof MT.secondsOn === 'function' && MT.secondsOn();
+        S.mergeTimer = false;
+        const sOff = typeof MT.secondsOn === 'function' && MT.secondsOn();
+        S.mergeTimer = keepMt; ctx.legendmod = keepLm; ctx['performance'] = keepPerf; ctx['playerCellsId'] = keepTable;
+        check('#266 FX-RENDER-23/24: playerCellsId historyMass written by mergetimer.js once per accepted update (newest first, 10 at most); secondsOn follows the Merge timer setting',
+            hm.length === 10 && hm[0] === 111 * 111 / 100 && hm[9] === 102 * 102 / 100 && sOn && !sOff, [hm.length, hm[0], sOn, sOff]);
+    }
     /* #126 A26 §5: a confirmed own pop (an own cell ate a virus in the update of the parent's loss and
      * the set adds up with the virus gained) goes to LM.liquidPop, not liquidSplit, and its piece to
      * LM.liquidPiece with the one parent, its launch from the parent's place before and its mass share;
@@ -2272,29 +2294,48 @@ const F = vm.runInContext('({\n' + mainAst.span('setShowFood') + mainAst.span('o
     setShowFood(): void; onPlay(): void; onSpectate(): void;
 };
 F.play = F.hideMenu = F.onJoin = F.sendPlayerJoin = function () { };
+/* the food drawn (drawFood): the player's choice showFood unless Auto hide food hides it (#266 FX-RENDER-18) */
+const foodDrawn = () => rd(ctx.ogario, 'showFood') === true && rd(ctx.ogario, '_lmFoodAutoHid') !== true;
 S.autoHideFood = true;
 F.setShowFood(); F.onPlay();
-check('auto hide food on, food hidden by the player, Play: it stays hidden', ctx.ogario['showFood'] === false);
+check('auto hide food on, food hidden by the player, Play: it stays hidden', !foodDrawn());
 F.onSpectate(); app2.setSettings('autoHideFood', false);
-check('then spectating and auto hide food off: still hidden', ctx.ogario['showFood'] === false);
+check('then spectating and auto hide food off: still hidden', !foodDrawn());
 S.autoHideFood = true; F.setShowFood(); F.onSpectate();
-check('shown by the player, spectating hides it, Play shows it again', ctx.ogario['showFood'] === false && (F.onPlay(), rd(ctx.ogario, 'showFood') === true));
+const specIntent = rd(ctx.ogario, 'showFood') === true;
+check('shown by the player, spectating hides it, Play shows it again; the player\'s choice showFood is never written (#266 FX-RENDER-18)', specIntent && !foodDrawn() && (F.onPlay(), foodDrawn()));
 if (groups.on()) {
     /* #141 item 1: the mass of the player you control (lmActiveUnit), both ways, 950..1000 gap */
     const unit = { playing: true, mass: 500 };
     ctx.lmActiveUnit = () => unit;
     const AH = (vm.runInContext('(function (LM) { return {\n' + mainAst.span('_lmAutoHideFood', 'drawFood') + '\n}; })', ctx) as (lm: Record<string, unknown>) => { _lmAutoHideFood(): void })(ctx.ogario);
-    const at = (m: number) => { unit.mass = m; AH._lmAutoHideFood(); return rd(ctx.ogario, 'showFood'); };
+    const intents: unknown[] = [];
+    const at = (m: number) => { unit.mass = m; AH._lmAutoHideFood(); intents.push(rd(ctx.ogario, 'showFood')); return foodDrawn(); };
     ctx.ogario['foodIsHidden'] = false;
     const seq = [at(500), at(1200), at(980), at(940), at(1100)];
-    check('auto hide food: hidden over 1000, still hidden at 980, shown again below 950, hidden again', J(seq) === J([true, false, false, true, false]));
-    F.setShowFood(); at(940); const manualOn = rd(ctx.ogario, 'showFood') === true && at(1300) === true;
+    check('auto hide food: hidden over 1000, still hidden at 980, shown again below 950, hidden again; showFood (the player\'s choice) stays true (#266 FX-RENDER-18)',
+        J(seq) === J([true, false, false, true, false]) && J(intents) === J([true, true, true, true, true]));
+    F.setShowFood(); at(940); const manualOn = foodDrawn() && at(1300) === true;
     F.setShowFood(); const manualOff = at(500) === false;
     unit.playing = false; F.setShowFood(); F.onSpectate(); const spect = at(100) === false;
     check('auto hide food: the player\'s own toggle is never undone, and no player alive (spectating) changes nothing', manualOn && manualOff && spect);
     ctx.lmActiveUnit = undefined; ctx.ogario['foodIsHidden'] = false; ctx.ogario['showFood'] = true; ctx.ogario['_lmFoodAutoHid'] = false;
 }
 S.autoHideFood = false;
+{
+    /* #266 FX-RENDER-22: the teams pie is drawn by its owner when the view is sized (no per-frame redraw) */
+    const p2d = { scale() { }, beginPath() { }, moveTo() { }, arc() { }, fill() { }, fillStyle: '' };
+    const pwin = { innerWidth: 1000, innerHeight: 500, devicePixelRatio: 1 };
+    const pctx = vm.createContext({ window: pwin, defaultmapsettings: {}, LM: { pieChart: [0.5, 0.5], cells: [] }, Number, Math,
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => p2d }) } });
+    const R = vm.runInContext('({\n' + mainAst.symbol('resizeCanvas') + ',\n' + mainAst.symbol('drawPieChart') + ',\npi2: 2 * Math.PI, canvas: { width: 0, height: 0, style: {} } })', pctx) as
+        { resizeCanvas(): void; pieChart?: { width: number } };
+    R.resizeCanvas();
+    const pw1 = R.pieChart ? R.pieChart.width : -1;
+    pwin.innerWidth = 400; R.resizeCanvas();
+    check('teams pie: drawn by resizeCanvas, also when its opcode 50 came before the canvas had a size, and drawn again at the new size (#266 FX-RENDER-22)',
+        pw1 === 200 && !!R.pieChart && R.pieChart.width === 120, pw1 + ',' + (R.pieChart && R.pieChart.width));
+}
 ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-scanTrick' };
 const holds: string[] = [];
 ctx.hotkeysCommand = { 'hk-scanTrick': { keyDown() { holds.push('down'); }, keyUp() { holds.push('up'); } }, 'hk-other': { keyDown() { }, keyUp() { holds.push('other up'); } } };
