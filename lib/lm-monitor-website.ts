@@ -47,9 +47,11 @@
     }
     const fmt = (n: number): string => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
     const share = (part: number, whole: number): string => whole > 0 ? (Math.round(1000 * part / whole) / 10) + '%' : '—';
-    function duration(seconds: number): string {
-        if (seconds < 60) return Math.round(seconds) + ' s';
-        const m = Math.floor(seconds / 60), s = Math.round(seconds - m * 60);
+    /* whole seconds first, then minutes (119.6 s is "2 min", not "1 min 60 s"); down: a lower bound is never rounded up */
+    function duration(seconds: number, down?: boolean): string {
+        const whole = down ? Math.floor(seconds) : Math.round(seconds);
+        if (whole < 60) return whole + ' s';
+        const m = Math.floor(whole / 60), s = whole - m * 60;
         return m + ' min' + (s ? ' ' + s + ' s' : '');
     }
     const span = (seconds: number): string => seconds >= 60 ? (seconds / 60) + ' min' : seconds + ' s';
@@ -143,7 +145,7 @@
             seen += n;
             if (!median && seen * 2 >= total) median = hi === undefined ? '≥ ' + span(lo) : lo ? span(lo) + ' – ' + span(hi) : '< ' + span(hi);
         }
-        return { average: open ? '≥ ' + duration(low / total) : '≈ ' + duration(sum / total), median: median || '—' };
+        return { average: open ? '≥ ' + duration(low / total, true) : '≈ ' + duration(sum / total), median: median || '—' };
     }
     function clearMeasured(): void {
         for (const id of ['lm-web-avg', 'lm-web-median']) el(id).textContent = '—';
