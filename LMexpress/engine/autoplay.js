@@ -38,10 +38,12 @@ var _apMe = { x: 0, y: 0, mass: 0 };
 var _apOn = false;
 /* one more at each switch on or off: every player's state starts clean at its next decision */
 var _apEpoch = 0;
+/* the switch as it counts: on, and the main connection not on delt.io (owner 2026-12-15: no bots there,
+ * not even autoplay; protocols/deltio.js). AP249-F10: every automatic entry reads this, never _apOn alone */
+function _apAllowed() { return _apOn && !(window.lmDeltio && window.lmDeltio.noAuto()); }
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
-    /* never on a delt.io connection (owner 2026-12-15: no bots there, not even autoplay; protocols/deltio.js) */
-    get: function () { return _apOn && !(window.lmDeltio && window.lmDeltio.noAuto()); },
+    get: _apAllowed,
     /* #129 AP-19: switching autoplay on or off starts it clean (_apReset) */
     set: function (v) { var on = !!v; if (on !== _apOn) {
         _apEpoch++;
@@ -254,7 +256,8 @@ function _apSort(c) { (c.isFood ? _apUFood : _apUCells).push(c); }
 function lmApUnitTick(u) {
     /* #249 (owner): one global switch; on, every playing unit is driven whichever one you control (a
      * change of control alone never stops it, where allowed: below); off (J, the phone's AI or Pause button) stops all */
-    if (!_apOn || !_apUnitOk(u))
+    /* AP249-F10: never on delt.io, the main connection's (_apAllowed) or the unit's own (its Delta link, unit-socket.js) */
+    if (!_apAllowed() || u._lmDl || !_apUnitOk(u))
         return false;
     /* #249 AP249-F01: driving the unit you control is the #249 expansion, allowed only where automation is
      * (_apPartyPlace: a Practice run, the owner's Expanding Land servers); elsewhere the rule before #249
@@ -291,10 +294,14 @@ function lmApUnitTick(u) {
         _apDecide(u, st, u.getOwnPlayerCells(), u.connectionGeneration, u._lmLife, _apUFood, _apUCells);
     }
     finally {
-        /* the cells are the world's: no reference stays here between decisions */
+        /* the cells are the world's: no reference stays here between decisions (the unit's own cells and
+         * state too: the review after AP249-F09) */
         _apUFood.length = _apUCells.length = 0;
         _apPartyClear();
         _apU = null;
+        _apOwn.clear();
+        _apMine = _apNoCells;
+        _apSt = _apMainSt;
         _apUnitSpent(performance.now() - t0);
     }
     return true;
@@ -1085,7 +1092,7 @@ function _apPartyTeam(u) {
     var LM = window.legendmod;
     _apPartyClear();
     _apSelf = u ? u.number : 1;
-    if (!_apOn || !LM || LM.gameMode !== ':party' || !_apPartyPlace(LM)) {
+    if (!_apAllowed() || !LM || LM.gameMode !== ':party' || !_apPartyPlace(LM)) {
         if (_apParty.sig)
             _apPartyReset(performance.now());
         return 0;

@@ -166,7 +166,7 @@ interface WorldResult {
     online: () => void;
     failAll: () => void;
 }
-function world(opts: { loggedIn?: boolean }): WorldResult {
+function world(opts: { loggedIn?: boolean; globals?: Record<string, unknown> }): WorldResult {
     const stub = mkStub();
     const timers: WorldTimer[] = [];
     const sockets: WorldSocket[] = [];
@@ -226,6 +226,8 @@ function world(opts: { loggedIn?: boolean }): WorldResult {
     base['lmSetGameMode'] = setters.lmSetGameMode;
     /* the live recording flag's one writer (ws-replay.js lmSetRecLive, STATE-14) over this window */
     base['lmSetRecLive'] = (on: boolean): void => { win['_lmRecLive'] = !!on; };
+    /* (a check's own globals, e.g. lmSetAutoPlay) */
+    if (opts.globals) Object.assign(base, opts.globals);
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     win['lmProtocolAdapters'] = undefined; /* own, not the stub of a missing key: the adapters make their own */
     installAdapters(scope);
@@ -284,6 +286,27 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     check('logout wait: the old agar.io socket closing starts no reconnect, the picked server is joined',
         waiting && mDisc === 0 && !w.LM._reconnTimer && w.LM.ws === EL && w.sockets[w.sockets.length - 1].url === EL,
         JSON.stringify({ waiting, mDisc, ws: w.LM.ws, urls: w.sockets.map((x) => x.url) }));
+})();
+
+/* #249 AP249-F10: autoplay on, then a delt.io server: the real connect switches it off (lmSetAutoPlay(false)) before
+ * serverType is 'deltio', while window.autoPlay still reads the switch (autoplay.js: on delt.io it reads false). Before,
+ * the switch stayed on under that false, drove the multibox units and came back on the next agar.io server */
+(() => {
+    let setAp = (_on: boolean): boolean => false;
+    const w = world({ loggedIn: false, globals: { lmSetAutoPlay: (on: boolean): boolean => setAp(on) } }), L = w.LM, writes: boolean[] = [];
+    let raw = true;
+    /* window.autoPlay as autoplay.js defines it: the switch, read as false while the main connection is on delt.io */
+    const ap = w.win as unknown as { autoPlay: boolean };
+    Object.defineProperty(ap, 'autoPlay', { configurable: true, get: () => raw && L.serverType !== 'deltio', set: (v: unknown) => { raw = !!v; } });
+    setAp = (on: boolean): boolean => { writes.push(on); const prev = ap.autoPlay; ap.autoPlay = on; return prev !== on; };
+    L.connect(AG); w.run(1000);
+    const onAgar = ap.autoPlay;
+    L.connect('wss://eu.delt.io:443'); w.run(2000);
+    const onDelt = ap.autoPlay, rawOnDelt = raw;
+    L.connect(AG); w.run(3000);
+    check('AP249-F10 autoplay on, then a delt.io server: switched off once on the way there (not only read as off), and still off on the next agar.io server (no auto-resume)',
+        onAgar && !onDelt && !rawOnDelt && !ap.autoPlay && writes.join() === 'false',
+        JSON.stringify({ onAgar, onDelt, rawOnDelt, after: ap.autoPlay, writes, type: L.serverType }));
 })();
 
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */

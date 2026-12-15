@@ -670,6 +670,20 @@ function perms(a) {
         check('AP249-F07 the unit you control is driven only by its own permitted connection: Practice main with a non-Practice unit, Expanding Land main with a unit on another server, unidentified or a Practice stand-in: not driven; its own Practice or Expanding Land socket: driven', r.practiceMixed === 'false: ' && r.elOtherServer === 'false: ' && r.elUnidentified === 'false: ' && r.elStandIn === 'false: ' &&
             /^true: u2 aim/.test(r.practiceOwn) && /^true: u2 aim/.test(r.elOwn), JSON.stringify(r));
     }
+    /* AP249-F10 (review 7720646722): the switch on, the main connection on delt.io (window.autoPlay reads false there):
+     * no unit is driven; a unit whose own socket is a delt.io one (its Delta link) neither, wherever the main connection
+     * is. Denial only: on agar.io with no Delta link the same unit is driven (control). After a unit's decision no
+     * reference to its cells or state stays in autoplay (_apOwn, _apMine, _apSt) */
+    {
+        const wd = world([own(0, 0, 200)], []);
+        const ud = unitOf(wd, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
+        wd.ctx['lmDeltio'] = { noAuto: () => wd.LM.serverType === 'deltio' };
+        const at = (type, dl) => { wd.LM.serverType = type; ud._lmDl = dl; ud._lmWorldAt++; return tick(wd, ud); };
+        const r = { agar: at('agario', null), mainDelt: at('deltio', null), unitDelt: at('agario', {}), back: at('agario', null) };
+        const effective = wd.run('window.autoPlay');
+        const kept = wd.run('[_apOwn.size, _apMine.length, _apSt === _apMainSt].join()');
+        check('AP249-F10 never automatic on delt.io: the switch on and the main connection on delt.io (autoPlay reads false): no unit driven; a unit on its own delt.io socket: not driven; agar.io, no Delta link: driven; nothing of the unit kept after its decision', /^true: u2 aim/.test(r.agar) && r.mainDelt === 'false: ' && r.unitDelt === 'false: ' && /^true: u2 aim/.test(r.back) && effective === true && kept === '0,0,true', JSON.stringify({ r, effective, kept }));
+    }
     /* AP249-F02: a new socket (or life) whose first world update has the old timestamp decides at once */
     u.connectionGeneration++;
     w.ctx['multiboxPlayerEnabled'] = 0;

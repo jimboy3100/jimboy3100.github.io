@@ -852,9 +852,8 @@ var LM_DELTIO_PING_MS = 3000;
          * and post-connect step. No agar.io keys: Delta's own xor (sendMessage, ws-actions.js) */
         connect(conn, url, seq) {
             conn.connectionIntegrity = false;
-            /* nothing automatic on delt.io (owner rule): autoplay and dance stop here */
-            if (window.autoPlay === true && typeof lmSetAutoPlay === 'function')
-                lmSetAutoPlay(false);
+            /* nothing automatic on delt.io (owner rule): dance stops here; autoplay stopped before serverType
+             * became 'deltio' (world/ws-client.js _lmConnResetServer: from then on window.autoPlay reads false) */
             conn.dance = false;
             var fp = fingerprint();
             conn._lmDl = link(url, fp);
