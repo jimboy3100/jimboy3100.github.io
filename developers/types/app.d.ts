@@ -635,9 +635,8 @@ interface LmTeamMateExtra {
 /* #255: one block of a teammate (version 1 or 2): gen its send, sure whether that send is proven (both bound to the
  * same plain position record of the route, _lmTeamSendOf) or only inferred (a version 2 block right behind the
  * version 1 block of the same 17 bytes, extras-only route), head the mass of the 17-byte record in front (the player
- * his position is of), key that record's x, y and mass, at when it came (Date.now()), nick the owner's nick then,
- * slots its players */
-interface LmTeamSnapBlock { gen: number; sure: boolean; head: number; key: string; at: number; nick: string; slots: Array<{ slot: number; nick: string; mass: number }> }
+ * his position is of), key that record's x, y and mass, at when it came (Date.now()), slots its players */
+interface LmTeamSnapBlock { gen: number; sure: boolean; head: number; key: string; at: number; slots: Array<{ slot: number; nick: string; mass: number }> }
 /* #255 R06-R08: what _lmTeamSendOf decides for a position packet: ok false refuses all of it (record and block); gen
  * the send its block belongs to (0: no block to take), sure as in LmTeamSnapBlock */
 interface LmTeamBind { ok: boolean; gen: number; sure: boolean }

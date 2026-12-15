@@ -642,7 +642,8 @@
                             /* the team total and the bar colour are the same for every row:
                              * worked out on the first row instead of once per row */
                             if (totalMass === undefined) {
-                                totalMass = this.top5.map(top5 => top5.mass).reduce((accumulator, playerMass) => accumulator + playerMass);
+                                /* #255 R41: the bars share the known remote mass (a row of unknown mass, [?], is not in it) */
+                                totalMass = this.top5.reduce((sum, r) => r._lmMassUnknown ? sum : sum + r.mass, 0);
                                 /* the HUD colour as shown (an expansion's while it is on) */
                                 var hudTheme = lmThemeEffective();
                                 barColor = typeof hudTheme.hudMainColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudMainColor) ? hudTheme.hudMainColor : '#01d9cc';
@@ -654,7 +655,7 @@
                                         <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) +
                                         (rowSel ? ' <span class="ogicon-target lm-tgt-sel" aria-hidden="true" style="color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '"></span>' : '') + `</div>
                                         <div class="top5-mass-bar-container">
-                                            <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
+                                            <div class="top5-mass-bar" style="width: ` + (!p._lmMassUnknown && Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
                                         </div>
                                         </span>
                                     </div>`);
