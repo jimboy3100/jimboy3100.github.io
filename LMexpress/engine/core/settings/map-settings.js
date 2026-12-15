@@ -777,6 +777,15 @@ class LmSetting {
         }
         return typeof value === typeof def ? value : undefined;
     }
+    /* #253 RECHECK-253-03: value as the setting keeps it when the setting takes it unchanged, else undefined: a
+     * numeric string of a number setting counts as its number ("2" is 2), while a blank, malformed, off-range or
+     * off-step value is refused instead of being brought onto the range (a script's dropdown choice) */
+    exact(value) {
+        var f = this.fit(value);
+        if (f === undefined)
+            return undefined;
+        return f === (typeof this.def === 'number' ? lmSchemaNumber(value) : value) ? f : undefined;
+    }
     /* value made to fit the setting, else the default: what a reader that needs a usable value takes (a
      * value a script wrote unchecked, a missing one) */
     orDefault(value) {

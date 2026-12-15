@@ -175,8 +175,13 @@
         addChoiceBox(id: string, name: LmSettingKey, oldLabel?: string, oldChoices?: [string | number, string][]) {
             var def = lmSetting(name);
             if (!def || document.getElementById(name)) return;
-            var d = def, menu: [string, string][] | null = Array.isArray(oldChoices)
-                ? oldChoices.filter(function (c) { return Array.isArray(c) && d.fit(c[0]) === c[0]; }).map(function (c): [string, string] { return [String(c[0]), String(c[1])]; })
+            var d = def, seen: Record<string, true> = Object.create(null) as Record<string, true>, menu: [string, string][] | null = Array.isArray(oldChoices)
+                ? oldChoices.reduce(function (out: [string, string][], c) {
+                    /* #253 RECHECK-253-03: a numeric string ("2") is the number it names; the first of two equal values stays */
+                    var v = Array.isArray(c) ? d.exact(c[0]) : undefined;
+                    if (v !== undefined && !seen[String(v)]) { seen[String(v)] = true; out.push([String(v), String(c[1])]); }
+                    return out;
+                }, [])
                 : def.menuEntries();
             if (!menu || !menu.length) return;
             var app = this, num = typeof def.def === 'number', label = typeof oldLabel === 'string' && oldLabel ? oldLabel : 'settings.' + name;

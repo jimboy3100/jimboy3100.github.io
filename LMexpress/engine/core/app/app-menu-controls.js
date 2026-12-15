@@ -183,8 +183,16 @@
             var def = lmSetting(name);
             if (!def || document.getElementById(name))
                 return;
-            var d = def, menu = Array.isArray(oldChoices)
-                ? oldChoices.filter(function (c) { return Array.isArray(c) && d.fit(c[0]) === c[0]; }).map(function (c) { return [String(c[0]), String(c[1])]; })
+            var d = def, seen = Object.create(null), menu = Array.isArray(oldChoices)
+                ? oldChoices.reduce(function (out, c) {
+                    /* #253 RECHECK-253-03: a numeric string ("2") is the number it names; the first of two equal values stays */
+                    var v = Array.isArray(c) ? d.exact(c[0]) : undefined;
+                    if (v !== undefined && !seen[String(v)]) {
+                        seen[String(v)] = true;
+                        out.push([String(v), String(c[1])]);
+                    }
+                    return out;
+                }, [])
                 : def.menuEntries();
             if (!menu || !menu.length)
                 return;

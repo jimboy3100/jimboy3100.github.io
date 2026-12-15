@@ -3231,6 +3231,22 @@ if (groups.on()) {
             const oldMenu = legacy('cellPhysicsMode', 'my.title', [['classic', 'my.a'], ['bogus', 'my.b'], ['liquid', 'my.c']]);
             const noMenu = legacy('fpsLimit', 'my.fps', [[0, 'my.off'], [60, 'my.60'], [-5, 'my.bad']]);
             check('#253 RECHECK-253-01 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu', oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60', [oldMenu, noMenu]);
+            /* #253 RECHECK-253-03: numeric strings of a number setting are its numbers (mixed with numbers, the first of
+             * two equal values kept); blank, malformed, off-range and off-step values are left out, not clamped; a
+             * change writes the number */
+            const strMenu = legacy('massFormat', 'my.mf', [['1', 'my.exact'], [3, 'my.auto'], ['2', 'my.short'], [2, 'my.dup'], ['', 'my.blank'], ['x', 'my.bad'], ['9', 'my.off'], ['1.5', 'my.step'], [' 2 ', 'my.sp']]);
+            page.kids.length = 0;
+            let changeFn = null;
+            const wasOn = ctx.$;
+            const writes = [];
+            ctx.$ = ((x) => { const w = wasOn(x); w['on'] = (_e, f) => { changeFn = f; return w; }; return w; });
+            const b2 = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + '\n})', ctx);
+            b2.setSettings = (k, v) => { writes.push(k + '=' + typeof v + ':' + String(v)); };
+            b2.addChoiceBox('.massGroup', 'massFormat', 'my.mf', [['1', 'my.exact'], ['3', 'my.auto']]);
+            ctx.$ = wasOn;
+            if (changeFn)
+                changeFn.call({ value: '3' });
+            check('#253 RECHECK-253-03 dropdown: the older addChoiceBox keeps numeric-string choices of a number setting (deduplicated, off-range / off-step / blank / malformed ones left out) and a change writes the number', strMenu === 'my.mf,1=my.exact,3=my.auto,2=my.short' && writes.join() === 'massFormat=number:3', [strMenu, writes]);
         }
         finally {
             run("lmSettingsClearOverrides('t126')");
