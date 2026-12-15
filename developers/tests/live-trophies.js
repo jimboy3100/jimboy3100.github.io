@@ -3128,10 +3128,10 @@ function sourceTests() {
      * its README and its package tests; it is the manifest's revision (January 11 and 12 revision 1 are only
      * the reserved empty folders, .gitkeep: revision 1 of both stayed a candidate in sdk/candidates/) */
     const complete = (files, r) => ['day.ts', 'day.js', 'description.json', 'banner/index.html', 'banner/style.css', 'banner/banner.webp'].every(f => files.indexOf(r + '/' + f) >= 0) &&
-        files.filter(f => f.split('/')[0] === r).every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/|README\.md$|tests\.js$)/.test(f));
+        files.filter(f => f.split('/')[0] === r).every(f => /^r[1-9]\/(day\.(ts|js)|description\.json|banner\/|README\.md$|tests\.(ts|js)$)/.test(f));
     /* a revised category keeps its superseded revision (released URLs stay served, LIVE.md "Publication"): a
      * complete package below the manifest revision, never one above it */
-    check('S6 31 active monthly categories, each holding a complete package of its manifest revision (day, description, banner; a README and tests.js allowed) and only complete superseded revisions below it; no folder under days/ but the 31 01-DD categories and no other file (.gitkeep aside)', dirs === 31 && stray.length === 0 && other.length === 0 && PUBLISHED.every(d => {
+    check('S6 31 active monthly categories, each holding a complete package of its manifest revision (day, description, banner; a README and the package tests, tests.ts and its tests.js, allowed) and only complete superseded revisions below it; no folder under days/ but the 31 01-DD categories and no other file (.gitkeep aside)', dirs === 31 && stray.length === 0 && other.length === 0 && PUBLISHED.every(d => {
         const files = published[d] || [], rev = REVISION(d);
         const revs = [...new Set(files.map(f => f.split('/')[0]))];
         return complete(files, 'r' + rev) && revs.every(r => /^r[1-9][0-9]*$/.test(r) && Number(r.slice(1)) <= rev && complete(files, r));
