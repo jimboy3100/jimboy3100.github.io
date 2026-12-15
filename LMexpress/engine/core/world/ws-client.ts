@@ -501,8 +501,7 @@
             this._lmServerBorder = null;
             if (carry !== 'keep') this._lmBorderCX = this._lmBorderCY = this._lmBorderKX = this._lmBorderKY = null;
             this._lmFullBorder = null;
-            lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection
-            lmSetLegendWorld(false, 'connect', LM);   // ALSO reset on the LM object (separate from legendmod)
+            lmSetLegendWorld(false, 'connect', this); // reset Expanding Land state on new connection (LM is this object: #266 FX-WORLD-18)
         },
         /* the per-server state of target t (r: _lmConnResolve): the Expanding Land entrance and map
          * event, the leaderboard, the Garix / Sigmally / Senpa / Imsolo / Battle Royale state, ws and

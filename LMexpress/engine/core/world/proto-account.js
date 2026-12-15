@@ -1054,14 +1054,14 @@
             }
             /* Every server change re-sends the login, which lists a held quest item again:
              * activate it there only when no quest runs (official QuestsController INIT). */
-            this._lmLoginQuestActive = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+            /* #266 FX-WORLD-21: whether a quest runs is the login's, passed to the wallet update (not a field set around the call) */
+            var _lmQuestRuns = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
             try {
-                this.updateWalletInfo(u.userWallet);
+                this.updateWalletInfo(u.userWallet, _lmQuestRuns);
             }
             catch (e) {
                 console.error('[LW 102] updateWalletInfo error:', e);
             }
-            this._lmLoginQuestActive = false;
             try {
                 this.displayActiveBoosts(u.userBoosts);
             }
