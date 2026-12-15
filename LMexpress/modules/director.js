@@ -2213,6 +2213,7 @@
             /* build() creates this.root */
             drNeed(this.root).style.display = '';
             this.open = true;
+            closeKeyListen();
             drNeed(this.root).style.setProperty('--lmd-mc', mainColor());
             this.showTab(this.tab);
         },
@@ -2874,18 +2875,20 @@
      * the focus inside, so after a click on the game Esc opened the game menu instead. While a player is
      * picked on the map, Esc ends the picking first (above); a window in front that closes on Esc takes
      * it first (winstack.js). */
-    W.addEventListener('keydown', function (e) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack; no Ctrl, Alt or Meta
-         * with the Escape default, a bound combination closes it (DLM-R04) */
-        var isClose = W.LMWinStack && typeof W.LMWinStack.closeKey === 'function' ? W.LMWinStack.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey;
-        if (!isClose)
-            return;
-        if (!ui.open || !ui.root || st.picking)
-            return;
-        if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(ui.root, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        ui.close();
-    }, true);
+    /* the Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, a bound
+     * combination closes it, DLM-R04) through the shared window controller (LM.ui.windowControl, modal-chrome.js),
+     * listening from the panel's first open on (this file can load before modal-chrome.js) */
+    var dirCtl = null;
+    function closeKeyListen() {
+        var wu = W.LM && W.LM.ui;
+        if (!dirCtl && wu && wu.windowControl)
+            dirCtl = wu.windowControl({
+                root: function () { return ui.root; },
+                close: function () { ui.close(); },
+                shown: function () { return !!(ui.open && ui.root) && !st.picking; },
+                plainEsc: true
+            });
+        if (dirCtl)
+            dirCtl.listen();
+    }
 })();

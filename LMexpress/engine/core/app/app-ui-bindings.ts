@@ -441,6 +441,13 @@
             $(document).on("click", "#next-profile", function () {
                 app.nextProfile();
             });
+            /* #253 UI5-06: the profile arrows are buttons for the keyboard too (Tab reaches them, Enter or Space
+             * picks the profile; LM.ui.pressable, modal-chrome.js) */
+            var _lmPress = window.LM && window.LM.ui && window.LM.ui.pressable;
+            ['prev-profile', 'next-profile'].forEach(function (id) {
+                var arrow = document.getElementById(id);
+                if (arrow && _lmPress) _lmPress(arrow);
+            });
             /* the one Streamer Mode (#195): its owner (LM.ui.streamer, modules/ui/mini-scripts.js) saves
              * streamMode and shows it; the Mini Scripts button calls the same toggle */
             $(document).on("click", "#stream-mode", function () {

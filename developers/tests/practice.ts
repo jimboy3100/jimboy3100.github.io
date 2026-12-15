@@ -773,7 +773,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const toasts: string[] = [];
     interface PracticeLM {
         handleMessage(): void;
@@ -963,7 +964,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     interface StubEl {
         style: { setProperty(): void; getPropertyValue: () => string };
         classList: { add(): void; remove(): void; toggle(c?: string, on?: boolean): void; contains: () => boolean };
@@ -1675,7 +1677,8 @@ S.SPLIT_MODES.forEach(mode => {
 
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const kw: Record<string, unknown> = {};
     kw['window'] = kw;
     vm.createContext(kw);

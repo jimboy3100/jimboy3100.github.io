@@ -6396,7 +6396,7 @@ function miniScriptsChecks(): void {
             JSON.stringify({ overflowGame, overflowLatency, instant, approxOnly, hiddenEnd, worldOnly, latencyOnly, worldFull, texts, a: aRep.summary, b: bRep.summary, c: cRep.summary, d: dRep.summary, e: eRep.summary, f: f.rep().summary, g: g.rep().summary, h: h.rep().summary }));
         /* #195 browser check (settings-menu probe): the panel opened by a minimap moved to the left or the top (a HUD
          * layout, the HUD Editor) stays on the screen: the real place() against minimap boxes, no resize needed */
-        const pm = /function place\(\) \{[\s\S]*?\n    \}\r?\n(?=    function onKey)/.exec(msSrc);
+        const pm = /function place\(\) \{[\s\S]*?\n    \}\r?\n(?=    (?:function onKey|\/\* the Hotkeys window))/.exec(msSrc);
         const placeAt = (vw: number, vh: number, mm: { left: number; top: number; right: number; bottom: number }) => {
             const style: Record<string, string> = {};
             const pctx: Record<string, unknown> = {
@@ -7370,6 +7370,74 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     check('#264 DCE-08f: Leaderboard History Start refused while its source (the Director) is not loaded says so and stays pressable (it showed "ready" and did nothing); with the Director it records',
         ready === 'lmx.mini.state.idle' && refused.status === 'lmx.mini.hist.noSource' && refused.startOn && started === 'lmx.mini.state.waiting',
         JSON.stringify({ ready, refused, started }));
+}
+
+/* #253 RC-11 / #267: the shared window controller (LM.ui.windowControl, the real modal-chrome.js): the close key closes
+ * only the window in front (the stack's escFor) and takes the press; a modal window takes the focus on open, keeps
+ * Tab inside and gives the focus back on close; closed() removes its listener; plainEsc refuses Ctrl+Escape;
+ * fieldsKeepEsc leaves Escape to a text field; LM.ui.pressable makes Enter / Space click a div (the gamepad window's
+ * close and tabs, the profile arrows). Before, every window repeated its own close key test and none of this existed. */
+{
+    type Ev = { type: string; key: string; keyCode: number; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean; target?: unknown; _lmEscTaken?: boolean; prevented?: boolean; stopped?: boolean; preventDefault(): void; stopPropagation(): void };
+    const winL: Record<string, Array<(e: Ev) => void>> = {}, docL: Record<string, Array<(e: Ev) => void>> = {};
+    const add = (m: typeof winL) => (t: string, f: (e: Ev) => void) => { (m[t] = m[t] || []).push(f); };
+    const rem = (m: typeof winL) => (t: string, f: (e: Ev) => void) => { m[t] = (m[t] || []).filter((g) => g !== f); };
+    let active: unknown = null;
+    const mkEl = (id: string) => {
+        const attrs: Record<string, string> = {}, l: Record<string, Array<(e: Ev) => void>> = {};
+        const el = {
+            id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
+            setAttribute(k: string, v: string) { attrs[k] = v; }, getAttribute(k: string) { return attrs[k]; }, hasAttribute(k: string) { return k in attrs; },
+            focus() { active = el; }, contains(o: unknown) { return o === el; }, querySelectorAll() { return []; },
+            addEventListener: add(l), click() { el.clicks++; }, fire(e: Ev) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
+        };
+        return el;
+    };
+    const front = mkEl('front'), back = mkEl('back'), opener = mkEl('opener');
+    const ctx: Record<string, unknown> = {
+        console, setInterval() { return 0; }, clearInterval() { },
+        document: { get activeElement() { return active; }, body: {}, addEventListener: add(docL), removeEventListener: rem(docL) },
+        addEventListener: add(winL), removeEventListener: rem(winL),
+        LMWinStack: { closeKey: (e: Ev, plain?: boolean) => (e.key === 'Escape') && !(plain && e.ctrlKey), escFor: (el: unknown, e?: Ev) => { if (el !== front) return false; if (e) e._lmEscTaken = true; return true; } }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'theme', 'modal-chrome.js'), 'utf8'), ctx);
+    const ui = (ctx['LM'] as { ui: { windowControl?: (o: Record<string, unknown>) => { opened(): void; closed(): void; isCloseKey(e: Ev): boolean }; pressable?: (b: unknown, r?: string) => void } }).ui;
+    const closes: string[] = [];
+    const press = (k: string, extra?: Partial<Ev>): Ev => {
+        const e: Ev = Object.assign({ type: 'keydown', key: k, keyCode: k === 'Escape' ? 27 : 9, preventDefault() { e.prevented = true; }, stopPropagation() { e.stopped = true; } }, extra || {});
+        (winL['keydown'] || []).slice().forEach((f) => f(e));
+        return e;
+    };
+    let ok = typeof ui.windowControl === 'function' && typeof ui.pressable === 'function';
+    let info: Record<string, unknown> = {};
+    if (ok) {
+        active = opener;
+        const cf = ui.windowControl!({ root: () => front, close: () => { closes.push('front'); front.style.display = 'none'; }, modal: true, plainEsc: true });
+        const cb = ui.windowControl!({ root: () => back, close: () => closes.push('back') });
+        cb.opened(); cf.opened();
+        const focusedIn = active === front && front.attrs['tabindex'] === '-1' && (docL['keydown'] || []).length === 1;
+        const ctrl = press('Escape', { ctrlKey: true });
+        const e1 = press('Escape');
+        const afterFirst = closes.join();
+        cf.closed();
+        const focusBack = active === opener && (docL['keydown'] || []).length === 0;
+        const e2 = press('Escape');
+        const field = ui.windowControl!({ root: () => front, close: () => closes.push('field'), fieldsKeepEsc: true, shown: () => true });
+        const inField = field.isCloseKey({ type: 'keydown', key: 'Escape', keyCode: 27, target: { tagName: 'INPUT' }, preventDefault() { }, stopPropagation() { } });
+        const listeners = (winL['keydown'] || []).length;
+        const btn = mkEl('x');
+        ui.pressable!(btn, 'tab'); ui.pressable!(btn, 'tab');
+        btn.fire({ type: 'keydown', key: 'Enter', keyCode: 13, preventDefault() { }, stopPropagation() { } });
+        btn.fire({ type: 'keydown', key: ' ', keyCode: 32, preventDefault() { }, stopPropagation() { } });
+        btn.fire({ type: 'keydown', key: 'a', keyCode: 65, preventDefault() { }, stopPropagation() { } });
+        info = { focusedIn, ctrl: !!ctrl.prevented, afterFirst, e1: [e1.prevented, e1.stopped, e1._lmEscTaken], focusBack, e2: !!e2.prevented, inField, listeners, clicks: btn.clicks, role: btn.attrs['role'], tab: btn.tabIndex, closes: closes.join() };
+        ok = focusedIn && !ctrl.prevented && afterFirst === 'front' && !!e1.prevented && !!e1.stopped && focusBack && !e2.prevented && !inField &&
+            listeners === 1 && btn.clicks === 2 && btn.attrs['role'] === 'tab' && btn.tabIndex === 0 && closes.join() === 'front';
+    }
+    check('#253 RC-11 window controller: the close key closes only the window in front and is taken (Ctrl+Escape not with plainEsc, a text field keeps it), a modal window takes the focus, keeps Tab and gives the focus back, closed() stops listening; pressable: Enter and Space click a div once bound',
+        ok, JSON.stringify(info));
 }
 
 testHelpers.finishPromise(

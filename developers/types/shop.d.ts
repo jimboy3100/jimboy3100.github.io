@@ -77,6 +77,34 @@ interface LmUi {
     restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;
     /* modal-chrome.js: Tab / Shift+Tab kept inside a modal window while it is in front; returns the release */
     trapFocus?: (box: HTMLElement, win?: HTMLElement) => () => void;
+    /* #253 RC-11 / #267: one window's close key, focus and Escape (modal-chrome.js LmWindowControl) */
+    windowControl?: (o: LmWindowControlOptions) => LmWindowControlApi;
+    /* a div control the keyboard reaches and presses (role, tabindex 0, Enter / Space click; modal-chrome.js) */
+    pressable?: (b: HTMLElement, role?: string) => void;
+}
+interface LmWindowControlOptions {
+    /* the window root the stack is asked about (LMWinStack.escFor); null: not built */
+    root(): HTMLElement | null;
+    /* the window's own close */
+    close(): void;
+    /* the window is shown (default: its root on the page and not display:none) */
+    shown?(): boolean;
+    /* the Escape default only without Ctrl, Alt or Meta (#233 DLM-R04) */
+    plainEsc?: boolean;
+    /* Escape in a text field is the field's: it closes nothing */
+    fieldsKeepEsc?: boolean;
+    /* a modal window: the focus goes into it on open, Tab stays inside, the focus comes back on close */
+    modal?: boolean;
+}
+interface LmWindowControlApi {
+    /* the press closes this window: the close key, shown and in front (the stack takes the press) */
+    isCloseKey(e: KeyboardEvent): boolean;
+    /* listens for the close key for the page's life (shown() decides) */
+    listen(): void;
+    /* the window opened: listens; a modal one takes the focus and keeps Tab inside */
+    opened(): void;
+    /* the window closed: stops listening, gives Tab and the focus back */
+    closed(): void;
 }
 
 /* The area's modules make their own namespace at load and take it typed as present:

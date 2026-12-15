@@ -307,7 +307,8 @@
             return;
         var w = win;
         win = null;
-        W.removeEventListener('keydown', onWinKey, true);
+        if (escCtl)
+            escCtl.closed();
         [w.backdrop, w.root].forEach(function (n) { if (n && n.parentNode)
             n.parentNode.removeChild(n); });
         if (w.onClose)
@@ -316,22 +317,16 @@
             }
             catch (e) { }
     }
-    /** @param {KeyboardEvent} e */
-    function onWinKey(e) {
-        if (!win)
-            return;
-        /* Esc closes the window only (it does not open the menu as well); typing in the window's
-         * fields runs no hotkeys anyway (the key handler skips text fields) */
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = W.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
-            return;
-        /* with another window open that closes on Esc, only the one in front closes (winstack.js) */
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(win.root, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        closeWin();
+    /* Esc closes the window only (it does not open the menu as well); typing in the window's fields runs no
+     * hotkeys anyway (the key handler skips text fields). The Hotkeys window's "Close window" key (#233); with
+     * another window open that closes on Esc, only the one in front closes: the shared window controller
+     * (LM.ui.windowControl, modal-chrome.js) */
+    var escCtl = null;
+    function winCtl() {
+        var u = W.LM && W.LM.ui;
+        if (!escCtl && u && u.windowControl)
+            escCtl = u.windowControl({ root: function () { return win ? win.root : null; }, close: closeWin, shown: function () { return !!win; } });
+        return escCtl;
     }
     /** @param {string} id @param {string} title @param {number} [width] @returns {StWin} */
     function openWin(id, title, width) {
@@ -357,6 +352,10 @@
         x.title = t('close');
         x.setAttribute('role', 'button');
         x.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); closeWin(); });
+        /* the keyboard reaches and presses it too (LM.ui.pressable, modal-chrome.js) */
+        var pu = W.LM && W.LM.ui;
+        if (pu && pu.pressable)
+            pu.pressable(x);
         head.appendChild(x);
         root.appendChild(head);
         var body = el('div', 'flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:var(--lm-w-pad,8px 12px 12px);');
@@ -369,8 +368,10 @@
         });
         D.body.appendChild(backdrop);
         D.body.appendChild(root);
-        W.addEventListener('keydown', onWinKey, true);
         win = { id: id, root: root, body: body, foot: foot, backdrop: backdrop };
+        var wc = winCtl();
+        if (wc)
+            wc.opened();
         return win;
     }
     /** @param {string} text @param {boolean} main @param {(e: MouseEvent) => void} onClick */
