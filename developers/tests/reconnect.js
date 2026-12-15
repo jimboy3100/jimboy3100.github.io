@@ -23440,6 +23440,17 @@ groups.on() && (() => {
         skCtx['VanillaSkinUrlMap']['skin_cfg'] = 'https://v2.example/cfg1.png';
         appSk._lmRefreshConfigSkins();
         const cfgRefreshed = appSk.customSkinsMap['skin_cfg'] === 'https://v2.example/cfg1.png' && appSk.customSkinsMap['user_override'] === 'https://v1.example/cfg1.png';
+        /* #270 RP-02 (review 7748084156): a replay covers the config skin with its recorded one (a direct write) while the
+         * configuration is rebuilt: the covered entry is left alone, its provenance stays, and once the replay gives the
+         * config URL back the refresh (restoreSkins asks for it) brings it to the new configuration */
+        appSk.customSkinsMap['skin_cfg'] = 'https://rec.example/cfg1.png';
+        skCtx['VanillaSkinUrlMap']['skin_cfg'] = 'https://v3.example/cfg1.png';
+        appSk._lmRefreshConfigSkins();
+        const coveredKept = appSk.customSkinsMap['skin_cfg'] === 'https://rec.example/cfg1.png';
+        appSk.customSkinsMap['skin_cfg'] = 'https://v2.example/cfg1.png';
+        appSk._lmRefreshConfigSkins();
+        const rp02 = coveredKept && appSk.customSkinsMap['skin_cfg'] === 'https://v3.example/cfg1.png' && appSk.vanillaSkinKeys['skin_cfg'] === 'https://v3.example/cfg1.png';
+        check('#270 RP-02: a config skin covered by a replay keeps its provenance through a configuration rebuild and is refreshed once given back', rp02, JSON.stringify({ coveredKept, now: appSk.customSkinsMap['skin_cfg'], vk: appSk.vanillaSkinKeys['skin_cfg'] }));
         appSk._lmScheduleSkinRecovery();
         const recTimer = timers.find((t) => t.ms === 0);
         if (recTimer)
