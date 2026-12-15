@@ -18,7 +18,9 @@
  *    count once). No per-frame or per-input work: one timer at a time for the next mark, a flush a few seconds
  *    after an event and a best-effort final flush when the tab is hidden or closed; no retry, no keepalive timer,
  *    no catch-up. A new session starts after 30 minutes without activity. The only value kept across visits is
- *    the visitor's choice (localStorage lm_wa_measure). */
+ *    the visitor's choice (localStorage lm_wa_measure), shared by the open tabs of the origin: a stop in one tab
+ *    ends the others at once (storage event, BroadcastChannel when storage is blocked) and every mark, send and
+ *    resume checks the choice first. Play time counts only in a visible tab while the live game says it plays. */
 (function (win: Window, doc: Document) {
     'use strict';
     var BEACON = 'https://static.cloudflareinsights.com/beacon.min.js';
@@ -74,6 +76,10 @@
     var visStart = -1, playStart = -1;
     var visTimer: Timer | null = null, playTimer: Timer | null = null;
     var hooked = false, listening = false;
+    /* this document's explicit choice ('1' / '0'; '' none): it decides when the shared choice cannot be read
+     * (storage blocked), and an explicit stop here always wins until a later explicit choice */
+    var memChoice = '';
+    var bus: BroadcastChannel | null = null;
 
     function tr(key: string, english: string): string {
         try { var s = typeof hostWin.lmT === 'function' ? hostWin.lmT(key) : ''; return s && s !== key ? s : english; } catch (_) { return english; }
@@ -83,6 +89,22 @@
         try { return win.localStorage.getItem(CHOICE) || ''; } catch (_) { return 'blocked'; }
     }
     function setChoice(v: string): void { try { win.localStorage.setItem(CHOICE, v); } catch (_) { /* not kept: asked again next time */ } }
+    /* WA-R01: fail-closed check before every mark, send, resume and timer step. The choice is shared by every
+     * open tab of the same origin (localStorage), so a stop in another tab ends this one too; www.legendmod.ml and
+     * legendmod.ml are separate origins with separate choices (no cross-origin identifier is made to join them).
+     * Global Privacy Control / Do Not Track turned on later also stop it. */
+    function allowed(): boolean {
+        if (memChoice === '0') return false;
+        var nav = win.navigator as Navigator & { globalPrivacyControl?: boolean };
+        if (nav && (nav.globalPrivacyControl === true || nav.doNotTrack === '1')) return false;
+        var c = getChoice();
+        return c === '1' || (c === 'blocked' && memChoice === '1');
+    }
+    function revalidate(): boolean {
+        if (allowed()) return true;
+        if (session || queue.length || flushTimer || visTimer || playTimer) stop();
+        return false;
+    }
     /* the entry: the address the document was loaded with (the navigation entry keeps it after play.html's own
      * scripts rewrite the address to /play?sip=..., which runs before this deferred file), else the current one;
      * kept in memory until allowed */
@@ -133,7 +155,7 @@
         mark('entry');
     }
     function mark(name: string): void {
-        if (!session || session.m[name]) return;
+        if (!session || session.m[name] || !revalidate()) return;
         session.m[name] = 1;
         queue.push(name);
         save();
@@ -151,6 +173,7 @@
     }
     function flush(): void {
         if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+        if (!revalidate()) return;
         while (session && queue.length) send(JSON.stringify({ v: 1, d: session.d, e: queue.splice(0, MAX_BATCH) }));
     }
 
@@ -158,7 +181,8 @@
     function visibleNow(): boolean { return doc.visibilityState !== 'hidden'; }
     function visMarks(): void {
         if (!session) return;
-        for (var i = 0; i < VISIBLE_MARKS.length; i++) { var m = VISIBLE_MARKS[i] || 0; if (session.vis >= m * 1000) mark('v' + m); }
+        /* a mark can end the measurement (a stop seen by revalidate): check the session on every step */
+        for (var i = 0; i < VISIBLE_MARKS.length && session; i++) { var m = VISIBLE_MARKS[i] || 0; if (session.vis >= m * 1000) mark('v' + m); }
     }
     function visStop(): void {
         if (visTimer) { clearTimeout(visTimer); visTimer = null; }
@@ -168,8 +192,15 @@
         save();
     }
     function visGo(): void {
-        if (!session || visStart >= 0 || !visibleNow()) return;
-        if (Date.now() - session.l > IDLE_MS) { playStop(); newSession({ p: entry.p, rh: '' }); }
+        if (!session || visStart >= 0 || !visibleNow() || !revalidate()) return;
+        if (Date.now() - session.l > IDLE_MS) {
+            /* WA-R02: the old session's queued marks leave with the old session's dimensions before the new one starts */
+            playStop(true);
+            flush();
+            if (!session) return;
+            newSession({ p: entry.p, rh: '' });
+            if (!session) return;
+        }
         visStart = clock();
         for (var i = 0; i < VISIBLE_MARKS.length; i++) {
             var m = (VISIBLE_MARKS[i] || 0) * 1000;
@@ -177,14 +208,18 @@
         }
     }
 
-    /* real play: the authoritative LMEvents lifecycle (live context only) */
+    /* real play (WA-R02): foreground play in the live game. Play time counts only while the tab is visible and the
+     * authoritative LMEvents lifecycle says a live game is being played; hidden, closed or frozen (BFCache) it
+     * stops, and it resumes from the current state (isPlaying in the live context), not from an assumed spawn. */
     function playMarks(): void {
         if (!session) return;
-        for (var i = 0; i < PLAY_MARKS.length; i++) { var m = PLAY_MARKS[i] || 0; if (session.pl >= m * 1000) mark('p' + m / 60); }
+        for (var i = 0; i < PLAY_MARKS.length && session; i++) { var m = PLAY_MARKS[i] || 0; if (session.pl >= m * 1000) mark('p' + m / 60); }
     }
-    function playStop(): void {
+    /* validate: credit the running segment only when the game still says live play now (a timer step, hidden, page
+     * hide); a lifecycle end event (death, disconnect, server change, replay) is itself the end and is credited */
+    function playStop(validate: boolean): void {
         if (playTimer) { clearTimeout(playTimer); playTimer = null; }
-        if (session && playStart >= 0) session.pl += Math.min(Math.max(0, clock() - playStart), PLAY_CAP_MS);
+        if (session && playStart >= 0 && (!validate || stillPlaying())) session.pl += Math.min(Math.max(0, clock() - playStart), PLAY_CAP_MS);
         playStart = -1;
         playMarks();
         save();
@@ -193,15 +228,19 @@
         try { var api = win.LMEvents && win.LMEvents.api; return !!api && api.isPlaying() && api.getContext() === 'live'; } catch (_) { return false; }
     }
     function playGo(): void {
-        if (!session || playStart >= 0) return;
+        if (!session || playStart >= 0 || !visibleNow() || !revalidate()) return;
         playStart = clock();
         for (var i = 0; i < PLAY_MARKS.length; i++) {
             var m = (PLAY_MARKS[i] || 0) * 1000;
             if (session.pl < m) {
-                playTimer = setTimeout(function () { playStop(); if (stillPlaying()) playGo(); }, Math.max(1000, m - session.pl) + 50);
+                playTimer = setTimeout(function () { var live = stillPlaying(); playStop(true); if (live) playGo(); }, Math.max(1000, m - session.pl) + 50);
                 return;
             }
         }
+    }
+    /* resume from the authoritative state: playing live now counts as this session's play */
+    function playResume(): void {
+        if (session && stillPlaying()) { mark('play'); playGo(); }
     }
     function hook(): void {
         var ev = win.LMEvents as LmEvents | undefined;
@@ -209,26 +248,28 @@
         hooked = true;
         ev.on('connectionReady', function (d) { if (d && d.context === 'live') mark('ready'); });
         ev.on('playerSpawned', function (d) { closeNotice(); if (session && d && d.context === 'live') { mark('play'); playGo(); } });
-        ev.on('playerDied', function (d) { if (d && (d.scope === 'all' || !(d.living > 0))) playStop(); });
-        ev.on('disconnect', function () { playStop(); });
-        ev.on('serverChange', function () { playStop(); });
-        ev.on('replayStart', function () { playStop(); });
+        ev.on('playerDied', function (d) { if (d && (d.scope === 'all' || !(d.living > 0))) playStop(false); });
+        ev.on('disconnect', function () { playStop(false); });
+        ev.on('serverChange', function () { playStop(false); });
+        ev.on('replayStart', function () { playStop(false); });
     }
 
+    function hidden(): void { visStop(); playStop(true); flush(); }
+    function resume(): void { if (!revalidate()) return; visGo(); playResume(); }
     function start(): void {
-        if (session) return;
+        if (session || !allowed()) return;
         var s = loadSession();
         if (s && Date.now() - s.l <= IDLE_MS) session = s;
         else newSession(entry);
         if (!listening) {
             listening = true;
-            doc.addEventListener('visibilitychange', function () { if (visibleNow()) visGo(); else { visStop(); flush(); } });
-            win.addEventListener('pagehide', function () { visStop(); playStop(); flush(); });
-            win.addEventListener('pageshow', function () { visGo(); });
+            doc.addEventListener('visibilitychange', function () { if (visibleNow()) resume(); else hidden(); });
+            win.addEventListener('pagehide', hidden);
+            win.addEventListener('pageshow', resume);
         }
         visGo();
         hook();
-        if (stillPlaying()) { mark('play'); playGo(); }
+        playResume();
     }
     function stop(): void {
         if (visTimer) clearTimeout(visTimer);
@@ -241,10 +282,38 @@
         try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ }
     }
     function choose(allow: boolean): void {
-        setChoice(allow ? '1' : '0');
-        closeNotice();
-        if (allow) start(); else stop();
+        memChoice = allow ? '1' : '0';
+        setChoice(memChoice);
+        try { if (bus) bus.postMessage({ c: memChoice }); } catch (_) { /* the storage event still tells the other tabs */ }
+        apply();
+    }
+    /* the choice now in force, after a choice here or in another tab of this origin */
+    function apply(): void {
+        var c = getChoice();
+        if (c === '1' || c === '0' || memChoice) closeNotice();
+        if (allowed()) start(); else stop();
         showState();
+    }
+    /* WA-R01: another tab's choice (the storage event, or a BroadcastChannel message when storage is blocked) */
+    function listenChoice(): void {
+        win.addEventListener('storage', function (e: StorageEvent) {
+            if (e.key !== CHOICE && e.key !== null) return;
+            memChoice = '';
+            apply();
+        });
+        try {
+            var Channel = (win as Window & { BroadcastChannel?: typeof BroadcastChannel }).BroadcastChannel;
+            if (typeof Channel === 'function') {
+                var channel = new Channel(CHOICE);
+                bus = channel;
+                channel.onmessage = function (e: MessageEvent) {
+                    var c = e && e.data ? (e.data as { c?: unknown }).c : '';
+                    if (c !== '1' && c !== '0') return;
+                    memChoice = c;
+                    apply();
+                };
+            }
+        } catch (_) { bus = null; }
     }
 
     /* the opt-in notice: the invitation banner's look, bottom left, small, never over the game while playing */
@@ -305,6 +374,7 @@
     function ready(): void {
         try {
             bindControls();
+            listenChoice();
             var c = getChoice();
             if (c !== '1') { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
             if (c === '1') start();

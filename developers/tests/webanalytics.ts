@@ -315,14 +315,16 @@ function fakeEl(tag: string, attrs: Record<string, string> = {}): FakeEl {
     };
     return e;
 }
+type FakeBus = Array<{ onmessage: ((e: { data: unknown }) => void) | null }>;
 interface Sent { url: string; body: { v: number; d: Record<string, string>; e: string[] }; init: Record<string, unknown> }
 interface MeasureEnv {
     run(): void; advance(ms: number): void; sent: Sent[]; local: Map<string, string>; sessionStore: Map<string, string>; doc: { visibilityState: string };
     notice(): FakeEl | null; emit(name: string, data: Record<string, unknown>): void; listeners(): number; pendingTimers(): number;
-    fireDoc(name: string): void; fireWin(name: string): void; state: { playing: boolean; context: string }; clock: { t: number }; controls: FakeEl[];
+    fireDoc(name: string): void; fireWin(name: string, ev?: unknown): void; state: { playing: boolean; context: string }; clock: { t: number }; controls: FakeEl[];
+    nav: { globalPrivacyControl: boolean; doNotTrack: string | null };
 }
 function measureEnv(opts: { path?: string; search?: string; referrer?: string; gpc?: boolean; choice?: string; lmEvents?: boolean; controls?: boolean; fetchFails?: boolean;
-    local?: Map<string, string>; sessionStore?: Map<string, string>; clock?: { t: number }; navigated?: string }): MeasureEnv {
+    local?: Map<string, string>; sessionStore?: Map<string, string>; clock?: { t: number }; navigated?: string; bus?: FakeBus; localBlocked?: boolean }): MeasureEnv {
     const clock = opts.clock || { t: 1000000 };
     const timers: Array<{ id: number; at: number; fn: () => void }> = [];
     let nextId = 1;
@@ -330,9 +332,10 @@ function measureEnv(opts: { path?: string; search?: string; referrer?: string; g
     const local = opts.local || new Map<string, string>();
     if (opts.choice !== undefined) local.set('lm_wa_measure', opts.choice);
     const sessionStore = opts.sessionStore || new Map<string, string>();
-    const docListeners: Record<string, Array<() => void>> = {}, winListeners: Record<string, Array<() => void>> = {};
+    const docListeners: Record<string, Array<() => void>> = {}, winListeners: Record<string, Array<(e?: unknown) => void>> = {};
     const lm: Record<string, Array<(d: Record<string, unknown>) => void>> = {};
     const state = { playing: false, context: 'live' };
+    const nav = { globalPrivacyControl: !!opts.gpc, doNotTrack: null as string | null };
     const body = fakeEl('body'), head = fakeEl('head');
     const controls = opts.controls ? [fakeEl('button', { 'data-lm-wa-choice': '1' }), fakeEl('button', { 'data-lm-wa-choice': '0' })] : [];
     const states = opts.controls ? [fakeEl('span', { 'data-lm-wa-state': 'off' }), fakeEl('span', { 'data-lm-wa-state': 'on' })] : [];
@@ -348,17 +351,19 @@ function measureEnv(opts: { path?: string; search?: string; referrer?: string; g
     const store = (m: Map<string, string>) => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); } });
     const win: Record<string, unknown> = {
         location: { protocol: 'https:', hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '', href: 'https://www.legendmod.ml' + (opts.path || '/') + (opts.search || '') },
-        navigator: { globalPrivacyControl: !!opts.gpc, doNotTrack: null },
-        localStorage: store(local), sessionStorage: store(sessionStore),
+        navigator: nav,
+        localStorage: opts.localBlocked ? { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => undefined } : store(local), sessionStorage: store(sessionStore),
         performance: { now: () => clock.t, getEntriesByType: (type: string) => (type === 'navigation' && opts.navigated ? [{ name: opts.navigated }] : []) },
         fetch: (url: string, init: Record<string, unknown>) => {
             if (opts.fetchFails) return Promise.reject(new Error('blocked by the client'));
             sent.push({ url, body: JSON.parse(String(init['body'])), init });
             return Promise.resolve({ status: 204 });
         },
-        addEventListener: (n: string, fn: () => void) => { (winListeners[n] = winListeners[n] || []).push(fn); }
+        addEventListener: (n: string, fn: (e?: unknown) => void) => { (winListeners[n] = winListeners[n] || []).push(fn); }
     };
     win['parent'] = win;
+    if (opts.bus) { const bus = opts.bus; win['BroadcastChannel'] = class { onmessage: ((e: { data: unknown }) => void) | null = null; constructor() { bus.push(this); }
+        postMessage(d: unknown) { for (const m of bus) if (m !== this && m.onmessage) m.onmessage({ data: JSON.parse(JSON.stringify(d)) }); } }; }
     if (opts.lmEvents) win['LMEvents'] = {
         on(n: string, fn: (d: Record<string, unknown>) => void) { (lm[n] = lm[n] || []).push(fn); return this; },
         api: { isPlaying: () => state.playing, getContext: () => state.context }
@@ -384,13 +389,13 @@ function measureEnv(opts: { path?: string; search?: string; referrer?: string; g
             }
             clock.t = end;
         },
-        sent, local, sessionStore, doc, state, clock, controls,
+        sent, local, sessionStore, doc, state, clock, controls, nav,
         notice: () => find(body, 'lm-wa-consent'),
         emit(name, data) { (lm[name] || []).forEach((fn) => fn(Object.assign({ context: state.context }, data))); },
         listeners: () => Object.keys(lm).length,
         pendingTimers: () => timers.length,
         fireDoc(name) { (docListeners[name] || []).forEach((fn) => fn()); },
-        fireWin(name) { (winListeners[name] || []).forEach((fn) => fn()); }
+        fireWin(name, ev) { (winListeners[name] || []).forEach((fn) => fn(ev)); }
     };
 }
 const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
@@ -517,6 +522,119 @@ const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
     notice.emit('playerSpawned', { role: 'main', living: 1 });
     check('play.html: the notice closes (no decision) when a game starts, nothing is sent', shown && !notice.notice() && notice.sent.length === 0 && !notice.local.has('lm_wa_measure'));
 }
+{
+    /* WA-R01: a stop in another open tab of the same origin ends the collection here too */
+    const shared = new Map<string, string>([['lm_wa_measure', '1']]);
+    const a = measureEnv({ path: '/', local: shared });
+    a.run();
+    a.advance(5000);
+    const b = measureEnv({ path: '/privacy.html', controls: true, local: shared, clock: a.clock });
+    b.run();
+    b.controls[1]?.click();
+    a.fireWin('storage', { key: 'lm_wa_measure', newValue: '0' });
+    a.advance(35000);
+    check('consent (WA-R01): Stop measurement in another tab stops this one at once: no later mark, no session state, no timer',
+        JSON.stringify(events(a)) === JSON.stringify(['entry']) && a.sessionStore.size === 0 && a.pendingTimers() === 0, { e: events(a), timers: a.pendingTimers() });
+    shared.set('lm_wa_measure', '1');
+    a.fireWin('storage', { key: 'lm_wa_measure', newValue: '1' });
+    a.advance(5000);
+    check('consent (WA-R01): allowed again in another tab: a new session starts here', events(a).filter((e) => e === 'entry').length === 2, events(a));
+    /* no event at all (a frozen or BFCache document): the check before every mark and send stops it */
+    const frozen = new Map<string, string>([['lm_wa_measure', '1']]);
+    const f = measureEnv({ path: '/', local: frozen });
+    f.run();
+    f.advance(5000);
+    frozen.set('lm_wa_measure', '0');
+    f.advance(35000);
+    f.fireWin('pageshow');
+    f.advance(35000);
+    check('consent (WA-R01): without any notification the next mark or resume sees the stop (fail closed)', JSON.stringify(events(f)) === JSON.stringify(['entry']) && f.pendingTimers() === 0 && f.sessionStore.size === 0, events(f));
+    const q = new Map<string, string>([['lm_wa_measure', '1']]);
+    const p = measureEnv({ path: '/', local: q });
+    p.run();
+    p.advance(1000);
+    q.set('lm_wa_measure', '0');
+    p.fireWin('storage', { key: 'lm_wa_measure', newValue: '0' });
+    p.advance(10000);
+    check('consent (WA-R01): a pending flush is dropped by the stop (nothing sent)', p.sent.length === 0 && p.pendingTimers() === 0);
+    const g = measureEnv({ path: '/', choice: '1' });
+    g.run();
+    g.advance(5000);
+    g.nav.globalPrivacyControl = true;
+    g.advance(35000);
+    check('consent (WA-R01): Global Privacy Control turned on later stops it', JSON.stringify(events(g)) === JSON.stringify(['entry']) && g.pendingTimers() === 0, events(g));
+    /* storage blocked: the explicit choice travels over BroadcastChannel, and a stop is respected */
+    const bus: FakeBus = [];
+    const other = measureEnv({ path: '/', localBlocked: true, bus });
+    other.run();
+    const priv = measureEnv({ path: '/privacy.html', controls: true, localBlocked: true, bus, clock: other.clock });
+    priv.run();
+    priv.controls[0]?.click();
+    other.advance(5000);
+    const before = events(other).slice();
+    priv.controls[1]?.click();
+    other.advance(60000);
+    check('consent (WA-R01): with storage blocked, allow and stop in one tab reach the other open tab (BroadcastChannel)',
+        JSON.stringify(before) === JSON.stringify(['entry']) && JSON.stringify(events(other)) === JSON.stringify(['entry']) && other.pendingTimers() === 0, { before, after: events(other) });
+}
+{
+    /* WA-R02: play time is foreground live play, resumed from the authoritative state */
+    const h = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
+    h.run();
+    h.state.playing = true;
+    h.emit('playerSpawned', { role: 'main', living: 1 });
+    h.advance(5000);
+    h.doc.visibilityState = 'hidden';
+    h.fireDoc('visibilitychange');
+    h.advance(310000);
+    check('play (WA-R02): a hidden tab adds no play time and keeps no play timer', events(h).indexOf('p5') < 0 && h.pendingTimers() === 0, { e: events(h), timers: h.pendingTimers() });
+    h.doc.visibilityState = 'visible';
+    h.fireDoc('visibilitychange');
+    h.advance(300000);
+    check('play (WA-R02): visible again while still playing, play time resumes (5 + 295 s reach 5 minutes)', events(h).indexOf('p5') >= 0 && events(h).filter((e) => e === 'play').length === 1, events(h));
+    const bf = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
+    bf.run();
+    bf.state.playing = true;
+    bf.emit('playerSpawned', { role: 'main', living: 1 });
+    bf.advance(100000);
+    bf.fireWin('pagehide');
+    bf.advance(10000);
+    bf.fireWin('pageshow');
+    bf.advance(205000);
+    check('play (WA-R02): a page restored from the back/forward cache resumes play time from the live state', events(bf).indexOf('p5') >= 0 && events(bf).filter((e) => e === 'play').length === 1, events(bf));
+    const dead = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
+    dead.run();
+    dead.state.playing = true;
+    dead.emit('playerSpawned', { role: 'main', living: 1 });
+    dead.advance(1000);
+    dead.state.playing = false;
+    dead.fireWin('pagehide');
+    dead.fireWin('pageshow');
+    dead.advance(400000);
+    check('play (WA-R02): a restored page that no longer plays does not revive the play time', events(dead).indexOf('p5') < 0, events(dead));
+    const inv = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
+    inv.run();
+    inv.state.playing = true;
+    inv.emit('playerSpawned', { role: 'main', living: 1 });
+    inv.advance(60000);
+    inv.state.context = 'practice';
+    inv.advance(400000);
+    check('play (WA-R02): a context that became invalid without a notification claims no milestone and stops the timer', events(inv).indexOf('p5') < 0 && inv.pendingTimers() <= 1, { e: events(inv), timers: inv.pendingTimers() });
+    /* a session rollover after a long hidden time: the old queue leaves with the old session's dimensions */
+    const r = measureEnv({ path: '/play.html', search: '?utm_campaign=c1', choice: '1', lmEvents: true });
+    r.run();
+    r.advance(5000);
+    r.doc.visibilityState = 'hidden';
+    r.fireDoc('visibilitychange');
+    r.emit('connectionReady', {});
+    r.clock.t += 31 * 60000;
+    r.doc.visibilityState = 'visible';
+    r.fireDoc('visibilitychange');
+    r.advance(5000);
+    const readyBatch = r.sent.find((s) => s.body.e.indexOf('ready') >= 0);
+    check('session (WA-R02): on a rollover the old queued marks are sent with the old session, not the new entry',
+        !!readyBatch && readyBatch.body.d['uc'] === 'c1' && readyBatch.body.e.indexOf('entry') < 0 && events(r).filter((e) => e === 'entry').length === 2, r.sent.map((s) => s.body));
+}
 
 /* ---- 6. Stage B intake: server/lm-server/web-events.js ---- */
 interface WeResponse { status: number; body: Record<string, unknown> | null }
@@ -605,6 +723,22 @@ const we = require(path.join(root, 'server/lm-server/web-events.js')) as WebEven
     check('admin: without the monitor key hash the admin routes answer 503, the intake still works',
         off.handle({ method: 'GET', path: '/wa/v1/admin/report', query: new URLSearchParams(), headers: auth, body: '', ip: '1.1.1.1' }).status === 503 &&
         off.handle({ method: 'POST', path: '/wa/v1/collect', query: new URLSearchParams(), headers: {}, body: batch({ p: '/' }, ['entry']), ip: '1.1.1.1' }).status === 204);
+    /* WA-R03: stages are totals by the UTC day they happen, not entry cohorts (the Monitor shows counts, no conversion rate) */
+    const late = { t: Date.parse('2026-12-14T23:59:00Z') };
+    const days = we.createWebEvents({ monitorKeySha256: hash, now: () => late.t });
+    const dreq = (method: string, p: string, body = '', query = '') => days.handle({ method, path: p, query: new URLSearchParams(query), headers: auth, body, ip: '198.51.100.20' });
+    dreq('POST', '/wa/v1/collect', batch({ p: '/', rh: '', uc: 'late-code' }, ['entry']));
+    dreq('POST', '/wa/v1/admin/campaigns', JSON.stringify({ code: 'late-code' }));
+    late.t = Date.parse('2026-12-15T00:01:00Z');
+    dreq('POST', '/wa/v1/collect', batch({ p: '/', rh: '', uc: 'late-code' }, ['play']));
+    dreq('POST', '/wa/v1/collect', batch({ p: '/', rh: '' }, ['play']));
+    const d14 = (dreq('GET', '/wa/v1/admin/report', '', 'from=2026-12-14&to=2026-12-14').body || {}) as { funnel: { overall: Record<string, number>; byCampaign: Array<Record<string, unknown>> } };
+    const d15 = (dreq('GET', '/wa/v1/admin/report', '', 'from=2026-12-15&to=2026-12-15').body || {}) as { funnel: { overall: Record<string, number>; byCampaign: Array<Record<string, unknown>> } };
+    check('report (WA-R03): stage totals by UTC day of occurrence: an entry before midnight and its play after it, a play whose entry was lost, a code registered mid-session',
+        d14.funnel.overall['entry'] === 1 && d14.funnel.overall['play'] === 0 && d14.funnel.byCampaign.some((c) => c['key'] === '(unregistered)' && c['entry'] === 1) &&
+        d15.funnel.overall['entry'] === 0 && d15.funnel.overall['play'] === 2 && d15.funnel.byCampaign.some((c) => c['key'] === 'late-code' && c['play'] === 1 && c['entry'] === 0), { d14: d14.funnel, d15: d15.funnel });
+    check('monitor (WA-R03): no conversion rate is computed from stage totals (no clamp, no share of entries)',
+        !/pctOf|Math\.min\(part, whole\)|ofEntries/.test(read('lib/lm-monitor-website.ts')));
     const service = read('server/lm-server/web-events-service.ts');
     check('service: 127.0.0.1 only, measurements only from the site origins, bounded bodies, atomic saves',
         /server\.listen\(PORT, '127\.0\.0\.1'/.test(service) && /u\.pathname === '\/wa\/v1\/collect' && SITE_ORIGINS\.indexOf\(origin\) < 0/.test(service) && /renameSync/.test(service) && /size > limit/.test(service));

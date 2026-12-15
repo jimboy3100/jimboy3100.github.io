@@ -472,7 +472,7 @@
                     var removedId = this.teamPlayers[idx] && this.teamPlayers[idx].id;
                     this.teamPlayers.splice(idx, 1);
                     /* the stale check in updateTeamPlayers never sees a removed entry */
-                    if (this.targetID && removedId === this.targetID) this.setTargetStatus(0);
+                    if (this.targetID && removedId === this.targetID) this._lmTargetLeft();
                 }
             }
         },
@@ -3781,7 +3781,7 @@
                 for (var _lmTgI = 0; _lmTgI < this.teamPlayers.length && !_lmTgIn; _lmTgI++) {
                     if (this.teamPlayers[_lmTgI] && this.teamPlayers[_lmTgI].id === this.targetID) _lmTgIn = true;
                 }
-                if (!_lmTgIn) this.cancelTargeting();
+                if (!_lmTgIn) this._lmTargetLeft();
             }
             /* A target that left the party or disconnected stayed on "[dead]" until cancelled by
              * hand. A dead target normally comes back alive on respawn; clear it after 60 s. */

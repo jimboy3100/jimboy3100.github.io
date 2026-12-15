@@ -432,7 +432,7 @@
                     this.teamPlayers.splice(idx, 1);
                     /* the stale check in updateTeamPlayers never sees a removed entry */
                     if (this.targetID && removedId === this.targetID)
-                        this.setTargetStatus(0);
+                        this._lmTargetLeft();
                 }
             }
         },
@@ -3691,7 +3691,7 @@
                         _lmTgIn = true;
                 }
                 if (!_lmTgIn)
-                    this.cancelTargeting();
+                    this._lmTargetLeft();
             }
             /* A target that left the party or disconnected stayed on "[dead]" until cancelled by
              * hand. A dead target normally comes back alive on respawn; clear it after 60 s. */

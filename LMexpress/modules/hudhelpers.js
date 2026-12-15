@@ -631,7 +631,8 @@
             ctx.fillText(m.label, lx, ly);
         }
     }
-    /* #257 Team Target: one arrow toward the selected teammate while he is off the screen. When it shows is the
+    /* #257 Team Target: one arrow toward the selected teammate while he is off the screen (on it, TT-R01: a reticle on
+     * his reported point instead, drawTargetView). When it shows is the
      * target owner's (application._lmTargetArrowPt, app-targeting.js: Show targeting, targeting on, available, a
      * position still fresh, the player playing); where it goes is the Multibox markers' geometry (lmWorldToScreen,
      * mb-camera-hud.js: the frame's own world-to-screen step, so zoom, the Multibox camera and Rotate Map's drawn
@@ -671,22 +672,39 @@
         }
         return _tgtFont;
     }
-    /** the selected teammate's arrow this frame: true with its screen point in _tgt
+    /* #257 TT-R01: the cue of the last frame (TGT_NONE, TGT_EDGE: the edge arrow, TGT_VIEW: the reticle on the reported
+     * point) and the teammate it was for. Off the screen is the arrow; back on it, the reticle only once the point is
+     * TGT_IN px inside, so a point on the screen's edge does not switch between the two from frame to frame. */
+    var TGT_NONE = 0, TGT_EDGE = 1, TGT_VIEW = 2, TGT_IN = 24;
+    var _tgtMode = TGT_NONE, _tgtModeId = 0;
+    /** the selected teammate's cue this frame: TGT_EDGE or TGT_VIEW with its screen point in _tgt, else TGT_NONE
      * @param {HhRender} render @param {LmConnection} LM */
     function targetArrow(render, LM) {
         var app = window.application;
         /* the cheap gates first: nothing more runs while no target is live */
         if (!app || !app.targetID || !app.targeting || typeof app._lmTargetArrowPt !== 'function' || !app._lmTargetArrowPt(_tgt))
-            return false;
+            return (_tgtMode = TGT_NONE);
         /* #257 TT-R03: no nick match here. The teammate was selected by his relay id, and the relay never lists our own
          * id (app-ppv7.js); no verified link ties a relay id to one of our Multibox units, and a nick is no identity (a
          * different teammate may use our nick). So the selected teammate always keeps his arrow; when it shares a ray
          * with a P<n> marker it is drawn clear of it (targetInset). */
         if (typeof lmWorldToScreen !== 'function')
-            return false;
+            return (_tgtMode = TGT_NONE);
         lmWorldToScreen(LM, _tgt);
         var W = render.canvasWidth || window.innerWidth, H = render.canvasHeight || window.innerHeight;
-        return Number.isFinite(_tgt.x) && Number.isFinite(_tgt.y) && !(_tgt.x >= 0 && _tgt.x <= W && _tgt.y >= 0 && _tgt.y <= H);
+        var x = _tgt.x, y = _tgt.y;
+        if (!Number.isFinite(x) || !Number.isFinite(y))
+            return (_tgtMode = TGT_NONE);
+        if (_tgtModeId !== app.targetID) {
+            _tgtModeId = app.targetID;
+            _tgtMode = TGT_NONE;
+        }
+        if (!(x >= 0 && x <= W && y >= 0 && y <= H))
+            return (_tgtMode = TGT_EDGE);
+        /* #257 TT-R01: on the screen. The reticle, except while the arrow showed and the point is not yet TGT_IN inside */
+        if (_tgtMode === TGT_EDGE && !(x >= TGT_IN && x <= W - TGT_IN && y >= TGT_IN && y <= H - TGT_IN))
+            return TGT_EDGE;
+        return (_tgtMode = TGT_VIEW);
     }
     /** the label: the nick cut to TGT_LABEL_MAX characters (whole code points: no broken emoji)
      * @param {unknown} nick */
@@ -816,6 +834,45 @@
             ctx.fillText(dist, lx, ly + lineH / 2, maxW);
         }
     }
+    /* #257 TT-R01: the selected teammate on the screen. His reported point (the same fresh, verified position as the
+     * arrow: application._lmTargetArrowPt) gets a small reticle, a dashed ring with four ticks in the HUD colour, on the
+     * edge canvas above the cells. It marks that reported place, not one of the cells: no verified link ties his relay
+     * id to a cell, so no cell is marked by his nick, a place nearby or a mass. No label (his cells carry his nick).
+     * Nothing allocated: the dash pattern is kept.
+     * @param {CanvasRenderingContext2D} ctx @param {number} size the HUD-scaled arrow size @param {string} color @param {number} k */
+    var _tgtDash = [0, 0], _tgtNoDash = [];
+    function drawTargetView(ctx, size, color, k) {
+        var x = _tgt.x, y = _tgt.y, r = size * 0.9, t0 = r + 2 * k, t1 = r + 7 * k;
+        _tgtDash[0] = 5 * k;
+        _tgtDash[1] = 4 * k;
+        ctx.globalAlpha = 0.9;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x + t0, y);
+        ctx.lineTo(x + t1, y);
+        ctx.moveTo(x - t0, y);
+        ctx.lineTo(x - t1, y);
+        ctx.moveTo(x, y + t0);
+        ctx.lineTo(x, y + t1);
+        ctx.moveTo(x, y - t0);
+        ctx.lineTo(x, y - t1);
+        ctx.lineWidth = 4.5 * k;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.stroke();
+        ctx.lineWidth = 2 * k;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.setLineDash(_tgtDash);
+        ctx.lineWidth = 4 * k;
+        ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+        ctx.stroke();
+        ctx.lineWidth = 1.75 * k;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.setLineDash(_tgtNoDash);
+    }
     /** the HUD colour as shown (the team list's bar colour, app-hud.js), white without one */
     var _tgtColSrc = null, _tgtCol = '#ffffff';
     function targetColor() {
@@ -828,7 +885,7 @@
         return _tgtCol;
     }
     /** @param {HhRender} render @param {LmConnection} LM @param {number} now @param {Partial<LmSettingsValues>} s
-     *  @param {HhOffscreen | null} own ownOffscreen's @param {boolean} tgt targetArrow's */
+     *  @param {HhOffscreen | null} own ownOffscreen's @param {number} tgt targetArrow's (TGT_NONE, TGT_EDGE or TGT_VIEW) */
     function drawEdges(render, LM, now, s, own, tgt) {
         var cv = ensureEdgeCanvas(render);
         if (!cv || !edgeCtx)
@@ -949,10 +1006,15 @@
                 threats[i].id = -1;
         }
         /* the Team Target arrow last (above the others), its tip inside their line at every HUD scale and past the
-         * label of one on its ray (targetInset, #257 TT-R08); its size, strokes and label at the HUD scale */
-        if (tgt) {
+         * label of one on its ray (targetInset, #257 TT-R08); its size, strokes and label at the HUD scale. On the
+         * screen the reticle instead (#257 TT-R01): one cue, never both */
+        if (tgt === TGT_EDGE) {
             var tk = targetScale(now), ts = (size + 3) * tk;
             drawTargetEdge(ctx, cx, cy, W, H, ts, targetInset(cx, cy, W, H, size, margin, ts, tk, small), targetColor(), targetFont(small, tk), tk);
+        }
+        else if (tgt === TGT_VIEW) {
+            var vk = targetScale(now);
+            drawTargetView(ctx, (size + 3) * vk, targetColor(), vk);
         }
         ctx.globalAlpha = 1;
     }
@@ -992,7 +1054,7 @@
             /* the multibox off-screen arrows have their own switch (Settings > Multibox) */
             var off0 = render && LM ? ownOffscreen(render, LM, s) : null;
             /* and the Team Target arrow (#257) its own: Show targeting and targeting on */
-            var tg0 = render && LM ? targetArrow(render, LM) : false;
+            var tg0 = render && LM ? targetArrow(render, LM) : TGT_NONE;
             if (off0 || tg0)
                 drawEdges(/** @type {HhRender} off0 or tg0: set */ (render), /** @type {LmConnection} off0 or tg0: set */ (LM), performance.now(), s, off0, tg0);
             else

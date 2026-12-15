@@ -1035,7 +1035,8 @@
     function exportCsv() {
         if (!report && !measured)
             return;
-        const p = period();
+        /* named after the period of the data in it, not the select (a new period may still be loading) */
+        const p = report ? { from: report.range.from.slice(0, 10), to: report.range.to.slice(0, 10) } : measured ? measured.range : period();
         const blob = new Blob(['﻿' + csv()], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
