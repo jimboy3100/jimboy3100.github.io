@@ -591,14 +591,18 @@
                 if (f3 && !Fd.sh3)
                     Fd.sh3 = new window.PIXI.Shader({ glProgram: f3, resources: { lmFood: P.foodU } });
                 Fd.mesh.shader = f3 ? Fd.sh3 : Fd.sh0;
-                /* (#252 L3D-I02: this frame's food was lit; lm3dState().food) */
-                if (f3)
-                    this._lm3dFoodF = this._jellyFrameId || 0;
             }
-            if (T.tr)
-                return this._lmPixiFoodRuns(P, Fd, T, fill);
-            Fd.geom.instanceCount = S.n;
-            Fd.mesh.visible = true;
+            /* a translucent list Canvas2D draws instead (false) was not lit */
+            if (T.tr && !this._lmPixiFoodRuns(P, Fd, T, fill))
+                return false;
+            if (!T.tr) {
+                Fd.geom.instanceCount = S.n;
+                Fd.mesh.visible = true;
+            }
+            /* (#252 L3D-I02, L3D-R18: some food list of this frame was drawn lit, by the 3D program; a later list
+             * Canvas2D draws does not take it back; lm3dState().food) */
+            if (f3)
+                this._lm3dFoodF = this._jellyFrameId || 0;
             return true;
         },
         /* A list with a translucent colour (#74 V1-15). Canvas2D fills each colour's pellets as one

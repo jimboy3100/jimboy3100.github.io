@@ -830,6 +830,10 @@ interface LmApplication {
     /* #235 ORI-N01: a pending client asks its teammates for the team frame (43 255, bounded); ORI-R235-01: spectating,
      * a founder that founded degraded asks on (bounded); true: sent */
     _lmOriAsk(spectating?: boolean): boolean;
+    /* #235 ORI-R235-12: an opcode 43 through the relay wrapper is handed to Agile only while it is ready (canSendAgile) */
+    _lmOriHanded(): boolean;
+    /* #235 ORI-R235-12: an answer (43 with our quadrant); true only when handed to Agile */
+    _lmOriSend(v: DataView): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;

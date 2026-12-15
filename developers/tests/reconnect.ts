@@ -5958,7 +5958,7 @@ groups.on() && (() => {
 groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriHanded', '_lmOriSend', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamSnapDrop', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
@@ -7025,7 +7025,91 @@ groups.on() && (() => {
     /* manual rotation lock and an established frame: nothing turns */
     dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
     dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
-    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+    /* ORI-R235-11 (review 7730801968): the clock goes back 60 s. A pending client (raw quadrant 0) and one teammate
+     * (quadrant 2: a turn) through the real readPpv7. ops per tick: p a position, q a quadrant record */
+    const rbRun = (pid: number, before: string[], back: string[]) => {
+        const c = mk(pid, 0, 1000);
+        c.app.teamPlayers = [mate(pid + 1)];
+        const commitAt: number[] = [];
+        const step = (i: number, ops: string) => {
+            if (ops.indexOf('p') >= 0) c.app.readPpv7([{ playerID: pid + 1, posX: 10, posY: 10, mass: 5000, alive: true }]);
+            if (ops.indexOf('q') >= 0) c.app.readPpv7([{ playerID: pid + 1, quadrant: 2 }]);
+            if (ops.indexOf('t') < 0) return;
+            c.lm.bgpi = 0;
+            const b = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== b) commitAt.push(i);
+        };
+        let i = 0;
+        for (const ops of before) { clock.t += 1000; step(++i, ops); }
+        clock.t -= 60000;
+        for (const ops of back) { step(++i, ops); clock.t += 1000; }
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    /* a position from before the clock went back is dated after now: no fresh life. Quadrant records with no new
+     * position count nothing: no turn (the founder fallback may set our own frame; before: its negative age passed,
+     * the records turned us at tick 4) */
+    z['rollbackNoPosition'] = (() => { const r = rbRun(730, ['pqt'], ['qt', 'qt', 'qt', 'qt', 'qt', 'qt']); return r.flips === 0 && r.vnr === 0 ? true : r; })();
+    /* control: positions come again after it: two records align once */
+    dz('rollbackWithPositions', rbRun(740, ['pqt'], ['pqt', 'pqt', 'pqt', 'pqt', 'pqt']), '4');
+    /* a record received before the clock went back and read by the first tick after it is dated after now: no fresh
+     * sample (before: dated now, one more record corroborated it: a commit at tick 6) */
+    dz('futureReceipt', rbRun(750, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pt', 'pt', 'pt']), '');
+    /* control: two records after it align once */
+    dz('futureReceiptThenTwo', rbRun(760, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pqt', 'pt', 'pt']), '7');
+    /* the answer side (sendPlayerPosition) and _lmQNeeds: a teammate whose position is dated after now is not heard
+     * alive, so it gets no paced refresh of ours; heard again (a new position), it does */
+    z['rollbackAnswer'] = (() => {
+        const c = mk(770, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = 0;
+        const m: Mate = { id: 771, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1, updateTime: clock.t + 60000 };
+        c.app.teamPlayers = [m];
+        const sent = () => { clock.t += 1000; c.out.length = 0; c.app.sendPlayerPosition(); return c.out.filter((v2) => v2.getUint8(0) === 43).length; };
+        const future = [sent(), sent(), sent()];
+        m.updateTime = clock.t + 1000;
+        const heard = sent();
+        return future.join() === '0,0,0' && heard === 1 ? true : { future: future.join(), heard };
+    })();
+    /* ORI-R235-12: through the relay wrapper an opcode 43 goes to Agile only; while Agile is not ready the wrapper only
+     * caches it (canSendAgile false). Such a send is no ask of the budget and no answer of the pacing */
+    z['askAgileDown'] = (() => {
+        const { P, S, room } = unjoinedSpect(781, 782);
+        let up = false;
+        (S.c.app as unknown as { socket: unknown }).socket = { isFake: true, canSendAgile: () => up };
+        const o = ori(S.c) as Ori & { retries?: number };
+        const r0 = o.retries || 0;
+        const cachedOnly = (src: Net, op: number) => src === S && op === 43 && !up;
+        for (let i = 0; i < 400; i++) netTick(room, 0, undefined, cachedOnly);
+        const kept = (o.retries || 0) === r0 && o.flips === 0 && !o.joined;
+        up = true;
+        let mergedAt = -1;
+        for (let i = 1; i <= 60 && mergedAt < 0; i++) { netTick(room, 0); if (ori(S.c).why === 'merge') mergedAt = i; }
+        const spent = (o.retries || 0) - r0;
+        return kept && mergedAt > 0 && spent >= 1 && spent <= 4 && ori(S.c).flips === 1 && frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0 ? true :
+            { kept, retries: o.retries, mergedAt, spent, flips: ori(S.c).flips };
+    })();
+    z['answerAgileDown'] = (() => {
+        const c = mk(790, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        let up = false;
+        (c.app as unknown as { socket: unknown }).socket = { isFake: true, canSendAgile: () => up };
+        (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = 0;
+        const m: Mate = { id: 791, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+        c.app.teamPlayers = [m];
+        const counts: number[] = [], frames: number[] = [];
+        for (let i = 0; i < 10; i++) {
+            if (i === 5) up = true;
+            clock.t += 1000; m.updateTime = clock.t; c.out.length = 0;
+            c.app.sendPlayerPosition();
+            frames.push(c.out.filter((v2) => v2.getUint8(0) === 43).length);
+            counts.push(m._lmQAsk || 0);
+        }
+        /* down: the frame still goes to the wrapper (its cache) each tick, nothing is counted; up: counted */
+        return counts.slice(0, 5).join() === '0,0,0,0,0' && frames.slice(0, 5).join() === '1,1,1,1,1' && counts[5] === 1 && counts[9]! >= 2 ? true :
+            { counts: counts.join(), frames: frames.join() };
+    })();
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing); ORI-R235-11 (review 7730801968) after the clock goes back a position dated after now is no fresh life (no turn on quadrant records alone, no paced answer) and a record received before it is no fresh sample, while new positions and records still align once; ORI-R235-12 an ask or answer that the relay wrapper only caches (Agile not ready) spends no budget and no pacing, and the asks then merge once',
         Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 
@@ -14001,6 +14085,8 @@ groups.on() && (function teamRelayTransports(): void {
             close() { this.closed = true; }
         }
         const historyCalls: unknown[][] = [];
+        /* V246-R19: the page's window listeners (pagehide, pageshow), fired by the test */
+        const winEv = new Map<string, Array<(e: unknown) => void>>();
         const store = new Map<string, string>();
         const invite = Buffer.from(JSON.stringify({ s: 'tok1', t: 'TAG', p: 'P1' })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         const win: Record<string, unknown> = {
@@ -14027,7 +14113,8 @@ groups.on() && (function teamRelayTransports(): void {
             MediaStream: class { tracks: unknown[]; constructor(t: unknown[]) { this.tracks = t; } },
             setTimeout: (fn: () => void, ms: number) => addTimer(fn, ms, false), clearTimeout: clearTimer,
             setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
-            addEventListener() { }, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'), atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
+            addEventListener(k: string, fn: (e: unknown) => void) { const l = winEv.get(k) || []; l.push(fn); winEv.set(k, l); },
+            btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'), atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
             TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, Uint8Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
             encodeURIComponent, decodeURIComponent, unescape, escape, isFinite, console: { log() { }, warn() { } }
         };
@@ -14930,6 +15017,77 @@ groups.on() && (function teamRelayTransports(): void {
         click('vp-leave-room');
         check('#246 V246-R18: an unconfirmed listen keeps its confirmation deadline through a pending Mic press: a cancel before it still fails at the deadline, a cancel or a refusal after it fails at once (OFF sent, the listen retry joins again); repeated presses add no deadline; a late grant joins with its own and is confirmed',
             Object.keys(r18).length === 6 && Object.values(r18).every(Boolean), JSON.stringify({ r18, status: els.get('vp-status')!.textContent, mode: pm.mode, confirms: confirms() }));
+
+        /* V246-R19: leaving the page (pagehide) shows the room left, as Leave Room does; a page restored from the
+         * back-forward cache (pageshow, persisted) shows it again without the old error and joins or captures nothing */
+        const r19: Record<string, boolean> = {};
+        const leftUi = (): boolean => els.get('vp-room')!.disabled === false && els.get('vp-join')!.disabled === false && els.get('vp-leave-room')!.disabled === true &&
+            els.get('vp-mic')!.disabled === true && els.get('vp-listen')!.disabled === true && els.get('vp-leave-voice')!.disabled === true && statusIs('stIdle');
+        const fireWin = (k: string, e: unknown): void => { for (const fn of winEv.get(k) || []) fn(e); };
+        const wH19 = joinAs('TAG', true);
+        click('vp-listen');
+        wH19.recv(rosterOf('h19', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const wsN19 = FakeWs.all.length, gum19 = gum;
+        r19['listening'] = pm.mode === 'listen' && statusIs('stListening') && els.get('vp-leave-room')!.disabled === false;
+        fireWin('pagehide', { persisted: true });
+        await tick3();
+        r19['pagehideLeft'] = leftUi() && pm.mode === 'off' && wH19.readyState === 3 && !pageApi!.connected();
+        els.get('vp-error')!.textContent = 'stale';
+        fireWin('pageshow', { persisted: true });
+        await tick3();
+        r19['restoredIdle'] = leftUi() && els.get('vp-error')!.textContent === '' && FakeWs.all.length === wsN19 && gum === gum19 && pm.mode === 'off';
+        fireWin('pageshow', { persisted: false });
+        await tick3();
+        r19['firstShowNothing'] = leftUi() && FakeWs.all.length === wsN19;
+        const wJ19 = joinAs('TAG', true);
+        click('vp-listen');
+        r19['manualJoin'] = FakeWs.all.length === wsN19 + 1 && wJ19.sent.some((b) => is48(b, 1) && b[2] === 1);
+        click('vp-leave-room');
+        r19['ordinaryLeave'] = leftUi();
+        check('#246 V246-R19: pagehide leaves the room as Leave Room does (room form and Join enabled, Leave Room, Listen and Mic disabled, status idle, socket closed); a page restored from the back-forward cache shows the same without the old error and opens no socket or microphone; a manual join then works',
+            Object.keys(r19).length === 6 && Object.values(r19).every(Boolean), JSON.stringify({ r19, status: els.get('vp-status')!.textContent }));
+
+        /* V246-R20: the listen retry budget (6) belongs to the room session: an exhausted budget is whole again after an
+         * explicit join of a new room, and after an explicit Listen press; a reconnect (an automatic re-entry) keeps it */
+        const r20: Record<string, boolean> = {};
+        const failListen = async (): Promise<void> => { fire(5000); await tick3(); };
+        const retryListen = async (): Promise<void> => { fire(10000); await tick3(); };
+        const inactive = (): boolean => els.get('vp-error')!.textContent === 'site.voice.errInactive';
+        joinAs('TAG', true);
+        click('vp-listen');
+        let schedA = 0;
+        for (let i = 0; i < 6; i++) { await failListen(); if (listenRetry()) schedA++; await retryListen(); }
+        await failListen();
+        r20['exhaustedA'] = schedA === 6 && !listenRetry() && inactive() && pm.mode === 'off';
+        /* an explicit join of another room: a fresh budget */
+        joinAs('TAG2', true);
+        click('vp-listen');
+        await failListen();
+        r20['newRoomFresh'] = listenRetry() && !inactive();
+        let schedB = 1;
+        await retryListen();
+        for (let i = 0; i < 5; i++) { await failListen(); if (listenRetry()) schedB++; await retryListen(); }
+        await failListen();
+        r20['newRoomBounded'] = schedB === 6 && !listenRetry() && inactive();
+        /* an explicit Listen press in the same room after the budget ended: a fresh budget too */
+        click('vp-listen');
+        await failListen();
+        r20['pressFresh'] = listenRetry();
+        await retryListen();
+        /* a reconnect keeps the count: 2 used (press, then one more), the drop and the automatic resume do not reset it */
+        await failListen();
+        const wR20 = lastWs();
+        wR20.drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        let schedC = 2;
+        for (let i = 0; i < 6; i++) { await failListen(); if (listenRetry()) schedC++; await retryListen(); }
+        r20['reconnectKeeps'] = lastWs() !== wR20 && schedC === 6 && inactive();
+        click('vp-leave-room');
+        check('#246 V246-R20: the listen retry budget (6) belongs to the room session: exhausted in room A, an explicit join of room B starts a whole budget again (bounded at 6), an explicit Listen press after it ended does too; a reconnect\'s automatic resume keeps the count (no endless retry)',
+            Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), JSON.stringify({ r20, schedA, schedB, schedC, error: els.get('vp-error')!.textContent, mode: pm.mode }));
 
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
