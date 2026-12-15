@@ -557,18 +557,20 @@ interface LmApplication {
         /* a Legend Mod skin candidate of customSkinKey's pass (a cell's URL, team list, party, name
          * map): itself, or null when it is a video and Video skins are off (never loaded or played
          * then); a candidate passed over (_lmLkPassed) makes the name's own agar.io skin the last one
-         * (#270). The video test is the renderers' (drawRender._lmVideoUrl, kept per URL), the skin
-         * resolver's before the renderer is up. */
+         * (#270) */
         _lmLkOk(u) {
             if (!u) return null;
-            if (this._lmLkVid === false) {
-                var dr = window.drawRender, r = _lmSkinRes();
-                if (dr && typeof dr._lmVideoUrl === 'function' ? dr._lmVideoUrl(u) : (!!r && r.classify(u) === 'video')) {
-                    this._lmLkPassed = true;
-                    return null;
-                }
+            if (this._lmLkVid === false && this._lmSkinIsVideo(u)) {
+                this._lmLkPassed = true;
+                return null;
             }
             return u;
+        },
+        /* whether a skin URL names a video: the renderers' test (drawRender._lmVideoUrl, kept per URL),
+         * the skin resolver's before the renderer is up */
+        _lmSkinIsVideo(u) {
+            var dr = window.drawRender, r = typeof _lmSkinRes === 'function' ? _lmSkinRes() : null;
+            return dr && typeof dr._lmVideoUrl === 'function' ? dr._lmVideoUrl(u) : (!!r && typeof r.classify === 'function' && r.classify(u) === 'video');
         },
         checkSkinsMap(nick, color) {
             if (!nick) return false;

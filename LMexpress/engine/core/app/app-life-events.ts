@@ -356,7 +356,8 @@
             if (window.lmMbPlayers && typeof window.lmMbPlayers.clearP1Focus === 'function') window.lmMbPlayers.clearP1Focus();
             if (this._lmMmView) this._lmMmView.at = 0;
             ogario.playerColor = null;
-            ogario.foodIsHidden = false;
+            /* #270 VIS-02: steering a living unit, the food hide is that unit's (_lmAutoHideFood) */
+            if (!_lmSteerOn) ogario.foodIsHidden = false;
             ogario.playerMass = 0;
             ogario.playerScore = 0;
             ogario.playerSplitCells = 0;

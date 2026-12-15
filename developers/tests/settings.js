@@ -2354,6 +2354,20 @@ if (groups.on()) {
     F.onSpectate();
     const spect = at(100) === false;
     check('auto hide food: the player\'s own toggle is never undone, and no player alive (spectating) changes nothing', manualOn && manualOff && spect);
+    /* #270 VIS-02: food shown again over P1's hide (P1 at 1200) does not carry to a focused multibox unit over 1000:
+     * the unit's own mass hides it; back on a small P1 it shows; Show Food (showFood) stays the player's global choice */
+    ctx.ogario['foodIsHidden'] = false;
+    ctx.ogario['showFood'] = true;
+    ctx.ogario['_lmFoodAutoHid'] = false;
+    const p1 = { playing: true, mass: 500, number: 0 }, p2 = { playing: true, mass: 1500, number: 2 };
+    let focus = p1;
+    ctx.lmActiveUnit = () => focus;
+    const atU = (un, m) => { focus = un; un.mass = m; AH._lmAutoHideFood(); return foodDrawn(); };
+    const hidP1 = atU(p1, 1200) === false;
+    F.setShowFood();
+    const shownP1 = atU(p1, 1300) === true;
+    const p2Hid = atU(p2, 1500) === false, p1Small = atU(p1, 400) === true;
+    check('#270 VIS-02: food shown again over one player\'s auto hide does not carry to another focused player: its own mass decides (hidden over 1000, shown below 950); Show Food stays global', hidP1 && shownP1 && p2Hid && p1Small && rd(ctx.ogario, 'showFood') === true, J({ hidP1, shownP1, p2Hid, p1Small }));
     ctx.lmActiveUnit = undefined;
     ctx.ogario['foodIsHidden'] = false;
     ctx.ogario['showFood'] = true;

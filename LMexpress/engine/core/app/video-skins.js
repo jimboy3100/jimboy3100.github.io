@@ -910,6 +910,17 @@ function lmVideoSkinRegistry(env) {
         var st = urls.get(url);
         return st ? !!st.stream : !!(env.stream && env.stream(url));
     }
+    /* #270 VIS-05: video skins may no longer show (Video skins off, No skins on, Custom skins off): every
+     * video goes now (playback, sound and volume ramp end, its element unloads), not at the idle sweep. A
+     * camera stream is its owner's (CAM-R11) and stays. The saved skin URLs stay; a draw makes it again. */
+    function off() {
+        urls.forEach(function (st, url) { if (!st.stream) {
+            st.ramp = null;
+            free(url, st);
+        } });
+        if (!urls.size)
+            stop();
+    }
     /* a click, key or touch may allow a play() the browser refused before */
     function kick() {
         urls.forEach(function (st) {
@@ -926,6 +937,7 @@ function lmVideoSkinRegistry(env) {
         streamed: streamed,
         tick: tick,
         kick: kick,
+        off: off,
         frameClock: frameClock,
         /** @param {string} url @returns {LmVideoSkinState | undefined} */
         state: function (url) { return urls.get(url); },
@@ -1132,6 +1144,14 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     }
     catch (e) { }
 });
+/* #270 VIS-05: a setting that hides video skins, applied (app-menu.js setSettings: settingApplied) */
+if (window._lmHooks)
+    window._lmHooks.on('settingApplied', function (d) {
+        if (d.same)
+            return;
+        if ((d.key === 'videoSkins' || d.key === 'customSkins') ? !d.value : (d.key === 'noSkins' && !!d.value))
+            _lmVideoSkins.off();
+    });
 /* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
  * of our players, 0 another player's); without it (an old caller) the nick decides. It prepares the
  * video (#244: no sound from another player's video by itself, see checkVideosShown) */

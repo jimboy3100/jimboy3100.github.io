@@ -3349,6 +3349,18 @@ async function runRest() {
                 wApp.cacheCustomSkin('ayy lmao', '#123123', vid);
                 world.vanillaskins('ayy lmao', null, '#123123');
                 const noName = at(true, false, true, 'ayy lmao', '#123123');
+                /* VIS-01: the teamboard / target portrait takes the same choice: a relay video (or the video set for
+                 * the nick) is passed over for the name's skin, a relay picture shows only with Custom skins on, and
+                 * nothing derived is written into the row */
+                const tb = app;
+                const rowV = { nick: 'Doge', color: '#00ff00', skinURL: vid, skin: '', gameSkin: '' };
+                const rowN = { nick: 'Doge', color: '#00ff00', skinURL: '', skin: '', gameSkin: '' };
+                const rowS = { nick: 'Doge', color: '#00ff00', skinURL: 'https://i.imgur.com/static270.png', skin: '', gameSkin: '' };
+                at(true, false, true);
+                const portraits = [tb._lmTeamboardSkinUrl(rowV), tb._lmTeamboardSkinUrl(rowN), tb._lmTeamboardSkinUrl(rowS)];
+                at(false, true, true);
+                portraits.push(tb._lmTeamboardSkinUrl(rowS));
+                const portraitOk = portraits.join() === [dogeUrl, dogeUrl, rowS.skinURL, dogeUrl].join() && rowN.skinURL === '' && rowV.skinURL === vid;
                 ms['customSkins'] = true;
                 ms['vanillaSkins'] = true;
                 ms['videoSkins'] = false;
@@ -3358,6 +3370,7 @@ async function runRest() {
                     toggles.join() === [dogeUrl, vid, dogeUrl].join() && cellUrl === dogeUrl &&
                     team[0] === want[6] && team[1] === vid && explicit[0] === turkeyUrl && explicit[1] === turkeyUrl &&
                     noName === null && noVideoLoad && !!app.customSkinsCache[dogeUrl], { matrix, before, toggles, cellUrl, team, explicit, noName, noVideoLoad });
+                check('#270 VIS-01: teamboard and target portraits follow the cells\' choice (a video passed over for the name\'s skin, a relay picture only with Custom skins on) and write nothing derived into the row', portraitOk, { portraits, rowN: rowN.skinURL });
             }
         }
     }

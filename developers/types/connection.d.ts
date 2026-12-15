@@ -846,6 +846,8 @@ interface LmConnection {
     _lmPointerOut?: boolean | undefined;
     /* LMexpress/engine/core/app/app-play-entry.ts */
     _lmFoodAutoHid?: boolean | undefined;
+    /* render-2d-borders-food.js _lmAutoHideFood: the player (lmActiveUnit().number) foodIsHidden belongs to */
+    _lmFoodHidOf?: number | undefined;
     _spawnGateTimer?: number | null | undefined;
     _spawnTransitGate?: boolean | undefined;
     /* LMexpress/engine/core/app/app-ppv7.ts */

@@ -2067,6 +2067,47 @@ let mfxRun = Promise.resolve();
     reg.tick();
     const camFreed = !reg.state(CAMK) && cv.loads === 0 && !cv.srcGone;
     check('#245 CAM-R11: a camera skin\'s stream element in the video registry stays muted with no volume decision, no nick say and no load() (error or free), paused when not drawn; a URL video keeps its sound and its reload', camQuiet && urlSound && camNoLoad && urlReload && camPausedIdle && camFreed, JSON.stringify({ camQuiet, muted: cv.muted, camVols: cv.vols.length, urlSound, camNoLoad, camLoads: cv.loads, urlReload, camPausedIdle, camFreed }));
+    /* #270 VIS-05: Video skins off / No skins on / Custom skins off (settingApplied) stop a heard URL video at once
+     * (paused, unloaded, no ramp, gone from the registry), not at the idle sweep; a camera stream stays */
+    retiredSet.clear();
+    vids.clear();
+    const offCtx = { Map, Set, Math, Date, Array, Object, Number, String, Error };
+    vm.createContext(offCtx);
+    vm.runInContext(regSrc + '\nthis.reg = lmVideoSkinRegistry(this.env);', Object.assign(offCtx, { env }));
+    const reg2 = offCtx['reg'];
+    for (let t = 0; t < 2000; t += 250) {
+        for (const [u, n] of [[CAMK, 'Bob'], [URLK, 'Ann']]) {
+            reg2.draw(u, n, 0);
+            reg2.presented(u, n, 0, true);
+        }
+        reg2.frame(2);
+        clock.now += 250;
+        if (t % 500 === 250)
+            reg2.tick();
+    }
+    const heard = vids.get(URLK), cam2 = vids.get(CAMK);
+    const wasHeard = heard.volume > 0 && !heard.paused;
+    if (typeof reg2.off === 'function')
+        reg2.off();
+    const urlStopped = !reg2.state(URLK) && heard.paused && heard.srcGone, camStays = !!reg2.state(CAMK) && !cam2.srcGone;
+    const vis05 = vsJs.indexOf('#270 VIS-05: a setting');
+    const hookAt = vis05 < 0 ? -1 : vsJs.indexOf("window._lmHooks.on('settingApplied'", vis05);
+    const offs = [];
+    let hook = null;
+    if (hookAt >= 0) {
+        const hookSrc = vsJs.slice(hookAt, vsJs.indexOf('});', hookAt) + 3);
+        vm.runInContext(hookSrc, vm.createContext({ window: { _lmHooks: { on: (_n, f) => { hook = f; } } }, _lmVideoSkins: { off: () => offs.push('off') } }));
+    }
+    const fire = (key, value, same = false) => { if (hook)
+        hook({ key, value, same }); };
+    fire('videoSkins', false);
+    fire('noSkins', true);
+    fire('customSkins', false);
+    fire('videoSkins', true);
+    fire('noSkins', false);
+    fire('videoSkins', false, true);
+    fire('gifSkins', false);
+    check('#270 VIS-05: turning Video skins off (or No skins on, Custom skins off) stops a heard video skin at once (paused, unloaded, out of the registry); a camera stream stays; turning them on or other settings stop nothing', wasHeard && urlStopped && camStays && offs.length === 3, JSON.stringify({ wasHeard, urlStopped, camStays, offs: offs.length }));
 }
 testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run, mfxRun]), () => {
     if (failed > 0) {
