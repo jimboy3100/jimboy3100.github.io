@@ -3914,7 +3914,8 @@ groups.on() && (() => {
             $, window: ctx, legendmod: LMo, lmT: (k) => k, xT: (k) => k, _lmxT: (k) => k, _lmxE: (k) => k, toastr: { error() { } },
             /* the launch link: LM.launch (modules/boot/launch-params.js) */
             LM: { server: {}, launch: Object.freeze({ url: link, searchSip: q.get('sip'), realmodePS: q.get('m') }) },
-            localStorage: { getItem: () => null, setItem() { } },
+            /* an empty storage that keeps what is written (#269: the one stored document is written and read back) */
+            localStorage: ((m) => ({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } }))(new Map()),
             Option: function (t, v) { this.text = t; this.value = String(v); },
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { }, parseInt, String, Object, RegExp, Math, Number, Array, JSON, Date,
             fetch: (u) => { fetched.push(u); return new Promise(() => { }); }, console: { log() { } },
