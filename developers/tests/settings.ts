@@ -6882,13 +6882,13 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) && hist.indexOf("cancel.addEventListener('click', function () { closePreview(pv); });") > 0 &&
             /if \(hadFocus\) focusIn\(pvBack\);/.test(hist) && /renderRows\(\);\s*focusIn\(\);\s*\}\);/.test(hist) && (hist.match(/focusIn\(\);/g) || []).length >= 4;
         /* UI200-R06: the game over header buttons take the shared control size on a touch screen, in their own row (no
-         * overlap with the title); the referral link copies from the keyboard (Enter / Space in its field) */
+         * overlap with the title); the card has no referral link any more and Share shares the plain site address */
         const goTouch = go.indexOf('@media (pointer:coarse){.lm-go-head{display:flex;flex-wrap:wrap;') > 0 &&
             go.indexOf('.lm-go-head .lm-go-btn{position:static;width:var(--lm-w-ctl,36px);height:var(--lm-w-ctl,36px)') > 0 &&
             go.indexOf('.lm-go-head #lm-go-close{order:1;margin-left:auto}.lm-go-head .lm-go-title{order:2;flex:1 0 100%}') > 0 &&
             go.indexOf('<div class="lm-go-head" style="') > 0 && go.indexOf('<div class="lm-go-title" style="') > 0;
-        const goRefKeys = /refUrlEl\.addEventListener\('keydown', function \(e\) \{\s*if \(e\.key !== 'Enter' && e\.key !== ' '[^}]*\) return;\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);\s*if \(!e\.repeat\) copyRef\(\);/.test(go) &&
-            /refLinkEl\.addEventListener\('click', function \(e\) \{ e\.stopPropagation\(\); copyRef\(\); \}\);/.test(go);
+        const goNoRef = go.indexOf('lm-go-reflink') < 0 && go.indexOf('lm-go-refurl') < 0 && go.indexOf('?ref=') < 0 &&
+            go.indexOf("var url = 'https://www.legendmod.ml/';") > 0;
         /* UI200-R02: a text field's backing is panel colour 2 (the menu's own fields), not 22-25% black over the picture */
         const kit = rdJs('LMexpress/modules/theme/ui-kit.ts'), room = rdJs('LMexpress/engine/core/rooms/private-rooms.ts');
         const fieldBacking = kit.indexOf("'--lm-w-field:' + s2 + '}'") > 0 && kit.indexOf('--lm-w-field:rgba(0,0,0') < 0 &&
@@ -6904,9 +6904,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             pot.indexOf(";background:' + colors.bg + ';") < 0 &&
             /* the preview's Cancel (btn-default) is not white on white (headless Chrome: contrast 1:1) */
             hist.indexOf("'.lm-hist-pbtns .btn-default{background:var(--lm-w-btn,rgba(255,255,255,.06));") > 0;
-        check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, keyboard copy of the referral link, fields, title bars, Settings History rows and potion cards backed by panel colour 2',
-            Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goRefKeys && fieldBacking && restBacking,
-            J({ trap, histFocus, goTouch, goRefKeys, fieldBacking, restBacking }));
+        check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, no referral link on the game over card (Share: the plain site address), fields, title bars, Settings History rows and potion cards backed by panel colour 2',
+            Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goNoRef && fieldBacking && restBacking,
+            J({ trap, histFocus, goTouch, goNoRef, fieldBacking, restBacking }));
     }
     /* #200 review 7657309104 */
     {

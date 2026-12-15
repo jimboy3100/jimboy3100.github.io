@@ -281,27 +281,6 @@
                 (_lmKWatch ? '<div style="padding:0 12px 10px;text-align:center;"><button id="lm-go-watch" type="button" style="background:' + vmc + ';color:var(--lm-btn-tc,#fff);border:0;border-radius:var(--lm-radius-s,4px);padding:5px 14px;font-size:12px;font-weight:700;cursor:pointer;">\ud83d\udc41\ufe0f <span data-i18n="watchKiller">' + _lmTH('watchKiller', '') + '</span></button></div>' : '') + // i18n-ok: an icon before the translated label
                 (_lmGraph ? '<div style="padding:0 12px 12px;"><canvas id="lm-go-graph" width="276" height="60" style="width:276px;height:60px;display:block;max-width:100%;border-radius:var(--lm-radius-s,4px);background:rgba(0,0,0,0.2);"></canvas></div>' : '') +
 
-                /* referral link (hidden on very small viewports to keep card compact); sharing the
-                 * match card is the share icon in the header */
-                '<div class="lm-go-extra">' +
-
-                /* Referral / invite link */
-                '<div style="padding:0 12px 10px;text-align:center;">' +
-                '<div id="lm-go-reflink" style="' +
-                'display:flex;align-items:center;gap:6px;background:rgba(0,0,0,0.2);' +
-                'border-radius:var(--lm-radius-s,6px);padding:4px 8px;cursor:pointer;' +
-                'transition:background 0.15s;" ' +
-                'onmouseover="this.style.background=\'rgba(0,0,0,0.35)\'" ' +
-                'onmouseout="this.style.background=\'rgba(0,0,0,0.2)\'">' +
-                '<span style="font-size:11px;"><i class="fa fa-link" aria-hidden="true"></i></span>' +
-                '<input id="lm-go-refurl" readonly style="' +
-                'flex:1;background:transparent;border:0;color:' + vtc2 + ';' +
-                'font-size:10px;font-family:monospace;cursor:pointer;outline:0;' +
-                'overflow:hidden;text-overflow:ellipsis;" value="">' +
-                '<span style="font-size:10px;color:' + vmc + ';font-weight:700;white-space:nowrap;" data-i18n="game2.copy">' + _lmTH('game2.copy', '') + '</span>' +
-                '</div></div>' +
-                '</div>' + /* close .lm-go-extra */
-
                 '</div></div>';
 
             /* Dismiss helper */
@@ -334,7 +313,7 @@
                     '.lm-go-head .lm-go-btn{position:static;width:var(--lm-w-ctl,36px);height:var(--lm-w-ctl,36px);font-size:16px}' +
                     '.lm-go-head #lm-go-close{order:1;margin-left:auto}.lm-go-head .lm-go-title{order:2;flex:1 0 100%}}' +
                     '.lm-go-value{font-size:13px;font-weight:700;text-align:right;min-width:60px}' +
-                    '@media(max-height:500px){.lm-go-extra{display:none}.lm-go-row{padding:2px 4px}}';
+                    '@media(max-height:500px){.lm-go-row{padding:2px 4px}}';
                 document.head.appendChild(style);
             }
 
@@ -490,9 +469,7 @@
                 var where = '';
                 try { where = [$('#region').val() === 'Private' ? '' : $('#region option:selected').text(), $('#gamemode option:selected').text()].map(function (v) { return String(v || '').trim(); }).filter(Boolean).join(' '); } catch (err) { }
                 var text = (where ? lmT('game2.shareTextOn', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0), where.slice(0, 60)]) : lmT('game2.shareText', [fmtMass(u.highestMass || u.finalMass), fmtTime(u.timeTotal || u.longestTimeAlive || 0)])) + ' - Legend Mod';
-                var _sNick = '';
-                try { _sNick = String($('#nick').val() || '').trim().replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 30); } catch(e2) {}
-                var url = 'https://www.legendmod.ml/' + (_sNick ? '?ref=' + _sNick : '');
+                var url = 'https://www.legendmod.ml/';
                 var tweet = function () { window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text) + '&url=' + encodeURIComponent(url), '_blank', 'noopener'); };
                 /* i18n-ok: Legend Mod is the name */ var data = { title: 'Legend Mod - ' + lmT('game2.matchCompleteTitle'), text: text, url: url };
                 /* tapped before the card is ready: it is finished first (the browser still counts
@@ -744,41 +721,6 @@
                     if (window.toastr) toastr.success(_lmTH('game2.cardDownloaded', '') + ' 📸');
                 });
             });
-
-            /* Referral / invite link: populate and wire up */
-            var refLinkEl = document.getElementById('lm-go-reflink');
-            var refUrlEl = /** @type {HTMLInputElement | null} */ ((document.getElementById('lm-go-refurl')) as HTMLInputElement | null);
-            if (refLinkEl && refUrlEl) {
-                /* Build referral URL using player nick or a generated ID */
-                var _refNick = '';
-                try { _refNick = String($('#nick').val() || '').trim().replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 30); } catch(e) {}
-                if (!_refNick) _refNick = 'player' + Math.floor(Math.random() * 90000 + 10000);
-                var _refUrl = 'https://www.legendmod.ml/?ref=' + _refNick;
-                refUrlEl.value = _refUrl;
-                /* #200 review UI200-R06 follow-up: the link box copies on a click and, from the keyboard, on Enter or
-                 * Space in its (focusable, read-only) field */
-                var copyRef = function () {
-                    if (!goControl.isCurrent()) return;
-                    /* LM.utils.copyText (modules/utils/clipboard.js: the clipboard API, else a hidden
-                     * text box); where both fail the link stays selected in its box to copy by hand */
-                    var done = function (ok: boolean) {
-                        if (!goControl.isCurrent()) return;
-                        if (ok) { if (window.toastr) toastr.success(_lmTH('game2.inviteCopiedShare', '')); return; }
-                        (/** @type {HTMLInputElement} */ (((refUrlEl)) as HTMLInputElement)).select();
-                        if (window.toastr) toastr.warning(_lmTH('game2.copyFailed', ''));
-                    };
-                    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
-                    if (typeof copy === 'function') copy(_refUrl, done);
-                    else done(false);
-                };
-                refLinkEl.addEventListener('click', function (e) { e.stopPropagation(); copyRef(); });
-                refUrlEl.addEventListener('keydown', function (e) {
-                    if (e.key !== 'Enter' && e.key !== ' ' && e.keyCode !== 13 && e.keyCode !== 32) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (!e.repeat) copyRef();
-                });
-            }
 
             /* Auto-dismiss via single LmGameOverCardControl owner (#179 POST-03). */
             var goUnits = typeof lmMbLiving === 'function' && lmMbLiving() - (lmMbAlive(window.legendmod) ? 1 : 0) > 0;
