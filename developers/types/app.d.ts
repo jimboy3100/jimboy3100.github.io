@@ -334,6 +334,8 @@ interface LmApplication {
     _lmTargetReapply(): void;
     /* protobuf varint bytes */
     writeVarint(value: number): number[];
+    /* a custom skin's metadata colour (0xRRGGBB) of a #RRGGBB: black is 1, an invalid value orange (#271) */
+    skinMetaColorInt(colorHex: string): number;
     /* the plist footer field of a skin upload: [tag 18, length varint, XML bytes] */
     generateStrictFooter(name: string, colorHex: string): number[];
     /* opcode 70 (DNA buy); false: not sent */
