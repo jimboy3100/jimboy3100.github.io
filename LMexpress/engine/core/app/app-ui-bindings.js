@@ -85,13 +85,43 @@
                     t.tooltip('show');
             });
             /* the three quick HUD buttons work as tabs (toggleQuickPanel); blur: no focus ring stays on a closed one */
-            $(document).on("click", ".quick-menu, .quick-bots, .quick-br", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
+            $(document).on("click", ".quick-menu, .quick-bots, .quick-br, .quick-purchase", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 if (this.blur)
                     this.blur();
                 var $b = $(this);
-                app.toggleQuickPanel($b.hasClass("quick-br") ? "br" : $b.hasClass("quick-bots") ? "bots" : "menu");
+                app.toggleQuickPanel($b.hasClass("quick-br") ? "br" : $b.hasClass("quick-bots") ? "bots" : $b.hasClass("quick-purchase") ? "delta" : "menu");
             });
+            /* the Delta HUD's buttons: LM.delta's actions (its owner sends them; nothing while it is absent) */
+            $(document).on("click", "#quick-delta .lm-delta-act", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
+                event.preventDefault();
+                var api = window.LM && window.LM.delta, act = this.getAttribute('data-delta-act'), id = Number(this.getAttribute('data-delta-id')) || 0;
+                if (!api)
+                    return;
+                if (act === 'signin' || act === 'signup') {
+                    if (api.signIn)
+                        api.signIn(act);
+                }
+                else if (act === 'signout') {
+                    if (api.signOut)
+                        api.signOut();
+                }
+                else if (act === 'use') {
+                    if (api.useItem)
+                        api.useItem(id);
+                }
+                else if (act === 'unuse') {
+                    if (api.unuseItem)
+                        api.unuseItem(id);
+                }
+                else if (act === 'toggle') {
+                    if (api.toggleBuff)
+                        api.toggleBuff(id);
+                }
+            });
+            /* the Delta account or items changed: the open Delta HUD draws again (a closed one draws nothing) */
+            if (window._lmHooks)
+                window._lmHooks.on('deltaChange', () => { app.renderDeltaHud(); });
             $(document).on("click", ".quick-replay", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 if (typeof window.lmReplayStudio === 'function')

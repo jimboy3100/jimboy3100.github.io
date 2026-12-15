@@ -8981,7 +8981,7 @@ if (groups.on()) {
     {
         const unnamed = ['href="#main-panel" class="active ogicon-home"', 'href="#og-settings" class="ogicon-cog"', 'href="#legend" class="fa fa-puzzle-piece fa-lg"', 'href="#theme" class="ogicon-droplet"',
             'href="#hotkeys" class="hotkeys-link ogicon-keyboard"', 'href="#profile" class="ogicon-user"', 'quick quick-menu ogicon-menu', 'quick quick-bots ogicon-trophy', 'quick quick-br ogicon-target',
-            'quick quick-replay ogicon-file-play', 'quick quick-skins ogicon-images', 'id="themesBtn"', 'id="ModInfoQuick"', 'id="PrivacyLink"']
+            'quick quick-replay ogicon-file-play', 'quick quick-skins ogicon-images', 'quick quick-purchase ogicon-cart', 'id="themesBtn"', 'id="ModInfoQuick"', 'id="PrivacyLink"']
             .filter((m) => { const i = mb.indexOf(m), e = i < 0 ? -1 : mb.indexOf('</a>', i); return i < 0 || e < 0 || mb.slice(i, e).indexOf("_lmG1a('aria-label', '") < 0; });
         check('#233 DLM-15 the icon-only menu tabs, quick buttons and side links carry a translated aria-label', unnamed.length === 0, unnamed.join(', '));
         /* the Switchery switches (role switch, Tab stops) had no name and no state: every maker names each by its label and
@@ -12280,7 +12280,7 @@ if (groups.on()) {
         $: () => { const j = { stop() { return j; }, toggle() { return j; }, toggleClass() { return j; } }; return j; } };
     vm.createContext(qc);
     const q = vm.runInContext('({' + ['quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', '_lmQuickBefore', '_lmQuickSwitchBR'].map((n) => mainAst.symbol(n)).join(',\n') + '})', qc);
-    Object.assign(q, { _lmQuickIds: { menu: ['#a', '.a'], bots: ['#b', '.b'], br: ['#c', '.c'] }, _lmQuickBotsShown: () => false, saveSettings() { } });
+    Object.assign(q, { _lmQuickIds: { menu: ['#a', '.a'], bots: ['#b', '.b'], br: ['#c', '.c'] }, _lmQuickBotsShown: () => false, saveSettings() { }, renderDeltaHud() { } });
     q._lmQuickSwitchBR(true);
     const inBr = q.quickOpenPanel();
     q._lmQuickSwitchBR(false);
@@ -12288,6 +12288,45 @@ if (groups.on()) {
         q.setQuickPanel(null);
     const after = q.quickOpenPanel();
     check('#265 MED-QUICK-HUD-RESTORE-01: with a storage that refuses everything the Quick Menu open before Battle Royale comes back after it (it was closed for good)', inBr === 'br' && after === 'menu' && dms['showQuickMenu'] === true, J({ inBr, after, dms }));
+}
+if (groups.on()) {
+    /* owner orders 2026-12-15: the Purchase quick button shows on a delt.io server only and hides on every other one (the
+     * connection sets serverType before the quick buttons follow the server); it opens and closes the Delta HUD as the bots
+     * button its HUD (one HUD open at a time), the HUD closes when the main connection leaves delt.io, and it draws
+     * LM.delta's account, Delta's shop, the buffs and the items with Use (sign in buttons and empty lists without it) */
+    const shown = {}, on = {};
+    const dms = { showQuickMenu: true, showQuickBots: false };
+    const lm = { integrity: false, ws: 'wss://x', gameMode: ':ffa', serverType: 'deltio' };
+    const body = { innerHTML: '' }, win = { legendmod: lm, LM: {} };
+    const sc = { defaultmapsettings: dms, window: win, lmSettingSet: (k, v) => { dms[k] = v; },
+        document: { getElementById: (id) => id === 'quick-delta' ? { querySelector: () => body } : null },
+        lmT: (k, v) => k + (v ? ':' + v.join() : ''), _lmG1e: (s) => String(s), _lmG1a: (a, k) => ' ' + a + '="' + k + '"',
+        setInterval: () => 1, clearInterval() { },
+        $: (sel) => { const j = { stop() { return j; }, toggle(v) { shown[sel] = v; return j; }, toggleClass(_c, v) { on[sel] = v; return j; } }; return j; } };
+    vm.createContext(sc);
+    const sq = vm.runInContext('({' + ['syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc);
+    Object.assign(sq, { _lmQuickBotsShown: () => false, _lmQuickInBR: false, _lmQuickBR: false, saveSettings() { },
+        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] } });
+    const seen = ['deltio', 'agar', 'private', ''].map((t) => { lm['serverType'] = t; sq.syncQuickPanels(); return shown['.quick.quick-purchase']; });
+    lm['serverType'] = 'deltio';
+    sq.syncQuickPanels();
+    sq.toggleQuickPanel('delta');
+    const opened = sq.quickOpenPanel() === 'delta' && shown['#quick-delta'] === true && shown['#quick-menu'] === false && on['.quick.quick-purchase'] === true;
+    const empty = body.innerHTML;
+    win['LM']['delta'] = { account: { name: 'Ann' }, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1 }], useItem() { }, signOut() { } };
+    sq.renderDeltaHud();
+    const full = body.innerHTML;
+    sq.toggleQuickPanel('delta');
+    const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
+    sq.toggleQuickPanel('delta');
+    lm['serverType'] = 'agar';
+    sq.syncQuickPanels();
+    const left = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
+    const hud = /lmx\.dh\.signIn/.test(empty) && /lmx\.dh\.signUp/.test(empty) && /lmx\.dh\.noItems/.test(empty) && /href="https:\/\/i\.delt\.io\/shop" target="_blank" rel="noopener noreferrer"/.test(empty) &&
+        /lmx\.dh\.signedIn:Ann/.test(full) && /Mass Boost/.test(full) && /x2/.test(full) && /data-delta-act="use" data-delta-id="7">lmx\.dh\.use</.test(full) && /fa fa-bolt/.test(full);
+    const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');
+    const order = wsc.indexOf('this.serverType = r.type;') >= 0 && wsc.indexOf('this.serverType = r.type;') < wsc.indexOf('application.displayPartyBots();');
+    check('owner 2026-12-15: the Purchase quick button shows on a delt.io server only and opens / closes the Delta HUD like the bots HUD; the HUD closes off delt.io and draws LM.delta (sign in, Shop extras, items with Use); serverType is set before the quick buttons sync', J(seen) === J([true, false, false, false]) && order && opened && closed && left && hud, J({ seen, order, opened, closed, left, hud, empty, full }));
 }
 if (groups.on()) {
     /* DCE-10a: a Theme Workshop history button names its version (place and time): after another tab changed the

@@ -11,8 +11,8 @@ type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[
 type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
 /* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
 type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound' | 'setCustomBgSectorsSymbol';
-/* a quick panel (#quick-menu, #quick-bots, #quick-br); null: none */
-type LmQuickPanel = 'menu' | 'bots' | 'br';
+/* a quick panel (#quick-menu, #quick-bots, #quick-br, #quick-delta); null: none */
+type LmQuickPanel = 'menu' | 'bots' | 'br' | 'delta';
 /* setProfileCount: the selection a lower profile count cut off (p / o) and the one it gave
  * instead (fp / fo), to select it again when the count comes back */
 interface LmHiddenSelection { p: ProfileId; o: ProfileId; fp: number; fo: number }
@@ -215,6 +215,12 @@ interface LmApplication {
     _lmQuickSwitchBR(inBR: boolean): void;
     _lmQuickBR?: boolean;
     _lmQuickInBR?: boolean;
+    /* the Delta HUD (#quick-delta) is open: not saved, closed when the main connection leaves delt.io */
+    _lmQuickDelta?: boolean;
+    /* the Delta HUD's contents from LM.delta (account, buffs, items); its 1 s timer runs only while it is
+     * open and something counts down */
+    renderDeltaHud(): void;
+    _lmDeltaHudTimer?: number | null;
     /* this page wrote _lmQuickBefore (its value in memory, read before the stored one) */
     _lmQuickBeforeOwn?: boolean;
     _lmQuickBeforeVal?: string | undefined;

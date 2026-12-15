@@ -144,6 +144,9 @@ interface LmHookMap {
     /* autoplay (J) turned on or off (lib-guard.js lmSetAutoPlay, the one writer of window.autoPlay); on is
      * the new value. Sent once per change. Listener: LMmobile.js (syncAiPause) */
     autoPlayChange: { readonly on: boolean };
+    /* the Delta account or its inventory and buffs changed (LM.delta, its owner the Delta account module):
+     * app-menu-panels.js renderDeltaHud draws the Delta HUD again while it is open */
+    deltaChange: undefined;
     /* the team shares of an Expanding Land Teams connection (opcode 0x32 pie): world/el-teams.js
      * _lmElTeamsBoard (packet-dispatcher.js), the teams biggest first; app/app-hud.js lists them in
      * the Leaderboard box */

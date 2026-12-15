@@ -228,16 +228,18 @@
          * saved: it opens by itself on agar.io Battle Royale, and the HUD open before it
          * (localStorage lmQuickBeforeBR, kept apart from the flags) comes back when the player
          * leaves Battle Royale with it still open or closed by hand; a HUD the player opened himself
-         * in Battle Royale stays. Shown and hidden at once (no queued fades). */
-        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'] },
-        /* the open HUD: 'menu', 'bots', 'br' or null */
+         * in Battle Royale stays. The Delta HUD (its button: Purchase) is not saved either: it opens from
+         * its button on a delt.io server only and closes when the main connection leaves delt.io.
+         * Shown and hidden at once (no queued fades). */
+        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] },
+        /* the open HUD: 'menu', 'bots', 'br', 'delta' or null */
         quickOpenPanel() {
             var s = defaultmapsettings;
-            return this._lmQuickBR ? 'br' : s.showQuickBots ? 'bots' : s.showQuickMenu ? 'menu' : null;
+            return this._lmQuickBR ? 'br' : this._lmQuickDelta ? 'delta' : s.showQuickBots ? 'bots' : s.showQuickMenu ? 'menu' : null;
         },
         applyQuickPanels() {
             var s = defaultmapsettings, ids = this._lmQuickIds;
-            if (this._lmQuickBR) {
+            if (this._lmQuickBR || this._lmQuickDelta) {
                 lmSettingSet('showQuickMenu', false, 'quick panels', false);
                 lmSettingSet('showQuickBots', false, 'quick panels', false);
             }
@@ -255,13 +257,69 @@
             /* the bots panel's players line is written while it is open only: fresh when it opens */
             if (open === 'bots' && typeof window._lmBotsServerPlayersRefresh === 'function')
                 window._lmBotsServerPlayersRefresh();
+            /* the Delta HUD is drawn while it is open only: fresh when it opens, its timer stopped when it closes */
+            this.renderDeltaHud();
         },
-        /* open one HUD ('menu', 'bots', 'br') or none (null); the flags are saved when they change */
+        /* The Delta HUD (#quick-delta), as Delta's own client shows it on delt.io (DeltaItems.tsx, DeltaAccount.tsx):
+         * the account (sign in / create an account, or its name), Delta's shop (Shop extras: a new tab, no token,
+         * the shop signs in itself), the active buffs and the inventory with Use. The data and the actions are
+         * LM.delta's (its owner: the Delta account module; a change: hook deltaChange). Nothing is drawn while it
+         * is closed; a 1 s timer runs while it is open and a cooldown or a buff counts down. */
+        renderDeltaHud() {
+            var app = this, box = document.getElementById('quick-delta');
+            var open = !!box && this.quickOpenPanel() === 'delta';
+            if (this._lmDeltaHudTimer) {
+                clearInterval(this._lmDeltaHudTimer);
+                this._lmDeltaHudTimer = null;
+            }
+            if (!box || !open)
+                return;
+            var api = window.LM && window.LM.delta, now = Date.now(), e = _lmG1e;
+            var icon = (n) => 'fa ' + (/^fa-[a-z0-9-]+$/.test(String(n || '')) ? n : 'fa-circle');
+            var left = (at) => at > now ? Math.ceil((at - now) / 1000) * 1000 : 0;
+            var fmt = (ms) => window.lmUtil && typeof window.lmUtil.fmtDuration === 'function' ? window.lmUtil.fmtDuration(ms) : String(Math.ceil(ms / 1000));
+            var btn = (act, id, key, wait) => '<button type="button" class="btn btn-primary btn-xs lm-delta-act"' + (wait ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + e(key) + '</button>';
+            var acc = api && api.account, h = '';
+            /* the account: Delta's DeltaAccount (signed out: sign in buttons; signed in: its name and Sign out) */
+            if (acc)
+                h += '<div class="lm-delta-acc">' + e(lmT('lmx.dh.signedIn', [acc.name])) + ' ' + btn('signout', 0, lmT('lmx.dh.signOut'), !(api && api.signOut)) + '</div>';
+            else
+                h += '<div class="lm-delta-acc">' + btn('signin', 0, lmT('lmx.dh.signIn'), !(api && api.signIn)) + ' ' + btn('signup', 0, lmT('lmx.dh.signUp'), !(api && api.signIn)) + '</div>';
+            h += '<a class="btn btn-warning btn-xs lm-delta-shop" href="https://i.delt.io/shop" target="_blank" rel="noopener noreferrer"' + _lmG1a('title', 'lmx.dh.shopTip') + '><i class="fa fa-gift"></i> ' + e(lmT('lmx.dh.shop')) + '</a>';
+            var buffs = api ? api.buffs.filter((b) => b.itemId !== 0) : [], items = api ? api.items : [], ticking = false;
+            h += '<h5 class="main-color">' + e(lmT('lmx.dh.buffs')) + '</h5>';
+            if (!buffs.length)
+                h += '<div class="lm-delta-empty">' + e(lmT('lmx.dh.noBuffs')) + '</div>';
+            buffs.forEach((b) => {
+                var l = left(b.expiresAt);
+                if (l)
+                    ticking = true;
+                h += '<div class="lm-delta-row' + (b.canToggle && !b.enabled ? ' lm-delta-off' : '') + '"><i class="' + icon(b.icon) + '"></i> <span>' + e(b.title) + '</span> <small>' + e(b.familyTitle || '') + ' ' + (l ? fmt(l) : '-') + '</small>' +
+                    (b.canToggle ? ' ' + btn('toggle', b.family, lmT(b.enabled ? 'lmx.dh.off' : 'lmx.dh.on')) : '') + (b.canUnuse ? ' ' + btn('unuse', b.itemId, lmT('lmx.dh.unuse')) : '') + '</div>';
+            });
+            h += '<h5 class="main-color">' + e(lmT('lmx.dh.inventory')) + '</h5>';
+            if (!items.length)
+                h += '<div class="lm-delta-empty">' + e(lmT('lmx.dh.noItems')) + '</div>';
+            items.forEach((it) => {
+                var w = left(it.readyAt), busy = buffs.some((b) => b.family === it.family);
+                if (w)
+                    ticking = true;
+                h += '<div class="lm-delta-row"><i class="' + icon(it.icon) + '"></i> <span>' + e(it.title) + '</span> <small>x' + (+it.count || 0) + '</small>' +
+                    (busy ? '' : ' ' + (w ? btn('use', it.id, fmt(w), true) : btn('use', it.id, lmT('lmx.dh.use'), !(api && api.useItem)))) + '</div>';
+            });
+            var body = box.querySelector('.lm-delta-body');
+            if (body)
+                body.innerHTML = h;
+            if (ticking)
+                this._lmDeltaHudTimer = window.setInterval(() => { app.renderDeltaHud(); }, 1000);
+        },
+        /* open one HUD ('menu', 'bots', 'br', 'delta') or none (null); the flags are saved when they change */
         setQuickPanel(which) {
             var s = defaultmapsettings, before = !!s.showQuickMenu + ',' + !!s.showQuickBots;
             lmSettingSet('showQuickMenu', which === 'menu', 'quick panels', false);
             lmSettingSet('showQuickBots', which === 'bots', 'quick panels', false);
             this._lmQuickBR = which === 'br';
+            this._lmQuickDelta = which === 'delta';
             if (before !== s.showQuickMenu + ',' + s.showQuickBots)
                 this.saveSettings(s, 'ogarioSettings');
             this.applyQuickPanels();
@@ -323,6 +381,12 @@
             /* no cache: it runs on events only, and a button made after an earlier sync gets its state too */
             $('.quick.quick-bots.ogicon-trophy').toggle(bots);
             $('.quick.quick-br').toggle(inBR);
+            /* Purchase (the Delta HUD): on a delt.io server only, as Delta's own client shows its account and items there;
+             * its HUD closes when the main connection leaves delt.io */
+            var delta = !!(lm && lm.serverType === 'deltio');
+            $('.quick.quick-purchase').toggle(delta);
+            if (!delta && this._lmQuickDelta)
+                this.setQuickPanel(null);
             if (known && inBR !== this._lmQuickInBR)
                 this._lmQuickSwitchBR(inBR);
             if (known && !inBR && this._lmQuickBR)
