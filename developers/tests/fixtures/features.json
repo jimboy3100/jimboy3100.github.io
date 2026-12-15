@@ -31,7 +31,7 @@
    "probes": ["settings-menu"]
   },
   "shop": {
-   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**", "developers/tests/shopentry.ts", "developers/tests/shopentry.js", "developers/tests/lib/differential.ts", "developers/tests/lib/differential.js"],
+   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**", "developers/tests/shopentry.ts", "developers/tests/shopentry.js", "developers/tests/lib/differential.ts", "developers/tests/lib/differential.js", "LMexpress/engine/core/economy/quests.js", "LMexpress/engine/core/economy/potions.js"],
    "tests": ["shopentry"]
   },
   "i18n": {
@@ -111,6 +111,10 @@
   "chat": {
    "paths": ["LMexpress/engine/core/app/app-chat-state.js", "LMexpress/engine/core/app/app-chat-upload.js", "LMexpress/engine/core/ui/gui-context-chat.js", "LMexpress/modules/chat/chat-commands.js", "LMexpress/modules/chat/chat-embeds.js", "LMexpress/modules/chat/chat-media.js", "LMexpress/modules/voice/voice-chat.js", "LMexpress/modules/admin/admin.js"],
    "tests": ["chatunnamed"]
+  },
+  "voice": {
+   "paths": ["LMexpress/modules/voice/voice-core.js", "LMexpress/modules/voice/voice-room.js", "LMexpress/modules/voice/camera-skins.js", "lib/lm-voice-page.js"],
+   "tests": ["reconnect"]
   },
   "render-loop": {
    "paths": ["LMexpress/engine/core/render/render-2d-overlays.ts", "LMexpress/engine/core/render/render-2d-overlays.js", "LMexpress/engine/core/render/render-frame.ts", "LMexpress/engine/core/render/render-frame.js", "LMexpress/engine/core/render/render-el-map.ts", "LMexpress/engine/core/render/render-el-map.js", "LMexpress/engine/core/render/render-2d-borders-food.ts", "LMexpress/engine/core/render/render-2d-borders-food.js"],

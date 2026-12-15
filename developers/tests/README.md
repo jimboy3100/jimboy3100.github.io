@@ -622,7 +622,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [public-server-status.test](public-server-status.test.cts) | public-site | Node | node:test, first case: online, zero, optional fields, offline and malformed |
 | [public-theme.test](public-theme.test.cts) | public-site | Node | node:test, first case: website preference follows OS until explicitly selected |
 | [public-url-contract](public-url-contract.ts) | loaders | Node | Lightweight public URL regression tests; no Chrome or network required. |
-| [reconnect](reconnect.ts) | world, app | Node | Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js): |
+| [reconnect](reconnect.ts) | world, app, voice | Node | Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js): |
 | [release-bump.test](release-bump.test.cts) | release | Node | The version step (developers/tools/release.js --bump, build-release G5) on a temporary copy of this checkout |
 | [release-gate.test](release-gate.test.cts) | release | Node | The release gate (developers/tools/release.js --gate / --changelog, build-release G6), in temporary git |
 | [release-identity](release-identity.ts) | loaders | Node | Release identity check: the version strings of one release agree with each other. |
