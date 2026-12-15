@@ -83,11 +83,11 @@ interface LmConnection {
 /* The protocol adapters of the main connection (#80 A6, engine/core/protocols/registry.js): one stable
  * object per family, each step given the original connection (no connection, cipher or timer state of
  * its own). onOpen: the handshake and keepalive (LM.onOpen); onMessage: one socket message (LM.onMessage);
- * onClose: stops the family's socket keepalives (LM._clearKeepalives); connect (Garix, Sigmally, Senpa
- * only): opens the family's socket for LM.connect after its resets (seq: that connect's _connectSeq),
+ * onClose: stops the family's socket keepalives (LM._clearKeepalives); connect (Garix, Sigmally, Senpa,
+ * delt.io only): opens the family's socket for LM.connect after its resets (seq: that connect's _connectSeq),
  * opening and binding it through conn._lmConnBind (Senpa's WASM socket: _lmConnAdopt) and ending with
  * conn._lmConnAfterSocket(true). */
-type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 'senpa';
+type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 'senpa' | 'deltio';
 /* #213 the team orientation state of one game connection (application._lmOriState, updatevnr): gen its
  * generation; why how the frame was set ('': pending); joined: a teammate shares it (a founder no longer
  * gives way); ownQ / ownN our raw quadrant and its ticks in a row, ownSeq counts its changes; cand / candN the vnr the evidence leads
@@ -130,9 +130,61 @@ interface LmProtocolAdapter {
     onClose(conn: LmConnection): void;
 }
 type LmProtocolAdapters = Record<LmProtocolFamily, LmProtocolAdapter>;
-/* engine/core/protocols/registry.js (each family's file adds its adapter: agario.js, garix.js, senpa.js, sigmally.js) */
+/* engine/core/protocols/deltio.ts: one delt.io socket's codec state. host: the host + path Delta hashes;
+ * fp: the fingerprint (the socket's subprotocol); hostSeed: murmur2(host, 202); keyNext: the xor key armed
+ * after the 255 hello; key: the key of the next packet (0: plain); pids: the player ids the server gave
+ * this connection (62), the first plays; players: the player table (7); own: own cell ids announced (32);
+ * pingId / pingAt: the last ping sent; rtt: the last round trip (ms, -1 none); established: the border
+ * (64) came; serverName: its name; spawnNick: a spawn waiting for a player id; unknown: messages ignored */
+interface LmDeltioLink {
+    host: string;
+    fp: string;
+    hostSeed: number;
+    keyNext: number;
+    key: number;
+    pids: number[];
+    players: Map<number, { color: number; name: string }>;
+    own: Set<number>;
+    pingId: number;
+    pingAt: number;
+    rtt: number;
+    established: boolean;
+    serverName: string;
+    spawnNick: string | null;
+    unknown: number;
+}
+type LmDeltioSocket = { send(data: ArrayBufferLike): void } | null | undefined;
+/* window.lmDeltio (protocols/deltio.ts): Delta's codec, ported with its author's permission */
+interface LmDeltioApi {
+    readonly PROTOCOL: number;
+    readonly VERSION: number;
+    readonly MAX_PLAYERS: number;
+    murmur2(str: string, seed: number): number;
+    rotateKey(k: number): number;
+    handshakeSum(hostSeed: number, clientKey: number, fp: string, issuedAt: number): number;
+    parseUrl(url: string): string;
+    validFp(fp: unknown): boolean;
+    makeFp(rnd: () => number): string;
+    fingerprint(): string;
+    inflate(b: Uint8Array): Uint8Array;
+    link(url: string, fp: string): LmDeltioLink;
+    hello(): Uint8Array[];
+    wire(l: LmDeltioLink, p: Uint8Array): Uint8Array;
+    toServer(l: LmDeltioLink, b: Uint8Array): Uint8Array | null;
+    fromServer(l: LmDeltioLink, b: Uint8Array, now: number): { agar: Uint8Array[]; reply: Uint8Array[] };
+    send(sock: LmDeltioSocket, l: LmDeltioLink, view: ArrayBufferView): boolean;
+    receive(sock: LmDeltioSocket, l: LmDeltioLink, data: ArrayBuffer): Uint8Array[];
+    open(sock: LmDeltioSocket, l: LmDeltioLink): boolean;
+    closed(l: LmDeltioLink | null | undefined, url: string, ev: { code?: number; reason?: string } | null | undefined): boolean;
+    noAuto(kind?: string): boolean;
+    unitAllowed(unit: { player?: boolean; socket?: WebSocket | null; _lmRemoved?: boolean }): boolean;
+}/* engine/core/protocols/registry.js (each family's file adds its adapter: agario.js, garix.js, senpa.js, sigmally.js) */
 interface Window {
     lmProtocolAdapters: LmProtocolAdapters;
+    /* engine/core/protocols/deltio.js */
+    lmDeltio: LmDeltioApi;
+    /* engine/core/boot/runtime-globals.js: hides a delt.io Private list entry for this session */
+    _lmDeltioListHide?: (url: string) => void;
     /* the adapter of the connection's serverType (and connectionIntegrity: agario or legacy), at each call */
     lmProtocolAdapterFor(conn: LmConnection): LmProtocolAdapter;
     /* the stream families' message step: the agar.io cipher when keyed, then handleMessage */
@@ -407,10 +459,8 @@ interface LmConnection {
     sigPingInterval?: number | null;
     _senpaPingInterval?: number | null;
     imsoloHeartbeatInterval?: number | null;
-    _deltioHeartbeatInterval?: number | null;
-    _deltioConnTimeout?: number | null;
-    /* the client version sent to delt.io (a real one: version 0 turns its cipher off) */
-    _deltioClientVersion?: number;
+    /* delt.io (protocols/deltio.ts): this socket's Delta codec state (null: another family) */
+    _lmDl?: LmDeltioLink | null;
     /* Raga.pw: the host name its hello (102, 1) sent on this socket, the text its client key is made
      * from (agario.js adapters.raga, packet-dispatcher.js opcode 241; LMexpress/protocols/Raga.md) */
     _lmRagaHost?: string;

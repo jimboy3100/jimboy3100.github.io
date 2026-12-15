@@ -44,7 +44,8 @@ var _apOn = false;
 var _apEpoch = 0;
 Object.defineProperty(window, 'autoPlay', {
     configurable: true,
-    get: function () { return _apOn; },
+    /* never on a delt.io connection (owner 2026-12-15: no bots there, not even autoplay; protocols/deltio.js) */
+    get: function () { return _apOn && !(window.lmDeltio && window.lmDeltio.noAuto()); },
     /* #129 AP-19: switching autoplay on or off starts it clean (_apReset) */
     set: function (v: unknown) { var on = !!v; if (on !== _apOn) { _apEpoch++; _apReset(_apMainSt); _apPartyReset(0); _apPartyClear(); } _apOn = on; }
 });

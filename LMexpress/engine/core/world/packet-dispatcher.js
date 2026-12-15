@@ -578,13 +578,6 @@
                 /* the friend's fbId (LmFbFriend: the server's value) or false */
                 /** @type {unknown} */
                 let isFBFriend = false;
-                /* delt.io (Delta ProtocolLegacy.writeLeaderboard) never sets flag 8:
-                 * its id is the player id our own cells carry as account id. */
-                if (this.serverType === 'deltio' && (flags & 4) && !(flags & 8) && this.playerCellIDs && this.playerCellIDs.length) {
-                    var _dlOwn = this.indexedCells[this.playerCellIDs[0]];
-                    if (_dlOwn && _dlOwn.accID === id)
-                        flags |= 8;
-                }
                 if (flags & 8) {
                     nick = this.playerNick;
                     id = 'isPlayer';
@@ -2611,14 +2604,6 @@
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Received protocol key:', this.protocolKey);
             window.generatedProtocolKey = this.protocolKey;
             var key = _lmCipher.version;
-            /* delt.io (Delta ProtocolLegacy.writeCipherKey): the server version is
-             * zero-terminated and the server hashes host + version without the 0. */
-            if (this.serverType === 'deltio') {
-                var _dlKeyEnd = key.length;
-                while (_dlKeyEnd > 0 && key[_dlKeyEnd - 1] === 0)
-                    _dlKeyEnd--;
-                key = key.subarray(0, _dlKeyEnd);
-            }
             //console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Received Server version:', key);
             /* sendMessage drops every packet until the client key exists: if the key
              * cannot be made, the socket would sit silent until the server times it

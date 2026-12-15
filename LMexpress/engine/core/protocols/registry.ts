@@ -10,9 +10,9 @@
  * Adapters are stable objects, one per family, made once at load: they keep no connection, cipher,
  * timer or user state (those stay on the connection) and allocate nothing per message.
  * lmProtocolAdapterFor(conn) picks one from the connection's own serverType and connectionIntegrity
- * at each call, as the if-chains it replaces did: Sigmally, Senpa, Garix, else the agar.io family
- * (agario.js): `raga` for Raga.pw, `agario` with the agar.io keys (connectionIntegrity: official
- * servers, delt.io, an Expanding Land socket that says so), `legacy` without (protocol 5-10 servers:
+ * at each call, as the if-chains it replaces did: Sigmally, Senpa, Garix, delt.io (deltio.js: Delta's own
+ * protocol), else the agar.io family (agario.js): `raga` for Raga.pw, `agario` with the agar.io keys
+ * (connectionIntegrity: official servers, an Expanding Land socket that says so), `legacy` without (protocol 5-10 servers:
  * Imsolo, Agar2, MultiOgar, private). Only decoding that is the same code stays shared (lmProtocolStreamMessage).
  * Spect units (spect.js) have their own connection and parser.
  */
@@ -20,7 +20,7 @@
     var adapters = window.lmProtocolAdapters = window.lmProtocolAdapters || /** @type {LmProtocolAdapters} */ (({}) as LmProtocolAdapters);
 
     /* The message step of the stream families (agar.io, legacy, Garix): the agar.io cipher when the
-     * connection has a key (delt.io's own client version), then handleMessage (ws-packet-guard.js),
+     * connection has a key, then handleMessage (ws-packet-guard.js),
      * which records the packet for replays and dispatches it. */
     /** @param {LmConnection} conn @param {LmSocketMessage} message */
     window.lmProtocolStreamMessage = function (conn: LmConnection, message: LmSocketMessage) {
@@ -34,7 +34,7 @@
         }
         var view = new DataView(message.data);
         if (conn.protocolKey) {
-            view = conn.shiftMessage(view, conn.protocolKey ^ (conn.serverType === 'deltio' ? Number(conn._deltioClientVersion) : conn.clientVersion));
+            view = conn.shiftMessage(view, conn.protocolKey ^ conn.clientVersion);
         }
         conn.handleMessage(view);
     };
@@ -45,6 +45,8 @@
         if (type === 'sigmally') return adapters.sigmally;
         if (type === 'senpa') return adapters.senpa;
         if (type === 'garix') return adapters.garix;
+        /* delt.io: Delta's own protocol (deltio.js), never the agar.io hello or keys */
+        if (type === 'deltio') return adapters.deltio;
         /* Raga.pw: the agar.io family with its own hello and key text (agario.js) */
         if (type === 'raga') return adapters.raga;
         return conn.connectionIntegrity ? adapters.agario : adapters.legacy;

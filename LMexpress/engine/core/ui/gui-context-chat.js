@@ -83,6 +83,9 @@ function setGUIEvents() {
             return;
         if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion)
             return refuse(_lmRawT('game2.brNoGameServer', 'Not connected to game server'));
+        /* delt.io: no bots there (owner 2026-12-15, protocols/deltio.js noAuto) */
+        if (window.lmDeltio && window.lmDeltio.noAuto('bots'))
+            return refuse(lmT('game2.deltioNoAuto'));
         /* The bots join agar.io game servers only (they need its connection key); every agar.io mode. */
         if (!legendmod.integrity)
             return refuse(_lmRawT('game1.bots.agarOnly', 'The bots work on agar.io servers only.'));
@@ -289,6 +292,11 @@ function setGUIEvents() {
         }
         if (!legendmod.ws || !window.EnvConfig.configVersion || !window.master.clientVersion) {
             toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmTH('game2.brNoGameServer', 'Not connected to game server'));
+            return;
+        }
+        /* delt.io: no bots there (owner 2026-12-15, protocols/deltio.js noAuto) */
+        if (window.lmDeltio && window.lmDeltio.noAuto('bots')) {
+            toastr.warning('<b>[' + _lmG1e(Premadeletter123) + ']:</b> ' + _lmG1e(lmT('game2.deltioNoAuto')));
             return;
         }
         if (window.userBots.startedBots && !cb.stopping() || window.userBots.startSent || cb.pending === 'start') {

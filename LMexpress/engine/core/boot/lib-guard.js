@@ -690,6 +690,12 @@ function lmSetFreeSpectate(conn, on) {
  * A classic script's top-level function: window.lmSetAutoPlay. */
 function lmSetAutoPlay(on) {
     var next = !!on, prev = window.autoPlay === true;
+    /* delt.io: autoplay is never switched on there (owner 2026-12-15, protocols/deltio.js noAuto: logged once) */
+    if (next && window.lmDeltio && window.lmDeltio.noAuto('autoplay')) {
+        next = false;
+        if (typeof toastr !== 'undefined' && typeof lmT === 'function')
+            toastr.warning(lmT('game2.deltioNoAuto'));
+    }
     window.autoPlay = next; /* the one write */
     if (!next && typeof lmSettingsClearOverrides === 'function')
         lmSettingsClearOverrides('autoplay');

@@ -4778,6 +4778,146 @@ async function botsCoreDeadline(): Promise<void> {
     check('#231: Garix handshake with a fake socket: 171 hello, 205 key and 187 answer on the 172 seed, 221 on 220, as Delta\'s GarixProtocol.ts', garixOk);
 }
 
+/* ---- delt.io (protocols/deltio.js, owner order 2026-12-15): Delta's own protocol. The fixture values below were
+ * made by running Delta's own source (read only, with its author's permission): ProtocolUtils.murmur2 / rotateKey
+ * (DeltaServer/src/lib/ProtocolUtils.ts), algorithmHandshake (src/antibot/AntibotServerClass.obf.ts), parseUrl
+ * (assembly/antibot/Session.ts), isValidFingerprint, and Delta's Writer (Shared/src/binary/writer.ts) for the
+ * server's 241, its world update and player table as ProtocolDelta writes them and the client's spawn, cursor,
+ * split and eject as DeltaProtocol.obf.ts writes them. No live server: a fake socket. ---- */
+{
+    const DT = {
+        host: 'party.delt.io', hostSeed: 1631682320, xorKey: -602241935, fp: '111e2d3c4bff6978879611b4c3d2e100',
+        clientKey: 1592594996, issued: 1765800000, sum: 1626808339,
+        s241: [241, 1, 200, 180, 227, 250, 7, 128, 225, 255, 147, 13], answer: [241, 1, 166, 128, 185, 143, 12],
+        world: [16, 11, 0, 0, 0, 100, 0, 0, 0, 56, 255, 255, 255, 12, 0, 128, 1, 12, 0, 0, 0, 44, 1, 0, 0, 144, 1, 0, 0, 90, 0, 128, 4, 7, 0, 0, 0, 13, 0, 0, 0, 206, 255, 255, 255, 60, 0, 0, 0, 140, 0, 1, 5, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 33, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0],
+        players: [7, 7, 0, 4, 51, 170, 255, 66, 111, 98, 0, 0, 0],
+        spawn: [0, 7, 0, 66, 111, 98, 0], cursor: [16, 232, 3, 0, 0, 208, 248, 255, 255, 7, 0, 0, 0], split: [17, 7, 0, 1], eject: [21, 7, 0]
+    };
+    const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n');
+    const P = client(src), g = P.g as unknown as vm.Context & Record<string, unknown>;
+    const wire: number[][] = [];
+    g['lmSendViewBytes'] = (_s: unknown, v: ArrayBufferView): boolean => { wire.push([...new Uint8Array(v.buffer, v.byteOffset, v.byteLength)]); return true; };
+    g['localStorage'] = { getItem: () => null, setItem() { } };
+    g['TextEncoder'] = TextEncoder;
+    vm.runInContext(_lmReadSource(path.join(_root, 'LMexpress/engine/core/protocols/deltio.js')), g);
+    type DLink = { host: string; hostSeed: number; keyNext: number; pids: number[]; own: Set<number>; established: boolean };
+    const D = g['lmDeltio'] as {
+        link(u: string, fp: string): DLink; parseUrl(u: string): string; validFp(f: unknown): boolean; makeFp(r: () => number): string;
+        handshakeSum(a: number, b: number, c: string, d: number): number; rotateKey(k: number): number;
+        toServer(l: DLink, b: Uint8Array): Uint8Array | null; fromServer(l: DLink, b: Uint8Array, now: number): { agar: Uint8Array[]; reply: Uint8Array[] };
+        noAuto(kind?: string): boolean; unitAllowed(u: unknown): boolean; inflate(b: Uint8Array): Uint8Array; MAX_PLAYERS: number;
+    };
+    const arr = (u: Uint8Array | null | undefined): number[] | null => u ? [...u] : null;
+    const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+    /* the server's side of the client xor (ProtocolDelta.onmessage: xorBuffer with the key, then rotateKey) */
+    let srvKey = DT.xorKey;
+    const srvRead = (b: number[]): number[] => { const o = b.map((x, i) => x ^ ((srvKey >>> ((i % 4) * 8)) & 255)); srvKey = D.rotateKey(srvKey); return o; };
+    const l0 = D.link('wss://party.delt.io', DT.fp);
+    const hashOk = l0.host === DT.host && l0.hostSeed === DT.hostSeed && (l0.keyNext | 0) === DT.xorKey && D.validFp(DT.fp) &&
+        D.parseUrl('wss://exp.delt.io:443/x/?q=1') === 'exp.delt.io/x' && D.handshakeSum(DT.hostSeed, DT.clientKey, DT.fp, DT.issued) === DT.sum &&
+        D.validFp(D.makeFp(() => 0.73)) && !D.validFp('00112233445566778899aabbccddeeff');
+    check('delt.io: host, host seed, xor key, fingerprint form and handshake sum equal Delta\'s own source', hashOk);
+
+    /* the main connection: adapters.deltio over the real handleMessage of the world (packet-dispatcher) */
+    const adapter = (g['lmProtocolAdapters'] as Record<string, { onOpen(c: unknown): void; onMessage(c: unknown, m: { data: unknown }): void }>)['deltio'];
+    reset(P, 'deltio');
+    const bad: string[] = [];
+    Object.assign(P, {
+        socket: {}, _lmDl: D.link('wss://party.delt.io', DT.fp), ws: 'wss://party.delt.io', connectionOpened: false, _lmIgnorePkt() { bad.push('ignored'); },
+        _lmBadPacket(tag: string, op: number) { bad.push(tag + ':' + op); }
+    });
+    adapter.onOpen(P);
+    const hello = wire.splice(0);
+    const ab = (b: number[]): ArrayBuffer => new Uint8Array(b).buffer;
+    adapter.onMessage(P, { data: ab(DT.s241) });
+    const ans = wire.splice(0).map(srvRead);
+    adapter.onMessage(P, { data: ab(DT.players) });
+    adapter.onMessage(P, { data: ab([62, 7, 0, 0, 0]) });
+    adapter.onMessage(P, { data: ab(DT.world) });
+    const pid = (P['_lmDl'] as DLink).pids.slice();
+    const c12 = P.indexedCells[12], c11 = P.indexedCells[11], c13 = P.indexedCells[13];
+    const worldOk = !!c12 && !!c11 && !!c13 && !!c11.isFood && !!c13.isVirus && !c12.isFood && (c12 as unknown as { _lmSrvName?: string })._lmSrvName === 'Bob' && c12.isPlayerCell === true && P.playerCellIDs.indexOf(12) !== -1 &&
+        c12.targetX === 300 && c12.targetY === 400 && c12.targetSize === 90 && same(pid, [7]) && !bad.length;
+    if (!worldOk) console.log(JSON.stringify({ bad, pid, pc: P.playerCellIDs, c12, c11: !!c11, c13: !!c13 }));
+    adapter.onMessage(P, { data: ab([53, 7, 0, 0, 0]) });
+    const lbOk = P.leaderboard.length === 1 && P.leaderboard[0]!.id === 'isPlayer';
+    if (!lbOk) console.log(JSON.stringify(P.leaderboard));
+    /* (and Delta's 226 ping, due at once: the server drops a client without one for 10 s) */
+    check('delt.io handshake: [126][u32 123456] then [255][u32 47] plain; the server\'s 241 answered with Delta\'s sum, xored with Delta\'s key',
+        same(hello, [[126, 64, 226, 1, 0], [255, 47, 0, 0, 0]]) && ans.length === 2 && same(ans[0], DT.answer) && ans[1]!.length === 9 && ans[1]![0] === 226);
+    check('delt.io world update (Delta\'s Writer) into Legend Mod\'s world: pellet, virus, own cell of player 7 named from the player table (opcode 32 first), leaderboard own row',
+        worldOk && lbOk);
+
+    /* the player's input as Delta's packets (player 7), each xored once with the next key */
+    const cur = new DataView(new ArrayBuffer(13)); cur.setUint8(0, 16); cur.setInt32(1, 1000, true); cur.setInt32(5, -1840, true);
+    const sendIt = (b: number[] | DataView): boolean => (g['lmDeltio'] as { send(s: unknown, l: unknown, v: ArrayBufferView): boolean }).send(P['socket'], P['_lmDl'], b instanceof DataView ? b : new Uint8Array(b));
+    (P['_lmDl'] as { pingAt: number }).pingAt = Date.now();
+    const inOk = sendIt([0, 66, 111, 98]) && sendIt(cur) && sendIt([17]) && sendIt([21]);
+    const inputs = wire.splice(0).map(srvRead);
+    check('delt.io input: spawn, cursor (13 bytes), split and eject as DeltaProtocol.obf.ts writes them, as the server reads them after its xor',
+        inOk && same(inputs, [DT.spawn, DT.cursor, DT.split, DT.eject]));
+
+    /* owner rule 2026-12-15: no bots, no autoplay, at most 2 players on delt.io */
+    const l1 = D.link('wss://party.delt.io', DT.fp); l1.pids.push(7);
+    const bots = [22, 23, 24, 254, 255, 99, 102].map((op) => arr(D.toServer(l1, new Uint8Array([op, 0, 0, 0, 0]))));
+    g['autoPlay'] = true;
+    const autoBlocked = [[0, 66], [17], [21]].map((b) => arr(D.toServer(l1, new Uint8Array(b))));
+    const autoCur = arr(D.toServer(l1, new Uint8Array(cur.buffer)));
+    g['autoPlay'] = false;
+    const legendmod = g['legendmod'] as Record<string, unknown>;
+    const lmType = legendmod['serverType'];
+    legendmod['serverType'] = 'deltio';
+    const noAutoDelt = D.noAuto('autoplay');
+    legendmod['serverType'] = 'agario';
+    const noAutoAgar = D.noAuto('autoplay');
+    legendmod['serverType'] = lmType;
+    const unitA = { player: true, socket: { readyState: 1 } }, unitB = { player: true, socket: null };
+    g['spects'] = [unitA];
+    const thirdRefused = !D.unitAllowed(unitB), secondOk = D.unitAllowed(unitA);
+    g['spects'] = [{ player: true, socket: { readyState: 3 } }, { player: false, socket: { readyState: 1 } }];
+    const closedFree = D.unitAllowed(unitB);
+    /* the multibox capacity (mb-players.js lmMbCapacity): 2 on delt.io, whatever the setting */
+    const mb = _lmReadSource('LMexpress/engine/core/multibox/mb-players.js').replace(/\r\n/g, '\n');
+    const capAt = mb.indexOf('function lmMbCapacity()'), capEnd = mb.indexOf('\n}\n', capAt);
+    const cap = (type: string, amount: number): number => (new Function('window', 'defaultmapsettings', 'lmMbSlotCount', mb.slice(capAt, capEnd + 2) + '\nreturn lmMbCapacity();') as (w: unknown, d: unknown, s: unknown) => number)({ legendmod: { serverType: type } }, { multiboxAmount: amount }, () => 15);
+    /* the one writer of window.autoPlay (lib-guard.js lmSetAutoPlay) refuses on delt.io */
+    const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js').replace(/\r\n/g, '\n');
+    const apAt = lg.indexOf('function lmSetAutoPlay('), apEnd = lg.indexOf('\n}\n', apAt);
+    const apWin: Record<string, unknown> = { autoPlay: false, legendmod: { serverType: 'deltio' }, lmDeltio: g['lmDeltio'] };
+    (new Function('window', 'lmSettingsClearOverrides', 'toastr', 'lmT', lg.slice(apAt, apEnd + 2) + '\nlmSetAutoPlay(true);') as (...a: unknown[]) => void)(apWin, () => { }, { warning() { } }, (k: string) => k);
+    check('delt.io owner rule: bot split / eject / switch and every non-player opcode send nothing; with autoplay on, spawn, cursor, split and feed send nothing; lmSetAutoPlay(true) stays off there',
+        bots.every((b) => b === null) && autoBlocked.every((b) => b === null) && autoCur === null && noAutoDelt && !noAutoAgar && apWin['autoPlay'] === false);
+    check('delt.io owner rule: at most ' + D.MAX_PLAYERS + ' players: a second unit is refused while one unit is connected, one unit connects; capacity 2 there, the setting elsewhere',
+        D.MAX_PLAYERS === 2 && thirdRefused && secondOk && closedFree && cap('deltio', 6) === 2 && cap('agario', 6) === 6);
+
+    /* a refused client (close 1007, Delta's "Unexpected message format ... Invalid protocol"): one [delt.io] line,
+     * no retry (true), its list entry hidden only when it was refused before the server's border */
+    const hid: string[] = [];
+    g['_lmDeltioListHide'] = (u: string) => { hid.push(u); };
+    const lNew = D.link('wss://ffa.delt.io', DT.fp), lOn = D.link('wss://solo.delt.io', DT.fp); lOn.established = true;
+    const closedD = g['lmDeltio'] as { closed(l: unknown, u: string, ev: unknown): boolean };
+    const rNew = closedD.closed(lNew, 'wss://ffa.delt.io', { code: 1007, reason: 'Unexpected message format (254) seq=0: Invalid protocol' });
+    const rOn = closedD.closed(lOn, 'wss://solo.delt.io', { code: 1007, reason: '' });
+    const rDrop = closedD.closed(lNew, 'wss://ffa.delt.io', { code: 1006, reason: '' });
+    const lines = (P.g.errors as string[]).concat(P.g.warns as string[]).filter((s) => s.indexOf('[delt.io]') >= 0);
+    check('delt.io refused handshake (close 1007): no retry, the entry hidden for the session only when refused before the border; a plain drop retries; each logged with [delt.io]',
+        rNew === true && rOn === true && rDrop === false && same(hid, ['wss://ffa.delt.io']) && lines.length >= 3);
+    /* malformed: a cut world update and a bad compressed packet are counted bad (RangeError), nothing applied */
+    reset(P, 'deltio');
+    bad.length = 0;
+    Object.assign(P, { _lmDl: D.link('wss://party.delt.io', DT.fp) });
+    adapter.onMessage(P, { data: ab(DT.world.slice(0, 40)) });
+    adapter.onMessage(P, { data: ab([255, 0, 0, 0, 64, 0xf0]) });
+    adapter.onMessage(P, { data: ab([255, 10, 0, 0, 0, 0x10, 1, 0, 0]) });
+    const cutOk = same(bad, ['delt.io:16', 'delt.io:255', 'delt.io:255']) && Object.keys(P.indexedCells).length === 0;
+    /* a whole compressed world update (a literal-only LZ4 block) is read as the plain one */
+    const lit = [0xf0]; let ext = DT.world.length - 15; while (ext >= 255) { lit.push(255); ext -= 255; } lit.push(ext);
+    const z = [255, DT.world.length & 255, DT.world.length >> 8, 0, 0].concat(lit, DT.world);
+    const inflOk = same(arr(D.inflate(new Uint8Array(z))), DT.world);
+    if (!cutOk) console.log(JSON.stringify(bad));
+    check('delt.io malformed: a cut world update and broken compressed packets are counted bad and change nothing; a compressed update inflates to the plain one', cutOk && inflOk);
+}
+
 /* ---- opcode 64 (packet-dispatcher.js _lmOp64) with an invalid border: an Expanding Land border whose
  * coordinates are NaN (or reversed) is refused by _lmOnServerBorder, and its game type (1: Teams) went into
  * effect all the same (Teams on, the game mode written) from a packet that was otherwise dropped and not

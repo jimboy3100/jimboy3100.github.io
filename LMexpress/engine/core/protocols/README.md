@@ -32,7 +32,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
   a relay message arrives or is sent, so its place among the protocol files does not matter for loading.
 - `registry.js`: `window.lmProtocolAdapters` (one object per family), the adapter choice
   `lmProtocolAdapterFor(conn)` and the shared stream step `lmProtocolStreamMessage(conn, message)`.
-- `agario.js`: the agar.io family. `agario` (with the agar.io keys: official servers, delt.io, an Expanding
+- `agario.js`: the agar.io family. `agario` (with the agar.io keys: official servers, an Expanding
   Land socket that says so) sends 254 + `master.protocolVersion` and 255 + the client version and starts the
   `ReqPing` timer; `legacy` (no keys: protocol 5-10, Imsolo, Agar2, MultiOgar, private servers) sends 254 +
   `window.customProtol` and 255 + `window.customClient` (cellz.io: also as 80); `raga` (Raga.pw, the agar.io
@@ -44,6 +44,21 @@ order, the same in `play.html` and the `lm-core-modules` list of
 - `sigmally.js`: the `SIG 0.0.1` hello, the opcode map the server answers with, the 5 s ping and the
   Sigmally messages, read through the inverse map (opcode 16 to `_handleSigmallyCellUpdate` and 49 to
   `_handleSigmallyLeaderboard`, both in `../world/private-world-updates.js`).
+- `deltio.js`: delt.io, Delta's own protocol (its server's ProtocolDelta), ported from Delta's source with its
+  author's permission (owner order 2026-12-15). The socket's subprotocol is a fingerprint of Delta's form
+  (`lmDeltio.fingerprint`, kept in `localStorage` `lmDeltioFp`); the hello is [126][u32 123456] then [255][u32 47]
+  (plain), every later packet xored with murmur2(host + "47", 255), the key stepped per packet; the 241
+  Handshake challenge is answered with Delta's `algorithmHandshake`, a Tamper with the timer class, remote code
+  (241 Repl, 251) is never run; Delta's 226 / 227 ping goes with the traffic. One codec (`window.lmDeltio`)
+  for the main connection (`adapters.deltio`, `sendMessage` of `../world/ws-actions.js`) and a multibox unit
+  (`../../spect/unit-socket.js`): Delta's messages become the agar.io packets `handleMessage` reads (world update
+  16 with counted eat / remove lists, colours and names from the player table 7, own cells of the player ids of
+  62 announced as 32, leaderboard 53 as agar.io rows; 17, 64, 69 as they are), and the player's spawn, cursor,
+  split and feed become Delta's. Owner rules there: no bots and no autoplay (the bot opcodes are never sent,
+  `lmSetAutoPlay` and the autoplay getter stay off: `lmDeltio.noAuto`), at most 2 players (P1 and one unit:
+  `lmMbCapacity`, `lmDeltio.unitAllowed`), no spectators. A close 1007 (the server refused this client) does not
+  retry; before the server's border it hides that Private list entry for the session (`_lmDeltioListHide`).
+  Every refusal or failure is logged with `[delt.io]`.
 - `senpa.js`: no client hello (the server's Init comes first), the 5 s ping (opcode 30) and Senpa's own
   little-endian reader of its opcodes; its world update (opcode 20) is walked by `_lmSenpaWorldWalk`
   (`../world/ws-receive.js`).
@@ -52,7 +67,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
 
 ## Responsibilities
 
-- Garix, Sigmally and Senpa: the socket itself, `connect(conn, url, seq)` (called by `LM.connect` after its
+- Garix, Sigmally, Senpa and delt.io: the socket itself, `connect(conn, url, seq)` (called by `LM.connect` after its
   resets, seq its `_connectSeq`): it binds the socket through `conn._lmConnBind` / `_lmConnAdopt` and ends
   with `conn._lmConnAfterSocket(true)`; Senpa loads its WASM module once through `window._lmLoader.load`
   with `?v=OgVer` (ARCH-A8). The other families have no connect step (`LM._finishConnect`).
@@ -61,7 +76,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
   message, called by `LM.onMessage` in `../world/ws-receive.js`) and `onClose(conn)` (stop its keepalives,
   called by `LM._clearKeepalives` in `../world/ws-close.js`).
 - The stream families (agar.io, legacy, Garix): the agar.io cipher when the connection has a key
-  (`conn.protocolKey`; delt.io with its own client version), then `handleMessage`
+  (`conn.protocolKey`), then `handleMessage`
   (`../world/ws-packet-guard.js`), which records the packet for replays and dispatches it.
 - Read the bytes of the world update and the shared opcodes once, for every caller; what a packet means
   (checks, state, warnings) stays with each caller and its connection.
@@ -71,8 +86,8 @@ order, the same in `play.html` and the `lm-core-modules` list of
 - Family separation. One adapter per family; a family's handshake and message step are in its own file,
   and its `onClose` stops every keepalive the family has, also those started elsewhere on the connection
   (the Garix ping `LM._startGarixPing` in `../world/ws-close.js`, also restarted from DualInfo 161; the
-  delt.io and Imsolo / Agar2 0xFE heartbeats of `LM._finishConnect`). `lmProtocolAdapterFor(conn)` decides from the connection's own
-  `serverType` and `connectionIntegrity` at every call: Sigmally, Senpa, Garix and Raga.pw by `serverType`,
+  Imsolo / Agar2 0xFE heartbeat of `LM._finishConnect`). `lmProtocolAdapterFor(conn)` decides from the connection's own
+  `serverType` and `connectionIntegrity` at every call: Sigmally, Senpa, Garix, delt.io and Raga.pw by `serverType`,
   else `agario` with integrity and `legacy` without. Both are set in `../world/ws-client.js` (`serverType` by
   `connect()` from the host name, `connectionIntegrity` by `_finishConnect`), not here. Families share
   only code that is the same: `lmProtocolStreamMessage`, `lmWalkWorldLayout` and `lmOpcodeReaders`. A new family adds an adapter and,
@@ -101,11 +116,11 @@ order, the same in `play.html` and the `lm-core-modules` list of
 
 ### Delta and LegendWorld compatibility
 
-- Delta is read-only. Its protocol code is a reference, never changed from here: the delt.io handshake
-  always sends a real client version (version 0 turns off Delta's cipher, and `sendMessage` waits for its
-  241 key), the `ReqPing` timer uses Delta's 3 s cadence, and the Garix keepalive and the Senpa reader
-  follow Delta's Garix and Senpa protocol classes. On delt.io, `sendMessage` (`../world/ws-actions.js`)
-  sends only the opcodes Delta's server reads; on Raga.pw the same opcodes, and its hello before the 255.
+- Delta's repository is read-only (never changed, committed or fetched from here); its author gave Legend Mod
+  his code to use (owner 2026-12-15): `deltio.js` ports Delta's protocol with a header naming the source files.
+  The `ReqPing` timer uses Delta's 3 s cadence, and the Garix keepalive and the Senpa reader follow Delta's Garix
+  and Senpa protocol classes. On Raga.pw, `sendMessage` (`../world/ws-actions.js`) sends only the opcodes its
+  server reads, and its hello before the 255.
 - The LegendWorld (Expanding Land) protocol changes only backward compatibly: Delta and Agar2 clients use
   it too. An Expanding Land connection uses the `agario` adapter only when its socket reports the agar.io
   keys (`socket._lwIntegrity`, read by `LM._finishConnect`), else `legacy`; its world records are read in
