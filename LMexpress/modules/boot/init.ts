@@ -182,7 +182,6 @@
             $('#minimap-hud [data-toggle="tooltip"]').tooltip({ placement: 'left' });
             $('[data-toggle="tooltip"]').tooltip();
         }
-        if (LM.chat && typeof LM.chat.initEmbedObserver === 'function') LM.chat.initEmbedObserver();
     }
 
     /** @param {string} modVersion @param {string} [loaderName] */

@@ -726,7 +726,14 @@ var startedLate = timing !== 'early';
 var themeBg = '#00243e', themeBar = '#01d9cc';
 var adGuard = startedLate ? LMX_AD_GUARD : '';
 try {
-    var savedTheme = JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}');
+    /* #269: the theme is a section of Legend Mod's one stored document (lmStore); one not moved in yet is under its old key */
+    var storeDoc = null;
+    try {
+        storeDoc = JSON.parse(localStorage.getItem('lmStore') || 'null');
+    }
+    catch (e) { }
+    var storeTheme = storeDoc && typeof storeDoc === 'object' && Object.prototype.hasOwnProperty.call(storeDoc, 'ogarioThemeSettings') ? storeDoc['ogarioThemeSettings'] : undefined;
+    var savedTheme = (storeTheme && typeof storeTheme === 'object' ? storeTheme : JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
     if (typeof savedTheme.menuPanelColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(savedTheme.menuPanelColor))
         themeBg = savedTheme.menuPanelColor;
     if (typeof savedTheme.menuMainColor === 'string' && /^#[0-9a-f]{3,8}$/i.test(savedTheme.menuMainColor))

@@ -406,9 +406,9 @@ var LM_SETTINGS_DEFAULTS: Readonly<LmSettingsValues> = Object.freeze(Object.assi
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
-    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model'] },
+    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'map-settings', 'cell-model'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
-    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
+    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
     graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food'] },
@@ -432,7 +432,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
-    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], menu: { auto: 'settings.renderBackendAuto', webgl: 'settings.renderBackendWebgl', canvas: 'settings.renderBackendCanvas' }, from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
+    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], menu: { auto: 'settings.renderBackendAuto', webgl: 'settings.renderBackendWebgl', canvas: 'settings.renderBackendCanvas' }, from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref', 'setting-writer'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'musicfx', 'render-frame-layers', 'render-pixi-deathfx', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -463,11 +463,11 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
-    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'render-2d-guides', 'render-frame-layers', 'render-scene-gate', 'map-settings', 'cell-model', 'cell-labels', 'mergetimer'] },
-    shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
+    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'map-settings', 'mergetimer'] }, /* the merge text and rings ask MergeTimerController.secondsOn (#266 FX-RENDER-23) */
+    shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
-    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
+    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
     virMassType: { owner: 'mass', choices: [0, 1, 2, 3], menu: { 0: 'settings.virMassOff', 1: 'settings.virMassFull', 2: 'settings.virMassShort', 3: 'settings.virMassSimple' }, consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'cell-model', 'render-pixi-label-atlas'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -996,22 +996,6 @@ function lmCellPhysicsRollback(diff: Record<string, unknown>, cur: Record<string
     cur['cellPhysicsMode'] = j ? 'jelly' : 'classic';
     delete del['cellPhysicsMode'];
 }
-/* An imported settings set (app-menu.js _lmImportLive) from before the choice has only the old switch:
- * it is followed literally (owner decision): false gives Classic, also while Liquid is selected, true
- * Jelly. Returns a folded copy (the import keeps its own object), else s itself. */
-/** @param {LmStoredSettings} s @returns {LmStoredSettings} */
-function lmCellPhysicsImport(s: LmStoredSettings): LmStoredSettings {
-    var own = Object.prototype.hasOwnProperty;
-    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s['jellyPhisycs']) === undefined) return s;
-    var c: LmStoredSettings = Object.assign({}, s);
-    lmFoldCellPhysics(c);
-    return c;
-}
-/* the old switch follows the choice (after a write of cellPhysicsMode) */
-/** @param {LmSettingsValues} s */
-function lmCellPhysicsSync(s: LmSettingsValues): void {
-    s.jellyPhisycs = s.cellPhysicsMode === 'jelly';
-}
 /* The cell physics a frame runs (#126, render-frame.js _lmFrameJelly): the choice, Liquid for every
  * player who picks it (owner decision); the old switch decides Jelly or Classic otherwise, as it
  * always did for scripts and tests that set it directly. */
@@ -1043,7 +1027,7 @@ function lmFoldHiDpiOn(s: LmStoredSettings | null | undefined, undo?: unknown): 
     if (!s || typeof s !== 'object' || Object.prototype.hasOwnProperty.call(s, '_hiDpiOn') || !(s['highDPI'] === false || s['highDPI'] === 'false')) return false;
     s['_hiDpiOn'] = true;
     if (s['performanceMode'] === true || s['performanceMode'] === 'true') return true;
-    if (undo === undefined) { try { undo = JSON.parse(window.localStorage.getItem('lmPresetUndo') || 'null'); } catch (e) { undo = null; } }
+    if (undo === undefined) { try { undo = JSON.parse((window.lmStore || window.localStorage).getItem('lmPresetUndo') || 'null'); } catch (e) { undo = null; } }
     if (undo && typeof undo === 'object' && Object.prototype.hasOwnProperty.call(undo, 'highDPI')) return true;
     var n = 0, same = 0;
     for (var k in LM_PRESET_BATTERY) {
@@ -1143,7 +1127,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
     }
     if (e) {
         try {
-            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY);
+            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : (window.lmStore || window.localStorage).getItem(LM_HUD_ADOPT_KEY);
             /* a refused read throws (strict: the caller pauses the save); damaged text is replaced, as
              * the editor drops it (hudeditor.js adoptPending): it paused the gameplay or theme save
              * of the session and refused an import of an older export */
@@ -1152,7 +1136,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
             if (!q || typeof q !== 'object' || Array.isArray(q)) q = {};
             q[id] = e;
             if (transaction) transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));
-            else window.localStorage.setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
+            else (window.lmStore || window.localStorage).setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
         } catch (eQ) { if (strict || transaction) throw eQ; }
         if (!transaction && window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') { try { window.LMHudEditor.adoptPending(); } catch (eA) { } }
     }
@@ -1747,7 +1731,7 @@ function lmExportPick(e: LmExportKey, v: unknown): unknown {
 }
 /* the registered keys found in storage ls, as { key: value } */
 /** @param {Storage} ls @param {boolean} [strict] @returns {Record<string, unknown>} */
-function lmExportExtras(ls: Storage, strict?: boolean): Record<string, unknown> {
+function lmExportExtras(ls: Pick<Storage, 'getItem'>, strict?: boolean): Record<string, unknown> {
     /** @type {Record<string, unknown>} */
     var out: Record<string, unknown> = {};
     LM_EXPORT_KEYS.forEach(function (e) {
@@ -1781,7 +1765,7 @@ function lmImportExtras(src: LmStoredSettings, set: (key: string, text: string) 
             if (e.only) {
                 var cur = null;
                 // Read failures must abort the owning transaction, not erase unexported fields.
-                var raw = get ? get(e.key) : window.localStorage.getItem(e.key);
+                var raw = get ? get(e.key) : (window.lmStore || window.localStorage).getItem(e.key);
                 try { cur = JSON.parse(raw || 'null'); } catch (err) { }
                 v = Object.assign(lmExportFits(e, cur) ? cur : {}, lmExportPick(e, v));
             }

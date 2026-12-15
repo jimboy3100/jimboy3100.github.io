@@ -111,13 +111,13 @@
         try {
             /* #212: the fields another tab changed stay (lmBagText); a refused read or write notes nothing */
             if (typeof lmBagText === 'function') {
-                var rows = lmBagRows(o), w = lmBagText(KEY_CFG, localStorage.getItem(KEY_CFG), o, rows);
+                var rows = lmBagRows(o), w = lmBagText(KEY_CFG, (window.lmStore || window.localStorage).getItem(KEY_CFG), o, rows);
                 if (w.text !== null)
-                    localStorage.setItem(KEY_CFG, w.text);
+                    (window.lmStore || window.localStorage).setItem(KEY_CFG, w.text);
                 lmBagNote(KEY_CFG, w.text, rows, w.kept, w.gone, w.extra);
             }
             else
-                localStorage.setItem(KEY_CFG, JSON.stringify(o));
+                (window.lmStore || window.localStorage).setItem(KEY_CFG, JSON.stringify(o));
         }
         catch (e) { }
     }
@@ -163,7 +163,7 @@
             storeUnread = false;
         }
         try {
-            localStorage.setItem(KEY_STORE, JSON.stringify(st));
+            (window.lmStore || window.localStorage).setItem(KEY_STORE, JSON.stringify(st));
         }
         catch (e) {
             return false;

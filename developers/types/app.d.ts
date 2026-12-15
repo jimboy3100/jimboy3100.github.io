@@ -668,6 +668,17 @@ interface LmWaveRecvRec { u: number; p: number; type: number; x: number; y: numb
 interface LmPlayerPoint { x: number; y: number; mass: number; slot?: number }
 /* the lastSent* fields sendPlayerData compares and keeps */
 type LmLastSentKey = 'lastSentNick' | 'lastSentClanTag' | 'lastSentSkinURL' | 'lastSentCustomColor' | 'lastSentPartyToken' | 'lastSentServerToken';
+/* #266 FX-CHAT-05: what one relay socket was sent of the party data (opcodes 10-16), app-party-state.js
+ * _lmRelaySent. held: the value the relay holds (null: none sent yet); needs: whether a value must go out
+ * (another value, nothing sent yet, or forgotten); mark: it went out; forget: the relay may hold older
+ * values (a flush while the socket stays), so each goes out once even when equal or empty */
+interface LmRelaySentState {
+    readonly socket: unknown;
+    readonly held: Record<LmLastSentKey, string | null>;
+    needs(name: LmLastSentKey, value: string): boolean;
+    mark(name: LmLastSentKey, value: string): void;
+    forget(): void;
+}
 interface LmApplication {
     /* the team relay socket (null before the first connect and after closeConnection) */
     socket: LmRelaySocket | null;
@@ -864,9 +875,8 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
 interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmVariant?: never }
 /* #74 PX-SKIN-VARIANT-DEMAND 2: what a skin canvas is for (its customSkinsCache suffix): the first frame
  * a cell draws ('_cached'), the second frame of a 2-frame sheet ('_cached3'), the 64 px thumbnail
- * ('_cached2'), the Facebook badge ('_cached4') and the whole picture of loadSkin's 'animatedSkins'
- * ('_cached[object Object]') */
-type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'legacy-whole';
+ * ('_cached2') and the Facebook badge ('_cached4') */
+type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge';
 /* the semantic variant of a skin canvas (_lmSkinVariantOf), kept on the canvas (_lmVariant): its purpose,
  * the picture it is cut from (src: customSkinsCache[url] when it was made), the part of it (crop: x, y,
  * w, h in its pixels; null: the whole picture), its side (depth), its quality revision (rev: the
@@ -936,7 +946,6 @@ interface LmApplication {
     cacheSkin2(skinCache: LmSkinCache): void;
     cacheSkin3(skinCache: LmSkinCache): void;
     cacheSkin4(skinCache: LmSkinCache): void;
-    cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', purpose: 'cell-first' | 'cell-second', animated: LmSkinAnim): void;
     /* the variant of src for purpose at depth (sheet: src is a 2-frame sheet); a pure function */
     _lmSkinVariantOf(src: LmSkinPic, purpose: LmSkinPurpose, depth: number, sheet: boolean): LmSkinVariant;
@@ -1074,9 +1083,13 @@ interface LmApplication {
     flushData(keepSkins?: boolean): void;
     /* the team relay's own data (#136 DEP-03): party, chat users, targeting; never ogario.play */
     _lmRelayFlush(): void;
-    /* fresh: a new relay socket (holds nothing yet); else the relay may hold older values (_lmRelayStale) */
-    _lmResetSentPartyData(fresh?: boolean): void;
+    /* #266 FX-CHAT-05: the sent-state record of the relay socket; open: the socket opened (also the relay
+     * wrapper's own reopen), a new record (nothing sent yet). A new socket gets a new one too */
+    _lmRelaySent(open?: boolean): LmRelaySentState;
+    _lmSentRec?: LmRelaySentState;
     flushPartyData(): void;
+    /* #266 FX-CHAT-03: the teammate nicks, their Set and skins from the team list, built with it */
+    _lmTeamDerivedSync(): void;
     flushCells(): void;
     sendResyncRequest(): boolean | void;
     flushSkinsMap(): void;
@@ -1221,7 +1234,6 @@ interface LmApplication {
     cacheQueue2: string[];
     cacheQueue3: string[];
     cacheQueue4: string[];
-    cacheQueueSkinAnimated: string[];
     /* (app-skins.js) render-frame.js: the frame's start time while a frame is drawn (0: none);
      * render-pixi-skin-gpu.js: the skin jobs' average ms (lmSkinJobsRun), shared with the GPU uploads */
     _lmTouchNow?: number;
@@ -1272,9 +1284,6 @@ interface LmApplication {
     lastSentCustomColor: string;
     lastSentPartyToken: string;
     lastSentServerToken: string;
-    /* the lastSent* fields the relay may still hold another value of (a flush on a living relay
-     * connection): sendPlayerData sends them once even when equal (an empty value too); null: none */
-    _lmRelayStale?: Partial<Record<LmLastSentKey, boolean>> | null;
     parties: string[];
     /* chat user id -> name */
     chatUsers: Record<string, string>;

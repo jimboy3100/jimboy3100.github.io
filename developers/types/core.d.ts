@@ -123,8 +123,6 @@ interface LmCell extends ogarbasicassembly {
     /* an Imsolo cell without a nick: its owner's name (packet-dispatcher.js, from the opcode 69 list);
      * any other cell's name is its nick (autoplay.js reads it) */
     name?: string | undefined;
-    /* anti.js: the mass history of an own cell, copied from window.playerCellsId */
-    historyMass?: number[] | undefined;
     /* multibox/mb-observations.js lmObsVelocity: when its speed (_lmVX / _lmVY) was last recomputed (the packets'
      * Date.now() clock, as updateTime; 0: no speed the motion-aware threat may use) and the authoritative
      * size (targetSize) that speed starts from (lmObsMotionConf's size-jump test) */

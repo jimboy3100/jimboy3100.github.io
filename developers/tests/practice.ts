@@ -918,26 +918,30 @@ S.SPLIT_MODES.forEach(mode => {
      * next Start keeps it instead of writing the old settings back */
     const ls: Record<string, string> = {};
     w.localStorage = { getItem: (k: string) => (k in ls ? ls[k] : null), setItem: (k: string, v: string) => { ls[k] = String(v); } };
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' }));
+    /* #269: lmPracticeCfg is a section of the one stored document: the import writes it through the page store */
+    const pageW = () => wObj['lmStore'] as { getItem(k: string): string | null; setItem(k: string, v: string): void };
+    const putCfg = (v: string) => { pageW().setItem('lmPracticeCfg', v); };
+    const cfgNow = (): unknown => JSON.parse(pageW().getItem('lmPracticeCfg') || 'null');
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' })));
     const beforeCfg = P.config().exercise;
     P.reloadCfg();
     try { P.start(); } catch (e) { }
     try { P.stop(); } catch (e) { }
     check('practice: an imported settings change is read again and kept by Start (' + beforeCfg + ' -> ' + P.config().exercise + ')',
-        beforeCfg !== 'split' && P.config().exercise === 'split' && (JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise === 'split');
+        beforeCfg !== 'split' && P.config().exercise === 'split' && (cfgNow() as { exercise: string }).exercise === 'split');
     /* an import during a run: restart() (HUD restart, Play after the run) does not write the run's
      * older settings back over the stored ones, and the next run uses the imported settings
      * (the stub DOM has no HUD: start() throws after the session is made, as in the check above) */
     try { P.start(); } catch (e) { }
     const runEx = P.state().exercise;
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' }));
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' })));
     P.reloadCfg();
     try { P.restart(); } catch (e) { }
-    const afterImport = [(JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise, P.state().exercise, P.config().exercise];
+    const afterImport = [(cfgNow() as { exercise: string }).exercise, P.state().exercise, P.config().exercise];
     /* a restart without an import repeats the run and still leaves the stored settings alone */
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' }));
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' })));
     try { P.restart(); } catch (e) { }
-    const again = [(JSON.parse(ls['lmPracticeCfg']) as { exercise: string }).exercise, P.state().exercise];
+    const again = [(cfgNow() as { exercise: string }).exercise, P.state().exercise];
     try { P.stop(); } catch (e) { }
     check('practice: an import during a run survives the restart, which uses it (' + runEx + ' -> ' + afterImport.join('/') + ', again ' + again.join('/') + ')',
         runEx === 'split' && afterImport.join() === 'dodge,dodge,dodge' && again.join() === 'escape,dodge');
@@ -1369,8 +1373,12 @@ S.SPLIT_MODES.forEach(mode => {
     /* #212 review (finding 6): a finished run is put over the records stored now (another tab's run stays);
      * when the storage refuses the save, the session copy keeps the run and the next one is put over it */
     {
-        const runTwice = (ls: { getItem(k: string): string | null; setItem(k: string, v: string): void }, between: () => void): string => {
-            const A = mkArena({ localStorage: ls });
+        /* (#269: lmPracticeStore is a section of the one stored document: another tab's run reaches this tab as a change of
+         * the document, its storage event) */
+        type PageEv = (ev: { key: string; newValue: string | null; storageArea: unknown }) => void;
+        const runTwice = (ls: { getItem(k: string): string | null; setItem(k: string, v: string): void }, between: (page: Record<string, unknown>, evs: PageEv[]) => void): string => {
+            const evs: PageEv[] = [];
+            const A = mkArena({ localStorage: ls, addEventListener: (t: string, fn: PageEv) => { if (t === 'storage') evs.push(fn); } });
             const N = 5;
             const step0 = A.PS.step, rr0 = A.PS.recordRun;
             const hist: number[] = [];
@@ -1380,7 +1388,7 @@ S.SPLIT_MODES.forEach(mode => {
                 A.P.start({}, { confirm: true });
                 A.tick(160); A.tick(40);
                 A.P.close();
-                between();
+                between(A.page, evs);
                 A.send(0);
                 for (let i = 0; i < 6; i++) A.tick(40);
                 A.P.stop(false);
@@ -1388,9 +1396,11 @@ S.SPLIT_MODES.forEach(mode => {
             return hist.join();
         };
         const kept: Record<string, string> = {};
-        const peer = runTwice({ getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } }, () => {
-            const st = JSON.parse(kept['lmPracticeStore'] || 'null') as { hist: unknown[] } | null;
-            if (st) { st.hist.push(st.hist[0]); kept['lmPracticeStore'] = JSON.stringify(st); }
+        const keptLs = { getItem: (k: string) => (k in kept ? kept[k]! : null), setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } };
+        const peer = runTwice(keptLs, (page, evs) => {
+            (page['lmStore'] as { flush(): boolean }).flush();
+            const doc = JSON.parse(kept['lmStore'] || '{}') as Record<string, unknown>, st = doc['lmPracticeStore'] as { hist: unknown[] } | undefined;
+            if (st) { st.hist.push(st.hist[0]); kept['lmStore'] = JSON.stringify(doc); evs.forEach((fn) => fn({ key: 'lmStore', newValue: kept['lmStore']!, storageArea: keptLs })); }
         });
         const full = runTwice({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } }, () => {});
         check('#212 review practice: a run is put over the records stored now (another tab\'s run stays: ' + peer + '), a refused save keeps the session copy (' + full + ')',

@@ -42,15 +42,10 @@ function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: strin
 function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode): LmSettingWriteResult | null {
     var live = defaultmapsettings as LmSettingsByName;
     if (mode !== 'load') {
-        if (key === 'jellyPhisycs') {
-            var m = lmCellPhysicsFromJelly(value, defaultmapsettings.cellPhysicsMode);
-            if (m === undefined) return null;
-            key = 'cellPhysicsMode';
-            value = m;
-        } else if (key === 'massFormat' && (value === 0 || (typeof value === 'string' && value.trim() !== '' && Number(value) === 0))) {
-            /* only the number 0 or the text "0": false, " " or [] are refused below like any other wrong value */
-            value = defaultmapsettings.massFormat === 1 ? 1 : 2;
-        }
+        var c = lmSettingChoiceOf(key, value);
+        if (!c) return null;
+        key = c[0];
+        value = c[1];
     }
     var v = lmSettingValue(key, value);
     if (v === undefined || !Object.prototype.hasOwnProperty.call(live, key)) return null;
@@ -58,13 +53,58 @@ function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode): 
     var k = key as LmSettingKey, previous = live[key];
     live[key] = v;
     lmSettingMirror(k);
-    if (k === 'cellPhysicsMode') {
-        /* the old switch is the copy of the choice */
-        lmCellPhysicsSync(defaultmapsettings);
-        lmSettingMirror('jellyPhisycs');
-    }
+    lmSettingCopiesSync(defaultmapsettings, [k], true);
     if (mode === 'user') lmSettingsHeldChoice(k, v);
     return { key: k, value: v, previous: previous, same: previous === v };
+}
+/* #266 FX-SET-02/03: the old keys that are copies of a choice (older scripts and versions read them, on
+ * defaultmapsettings and on window.ogario). Their one writer is here: every write of the choice (lmSettingWrite,
+ * the override layer and its end) writes its copies, and a write of a copy is the write of the choice it gives
+ * (lmSettingChoiceOf), so no reader folds the live settings again. A stored or imported set gets its choice from
+ * them once, at the storage and import boundary (lmFoldLegacySettings). */
+var LM_SETTING_COPIES: Readonly<Record<string, Readonly<Record<string, (choice: unknown) => boolean>>>> = {
+    cellPhysicsMode: { jellyPhisycs: function (c) { return c === 'jelly'; } },
+    massFormat: { shortMass: function (c) { return c === 2; } },
+    virMassType: { virMassShots: function (c) { return c === 2; } },
+    renderBackend: { pixiRenderer: function (c) { return c !== 'webgl'; }, webgl2Acceleration: function (c) { return c !== 'canvas'; } }
+};
+/* write the copies of each choice in keys (every choice when omitted) on s from its value; live (s is
+ * defaultmapsettings): their copy on window.ogario too */
+function lmSettingCopiesSync(s: LmSettingsValues, keys?: readonly string[], live?: boolean): void {
+    var bag = s as LmSettingsByName;
+    (keys || Object.keys(LM_SETTING_COPIES)).forEach(function (c) {
+        var copies = Object.prototype.hasOwnProperty.call(LM_SETTING_COPIES, c) ? LM_SETTING_COPIES[c] : undefined;
+        if (!copies || !Object.prototype.hasOwnProperty.call(bag, c)) return;
+        var from = copies;
+        Object.keys(from).forEach(function (k) {
+            var of = from[k];
+            if (!of) return;
+            bag[k] = of(bag[c]);
+            if (live) lmSettingMirror(k as LmSettingKey);
+        });
+    });
+}
+/* The key and value a write (not the load: a stored set is folded already) really writes: an old copy key
+ * gives its choice. jellyPhisycs the cell physics it gives (lmCellPhysicsFromJelly, #126); shortMass 12.3k
+ * or exact (Auto stays Auto: it never had an effect there); virMassShots the shots or the mass; pixiRenderer
+ * and webgl2Acceleration are read-only copies of the renderer: the choice in effect, so their value comes back.
+ * massFormat 0 of older scripts: the 12.3k or exact it shows. null: not a switch value (refused). */
+function lmSettingChoiceOf(key: string, value: unknown): [string, unknown] | null {
+    var s = defaultmapsettings;
+    if (key === 'jellyPhisycs') {
+        var m = lmCellPhysicsFromJelly(value, s.cellPhysicsMode);
+        return m === undefined ? null : ['cellPhysicsMode', m];
+    }
+    if (key === 'shortMass' || key === 'virMassShots' || key === 'pixiRenderer' || key === 'webgl2Acceleration') {
+        var b = lmSchemaBoolean(value);
+        if (b === undefined) return null;
+        if (key === 'shortMass') return ['massFormat', s.massFormat === 3 ? 3 : b ? 2 : 1];
+        if (key === 'virMassShots') return ['virMassType', b ? 2 : 1];
+        return ['renderBackend', s.renderBackend];
+    }
+    /* only the number 0 or the text "0": false, " " or [] are refused like any other wrong value */
+    if (key === 'massFormat' && (value === 0 || (typeof value === 'string' && value.trim() !== '' && Number(value) === 0))) return [key, s.massFormat === 1 ? 1 : 2];
+    return [key, value];
 }
 /* the copy of a setting on window.ogario (the connection object: older scripts read some settings there) */
 function lmSettingMirror(k: LmSettingKey): void {
@@ -104,8 +144,9 @@ function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValue
         var user = !held || live[k] !== held.forced ? live[k] : held.user;
         _lmSettingsHeld[k] = { owner: owner, forced: v, user: user };
         live[k] = v;
+        lmSettingMirror(k as LmSettingKey);
     });
-    lmCellPhysicsSync(defaultmapsettings);
+    lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
 /* end owner's overrides: a key still at its forced value gets the player's value back, a key the
  * player changed meanwhile keeps it. No save: the stored copy holds the player's values already. */
@@ -115,9 +156,10 @@ function lmSettingsClearOverrides(owner: string): void {
         var held = _lmSettingsHeld[k];
         if (!held || held.owner !== owner) return;
         if (live[k] === held.forced) live[k] = held.user;
+        lmSettingMirror(k as LmSettingKey);
         delete _lmSettingsHeld[k];
     });
-    lmCellPhysicsSync(defaultmapsettings);
+    lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
 /* A setting the player chose (setSettings) while an owner holds it: the player's value under the
  * override, also when it equals the forced one (live === forced cannot tell that choice apart).
@@ -152,8 +194,8 @@ function lmSettingsOverrideView(): LmSettingsValues {
         var held = _lmSettingsHeld[k];
         if (held && live[k] === held.forced) view[k] = held.user;
     });
-    /* the old switch is the copy of the player's choice */
-    lmCellPhysicsSync(view as LmSettingsValues);
+    /* the old copies follow the player's choices */
+    lmSettingCopiesSync(view as LmSettingsValues);
     return view;
 }
 function lmSettingsHeldSnapshot(): Record<string, { owner: string; forced: unknown; user: unknown }> {
@@ -171,6 +213,6 @@ function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unk
         var held = snap[k];
         if (held) _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };
     });
-    lmCellPhysicsSync(defaultmapsettings);
+    lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
 window._lmCore_setting_writer = true;

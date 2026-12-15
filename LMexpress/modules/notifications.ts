@@ -286,7 +286,7 @@
 
     function settings() { return root.legendmod5 || root.defaultmapsettings || {}; }
     function enabled() { return !!settings().notificationCentre; }
-    function storage() { try { return root.localStorage || null; } catch (e) { return null; } }
+    function storage() { try { return root.lmStore || root.localStorage || null; } catch (e) { return null; } }
     function now() { return Date.now(); }
 
     /* state, prefs: set by load(), which every user calls first (the casts below: after load()) */

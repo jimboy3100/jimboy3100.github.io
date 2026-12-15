@@ -489,7 +489,7 @@
             /* agar.io keeps #skipStats across a reload: so does the note that auto-respawn ticked it
              * (memory only, auto-respawn turned off after a reload left the box ticked) */
             if (this._lmSkipStatsByAutoResp === undefined) {
-                try { this._lmSkipStatsByAutoResp = window.localStorage.getItem('lmSkipStatsByAutoResp') === '1'; } catch (e) { this._lmSkipStatsByAutoResp = false; }
+                try { this._lmSkipStatsByAutoResp = (window.lmStore || window.localStorage).getItem('lmSkipStatsByAutoResp') === '1'; } catch (e) { this._lmSkipStatsByAutoResp = false; }
             }
             if (defaultmapsettings.autoResp) {
                 if (!$('#skipStats').prop('checked')) {
@@ -497,11 +497,11 @@
                     this.skipStats = true;
                     /* turned on for auto-respawn only: turned off again with it */
                     this._lmSkipStatsByAutoResp = true;
-                    try { window.localStorage.setItem('lmSkipStatsByAutoResp', '1'); } catch (e) { }
+                    try { (window.lmStore || window.localStorage).setItem('lmSkipStatsByAutoResp', '1'); } catch (e) { }
                 }
             } else if (this._lmSkipStatsByAutoResp) {
                 this._lmSkipStatsByAutoResp = false;
-                try { window.localStorage.removeItem('lmSkipStatsByAutoResp'); } catch (e) { }
+                try { (window.lmStore || window.localStorage).removeItem('lmSkipStatsByAutoResp'); } catch (e) { }
                 if ($('#skipStats').prop('checked')) $('#skipStats').click();
             }
         },

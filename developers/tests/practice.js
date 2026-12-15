@@ -840,7 +840,11 @@ S.SPLIT_MODES.forEach(mode => {
      * next Start keeps it instead of writing the old settings back */
     const ls = {};
     w.localStorage = { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); } };
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' }));
+    /* #269: lmPracticeCfg is a section of the one stored document: the import writes it through the page store */
+    const pageW = () => wObj['lmStore'];
+    const putCfg = (v) => { pageW().setItem('lmPracticeCfg', v); };
+    const cfgNow = () => JSON.parse(pageW().getItem('lmPracticeCfg') || 'null');
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'split'), { exercise: 'split' })));
     const beforeCfg = P.config().exercise;
     P.reloadCfg();
     try {
@@ -851,7 +855,7 @@ S.SPLIT_MODES.forEach(mode => {
         P.stop();
     }
     catch (e) { }
-    check('practice: an imported settings change is read again and kept by Start (' + beforeCfg + ' -> ' + P.config().exercise + ')', beforeCfg !== 'split' && P.config().exercise === 'split' && JSON.parse(ls['lmPracticeCfg']).exercise === 'split');
+    check('practice: an imported settings change is read again and kept by Start (' + beforeCfg + ' -> ' + P.config().exercise + ')', beforeCfg !== 'split' && P.config().exercise === 'split' && cfgNow().exercise === 'split');
     /* an import during a run: restart() (HUD restart, Play after the run) does not write the run's
      * older settings back over the stored ones, and the next run uses the imported settings
      * (the stub DOM has no HUD: start() throws after the session is made, as in the check above) */
@@ -860,20 +864,20 @@ S.SPLIT_MODES.forEach(mode => {
     }
     catch (e) { }
     const runEx = P.state().exercise;
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' }));
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'dodge'), { exercise: 'dodge' })));
     P.reloadCfg();
     try {
         P.restart();
     }
     catch (e) { }
-    const afterImport = [JSON.parse(ls['lmPracticeCfg']).exercise, P.state().exercise, P.config().exercise];
+    const afterImport = [cfgNow().exercise, P.state().exercise, P.config().exercise];
     /* a restart without an import repeats the run and still leaves the stored settings alone */
-    ls['lmPracticeCfg'] = JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' }));
+    putCfg(JSON.stringify(Object.assign(S.withDefaults({}, 'escape'), { exercise: 'escape' })));
     try {
         P.restart();
     }
     catch (e) { }
-    const again = [JSON.parse(ls['lmPracticeCfg']).exercise, P.state().exercise];
+    const again = [cfgNow().exercise, P.state().exercise];
     try {
         P.stop();
     }
@@ -1291,7 +1295,9 @@ S.SPLIT_MODES.forEach(mode => {
      * when the storage refuses the save, the session copy keeps the run and the next one is put over it */
     {
         const runTwice = (ls, between) => {
-            const A = mkArena({ localStorage: ls });
+            const evs = [];
+            const A = mkArena({ localStorage: ls, addEventListener: (t, fn) => { if (t === 'storage')
+                    evs.push(fn); } });
             const N = 5;
             const step0 = A.PS.step, rr0 = A.PS.recordRun;
             const hist = [];
@@ -1303,7 +1309,7 @@ S.SPLIT_MODES.forEach(mode => {
                 A.tick(160);
                 A.tick(40);
                 A.P.close();
-                between();
+                between(A.page, evs);
                 A.send(0);
                 for (let i = 0; i < 6; i++)
                     A.tick(40);
@@ -1315,11 +1321,14 @@ S.SPLIT_MODES.forEach(mode => {
             return hist.join();
         };
         const kept = {};
-        const peer = runTwice({ getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; } }, () => {
-            const st = JSON.parse(kept['lmPracticeStore'] || 'null');
+        const keptLs = { getItem: (k) => (k in kept ? kept[k] : null), setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
+        const peer = runTwice(keptLs, (page, evs) => {
+            page['lmStore'].flush();
+            const doc = JSON.parse(kept['lmStore'] || '{}'), st = doc['lmPracticeStore'];
             if (st) {
                 st.hist.push(st.hist[0]);
-                kept['lmPracticeStore'] = JSON.stringify(st);
+                kept['lmStore'] = JSON.stringify(doc);
+                evs.forEach((fn) => fn({ key: 'lmStore', newValue: kept['lmStore'], storageArea: keptLs }));
             }
         });
         const full = runTwice({ getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); } }, () => { });

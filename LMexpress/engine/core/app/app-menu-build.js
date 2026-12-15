@@ -531,7 +531,7 @@
                 /** @type {Record<string, unknown> | null} */
                 var undoSnap = null;
                 try {
-                    undoSnap = JSON.parse(window.localStorage.getItem(undoKey) || 'null');
+                    undoSnap = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null');
                 }
                 catch (e) { }
                 if (!undoSnap || typeof undoSnap !== 'object')
@@ -544,7 +544,7 @@
                     if (application._lmSettingsReadBlocked)
                         return;
                     try {
-                        window.localStorage.setItem(undoKey, JSON.stringify(s));
+                        (window.lmStore || window.localStorage).setItem(undoKey, JSON.stringify(s));
                     }
                     catch (e) { }
                 };
@@ -563,7 +563,7 @@
                 application._lmPresetUndoSync = function () {
                     var s = null;
                     try {
-                        s = JSON.parse(window.localStorage.getItem(undoKey) || 'null');
+                        s = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null');
                     }
                     catch (e) { }
                     undoSnap = s && typeof s === 'object' && !Array.isArray(s) ? s : null;
@@ -699,7 +699,7 @@
                     }
                     undoSnap = null;
                     try {
-                        window.localStorage.removeItem(undoKey);
+                        (window.lmStore || window.localStorage).removeItem(undoKey);
                     }
                     catch (e) { }
                     undoBtn.hide();

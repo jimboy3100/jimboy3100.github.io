@@ -867,107 +867,23 @@
         }
     }
 
-    /** Watch #toast-container and #chat-box via MutationObserver for shortcode processing. */
-    function initEmbedObserver() {
-        if (window._lmEmbedObserverInit) return;
-        window._lmEmbedObserverInit = true;
-
-        /** @type {Element[]} */
-        var chatPending: Element[] = [];
-        /** @type {number | null} */
-        var chatFlushTimer: number | null = null;
-        /** @param {Element | null} el */
-        function queueChatEl(el: Element | null) {
-            if (el && chatPending.indexOf(el) === -1) chatPending.push(el);
+    /* #266 FX-CHAT-01: application.displayChatMessage hands each chat line it shows (its chat box row or its popup)
+     * here once, after it handled the line's Legend Mod codes itself (isLegacyProtocolMessage: such a line is never
+     * shown). Its text and sender stay in window.MSGCOMMANDS / MSGNICK for their readers (parseServerCommand, older
+     * scripts); a chat box row is translated (chat-translation.js translateChatRow). Observers of #chat-box and
+     * #toast-container read the shown text again 50 ms later and ran the codes a second time, and a third observer
+     * (chat-translation) watched #chat-box; a removed row's or popup's video player ends with its node (the
+     * browser discards a removed frame; the chat's own teardown, _lmDisposeChatMedia, stops the ones still shown).
+     * source: 'team', 'public' or 'replay' (a replayed line is not read as anyone's command text). */
+    function lineShown(row: Element | null, nick: string, source: string) {
+        if (!row) return;
+        if (source === 'team' || source === 'public') {
+            var textEl = typeof row.querySelector === 'function' ? row.querySelector('.message-text') : null;
+            window.MSGCOMMANDS = textEl ? String(textEl.textContent || '') : '';
+            window.MSGNICK = String(nick || '');
         }
-        function flushChatEmbeds() {
-            chatFlushTimer = null;
-            var list = chatPending;
-            chatPending = [];
-            for (var i = 0; i < list.length; i++) {
-                var $el = $(list[i]);
-                if (!$el.closest(document.documentElement).length) continue;
-                var isToast = $el.is('.toast');
-                var msgEl = $el.find('.message-text[data-lm-chat-source]').first();
-                if (!msgEl.length || msgEl.attr('data-lm-done')) continue;
-                var source = msgEl.attr('data-lm-chat-source');
-                msgEl.attr('data-lm-done', '1');
-                /* Do not interpret normal notifications, nicknames, historical or replayed chat. */
-                if (source !== 'team' && source !== 'public') continue;
-                if (typeof window.lmReplayActive === 'function' && window.lmReplayActive()) continue;
-                window.MSGCOMMANDS = msgEl.text();
-                window.MSGNICK = ($el.find('.message-nick').first().text() as string).replace(/: $/, '');
-                if (!window.MSGCOMMANDS) continue;
-                try { MsgCommands1(window.MSGCOMMANDS, window.MSGNICK, isToast ? $el : msgEl, source === 'team'); }
-                catch (e) { console.warn('[LM] chat command failed:', e); }
-            }
-        }
-        /* mutations: MutationRecords, or one record-like entry for an existing container */
-        /** @param {ArrayLike<{ target: Node, addedNodes: ArrayLike<Node> }>} mutations @param {string} selector */
-        function processChatEmbeds(mutations: ArrayLike<{ target: Node, addedNodes: ArrayLike<Node> }>, selector: string) {
-            for (var i = 0; i < mutations.length; i++) {
-                var m = mutations[i];
-                var t = m.target && m.target.nodeType === 3 ? m.target.parentNode : m.target;
-                if (t && t.nodeType === 1) queueChatEl(/** @type {Element} */ ((t) as Element).closest(selector));
-                for (var j = 0; j < m.addedNodes.length; j++) {
-                    /** @type {Node | null} */
-                    var n: Node | null = m.addedNodes[j];
-                    if (n && n.nodeType === 3) n = n.parentNode;
-                    if (!n || n.nodeType !== 1) continue;
-                    queueChatEl(/** @type {Element} */ ((n) as Element).closest(selector));
-                    var inner = /** @type {Element} */ ((n) as Element).querySelectorAll(selector);
-                    for (var q = 0; q < inner.length; q++) queueChatEl(inner[q]);
-                }
-            }
-            if (chatPending.length && !chatFlushTimer) chatFlushTimer = setTimeout(flushChatEmbeds, 50);
-        }
-
-        function disposeRemovedNodes(mutations: ArrayLike<{ removedNodes?: ArrayLike<Node> }>) {
-            var appObj = window.application;
-            if (!appObj || typeof appObj._lmDisposeChatMedia !== 'function') return;
-            for (var i = 0; i < mutations.length; i++) {
-                var rem = mutations[i] && mutations[i]!.removedNodes;
-                if (!rem || !rem.length) continue;
-                for (var j = 0; j < rem.length; j++) {
-                    var rn = rem[j];
-                    if (rn && rn.nodeType === 1) appObj._lmDisposeChatMedia(rn);
-                }
-            }
-        }
-
-        var toastObs = new MutationObserver(function (mutations) {
-            disposeRemovedNodes(mutations);
-            processChatEmbeds(mutations, '.toast.toast-success');
-        });
-        /** @type {HTMLElement | null} */
-        var observedToastEl: HTMLElement | null = null;
-        var attachToastObs = function () {
-            var el = document.getElementById('toast-container');
-            if (el && el !== observedToastEl) {
-                observedToastEl = el;
-                toastObs.disconnect();
-                toastObs.observe(el, { childList: true, subtree: true });
-                processChatEmbeds([{ target: el, addedNodes: el.children }], '.toast.toast-success');
-            }
-        };
-        var startBodyAndChatObs = function () {
-            attachToastObs();
-            if (document.body) {
-                new MutationObserver(attachToastObs).observe(document.body, { childList: true, subtree: false });
-            }
-            var chatBoxEl = document.getElementById('chat-box');
-            if (chatBoxEl) {
-                new MutationObserver(function (mutations) {
-                    disposeRemovedNodes(mutations);
-                    processChatEmbeds(mutations, '.message');
-                }).observe(chatBoxEl, { childList: true, subtree: true, characterData: true });
-            }
-        };
-        if (document.body) {
-            startBodyAndChatObs();
-        } else if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-            document.addEventListener('DOMContentLoaded', startBodyAndChatObs, { once: true });
-        }
+        var i18n = window.LM && window.LM.i18n;
+        if (i18n && typeof i18n.translateChatRow === 'function') i18n.translateChatRow(row);
     }
 
     LM.chat.youtubeId          = _lmYoutubeId;
@@ -987,8 +903,10 @@
     LM.chat.isLegendExpress    = isLegendExpress;
     LM.chat.parseServerCommand = MsgServCommandsreturner;
     LM.chat.universalChatFix   = Universalchatfix;
-    LM.chat.initEmbedObserver  = initEmbedObserver;
+    LM.chat.lineShown          = lineShown;
 
+    /* the old window names of the same functions: public names older scripts and addons call (#266
+     * FX-CHAT-08: kept as thin aliases; LM.chat is the owner, Legend Mod's own code calls it) */
     if (typeof window._lmYoutubeId !== 'function')           window._lmYoutubeId           = _lmYoutubeId;
     if (typeof window._lmHostIs !== 'function')              window._lmHostIs              = _lmHostIs;
     if (typeof window._lmSafeChatUrl !== 'function')         window._lmSafeChatUrl         = _lmSafeChatUrl;

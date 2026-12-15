@@ -62,14 +62,14 @@
         /* a blocked storage throws: as nothing stored. Inline: an old page or saved copy can load this file
          * without utils/_namespace.js (window.lmUtil) */
         try {
-            cfg.prefix = localStorage.getItem('prefix');
-            cfg.lang = localStorage.getItem('lang');
+            cfg.prefix = (window.lmStore || window.localStorage).getItem('prefix');
+            cfg.lang = (window.lmStore || window.localStorage).getItem('lang');
         }
         catch (e) { }
         if (cfg.prefix != null && cfg.prefix !== fitPrefix(cfg.prefix)) {
             cfg.prefix = fitPrefix(cfg.prefix);
             try {
-                localStorage.setItem('prefix', cfg.prefix);
+                (window.lmStore || window.localStorage).setItem('prefix', cfg.prefix);
             }
             catch (e) { }
         }
@@ -329,12 +329,12 @@
         function fnConfigSave() {
             cfg.prefix = fitPrefix(String($('#voice-prefix').val() || ''));
             try {
-                localStorage.setItem('prefix', cfg.prefix);
+                (window.lmStore || window.localStorage).setItem('prefix', cfg.prefix);
             }
             catch (e) { }
             cfg.lang = /** @type {string} */ ($('#voice-lang').val());
             try {
-                localStorage.setItem('lang', cfg.lang);
+                (window.lmStore || window.localStorage).setItem('lang', cfg.lang);
             }
             catch (e) { }
             if (recognition) {

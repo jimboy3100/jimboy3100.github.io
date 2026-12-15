@@ -73,9 +73,8 @@
                 if (cache[act[a]])
                     use.set(act[a], now);
             }
-            /* '_cached[object Object]': the key cacheSkinAnimated writes ('_cached' + the cache
-             * object), counted and dropped with its URL (#74 PX-CPU-SKIN-IDENTITY) */
-            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4', '_cached[object Object]'];
+            /* the canvases of a URL (lmSkinSuffix), counted and dropped with it (#74 PX-CPU-SKIN-IDENTITY) */
+            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
             var /** @type {[string, number, number][]} */ held = [];
             /* every picture is counted once, by object (#74 PX-SKIN-MEMORY-BOUNDS): the same image
              * under two URLs, in a job and in the memory cache */
@@ -398,7 +397,7 @@
             var mem = window._skinMemoryCache;
             var aliases = this._skinUrlAlias || (this._skinUrlAlias = {});
             var self = this;
-            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4', '_cached[object Object]'];
+            var suffixes = ['', '_cached', '_cached2', '_cached3', '_cached4'];
             var promoteUrl = function (u) {
                 if (!u || typeof u !== 'string')
                     return u;

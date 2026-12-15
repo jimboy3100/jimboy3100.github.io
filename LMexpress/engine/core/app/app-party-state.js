@@ -102,44 +102,79 @@
             this.flushChatData();
             this.cancelTargeting();
         },
-        /* Forget what was sent on the previous relay connection, so the next
-         * sendPartyData() sends nick, tag, skin, colour and tokens again.
-         * fresh: a new relay socket (the relay onopen), which holds none of them yet, so an empty one
-         * need not be sent. Otherwise (a flush while the relay connection stays: a server change) the
-         * relay still holds what it was sent before: each is sent once even when it is empty now (an
-         * emptied party token, nick, skin or colour was never sent, the relay kept the old one and the
-         * relay wrapper's cache sent it again on every reopen). */
-        /** @param {boolean} [fresh] */
-        _lmResetSentPartyData(fresh) {
-            this.lastSentNick = '';
-            this.lastSentClanTag = null;
-            this.lastSentSkinURL = '';
-            this.lastSentCustomColor = '';
-            this.lastSentPartyToken = '';
-            this.lastSentServerToken = '';
-            this._lmMetaSentKey = null;
-            this._lmRelayStale = fresh ? null : {
-                lastSentNick: true, lastSentClanTag: true, lastSentSkinURL: true,
-                lastSentCustomColor: true, lastSentPartyToken: true, lastSentServerToken: true
+        /* #266 FX-CHAT-05 (#267): one sent-state record per relay socket: what it was sent of nick, tag, skin,
+         * colour and tokens (opcodes 10-16), which sendPlayerData does not send again. A new socket, and each
+         * open of one (open: the relay onopen, also the relay wrapper's own reopen of its inner socket, which
+         * replays no cache for us: _lmOpenOwner), starts a new record: it holds nothing yet, so an empty value
+         * need not go out. forget (flushPartyData: a server change while the socket stays): the relay still
+         * holds what it was sent before, so each goes out once even when it is equal or empty now (an emptied
+         * party token, nick, skin or colour was never sent and the relay kept the old one). The application's
+         * lastSent* names read and write this record (app-core.js). */
+        /** @param {boolean} [open] */
+        _lmRelaySent(open) {
+            var rec = this._lmSentRec;
+            if (rec && !open && rec.socket === this.socket)
+                return rec;
+            var empty = function () {
+                return {
+                    lastSentNick: '', lastSentClanTag: null, lastSentSkinURL: '',
+                    lastSentCustomColor: '', lastSentPartyToken: '', lastSentServerToken: ''
+                };
             };
+            var held = empty();
+            var unsure = {};
+            return (this._lmSentRec = {
+                socket: this.socket,
+                held: held,
+                needs: function (name, value) { return held[name] === null || held[name] !== value || unsure[name] === true; },
+                mark: function (name, value) { held[name] = value; unsure[name] = false; },
+                forget: function () {
+                    var none = empty();
+                    for (var k in none) {
+                        var key = k;
+                        held[key] = none[key];
+                        unsure[key] = true;
+                    }
+                }
+            });
+        },
+        /* #266 FX-CHAT-03: what the team list (top5) gives, built where the list is built (updateTeamPlayers) or
+         * emptied (flushPartyData, flushSkinsMap), so it never belongs to an older list: the teammates' nicks with
+         * their Multibox players' (#255; window.teammatenicks and teammatelegendmodnicks: autoplay and scripts read
+         * them), their Set for the per-cell teammate check, and the skins teammates' cells draw (the row's skin) */
+        _lmTeamDerivedSync() {
+            var top5 = this.top5 || [], nicks = [], app = this;
+            for (var i = 0; i < top5.length; i++) {
+                /* a teammate without a nick names no one: with one, every unnamed row of the board was a teammate's */
+                if (top5[i].nick)
+                    nicks.push(top5[i].nick);
+                var slots = top5[i]._lmSlots;
+                for (var s = 1; slots && s < slots.length; s++) {
+                    if (slots[s].nick && nicks.indexOf(slots[s].nick) < 0)
+                        nicks.push(slots[s].nick);
+                }
+            }
+            window.teammatelegendmodnicks = nicks;
+            window.teammatenicks = nicks;
+            window._lmTeammateNickSet = new Set(nicks);
+            if (top5.length)
+                window._lmTeamSkins = lmTeamSkinMap(top5, function (u) { return app.checkSkinURL(u); }, window._lmBlankSkins);
+            else
+                delete window._lmTeamSkins;
         },
         flushPartyData() {
             this.teamPlayers = [];
-            /* These derived rows/skin aliases belong to the old relay roster. Do not let a
-             * later leaderboard rebuild resurrect them before the new roster arrives. */
+            /* the old relay roster's rows and what they gave (nicks, their Set, skins): a player of such a nick on
+             * the new server was marked a teammate until the next list (#255 R20) */
             this.top5 = [];
-            delete window._lmTeamSkins;
-            /* #255 R20: and the old roster's teammate nicks (leaderboard.js builds them again from the new list): a player
-             * of such a nick on the new server was marked a teammate until the next leaderboard */
-            window.teammatenicks = [];
-            window.teammatelegendmodnicks = [];
-            window._lmTeammateNickSet = new Set();
+            this._lmTeamDerivedSync();
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;
             this._lmTeamUnitsSent2 = false;
             this.parties = [];
-            this._lmResetSentPartyData();
+            this._lmRelaySent().forget();
+            this._lmMetaSentKey = null;
         },
         flushCells() {
             this.cells = {};
@@ -172,7 +207,7 @@
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
             this.top5 = [];
-            delete window._lmTeamSkins;
+            this._lmTeamDerivedSync();
             /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
              * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
             this.nickSkinSeen = Object.create(null);

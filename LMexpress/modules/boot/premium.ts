@@ -20,7 +20,7 @@
     /* Thanks to the players of the builds before 2026-11-28: once per browser (lmLegacyCheck = date of
      * the check), a browser with Legend Mod data of an earlier build gets a permanent Premium licence. */
     /** @param {Storage} ls */
-    function _lmLegacyPremiumCheck(ls: Storage) {
+    function _lmLegacyPremiumCheck(ls: Pick<Storage, 'getItem' | 'setItem'>) {
         try {
             if (ls.getItem('lmLegacyCheck') !== null) return false;
             var lic = ls.getItem('proLicenceUID');
@@ -47,8 +47,9 @@
 
     /* blocked storage (a third-party frame, a strict privacy mode) throws already on reading
      * window.localStorage: no check then, and no licence, as with nothing stored */
-    var _lmLs: Storage | null = null;
-    try { _lmLs = localStorage; } catch (e) { }
+    /* #269: through the one stored document (timesopened is a section of it; any other key is the storage itself) */
+    var _lmLs: Pick<Storage, 'getItem' | 'setItem'> | null = null;
+    try { _lmLs = window.lmStore || localStorage; } catch (e) { }
     if (_lmLs && _lmLegacyPremiumCheck(_lmLs)) _lmLegacyPremiumToast(0);
 
     window.proLicenceUID = window.lmUtil.lsGet('proLicenceUID');

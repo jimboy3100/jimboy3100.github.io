@@ -521,8 +521,9 @@
         }
         return JSON.stringify(st).length <= max;
     }
+    /* #269: through the one stored document (its sections; any other key the storage itself) */
     function store() { try {
-        return W.localStorage || null;
+        return W.lmStore || W.localStorage || null;
     }
     catch (e) {
         return null;

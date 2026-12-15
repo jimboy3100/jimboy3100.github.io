@@ -127,7 +127,7 @@
             var v = localStorage.getItem('languagemod');
             if (v && v !== 'null')
                 return false;
-            return !localStorage.getItem('lmLangAsked');
+            return !(window.lmStore || window.localStorage).getItem('lmLangAsked');
         }
         catch (e) {
             return false;
@@ -207,7 +207,7 @@
         if (typeof window.lmPromoChrome === 'function')
             window.lmPromoChrome('#lm-lang-first');
         var asked = function () { try {
-            localStorage.setItem('lmLangAsked', '1');
+            (window.lmStore || window.localStorage).setItem('lmLangAsked', '1');
         }
         catch (err) { } };
         /* the Hotkeys window's "Close window" key (#233): the shared window controller on the close route while it is

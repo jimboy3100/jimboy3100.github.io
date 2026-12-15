@@ -41,7 +41,7 @@
     function markSkinsAsSeen(skins: LmShopSkinEntry[] | null | undefined) {
         var maxId = _getMaxGameplayId(skins);
         if (maxId > 0) {
-            try { localStorage.setItem(_LM_SEEN_KEY, String(maxId)); } catch (e) {}
+            try { (window.lmStore || window.localStorage).setItem(_LM_SEEN_KEY, String(maxId)); } catch (e) {}
         }
     }
 
@@ -49,7 +49,7 @@
     /** @param {LmShopSkinEntry[]} skins @param {number} [limit] @returns {LmShopSkinEntry[]} */
     function getNewestSkins(skins: LmShopSkinEntry[], limit?: number): LmShopSkinEntry[] {
         var threshold = 0;
-        try { threshold = Number(localStorage.getItem(_LM_SEEN_KEY)) || 0; } catch (e) {}
+        try { threshold = Number((window.lmStore || window.localStorage).getItem(_LM_SEEN_KEY)) || 0; } catch (e) {}
         var seen = threshold > 0;
 
         var list = [];
@@ -76,7 +76,7 @@
                 if (list[k].id > cutoff) list[keep++] = list[k];
             }
             list.length = keep;
-            try { localStorage.setItem(_LM_SEEN_KEY, String(cutoff)); } catch (e) {}
+            try { (window.lmStore || window.localStorage).setItem(_LM_SEEN_KEY, String(cutoff)); } catch (e) {}
         }
 
         if (list.length === 0) return [];

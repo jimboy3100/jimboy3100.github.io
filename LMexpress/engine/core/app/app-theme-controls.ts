@@ -5,7 +5,6 @@
  */
 (function () {
     var Settings = window.Settings;
-    var ogario = window.ogario;
     window._lmMergeDescriptors(Settings, {
         addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter) {
             var ds: LmThemeByName = defaultSettings;
@@ -51,13 +50,15 @@
                 });
             } else pk.each(function (this: HTMLElement) { make(this); });
             pk.on('changeColor.colorpicker', /* @param {{ color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }} evt the colorpicker event (vendor plugin) */ function (evt: { color: { toHex(): string, toRGB(): { r: number, g: number, b: number, a: number } } }) {
+                var val: string;
                 if (format === 'rgba') {
                     var color = evt.color.toRGB();
-                    ds[name] = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
+                    val = 'rgba(' + color['r'] + ',' + color['g'] + ',' + color['b'] + ',' + color['a'] + ')';
                 } else {
-                    ds[name] = evt.color.toHex();
+                    val = evt.color.toHex();
                 }
-                if (ogario.hasOwnProperty(name)) ogario[name] = ds[name];
+                /* the one theme write (lmThemeWrite), with its ogario copy */
+                if (lmThemeWrite(name, val) === undefined) return;
                 if (callback) app[callback]();
             });
         },
@@ -218,17 +219,12 @@
             $('#' + name + '-slider').val(ds[name]);
             var app = this;
             $('#' + name + '-slider').on('input',  function (this: HTMLInputElement) {
-                /* the schema again: a value set from a script (val() + input) may be off the steps */
+                /* the one theme write (lmThemeWrite): fitted again, as a value set from a script (val() + input)
+                 * may be off the steps, with its ogario copy */
                 var t = parseFloat($(this).val());
-                var fit = Object.prototype.hasOwnProperty.call(LM_THEME_DEFAULTS, name) ? lmThemeValue(name, t) : (Number.isFinite(t) ? t : undefined);
+                var fit = lmThemeWrite(name, Number.isFinite(t) ? t : undefined);
                 if (fit === undefined) return;
-                /* a slider setting: its fitted value is a number */
-                t =  ((fit) as number);
-                $('#' + name + '-value').text(t);
-                ds[name] = t;
-                if (ogario.hasOwnProperty(name)) {
-                    ogario[name] = t;
-                }
+                $('#' + name + '-value').text(String(fit));
                 if (callback) app[callback]();
             });
         },
@@ -240,9 +236,7 @@
             $('#' + name).prop('checked', ds[name] === true);
             var app = this;
             $('#' + name).on('change',  function (this: HTMLInputElement) {
-                if (ds[name] === this.checked) return;
-                ds[name] = this.checked;
-                if (ogario.hasOwnProperty(name)) ogario[name] = ds[name];
+                if (ds[name] === this.checked || lmThemeWrite(name, this.checked) === undefined) return;
                 if (callback) app[callback]();
             });
         },
@@ -258,7 +252,8 @@
             $('#' + name).val(ds[name] == null ? '' : String(ds[name]));
             var app = this;
             $('#' + name).on('input',  function (this: HTMLInputElement) {
-                ds[name] = this.value;
+                /* the one theme write (lmThemeWrite): a value the setting refuses changes nothing */
+                if (lmThemeWrite(name, this.value) === undefined) return;
                 app[callback]();
             });
             /* the reset button to the theme default (the Settings tab's helper; its input event runs the

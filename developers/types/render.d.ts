@@ -1642,11 +1642,8 @@ interface DrawRender {
     /* materialKind: 'border' | 'grid' | 'food' ... ('border' is always 1) */
     getLegendWorldLandMaterialAlpha(worldX: number, worldY: number, materialKind?: string): number;
     getLegendWorldAttachedRenderPoint(worldX: number, worldY: number, out?: LmElMapPoint): LmElMapPoint;
-    /* runs callback with the cell moved to its deformed position; its result (undefined without a cell) */
-    withLegendWorldDeformedCellRenderState(cell: LmCell, callback: (() => unknown) | ((ctx: CanvasRenderingContext2D, cellMoved?: boolean) => unknown), ctx?: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
     /* cellMoved: cell.draw's second argument (none: false) */
     drawLegendWorldDeformedCanvasCell(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
-    _elDeformedCellDraw(cell: LmCell, ctx: CanvasRenderingContext2D, cellMoved?: boolean): unknown;
     /* direction +1 / -1 (see _elMapDeform.direction) */
     spawnLegendWorldMapDebris(direction: number, count: number, strength: number): void;
     updateLegendWorldMapDebris(dt: number): void;
@@ -1824,14 +1821,10 @@ interface DrawRender {
     _lmGlMarkQuad(src: LmMarkSource | null | undefined, x: number, y: number, w: number | undefined, h: number | undefined, z: number, alpha: number): boolean;
     /* which: 0 FB badge / special effect (+ multibox ring), 1 teammate indicator, 2 chat bubble */
     _lmGlMarks(cell: LmCell, which: 0 | 1 | 2): void;
-    _lmGlChatMoved(cell: LmCell, c: LmMarkCtx, ce: LmChatBubbleLine | null): void;
     /* true: the Expanding Land map deformation is on (c.dx / dy hold the moved centre) */
     _lmMarkAt(cell: LmCell, c: LmMarkCtx): boolean;
     _lmGlMerge(cell: LmCell): void;
-    _lmGlMergeMoved(cell: LmCell, c: LmMarkCtx): void;
     _lmGlFg(cell: LmCell, c: LmMarkCtx, y: number): void;
-    _lmGlFgMoved(cell: LmCell, c: LmMarkCtx, y: number): void;
-    _lmFgMvMake(): () => void;
     _lmGlFgDone(cell: LmCell): boolean;
     _lmGlRingOne(cell: LmCell): void;
     _lmGlMarked(cell: LmCell): boolean;
@@ -1841,11 +1834,6 @@ interface DrawRender {
     drawPixiCellText(cell: LmCell): void;
     /* assigned only */
     _lmClProbe: HTMLCanvasElement | null;
-    /* the arguments of _lmGlFgMoved for _lmFgMvFn (null between calls) */
-    _lmFgMvCell: LmCell | null;
-    _lmFgMvCtx: LmMarkCtx | null;
-    _lmFgMvFn: () => void;
-    _lmFgMvY: number;
     _lmMassBusy: boolean;
     _lmMassBytes: number;
     _lmMassDeferred: number;

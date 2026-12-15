@@ -154,7 +154,7 @@ window.lmHudBg = (function () {
         KEYS.forEach(function (k) {
             var v = null;
             try {
-                v = localStorage.getItem(k[1]);
+                v = (window.lmStore || window.localStorage).getItem(k[1]);
             }
             catch (e) { }
             if (v && v !== 'null')
@@ -216,7 +216,7 @@ function _lmSessionStats(update) {
     /* #212: a refused read leaves the stored counts alone (the write below would replace them) */
     var read = false;
     try {
-        var raw = sessionStorage.getItem('lmSessionStats');
+        var raw = (window.lmStore && window.lmStore.session || window.sessionStorage).getItem('lmSessionStats');
         read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
@@ -231,7 +231,7 @@ function _lmSessionStats(update) {
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
         if (read) {
             try {
-                sessionStorage.setItem('lmSessionStats', JSON.stringify(s));
+                (window.lmStore && window.lmStore.session || window.sessionStorage).setItem('lmSessionStats', JSON.stringify(s));
             }
             catch (e) { }
         }
@@ -339,7 +339,7 @@ function _lmPersonalBests(update) {
     var read = false;
     var raw = null;
     try {
-        raw = localStorage.getItem('lmPersonalBests');
+        raw = (window.lmStore || window.localStorage).getItem('lmPersonalBests');
         read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
@@ -363,7 +363,7 @@ function _lmPersonalBests(update) {
         res.best = s;
         if (read) {
             try {
-                localStorage.setItem('lmPersonalBests', JSON.stringify(s));
+                (window.lmStore || window.localStorage).setItem('lmPersonalBests', JSON.stringify(s));
             }
             catch (e) { }
         }
@@ -381,7 +381,7 @@ function _lmMatchHistory(add) {
     var read = false;
     var raw = null;
     try {
-        raw = localStorage.getItem('lmMatchHistory');
+        raw = (window.lmStore || window.localStorage).getItem('lmMatchHistory');
         read = true;
         if (raw) {
             var o = JSON.parse(raw);
@@ -401,7 +401,7 @@ function _lmMatchHistory(add) {
             list = list.slice(list.length - 50);
         if (read) {
             try {
-                localStorage.setItem('lmMatchHistory', JSON.stringify(list));
+                (window.lmStore || window.localStorage).setItem('lmMatchHistory', JSON.stringify(list));
             }
             catch (e) { }
         }
@@ -711,7 +711,7 @@ function _lmMatchHistoryPaint(host) {
         if (!window.confirm(_lmMhAsk))
             return;
         try {
-            localStorage.removeItem('lmMatchHistory');
+            (window.lmStore || window.localStorage).removeItem('lmMatchHistory');
         }
         catch (er) { }
         fill();

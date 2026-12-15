@@ -506,7 +506,7 @@
                     /* the merge rings of split own cells (drawPostCellOverlays: the same setting rule;
                      * a multibox unit counts its own cells, _lmUnitSplit) */
                     (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.mergeRings !== false &&
-                        !(window.ExternalScripts && defaultmapsettings.mergeTimer === true) &&
+                        !(window.MergeTimerController && window.MergeTimerController.secondsOn()) &&
                         ((LM.playerCells && LM.playerCells.length > 1) || (LM.playerCellsMulti && LM.playerCellsMulti.length > 1 && this._lmUnitSplit()))) ||
                     /* the Canvas2D cursor bubbles and line split guide (no PixiJS layer: _pxO) */
                     (!_pxO && (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && defaultmapsettings.cursorTracking && defaultmapsettings.bubbleCursorTracker) ||
@@ -543,13 +543,9 @@
             /* WebGL frame: the cells sit above this canvas, so the pie is drawn on the overlay canvas further down */
             var _lmPieOnOverlay = false;
             if (LM.gameMode === ':teams') {
-                // Agar2: redraw pie if canvas wasn't ready when op50 first arrived
-                if (LM.serverType === 'agar2' && LM.pieChart && LM.pieChart.length && this.canvasWidth > 0) {
-                    try {
-                        this.drawPieChart();
-                    }
-                    catch (ePieChart) { }
-                }
+                /* the pie is drawn by its owner: on opcode 50 and when the view is sized
+                 * (resizeCanvas: also a pie whose opcode 50 came before the canvas had a size),
+                 * not again every frame (#266 FX-RENDER-22) */
                 _lmPieOnOverlay = !!(this._lmFrameGL && this.overlayCanvas);
                 /* naturalWidth: none on a canvas (undefined > 0 is false) */
                 if (!_lmPieOnOverlay && this.pieChart && !this.pieChart._failed && (this.pieChart.width > 0 || (this.pieChart.naturalWidth) > 0)) {

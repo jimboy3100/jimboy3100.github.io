@@ -138,7 +138,8 @@
         })(Number(num));
     }
 
-    /* dosendmsgcommand global — the frozen file also defines it, so guard. */
+    /* dosendmsgcommand global: a public name older scripts call (#266 FX-CHAT-08); an older page that
+     * defined it first keeps its own */
     if (typeof window.dosendmsgcommand === 'undefined') {
         window.dosendmsgcommand = function () {
             dosendmsgcommand(window.commandMsg, window.otherMsg);

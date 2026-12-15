@@ -147,7 +147,7 @@ function loadSpecialEffectSkin(_e?: unknown) {
         return;
     }
     /* kept for the next start; a blocked or full storage keeps this session's choice */
-    try { localStorage.setItem('isActualUsingSpecialEffectsSkin', pick); } catch (e) { }
+    try { (window.lmStore || window.localStorage).setItem('isActualUsingSpecialEffectsSkin', pick); } catch (e) { }
     /* (pick passed _lmIsSpfxIdValid: letters, digits, _ and ; only, nothing to escape for the toast) */
     toastr.info(lmT('shop.activated', [pick]));
     /* on here at once; the relay sends it when there is one (nothing more is sent from here) */
@@ -165,7 +165,7 @@ function _lmShopStop() {
         _lmShopRender();
         return;
     }
-    try { localStorage.removeItem('isActualUsingSpecialEffectsSkin'); } catch (e) { }
+    try { (window.lmStore || window.localStorage).removeItem('isActualUsingSpecialEffectsSkin'); } catch (e) { }
     if (had) toastr.info(lmT('shop.erased'));
     _lmShopRender();
 }

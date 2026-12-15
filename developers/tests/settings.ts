@@ -1264,6 +1264,28 @@ if (groups.on()) {
         check('#126: a confirmed own split bulges the parent toward its piece (LM.liquidSplit); a refused split request none; none while Liquid does not run',
             on.refused === 0 && on.split === 1 && hit[0] === on.a && (hit[1] as number) > 0 && hit[2] === 0 && off.split === 0, [on.refused, on.split, off.split]);
     }
+    /* #266 FX-RENDER-23 / 24: the readers ask MergeTimerController.secondsOn (not the always-true
+     * window.ExternalScripts); the legacy table window.playerCellsId and its historyMass have one
+     * writer, mergetimer.js: one sample per accepted update (not per drawn frame), newest first, 10 at most */
+    {
+        const MT = real as { onWorldCommit(o: unknown, c: unknown[]): void; secondsOn?(): boolean };
+        const keepLm = ctx.legendmod, keepPerf = ctx['performance'], keepTable = ctx['playerCellsId'], keepMt = S.mergeTimer;
+        let tNow = 90000;
+        ctx['performance'] = { now: () => (tNow += 40) };
+        const cellA: Record<string, unknown> = { id: 5, targetSize: 100, targetX: 0, targetY: 0, isPlayerCell: true };
+        const owner = { _connectSeq: 9, indexedCells: { 5: cellA } };
+        ctx.legendmod = owner; ctx['playerCellsId'] = {};
+        S.mergeTimer = true;
+        for (let k = 0; k < 12; k++) { cellA['targetSize'] = 100 + k; MT.onWorldCommit(owner, [cellA]); }
+        const ent = (ctx['playerCellsId'] as Record<string, { historyMass?: number[] }>)['5'];
+        const hm = ent && ent.historyMass ? ent.historyMass : [];
+        const sOn = typeof MT.secondsOn === 'function' && MT.secondsOn();
+        S.mergeTimer = false;
+        const sOff = typeof MT.secondsOn === 'function' && MT.secondsOn();
+        S.mergeTimer = keepMt; ctx.legendmod = keepLm; ctx['performance'] = keepPerf; ctx['playerCellsId'] = keepTable;
+        check('#266 FX-RENDER-23/24: playerCellsId historyMass written by mergetimer.js once per accepted update (newest first, 10 at most); secondsOn follows the Merge timer setting',
+            hm.length === 10 && hm[0] === 111 * 111 / 100 && hm[9] === 102 * 102 / 100 && sOn && !sOff, [hm.length, hm[0], sOn, sOff]);
+    }
     /* #126 A26 §5: a confirmed own pop (an own cell ate a virus in the update of the parent's loss and
      * the set adds up with the virus gained) goes to LM.liquidPop, not liquidSplit, and its piece to
      * LM.liquidPiece with the one parent, its launch from the parent's place before and its mass share;
@@ -2272,29 +2294,64 @@ const F = vm.runInContext('({\n' + mainAst.span('setShowFood') + mainAst.span('o
     setShowFood(): void; onPlay(): void; onSpectate(): void;
 };
 F.play = F.hideMenu = F.onJoin = F.sendPlayerJoin = function () { };
+/* the food drawn (drawFood): the player's choice showFood unless Auto hide food hides it (#266 FX-RENDER-18) */
+const foodDrawn = () => rd(ctx.ogario, 'showFood') === true && rd(ctx.ogario, '_lmFoodAutoHid') !== true;
 S.autoHideFood = true;
 F.setShowFood(); F.onPlay();
-check('auto hide food on, food hidden by the player, Play: it stays hidden', ctx.ogario['showFood'] === false);
+check('auto hide food on, food hidden by the player, Play: it stays hidden', !foodDrawn());
 F.onSpectate(); app2.setSettings('autoHideFood', false);
-check('then spectating and auto hide food off: still hidden', ctx.ogario['showFood'] === false);
+check('then spectating and auto hide food off: still hidden', !foodDrawn());
 S.autoHideFood = true; F.setShowFood(); F.onSpectate();
-check('shown by the player, spectating hides it, Play shows it again', ctx.ogario['showFood'] === false && (F.onPlay(), rd(ctx.ogario, 'showFood') === true));
+const specIntent = rd(ctx.ogario, 'showFood') === true;
+check('shown by the player, spectating hides it, Play shows it again; the player\'s choice showFood is never written (#266 FX-RENDER-18)', specIntent && !foodDrawn() && (F.onPlay(), foodDrawn()));
 if (groups.on()) {
     /* #141 item 1: the mass of the player you control (lmActiveUnit), both ways, 950..1000 gap */
     const unit = { playing: true, mass: 500 };
     ctx.lmActiveUnit = () => unit;
     const AH = (vm.runInContext('(function (LM) { return {\n' + mainAst.span('_lmAutoHideFood', 'drawFood') + '\n}; })', ctx) as (lm: Record<string, unknown>) => { _lmAutoHideFood(): void })(ctx.ogario);
-    const at = (m: number) => { unit.mass = m; AH._lmAutoHideFood(); return rd(ctx.ogario, 'showFood'); };
+    const intents: unknown[] = [];
+    const at = (m: number) => { unit.mass = m; AH._lmAutoHideFood(); intents.push(rd(ctx.ogario, 'showFood')); return foodDrawn(); };
     ctx.ogario['foodIsHidden'] = false;
     const seq = [at(500), at(1200), at(980), at(940), at(1100)];
-    check('auto hide food: hidden over 1000, still hidden at 980, shown again below 950, hidden again', J(seq) === J([true, false, false, true, false]));
-    F.setShowFood(); at(940); const manualOn = rd(ctx.ogario, 'showFood') === true && at(1300) === true;
+    check('auto hide food: hidden over 1000, still hidden at 980, shown again below 950, hidden again; showFood (the player\'s choice) stays true (#266 FX-RENDER-18)',
+        J(seq) === J([true, false, false, true, false]) && J(intents) === J([true, true, true, true, true]));
+    F.setShowFood(); at(940); const manualOn = foodDrawn() && at(1300) === true;
     F.setShowFood(); const manualOff = at(500) === false;
     unit.playing = false; F.setShowFood(); F.onSpectate(); const spect = at(100) === false;
     check('auto hide food: the player\'s own toggle is never undone, and no player alive (spectating) changes nothing', manualOn && manualOff && spect);
     ctx.lmActiveUnit = undefined; ctx.ogario['foodIsHidden'] = false; ctx.ogario['showFood'] = true; ctx.ogario['_lmFoodAutoHid'] = false;
 }
 S.autoHideFood = false;
+{
+    /* #266 FX-RENDER-22: the teams pie is drawn by its owner when the view is sized (no per-frame redraw) */
+    const p2d = { scale() { }, beginPath() { }, moveTo() { }, arc() { }, fill() { }, fillStyle: '' };
+    const pwin = { innerWidth: 1000, innerHeight: 500, devicePixelRatio: 1 };
+    const pctx = vm.createContext({ window: pwin, defaultmapsettings: {}, LM: { pieChart: [0.5, 0.5], cells: [] }, Number, Math,
+        document: { createElement: () => ({ width: 0, height: 0, getContext: () => p2d }) } });
+    const R = vm.runInContext('({\n' + mainAst.symbol('resizeCanvas') + ',\n' + mainAst.symbol('drawPieChart') + ',\npi2: 2 * Math.PI, canvas: { width: 0, height: 0, style: {} } })', pctx) as
+        { resizeCanvas(): void; pieChart?: { width: number } };
+    R.resizeCanvas();
+    const pw1 = R.pieChart ? R.pieChart.width : -1;
+    pwin.innerWidth = 400; R.resizeCanvas();
+    check('teams pie: drawn by resizeCanvas, also when its opcode 50 came before the canvas had a size, and drawn again at the new size (#266 FX-RENDER-22)',
+        pw1 === 200 && !!R.pieChart && R.pieChart.width === 120, pw1 + ',' + (R.pieChart && R.pieChart.width));
+}
+{
+    /* #266 FX-RENDER-07: an Expanding Land map deformation without jelly draws the cell at its render
+     * point by moving the context; the cell keeps its world x / y / targetX / targetY during the draw */
+    const dctx = vm.createContext({ defaultmapsettings: { jellyPhisycs: false, cellPhysicsMode: 'classic' }, Number });
+    const D = vm.runInContext('({\n' + mainAst.symbol('drawLegendWorldDeformedCanvasCell') + ',\n_elMapPointA: { x: 0, y: 0 },' +
+        'isLegendWorldMapDeformationVisible() { return true; },' +
+        'getLegendWorldMapRenderPoint(x, y, o) { o.x = x * 1.01; o.y = y * 1.01; return o; } })', dctx) as
+        { drawLegendWorldDeformedCanvasCell(c: unknown, x: unknown, m?: boolean): unknown };
+    const seen: string[] = [];
+    const cell = { x: 1000, y: -500, targetX: 1010, targetY: -510, draw(this: { x: number; y: number; targetX: number; targetY: number }) { seen.push([this.x, this.y, this.targetX, this.targetY].join()); } };
+    const moves: string[] = [];
+    const ctx2 = { save() { moves.push('save'); }, restore() { moves.push('restore'); }, translate(x: number, y: number) { moves.push(x.toFixed(2) + ',' + y.toFixed(2)); } };
+    D.drawLegendWorldDeformedCanvasCell(cell, ctx2);
+    check('Expanding Land deformation (no jelly): the cell is drawn at its render point by moving the context, its world x / y / target unchanged (#266 FX-RENDER-07)',
+        seen.join('|') === '1000,-500,1010,-510' && moves.join('|') === 'save|10.00,-5.00|restore', seen.join('|') + ' / ' + moves.join('|'));
+}
 ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-scanTrick' };
 const holds: string[] = [];
 ctx.hotkeysCommand = { 'hk-scanTrick': { keyDown() { holds.push('down'); }, keyUp() { holds.push('up'); } }, 'hk-other': { keyDown() { }, keyUp() { holds.push('other up'); } } };
@@ -2944,6 +3001,29 @@ if (groups.on()) {
     const w1 = st();
     run("lmSettingSet('cellPhysicsMode', 'liquid', 'test', false)");
     check('cell physics lmSettingSet: the old switch writes the choice, the choice its copy', w1 === 'jelly,true' && st() === 'liquid,false');
+    /* #266 FX-SET-02/03: lmSettingWrite and the override layer are the one writer of the old copies, also of
+     * their ogario copy: an override and its end leave both right (they stayed stale before), and a write of
+     * a copy writes its choice without a second fold of the live settings */
+    {
+        const og = ctx.ogario as unknown as Record<string, unknown>, keepOg = Object.assign({}, og);
+        const mf = (): string => [S['massFormat'], S['shortMass'], og['massFormat'], og['shortMass']].join();
+        app2.setSettings('massFormat', 2);
+        Object.assign(og, { massFormat: S['massFormat'], shortMass: S['shortMass'] });
+        run("lmSettingsOverride('t266', { massFormat: 1 })");
+        const held = mf();
+        run("lmSettingsClearOverrides('t266')");
+        const back = mf();
+        app2.setSettings('shortMass', false);
+        const sw = mf();
+        app2.setSettings('virMassType', 2);
+        const vt = [S['virMassType'], S['virMassShots']].join();
+        app2.setSettings('virMassShots', false);
+        const vs = [S['virMassType'], S['virMassShots']].join();
+        Object.keys(og).forEach((k) => { delete og[k]; });
+        Object.assign(og, keepOg);
+        check('#266 FX-SET-03: an override and its end write the old copies and the ogario copy; a copy written gives its choice',
+            held === '1,false,1,false' && back === '2,true,2,true' && sw === '1,false,1,false' && vt === '2,true' && vs === '1,false', [held, back, sw, vt, vs]);
+    }
     run("lmSettingsOverride('t126', { jellyPhisycs: false })");
     const o1 = st(), u1 = (run('lmSettingsUserView()') as Record<string, unknown>);
     run("lmSettingsClearOverrides('t126')");
@@ -2975,17 +3055,15 @@ if (groups.on()) {
     {
         const imp = (o: Record<string, unknown>): string => {
             app2.setSettings('cellPhysicsMode', 'liquid');
-            ctx['__imp'] = o;
-            const sv = run("typeof lmCellPhysicsImport === 'function' ? lmCellPhysicsImport(__imp) : __imp") as Record<string, unknown>;
-            delete ctx['__imp'];
-            /* as _lmImportLive applies it: each key of the set through setSettings, in its order */
+            /* as importSettings folds it once (lmFoldLegacySettings) and _lmImportLive applies it: each key
+             * of the set through setSettings, in its order (#266 FX-SET-02: no second fold of the import) */
+            const sv = lfold(o);
             Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
-            return st() + (sv === o ? '' : '|copy') + (o['cellPhysicsMode'] === undefined && 'cellPhysicsMode' in o ? '|mutated' : '');
+            return st();
         };
         const r1 = imp({ jellyPhisycs: false, showMass: true }), r2 = imp({ jellyPhisycs: true }), r3 = imp({ cellPhysicsMode: 'liquid', jellyPhisycs: false }), r4 = imp({ showMass: true });
-        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice; the import is read through lmCellPhysicsImport',
-            r1 === 'classic,false|copy' && r2 === 'jelly,true|copy' && r3 === 'liquid,false' && r4 === 'liquid,false' &&
-            mainAst.span('_lmImportLive').indexOf("lmCellPhysicsImport(v['ogarioSettings'])") >= 0, [r1, r2, r3, r4]);
+        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice',
+            r1 === 'classic,false' && r2 === 'jelly,true' && r3 === 'liquid,false' && r4 === 'liquid,false', [r1, r2, r3, r4]);
     }
     const bat = (o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f['highDPI']; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not',
@@ -4293,6 +4371,7 @@ if (groups.on()) {
     ctx.localStorage = makeStorage();
     g['lmWinGet'] = (n: string) => g[n];
     g['lmWinSet'] = (n: string, v: unknown) => { g[n] = v; };
+    if (!g['lmStoreRules']) g['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), ctx, { filename: 'settings-io.js' });
     interface IoApi {
         rollbackHistory(id: string): boolean;
@@ -4467,12 +4546,14 @@ if (groups.on()) {
         },
         defaultmapsettings: { settingsAutoSync: true, profileNumber: 10 } as Record<string, unknown>,
         hotkeys: { SPACE: 'hk-split', W: 'hk-feed' } as Record<string, unknown>,
-        LMThemeWorkshop: { settle(gameplayReplaced?: boolean) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } }
+        LMThemeWorkshop: { settle(gameplayReplaced?: boolean) { settles.push([store.getItem('ogarioThemeSettings'), !!gameplayReplaced]); return true; } },
+        lmStoreRules: testHelpers.realStoreRules()
     };
     sctx['window'] = sctx;
     sctx['lmWinGet'] = (n: string) => sctx[n];
     sctx['lmWinSet'] = (n: string, v: unknown) => { sctx[n] = v; };
     vm.createContext(sctx);
+    if (!sctx['lmStoreRules']) sctx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sctx, { filename: 'settings-io.js' });
     const sio = (sctx['LM'] as { settings: { _syncHelpers: { applyPulledSync(p: Record<string, string>, at: number, o: string): void; runBridgeExchange(m: 'pull' | 'push'): void; stripSecretsFromSyncBag(r: Record<string, string>): Record<string, string> } } }).settings._syncHelpers;
     const rev = (): number => { const m = store.getItem('_lmSyncMeta'); return m ? (JSON.parse(m) as { updatedAt: number }).updatedAt : 0; };
@@ -4486,12 +4567,30 @@ if (groups.on()) {
     sio.applyPulledSync({ ogarioHotkeys: '[]' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 42 }), languagemod: 'el' }, 10, from);
     sio.applyPulledSync({ ogarioHotkeys: hkOk, ogarioHotkeysKnown: J([42]) }, 10, from);
-    check('#146 RA-16-01: malformed known domains reject the entire snapshot without accepting a language or inventory',
-        store.getItem('languagemod') === null && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
+    /* #269 (per section, superseding RA-16-01's whole-snapshot refusal): the malformed section is refused alone, the
+     * language of the same snapshot is taken; a pair (bindings and their command list) is refused together; the
+     * revision does not move while a section was refused */
+    check('#146 RA-16-01 / #269: a malformed section is refused alone (the language of the same snapshot is taken), the bindings and their command list are refused together, the revision stays',
+        store.getItem('languagemod') === 'el' && store.getItem('ogarioHotkeysKnown') === null && rev() === 5);
     const keptHk = J(sctx['hotkeys']) === hkOk && store.getItem('ogarioHotkeys') === hkOk && rev() === 5;
     sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split' }), ogarioHotkeysKnown: J(['hk-split', 'hk-feed']) }, 10, from);
     check('#146 LM-ORG-06 sync: damaged (or array) bindings pulled change no stored or live binding and no revision; a valid map is taken',
         keptHk && J(sctx['hotkeys']) === J({ SPACE: 'hk-split' }) && rev() === 10, J([sctx['hotkeys'], store.getItem('ogarioHotkeys'), rev()]));
+    /* #269: the store's size limits (lmStore.limits, small here): a section over the section limit is refused alone (the
+     * others of the copy are taken, the revision stays); a copy over the document limit is not taken at all */
+    {
+        const pageLs = sctx['lmStore'], hkNow = store.getItem('ogarioHotkeys');
+        sctx['lmStore'] = { limits: { section: 40, doc: 120 }, getItem: (k: string) => store.getItem(k), setItem: (k: string, v: string) => store.setItem(k, v), removeItem: (k: string) => store.removeItem(k), flush: () => true };
+        sio.applyPulledSync({ ogarioHotkeys: J({ SPACE: 'hk-split', W: 'x'.repeat(50) }), languagemod: 'de' }, 20, from);
+        const sectionCap = store.getItem('ogarioHotkeys') === hkNow && store.getItem('languagemod') === 'de' && rev() === 10;
+        /* four sections each within the section limit, together over the document limit */
+        sio.applyPulledSync({ languagemod: 'x'.repeat(35), scale_setting: 'y'.repeat(35), ogarioCommands: J({ a: 'z'.repeat(25) }), ogarioSettings: J({ a: 'w'.repeat(25) }) }, 21, from);
+        const docCap = store.getItem('languagemod') === 'de' && store.getItem('scale_setting') !== 'y'.repeat(35) && rev() === 10;
+        sctx['lmStore'] = pageLs;
+        store.setItem('languagemod', 'el');
+        check('#269 sync size limits: a pulled section over the section limit is refused alone (the rest taken, the revision stays), a copy over the document limit is not taken',
+            sectionCap && docCap, J({ sectionCap, docCap }));
+    }
     /* LM-ORG-04: the command list travels with the bindings; bindings without one leave no unrelated list */
     const knownKept = store.getItem('ogarioHotkeysKnown') === J(['hk-split', 'hk-feed']);
     refuseRemove.add('ogarioHotkeysKnown');
@@ -4687,7 +4786,9 @@ if (groups.on()) {
         JSON, Object, Array,
         localStorage: { getItem: st.getItem, removeItem: st.removeItem, setItem: (k: string, v: string) => { if (refuse.has(k)) throw new Error('QuotaExceededError'); st.setItem(k, v); } },
         location: { origin: 'https://expanding.land' },
-        addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'message') onMsgF = f; }
+        addEventListener: (t: string, f: (ev: unknown) => void) => { if (t === 'message') onMsgF = f; },
+        /* settings-sync.html loads utils/_namespace.js first: its section rules (#269) */
+        lmStoreRules: testHelpers.realStoreRules()
     };
     fctx['window'] = fctx;
     fctx['parent'] = fctx;
@@ -4796,17 +4897,19 @@ if (groups.on()) {
 
 /* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
 if (groups.on()) {
-    const st = makeStorage(), stopped: number[] = [], errors: string[] = [];
+    const st = makeStorage(), stopped: number[] = [], errors: string[] = [], warnings: string[] = [];
     const scope: Record<string, unknown> = {
         console, localStorage: st, document: { readyState: 'loading' },
         addEventListener() { }, setTimeout: () => 0, clearTimeout() { },
         LMPlugins: { setEnabled(slot: number, on: boolean) { if (!on) stopped.push(slot); } },
-        toastr: { error(m: string) { errors.push(m); } }, _lmG1tag: (_tag: string, key: string) => key
+        toastr: { error(m: string) { errors.push(m); }, warning(m: string) { warnings.push(m); } }, _lmG1tag: (_tag: string, key: string) => key,
+        lmStoreRules: testHelpers.realStoreRules()
     };
     scope['window'] = scope;
     scope['lmWinGet'] = (n: string) => scope[n];
     scope['lmWinSet'] = (n: string, v: unknown) => { scope[n] = v; };
     vm.createContext(scope);
+    if (!scope['lmStoreRules']) scope['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), scope);
     const io = (scope['LM'] as { settings: { saveLegendJSON(): boolean; importTx(rollback?: boolean): { off: number[] } | null; importSwitchOff(slots: number[]): void } }).settings;
     const stage = (values: Record<string, unknown>) => { scope['LegendJSON'] = { legendSettings: values }; return io.saveLegendJSON(); };
@@ -4830,6 +4933,31 @@ if (groups.on()) {
     stage({ previousnickname: 'imported' });
     io.importTx(true);
     check('#146 INT-RUNTIME-05: uncontested rollback removes an initially absent key', st.getItem('previousnickname') === null);
+    /* #269: one copy of the section rules (utils/_namespace.js lmStoreRules) for export, import and sync: the Legend Mod part
+     * of an export never carries the Discord webhooks; the export, the page's sync and the frame share the rules */
+    {
+        st.setItem('discwebhook1', 'https://discord.com/api/webhooks/1/a'); st.setItem('discwebhook2', 'https://discord.com/api/webhooks/2/b'); st.setItem('note1', 'kept');
+        const exp = ((scope['LM'] as { settings: { parseLegendJSON(o: Record<string, unknown>): Record<string, unknown> } }).settings.parseLegendJSON({}))['legendSettings'] as Record<string, string>;
+        const R = scope['lmStoreRules'] as { exportable(k: string): boolean; isSecret(k: string): boolean; usable(k: string, t: string): boolean };
+        const ioTs = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.ts'), 'utf8'), frTs = fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-sync-frame.ts'), 'utf8');
+        const oneCopy = [ioTs, frTs].every((s) => !/webhook\|token\|secret\|auth/.test(s) && !/JSON_SHAPE\s*:/.test(s) && !/function (?:hasReservedSyncKey|hasReservedKey|isSafeSyncDict)\b/.test(s)) &&
+            /lmStoreRules\.refused\(/.test(ioTs) && /refused\(data, SYNC_KEYS/.test(frTs);
+        const rulesOk = !R.exportable('discwebhook1') && !R.exportable('discwebhook2') && !R.exportable('_lmSyncMeta') && !R.exportable('_lmStore') && !R.exportable('lmDeltaToken') &&
+            R.exportable('ogarioSettings') && R.exportable('lmHudLayouts') && R.usable('ogarioHotkeys', '{"SPACE":"hk-split"}') && !R.usable('ogarioHotkeys', '[]') && !R.usable('ogarioSettings', '{"__proto__":1}');
+        check('#269 rules: one copy of the section rules (shapes, secrets, pairs, limits) in utils/_namespace.js for the page and the frame; an export leaves the Discord webhooks and the meta out',
+            exp['note1'] === 'kept' && !('discwebhook1' in exp) && !('discwebhook2' in exp) && oneCopy && rulesOk, J({ exp, oneCopy, rulesOk }));
+        st.removeItem('discwebhook1'); st.removeItem('discwebhook2'); st.removeItem('note1');
+        /* #269 import: a Legend Mod part the storage refuses is put back and refused alone (no rollback of the import) */
+        st.setItem('note2', 'mine');
+        scope['localStorage'] = { getItem: st.getItem, removeItem: st.removeItem, setItem(k: string, v: string) { if (k === 'note3') throw new Error('controlled refusal'); st.setItem(k, v); } };
+        warnings.length = 0; errors.length = 0;
+        const legendGoesOn = stage({ note2: 'theirs', note3: 'refused' });
+        scope['localStorage'] = st;
+        check('#269 import: a refused Legend Mod part is put back and refused alone; the main import goes on',
+            legendGoesOn === true && st.getItem('note2') === 'mine' && io.importTx() === null && warnings.includes('game1.import.refusedAlone') && errors.length === 0,
+            J({ legendGoesOn, note2: st.getItem('note2'), warnings, errors }));
+        st.removeItem('note2');
+    }
     /* The main import takes the actual first-stage handoff, writes commands, then hits a refused
      * hotkey write. Newer peer ownership must survive, while the independent command key rolls back. */
     const oldCommands = J({ '1': 'old' });
@@ -4843,8 +4971,24 @@ if (groups.on()) {
     scope['lmStoredObjectView'] = (v: unknown) => !!v && typeof v === 'object';
     scope['_lmG1e'] = (v: unknown) => String(v);
     const imp = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope) as { importSettings(): void };
+    Object.assign(imp, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
+    /* #269: the refused hotkeys are refused alone (this device keeps its own), the commands are imported */
+    errors.length = 0; warnings.length = 0;
+    imp.importSettings();
+    const aloneOk = st.getItem('ogarioCommands') === J({ '1': 'new' }) && st.getItem('ogarioHotkeys') === null &&
+        warnings.includes('game1.import.refusedAlone') && errors.length === 0;
+    check('#269 import: a section its storage refuses is refused alone; the other sections are imported', aloneOk,
+        J([st.getItem('ogarioCommands'), st.getItem('ogarioHotkeys'), warnings, errors]));
+    /* a storage that refuses the import as a whole (its write, lmStore.flush): everything rolls back, peer data stays */
+    st.setItem('ogarioCommands', oldCommands);
+    st.setItem('previousnickname', 'original');
+    stage({ previousnickname: 'imported' });
+    st.setItem('previousnickname', 'peer during main stage');
+    const refusing = scope['localStorage'] as Storage;
+    scope['lmStore'] = { getItem: (k: string) => refusing.getItem(k), setItem: (k: string, v: string) => refusing.setItem(k, v), removeItem: (k: string) => refusing.removeItem(k), flush: () => false };
     errors.length = 0;
     imp.importSettings();
+    delete scope['lmStore'];
     check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data',
         st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
         errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
@@ -4868,9 +5012,9 @@ if (groups.on()) {
     Object.assign(imp2, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
     const run = () => {
         st.setItem('ogarioPlayerProfiles', oldList); st.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'hidden' }])); st.setItem('lmMbProfileAcc', B);
-        errors.length = 0;
+        errors.length = 0; warnings.length = 0;
         imp2.importSettings();
-        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice() };
+        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice(), warn: warnings.slice() };
     };
     const okImp = run();
     refuseKey = 'lmMbProfileAcc';
@@ -4882,9 +5026,9 @@ if (groups.on()) {
     refuseKey = 'ogarioPlayerProfilesExtra';
     const laterImp = run();
     refuseKey = '';
-    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step rolls the import back with the old list and its accounts',
-        okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 &&
-        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.includes('game1.import.fullRolledBack')),
+    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step refuses the profiles (#269: alone) with the old list and its accounts',
+        okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 && okImp.warn.length === 0 &&
+        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.length === 0 && r.warn.includes('game1.import.refusedAlone')),
         J({ okImp, refusedImp, unreadImp, laterImp }));
 }
 
@@ -5568,6 +5712,7 @@ if (groups.on()) {
     rCtx['lmWinGet'] = (n: string) => rCtx[n];
     rCtx['lmWinSet'] = (n: string, v: unknown) => { rCtx[n] = v; };
     vm.createContext(rCtx);
+    if (!rCtx['lmStoreRules']) rCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rCtx, { filename: 'settings-io.js' });
     const io = (rCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings;
     const seed = () => {
@@ -5647,7 +5792,6 @@ if (groups.on()) {
         LM_THEME_DEFAULTS: {},
         lmSettingValue: (_k: string, v: unknown) => v,
         lmSchemaBoolean: (v: unknown) => (typeof v === 'boolean' ? v : undefined),
-        lmCellPhysicsSync() { },
         lmSettingsUserView: () => (pCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
         application: {
             saveSettings: () => false,
@@ -5661,6 +5805,7 @@ if (groups.on()) {
     pCtx['lmWinSet'] = (n: string, v: unknown) => { pCtx[n] = v; };
     vm.createContext(pCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), pCtx, { filename: 'setting-writer.js' });
+    if (!pCtx['lmStoreRules']) pCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), pCtx, { filename: 'settings-io.js' });
     const pIo = (pCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings;
     peerLs.setItem('ogarioSettings', J({ showStats: true }));
@@ -5731,7 +5876,6 @@ if (groups.on()) {
                 LM_SETTINGS_DEFAULTS: { showGrid: true, showStats: true }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
                 lmSettingValue: (_k: string, v: unknown) => v, lmThemeValue: (_k: string, v: unknown) => v,
                 lmSchemaBoolean: (v: unknown) => typeof v === 'boolean' ? v : undefined,
-                lmCellPhysicsSync() { },
                 lmSettingsUserView: () => (hCtx['defaultmapsettings'] as Record<string, unknown>),
                 application: { saveSettings: () => true, setSettings() { } },
                 location: { origin: 'https://www.legendmod.ml' },
@@ -5741,6 +5885,7 @@ if (groups.on()) {
             hCtx['lmWinGet'] = (n: string) => hCtx[n];
             hCtx['lmWinSet'] = (n: string, v: unknown) => { hCtx[n] = v; };
             vm.createContext(hCtx);
+            if (!hCtx['lmStoreRules']) hCtx['lmStoreRules'] = testHelpers.realStoreRules();
             vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), hCtx, { filename: 'settings-io.js' });
             activeTest = true;
             const res = (hCtx['LM'] as { settings: { rollbackHistory(id: string): boolean } }).settings.rollbackHistory('c1');
@@ -5795,6 +5940,7 @@ if (groups.on()) {
     sCtx['lmWinGet'] = (n: string) => sCtx[n];
     sCtx['lmWinSet'] = (n: string, v: unknown) => { sCtx[n] = v; };
     vm.createContext(sCtx);
+    if (!sCtx['lmStoreRules']) sCtx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), sCtx, { filename: 'settings-io.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), sCtx, { filename: 'app-settings-storage.js' });
     const appS = sCtx['application'] as { saveSettings(opt: unknown, name: string): unknown };
@@ -5897,7 +6043,7 @@ if (groups.on()) {
         lmThemeValueEqual: (a: unknown, b: unknown) => a === b,
         /* the real session override layer (setting-writer.js, run below): the preview's sounds are held there */
         lmSettingsUserView: () => (twCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
-        lmSettingValue: (_k: string, v: unknown) => v, lmSchemaBoolean: (v: unknown) => v === true, lmCellPhysicsSync() { },
+        lmSettingValue: (_k: string, v: unknown) => v, lmSchemaBoolean: (v: unknown) => v === true,
         lmCellPhysicsFromJelly: () => undefined,
         lmSettingsCommit() { }, lmStoredObjectView: (v: unknown) => !!v && typeof v === 'object',
         readLocalStorageJSON: () => null, lmEndPerfMode: () => false, lmFoldLegacySettings: () => false,
@@ -5922,6 +6068,7 @@ if (groups.on()) {
     twCtx['window'] = twCtx;
     twCtx['lmWinGet'] = (n: string) => twCtx[n];
     twCtx['lmWinSet'] = (n: string, v: unknown) => { twCtx[n] = v; };
+    twCtx['lmStoreRules'] = testHelpers.realStoreRules();
     (twCtx['application'] as Record<string, unknown>)['setMessageSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setCommandSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setvirusSound'] = () => { };
@@ -6532,6 +6679,7 @@ if (groups.on()) {
     const ioSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), 'settings-io.js');
     const ioLs = makeStorage();
     const io8: Record<string, unknown> = { localStorage: ioLs, HISTORY_KEY: 'lmSettingsHistory' };
+    io8['window'] = io8;
     vm.createContext(io8);
     const clearH = vm.runInContext('(' + ioSrc.symbol('clearHistory') + ')', io8) as () => unknown;
     ioLs.setItem('lmSettingsHistory', '[1,2,3]');
@@ -7223,7 +7371,7 @@ if (groups.on()) {
     const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
-        save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?\(window\.lmStore \|\| localStorage\)\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
@@ -8083,6 +8231,7 @@ if (groups.on()) {
     st.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
     /* the stored settings a copy needs (#210 SET-R16: none and none to store: nothing is sent) */
     st.setItem('ogarioSettings', J({ showGrid: true }));
+    if (!rctx['lmStoreRules']) rctx['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), rctx, { filename: 'settings-io.js' });
     const ls = (rctx['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): void } }).settings;
     const rev = (): number => (JSON.parse(st.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
@@ -8264,6 +8413,7 @@ if (groups.on()) {
         vm.createContext(c2);
         st2.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
         st2.setItem('ogarioSettings', J({ showGrid: true }));
+        if (!c2['lmStoreRules']) c2['lmStoreRules'] = testHelpers.realStoreRules();
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c2, { filename: 'settings-io.js' });
         const ls2 = (c2['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void } }).settings;
         const rev2 = (): number => (JSON.parse(st2.getItem('_lmSyncMeta') || '{"updatedAt":0}') as { updatedAt: number }).updatedAt;
@@ -8319,6 +8469,7 @@ if (groups.on()) {
         st3.setItem('_lmSyncMeta', J({ updatedAt: 50 }));
         st3.setItem('languagemod', '1');
         st3.setItem('ogarioThemeSettings', J({ a: 1 }));
+        if (!c3['lmStoreRules']) c3['lmStoreRules'] = testHelpers.realStoreRules();
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), c3, { filename: 'settings-io.js' });
         const io = (c3['LM'] as { settings: { initAutoSync(): void; syncPushNow(i?: boolean): void; syncNoteReset(): boolean } }).settings;
         return {
@@ -8865,6 +9016,7 @@ if (groups.on()) {
     g['toastr'] = { error(m: string) { errs.push(m); }, warning(m: string) { errs.push(m); }, info() { } };
     g['_lmG1tag'] = (_t: string, k: string) => k; g['_lmG1e'] = (v: unknown) => String(v);
     g['LM'] = undefined; g['LMThemeWorkshop'] = undefined; g['legendmod6'] = undefined;
+    if (!g['lmStoreRules']) g['lmStoreRules'] = testHelpers.realStoreRules();
     const keepS = { sc: S['showShortcuts'], se: S['showEverything'] }, keepRaw = ls.getItem('ogarioSettings'), keepOld = ls.getItem('SHOSHOBtn');
     /* a new page: the shipped values, then the real load */
     const reload = () => { S['showShortcuts'] = D['showShortcuts']; S['showEverything'] = D['showEverything']; app.loadSettings(); return [S['showShortcuts'], S['showEverything']]; };
@@ -8964,7 +9116,7 @@ if (groups.on()) {
         setItem(k: string, v: string): void { if (blocked) throw new Error('SecurityError'); mem[k] = String(v); },
         removeItem(k: string): void { if (blocked) throw new Error('SecurityError'); delete mem[k]; }
     };
-    const uctx: Record<string, unknown> = { localStorage: ls, Intl, Reflect, Object, JSON, Math, Number, String, TypeError };
+    const uctx: Record<string, unknown> = { localStorage: ls, sessionStorage: ls, Intl, Reflect, Object, JSON, Math, Number, String, TypeError };
     uctx['window'] = uctx;
     vm.createContext(uctx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), uctx, { filename: '_namespace.js' });
@@ -8974,29 +9126,51 @@ if (groups.on()) {
     blocked = false;
     const helperOk = blockedRead && J(U.lsRead('x')) === J({ ok: true, value: null }) && U.lsWritable('x') === true;
     const syms = (f: string) => sourceAst.symbols(fs.readFileSync(path.join(root, f), 'utf8'), path.basename(f));
+    /* #269: a page load is a new page store (window.lmStore) over the same storage (the last page's batch written
+     * first); a section's stored text is in the document, any other key's in its own key */
+    const nsSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8');
+    interface PageStore { flush(): boolean; isSection(k: string): boolean; getItem(k: string): string | null; removeItem(k: string): void; session: PageStore | null }
+    const pageStore = () => uctx['lmStore'] as PageStore;
+    const fresh = () => { uctx['lmStore'] = undefined; vm.runInContext(nsSrc, uctx, { filename: '_namespace.js' }); };
+    const reload = () => { try { pageStore().flush(); const ss = pageStore().session; if (ss) ss.flush(); } catch (e) { } fresh(); };
+    /* #269 phase 3.4: any key (a section, one in the legendSettings bag or the session part, or a key outside) as its owner
+     * reads it on the next page; an older version's value of one key and nothing else; a key removed */
+    const areaOf = (k: string): PageStore => { const s = pageStore(); return s.isSection(k) ? s : s.session && s.session.isSection(k) ? s.session : s; };
+    const storedAny = (k: string): string | undefined => { reload(); const t = areaOf(k).getItem(k); return t === null ? undefined : t; };
+    const seedOld = (k: string | null, text: string) => { reload(); Object.keys(mem).forEach((x) => delete mem[x]); if (k !== null) mem[k] = text; fresh(); };
+    const dropAny = (k: string) => { reload(); const a = areaOf(k); a.removeItem(k); a.flush(); delete mem[k]; fresh(); };
+    const docNow = () => { pageStore().flush(); return JSON.parse(mem['lmStore'] || '{}') as Record<string, unknown>; };
+    const stored = (k: string): string | undefined => { const d = docNow(); return Object.prototype.hasOwnProperty.call(d, k) ? J(d[k]) : mem[k]; };
+    const drop = (k: string) => { const d = docNow(); delete mem[k]; if (Object.prototype.hasOwnProperty.call(d, k)) { delete d[k]; mem['lmStore'] = J(d); } };
     /* one owner: its code with stubs, the stored key, an old value, its load and save, and its runtime value */
     const survive = (key: string, oldText: string, run: (tag: string) => { load(): void; save(): unknown; value(): unknown; set(v: unknown): void }): Record<string, boolean> => {
         Object.keys(mem).forEach((k) => delete mem[k]);
         mem[key] = oldText;
+        /* (an owner that reads at its start, LMmobile.js readPrefs, read through the page store already: the load that
+         * fails is the first read of a new page's store, which reads the storage) */
         const o = run('a');
+        reload();
         blocked = true; o.load(); blocked = false;
         o.set('session change');
         o.save();
-        const kept = mem[key] === oldText;
+        const kept = J(JSON.parse(stored(key) || 'null')) === J(JSON.parse(oldText));
+        reload();
         const o2 = run('b');
         o2.load();
         const old = JSON.parse(oldText) as unknown;
         const loaded = J(o2.value()) === J(old && !Array.isArray(old) && (old as { map?: unknown }).map ? (old as { map: unknown }).map : old);
         o2.save();
+        reload();
         const o3 = run('c');
         o3.load();
-        const reloaded = J(o3.value()) === J(o2.value()) && J(JSON.parse(mem[key])) === J(JSON.parse(oldText));
-        delete mem[key];
+        const reloaded = J(o3.value()) === J(o2.value()) && J(JSON.parse(stored(key) || 'null')) === J(JSON.parse(oldText));
+        drop(key);
         const o4 = run('d');
+        reload();
         blocked = true; o4.load(); blocked = false;
         o4.set('fresh');
         o4.save();
-        const freshWritten = typeof mem[key] === 'string';
+        const freshWritten = typeof stored(key) === 'string';
         return { kept, loaded, reloaded, freshWritten };
     };
     const results: Record<string, Record<string, boolean>> = {};
@@ -9028,7 +9202,7 @@ if (groups.on()) {
         results['gamepad'] = survive('lmGamepad', J({ v: 1, map: { 0: 'hk-split', 3: '' } }), () => {
             const c: Record<string, unknown> = { window: uctx, JSON, Object, map: null,
                 cleanConfig: (v: unknown) => ({ v: 1, map: v && typeof v === 'object' && (v as { map?: unknown }).map ? (v as { map: unknown }).map : { 0: 'default' } }),
-                storage: () => ls };
+                storage: () => uctx['lmStore'] };
             vm.createContext(c);
             vm.runInContext(code, c);
             const g = c as Record<string, unknown> & { load(): void; save(): boolean };
@@ -9143,15 +9317,14 @@ if (groups.on()) {
         vm.runInContext(['_lmHbKeepBroken', '_lmPersonalBests', '_lmMatchHistory', '_lmSessionStats'].map((n) => hb.symbol(n)).join('\n'), c);
         const h = c as Record<string, unknown> & { _lmPersonalBests(u?: unknown): unknown; _lmMatchHistory(a?: unknown): unknown; _lmSessionStats(u?: unknown): string };
         const one = (key: string, oldText: string, run: () => void): Record<string, boolean> => {
-            Object.keys(mem).forEach((k) => delete mem[k]);
-            mem[key] = oldText;
+            seedOld(key, oldText);
             readBlocked = true; run(); readBlocked = false;
-            const kept = mem[key] === oldText;
+            const kept = storedAny(key) === oldText;
             run();
-            const updated = mem[key] !== oldText;
-            delete mem[key];
+            const updated = storedAny(key) !== oldText;
+            dropAny(key);
             readBlocked = true; run(); readBlocked = false;
-            return { kept, updated, freshKept: mem[key] === undefined };
+            return { kept, updated, freshKept: storedAny(key) === undefined };
         };
         results['personalBests'] = one('lmPersonalBests', J({ m: 90000, t: 600000, g: 40 }), () => { h._lmPersonalBests({ best: 500, ms: 1000 }); });
         results['matchHistory'] = one('lmMatchHistory', J([{ m: 1 }, { m: 2 }]), () => { h._lmMatchHistory({ m: 3 }); });
@@ -9194,14 +9367,13 @@ if (groups.on()) {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c);
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/chat/chat-media.js'), 'utf8'), c);
         const field = (id: string, key: string, setter: string, typed: string): Record<string, boolean> => {
-            Object.keys(mem).forEach((k) => delete mem[k]);
-            mem[key] = 'stored value';
+            seedOld(key, 'stored value');
             attrs[id] = { 'data-lm-unread': '1' }; vals[id] = typed;
             (c[('_w_' + setter)] as () => void)();
-            const kept = mem[key] === 'stored value' && attrs[id]['data-lm-unread'] === '1';
-            delete mem[key];
+            const kept = storedAny(key) === 'stored value' && attrs[id]['data-lm-unread'] === '1';
+            dropAny(key);
             (c[('_w_' + setter)] as () => void)();
-            const freshWritten = mem[key] === typed && !attrs[id]['data-lm-unread'];
+            const freshWritten = storedAny(key) === typed && !attrs[id]['data-lm-unread'];
             return { kept, freshWritten };
         };
         results['hudPicture'] = field('minimapPicture', 'minimapbckimg', 'setminbgname', '');
@@ -9210,13 +9382,13 @@ if (groups.on()) {
         {
             const warned: string[] = [];
             c['toastr'] = { warning: (m: string) => { warned.push(m); } };
-            Object.keys(mem).forEach((k) => delete mem[k]);
+            seedOld(null, '');
             attrs['leadbtext'] = {}; vals['leadbtext'] = 'New title';
             blocked = true; (c['_w_setleadbtext'] as () => void)(); blocked = false;
-            const refusedTold = warned.length === 1 && warned[0] === 'modules.smalltools.storageFull' && mem['leadbtext'] === undefined;
+            const refusedTold = warned.length === 1 && warned[0] === 'modules.smalltools.storageFull' && storedAny('leadbtext') === undefined;
             warned.length = 0;
             (c['_w_setleadbtext'] as () => void)();
-            const savedQuiet = warned.length === 0 && mem['leadbtext'] === 'New title';
+            const savedQuiet = warned.length === 0 && storedAny('leadbtext') === 'New title';
             c['toastr'] = null;
             results['hudTitleRefused'] = { refusedTold, savedQuiet };
         }
@@ -9515,7 +9687,7 @@ if (groups.on()) {
         const prSan = { sanitizeConfig: (v: unknown): Bag => { const o = JSON.parse(J(v && typeof v === 'object' && !Array.isArray(v) ? v : CFG0)) as Bag; o['name'] = 'me'; o['color'] = [1, 2, 3]; return o; } };
         r['practiceCfg'] = bagRun('lmPracticeCfg', CFG0, () => {
             const x = tab();
-            const p = (vm.runInContext(prCode, x.t) as (w: unknown, s: unknown) => { load(): void; save(): void; cfg(): Bag })({ lmUtil: lsStub }, prSan);
+            const p = (vm.runInContext(prCode, x.t) as (w: unknown, s: unknown) => { load(): void; save(): void; cfg(): Bag })({ lmUtil: lsStub, localStorage: store }, prSan);
             return { load() { p.load(); }, save() { p.save(); }, set(k, v) { p.cfg()[k] = v; },
                 whole() { const c = Object.assign({}, p.cfg()); delete c['name']; delete c['color']; return J(c); } };
         }, (o) => o, ['rounds', 'duration', 'splitMode'], [5, 90, 'fast', 7], (o) => J(o) === J({ rounds: 5 }));
@@ -9915,7 +10087,7 @@ if (groups.on()) {
             type PrSt = { v: number; best: Record<string, { s: number }>; hist: Bag[] };
             const prSim = { validateStore: (o: unknown): PrSt => (o && typeof o === 'object' && (o as Bag)['v'] === 1 ? JSON.parse(J(o)) as PrSt : { v: 1, best: {}, hist: [] }), emptyStore: (): PrSt => ({ v: 1, best: {}, hist: [] }) };
             const fresh = /S\.recordRun\(loadStore\(true\)/.test(prJs);
-            const prTab = () => (vm.runInContext(prCode, tab().t) as (w: unknown, s: unknown) => { load(f?: boolean): PrSt; save(st: PrSt): boolean })({ lmUtil: lsR }, prSim);
+            const prTab = () => (vm.runInContext(prCode, tab().t) as (w: unknown, s: unknown) => { load(f?: boolean): PrSt; save(st: PrSt): boolean })({ lmUtil: lsR, localStorage: store }, prSim);
             /* a run as finished() records it (S.recordRun over the store it is given) */
             const run = (p: ReturnType<typeof prTab>, k: string, sc: number) => { const st = prSim.validateStore(p.load(fresh)); if (!st.best[k] || sc > st.best[k]!.s) st.best[k] = { s: sc }; st.hist.push({ k, s: sc }); return p.save(st); };
             reset();
@@ -10076,7 +10248,8 @@ if (groups.on()) {
     const mapped = (/var MAPPED_KEYS\s*=\s*\[([\s\S]*?)\];/.exec(ioSrc) || ['', ''])[1].match(/ls:\s*'[^']*'/g) || [];
     const legendIo = arr(ioSrc, 'SIMPLE_KEYS').concat(mapped.map((q) => q.replace(/^ls:\s*'|'$/g, '')));
     const legendCat = cat.keys.filter((e) => e.export === 'legend' || e.export === 'legend-import').map((e) => e.key);
-    const webhooks = Object.keys(JSON.parse('{' + ((/var WEBHOOK_KEYS[^=]*=\s*\{([^}]*)\}/.exec(ioSrc) || ['', ''])[1]).replace(/(\w+)\s*:/g, '"$1":') + '}') as Record<string, number>);
+    /* the webhook keys are the one copy of the section rules (#269, utils/_namespace.js lmStoreRules) */
+    const webhooks = ((testHelpers.realStoreRules() as { webhooks: string[] }).webhooks).slice();
     const importOnly = cat.keys.filter((e) => e.export === 'legend-import').map((e) => e.key);
     const policy = {
         sync: sortJ(syncCat) === sortJ(syncIo) && sortJ(syncIo) === sortJ(syncFrame),
@@ -10335,37 +10508,54 @@ if (groups.on()) {
     bctx['S'] = { sanitizeConfig: (v: unknown) => v, validateStore: (v: unknown) => (v && typeof v === 'object' && (v as { v?: unknown }).v === 1 ? v : { v: 1, best: {}, hist: [] }), emptyStore: () => ({ v: 1, best: {}, hist: [] }) };
     const P = bctx as Record<string, unknown> & { loadStore(): unknown; saveStore(v: unknown): void; readLocalStorageJSON(k: string, d: unknown, t?: boolean): unknown };
     const backup = (k: string): { t?: number; n?: number; raw?: string } | null => { const t = mem[k + '.lmBroken']; return t ? JSON.parse(t) as { t: number; n: number; raw: string } : null; };
-    const fresh = () => { vm.runInContext('storeMem = null; storeUnread = false;', bctx); };
+    /* #269: lmPracticeStore is a section of the one stored document: a page load is a new page store (the last one's
+     * batch written first); seed puts an older version's value in the old key (the document holds none) */
+    const nsB = fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8');
+    const pageB = () => bctx['lmStore'] as { flush(): boolean; getItem(k: string): string | null };
+    const fresh = () => { try { pageB().flush(); } catch (e) { } bctx['lmStore'] = undefined; vm.runInContext(nsB, bctx, { filename: '_namespace.js' }); vm.runInContext('storeMem = null; storeUnread = false;', bctx); };
+    const seed = (k: string, text: string | null) => {
+        try { pageB().flush(); } catch (e) { }
+        const d = JSON.parse(mem['lmStore'] || '{}') as Record<string, unknown>, m = d['_lmStore'] as { owned?: string[] } | undefined;
+        delete d[k];
+        if (m && Array.isArray(m.owned)) m.owned = m.owned.filter((x) => x !== k);
+        mem['lmStore'] = J(d);
+        if (text === null) delete mem[k]; else mem[k] = text;
+        fresh();
+    };
+    /* the value as the next page reads it */
+    const now = (k: string): string | null => { fresh(); return pageB().getItem(k); };
     const KEY = 'lmPracticeStore', good = J({ v: 1, best: { a: { s: 5, t: 1 } }, hist: [] });
     /* a malformed value, then a save: the save replaces it, the copy holds the original bytes */
     const bad1 = '{"v":1,"best":{"a":{"s":5,' + '\u00e9x'.repeat(3);
-    mem[KEY] = bad1; fresh();
+    seed(KEY, bad1);
     P.loadStore(); P.saveStore(JSON.parse(good));
     const b1 = backup(KEY);
-    const firstKept = mem[KEY] === good && !!b1 && b1.raw === bad1 && b1.n === bad1.length && typeof b1.t === 'number';
+    const firstKept = now(KEY) === good && !(KEY in mem) && !!b1 && b1.raw === bad1 && b1.n === bad1.length && typeof b1.t === 'number';
     /* the same text again (a reload before any save) writes nothing */
-    mem[KEY] = bad1; fresh(); writes = 0;
+    seed(KEY, bad1); writes = 0;
     P.loadStore();
     const sameNoWrite = writes === 0 && J(backup(KEY)) === J(b1);
     /* a second malformed value (of another format: v 2) replaces the copy, cut at 65536 characters */
     const bad2 = J({ v: 2, best: 'x'.repeat(70000) });
-    mem[KEY] = bad2; fresh();
+    seed(KEY, bad2);
     P.loadStore(); P.saveStore(JSON.parse(good));
     const b2 = backup(KEY);
-    const replaced = !!b2 && b2.raw === bad2.slice(0, 65536) && b2.n === bad2.length && mem[KEY] === good;
+    const replaced = !!b2 && b2.raw === bad2.slice(0, 65536) && b2.n === bad2.length && now(KEY) === good;
     /* a full storage for the copy: the owner's own save still goes through, the earlier copy stays */
-    mem[KEY] = 'not json'; fresh(); quotaBroken = true;
+    seed(KEY, 'not json'); quotaBroken = true;
     let threw = false;
     try { P.loadStore(); P.saveStore(JSON.parse(good)); } catch (e) { threw = true; }
     quotaBroken = false;
-    const quotaOk = !threw && mem[KEY] === good && J(backup(KEY)) === J(b2);
+    const quotaOk = !threw && now(KEY) === good && J(backup(KEY)) === J(b2);
     /* the core's reader (settings, theme, hotkeys, commands): invalid JSON is copied before it is removed */
-    mem['ogarioSettings'] = '{"showMass":tru';
+    seed('ogarioSettings', '{"showMass":tru');
     const core = P.readLocalStorageJSON('ogarioSettings', null, true);
+    /* (#269: ogarioSettings is a section of the one stored document: its removal is written with the store's batch) */
+    (bctx['lmStore'] as { flush(): boolean }).flush();
     const coreKept = core === null && !('ogarioSettings' in mem) && (backup('ogarioSettings') || {}).raw === '{"showMass":tru';
     /* a valid value or nothing stored makes no copy; a copy is never made of a copy */
     const before = Object.keys(mem).filter((k) => /\.lmBroken$/.test(k)).sort();
-    mem[KEY] = good; fresh(); P.loadStore(); delete mem[KEY]; fresh(); P.loadStore();
+    seed(KEY, good); P.loadStore(); seed(KEY, null); P.loadStore();
     const U = bctx['lmUtil'] as { lsKeepBroken(k: string, raw: string | null): boolean };
     const noCopy = J(Object.keys(mem).filter((k) => /\.lmBroken$/.test(k)).sort()) === J(before) && U.lsKeepBroken('x.lmBroken', 'y') === false && U.lsKeepBroken('x', '') === false;
     const cases = { firstKept, sameNoWrite, replaced, quotaOk, coreKept, noCopy };
@@ -10437,12 +10627,123 @@ if (groups.on()) {
     const s5 = make(); s5.load(); s5.setItem('B', 'new'); s5.flush();
     const brokenKept = (JSON.parse(mem['lmStore.lmBroken'] || '{}') as { raw?: string }).raw === '{"A":' && (doc() || {})['B'] === 'new';
     /* the page's store (window.lmStore, LM_STORE_SECTIONS): the version last seen moves in; other keys pass through */
-    reset({ lmLastSeenOgVer: '3.7', ogarioSettings: '{}' });
+    reset({ lmLastSeenOgVer: '3.7', debug: '{}' });
     const page = sctx['lmStore'] as Store;
     const pageMoved = page.getItem('lmLastSeenOgVer') === '3.7' && !('lmLastSeenOgVer' in mem) && (doc() || {})['lmLastSeenOgVer'] === '3.7' &&
-        page.getItem('ogarioSettings') === '{}' && mem['ogarioSettings'] === '{}';
+        page.getItem('debug') === '{}' && mem['debug'] === '{}';
     const cases = { moved, refused, unverified, isolated, tabs, brokenKept, pageMoved };
     check('#269 lmStore: migration moves and verifies before removing (legendSettings bag), a refused or unverified batch rolls back to the old keys, a section is refused alone (rule, size), writes are batched, two tabs keep each other\'s sections, an unparsable document is kept once',
+        Object.values(cases).every(Boolean), J(cases));
+}
+
+/* #269 phase 3.1, the settings group: the page's store (LM_STORE_SECTIONS) moves the nine Export Settings keys of the
+ * settings, theme, hotkeys, commands and profiles into the document with the same values, and only then removes them; a
+ * damaged one stays for its owner (read through); a refused document keeps every old key, read as before. The profile
+ * selection with the Multibox slots (app-profiles.js _lmCommitProfileSelection) is written at once (flush): kept in the
+ * document when it returns true, its values back in memory when the storage refuses it. */
+if (groups.on()) {
+    const GROUP: Record<string, string> = {
+        ogarioSettings: '{"showMass": true, "profileNumber": 12}', ogarioThemeSettings: '{"mainColor":"#01d9cc"}',
+        ogarioHotkeys: '{"SPACE":"hk-split"}', ogarioHotkeysKnown: '["hk-split"]', ogarioCommands: '{"comm1":"Hi"}',
+        ogarioPlayerProfiles: '[{"nick":"a","clanTag":"","skinURL":"","color":""}]', ogarioPlayerProfilesExtra: '[]',
+        ogarioSelectedProfile: '0', ogarioSelectedOldProfile: '1'
+    };
+    const page = (seed: Record<string, string>, refuse: () => boolean) => {
+        const mem: Record<string, string> = Object.assign({}, seed);
+        const ls = {
+            getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k]! : null; },
+            setItem(k: string, v: string): void { if (k === 'lmStore' && refuse()) throw new Error('QuotaExceededError'); mem[k] = String(v); },
+            removeItem(k: string): void { delete mem[k]; },
+            get length(): number { return Object.keys(mem).length; },
+            key(i: number): string | null { return Object.keys(mem)[i] ?? null; }
+        };
+        const c: Record<string, unknown> = { localStorage: ls };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), c, { filename: '_namespace.js' });
+        return { mem, c, st: c['lmStore'] as { getItem(k: string): string | null; flush(): boolean } };
+    };
+    const docOf = (mem: Record<string, string>) => JSON.parse(mem['lmStore'] || '{}') as Record<string, unknown>;
+    /* the move: every key in its section, equal values, the old keys gone, another key untouched */
+    const p1 = page(Object.assign({ debug: 'x' }, GROUP), () => false);
+    const read1 = Object.keys(GROUP).every((k) => p1.st.getItem(k) === JSON.stringify(JSON.parse(GROUP[k]!)));
+    const d1 = docOf(p1.mem);
+    const moved = read1 && Object.keys(GROUP).every((k) => !(k in p1.mem) && J(d1[k]) === J(JSON.parse(GROUP[k]!))) && p1.mem['debug'] === 'x' &&
+        J(((d1['_lmStore'] || {}) as { owned?: string[] }).owned || []).indexOf('ogarioPlayerProfiles') > 0;
+    /* a damaged one stays where it is and is read as it is (its owner's lmBroken recovery); the others move */
+    const p2 = page(Object.assign({}, GROUP, { ogarioSettings: '{"showMass":tru' }), () => false);
+    const damaged = p2.st.getItem('ogarioSettings') === '{"showMass":tru' && p2.mem['ogarioSettings'] === '{"showMass":tru' &&
+        !('ogarioSettings' in docOf(p2.mem)) && !('ogarioCommands' in p2.mem) && p2.st.getItem('ogarioCommands') === '{"comm1":"Hi"}';
+    /* rollback: a storage that refuses the document keeps the old keys, read as before */
+    const p3 = page(GROUP, () => true);
+    const rolledBack = Object.keys(GROUP).every((k) => p3.mem[k] === GROUP[k] && p3.st.getItem(k) === GROUP[k]) && !('lmStore' in p3.mem);
+    /* the profile selection and the Multibox slots: written at once, or refused and put back */
+    let refuse = false;
+    const p4 = page(GROUP, () => refuse);
+    p4.st.getItem('ogarioSelectedProfile');
+    const commit = vm.runInContext('({' + testHelpers.needBlock(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profiles.js'), 'utf8'),
+        '        _lmCommitProfileSelection() {', 'app-profiles.js') + '})', p4.c) as { _lmCommitProfileSelection(this: unknown): boolean };
+    p4.c['lmMbSlotsPack'] = (s: unknown) => s;
+    let failedTold = 0;
+    const app = { selectedProfile: 2, selectedOldProfile: 3, mbSlots: [2, 3], _lmProfileStorageFailed() { failedTold++; } };
+    const wrote = commit._lmCommitProfileSelection.call(app) === true && J(docOf(p4.mem)['ogarioSelectedProfile']) === '2' &&
+        J(docOf(p4.mem)['lmMbProfileSlots']) === '[2,3]' && !('lmMbProfileSlots' in p4.mem);
+    refuse = true; app.selectedProfile = 4;
+    const refusedSel = commit._lmCommitProfileSelection.call(app) === false && failedTold === 1 && p4.st.getItem('ogarioSelectedProfile') === '2' &&
+        J(docOf(p4.mem)['ogarioSelectedProfile']) === '2';
+    /* phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move the same way */
+    const GROUP3: Record<string, string> = {
+        lmHudLayouts: '{"v":1,"list":[]}', lmHudAdopt: '{"minimap":{"x":1}}', 'lm-mobile-layouts': '{"named":{}}', 'lm-mobile-prefs': '{"penAim":true}',
+        lmGamepad: '{"map":{"0":"split"}}', lmRadialMenu: '{"v":1,"items":["hk-split"]}', lmSmallTools: '{"shot":{"hud":true}}',
+        lmReplayStudioPos: '{"x":10,"y":20}', lmVoiceDirectConsent: '1', lmLegacyConsent: '{"enrol":{}}'
+    };
+    const p5 = page(GROUP3, () => false);
+    const read3 = Object.keys(GROUP3).every((k) => p5.st.getItem(k) === (k === 'lmVoiceDirectConsent' ? '1' : JSON.stringify(JSON.parse(GROUP3[k]!))));
+    const d5 = docOf(p5.mem);
+    const moved3 = read3 && Object.keys(GROUP3).every((k) => !(k in p5.mem) && J(d5[k]) === (k === 'lmVoiceDirectConsent' ? '"1"' : J(JSON.parse(GROUP3[k]!))));
+    /* phase 3.4: the features, histories, device choices and the sync revision as sections, the Legend Mod part in the
+     * legendSettings bag under its export name, the session part in sessionStorage 'lmStoreSession'; kept outside: the
+     * language (read by the loaders and the public pages), the webhooks (secrets) and the chat media image data */
+    const GROUP4: Record<string, string> = {
+        lmMbProfileSlots: '{"v":1,"slots":[0,1]}', 'lm-director': '{"zoom":2}', lmPracticeStore: '{"v":1,"best":{}}', lmMatchHistory: '[{"m":1}]',
+        _lmSyncMeta: '{"updatedAt":5}', prefix: '!!', lmLastRoom: 'ABCD', scale_setting: '1.2', gamemode: ':teams', showTK: 'true',
+        note3: 'a note', Userscripttexture2: 'console.log(1)', pic1urlimg: 'https://i.imgur.com/a.png', isActualUsingSpecialEffectsSkin: 'spfx_a',
+        'lmPluginSettings.myPlugin': '{"size":3}'
+    };
+    const OUT4: Record<string, string> = { languagemod: '4', discwebhook1: 'https://discord.com/api/webhooks/1/x', pic1dataimg: 'data:image/png;base64,AAAA' };
+    const p6 = page(Object.assign({}, GROUP4, OUT4), () => false);
+    const sMem: Record<string, string> = { lmSessionStats: '{"g":2}', lmUpdateNoticeShown: 'major 7' };
+    p6.c['sessionStorage'] = { getItem: (k: string) => (Object.prototype.hasOwnProperty.call(sMem, k) ? sMem[k]! : null), setItem: (k: string, v: string) => { sMem[k] = String(v); }, removeItem: (k: string) => { delete sMem[k]; } };
+    const st6 = p6.c['lmStore'] as { getItem(k: string): string | null; session: { getItem(k: string): string | null } };
+    const st6Any = p6.c['lmStore'] as { isSection(k: string): boolean };
+    const read4 = Object.keys(GROUP4).every((k) => st6.getItem(k) === GROUP4[k]) && Object.keys(OUT4).every((k) => st6.getItem(k) === OUT4[k] && p6.mem[k] === OUT4[k]);
+    const d6 = docOf(p6.mem), bag6 = (d6['legendSettings'] || {}) as Record<string, unknown>;
+    const moved4 = read4 && Object.keys(GROUP4).every((k) => !(k in p6.mem)) && J(d6['lm-director']) === '{"zoom":2}' && d6['prefix'] === '!!' &&
+        bag6['previousMode'] === ':teams' && bag6['showToken'] === 'true' && bag6['note3'] === 'a note' && bag6['Userscripttexture2'] === 'console.log(1)' &&
+        !('languagemod' in d6) && !('discwebhook1' in bag6) && !('pic1dataimg' in bag6) && J(((d6['lmPluginSettings'] || {}) as Record<string, unknown>)['myPlugin']) === '{"size":3}' &&
+        !st6Any.isSection('lmPluginSettings.__proto__') && !st6Any.isSection('lmPluginSettings.') &&
+        st6.session.getItem('lmSessionStats') === '{"g":2}' && st6.session.getItem('lmUpdateNoticeShown') === 'major 7' && !('lmSessionStats' in sMem) &&
+        J((JSON.parse(sMem['lmStoreSession'] || '{}') as Record<string, unknown>)['lmSessionStats']) === '{"g":2}';
+    const cases = { moved, damaged, rolledBack, wrote, refusedSel, moved3, moved4 };
+    /* #269 storage.json: the storage itself is one document (localStorage lmStore, its session part lmStoreSession) and the
+     * IndexedDB databases; every other key of the catalogue is a section of the document (in, as the real store says) or
+     * kept outside with its reason */
+    {
+        const cat = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8')) as { keys: Array<{ key: string; in?: string }>;
+            store?: { localStorage?: string[]; sessionStorage?: string[]; indexedDB?: string[]; outside?: Record<string, string> } };
+        const st = cat.store || {}, out = st.outside || {}, s7 = p6.c['lmStore'] as { isSection(k: string): boolean; session: { isSection(k: string): boolean } };
+        const wrong = cat.keys.filter((e) => {
+            if (e.key === 'lmStore' || e.key === 'lmStoreSession' || /^idb:/.test(e.key)) return false;
+            if (e.in === 'lmStore') return !s7.isSection(e.key) || e.key in out;
+            if (e.in === 'lmStoreSession') return !s7.session.isSection(e.key) || e.key in out;
+            return s7.isSection(e.key) || s7.session.isSection(e.key) || typeof out[e.key] !== 'string' || !out[e.key];
+        }).map((e) => e.key);
+        const idbs = cat.keys.filter((e) => /^idb:/.test(e.key)).map((e) => e.key.slice(4)).sort();
+        (cases as Record<string, boolean>)['catalogue'] = wrong.length === 0 && J(st.localStorage) === '["lmStore"]' && J(st.sessionStorage) === '["lmStoreSession"]' &&
+            J((st.indexedDB || []).slice().sort()) === J(idbs);
+        if (wrong.length) console.log('  storage.json: not a section and no reason kept outside: ' + wrong.join(', '));
+    }
+    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back; phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move too; phase 3.4: the features, histories, device choices, sync revision, the Legend Mod part (legendSettings bag) and the session part move, the language, webhooks and image data stay outside; storage.json lists the one document, its session part and the IndexedDB databases, every other key a section or kept outside with its reason',
         Object.values(cases).every(Boolean), J(cases));
 }
 
@@ -10637,7 +10938,7 @@ if (groups.on()) {
     };
     tw['window'] = tw;
     vm.createContext(tw);
-    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'),
+    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'), tpS.symbol('lmThemeWrite'), tpS.symbol('lmThemeMirror'),
         ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
@@ -10654,6 +10955,37 @@ if (groups.on()) {
     rec['addColorBox'] = take('color', 2); rec['addRgbaColorBox'] = take('rgba', 2); rec['addSliderBox'] = take('slider', 5); rec['addThemeCheckBox'] = take('switch', 2);
     rec['addInputBox'] = take('input', 3); rec['addFontBox'] = take('font', 2); rec['addPresetBox'] = take('preset', 4); rec['addCursorBox'] = () => { };
     (S['setThemeMenu'] as () => void).call(rec);
+    /* #266 FX-SET-06: a theme text box writes through the one theme write (lmThemeWrite): a value the setting
+     * refuses changes nothing (it was taken raw), a taken one is written with its ogario copy (it had none) */
+    {
+        const handlers: Record<string, (this: { value: string }) => void> = {};
+        const keep$ = tw['$'];
+        tw['$'] = (sel: unknown) => { const o = jqT(sel); o['on'] = (ev: string, fn: (this: { value: string }) => void) => { handlers[String(sel) + ':' + ev] = fn; return o; }; return o; };
+        let runs = 0;
+        S['_lmT266'] = () => { runs++; };
+        const og = tw['ogario'] as Record<string, unknown>;
+        const was = ds['menuBg'], bad = 'javascript:alert(1)', good = 'https://example.com/bg.png';
+        og['menuBg'] = was;
+        (S['addInputBox'] as (...a: unknown[]) => void).call(S, '#theme-menu', 'menuBg', 'x', '_lmT266');
+        const h = handlers['#menuBg:input'];
+        if (h) h.call({ value: bad });
+        const afterBad = [ds['menuBg'] === was, og['menuBg'] === was, runs].join();
+        if (h) h.call({ value: good });
+        const afterGood = [ds['menuBg'], og['menuBg'], runs].join();
+        tw['$'] = keep$; delete S['_lmT266']; ds['menuBg'] = was; delete og['menuBg'];
+        check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy',
+            TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
+    }
+    /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
+     * observer of the html style did it before) */
+    {
+        let acc = 0;
+        tw['LM'] = { theme: { uiAccent() { acc++; } } };
+        (S['setMenuMainColor'] as () => void).call(S);
+        delete tw['LM'];
+        check('#266 FX-SET-05: the menu colour variables are written inline by their one writer, which derives the window accent; no :root rule copy',
+            acc === 1 && typeof rootVars['--lm-mc'] === 'string' && (sheets['menuMainColorCSS'] || '').indexOf(':root{') < 0, [acc, sheets['menuMainColorCSS'] || ''].join(' '));
+    }
     /* a value other than the default, as the control sets it */
     const valueFor = (c: Ctl): unknown => {
         if (c.kind === 'color') return '#1a2b3c';
@@ -10689,9 +11021,10 @@ if (groups.on()) {
         setGameFilter: (k, v) => !!els['lm-game-filter'] && els['lm-game-filter'].textContent.indexOf((k === 'gameBrightness' ? 'brightness(' : 'saturate(') + String(v) + '%)') >= 0,
         setMenuOpacity: (_k, v) => logged('#helloContainer', 'opacity', v) && sheetHas('lmWinCSS', '--lm-op:' + String(v)),
         setMenuBlur: (_k, v) => sheetHas('menuBlurCSS', 'blur(' + String(v) + 'px)'),
-        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
-        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
-        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
+        /* #266 FX-SET-05: the variables inline once (Settings._lmMenuVars), not also in a :root rule */
+        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', String(v)) && !sheetHas('menuMainColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
+        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', String(v)) && !sheetHas('menuPanelColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
+        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', String(v)) && !sheetHas('menuTextColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
         setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)),
         setMenuBg: (_k, v) => sheetHas('menuBgVarCSS', '--lm-menu-bg:url("' + String(v) + '")') && sheetHas('menuBgCSS', 'background-image:url("' + String(v) + '")'),
         setHudColors: (k, v) => (VARS[k] ? sheetHas('hudCSS', VARS[k] + ':' + String(v)) : sheetHas('hudCSS', HUD_RULE[k] + String(v))) && (k !== 'hudMainColor' || logged('.top5-mass-bar', 'background-color', v)),
@@ -11340,9 +11673,11 @@ if (groups.on()) {
     const copy = (k: string): string => { try { return String((JSON.parse(ls[k + '.lmBroken'] || 'null') as { raw?: string } | null)?.raw ?? ''); } catch (e) { return ''; } };
     const kept = { vis: copy('ogarioPlayerProfiles'), hid: copy('ogarioPlayerProfilesExtra') };
     delete ls['ogarioPlayerProfiles.lmBroken']; delete ls['ogarioPlayerProfilesExtra.lmBroken'];
-    ls['ogarioPlayerProfiles'] = '[{"nick":"A"}]'; ls['ogarioPlayerProfilesExtra'] = '[]';
+    /* (#269: the lists are sections of the one stored document once it is read: written through it) */
+    const st = rc['lmStore'] as { setItem(k: string, v: string): void; removeItem(k: string): void };
+    st.setItem('ogarioPlayerProfiles', '[{"nick":"A"}]'); st.setItem('ogarioPlayerProfilesExtra', '[]');
     const good = rd._lmReadProfileList('ogarioPlayerProfiles').list.length === 1 && rd._lmReadProfileList('ogarioPlayerProfilesExtra').list.length === 0;
-    delete ls['ogarioPlayerProfilesExtra'];
+    st.removeItem('ogarioPlayerProfilesExtra');
     rd._lmReadProfileList('ogarioPlayerProfilesExtra');
     const noCopies = !Object.keys(ls).some((k) => /\.lmBroken$/.test(k));
     check('#254 BGI-R22/R23: a damaged visible or hidden profile list keeps its raw text in <key>.lmBroken before it is replaced (it was overwritten with no copy); good, empty and absent lists keep none',

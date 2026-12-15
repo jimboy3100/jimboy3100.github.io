@@ -173,6 +173,12 @@
                         this
                     );
                 }
+                /* its fade is drawn by Canvas2D (or the PixiJS removed planner): the GL ownership
+                 * the last GL frame left on it ends with its life, here, once (it made cell.draw
+                 * skip the body in the first, most opaque, frame of the fade) (#266 FX-RENDER-21) */
+                this._webglRendered = false;
+                if (this._webglCellIdx !== undefined) this._webglCellIdx = undefined;
+                if (this._webglZ !== undefined) this._webglZ = undefined;
             }
 
             if (this._lmOwnProxy) this._lmOwnProxy = null;
@@ -385,14 +391,6 @@
         /** @this {LmCell} */
         this._lmDropRemoved = function (this: LmCell): void {
             lmIdxRemove(LM.removedCells, this, '_removedIdx');
-        };
-        /* The removal fade is over: the same test as delay >= 1 in moveCell(). */
-        /** @this {LmCell} */
-        this._lmFadeDone = function (this: LmCell): boolean {
-            var anim = this._deathSlowMo ? _DEATH_SLOWMO_ANIM : (defaultmapsettings.animation || 120);
-            var at = LM._lmMoveT;
-            var now = at !== undefined && at <= LM.time ? at : LM.time;
-            return now - this._lmMoveFrom(now) >= anim;
         };
         /* The time the glide from startX / startY / startSize starts, for the frame's motion time now:
          * the packet's stamp (updateTime), except for a packet handled after the display refresh began

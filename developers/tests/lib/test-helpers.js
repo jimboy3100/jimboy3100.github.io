@@ -15,6 +15,7 @@
  *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
  *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
  *                                   LmCoordSpaces, lmCoords), the same way
+ *   realStoreRules()                window.lmStoreRules of the real _namespace.js (#269 section rules)
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  *   realSettingModel()              lmSetting / lmSettingValue of the real engine/core/settings/map-settings.js
@@ -214,10 +215,33 @@ function realLmUtil(storage, over) {
         use = () => mem;
     }
     const win = Object.defineProperty({}, 'localStorage', { get: use });
+    /* #269: the helpers read and write the storage itself at each call (no page store, window.lmStore, between them and
+     * it): the checks that run the one stored document make their own page store */
+    const direct = () => {
+        const s = use();
+        if (!s)
+            throw new Error('SecurityError: no storage');
+        return s;
+    };
+    win.lmStore = {
+        getItem: (k) => direct().getItem(k),
+        setItem: (k, v) => { direct().setItem(k, v); },
+        removeItem: (k) => { const s = direct(); if (typeof s.removeItem === 'function')
+            s.removeItem(k); }
+    };
     loadNamespace(vm.createContext({ window: win }));
     if (!win.lmUtil)
         throw new Error('modules/utils/_namespace.js set no window.lmUtil');
     return Object.assign(win.lmUtil, over);
+}
+/* window.lmStoreRules of the real modules/utils/_namespace.js (#269: the section rules of export, import and sync), run in
+ * a context of its own, for a harness that runs settings-io.js or settings-sync-frame.js without the page's store */
+function realStoreRules() {
+    const win = {};
+    loadNamespace(vm.createContext({ window: win }));
+    if (!win.lmStoreRules)
+        throw new Error('modules/utils/_namespace.js set no window.lmStoreRules');
+    return win.lmStoreRules;
 }
 function realSettingModel() {
     const root = path.join(__dirname, '..', '..', '..');
@@ -279,5 +303,5 @@ function scenarioGroups(names, argv = process.argv) {
         partial: want.length < names.length
     };
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realSettingModel, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realStoreRules, realSettingModel, finishPromise, scenarioGroups };
 module.exports = api;

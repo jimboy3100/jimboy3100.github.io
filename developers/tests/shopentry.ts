@@ -3161,7 +3161,8 @@ async function runRest(): Promise<void> {
             const vals: Record<string, string> = { '#nick': nick, '#clantag': tag };
             const tCtx: Record<string, unknown> = {
                 document: { hidden: false },
-                localStorage: { getItem: () => 'SomeShopEffect' },
+                /* the stored effect (#269: a section of the one stored document, moved in from its old key) */
+                localStorage: { getItem: (k: string) => (k === 'isActualUsingSpecialEffectsSkin' ? 'SomeShopEffect' : null), setItem() { } },
                 $: (sel: string) => ({ val: () => vals[sel] }),
                 clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
                 application: { lastSentNick: '', setLocalSpecialEffect: (id: string) => { sent = id; return true; } },
@@ -3181,12 +3182,15 @@ async function runRest(): Promise<void> {
          * of app-ppv7.js) sends opcode 10 once (before: the tick set lastSentNick to the typed nick and the send was
          * skipped as a repeat until the nick changed) */
         const ppv = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const sentRec = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
         const frames: number[] = [];
         const nApp: Record<string, unknown> = {
-            lastSentNick: '', _lmRelayStale: null,
-            setLocalSpecialEffect: () => true,
+            setLocalSpecialEffect: () => true, socket: {},
             isSocketOpen: () => true, strToBuff: (op: number) => op, sendBuffer: (op: number) => { frames.push(op); }
         };
+        /* the relay socket's sent-state record (#266 FX-CHAT-05) and the lastSent* name over it (app-core.js) */
+        Object.assign(nApp, vm.runInContext('({' + sentRec.members('_lmRelaySent') + '})', vm.createContext({})));
+        Object.defineProperty(nApp, 'lastSentNick', { get() { return (nApp['_lmRelaySent'] as () => { held: Record<string, unknown> }).call(nApp).held['lastSentNick']; } });
         const nCtx: Record<string, unknown> = {
             document: { hidden: false }, localStorage: { getItem: () => 'SomeShopEffect' },
             $: (sel: string) => ({ val: () => (sel === '#nick' ? 'Bob' : '') }),
@@ -3269,8 +3273,9 @@ async function runRest(): Promise<void> {
         interface SkinJob { url: string }
         interface SkinApp {
             customSkinsCache: Record<string, SkinSrc | SkinRaster>;
-            cacheQueue: string[]; cacheQueue2: string[]; cacheQueue3: string[]; cacheQueue4: string[]; cacheQueueSkinAnimated: string[];
+            cacheQueue: string[]; cacheQueue2: string[]; cacheQueue3: string[]; cacheQueue4: string[];
             _lmTrimSkinCache(): void;
+            _lmSkinWantOf(animated: unknown): number;
             _lmSkinFrameNeed(url: string, node: SkinSrc | SkinRaster | undefined, second: boolean): void;
             _lmSkinJobTrim(): void;
             _lmSkinJobRun(job: SkinJob): void;
@@ -3299,7 +3304,11 @@ async function runRest(): Promise<void> {
         vm.createContext(sCtx);
         for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs']) vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), sCtx, { filename: f + '.js' });
         const app = sCtx.application;
-        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], _lmTrimSkinCache() { } });
+        /* #266 FX-SKIN-02: an 'animatedSkins' load (older scripts, the leaderboard) made only a whole-picture canvas
+         * under '_cached[object Object]', which nothing reads; it makes the canvas a cell draws */
+        check('#266 FX-SKIN-02: an animatedSkins load makes the canvas a cell draws, not a canvas under a key nothing reads',
+            app._lmSkinWantOf('animatedSkins') === app._lmSkinWantOf(undefined));
         /* 120 skins whose cell canvas was made at the 'low' size (64 px) */
         const urls: string[] = [];
         for (let i = 0; i < 120; i++) {
@@ -3845,9 +3854,9 @@ async function runRest(): Promise<void> {
             const partyState = rd('LMexpress/engine/core/app/app-party-state.js');
             const partyFns = vm.runInContext('({' +
                 testHelpers.needBlock(partyState, '_lmRelayFlush() {', 'app-party-state.js') + ',\n' +
-                testHelpers.needBlock(partyState, '_lmResetSentPartyData(fresh) {', 'app-party-state.js') + ',\n' +
+                testHelpers.needBlock(partyState, '_lmRelaySent(open) {', 'app-party-state.js') + ',\n' +
                 testHelpers.needBlock(partyState, 'flushPartyData() {', 'app-party-state.js') + ',\n' +
-                'flushChatData() {}, cancelTargeting() {} })', sCtx) as object;
+                'flushChatData() {}, cancelTargeting() {}, _lmTeamDerivedSync() {} })', sCtx) as object;
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx) as object;
@@ -5750,7 +5759,7 @@ async function runRest(): Promise<void> {
         vm.createContext(memCtx);
         for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs']) vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), memCtx, { filename: f + '.js' });
         const app = memCtx['application'] as MemSkinApp;
-        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], _lmTrimSkinCache() { } });
         const url = 'https://skins.example/memfail.png';
         (memCtx['_skinMemoryCache'] as Map<string, MemSkinSrc>).set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
         const origJobAdd = app._lmSkinJobAdd;

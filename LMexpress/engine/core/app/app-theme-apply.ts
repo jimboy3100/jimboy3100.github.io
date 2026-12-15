@@ -92,19 +92,32 @@
         setMenuMainColor() {
             var S = lmThemeEffective();
             var css = '::-moz-selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}::selection{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}.menu-main-color,.main-color,#quick-menu a:hover,.quick,.quick:focus,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs a:hover,.submenu-tabs .active,#stats center,#exp-imp h1{color:' + _lmCssVal(S.menuMainColor, '') + '}#exp-bar .progress-bar-striped,.quick:hover,.rangeslider__fill{background-color:' + _lmCssVal(S.menuMainColor, '') + '}.quick.lm-quick-on{box-shadow:0 0 0 2px ' + _lmCssVal(S.menuMainColor, '') + '}#main-menu,.agario-side-panel,#exp-imp{border-color:' + _lmCssVal(S.menuMainColor, '') + '}.picker-emoji-content::-webkit-scrollbar-thumb,.ps-scrollbar-y{background-color:' + _lmCssVal(S.menuMainColor, '') + '!important}';
-            css += ':root{--lm-mc:' + _lmCssVal(S.menuMainColor, '#01d9cc') + '}';
             /* Switchery paints a switch's colour inline when it is created, so a later theme change
              * never reached the switches: the switched-on colour now follows the theme */
             var swc = _lmCssVal(S.menuMainColor, '#01d9cc');
             css += 'input:checked+.switchery{background-color:' + swc + '!important;border-color:' + swc + '!important;box-shadow:' + swc + ' 0 0 0 16px inset!important}';
             this.addCustomCSS('menuMainColorCSS', css);
-            /* Keep the inline --lm-mc in sync so it always wins over CSS fallbacks */
-            try { document.documentElement.style.setProperty('--lm-mc', _lmCssVal(S.menuMainColor, '#01d9cc')); } catch(e){}
+            this._lmMenuVars();
+        },
+        /* #266 FX-SET-05: the one writer of the menu colour variables on :root (--lm-mc, --lm-pc, --lm-pc2, --lm-tc,
+         * --lm-tc2: windows and modules read them) and of the window accent derived from them (--lm-w-acc, ui-kit.js
+         * uiAccent). Inline on <html>, once: no :root rule copy, no later re-write, no style observer */
+        _lmMenuVars() {
+            var S = lmThemeEffective();
+            try {
+                var r = document.documentElement.style;
+                r.setProperty('--lm-mc', _lmCssVal(S.menuMainColor, '#01d9cc'));
+                r.setProperty('--lm-pc', _lmCssVal(S.menuPanelColor, '#00243e'));
+                r.setProperty('--lm-pc2', _lmCssVal(S.menuPanelColor2, '#002f52'));
+                r.setProperty('--lm-tc', _lmCssVal(S.menuTextColor, '#ffffff'));
+                r.setProperty('--lm-tc2', _lmCssVal(S.menuTextColor2, '#8096a7'));
+            } catch (e) { }
+            var lmT = window.LM && window.LM.theme;
+            if (lmT && typeof lmT.uiAccent === 'function') lmT.uiAccent();
         },
         setMenuPanelColor() {
             var S = lmThemeEffective();
             var css = '#main-menu,.agario-side-panel,#exp-imp{background-color: ' + _lmCssVal(S.menuPanelColor, '') + '}label:hover,.emoji-selectables,.agario-panel input,#UserProfileID2a, .agario-panel select,.agario-side-panel input,.agario-side-panel select,.input-group-addon,.nick .input-group-btn,.skin .input-group-btn,#stream-mode,#hide-url,.menu-tabs a:hover,.menu-tabs .active,.submenu-tabs,#exp-bar .progress,#quick-menu a:hover,.quick,.select-wrapper,#hotkeys-cfg div.row:hover,#hotkeys-cfg .command-in,#exp-imp-settings textarea,.restore-settings{background-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.agario-panel h5,.agario-side-panel h5,#stats h2,.menu-tabs,.submenu-tabs,#skins a.default,#stats hr,#hotkeys-cfg div.row, #exp-imp h1{border-color: ' + _lmCssVal(S.menuPanelColor2, '') + '}.quick:hover,#skins a,#profiles{color:' + _lmCssVal(S.menuPanelColor2, '') + '}input.stream-mode,input.hide-url{color:' + _lmCssVal(S.menuPanelColor2, '') + '!important}';
-            css += ':root{--lm-pc:' + _lmCssVal(S.menuPanelColor, '#00243e') + ';--lm-pc2:' + _lmCssVal(S.menuPanelColor2, '#002f52') + '}';
             /* The open list of every dropdown never takes the theme: Chrome draws it from the option's
              * colours (or the select's, over white), and theme text on the theme or the browser's white
              * could not be read (grey panels, light themes). Dark text on white, as in the browser, for
@@ -113,16 +126,13 @@
              * before, in the solid colours of its closed box (the select's panel and text colours) */
             css += 'select option:not(#main-panel option),select optgroup:not(#main-panel optgroup){background-color:#fff!important;color:#1a1a1a!important}select option:checked:not(#main-panel option){background-color:#d3e3fd!important}select option:disabled:not(#main-panel option){color:#6b6b6b!important}';
             this.addCustomCSS('menuPanelColorCSS', css);
-            /* Keep inline --lm-pc/pc2 in sync */
-            try { var _r = document.documentElement.style; _r.setProperty('--lm-pc', _lmCssVal(S.menuPanelColor, '#00243e')); _r.setProperty('--lm-pc2', _lmCssVal(S.menuPanelColor2, '#002f52')); } catch(e){}
+            this._lmMenuVars();
         },
         setMenuTextColor() {
             var S = lmThemeEffective();
             var css = '.agario-panel,.agario-side-panel,.agario-panel input,.agario-panel select,#UserProfileID2a, .agario-side-panel input,.agario-side-panel select,.input-group-addon,.dark .yt-username,#stream-mode,#hide-url,.menu-tabs a,.submenu-tabs a,#skins a.default:hover,#quick-menu a,#prev-profile.default:hover,#next-profile.default:hover,#statsText,#hotkeys-cfg .command-in,#exp-imp{color:' + _lmCssVal(S.menuTextColor, '') + '}#skins a.default:hover{border-color:' + _lmCssVal(S.menuTextColor, '') + '}::-webkit-input-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}::-moz-placeholder{color:' + _lmCssVal(S.menuTextColor2, '') + '!important}#user-id-tag,#UserProfileID2a, #version-tag,#statsSubtext,#exp-imp textarea,.restore-settings a,.restore-settings a:hover{color:' + _lmCssVal(S.menuTextColor2, '') + '}#hotkeys-cfg .command-in,#theme .color-box{border-color:' + _lmCssVal(S.menuTextColor2, '') + '}';
-            css += ':root{--lm-tc:' + _lmCssVal(S.menuTextColor, '#ffffff') + ';--lm-tc2:' + _lmCssVal(S.menuTextColor2, '#8096a7') + '}';
             this.addCustomCSS('menuTextColorCSS', css);
-            /* Keep inline --lm-tc/tc2 in sync */
-            try { var _r = document.documentElement.style; _r.setProperty('--lm-tc', _lmCssVal(S.menuTextColor, '#ffffff')); _r.setProperty('--lm-tc2', _lmCssVal(S.menuTextColor2, '#8096a7')); } catch(e){}
+            this._lmMenuVars();
         },
         setMenuButtons() {
             var css = 'a,a:hover{color:' + _lmCssVal(defaultSettings.btn1Color, '') + '}.btn,#hotkeys-cfg .custom-key-in{color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}.btn-primary{background-color:' + _lmCssVal(defaultSettings.btn1Color, '') + '!important}.btn-primary:active,.btn-primary:disabled,.btn-primary:focus,.btn-primary:hover{background-color:' + _lmCssVal(defaultSettings.btn1Color2, '') + '!important}.btn-success{background-color:' + _lmCssVal(defaultSettings.btn2Color, '') + '!important}.btn-success:active,.btn-success:disabled,.btn-success:focus,.btn-success:hover{background-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + '!important}.btn-warning{background-color:' + _lmCssVal(defaultSettings.btn3Color, '') + '!important}.btn-warning:active,.btn-warning:disabled,.btn-warning:focus,.btn-warning:hover{background-color:' + _lmCssVal(defaultSettings.btn3Color2, '') + '!important}.btn-danger{background-color:' + _lmCssVal(defaultSettings.btn4Color, '') + '!important}.btn-danger:active,.btn-danger:disabled,.btn-danger:focus,.btn-danger:hover{background-color:' + _lmCssVal(defaultSettings.btn4Color2, '') + '!important}#hotkeys-cfg .custom-key-in{background-color:' + _lmCssVal(defaultSettings.btn4Color2, '') + ';border-color:' + _lmCssVal(defaultSettings.btn4Color2, '') + '}';

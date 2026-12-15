@@ -187,8 +187,9 @@
     }
 
     /** @returns {Storage | null} */
-    function storage(): Storage | null {
-        try { return window.localStorage || null; } catch (e) { return null; }
+    /* #269: through the one stored document (lmGamepad is its section) */
+    function storage(): LmStoreApi | Storage | null {
+        try { return window.lmStore || window.localStorage || null; } catch (e) { return null; }
     }
 
     /* the last read of the button map failed (the storage threw, #212): the default map serves this

@@ -2198,8 +2198,8 @@
             if (!this.battleRoyale.countdown && !this.battleRoyale.started && this === window.legendmod && this.battleRoyale.players >= 2) {
                 try {
                     /* nothing stored (null) parses as NaN: not learned below */
-                    var _lmBrLearned = parseInt(/** @type {string} */ ((localStorage.getItem('lmBrStartPlayers')) as string), 10);
-                    if (!(_lmBrLearned >= 2) || this.battleRoyale.players < _lmBrLearned) localStorage.setItem('lmBrStartPlayers', String(this.battleRoyale.players));
+                    var _lmBrLearned = parseInt(/** @type {string} */ (((window.lmStore || window.localStorage).getItem('lmBrStartPlayers')) as string), 10);
+                    if (!(_lmBrLearned >= 2) || this.battleRoyale.players < _lmBrLearned) (window.lmStore || window.localStorage).setItem('lmBrStartPlayers', String(this.battleRoyale.players));
                 } catch (e) { }
             }
             this.battleRoyale.countdown = true;

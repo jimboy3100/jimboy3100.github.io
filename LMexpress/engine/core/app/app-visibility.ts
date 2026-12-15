@@ -101,7 +101,7 @@
                 $('#shortcuts-hud, #images-hud, #scripting-hud, #msgcommands-hud, #yt-hud').hide();
                 this._lmClosePanels();
             }
-            try { if (window.localStorage.getItem('SHOSHOBtn') !== String(on)) window.localStorage.setItem('SHOSHOBtn', String(on)); } catch (eRow) { }
+            try { if ((window.lmStore || window.localStorage).getItem('SHOSHOBtn') !== String(on)) (window.lmStore || window.localStorage).setItem('SHOSHOBtn', String(on)); } catch (eRow) { }
         },
         /* Settings > HUD "Show Everything" (#203; the Tools tab button Hide Everything before): off hides the HUD
          * boxes and the shortcut row's panels with one class (CSS, !important) and changes no box's own
@@ -191,8 +191,9 @@
             this._lmSetSoon('showStats', !defaultmapsettings.showStats);
         },
         setShowFood() {
-            ogario.showFood = !ogario.showFood;
-            /* shown or hidden by the player now, not by Auto hide food */
+            /* shown or hidden by the player now, not by Auto hide food: the opposite of the food
+             * drawn (food Auto hide food hides comes back with one press) */
+            ogario.showFood = !(ogario.showFood && !ogario._lmFoodAutoHid);
             ogario._lmFoodAutoHid = false;
         },
         /* Show/hide HUD (Alt+H) is the one HUD hide: with LMexpress/modules/smalltools.js (loaded at

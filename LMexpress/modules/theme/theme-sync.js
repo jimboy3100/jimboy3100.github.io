@@ -159,16 +159,13 @@
             });
         }, 200);
     }
-    /** Copy menu CSS custom properties to :root inline style. */
+    /** The menu colour variables on :root: written by their one owner, Settings._lmMenuVars (app-theme-apply.js,
+     * #266 FX-SET-05: the theme's setters run it when the theme is applied; this public name runs it again) */
     function syncThemeVars() {
-        try {
-            var _td = themeData(), _r = document.documentElement.style;
-            ['pc', 'pc2', 'mc', 'tc', 'tc2'].forEach(function (k) { _r.setProperty('--lm-' + k, _td[k]); });
-        }
-        catch (e) { }
+        var S = window.Settings;
+        if (S && typeof S._lmMenuVars === 'function')
+            S._lmMenuVars();
     }
-    /* Defer so ogario has parsed ogarioThemeSettings from localStorage */
-    setTimeout(syncThemeVars, 500);
     /* ---- namespace registration ---------------------------------------- */
     LM.theme.themeOrigins = themeOrigins;
     LM.theme.themeSend = themeSend;
@@ -188,6 +185,4 @@
         if (typeof window.lmWinGet(name) !== 'function')
             window.lmWinSet(name, globals[name]);
     });
-    /* lmThemeChanged is also assigned in the frozen file; always keep ours */
-    window.lmThemeChanged = themeChanged;
 })();

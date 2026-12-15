@@ -287,7 +287,7 @@ function irenderfromagario() {
             if (!this.massCanvas) {
                 this.massCanvas = new irenderfromagario();
             }
-            if (window.legendmod5.mergeTimer && window.ExternalScripts && !this.mergeCanvas) {
+            if (!this.mergeCanvas && window.MergeTimerController && window.MergeTimerController.secondsOn()) {
                 this.mergeCanvas = new irenderfromagario();
             }
             if (!this.chatCanvas) {
@@ -299,6 +299,8 @@ function irenderfromagario() {
             var _lmMuAge = Date.now() - this._lmMassAt;
             var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && _lmMuAge >= 0 && _lmMuAge < _lmMuMs);
             this.redrawMass = _lmMuDue;
+            /* the number shown: the mass, or a virus's shots left (Virus Shots) */
+            var shownMass = this.mass;
             if (this.isVirus) {
                 if (this.mass <= 200) {
                     this.virusColor = defaultSettings.virusColor;
@@ -308,12 +310,12 @@ function irenderfromagario() {
                     this.virusColor = defaultSettings.mVirusColor;
                     this.virusStroke = defaultSettings.mVirusStrokeColor;
                 }
+                /* this.mass stays the raw mass (#266 FX-RENDER-19): Virus Shots ("shots left") is
+                 * only the text shown (massTxt below), so no reader converts it twice */
                 var rawVirusMass = this.mass;
                 var _vmt = defaultmapsettings.virMassType;
-                if ((_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200) {
-                    this.mass = ~~((200 - rawVirusMass) / 14);
-                }
-                // Compare raw masses tracked here (this.mass may be "shots left").
+                var virusShown = (_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200
+                    ? ~~((200 - rawVirusMass) / 14) : rawVirusMass;
                 // setMass runs every frame with the
                 // interpolated size, so play at most once per 300 ms per virus.
                 if (defaultmapsettings.virusSound && this._virusSoundMass && rawVirusMass < this._virusSoundMass) {
@@ -333,9 +335,9 @@ function irenderfromagario() {
                     }
                 }
                 this._virusSoundMass = rawVirusMass;
-                this.massTxt = this.mass.toString();
+                shownMass = virusShown;
             }
-            this.massTxt = this.mass.toString();
+            this.massTxt = shownMass.toString();
             /* HUD helpers: Mass format auto and relative enemy mass (LMexpress/modules/hudhelpers.js);
              * the ratio changes with your own mass, so redraw whenever the text changes. Exact and
              * 12.3k (Mass format 1 / 2) are the cell's own text below: shortMass follows Mass format. */
@@ -343,8 +345,8 @@ function irenderfromagario() {
                 this.massTxt = window.LMHudHelpers.massText(this.mass, this);
                 return true;
             }
-            if (this.shortMass && this.mass >= 1000) {
-                this.kMass = Math.round(this.mass / 100) / 10;
+            if (this.shortMass && shownMass >= 1000) {
+                this.kMass = Math.round(shownMass / 100) / 10;
                 this.massTxt = this.kMass + 'k';
             }
             return true;
@@ -746,20 +748,12 @@ function irenderfromagario() {
                 mergeCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 mergeCanvas.setFontSize(this.massSize);
                 mergeCanvas.setScale(this.scale);
-                if (window.ExternalScripts && defaultmapsettings.mergeTimer && window.playerCellsId && this.isPlayerCell && !this.isVirus) {
+                var _mtC = window.MergeTimerController;
+                if (_mtC && _mtC.secondsOn() && this.isPlayerCell && !this.isVirus) {
                     if (typeof CellTimerTrigger === 'function')
                         CellTimerTrigger();
-                    if (window.playerCellsId[this.id] === undefined) {
-                        window.playerCellsId[this.id] = { historyMass: [this.mass] };
-                    }
-                    else {
-                        var hMass = window.playerCellsId[this.id].historyMass;
-                        if (!hMass)
-                            hMass = window.playerCellsId[this.id].historyMass = [];
-                        hMass.unshift(this.mass);
-                        if (hMass.length > 10)
-                            hMass.pop();
-                    }
+                    /* (window.playerCellsId and its historyMass: written by mergetimer.js only,
+                     * once per accepted update, #266 FX-RENDER-24) */
                     /* the whole seconds left of the merge timing state (LMexpress/engine/mergetimer.js, armed from
                      * accepted world updates; the merge rings and sound read the same deadline): null
                      * while unknown or not counting, also for a multibox unit's cells */

@@ -89,12 +89,12 @@
     /** @param {string} k */
     function tx2(k) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
     function load() { var raw = null; try {
-        raw = window.localStorage.getItem(STORE_KEY);
+        raw = (window.lmStore || window.localStorage).getItem(STORE_KEY);
     }
     catch (e) { } return validateStore(raw); }
     /** @param {LabStore} st */
     function save(st) { try {
-        window.localStorage.setItem(STORE_KEY, JSON.stringify(validateStore(st)));
+        (window.lmStore || window.localStorage).setItem(STORE_KEY, JSON.stringify(validateStore(st)));
     }
     catch (e) { } }
     var list = /** @type {LabExperiment[]} */ ([]), byId = dict(), active = dict();
@@ -175,7 +175,7 @@
             return false;
         list.forEach(function (x) { apply(x, false); });
         try {
-            window.localStorage.removeItem(STORE_KEY);
+            (window.lmStore || window.localStorage).removeItem(STORE_KEY);
         }
         catch (e) { }
         notify();

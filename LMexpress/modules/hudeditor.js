@@ -450,7 +450,7 @@
             return store;
         var raw = null;
         try {
-            raw = W.localStorage.getItem(KEY);
+            raw = (W.lmStore || W.localStorage).getItem(KEY);
         }
         catch (e) {
             storeReadBlocked = true;
@@ -472,14 +472,14 @@
             /* #212: the layouts another tab changed, added or deleted stay (lmBagText, mergeStore); one tab writes
              * the same bytes as before; a refused read or write notes nothing */
             if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
-                var ls = W.localStorage, rows = lmBagRows(storeMap(current));
+                var ls = W.lmStore || W.localStorage, rows = lmBagRows(storeMap(current));
                 var w = lmBagText(KEY, ls.getItem(KEY), current, rows, function (stored, seen) { return mergeStore(stored, seen, current, rows, touch); });
                 if (w.text !== null)
                     ls.setItem(KEY, w.text);
                 lmBagNote(KEY, w.text, rows, w.kept, null);
                 return true;
             }
-            W.localStorage.setItem(KEY, JSON.stringify(current));
+            (W.lmStore || W.localStorage).setItem(KEY, JSON.stringify(current));
             return true;
         }
         catch (e) {
@@ -909,7 +909,8 @@
     function adoptPending() {
         var raw = null;
         try {
-            raw = W.localStorage ? W.localStorage.getItem(ADOPT_KEY) : null;
+            var adoptLs = W.lmStore || W.localStorage;
+            raw = adoptLs ? adoptLs.getItem(ADOPT_KEY) : null;
         }
         catch (e) {
             return false;
@@ -922,7 +923,7 @@
         }
         catch (e) {
             try {
-                W.localStorage.removeItem(ADOPT_KEY);
+                (W.lmStore || W.localStorage).removeItem(ADOPT_KEY);
             }
             catch (eR) { }
             return false;
@@ -945,8 +946,8 @@
             return false;
         // Remove the source only after the destination is committed or already contains it.
         try {
-            if (W.localStorage.getItem(ADOPT_KEY) === raw)
-                W.localStorage.removeItem(ADOPT_KEY);
+            if ((W.lmStore || W.localStorage).getItem(ADOPT_KEY) === raw)
+                (W.lmStore || W.localStorage).removeItem(ADOPT_KEY);
         }
         catch (e) { }
         return !!n;

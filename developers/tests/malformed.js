@@ -4180,10 +4180,13 @@ let fmInflateProbe = () => Promise.resolve();
         for (const h of [D, H])
             Object.assign(h, { _lmMbPosDup: true, _lmMbTwin: E, invisible: true });
         D['_deathSlowMo'] = true;
+        /* the GL ownership the last GL frame left ends with the removal (#266 FX-RENDER-21) */
+        Object.assign(D, { _webglRendered: true, _webglCellIdx: 3, _webglZ: 0.5 });
         D.removeCell(true);
         H.removeCell();
         const list = P.removedCells;
-        const first = list.length === 1 && list[0] === D && D.invisible === true;
+        const first = list.length === 1 && list[0] === D && D.invisible === true &&
+            D['_webglRendered'] === false && D['_webglCellIdx'] === undefined && D['_webglZ'] === undefined;
         P['time'] = 1599;
         fr._lmFrameRemoved();
         const kept = list.length === 1;
@@ -4217,6 +4220,27 @@ let fmInflateProbe = () => Promise.resolve();
         cRes = [kept, fin(P['playerMass']) && P['playerMass'] === Math.floor(65535 * 65535 / 100), fin(P['playerSize']), fin(target) && target < 1, fin(cam.scale) && Math.abs(cam.scale - target) < 1e-6, fin(P['viewScale'])].map((v) => v ? 1 : 0).join('');
     }
     check('#119 F3 c: a cell of size 65535 (u16 max) is kept as sent; as an own cell its mass, size, zoom target and scale stay finite and positive (' + cRes + ')', cRes === '111111');
+    /* d: #266 FX-RENDER-19: a virus keeps its raw mass in cell.mass; Virus Shots is only the text shown */
+    let dRes = 'no setMass';
+    try {
+        const vir = new g['ogarbasicassembly'](99, 0, 0, 100, '#33ff33', false, true, false, false, true);
+        const dms = g['defaultmapsettings'], keepVmt = dms['virMassType'];
+        dms['virMassType'] = 2;
+        /* the label canvases setMass makes (cell-labels), not drawn here */
+        if (!('irenderfromagario' in g))
+            g['irenderfromagario'] = function () { };
+        if (!('defaultSettings' in g))
+            g['defaultSettings'] = {};
+        vir.setMass(100);
+        const first = vir.mass + ':' + vir.massTxt;
+        vir.setMass(100);
+        dRes = first + '|' + vir.mass + ':' + vir.massTxt;
+        dms['virMassType'] = keepVmt;
+    }
+    catch (e) {
+        dRes = String(e);
+    }
+    check('#119 F3 d / #266 FX-RENDER-19: a virus\'s setMass keeps the raw mass in cell.mass and shows the shots left as its text (' + dRes + ')', dRes === '100:7|100:7');
 }
 /* ---- 14. #134 Batch 1 (LM-B08, LM-B09, LM-B11, LM-B12, LM-B15, LM-B16) ---- */
 {

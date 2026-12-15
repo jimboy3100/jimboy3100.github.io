@@ -358,11 +358,11 @@
             var cookie = getCookie('__cfduid');
             if (usableSessionID(cookie)) return cookie;
             try {
-                var id = localStorage.getItem('lm_session_id');
+                var id = (window.lmStore || window.localStorage).getItem('lm_session_id');
                 if (usableSessionID(id)) return id;
                 id = 'lm-' + Math.random().toString(36).substr(2) + Date.now().toString(36);
-                localStorage.setItem('lm_session_id', id);
-                return localStorage.getItem('lm_session_id') === id ? id : null;
+                (window.lmStore || window.localStorage).setItem('lm_session_id', id);
+                return (window.lmStore || window.localStorage).getItem('lm_session_id') === id ? id : null;
             } catch (e) { return null; }
         }
         function getCookie(cname: string) {

@@ -44,9 +44,6 @@ function celltimer() {
     if (window.playerCellsId != null && window.legendmod.playerCells.length != 0) {
         for (var i = 0; i < window.legendmod.playerCells.length; i++) {
             mycells.push(window.legendmod.playerCells[i]);
-            if (window.playerCellsId[mycells[i].id]) {
-                mycells[i].historyMass = window.playerCellsId[mycells[i].id].historyMass;
-            }
             if (window.legendmod.playerCells[i].mass > bigger.mass) {
                 bigger = window.legendmod.playerCells[i];
             }
@@ -55,7 +52,9 @@ function celltimer() {
             }
         }
         for (var i = 0; i < mycells.length; i++) {
-            var _lmHm = mycells[i].historyMass;
+            /* read from mergetimer.js's projection, not copied onto the cell (#266 FX-RENDER-24) */
+            var _lmHe = window.playerCellsId[mycells[i].id];
+            var _lmHm = _lmHe ? _lmHe.historyMass : undefined;
             if (!_lmHm)
                 continue;
             for (var j = 0; j < _lmHm.length; j++) {

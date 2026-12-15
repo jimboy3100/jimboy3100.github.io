@@ -1224,18 +1224,17 @@
                 var _rmOff = false;
                 try { _rmOff = this._lmRemovedOffScreen(rCell, _rmSt); } catch (eROff) { _rmOff = false; }
                 try {
-                    /* Drawn here by Canvas2D only: the GL ownership the last GL frame left
-                     * on it (reset below only for LM.cells) made cell.draw skip its body in
-                     * the first, most opaque, frame of its fade. */
-                    rCell._webglRendered = false;
-                    if (rCell._webglCellIdx !== undefined) rCell._webglCellIdx = undefined;
-                    if (rCell._webglZ !== undefined) rCell._webglZ = undefined;
+                    /* (its GL ownership ended when it was removed: cell-motion, #266 FX-RENDER-21) */
                     /* Move before the deform wrapper (as live cells do):
                      * moving inside it mixed the raw start with the
                      * deformed target and the result was then discarded.
-                     * Same skip condition as cell.draw(). */
-                    if (!((LM.hideSmallBots && rCell.size <= 36) || rCell.invisible === true)) {
-                        rCell.moveCell();
+                     * Every removed cell, also one cell.draw() skips (hidden): moveCell() is the
+                     * one end of every fade, it drops the cell from this list (#266 FX-RENDER-21). */
+                    try { rCell.moveCell(); } catch (eMove) {
+                        /* a fade that threw cannot end in moveCell(): it leaves the list now (no
+                         * entry stays for good) */
+                        if (rCell._removedIdx === i && LM.removedCells[i] === rCell) rCell._lmDropRemoved();
+                        continue;
                     }
                     /* EXPANDING LAND — deform removed-cell render (jelly ON = no-op).
                      * cellMoved used to be true here, which also hid the nick/mass of
@@ -1248,14 +1247,6 @@
                 } catch (eRCell) {
                 } finally {
                     rCell._lmDrawNoText = priorNoText;
-                    /* A cell not moved above (hidden) never reached the end of its fade
-                     * in moveCell() and stayed in this list for good: drop it once its fade time is over,
-                     * which is when moveCell() drops the others. */
-                    try {
-                        if (rCell.removed && rCell._removedIdx === i && LM.removedCells[i] === rCell && rCell._lmFadeDone()) {
-                            rCell._lmDropRemoved();
-                        }
-                    } catch (eCleanup) { }
                 }
             }
             if (_removedCtx !== this.ctx) {
