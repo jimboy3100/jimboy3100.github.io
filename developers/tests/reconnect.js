@@ -22032,21 +22032,30 @@ pending.push((async () => {
         const uCtx = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
         uCtx['window'] = uCtx;
         vm.createContext(uCtx);
-        const mkUnit = (posOk, centreLife, out) => {
+        /* the target the server holds (sendPosition's record): this socket, connection, life and key; none; another life */
+        const sock = {};
+        const held0 = {
+            own: { targetX: 900, targetY: 100, _lmPosSock: sock, _lmPosGen: 4, _lmPosLife: 2, _lmPosK: 7 },
+            none: { targetX: null, targetY: null },
+            oldLife: { targetX: 900, targetY: 100, _lmPosSock: sock, _lmPosGen: 4, _lmPosLife: 1, _lmPosK: 7 },
+            oldSocket: { targetX: 900, targetY: 100, _lmPosSock: {}, _lmPosGen: 4, _lmPosLife: 2, _lmPosK: 7 }
+        };
+        const mkUnit = (posOk, centreLife, out, sent = held0['own']) => {
             const u = vm.runInContext('({' + names.map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n') + '})', uCtx);
             Object.assign(u, {
                 player: true, active: true, number: 2, playerX: 0, playerY: 0, _lmLife: 2, _lmCentreLife: centreLife,
+                socket: sock, connectionGeneration: 4, protocolKey: 7,
                 _lmAimTarget: () => [1000, 200], convertX: (v) => v, convertY: (v) => v, transformReady: () => true,
                 _lmKeepAim() { }, _lmEmitSplit() { },
                 sendPosition: (x) => { out.push((posOk ? '16:' : 'refused16:') + x); return posOk; },
                 sendAction: (op) => { out.push(String(op)); return true; }
-            });
+            }, sent);
             return u;
         };
-        const runAll = (posOk, centreLife, hold) => {
+        const runAll = (posOk, centreLife, hold, sent) => {
             uCtx['lockPosition'] = hold;
             const out = [];
-            const u = mkUnit(posOk, centreLife, out);
+            const u = mkUnit(posOk, centreLife, out, sent);
             uCtx['_lmLockBy'] = hold ? { to: u } : null;
             const r = [u.sendSplit(), u.sendEject(), u.sendDoubleSplit()].join();
             uCtx['lockPosition'] = false;
@@ -22056,6 +22065,10 @@ pending.push((async () => {
         const normal = runAll(true, 2, false), stale = runAll(true, 1, false), refused = runAll(false, 2, false), held = runAll(true, 2, true);
         check('multibox LM-B50 (pass 13): a unit\'s split, feed and double split go with their aim; a centre of another life or a refused aim sends no action; the crazy split hold sends the action without an aim', normal === 'true,true,true|16:1000,17,16:1000,21,16:1000,28' && stale === 'false,false,false|' &&
             refused === 'false,false,false|refused16:1000,refused16:1000,refused16:1000' && held === 'true,true,true|17,21,28', JSON.stringify({ normal, stale, refused, held }));
+        /* #253 MB-A01: a held aim acts only on a finite target this socket, connection, life and key sent, as the main
+         * player's (ws-aim-auth.js heldAim): none sent, one of the previous life or of a replaced socket sends no action */
+        const heldNone = runAll(true, 2, true, held0['none']), heldOldLife = runAll(true, 2, true, held0['oldLife']), heldOldSock = runAll(true, 2, true, held0['oldSocket']);
+        check('#253 MB-A01: a unit\'s crazy split hold acts only on the target its own socket, connection and life sent (P1\'s rule); none, an older life or socket: no action, no aim packet', heldNone === 'false,false,false|' && heldOldLife === 'false,false,false|' && heldOldSock === 'false,false,false|' && held === 'true,true,true|17,21,28', JSON.stringify({ heldNone, heldOldLife, heldOldSock, held }));
     }
     /* LM-B50 main: actual position and action senders, not a boolean aim mock. */
     {
