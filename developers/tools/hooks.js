@@ -15,7 +15,8 @@
  * generated outputs (merge=ours): a merge, rebase or cherry-pick keeps our side of them instead of writing
  * conflict markers; uninstall removes it again.
  *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
- *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, and generated.js --base
+ *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, then the
+ *     knowledge indexes (KNOWLEDGE_REBUILDS: build-public-versions.cjs, build-typescript.js --write-repository-knowledge), and generated.js --base
  *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
  *     to run, and the rewritten outputs are left to commit.
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
@@ -40,6 +41,15 @@ const HOOKS_DIR = 'developers/hooks';
 const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push', 'post-merge', 'post-rewrite'];
 /* the merge driver of the generated outputs in .gitattributes (merge=ours): keeps our side, never conflict markers */
 const MERGE_DRIVER = { key: 'merge.ours.driver', value: 'true', nameKey: 'merge.ours.name', name: 'keep our side of a generated output (developers/tools/hooks.js; the build writes it again)' };
+/* the whole-file knowledge indexes that also resolve merge=ours (generated.js checks the set) and that the
+   post-merge / post-rewrite build writes again after the TypeScript outputs, in this order: the source index
+   with build-typescript.js --write (run: null), the project pages with build-public-versions.cjs, and the
+   repository index last, because it hashes every tracked file */
+const KNOWLEDGE_REBUILDS = [
+    { output: 'knowledge/source-index.json', run: null },
+    { output: 'knowledge/project-pages.json', run: ['developers/website/build-public-versions.cjs'] },
+    { output: 'knowledge/repository-index.json', run: ['developers/tools/build-typescript.js', '--write-repository-knowledge'] },
+];
 const MANIFEST = 'developers/typescript.sources.json';
 function git(root, args, input) {
     const r = cp.spawnSync('git', args, { cwd: root, encoding: 'utf8', input: input ?? '', maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -570,6 +580,16 @@ async function rebuildAfter(root, what) {
         else
             warnings.push(name + ' build failed, its outputs are stale (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); fix the sources, then run node ' + script + ' --write');
     }
+    for (const k of KNOWLEDGE_REBUILDS) {
+        if (!k.run || !fs.existsSync(path.join(root, k.run[0] || '')))
+            continue;
+        const r = await runNode(root, [path.join(root, k.run[0] || ''), ...k.run.slice(1)]);
+        const last = r.out.trim().split('\n').slice(-1)[0] || '';
+        if (r.status === 0)
+            console.log('ok   ' + k.output + ' (' + r.ms + ' ms): ' + last);
+        else
+            warnings.push(k.output + ' not rebuilt (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); run node ' + k.run.join(' '));
+    }
     if (fs.existsSync(path.join(root, 'developers/tests/generated.js'))) {
         const g = await runNode(root, [path.join(root, 'developers/tests/generated.js'), '--base', base || 'HEAD']);
         if (g.status !== 0) {
@@ -609,7 +629,7 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
 }
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {

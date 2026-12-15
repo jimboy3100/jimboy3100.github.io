@@ -1201,7 +1201,7 @@ LMexpress/addons/packet-sniffer/AgarPacketSniffer/socket.io_agar.js -text
 # Git hook wrappers run by sh: LF only
 developers/hooks/* text eol=lf
 # Generated outputs merge without conflict markers (BUILD-FAST): every output of developers/typescript.sources.json,
-# the compatibility mirrors, every Node output of build-node-typescript.js and the hash ledger
+# the compatibility mirrors, every Node output of build-node-typescript.js, the hash ledger and the knowledge indexes
 # keep our side when both branches changed them (merge=ours; node developers/tools/hooks.js install defines
 # the driver in the local config; without it git merges them as text). The post-merge and post-rewrite hooks then run
 # the incremental build, which writes them again from the merged .ts; generated.js fails until that ran. Pages with
@@ -1724,6 +1724,9 @@ server/lm-server/server.js merge=ours
 skins/skinchecker-page.js merge=ours
 skins/skinrotator-page.js merge=ours
 skins/skinrotator-year.js merge=ours
+knowledge/source-index.json merge=ours
+knowledge/project-pages.json merge=ours
+knowledge/repository-index.json merge=ours
 LMexpress/challenges/core/sdk.ts text eol=lf
 LMexpress/challenges/core/sdk.js text eol=lf
 LMexpress/challenges/core/sdk.js merge=ours

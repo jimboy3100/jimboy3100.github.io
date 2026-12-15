@@ -970,6 +970,102 @@ try {
 catch (err) {
     check('compatibility mirror metadata block contracts pass', false, err instanceof Error ? err.message : String(err));
 }
+const hooksApi = require('../tools/hooks.js');
+/* Knowledge merges: every knowledge index that keeps our side in a merge is an output of fixtures/generated.json
+ * (so this guard still compares it with its generator) and the repository index is rebuilt last. Then a throw-away
+ * repository with this .gitattributes and the hooks' merge driver: a merge and a rebase of two branches that both
+ * rewrite the indexes finish without a conflict and keep our side, while one source line changed on both branches
+ * still stops the merge with a conflict on that source only. */
+function assertKnowledgeMergeContracts() {
+    const outputs = new Set(cfg.generators.flatMap((g) => g.outputs));
+    const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
+    for (const k of rebuilds)
+        assert.ok(outputs.has(k.output), k.output + ' is no output of developers/tests/fixtures/generated.json');
+    for (const k of rebuilds)
+        if (k.run)
+            assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
+    assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
+    /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
+       these commands at the real repository's index */
+    const env = {};
+    for (const [k, v] of Object.entries(process.env))
+        if (!/^GIT_/i.test(k))
+            env[k] = v;
+    const git = (...args) => cp.spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=generated', '-c', 'user.email=generated@localhost', ...args], { cwd: tmp, encoding: 'utf8', env });
+    const ok = (...args) => {
+        const r = git(...args);
+        assert.equal(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stdout + r.stderr);
+        return r.stdout.trim();
+    };
+    const put = (rel, text) => {
+        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+        fs.writeFileSync(path.join(tmp, rel), text);
+    };
+    const read = (rel) => fs.readFileSync(path.join(tmp, rel), 'utf8');
+    const indexes = (side) => { for (const k of rebuilds)
+        put(k.output, '{"side":"' + side + '"}\n'); };
+    const commit = (message) => { ok('add', '-A'); ok('commit', '-q', '-m', message); };
+    const unmerged = () => ok('diff', '--name-only', '--diff-filter=U');
+    try {
+        ok('init', '-q');
+        ok('config', 'core.autocrlf', 'false');
+        ok('config', 'core.hooksPath', path.join(tmp, 'no-hooks'));
+        ok('config', hooksApi.MERGE_DRIVER.key, hooksApi.MERGE_DRIVER.value);
+        fs.copyFileSync(path.join(ROOT, '.gitattributes'), path.join(tmp, '.gitattributes'));
+        indexes('base');
+        put('src/a.ts', 'a\n');
+        put('src/b.ts', 'b\n');
+        commit('base');
+        const main = ok('symbolic-ref', '--short', 'HEAD');
+        ok('checkout', '-q', '-b', 'other');
+        indexes('other');
+        put('src/b.ts', 'b2\n');
+        commit('other');
+        ok('checkout', '-q', main);
+        indexes('ours');
+        put('src/a.ts', 'a2\n');
+        commit('ours');
+        const merged = git('merge', '--no-edit', 'other');
+        assert.equal(merged.status, 0, 'merge of two index rewrites: ' + merged.stdout + merged.stderr);
+        assert.equal(unmerged(), '');
+        for (const k of rebuilds)
+            assert.equal(read(k.output), '{"side":"ours"}\n', k.output + ' keeps our side');
+        assert.deepEqual([read('src/a.ts'), read('src/b.ts')], ['a2\n', 'b2\n'], 'both source changes merged');
+        ok('checkout', '-q', '-b', 'topic');
+        indexes('topic');
+        put('src/c.ts', 'c\n');
+        commit('topic');
+        ok('checkout', '-q', main);
+        indexes('upstream');
+        put('src/d.ts', 'd\n');
+        commit('upstream');
+        const rebased = git('rebase', main, 'topic');
+        assert.equal(rebased.status, 0, 'rebase over an index rewrite: ' + rebased.stdout + rebased.stderr);
+        for (const k of rebuilds)
+            assert.equal(read(k.output), '{"side":"upstream"}\n', k.output + ' keeps the upstream side in a rebase');
+        assert.deepEqual([read('src/c.ts'), read('src/d.ts')], ['c\n', 'd\n'], 'both source changes rebased');
+        ok('checkout', '-q', 'other');
+        indexes('third');
+        put('src/a.ts', 'a3\n');
+        commit('source clash');
+        ok('checkout', '-q', main);
+        const clash = git('merge', '--no-edit', 'other');
+        assert.notEqual(clash.status, 0, 'one source line changed on both branches must still conflict');
+        assert.equal(unmerged(), 'src/a.ts', 'only the source conflicts');
+        ok('merge', '--abort');
+    }
+    finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+    }
+}
+try {
+    assertKnowledgeMergeContracts();
+    check('knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts', true);
+}
+catch (err) {
+    check('knowledge indexes merge and rebase as ours and the hooks rebuild them', false, err instanceof Error ? err.message : String(err));
+}
 /* Line endings: every generated output, manifest source and output, Node output, compatibility mirror and
  * inline-region host page resolves eol=lf in .gitattributes (or is binary / -text), so a core.autocrlf
  * checkout keeps the LF bytes the builders compare against. */
@@ -1032,6 +1128,9 @@ try {
     for (const p of present)
         if (p.startsWith('LMexpress/engine/bundle/'))
             mergeOurs.add(p);
+    /* the knowledge indexes the post-merge / post-rewrite hook writes again (developers/tools/hooks.ts KNOWLEDGE_REBUILDS) */
+    for (const k of hooksApi.KNOWLEDGE_REBUILDS)
+        mergeOurs.add(k.output);
     const mergeList = [...new Set([...present, ...mergeOurs])].sort();
     const mr = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'merge'], { cwd: ROOT, input: mergeList.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (mr.error || mr.status !== 0)
