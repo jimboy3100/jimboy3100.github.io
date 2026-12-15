@@ -69,7 +69,7 @@
    "tests": ["live-trophies", "trophy-sdk", "trophy-jan04"]
   },
   "audio": {
-   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js"],
+   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js", "LMexpress/modules/notifications.ts", "LMexpress/modules/notifications.js"],
    "tests": ["audio"]
   },
   "bugintel": {
@@ -81,7 +81,7 @@
    "tests": ["legend-legacy"]
   },
   "webanalytics": {
-   "paths": ["lib/lm-web-analytics.ts", "lib/lm-web-analytics.js", "server/lm-server/web-analytics.ts", "server/lm-server/web-analytics.js"],
+   "paths": ["lib/lm-web-analytics.ts", "lib/lm-web-analytics.js", "server/lm-server/web-analytics.ts", "server/lm-server/web-analytics.js", "server/lm-server/web-events.ts", "server/lm-server/web-events.js", "lib/lm-monitor-website.ts", "lib/lm-monitor-website.js"],
    "tests": ["webanalytics"]
   },
   "sourcepaths": {
