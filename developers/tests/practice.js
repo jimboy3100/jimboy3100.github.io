@@ -19,6 +19,10 @@ const sourceAst = require("./lib/source-ast");
 const { globalContext } = vmGlobal;
 const root = path.join(__dirname, '..', '..');
 const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
+/* the main connection's one exit Practice's start calls (ws-close.js LM._lmLeave, #253 A6-08): the real method,
+ * compiled in a test page so its globals (master, application, LMReplayStudio) are that page's */
+const leaveSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-close.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-close.js').members('_lmLeave');
+const leaveIn = (page) => vm.runInContext('({' + leaveSrc + '})._lmLeave', page);
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + String(info) + ']')); if (!c)
     fail++; };
@@ -755,7 +759,7 @@ S.SPLIT_MODES.forEach(mode => {
     mbplayers.living(wObj);
     const P = w.LMPractice;
     /* main player dead (spectating the live server), multibox unit 2 alive there */
-    w.legendmod = { handleMessage() { }, play: false, socket: { readyState: 1, send() { } }, ws: 'wss://live.example:443', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: false, socket: { readyState: 1, send() { } }, ws: 'wss://live.example:443', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     w.spects = [{ number: 2, player: true, active: true }];
     let r;
     try {
@@ -814,7 +818,7 @@ S.SPLIT_MODES.forEach(mode => {
     w._lmBotsStop = function (serverChange) { botStops.push(String(serverChange)); };
     w.userBots = { isAlive: true };
     w.spects = [];
-    w.legendmod = { handleMessage() { }, play: true, socket: { readyState: 1, send() { } }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: true, socket: { readyState: 1, send() { } }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     let r3;
     try {
         r3 = P.start({});
@@ -931,7 +935,7 @@ S.SPLIT_MODES.forEach(mode => {
     const built = [];
     const origCe = w.document.createElement;
     w.document.createElement = function (t) { const e = origCe(t); built.push(e); return e; };
-    w.legendmod = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     let err = '';
     try {
         P.start({});
@@ -994,7 +998,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, lObj);
         vm.runInContext(uiSrc, lObj);
         const LP = vm.runInContext('LMPractice', lObj);
-        const lm = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+        const lm = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(lObj) };
         lObj['legendmod'] = lm;
         /* Esc as the browser delivers it: to every keydown listener of the window */
         const esc = () => {
@@ -1119,7 +1123,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, page);
         vm.runInContext(uiSrc, page);
         const fed = [];
-        const lm = { handleMessage(dv) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+        const lm = { handleMessage(dv) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(page) };
         page['legendmod'] = lm;
         const P = vm.runInContext('LMPractice', page);
         const PS = vm.runInContext('LMPracticeSim', page);
