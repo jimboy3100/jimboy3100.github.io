@@ -4929,7 +4929,7 @@ let fmInflateProbe = () => Promise.resolve();
  * time; the second one stays static instead of freeing the playing first one, which then decoded again and
  * freed the second (a decode without end). An animation not drawn for a while still makes room. */
 {
-    let gsClock = 1000;
+    let gsClock = 1000, gsMade = 0;
     const gsPosted = [];
     let gsWorker = null;
     class GsWorker {
@@ -4950,7 +4950,7 @@ let fmInflateProbe = () => Promise.resolve();
         Worker: GsWorker, Blob: class {
         }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class {
         },
-        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
+        document: { createElement: () => { gsMade++; return { width: 0, height: 0, getContext: () => ({ putImageData() { } }) }; } },
     };
     gsCtx.window = gsCtx;
     /* the engine clock gif-skins reads (app-helpers.js lmClockMs), on this test's performance.now */
@@ -4963,6 +4963,8 @@ let fmInflateProbe = () => Promise.resolve();
     gs.frame('a.gif', gsSrc, null);
     gs.frame('b.gif', gsSrc, null);
     gsPosted.slice().forEach(gsReply);
+    /* #253 RES-06: b, which the budget parks, makes no canvas (2 for a; 4 when b was converted first) */
+    const gsMadeAB = gsMade;
     gsClock += 50;
     const gsA = !!gs.frame('a.gif', gsSrc, null), gsB = gs.frame('b.gif', gsSrc, null) === null;
     gsClock += 50;
@@ -4975,6 +4977,9 @@ let fmInflateProbe = () => Promise.resolve();
     gsReply(gsPosted[gsPosted.length - 1]);
     const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
     check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is', gsA && gsB && gsNoLoop && gsC);
+    check('gif-skins #253 RES-06: a result the byte budget parks makes no canvas (a: 2, b parked: 0); c, admitted in the room of an idle one, makes its 2', gsMadeAB === 2 && gsMade === 4);
+    if (!(gsMadeAB === 2 && gsMade === 4))
+        console.log('     canvases after a and b ' + gsMadeAB + ', after c ' + gsMade);
     /* #225: the cells of one rendered frame (drawRender._jellyFrameId) share one clock read: the same animation
      * frame for all of them, the next rendered frame reads the clock again and moves on; outside a frame (no
      * drawRender) every lookup reads it */
