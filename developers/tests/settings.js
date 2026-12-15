@@ -9265,7 +9265,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * objectives (loadGoals / saveGoals) */
     {
         const an = syms('LMexpress/modules/analytics.js');
-        const code = 'var unread = {};\n' + an.symbol('/readOwn') + '\n' + an.symbol('/writable') + '\n' + an.symbol('/lsSetList') + '\n' + an.symbol('/keepBroken') + '\n' +
+        const code = 'var unread = {}, unsavedGames = [];\n' + an.symbol('/readOwn') + '\n' + an.symbol('/writable') + '\n' + an.symbol('/lsSetList') + '\n' + an.symbol('/keepBroken') + '\n' +
             an.symbol('/loadGames') + '\n' + an.symbol('/loadGoals') + '\n' + an.symbol('/saveGoals');
         const mk = () => {
             const c = { U: uctx['lmUtil'], JSON, Array, Object, SCHEMA: 1, MAX_GAMES: 500, MAX_CUSTOM: 10, KEY_GAMES: 'lmAnalyticsGames', KEY_GOALS: 'lmAnalyticsGoals',
