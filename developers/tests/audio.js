@@ -2050,16 +2050,20 @@ let mfxRun = Promise.resolve();
     };
     Object.assign(e.defaults, { musicFx: true, musicFxVolume: 0.5, musicFxMuted: false, musicFxShowOthers: true, musicFxStyle: 'spectrum', musicFxColor: 'pink', musicFxIntensity: 0.7 });
     const settingsCbs = [];
-    let visFn = null;
+    let visFn = null, visLive = 0;
     const doc = {
         hidden: false, head: { appendChild() { } }, getElementById: () => null, createElement: () => ({ canPlayType: () => 'probably' }),
-        addEventListener(k, fn) { if (k === 'visibilitychange')
-            visFn = fn; },
-        removeEventListener() { }
+        addEventListener(k, fn) { if (k === 'visibilitychange') {
+            visFn = fn;
+            visLive++;
+        } },
+        removeEventListener(k) { if (k === 'visibilitychange')
+            visLive--; }
     };
+    let fetches = 0;
     Object.assign(g, {
         document: doc,
-        fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ serverTime: Date.now(), now: { slug: 'same', title: 'Song', artist: { name: 'Artist' }, durationMs: 180000, positionMs: 1000, streamUrl: 'https://radio.enzonic.com/audio/same.m4a' } }) }),
+        fetch: () => (fetches++, Promise.resolve({ ok: true, json: () => Promise.resolve({ serverTime: Date.now(), now: { slug: 'same', title: 'Song', artist: { name: 'Artist' }, durationMs: 180000, positionMs: 1000, streamUrl: 'https://radio.enzonic.com/audio/same.m4a' } }) })),
         LMEvents: { on: (n, fn) => { if (n === 'settingsChange')
                 settingsCbs.push(fn); } },
         toastr: { info() { }, warning() { } },
@@ -2115,6 +2119,27 @@ let mfxRun = Promise.resolve();
         res['playRecovers'] = M.state() === 'playing' && /\/audio\/same\.m4a/.test(el.src) && e.mediaSources.length === 1 && entry2 === entry && e.ctxStateRef.state === 'running';
         M.stop();
         check('#243 MFX-R14 / MFX-R16 on the real app-audio graph: the radio\'s gain follows mute, master and radio volume at once with the tab hidden (no sampler); a refused autoplay lets the media go (element, its one source node and the running context kept); Play plays on that same graph', Object.keys(res).length === 8 && Object.values(res).every(Boolean), JSON.stringify({ res, st0 }));
+        /* #253 A2-V03: three start / stop cycles, each stopped once playing and once with its station request still in
+         * flight: every stop takes off its timers (sampler, tick, retry, next track, deadline), the visibility listener
+         * and the request (its late answer plays nothing); the element and its source node stay for the next start */
+        const base = { timers: timers.size, vis: visLive, sources: e.mediaSources.length };
+        const life = [];
+        for (let i = 0; i < 3; i++) {
+            M.start();
+            await flush();
+            const on = M.state() === 'playing' && visLive === base.vis + 1 && timers.size > base.timers;
+            M.stop();
+            const f0 = fetches;
+            M.start();
+            const inFlight = fetches === f0 + 1;
+            M.stop();
+            await flush();
+            const t = M._test.timers();
+            if (!on || !inFlight || M.state() !== 'off' || timers.size !== base.timers || visLive !== base.vis || el.src !== '' ||
+                e.mediaSources.length !== base.sources || Object.keys(t).some((k) => t[k]))
+                life.push(i + ': ' + JSON.stringify({ on, inFlight, st: M.state(), timers: timers.size, vis: visLive, src: el.src, t }));
+        }
+        check('#253 A2-V03 Music FX lifecycle: 3 start / stop cycles (playing, and with the station request in flight) leave the timers (' + base.timers + ') and the visibility listener (' + base.vis + ') as before, the late answer plays nothing, the one element and source node kept', life.length === 0, life.join(' | '));
     })();
 }
 /* #245 CAM-R11: the video skins registry (video-skins.js lmVideoSkinRegistry) keeps a live camera skin's element (a
