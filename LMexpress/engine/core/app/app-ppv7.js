@@ -1697,7 +1697,9 @@
                 var sk = anim[p];
                 return !!(sk && sk.id === p && Array.isArray(sk.frames) && sk.frames[0] && sk.frames[0].id);
             };
-            var hasLic = typeof window !== 'undefined' && !!window.proLicenceUID;
+            /* a Delta supporter (LM.delta, protocols/deltio.ts) has a licence's effects too: cosmetic only */
+            var dlt = typeof window !== 'undefined' && window.LM ? window.LM.delta : undefined;
+            var hasLic = typeof window !== 'undefined' && (!!window.proLicenceUID || !!(dlt && dlt.supporter));
             var nick = typeof $ === 'function' ? String($('#nick').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || '');
             var tag = typeof $ === 'function' ? String($('#clantag').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.clanTag) || '');
             var lcTag = typeof window !== 'undefined' && typeof window.clanTagLc === 'string' ? window.clanTagLc : '';
