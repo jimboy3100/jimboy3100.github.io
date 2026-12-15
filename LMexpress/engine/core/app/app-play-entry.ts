@@ -113,7 +113,6 @@
             /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
             /* the food Auto hide food hid comes back; food the player hid himself stays hidden */
             if (defaultmapsettings.autoHideFood && ogario._lmFoodAutoHid) {
-                ogario.showFood = true
                 ogario._lmFoodAutoHid = false;
             };
 
@@ -127,7 +126,7 @@
             this.hideMenu();
             /* agar.io's own key handler is not installed (window.addKeyListeners below spectateBlind) */
             if (defaultmapsettings.autoHideFood && ogario.showFood) {
-                ogario.showFood = false;
+                /* hidden by Auto hide food, not by the player: his choice showFood stays (drawFood) */
                 ogario._lmFoodAutoHid = true;
             }
         },

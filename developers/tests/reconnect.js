@@ -20891,7 +20891,7 @@ groups.on() && (() => {
         const staleGuard = lm['_connectSeq'];
         lm['_connectSeq'] = 2; /* wrong generation refuses UI commit even if flushed manually */
         lm._lmWorldSpectateFlush();
-        const staleBlocked = hidden === 0 && og.showFood === true;
+        const staleBlocked = hidden === 0 && og.showFood === true && og._lmFoodAutoHid === false;
         lm['_connectSeq'] = staleGuard;
         lm['_worldSpectatePending'] = true;
         lm['_worldSpectatePendingUrl'] = lm['ws'];
@@ -20901,7 +20901,8 @@ groups.on() && (() => {
             h();
         wire = true;
         const flushedOk = lm._lmWorldSpectateFlush();
-        const committedOnFlush = flushedOk && hidden === 1 && og.showFood === false && og._lmFoodAutoHid === true;
+        /* Auto hide food hides it; the player's choice showFood is not written (#266 FX-RENDER-18) */
+        const committedOnFlush = flushedOk && hidden === 1 && og.showFood === true && og._lmFoodAutoHid === true;
         /* the open and the key send a waiting request (ws-client onOpen, packet-dispatcher _lmOp241) */
         const wcBody = sourceAst.symbols(rd('LMexpress/engine/core/world/ws-client.js'), 'ws-client.js').body('onOpen');
         const pdBody = sourceAst.symbols(rd('LMexpress/engine/core/world/packet-dispatcher.js'), 'packet-dispatcher.js').body('_lmOp241');

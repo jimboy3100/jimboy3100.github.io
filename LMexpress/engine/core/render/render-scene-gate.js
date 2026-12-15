@@ -693,13 +693,7 @@
              * text pass at the cell's depth right after its nick and mass, as Canvas2D orders
              * it (_lmGlMerge), so later cells and their labels cover it there; checked per
              * cell below (_lmCellMerge), not a Canvas2D frame whenever the timer is on. */
-            var _glMerge = !!(window
-                .ExternalScripts &&
-                window
-                    .legendmod5 &&
-                window
-                    .legendmod5
-                    .mergeTimer);
+            var _glMerge = !!(window.MergeTimerController && window.MergeTimerController.secondsOn());
             /*
              * ================================================================
              * CHECK ONLY BODY-ATTACHED CANVAS EFFECTS
@@ -1792,6 +1786,14 @@
             /* the PixiJS screen (render-pixi-init.js) */
             if (this._lmPixi)
                 this._lmPixiResize();
+            /* the teams pie is sized to the view: drawn at the new size (drawPieChart draws only
+             * on a change), also a pie whose opcode 50 came before the canvas had a size (#266 FX-RENDER-22) */
+            if (LM && LM.pieChart && LM.pieChart.length && typeof this.drawPieChart === 'function') {
+                try {
+                    this.drawPieChart();
+                }
+                catch (ePie) { }
+            }
         }
     });
     /* drawRender.gl was the context of the custom WebGL renderer, retired (#74 R): PixiJS has its own.

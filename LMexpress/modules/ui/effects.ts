@@ -2,8 +2,6 @@
 /* Visual easter eggs & canvas safety guard.
  * Extracts openbleedmod, openrotatingmod, settrolling, preventcanvasimagecrash
  * from LMexpress.js (L3495-3511, L4238-4279).
- *
- * Depends on: theme/hud-bg.js (lmHudBgImage, lmHudBgSaved)
  */
 (function () {
     'use strict';
@@ -33,18 +31,35 @@
     /** @type {HTMLAudioElement | null} the sound of the running effect */
     var trollAudio: HTMLAudioElement | null = null;
 
-    /** @param {string} sel */
-    function backgroundSnapshot(sel: string) {
-        var el = /** @type {HTMLElement | null} */ ((document.querySelector(sel)) as HTMLElement | null);
-        return el ? { el: el, image: el.style.backgroundImage, opacity: el.style.opacity } : null;
+    /* The effect's own layer (#266 FX-RENDER-28): classes whose !important rules lie over the
+     * backgrounds the theme owners set on #canvas, #leaderboard-hud and #minimap-hud. The theme's
+     * values are never written, so taking a class away shows them again as they are now (also when
+     * the theme changed them meanwhile); nothing is rebuilt from the theme. */
+    var TROLL_CLASSES = ['lm-troll-a', 'lm-troll-b'];
+    var TROLL_CSS =
+        '#canvas.lm-troll-a{background-image:url("https://media.giphy.com/media/eVy46EWyclTIA/giphy.gif")!important;opacity:.8!important}' +
+        '#canvas.lm-troll-b{background-image:url("https://media.giphy.com/media/aw9WgvgNd1bQk/giphy.gif")!important;opacity:.8!important}' +
+        '#minimap-hud.lm-troll-a{background-image:url("https://www.legendmod.ml/LMexpress/assets/icons/icoeucid.gif")!important;opacity:1!important}' +
+        '#leaderboard-hud.lm-troll-a{background-image:url("https://media.giphy.com/media/VSuWfl1qCiRsk/giphy.gif")!important;opacity:.8!important}';
+    function trollStyle() {
+        if (document.getElementById('lm-troll-style')) return;
+        var st = document.createElement('style');
+        st.id = 'lm-troll-style';
+        st.textContent = TROLL_CSS;
+        (document.head || document.documentElement).appendChild(st);
     }
-    /** @param {string} sel @param {ReturnType<typeof backgroundSnapshot>} snapshot */
-    function ownsBackground(sel: string, snapshot: ReturnType<typeof backgroundSnapshot>) {
-        return snapshot && document.querySelector(sel) === snapshot.el &&
-            snapshot.el.style.backgroundImage === snapshot.image;
+    /** @param {string} sel @param {string | null} cls the layer shown, null: none */
+    function trollLayer(sel: string, cls: string | null) {
+        var el = document.querySelector(sel);
+        if (!el) return;
+        for (var i = 0; i < TROLL_CLASSES.length; i++) {
+            var c = TROLL_CLASSES[i] as string;
+            if (c !== cls) el.classList.remove(c);
+        }
+        if (cls) el.classList.add(cls);
     }
 
-    /** Trigger temporary troll audio + GIF overlays and restore HUD backgrounds afterwards. */
+    /** Trigger temporary troll audio + GIF overlays; the HUD backgrounds come back when they end. */
     function settrolling() {
         effectTimers.forEach(function (id) { clearTimeout(id); });
         effectTimers = [];
@@ -74,43 +89,17 @@
             if (_lmTp && _lmTp.catch) _lmTp.catch(_lmTrollEnd);
         } catch (e) { trollAudio = null; }
 
-        $('#canvas').css('background-image', 'url(" https://media.giphy.com/media/eVy46EWyclTIA/giphy.gif ")').css({ opacity: 0.8 });
-        $('#minimap-hud').css('background-image', 'url(" https://www.legendmod.ml/LMexpress/assets/icons/icoeucid.gif ")').css({ opacity: 1 });
-        $('#leaderboard-hud').css('background-image', 'url(" https://media.giphy.com/media/VSuWfl1qCiRsk/giphy.gif ")').css({ opacity: 0.8 });
+        trollStyle();
+        trollLayer('#canvas', 'lm-troll-a');
+        trollLayer('#minimap-hud', 'lm-troll-a');
+        trollLayer('#leaderboard-hud', 'lm-troll-a');
 
-        var canvas = backgroundSnapshot('#canvas');
-        var leaderboard = backgroundSnapshot('#leaderboard-hud');
-        var minimap = backgroundSnapshot('#minimap-hud');
-
+        later(function () { trollLayer('#canvas', 'lm-troll-b'); }, 4000);
         later(function () {
-            if (!ownsBackground('#canvas', canvas)) return;
-            $('#canvas').css('background-image', 'url(" https://media.giphy.com/media/aw9WgvgNd1bQk/giphy.gif ")');
-            if (canvas) canvas.image = canvas.el.style.backgroundImage;
-        }, 4000);
-
-        later(function () {
-            if (canvas && ownsBackground('#canvas', canvas)) {
-                var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(window.canvasbimg) : 'none';
-                var opacity = canvas.el.style.opacity;
-                $('#canvas').css({ 'background-image': css === 'none' ? '' : css,
-                    opacity: opacity !== canvas.opacity ? opacity : (css === 'none' ? '' : 1) });
-            }
-            if (leaderboard && ownsBackground('#leaderboard-hud', leaderboard) &&
-                typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
-                var opacity = leaderboard.el.style.opacity;
-                window.lmHudBgImage('#leaderboard-hud', window.lmHudBgSaved('leadbimg'));
-                if (opacity !== leaderboard.opacity) leaderboard.el.style.opacity = opacity;
-            }
+            trollLayer('#canvas', null);
+            trollLayer('#leaderboard-hud', null);
         }, 8000);
-
-        later(function () {
-            if (minimap && ownsBackground('#minimap-hud', minimap) &&
-                typeof window.lmHudBgImage === 'function' && typeof window.lmHudBgSaved === 'function') {
-                var opacity = minimap.el.style.opacity;
-                window.lmHudBgImage('#minimap-hud', window.lmHudBgSaved('minimapbckimg'));
-                if (opacity !== minimap.opacity) minimap.el.style.opacity = opacity;
-            }
-        }, 27000);
+        later(function () { trollLayer('#minimap-hud', null); }, 27000);
     }
 
     /** Guard CanvasRenderingContext2D.drawImage against zero-sized images. */

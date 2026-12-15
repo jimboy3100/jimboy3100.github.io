@@ -884,7 +884,6 @@
                         /* turned off: the food it hid (spectating, over 1000 mass) comes back now, not at the
                          * next Play; turned on again in this life, it hides again over 1000 mass */
                         if (!checked) {
-                            if (ogario._lmFoodAutoHid) ogario.showFood = true;
                             ogario._lmFoodAutoHid = false;
                             ogario.foodIsHidden = false;
                         }

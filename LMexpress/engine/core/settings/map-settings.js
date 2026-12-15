@@ -405,9 +405,9 @@ var LM_SETTINGS_DEFAULTS = Object.freeze(Object.assign({}, defaultmapsettings));
 /** @type {Readonly<Record<LmSettingKey, LmSettingRule>>} */
 var LM_SETTINGS_SCHEMA = Object.freeze({
     webgl2Acceleration: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
-    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'render-pixi-label-atlas', 'map-settings', 'cell-model'] },
+    jellyPhisycs: { owner: 'graphics', alias: 'cellPhysicsMode', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-scene-gate', 'render-pixi-skin-gpu', 'render-pixi-shape-pack', 'map-settings', 'cell-model'] },
     menuSounds: { owner: 'sounds', consumers: ['app-audio', 'app-ui-bindings'] },
-    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
+    cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], menu: { classic: 'settings.cellPhysicsClassic', jelly: 'settings.jellyPhisycs', liquid: 'settings.cellPhysicsLiquid' }, from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
     graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food'] },
@@ -462,7 +462,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mbOffscreenArrows: { owner: 'multibox', consumers: ['hudhelpers'] },
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
-    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'render-2d-guides', 'render-frame-layers', 'render-scene-gate', 'map-settings', 'cell-model', 'cell-labels', 'mergetimer'] },
+    mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'map-settings', 'mergetimer'] }, /* the merge text and rings ask MergeTimerController.secondsOn (#266 FX-RENDER-23) */
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },

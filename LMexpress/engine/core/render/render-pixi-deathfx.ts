@@ -912,10 +912,8 @@ function lmClearElDeathEffects(): void {
     if (_elDeathVisual) _elDeathVisual.active = false;
     _elDeathVisual = null;
     _screenShakeStart = 0;
-    if (typeof window !== 'undefined') {
-        window._elDeathVisual = null;
-        lmElDeathUiLock.release();
-    }
+    /* (_elDeathVisual is the page's global: window._elDeathVisual is the same variable, no copy) */
+    if (typeof window !== 'undefined') lmElDeathUiLock.release();
     if (hadVisual && typeof drawRender !== 'undefined' && drawRender && drawRender.overlayCtx && drawRender.overlayCanvas) {
         try {
             drawRender.overlayCtx.clearRect(0, 0, drawRender.overlayCanvas.width, drawRender.overlayCanvas.height);

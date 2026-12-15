@@ -126,7 +126,10 @@
                 'undefined' &&
                 legendmod &&
                 _isExpandingLandClient(legendmod)) {
-                lmElDeathUiLock.release();
+                /* the death cinematic, its screen shake, overlay frame and UI lock: their one owner
+                 * (render-pixi-deathfx.js, #266 FX-RENDER-27) */
+                if (typeof window.lmClearElDeathEffects === 'function')
+                    window.lmClearElDeathEffects();
                 window
                     ._elPendingGameSessionStats =
                     null;
@@ -145,8 +148,6 @@
                         ._elGameOverStatsTimer =
                         null;
                 }
-                _elDeathVisual =
-                    null;
                 if (window.drawRender &&
                     window.drawRender
                         .overlayCanvas) {

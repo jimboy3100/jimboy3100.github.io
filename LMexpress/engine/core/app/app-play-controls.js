@@ -128,8 +128,8 @@
                     uiDone = true;
                     app.hideMenu();
                     if (defaultmapsettings.autoHideFood && ogario.showFood) {
-                        /* only food that is shown: food the player hid stays his (setShowFood) */
-                        ogario.showFood = false;
+                        /* only food that is shown: food the player hid stays his (setShowFood);
+                         * his choice showFood is not written (drawFood) */
                         ogario._lmFoodAutoHid = true;
                     }
                 };

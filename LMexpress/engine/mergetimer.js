@@ -39,6 +39,8 @@
  * (no sound for those), no time there is unknown; in Practice, its simulation's time
  * (LMPractice.liquidClockMs) and each cell's deadline from the simulation (LMPractice.mergeAtMs).
  * Types: developers/types/mergetimer.d.ts, checked by node developers/tools/typecheck.js. */
+/* An old public flag ("the merge timer script is loaded") kept for older scripts that read it.
+ * Legend Mod itself asks MergeTimerController (secondsOn) (#266 FX-RENDER-23). */
 window.ExternalScripts = true;
 (function () {
     "use strict";
@@ -709,11 +711,14 @@ window.ExternalScripts = true;
     }
     /* The legacy projection, window.playerCellsId[id] of the main player's cells, while the
      * seconds timer is on: written here only (mergeTime, _mergeDeadline, _mergeState in this
-     * file's time), for scripts that read it; the engine reads remaining / seconds. */
+     * file's time, and historyMass: the cell's mass at each accepted update, newest first, at most
+     * 10, read by anti.js), for scripts that read it; the engine reads remaining / seconds. One
+     * sample per accepted update, not per drawn frame (#266 FX-RENDER-24: the drawn merge text
+     * added one per frame, so the history covered less time the higher the refresh rate). */
     /** @param {ArrayLike<LmMergeOwnCell | null | undefined>} cells @param {number} t */
     function project(cells, t) {
         var table = /** @type {Record<string, LmMergeCellData> | undefined} */ (window.playerCellsId);
-        if (!table || !window.ExternalScripts)
+        if (!table)
             return;
         for (var i = 0; i < cells.length; i++) {
             var c = cells[i];
@@ -722,7 +727,15 @@ window.ExternalScripts = true;
             var id = c.id;
             if (id === undefined || id === null)
                 continue;
-            var e = table[id] || (table[id] = { historyMass: [cellMass(c)] });
+            var e = table[id];
+            if (!e)
+                e = table[id] = { historyMass: [cellMass(c)] };
+            else {
+                var hm = e.historyMass || (e.historyMass = []);
+                hm.unshift(cellMass(c));
+                if (hm.length > 10)
+                    hm.length = 10;
+            }
             var rec = recFor(c);
             if (rec) {
                 e._mergeDeadline = rec.end;
@@ -931,7 +944,6 @@ window.ExternalScripts = true;
     /** @returns {boolean} */
     function isActive() {
         return enabled() &&
-            !!window.ExternalScripts &&
             !!window.legendmod &&
             !!window.playerCellsId;
     }
@@ -945,6 +957,7 @@ window.ExternalScripts = true;
         stop: stop,
         reset: reset,
         isActive: isActive,
+        secondsOn: enabled,
         clearCellState: clearCellMergeState,
         cellMass: cellMass,
         duration: duration,

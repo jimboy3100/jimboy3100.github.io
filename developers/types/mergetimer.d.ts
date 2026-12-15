@@ -1,8 +1,8 @@
 /* Types of the merge timing state (LMexpress/engine/mergetimer.js, window.MergeTimerController). */
 
 /* The legacy projection of one main-player cell, kept in window.playerCellsId[cell id] (created as
- * [] by engine/core/settings/theme-presets.js). mergetimer.js writes the merge fields while the
- * seconds timer is on; cell-model.js (drawMerge) also adds entries and historyMass, anti.js reads
+ * [] by engine/core/settings/theme-presets.js). mergetimer.js is its one writer while the seconds
+ * timer is on (the merge fields and historyMass, one sample per accepted update); anti.js reads
  * historyMass. The engine reads the merge time from MergeTimerController, not from here. */
 interface LmMergeCellData {
     historyMass?: number[];
@@ -158,6 +158,8 @@ interface LmMergeTimerApi {
     stop(): void;
     reset(): void;
     isActive(): boolean;
+    /* the seconds merge timer is on (mergeTimer): what the merge text and the merge rings ask */
+    secondsOn(): boolean;
     clearCellState(cellData: LmMergeCellData | null | undefined): void;
     cellMass(cell: LmMassCell | null | undefined): number;
     duration(mass: number): number;
@@ -174,7 +176,7 @@ interface LmMergeTimerApi {
     kind(cell: LmMergeOwnCell | null | undefined): LmMergeKind | null;
 }
 interface Window {
-    /* engine/mergetimer.js, once loaded: the merge timer and its loaded flag (the merge rings give way to it) */
+    /* engine/mergetimer.js, once loaded: the merge timer, and its old public loaded flag (read by older scripts only) */
     MergeTimerController?: LmMergeTimerApi;
     ExternalScripts?: boolean;
 }

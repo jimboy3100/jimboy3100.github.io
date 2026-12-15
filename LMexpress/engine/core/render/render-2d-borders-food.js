@@ -385,11 +385,13 @@
         },
         /** Auto hide food, at each drawFood (#141 item 1): follows the current mass of the player
          * you control (lmActiveUnit: P1, or the focused multibox unit), both ways. Over 1000 the
-         * shown food is hidden (foodIsHidden, _lmFoodAutoHid); below 950 (a small gap: no flicker
-         * around 1000) the food it hid is shown again. Only its own hiding is undone: food the
-         * player hid (setShowFood clears _lmFoodAutoHid) stays hidden, and food the player showed
-         * again after it was hidden (foodIsHidden still set) is not hidden again in that life. No
-         * player alive to control (spectating, the menu): nothing changes (onSpectate / onPlay). */
+         * shown food is hidden (_lmFoodAutoHid, and foodIsHidden for this life); below 950 (a small
+         * gap: no flicker around 1000) the food it hid is shown again. It never writes the
+         * player's choice LM.showFood (#266 FX-RENDER-18): the food drawn is showFood && !_lmFoodAutoHid
+         * (drawFood). Food the player hid stays hidden, and food the player showed again after
+         * it was hidden (setShowFood clears _lmFoodAutoHid, foodIsHidden still set) is not hidden
+         * again in that life. No player alive to control (spectating, the menu): nothing changes
+         * (onSpectate / onPlay). */
         _lmAutoHideFood() {
             if (!defaultmapsettings.autoHideFood)
                 return;
@@ -397,14 +399,12 @@
             if (!u || !u.playing)
                 return;
             if (u.mass > 1000) {
-                if (LM.showFood && !LM.foodIsHidden) {
-                    LM.showFood = false;
+                if (LM.showFood && !LM._lmFoodAutoHid && !LM.foodIsHidden) {
                     LM.foodIsHidden = true;
                     LM._lmFoodAutoHid = true;
                 }
             }
-            else if (u.mass < 950 && LM._lmFoodAutoHid && !LM.showFood) {
-                LM.showFood = true;
+            else if (u.mass < 950 && LM._lmFoodAutoHid) {
                 LM.foodIsHidden = false;
                 LM._lmFoodAutoHid = false;
             }
@@ -419,7 +419,8 @@
                 this.clearWebGLGrid();
             this._lmGridGlClear = this._lmFoodUnder = this._lmFoodGpuLast = false;
             this._lmAutoHideFood();
-            if (!LM.showFood) {
+            /* the food shown: the player's choice, unless Auto hide food hides it now */
+            if (!LM.showFood || LM._lmFoodAutoHid) {
                 return;
             }
             if (defaultmapsettings
