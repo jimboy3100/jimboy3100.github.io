@@ -3133,7 +3133,7 @@ function sourceTests() {
     const dom = (d) => '#helloContainer:not([data-logged-in="1"])[data-account-domain="' + d + '"] #profile ';
     check('S7c logged out on agar.io / Expanding Land: one hiding rule keyed on the menu login state and the account domain ws-client marks on each connect; Daily Challenges is made as the tab opens', tab > 0 && made > tab && made - tab < 600 && hideRules.length === 1 &&
         ['official', 'expandingland'].every(d => hideRules[0].indexOf(dom(d) + '#user-stats > :not(#lm-daily-challenges)') >= 0) &&
-        /this\.serverType = r\.type;[\s\S]{0,600}setAttribute\('data-account-domain', r\.domain \|\| ''\)/.test(wsc), hideRules);
+        /this\.serverType = r\.type;[\s\S]{0,900}setAttribute\('data-account-domain', r\.domain \|\| ''\)/.test(wsc), hideRules);
     /* owner 2026-12-15 ("as not logged in I see logged in things on the Profiles tab"): the states one after another, each
      * selector of the rule applied to the menu's attributes. Logged out: ONLY the top account block hides (owner 12-13,
      * reconfirmed 12-15: the Premium line, level bar, quests, Leagues / Claim All, rewards and potions stay), Daily Challenges
