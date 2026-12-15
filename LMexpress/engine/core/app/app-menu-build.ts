@@ -782,6 +782,10 @@
             this.addOptions(["settingsAutoSync"], "profiles", "configGroup");
             /* #259 Legend Legacy: the one privacy control of the career sync and the Legend ranking (legend-legacy.js) */
             this.addOptionTo(".profiles", "legendRanking");
+            /* #254 "Send anonymous error reports" (on by default): the error report sender (rooms/private-rooms.js
+             * lmDiag) starts here, with the loaded setting; app-menu.js switches it on and off */
+            this.addOptionTo(".profiles", "errorReports");
+            if (window.lmDiag) window.lmDiag.setEnabled(defaultmapsettings.errorReports !== false);
             $('.lm-presets-row').first().appendTo($('#og-options > .options-box.profiles').first());
             /* the developer console switch (#226, it was in Stats) is in Extras, beside Copy debug info */
             if (!this.protocolMode) {
@@ -982,23 +986,6 @@
             /* Bug reports: copy versions, browser, GPU, server and the last errors to the
              * clipboard. Nothing is sent anywhere; the player pastes it into Discord. */
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-copy-debug">' + _lmG1s('game1.set.copyDebug') + '</a></div>');
-            /* #254 Bug Intelligence: the opt-in diagnostics (rooms/private-rooms.js lmDiag; off by default; the
-             * consent is its own key, not a setting: no import, preset or profile changes it). Bound in app-ui-bindings.js. */
-            $("#og-settings").append('<div id="lm-diag-box" class="lm-diag-box" style="margin:8px 0;font-size:12px;">' +
-                '<div style="font-weight:600;">' + _lmG1s('game1.diag.title') + '</div>' +
-                '<label style="display:block;"><input type="checkbox" id="lm-diag-errors"> ' + _lmG1s('game1.diag.errors') + '</label>' +
-                '<label style="display:block;margin-left:16px;"><input type="checkbox" id="lm-diag-connection"> ' + _lmG1s('game1.diag.connection') + '</label>' +
-                '<label style="display:block;margin-left:16px;"><input type="checkbox" id="lm-diag-performance"> ' + _lmG1s('game1.diag.performance') + '</label>' +
-                '<div style="opacity:.75;">' + _lmG1s('game1.diag.note') + '</div>' +
-                '<a href="#" id="lm-diag-preview">' + _lmG1s('game1.diag.preview') + '</a> · <a href="#" id="lm-diag-send">' + _lmG1s('game1.diag.send') + '</a> · ' +
-                '<a href="https://www.legendmod.ml/privacy.html#diagnostics" target="_blank" rel="noopener noreferrer">' + _lmG1s('game1.diag.privacy') + '</a>' +
-                '<pre id="lm-diag-preview-text" style="display:none;max-height:180px;overflow:auto;white-space:pre-wrap;font-size:10px;margin-top:4px;"></pre></div>');
-            if (window.lmDiag) {
-                var _lmDc = window.lmDiag.consent();
-                $('#lm-diag-errors').prop('checked', _lmDc.errors);
-                $('#lm-diag-connection').prop('checked', _lmDc.connection).prop('disabled', !_lmDc.errors);
-                $('#lm-diag-performance').prop('checked', _lmDc.performance).prop('disabled', !_lmDc.errors);
-            }
             /* The sound files are in Settings > Sounds next to their switch or volume (one place for the
              * sounds; they were a separate Sounds panel in the old Youtube & Sounds tab). Same ids and keys. */
             this.addInputBox(".gridGroup", "customBgSectorsSymbol", "game1.ph.customSector", "setCustomBgSectorsSymbol");

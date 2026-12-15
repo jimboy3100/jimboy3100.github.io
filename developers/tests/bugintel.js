@@ -326,8 +326,8 @@ function senderContext() {
     vm.createContext(ctx);
     const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
-        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagReadConsent', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetConsent', 'lmDiagStop'];
+        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
+        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop'];
     const src = [];
     for (const n of names) {
         try {
@@ -345,23 +345,20 @@ async function senderChecks(mod, DatabaseSync) {
     let s;
     try {
         s = senderContext();
-        s.run('lmDiagReadConsent');
+        s.run('lmDiagSetEnabled');
     }
     catch (e) {
-        check('stage 2: the opt-in sender exists (lmDiagSetConsent, lmDiagFlush, lmDiagCode in private-rooms.js)', false, String(e));
+        check('stage 2: the sender exists (lmDiagSetEnabled, lmDiagFlush, lmDiagCode in private-rooms.js)', false, String(e));
         return;
     }
     const note = (msg, fn = 'drawCells') => s.run('lmNoteErrorGroup("error", ' + JSON.stringify(msg) + ', ' + JSON.stringify(lmF) + ', 10, ' + JSON.stringify(stackOf(fn)) + ', "", Date.now())');
-    /* consent off by default: no request, no timer; a damaged or foreign consent value is off too */
+    /* the sender is off until the settings start it: no request, no timer */
     for (let i = 0; i < 100; i++)
         note('off fault');
     s.run('lmDiagCode("render.context-lost")');
     s.advance(10 * 60000);
-    s.storage['lmDiagConsent'] = JSON.stringify({ v: 1, errors: 'true', connection: true });
-    const damaged = s.run('JSON.stringify(lmDiagReadConsent())');
-    s.storage['lmDiagConsent'] = JSON.stringify({ errors: true });
-    const noVersion = s.run('JSON.stringify(lmDiagReadConsent())');
-    delete s.storage['lmDiagConsent'];
+    const mapSettings = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.ts'), 'utf8');
+    const menuBuild = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
     const repo = ['LMexpress', 'developers/types', 'lib'].map((d) => path.join(root, d));
     const mentions = [];
     const walk = (d) => {
@@ -376,10 +373,11 @@ async function senderChecks(mod, DatabaseSync) {
         }
     };
     repo.forEach(walk);
-    check('BGI-03 consent is off by default: errors and codes are only counted, no request in 10 minutes; a damaged or unversioned consent is off; the consent key is only the sender\'s (no setting, import, preset or profile names it)', s.fetches.length === 0 && damaged === J({ errors: false, connection: false, performance: false }) && noVersion === damaged &&
-        J(mentions) === J(['LMexpress/engine/core/rooms/private-rooms.ts']), [s.fetches.length, damaged, noVersion, mentions]);
-    /* opt in: only what happens from now on, one batch a minute, deltas, no user agent */
-    s.run('lmDiagSetConsent({ errors: true })');
+    check('BGI-03 one setting (owner 2026-12-15): errorReports is on by default and is a switch of the Configuration tab that starts the sender with its loaded value; before that, errors and codes are only counted (no request in 10 minutes); the old consent key is named only by the sender, which removes it', s.fetches.length === 0 && /\n\s*errorReports: true,/.test(mapSettings) && /addOptionTo\("\.profiles", "errorReports"\)/.test(menuBuild) &&
+        /lmDiag\.setEnabled\(defaultmapsettings\.errorReports !== false\)/.test(menuBuild) && menuBuild.indexOf('lm-diag-box') < 0 &&
+        J(mentions) === J(['LMexpress/engine/core/rooms/private-rooms.ts']), [s.fetches.length, mentions]);
+    /* on: only what happens from now on, one batch a minute, deltas, no user agent */
+    s.run('lmDiagSetEnabled(true)');
     const session = String(s.run('lmDiagState.session'));
     for (let i = 0; i < 10000; i++)
         note('Cannot read properties of undefined (reading \'mass\')');
@@ -389,8 +387,9 @@ async function senderChecks(mod, DatabaseSync) {
     s.advance(1);
     const first = s.fetches[0];
     const b1 = first ? JSON.parse(first.body) : null;
-    check('BGI-03 after the opt-in a new first-party error asks for a batch in 5 s: one request, the 10,000 errors as one incident with their count, the earlier errors not sent, a code of a category without consent (connection) left out, an unknown code ignored, no user agent or nick', before5s === 0 && s.fetches.length === 1 && !!b1 && b1.incidents.length === 2 && (b1.incidents[0] || { n: 0 }).n === 10000 &&
-        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1 }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
+    check('BGI-03 after switching on a new first-party error asks for a batch in 5 s: one request, the 10,000 errors as one incident with their count, the earlier errors not sent, connection failures included, an unknown code ignored, no user agent or nick', before5s === 0 && s.fetches.length === 1 && !!b1 && b1.incidents.length === 3 && (b1.incidents[0] || { n: 0 }).n === 10000 &&
+        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1 }) &&
+        J(b1.incidents[2]) === J({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 1 }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
         /^[a-z0-9]{16}$/.test(session) && J(b1.env) === J({ browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }) &&
         !!first && first.url === 'https://api.legendmod.ml/diag/v1/report' && first.body.indexOf('SyntheticNick42') < 0 && first.body.indexOf('Mozilla') < 0 && first.body.length <= 16000, [before5s, s.fetches.length, b1]);
     if (first)
@@ -440,7 +439,7 @@ async function senderChecks(mod, DatabaseSync) {
     s.advance(120000);
     const inflight = s.fetches[s.fetches.length - 1];
     const nBefore = s.fetches.length;
-    s.run('lmDiagSetConsent({ errors: false })');
+    s.run('lmDiagSetEnabled(false)');
     const aborted = !!inflight && inflight.aborted;
     if (inflight)
         inflight.resolve(202);
@@ -448,14 +447,22 @@ async function senderChecks(mod, DatabaseSync) {
     for (let i = 0; i < 50; i++)
         note('after opt-out', 'drawAfter');
     s.advance(10 * 60000);
-    check('BGI-03 withdrawing the consent aborts the request in flight, clears the timer and the pending batch, removes the stored consent; nothing is sent afterwards', aborted && s.fetches.length === nBefore && s.run('lmDiagState.pending') === null && s.run('lmDiagState.timer') === null &&
-        !('lmDiagConsent' in s.storage) && s.run('lmDiagState.session') === '', [aborted, s.fetches.length, nBefore]);
+    /* the setting turned off without the switch (an import, a profile): the next send stops instead */
+    s.run('lmDiagSetEnabled(true); defaultmapsettings = { errorReports: false }');
+    const nOff = s.fetches.length;
+    for (let i = 0; i < 5; i++)
+        note('setting off', 'drawOff');
+    s.advance(10 * 60000);
+    const offByImport = s.fetches.length === nOff && s.run('lmDiagState.on') === false;
+    s.run('defaultmapsettings = undefined');
+    check('BGI-03 switching off aborts the request in flight, clears the timer and the pending batch; nothing is sent afterwards; a setting turned off by an import stops the sender before any request', aborted && s.fetches.length === nBefore && s.run('lmDiagState.pending') === null && s.run('lmDiagState.timer') === null &&
+        s.run('lmDiagState.session') === '' && offByImport, [aborted, s.fetches.length, nBefore, offByImport]);
     /* codes: one list on both sides, offline-aware, accepted by the server, never a candidate */
     const clientCodes = JSON.parse(String(s.run('JSON.stringify(LM_DIAG_CODES)')));
     const serverCodes = mod.DIAG_CODES || {};
     const same = Object.keys(clientCodes).length === Object.keys(serverCodes).length &&
         Object.keys(serverCodes).every((k) => clientCodes[k] === (serverCodes[k] || { category: '' }).category);
-    s.run('lmDiagSetConsent({ errors: true, connection: true })');
+    s.run('lmDiagSetEnabled(true)');
     s.run('navigator').onLine = false;
     s.run('lmDiagCode("world.reconnect-gave-up"); lmDiagCode("loader.feature-failed")');
     s.run('navigator').onLine = true;

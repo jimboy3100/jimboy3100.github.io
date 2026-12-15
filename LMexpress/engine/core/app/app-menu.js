@@ -1171,6 +1171,11 @@
                             }
                         }
                         break;
+                    case 'errorReports':
+                        /* #254 "Send anonymous error reports": off stops the sender at once (rooms/private-rooms.js lmDiag) */
+                        if (window.lmDiag)
+                            window.lmDiag.setEnabled(!!checked);
+                        break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail)

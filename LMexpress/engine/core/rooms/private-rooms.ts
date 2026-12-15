@@ -1236,13 +1236,13 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     store.byKey[key] = g;
     store.list.push(g);
-    /* a new first-party fault may ask the opt-in sender for an earlier batch (it does nothing without consent) */
+    /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
     if (cls === 'first' && typeof lmDiagSoon === 'function') lmDiagSoon();
     return g;
 }
 /* #254 BGI-R06: the error groups as the incidents of the server's report schema (validateBatch of
- * server/lm-server/diagnostics.ts, schema v1). Only the opt-in sender below sends them (default off, with
- * consent); this is the one client side of the wire contract, tested against the
+ * server/lm-server/diagnostics.ts, schema v1). Only the sender below sends them (the setting
+ * errorReports); this is the one client side of the wire contract, tested against the
  * server. Only a first-party script path keeps its text and frames; a first-party fault outside a script path
  * (an inline page script) and a fault of no known source go as counts without source or text, so one such
  * group never makes the server refuse the whole batch. Equal incidents are sent once with their counts added. */
@@ -1284,7 +1284,7 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number }>): Array<{ 
  * feature download, a settings save the storage refused, the Daily Challenges ledger, the Replay library,
  * microphone or camera refused or failed, the game, Multibox, Full Map and relay reconnects that gave up, long
  * main-thread tasks). A code is a fixed word counted in the same groups as the errors (in memory only); no
- * text, value or address goes with it. Each names its consent category. The list equals DIAG_CODES of
+ * text, value or address goes with it. Each names its category. The list equals DIAG_CODES of
  * server/lm-server/diagnostics.ts (bugintel.js compares them). Expected outcomes keep their own code
  * (voice.media-denied is a refused permission, not a fault); a connection or download code is not counted
  * while the device is offline. */
@@ -1313,17 +1313,20 @@ function lmDiagCode(code: string): void {
     } catch (e) { }
 }
 window.lmDiagCode = lmDiagCode;
-/* #254 BGI-03: the opt-in sender of the error groups and codes. Off by default; the consent is its own local
- * key (lmDiagConsent), never a setting: an import, a preset, a profile, a cloud settings pull or an update
- * cannot switch it on. With consent: at most one batch a minute, only the counts added since the last batch
- * (deltas), empty batches are skipped, one request at a time with a 15 s timeout, at most 3 retries of the
- * same batch id (bounded backoff with jitter; the server counts a batch id once), then the batch is dropped
- * and counted; nothing is kept on disk. A new first-party error group may ask for an earlier batch (5 s), within
- * the same one-a-minute limit. Withdrawing the consent cancels the request in flight, the timers and the
- * pending batch, and clears the counts not yet sent. Nothing runs in the frame loop: a timer serializes at
- * most 16 KB a minute. A random reporting session id is made for each page and each opt-in (no account, no
- * device id). A delivery at a page close or a crash is not guaranteed. */
+/* #254 BGI-03: the sender of the error groups and codes. One setting, "Send anonymous error reports"
+ * (errorReports, Settings > Configuration, on by default, owner 2026-12-15): on sends every category (errors,
+ * connection failures, long freezes); off stops at once. The sender starts off at load and is started with the
+ * loaded setting by the settings menu (app-menu-build.js), switched by app-menu.js; each send checks the
+ * setting again. While on: at most one batch a minute, only the counts added since the last batch (deltas),
+ * empty batches are skipped, one request at a time with a 15 s timeout, at most 3 retries of the same batch id
+ * (bounded backoff with jitter; the server counts a batch id once), then the batch is dropped and counted;
+ * nothing is kept on disk. A new first-party error group may ask for an earlier batch (5 s), within the same
+ * one-a-minute limit. Switching off cancels the request in flight, the timers and the pending batch, and clears
+ * the counts not yet sent. Nothing runs in the frame loop: a timer serializes at most 16 KB a minute. A random
+ * reporting session id is made for each page and each switch-on (no account, no device id). A delivery at a
+ * page close or a crash is not guaranteed. */
 var LM_DIAG_ENDPOINT = 'https://api.legendmod.ml/diag/v1/report';
+/* the consent key of the old opt-in (it only ever held a "yes"; off removed it): removed at load */
 var LM_DIAG_CONSENT_KEY = 'lmDiagConsent';
 var LM_DIAG_INTERVAL_MS = 60000;
 var LM_DIAG_SOON_MS = 5000;
@@ -1331,7 +1334,7 @@ var LM_DIAG_MAX_BYTES = 16000;
 var LM_DIAG_RETRIES = 3;
 var LM_DIAG_TIMEOUT_MS = 15000;
 var lmDiagState: LmDiagState = {
-    consent: { errors: false, connection: false, performance: false }, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
+    on: false, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
     tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
 };
 function lmDiagRandom(n: number): string {
@@ -1342,20 +1345,9 @@ function lmDiagRandom(n: number): string {
     for (var j = 0; j < n; j++) out += abc.charAt((buf[j] || 0) % 36);
     return out;
 }
-/* the stored consent: only exactly true counts; anything else (missing, damaged, another shape) is off */
-function lmDiagReadConsent(): LmDiagConsent {
-    var c: LmDiagConsent = { errors: false, connection: false, performance: false };
-    try {
-        var raw: unknown = JSON.parse(String(window.localStorage.getItem(LM_DIAG_CONSENT_KEY) || 'null'));
-        if (raw && typeof raw === 'object' && (raw as Record<string, unknown>)['v'] === 1) {
-            var r = raw as Record<string, unknown>;
-            c.errors = r['errors'] === true;
-            /* connection and performance reports need the error reports on */
-            c.connection = c.errors && r['connection'] === true;
-            c.performance = c.errors && r['performance'] === true;
-        }
-    } catch (e) { }
-    return c;
+/* the setting errorReports (map-settings.js): only an explicit false is off */
+function lmDiagSettingOn(): boolean {
+    return typeof defaultmapsettings === 'undefined' || !defaultmapsettings || defaultmapsettings.errorReports !== false;
 }
 /* the coarse environment of the schema (fixed words only; the user agent itself never leaves) */
 function lmDiagEnv(): { browser: string; os: string; device: string; renderer: string } {
@@ -1379,8 +1371,8 @@ function lmDiagEnv(): { browser: string; os: string; device: string; renderer: s
 function lmDiagCategory(g: LmErrorGroup): string {
     return g.kind === 'code' ? (LM_DIAG_CODES[g.src] || '') : 'errors';
 }
-/* the next batch: the counts not yet sent of the groups the consent allows, first-party faults first, cut to
- * 16 KB (what does not fit waits for the next batch); null when there is nothing to send */
+/* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
+ * the next batch); null when there is nothing to send */
 function lmDiagBuild(): LmDiagBatch | null {
     var st = lmDiagState, store = window._lmErrorGroups;
     var build = String(window.OgVer || '');
@@ -1389,9 +1381,7 @@ function lmDiagBuild(): LmDiagBatch | null {
     var parts: Array<{ g: LmErrorGroup; n: number }> = [];
     for (var i = 0; i < store.list.length; i++) {
         var g = store.list[i];
-        if (!g) continue;
-        var cat = lmDiagCategory(g);
-        if (!cat || !st.consent[cat as keyof LmDiagConsent]) continue;
+        if (!g || !lmDiagCategory(g)) continue;
         var d = g.n - (g.sent || 0);
         if (d > 0) parts.push({ g: g, n: d });
     }
@@ -1420,7 +1410,7 @@ function lmDiagSettle(b: LmDiagBatch): void {
 }
 function lmDiagSchedule(ms: number): void {
     var st = lmDiagState;
-    if (!st.consent.errors) return;
+    if (!st.on) return;
     var at = Date.now() + Math.max(0, ms);
     if (st.timer !== null && st.timerAt <= at) return;
     if (st.timer !== null) clearTimeout(st.timer);
@@ -1431,18 +1421,20 @@ function lmDiagSchedule(ms: number): void {
         st.timerAt = 0;
         if (gen !== st.gen) return;
         lmDiagFlush();
-        if (st.consent.errors && gen === st.gen) lmDiagSchedule(LM_DIAG_INTERVAL_MS);
+        if (st.on && gen === st.gen) lmDiagSchedule(LM_DIAG_INTERVAL_MS);
     }, Math.max(0, ms));
 }
 /* a new first-party error: the next batch in 5 s, never sooner than a minute after the last one */
 function lmDiagSoon(): void {
     var st = lmDiagState;
-    if (!st.consent.errors) return;
+    if (!st.on) return;
     lmDiagSchedule(Math.max(LM_DIAG_SOON_MS, st.lastAt + LM_DIAG_INTERVAL_MS - Date.now()));
 }
 function lmDiagFlush(): void {
     var st = lmDiagState;
-    if (!st.consent.errors || st.ctrl) return;
+    if (!st.on || st.ctrl) return;
+    /* the setting changed without the switch (an import, a profile): off stops here, before any request */
+    if (!lmDiagSettingOn()) { lmDiagStop(); return; }
     /* one batch a minute: a retry keeps its own (backoff) time */
     if (st.tries ? Date.now() < st.retryAt : st.lastAt && Date.now() - st.lastAt < LM_DIAG_INTERVAL_MS) return;
     if (!st.pending) st.pending = lmDiagBuild();
@@ -1454,7 +1446,7 @@ function lmDiagFlush(): void {
     var timeout = setTimeout(function () { if (ctrl) ctrl.abort(); }, LM_DIAG_TIMEOUT_MS);
     var done = function (status: number) {
         clearTimeout(timeout);
-        if (gen !== st.gen) return;            /* withdrawn meanwhile: everything was cleared */
+        if (gen !== st.gen) return;            /* switched off meanwhile: everything was cleared */
         st.ctrl = null;
         if (!b) return;
         if (status === 202) { st.stats.sent++; lmDiagSettle(b); return; }
@@ -1478,8 +1470,8 @@ function lmDiagFlush(): void {
         fetch(LM_DIAG_ENDPOINT, init).then(function (r) { done(r.status); }, function () { done(0); });
     } catch (e) { done(0); }
 }
-/* long main-thread tasks (1 s or more, the page visible): only with the performance consent; the browser
- * reports them (PerformanceObserver, where it has longtask entries), nothing is measured per frame */
+/* long main-thread tasks (1 s or more, the page visible) while on; the browser reports them
+ * (PerformanceObserver, where it has longtask entries), nothing is measured per frame */
 function lmDiagLongTasks(on: boolean): void {
     var st = lmDiagState;
     if (!on) { if (st.longTasks) { try { st.longTasks.disconnect(); } catch (e) { } st.longTasks = null; } return; }
@@ -1496,36 +1488,25 @@ function lmDiagLongTasks(on: boolean): void {
         st.longTasks = obs;
     } catch (e) { st.longTasks = null; }
 }
-/* consent given or withdrawn (Settings > Diagnostics); withdrawing clears everything pending at once */
-function lmDiagSetConsent(c: Partial<LmDiagConsent>): LmDiagConsent {
-    var st = lmDiagState, before = st.consent, was = before.errors;
-    var next: LmDiagConsent = { errors: c.errors === true, connection: false, performance: false };
-    next.connection = next.errors && c.connection === true;
-    next.performance = next.errors && c.performance === true;
-    try {
-        if (next.errors) window.localStorage.setItem(LM_DIAG_CONSENT_KEY, JSON.stringify({ v: 1, errors: true, connection: next.connection, performance: next.performance }));
-        else window.localStorage.removeItem(LM_DIAG_CONSENT_KEY);
-    } catch (e) { }
-    if (!next.errors) lmDiagStop();
-    st.consent = next;
-    lmDiagLongTasks(next.performance);
-    /* only what happens after a category is switched on is sent: its earlier counts are marked done */
+/* the setting switched on or off (and its loaded value); off clears everything pending at once */
+function lmDiagSetEnabled(on: boolean): boolean {
+    var st = lmDiagState;
+    if (!on) { lmDiagStop(); return false; }
+    if (st.on) return true;
+    st.on = true;
+    lmDiagLongTasks(true);
+    /* only what happens from now on is sent: the earlier counts are marked done; a new reporting session */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
-    for (var i = 0; i < list.length; i++) {
-        var g = list[i], cat = g ? lmDiagCategory(g) as keyof LmDiagConsent : null;
-        if (g && cat && next[cat] && !(was && before[cat])) g.sent = g.n;
-    }
-    /* a new opt-in: a new reporting session */
-    if (next.errors && !was) {
-        st.session = lmDiagRandom(16);
-        st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
-        lmDiagSchedule(LM_DIAG_INTERVAL_MS);
-    }
-    return { errors: next.errors, connection: next.connection, performance: next.performance };
+    for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) g.sent = g.n; }
+    st.session = lmDiagRandom(16);
+    st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
+    lmDiagSchedule(LM_DIAG_INTERVAL_MS);
+    return true;
 }
 function lmDiagStop(): void {
     var st = lmDiagState;
     st.gen++;
+    st.on = false;
     if (st.timer !== null) clearTimeout(st.timer);
     st.timer = null;
     st.timerAt = 0;
@@ -1534,7 +1515,6 @@ function lmDiagStop(): void {
     st.pending = null;
     st.tries = 0;
     st.session = '';
-    st.consent = { errors: false, connection: false, performance: false };
     lmDiagLongTasks(false);
     /* the counts not yet sent are cleared: nothing collected while it was on goes later */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
@@ -1542,32 +1522,11 @@ function lmDiagStop(): void {
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }
 window.lmDiag = {
-    consent: function () { var c = lmDiagState.consent; return { errors: c.errors, connection: c.connection, performance: c.performance }; },
-    setConsent: lmDiagSetConsent,
-    /* exactly what the next batch would send (the request in flight or waiting for a retry, else a new one), or '' */
-    preview: function () {
-        var st = lmDiagState;
-        if (!st.consent.errors) return '';
-        var b = st.pending || lmDiagBuild();
-        if (!b) return '';
-        try { return JSON.stringify(JSON.parse(b.body), null, 2); } catch (e) { return b.body; }
-    },
-    /* the next batch as soon as the one-a-minute limit allows */
-    sendNow: function () {
-        var st = lmDiagState;
-        if (!st.consent.errors) return false;
-        lmDiagSchedule(Math.max(0, st.lastAt + LM_DIAG_INTERVAL_MS - Date.now()));
-        return true;
-    },
-    status: function () { var s = lmDiagState.stats; return { sent: s.sent, refused: s.refused, lost: s.lost, retried: s.retried, pending: !!lmDiagState.pending, session: lmDiagState.session }; }
+    enabled: function () { return lmDiagState.on; },
+    setEnabled: lmDiagSetEnabled
 };
-/* a consent given on an earlier visit */
-(function () {
-    try {
-        var c = lmDiagReadConsent();
-        if (c.errors) lmDiagSetConsent(c);
-    } catch (e) { }
-})();
+/* the old opt-in's key: never an explicit "no" (off removed it), so there is nothing to carry over */
+try { window.localStorage.removeItem(LM_DIAG_CONSENT_KEY); } catch (e) { }
 /* "Copy debug info" (Settings): the one report for a bug report. */
 function lmDebugReport(): string {
     var lines: string[] = [];

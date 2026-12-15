@@ -1021,6 +1021,11 @@
       "owner": "legend-legacy",
       "default": true
     },
+    "errorReports": {
+      "label": "Send anonymous error reports",
+      "owner": "private-rooms",
+      "default": true
+    },
     "FBTracking": {
       "label": "Facebook bubble tracker",
       "owner": "helpers",

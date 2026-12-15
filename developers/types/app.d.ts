@@ -47,22 +47,18 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
  * resource; cls: first (a Legend Mod file) | ext (extension, user script, other origin) | resource | unknown;
  * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
  * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
-/* sent: the count the opt-in sender has settled (#254 BGI-03; absent: none) */
+/* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
 interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number }
-/* #254 BGI-03: the opt-in diagnostics sender (rooms/private-rooms.js) */
-interface LmDiagConsent { errors: boolean; connection: boolean; performance: boolean }
+/* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number }>; dropped: number }
 interface LmDiagState {
-    consent: LmDiagConsent; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
+    on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number;
     stats: { sent: number; refused: number; lost: number; retried: number }; longTasks: PerformanceObserver | null; gen: number;
 }
 interface LmDiagApi {
-    consent(): LmDiagConsent;
-    setConsent(c: Partial<LmDiagConsent>): LmDiagConsent;
-    preview(): string;
-    sendNow(): boolean;
-    status(): { sent: number; refused: number; lost: number; retried: number; pending: boolean; session: string };
+    enabled(): boolean;
+    setEnabled(on: boolean): boolean;
 }
 interface LmErrorGroups { byKey: Record<string, LmErrorGroup>; list: LmErrorGroup[]; dropped: number }
 interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row: Element | null; toast: Element | null }
@@ -1606,7 +1602,7 @@ interface Window {
     _lmRecentErrors: string[];
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
-    /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the opt-in sender's controls */
+    /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
     lmDiagCode: (code: string) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
