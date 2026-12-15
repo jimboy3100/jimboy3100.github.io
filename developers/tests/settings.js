@@ -722,7 +722,7 @@ if (groups.on()) {
     c3.timeHUD = clockEl;
     const place = (lb, base) => { pl.lb = lb; pwin['_lmClockTop'] = base; clockEl.style.right = ''; c3._lmClockClear(); return clockEl.style.top + '|' + clockEl.style.right; };
     const places3 = [place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 570), 530), place(null, 530), place(null, 590), place(rect(0, 10, 200, 580), 530)];
-    /* a shortcut row wider than the minimap: the clock beside them goes left of the row too */
+    /* a shortcut row above the minimap: the clock goes just above that row */
     mmEl.firstElementChild = { offsetTop: -24, nextElementSibling: null, getClientRects: () => [1], getBoundingClientRect: () => rect(900, 576, 300, 22) };
     places3.push(place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 530), 530));
     mmEl.firstElementChild = null;
@@ -737,7 +737,7 @@ if (groups.on()) {
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
     const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
-    check('clock place: below the leaderboard, beside the minimap without room, its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')', J(places3) === J(['564px|', '600px|216px', '530px|', '576px|', '530px|', '600px|316px', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
+    check('clock place: below the leaderboard, else just above the minimap rows (never beside the minimap, owner 2026-12-15), its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')', J(places3) === J(['564px|', '576px|', '530px|', '576px|', '530px|', '552px|', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();

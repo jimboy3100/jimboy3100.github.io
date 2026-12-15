@@ -376,19 +376,9 @@
             if (lbBottom) top = lbBottom + 4;
             if (m.height && mm.getClientRects().length) {
                 var rowsTop = this._lmMmRowsTop(mm, m);
-                if (top + h + 4 > rowsTop) {
-                    if (rowsTop - h - 4 >= (lbBottom ? lbBottom + 4 : 0)) top = Math.floor(rowsTop - h - 4);
-                    else {
-                        /* left of the minimap and of its button rows (the shortcut row is wider than the minimap) */
-                        var left = m.left;
-                        for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
-                            if (!c.getClientRects().length) continue;
-                            var cr = c.getBoundingClientRect();
-                            if (cr.width && cr.height && cr.left < left) left = cr.left;
-                        }
-                        top = Math.max(0, Math.floor(m.top)); right = Math.max(0, Math.round(window.innerWidth - left + 6)) + 'px';
-                    }
-                }
+                /* always just above the minimap's button rows (the shortcut row), never beside the minimap
+                 * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
+                if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
             }
             if (t.style.top !== top + 'px') t.style.top = top + 'px';
             if (t.style.right !== right) t.style.right = right;
@@ -429,6 +419,10 @@
                 var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
                 if (oh && m.height && r.left < m.right && r.right > m.left) {
                     var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
+                    /* a shown clock the layout does not place goes between the leaderboard and the shortcut row
+                     * (owner 2026-12-15): its height is kept free under the leaderboard */
+                    var tc = this.timeHUD;
+                    if (tc && tc.style.display !== 'none' && tc.getClientRects().length && !(ed && typeof ed.owns === 'function' && ed.owns('time'))) room -= tc.offsetHeight + 4;
                     if (oh * hs > room) s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
                 }
             }
