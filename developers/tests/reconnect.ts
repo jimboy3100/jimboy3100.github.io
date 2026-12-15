@@ -6028,6 +6028,25 @@ groups.on() && (() => {
     /* each orientation puts us in another corner (A1, A5, E5, E1): the check sees the turn */
     check('#235 owner report 2026-12-14: Rotate Map vnr 0-3 (turned before or after the packets): our leaderboard sector is our minimap sector, a teammate\'s leaderboard and Team list sectors (ghost or relay position) are the sector of its minimap dot, the camera stays on the server\'s view centre and the map centre stays the centre',
         Object.keys(bad).length === 0 && seen.size === 4, JSON.stringify({ bad, seen: Array.from(seen) }));
+    /* #270 combination: Expanding Land x a teammate whose client sends raw centred coordinates (_elRawCoords, or a
+     * negative one): his Team list sector is the one his minimap dot and Team Target give (calculateMapSector local) */
+    {
+        const ctx: Record<string, unknown> = { console, Math, Number, String, defaultSettings: { sectorsX: 5, sectorsY: 5 }, predictedGhostCells: [] };
+        const lm = { isLegendWorld: true, integrity: true, gameMode: ':ffa', mapOffsetFixed: true, mapSize: 14142, mapOffset: 7071, mapOffsetX: 7071, mapOffsetY: 7071, ghostCells: [] };
+        ctx['legendmod'] = ctx['LM'] = ctx['ogario'] = lm; ctx['window'] = ctx;
+        const app: Record<string, unknown> = { top5: [] };
+        ctx['application'] = app;
+        vm.createContext(ctx);
+        vm.runInContext('Object.assign(application, {' + [mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')].join(',\n') + '});', ctx);
+        const A = app as unknown as { top5: unknown[]; calculateMapSector(x: number, y: number, c?: boolean): string; _lmTop5SectorHtml(p: Record<string, unknown>, e: boolean): string };
+        const secOf = (html: string) => { const m = /\[([A-Z]\d)\]/.exec(html); return m ? m[1] : ''; };
+        const rows = [{ nick: 'r1', x: 3000, y: 2000, lbgpi: 0, _elRawCoords: true }, { nick: 'r2', x: -5000, y: -6000, lbgpi: 0 }, { nick: 'abs', x: 3000, y: 2000, lbgpi: 0 }];
+        A.top5 = rows;
+        const got = rows.map((r) => secOf(A._lmTop5SectorHtml(r, true)));
+        const want = [A.calculateMapSector(3000, 2000, true), A.calculateMapSector(-5000, -6000, true), A.calculateMapSector(3000, 2000)];
+        check('#270 Expanding Land x raw-coordinate teammate: his Team list sector is his minimap dot\'s (local coordinates); an absolute one unchanged',
+            JSON.stringify(got) === JSON.stringify(want) && want[0] !== want[2], JSON.stringify({ got, want }));
+    }
 })();
 
 /* #213 one team orientation (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmVnrFor, _lmOriState,
@@ -10957,7 +10976,8 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(codecSrc, appCtx);
         const codec = appCtx['lmPpv7Codec'] as ReturnType<typeof page>['C'];
         let deathScope: 'unit' | 'all' = 'all';
-        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope',
+        let relaySess = 'live';
+        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope', 'lmSessionType',
             'return ({' + [
                 ast.symbol('createView'),
                 ast.symbol('_lmSendTeamExtras'),
@@ -10979,11 +10999,11 @@ groups.on() && (function teamRelayTransports(): void {
                 '_lmTeamSkinUrl: (u) => u || ""',
                 'cacheCustomSkin: () => {}'
             ].join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
-            appCtx, appCtx['LM'], codec, appCtx['ogario'], appCtx['ogarcopythelb'], appCtx['LMPractice'], appCtx['$'], appCtx['minimapCell'], () => deathScope
+            appCtx, appCtx['LM'], codec, appCtx['ogario'], appCtx['ogarcopythelb'], appCtx['LMPractice'], appCtx['$'], appCtx['minimapCell'], () => deathScope, () => relaySess
         ) as {
             isSocketOpen(): boolean; sendBuffer(v: DataView | { buffer: ArrayBuffer }): boolean; strToBuff(op: number, s: string): ArrayBuffer;
             _lmSendTeamExtras(): void; sendPlayerSkinURL(): void; sendPlayerSpawn(newTeamLife?: boolean): void;
-            sendPlayerDeath(): void; sendPlayerJoin(): void; sendPlayerUpdate(): boolean; sendDeltaRoom(): void;
+            sendPlayerDeath(): void; sendPlayerJoin(): void; sendPlayerUpdate(onRequest?: boolean, record?: { nick: string; skinURL: string; playerColor: string }): boolean; sendDeltaRoom(): void;
             readPpv7(v: DataView): void;
             playerID: number; _lmSentExtras?: string; _lmSentBgpi?: number; teamPlayers: typeof tp;
             serverToken: string; region: string; gameMode: string; partyToken: string; user?: { userId?: string };
@@ -11044,6 +11064,19 @@ groups.on() && (function teamRelayTransports(): void {
             partialLifePreserved && freshTeamLife && secondaryMeta && sent.length === 1 && new Uint8Array(sent[0]!)[0] === 2);
         const unicode = codec.write9("srv", "a".repeat(254) + String.fromCodePoint(0x1f600), "EU", "FFA", "");
         check("AG-R08: room field truncation does not split a Unicode code point", unicode.getUint8(8) === 254);
+        /* #270 combination: a replay with the team relay connected. The replayed life's automatic player info (opcode 20,
+         * at its spawn or on a teammate's update request) and team extras (opcode 44) are not sent, as sendPlayerState's
+         * spawn and death are not; an explicit record (the fake report and its restore) still goes */
+        og.play = true; og.playerColor = '#00ff00'; relaySess = 'replay'; sent.length = 0;
+        const replayAuto = A.sendPlayerUpdate();
+        const replayOnRequest = A.sendPlayerUpdate(true);
+        A._lmSendTeamExtras();
+        const replayQuiet = !replayAuto && !replayOnRequest && sent.length === 0;
+        const replayRecord = A.sendPlayerUpdate(true, { nick: 'X', skinURL: '', playerColor: 'true' }) && sent.some((buf) => new Uint8Array(buf)[0] === 20);
+        relaySess = 'live'; sent.length = 0;
+        const liveAuto = A.sendPlayerUpdate() && sent.some((buf) => new Uint8Array(buf)[0] === 20);
+        check('#270 replay x team relay: the replayed life sends no automatic player info (20) or extras (44); a fake report record and a live life still send',
+            replayQuiet && replayRecord && liveAuto, JSON.stringify({ replayAuto, replayOnRequest, replayQuiet, replayRecord, liveAuto }));
 
         check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi',
             setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ,

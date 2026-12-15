@@ -1281,7 +1281,7 @@ function lmOwnBodyColor(cell) {
  *    or a Full Map tile's) in the food colour. Not own or unit cells, not teammates (a nick on
  *    the team list) and not in Teams (the team colours). It used to write the food colour into
  *    the connection's cells (spect.js) and stop the copies of a cell sharing one colour. */
-/** @param {LmCell} cell @returns {string | null} */
+/** @param {LmCell} cell (what it reads of one: an Expanding Land death piece's cell too) @returns {string | null} */
 function lmBodyColorOverride(cell) {
     var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (!ms || !(ms.noColors || ms.oneColoredSpectator) || cell.isVirus || cell.isFood || cell.isEjected)

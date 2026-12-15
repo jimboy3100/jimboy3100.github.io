@@ -484,7 +484,8 @@
                     var sv = v['ogarioSettings'];
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
-                    var AFTER: Record<string, LmAppSetter> = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
+                    /* (the skins panel, the quick panels and the skin URL eye: setSettings shows them, for every source) */
+                    var AFTER: Record<string, LmAppSetter> = { streamMode: 'setStreamMode', hideChat: 'setHideChat' };
                     var aa = false;
                     /* one save at the end (setSettings saves each key otherwise) */
                     var wasB = app._lmBatchSave;
@@ -875,6 +876,19 @@
                         break;
                     case 'showMiniMap':
                         this.setMiniMap();
+                        break;
+                    /* #270: the panels these flags open follow a change from any source (a sync pull, a history
+                     * Restore, a settings profile, an import): only the import showed it, the others left the old
+                     * panel on screen and the next press of its button only put the flag back */
+                    case 'showSkinsPanel':
+                        if (!_lmSame) this.setShowSkinsPanel();
+                        break;
+                    case 'showQuickMenu':
+                    case 'showQuickBots':
+                        if (!_lmSame) this.applyQuickPanels();
+                        break;
+                    case 'hideSkinUrl':
+                        if (!_lmSame) this.setHideSkinUrl();
                         break;
                     case 'showMiniMapGrid':
                         if (!_lmSame) this.resetMiniMapSectors();
