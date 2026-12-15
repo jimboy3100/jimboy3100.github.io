@@ -305,14 +305,17 @@
             '<div class="upload-drop-zone" id="uploadDropZone">' +
             '<p style="color: ' + esc(t.tc2) + '; font-size: 11px; margin-bottom: 12px;"><span data-i18n="lmx.sd.uploadInfo">' + _sdEscHtml('lmx.sd.uploadInfo') + '</span></p>' +
             '<div style="display: flex; gap: 8px; margin-bottom: 12px; max-width: 360px; margin-left: auto; margin-right: auto;">' +
-            '<input id="legendSkinNameModal" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.skinNamePh') + '" data-i18n-placeholder="lmx.sd.skinNamePh" style="width: 70%;" maxlength="15" required aria-required="true" autocomplete="off">' +
-            '<div class="input-group legendSkinColor-picker" style="width: 30%;">' +
+            '<input id="legendSkinNameModal" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.skinNamePh') + '" data-i18n-placeholder="lmx.sd.skinNamePh" style="width: 55%;" maxlength="15" required aria-required="true" autocomplete="off">' +
+            /* the skin's border colour: the picker swatch and a HEX field always shown (a player's request 2026-12-15:
+             * type an exact colour); both write the one value uploaded (#legendSkinColorModal) */
+            '<div class="input-group legendSkinColor-picker" style="width: 45%; display: flex;">' +
             '<input id="legendSkinColorModal" type="hidden" value="#FFFF00">' +
             '<span class="input-group-addon" style="cursor:pointer; background: ' + esc(t.pc) + '; border: 1px solid ' + esc(t.pc2) + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
+            '<input id="legendSkinColorHex" type="text" class="form-control" value="#FFFF00" maxlength="7" spellcheck="false" autocomplete="off" aria-label="' + _sdEscHtml('lmx.sd.hexColor') + '" title="' + _sdEscHtml('lmx.sd.hexColor') + '" data-i18n-title="lmx.sd.hexColor" data-i18n-aria-label="lmx.sd.hexColor" style="min-width: 0; font-family: monospace; text-transform: uppercase;">' +
             '</div>' +
             '</div>' +
             '<div style="text-align: center; margin-bottom: 12px;">' +
-            '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid ' + esc(t.mc) + '; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
+            '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid #FFFF00; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
             '</div>' +
             '<label for="legendUploadInputModal" class="btn" id="legendChooseFileBtn" style="background: ' + esc(t.b2) + '; color: ' + esc(t.btc) + '; margin-bottom: 8px; width: 220px; font-weight: 800; font-size: 12px; border: none; border-radius:var(--lm-radius,6px); padding: 8px 16px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: all 0.2s; display: inline-block;">&#x1F4C2; <span data-i18n="lmx.sd.chooseFile">' + _sdEscHtml('lmx.sd.chooseFile') + '</span></label>' +
             '<input type="file" id="legendUploadInputModal" accept="image/*" style="display:none;" />' +
@@ -351,9 +354,43 @@
             '</div></div></div>');
         $('#specialShopModal .skin-stats').html(_sdEscHtml('lmx.sd.statsLine', ['\u0001', '\u0002']).replace('\u0001', '<span id="skinCount">0</span>').replace('\u0002', '<span id="skinTotal">0</span>'));
         $('#agario_uid_input').val(window.agarioEncodedUID);
-        $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e) {
-            $('#legendSkinColorModal').val(e.color.toHex());
-            $('#legendCanvasModal').css('border-color', e.color.toHex());
+        /* the one place the skin colour is set: the value uploaded, the preview border, the swatch and the HEX field */
+        var skinColorSet = function (hex, fromField) {
+            hex = hex.toUpperCase();
+            $('#legendSkinColorModal').val(hex);
+            $('#legendCanvasModal').css('border-color', hex);
+            $('.legendSkinColor-picker .input-group-addon i').css('background-color', hex);
+            if (!fromField)
+                $('#legendSkinColorHex').val(hex).css('border-color', '');
+        };
+        var picker = $('.legendSkinColor-picker').colorpicker({ format: 'hex' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e) {
+            skinColorSet(e.color.toHex(), document.activeElement === document.getElementById('legendSkinColorHex'));
+        });
+        /* typed HEX (#RGB or #RRGGBB, the # optional): a valid colour is used at once; while it is not valid the field
+         * shows a red edge and the last valid colour stays; leaving the field puts that colour back in it */
+        $('#legendSkinColorHex').on('input', /** @this {HTMLInputElement} */ function () {
+            var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(this.value.trim());
+            if (!m) {
+                $(this).css('border-color', '#d9534f').attr('aria-invalid', 'true');
+                return;
+            }
+            var h = m[1];
+            if (h.length === 3)
+                h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+            $(this).css('border-color', '').removeAttr('aria-invalid');
+            skinColorSet('#' + h, true);
+            try {
+                picker.colorpicker('setValue', '#' + h);
+            }
+            catch (e) { }
+        }).on('keydown', /** @this {HTMLInputElement} */ function (e) {
+            /* Enter takes the colour (leaves the field), nothing else (no upload) */
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.blur();
+            }
+        }).on('blur', /** @this {HTMLInputElement} */ function () {
+            $(this).val(String($('#legendSkinColorModal').val() || '#FFFF00').toUpperCase()).css('border-color', '').removeAttr('aria-invalid');
         });
         if (typeof window.LoadGameConfiguration === 'function') {
             window.LoadGameConfiguration();

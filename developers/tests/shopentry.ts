@@ -7972,6 +7972,19 @@ async function runRest(): Promise<void> {
         Q.displayActiveQuests([]);
     }
 
+    /* a player's request 2026-12-15: the custom skin uploader has its own HEX field (always shown, not behind the
+     * HEX colour fields setting), the preview border starts at the chosen colour, and both the field and the picker
+     * write the one uploaded value through one setter */
+    {
+        const m = rd('LMexpress/modules/shop/shop-modal.js');
+        const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/hexColorFields/.test(m);
+        const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
+        const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(hex\)/.test(m) &&
+            /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
+        check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter',
+            field && preview && oneSetter, { field, preview, oneSetter });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

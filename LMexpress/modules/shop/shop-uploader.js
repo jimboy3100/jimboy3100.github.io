@@ -810,7 +810,11 @@
         $('#legendSaveBtnModal').off('click').on('click', /** @this {HTMLButtonElement} */ function () {
             var btn = $(this);
             var name = $.trim($('#legendSkinNameModal').val() || '');
-            var color = $('#legendSkinColorModal').val() || '#FFFF00';
+            var color = String($('#legendSkinColorModal').val() || '#FFFF00');
+            /* #271: only a full #RRGGBB colour is ever uploaded (a paid upload never takes a partial or odd value) */
+            if (!/^#[0-9A-Fa-f]{6}$/.test(color))
+                color = '#FFFF00';
+            $('#legendSkinColorHex').val(color.toUpperCase()).css('border-color', '');
             if (!name) {
                 if (window.toastr)
                     toastr.warning(_msg('skin', 'lmx.sd.needNameUpload'));

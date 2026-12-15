@@ -240,10 +240,17 @@
                 A.gain.gain.value = v;
         }
     }
+    /* the state and the active flag first; the Settings panel only shows them, so a panel that cannot be drawn
+     * never stops a retry, a release or a stop that follows (MFX-R23); the next change draws it again */
     function status(key) {
         A.state = key;
-        renderPanel();
         setActive();
+        try {
+            renderPanel();
+        }
+        catch (e) {
+            console.warn('[LM Music FX] panel:', e);
+        }
     }
     function clearTimers() {
         if (A.retryTimer) {
@@ -1188,6 +1195,10 @@
             drawErr = 0;
         }
         catch (e) {
+            /* the failed frame's points go with it (MFX-R22): every group starts the next frame empty, so no pooled
+             * point of this frame is drawn again or counted twice */
+            ownPts.n = 0;
+            rem.forEach(dropPts);
             /* a broken frame of ours never breaks the game's: after 3 in a row the effect stops drawing on this
              * renderer (stats().drawStopped) */
             if (++drawErr === 3) {
@@ -1205,6 +1216,7 @@
     function interpOne(st) { interp(st, frameNow); advance(st, frameNow, frameSlow); }
     function flushOne(st) { if (frameDr)
         flush(frameDr, st.pts, st.color); }
+    function dropPts(st) { st.pts.n = 0; }
     var one1 = [null];
     function oneCell(c) { one1[0] = c; return one1; }
     /* ---------------- the panel (Settings > Chat & Audio > Music FX) ---------------- */

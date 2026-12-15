@@ -15816,6 +15816,44 @@ groups.on() && (function teamRelayTransports(): void {
         cam!.stop();
         check('#245 camera skins (CAM-A04): Practice shows the ordinary skin on the own cells while the camera is live',
             !!liveKey && practiceKey === null, JSON.stringify({ liveKey, practiceKey }));
+        /* CAM-R16 (review 7742494143): Practice and Replay are not live play for the capture either, with the game
+         * connection still open and the room the same: entering one ends a live camera at its next tick (no restart),
+         * no camera starts there, and a grant that arrives after entering one never reaches a connection */
+        const r16: Record<string, boolean> = {};
+        const worlds: Array<[string, unknown, unknown]> = [['LMPractice', { on: true }, undefined], ['_lmReplayQuiet', 1, false], ['_lmEvReplayOn', true, undefined]];
+        for (const [k, on, off] of worlds) {
+            cam!.toggle();
+            await flush();
+            const was = cam!.state().sending;
+            win[k] = on;
+            fire(1000);
+            r16[k + ':ends'] = was && !cam!.state().sending && !cam!.mesh.cameraOn;
+            const gumW = gumCalls.length;
+            cam!.toggle();
+            await flush();
+            r16[k + ':noStart'] = gumCalls.length === gumW && !cam!.state().sending;
+            fire(1000);
+            r16[k + ':noRestart'] = gumCalls.length === gumW && !cam!.state().sending;
+            win[k] = off;
+        }
+        holdGum = true;
+        cam!.toggle();
+        await flush();
+        win['LMPractice'] = { on: true };
+        const grantNow = held.shift();
+        if (grantNow) grantNow();
+        await flush();
+        holdGum = false;
+        const grantW = gumTracks[gumTracks.length - 1];
+        r16['lateGrant'] = !FakePc.all.some((pc) => pc.tr.some((x) => x.sender.track === grantW)) && !cam!.state().sending && !cam!.mesh.cameraOn &&
+            (grantW as { readyState: string }).readyState === 'ended';
+        win['LMPractice'] = undefined;
+        cam!.toggle();
+        await flush();
+        r16['liveAgain'] = cam!.state().sending;
+        cam!.stop();
+        check('#245 camera skins (CAM-R16): entering Practice or a replay (game connection open, same room) ends a live camera at the next tick without a restart, starts none there, and a grant arriving there never reaches a connection; back in live play a press starts it',
+            Object.keys(r16).length === 11 && Object.values(r16).every(Boolean), JSON.stringify(r16));
 
         /* review 7701375079 (CAM-R05..R09) */
         const turnFrame = (ttl: number): Uint8Array => frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + skew + ttl });
@@ -16018,6 +16056,36 @@ groups.on() && (function teamRelayTransports(): void {
             JSON.stringify({ muteNull, unmuteKept, unmuteBack, dataNull, dataKept, dataBack, ctFresh, ctDataNull, ctSameKept, ctNewBack, ctMuteNull, ctUnmuteKept, ctUnmuteBack }));
         check('#245 camera skins (CAM-R14): without requestVideoFrameCallback a currentTime that moved before or during a mute, a seek or lost frame data is no new frame after the recovery; only a move after it brings the camera back',
             Object.keys(r14).length === 10 && Object.values(r14).every(Boolean), JSON.stringify(r14));
+        /* CAM-R15 (review 7742494143): a clock set back makes no frame fresh: the frame stamped "after now" gives the
+         * ordinary skin, and stays no evidence when the clock catches up; only a new frame brings the camera back. A wake
+         * held off by its 2.5 s limit is not held off longer by a clock set back. */
+        const r15: Record<string, boolean> = {};
+        for (const cb of elB.rvfc.splice(0)) cb();
+        r15['fresh'] = cam!.keyFor(bob) === keyB;
+        skew -= 10000;
+        r15['backNull'] = cam!.keyFor(bob) === null;
+        skew += 10000;
+        r15['caughtUpNull'] = cam!.keyFor(bob) === null;
+        for (const cb of elB.rvfc.splice(0)) cb();
+        r15['newFrameBack'] = cam!.keyFor(bob) === keyB;
+        skew += 3000;
+        elB.error = { code: 3 };
+        const srcW0 = elB.srcObject;
+        cam!.keyFor(bob);
+        const srcW1 = elB.srcObject;
+        r15['wakes'] = srcW1 !== srcW0;
+        skew -= 10000;
+        cam!.keyFor(bob);
+        const srcW2 = elB.srcObject;
+        r15['wakesAfterSetBack'] = srcW2 !== srcW1;
+        cam!.keyFor(bob);
+        r15['stillBounded'] = elB.srcObject === srcW2;
+        elB.error = null;
+        skew += 10000;
+        for (const cb of elB.rvfc.splice(0)) cb();
+        r15['recovers'] = cam!.keyFor(bob) === keyB;
+        check('#245 camera skins (CAM-R15): a clock set back makes no kept frame fresh (not even once it catches up); only a new frame brings the camera back; the wake limit is not stretched by it',
+            Object.keys(r15).length === 8 && Object.values(r15).every(Boolean), JSON.stringify(r15));
 
         /* CAM-R09: a dropped camera key leaves the video registry at its next tick (not after 60 s), track listeners go
          * with their connection, and the hidden senders are bounded and kept per room */
