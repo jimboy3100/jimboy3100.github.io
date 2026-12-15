@@ -716,16 +716,13 @@
                 return L.load('replayStudioUI', 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-ui.js?v=' + v());
             });
         }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function' && !!window.LMReplayStudio.ui; }, function (action, arg) { var S = window.LMReplayStudio; return S && S.run ? S.run(action, arg) : undefined; }, 'game2.replayStudioFailed'); /* after ready() */
-        /* LMDiscovery.open() of scripts: the Discover features window is removed (#218) and the file left at
-         * its address opens the Mod Info window instead; loaded the first time it is called. The file puts
-         * its own LMDiscovery in place of this one. */
-        var _lmDcRun = lazy(function () {
-            if (!L.load)
-                return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('discovery', 'https://www.legendmod.ml/LMexpress/modules/discovery.js?v=' + v());
-        }, function () { return !!window._lmDiscoveryLoaded && !!window.LMDiscovery && typeof window.LMDiscovery.open === 'function'; }, function () { var d = window.LMDiscovery; return d && d.open ? d.open() : undefined; }, 'game2.helperFailed'); /* the stand-in has open() only */
+        /* LMDiscovery.open() of scripts: the Discover features window is removed (#218); it opens the Mod Info
+         * window (openhelper, team-panels.js) here, as modules/discovery.js (still at its address for
+         * scripts that load it) does. #266 FX-OTHER-34: it no longer downloads that file only to call
+         * openhelper. */
         if (!window._lmDiscoveryLoaded)
-            window.LMDiscovery = { open: function () { _lmDcRun('open'); } };
+            window.LMDiscovery = { open: function () { if (typeof window.openhelper === 'function')
+                    window.openhelper(); } };
         /* Theme workshop window (its button at the top of the Theme tab, app-menu.js): loaded the
          * first time it is opened. The file puts its own LMThemeWorkshop in place of this one (no theme
          * preview can run before, so callers of LMThemeWorkshop.settle have nothing to end). */

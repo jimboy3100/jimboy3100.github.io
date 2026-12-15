@@ -2400,6 +2400,24 @@ async function runRest(): Promise<void> {
         check('#266 FX-SHOP-01: the public login checks give the same answer before and after the shop batch loads (LM.auth\'s), and the shop does not replace them',
             a > 0 && b > a && c['checkUserLoggedIn'] === fn && before.join() === 'false,false' && after.join() === 'false,false' && loggedIn.join() === 'true,true,true,true');
         if (before.join() !== after.join() || c['checkUserLoggedIn'] !== fn) console.log('  login before ' + before.join() + ' after ' + after.join() + ' replaced ' + (c['checkUserLoggedIn'] !== fn));
+        /* #267 audit 7731456662: the shop-loader.js gate (_isLoaderAuthReady) in the same load order (auth.js, the
+         * identity checks, then shop-loader.js): a UID alone is refused with the login toast and loads nothing; a
+         * logged-in user loads skinsAndDeals.js once */
+        const gateToasts: string[] = [], gateLoads: string[] = [];
+        Object.assign(c, {
+            Promise, _lmxT: (k: string) => k, toastr: { error(m: string) { gateToasts.push(m); } },
+            $: () => ({ length: 0 }),
+            _lmLoader: { isLoaded: () => false, load: (id: string) => { gateLoads.push(id); return new Promise<void>(() => { }); } }
+        });
+        (c['application'] as { user: Record<string, unknown> }).user = {};
+        vm.runInContext(rd('LMexpress/modules/shop/shop-loader.js'), c, { filename: 'shop-loader.js' });
+        const gate = c['BeforeSpecialDeals'] as (tab?: string) => false | void;
+        const refused = gate('skins');
+        const uidOnly = refused === false && gateToasts.join() === 'lmx.ex.shopNeedLogin' && gateLoads.length === 0;
+        (c['application'] as { user: Record<string, unknown> }).user = { userId: 77 };
+        gate('skins');
+        check('#267 shop-loader gate: in the real load order a UID alone is refused (login toast, no load); a logged-in user loads the shop once',
+            uidOnly && gateToasts.length === 1 && gateLoads.join() === 'specialDeals', { refused, gateToasts, gateLoads });
     }
 
     /* ═══ 12. #114 AA: the real getAgarConfigSection (agar-actions.js): GameConfiguration, then

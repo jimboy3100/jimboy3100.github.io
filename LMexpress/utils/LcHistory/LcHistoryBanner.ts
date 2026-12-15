@@ -7,9 +7,9 @@ function _lmLcT(key: string) {
 }
 /* the menu panels through their one owner (team-panels.js): Close shows again only the panels that were
  * shown (it showed all four, so a skins panel turned off in the settings or the quick menu the quick bots
- * replace came back) */
+ * replace came back). #266 FX-OTHER-38: no fallback that hides or shows all four itself (the old bug): the
+ * banner is loaded only by the game page, where team-panels.js is part of the core */
 if (typeof lmMenuPanelsHide === 'function') lmMenuPanelsHide();
-else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").hide();
 /* menu background values from settings: no quotes/brackets, so they stay inside url(...) and the style attribute (as userscripts.js) */
 var _lmBgPic = String(typeof window.legbgpic !== 'undefined' ? window.legbgpic : '').replace(/["'()<>\\\s`]/g, '');
 var _lmBgColor = String(typeof window.legbgcolor !== 'undefined' ? window.legbgcolor : '').replace(/[^#a-zA-Z0-9(),.%\s-]/g, '');
@@ -26,6 +26,5 @@ $("#menu-footer").after('<div id="lcHistoryBanner" style="background-image: url(
 
 function closeLcHistoryBanner(){
 if (typeof lmMenuPanelsRestore === 'function') lmMenuPanelsRestore();
-else $("#main-menu, #skins-panel, #quick-menu, #exp-bar").show();
 $("#lcHistoryBanner").remove();
 }
