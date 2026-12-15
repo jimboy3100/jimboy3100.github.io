@@ -327,7 +327,7 @@ function senderContext() {
     const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop'];
+        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
     const src = [];
     for (const n of names) {
         try {
@@ -457,6 +457,27 @@ async function senderChecks(mod, DatabaseSync) {
     s.run('defaultmapsettings = undefined');
     check('BGI-03 switching off aborts the request in flight, clears the timer and the pending batch; nothing is sent afterwards; a setting turned off by an import stops the sender before any request', aborted && s.fetches.length === nBefore && s.run('lmDiagState.pending') === null && s.run('lmDiagState.timer') === null &&
         s.run('lmDiagState.session') === '' && offByImport, [aborted, s.fetches.length, nBefore, offByImport]);
+    /* BGI-R08 (review 7715949903): another tab of the site that saves the switch off stops the reports in this page at
+     * once (its request in flight aborted, nothing sent later); a switch-on saved elsewhere starts nothing here. (BGI-R07,
+     * a partial withdrawal, has no ground any more: one switch, no categories.) */
+    try {
+        const o = senderContext();
+        o.run('lmDiagSetEnabled(true)');
+        o.run('lmNoteErrorGroup("error", "tab fault", ' + JSON.stringify(lmF) + ', 10, ' + JSON.stringify(stackOf('drawTab')) + ', "", Date.now())');
+        o.advance(5000);
+        const ft = o.fetches[0], n0 = o.fetches.length;
+        o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: true, showMass: true }) })');
+        const stillOn = o.run('lmDiagState.on');
+        o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: false }) })');
+        const off = { aborted: !!ft && ft.aborted, on: o.run('lmDiagState.on') };
+        o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: true }) })');
+        o.run('lmNoteErrorGroup("error", "tab fault 2", ' + JSON.stringify(lmF) + ', 10, ' + JSON.stringify(stackOf('drawTab')) + ', "", Date.now())');
+        o.advance(5 * 60000);
+        check('BGI-R08 another tab\'s saved switch-off stops this page at once (request aborted, nothing sent later); a save with the switch on or one from another tab that switches it on starts nothing here', n0 === 1 && stillOn === true && off.aborted && off.on === false && o.run('lmDiagState.on') === false && o.fetches.length === n0, [n0, stillOn, off, o.fetches.length]);
+    }
+    catch (e) {
+        check('BGI-R08 another tab\'s switch-off', false, String(e));
+    }
     /* codes: one list on both sides, offline-aware, accepted by the server, never a candidate */
     const clientCodes = JSON.parse(String(s.run('JSON.stringify(LM_DIAG_CODES)')));
     const serverCodes = mod.DIAG_CODES || {};
