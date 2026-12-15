@@ -5115,6 +5115,18 @@ if (groups.on()) {
             many.cand === 64 && many.log.length === 64;
         check('video skins (#244 follow-up R244-04/05): a show only in an earlier frame starts nothing (top 5 or music switch changed 0 to 240 ms after leaving, 32 tick phases: silent; on screen: the level), a shared URL keeps the level of the one still shown and then fades without restart, stalled frames keep the level for SEEN and rise nothing; the confirmations take one candidate per URL and nick, only cells given a layer and none of our own players, and favour an eligible player when full (64 split cells, 64 other players, 64 own cells: T confirmed; 200 players: at most 64)', r04 && r05, JSON.stringify({ r04Runs, r04Max, stayed, shLevel, shMin, shMax, shLast: shOff[shOff.length - 1], slLevel, slMin, slMax, slLast: slFade[slFade.length - 1], slBack: slv.volume,
             split: { cand: split.cand, log: split.log }, others: { cand: others.cand, n: others.log.length, t: others.log.indexOf('dl/T') }, ours: ours.log, refused, many: { cand: many.cand, n: many.log.length } }));
+        /* #255 R16 (review 7747996565): a teammate row's first player (the record's) is unnamed in _lmSlots; the row's own
+         * nick still hears that player, as for a row without players, unless a named player of the row has that nick */
+        {
+            const rows16 = [{ nick: 'Owner', mass: 1000, _lmSlots: [{ nick: '', mass: 600 }, { nick: 'Two', mass: 400 }] },
+                { nick: 'Mate', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Mate', mass: 500 }] }];
+            const v16 = vsRig({ top5: rows16, syncPlay: true });
+            v16.own = ownOf(1, 'u1', 'u2', false);
+            v16.reg.draw('dl', 'Owner', 0);
+            advanceClock(v16.clock, 520);
+            const got16 = ['Owner', 'Two', 'Mate'].map((n) => v16.reg.eligible(n)).join() + '/' + (v16.reg.eligibleCount ? v16.reg.eligibleCount() : -1);
+            check('video skins (#255 R16): a teammate row whose record\'s player is unnamed is heard by the row\'s nick and each named player (Owner, Two, Mate: 3 eligible nicks, none counted twice)', got16 === 'true,true,true/3', got16);
+        }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
          * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a
          * muted camera stream took one of the 64. The built registry and _lmVidShownMark / _lmVidShownFlush /
