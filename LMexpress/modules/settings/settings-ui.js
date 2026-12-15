@@ -481,7 +481,8 @@
         function close() {
             if (activeHistoryClose === close)
                 activeHistoryClose = null;
-            window.removeEventListener('keydown', onKey, true);
+            if (ctl)
+                ctl.closed();
             if (untrap) {
                 untrap();
                 untrap = null;
@@ -499,29 +500,26 @@
             }
         }
         activeHistoryClose = close;
-        /* Esc: an open Restore preview first, then the window; only when it is the window in front (on window in
-         * the capture phase: before the game's handler, which opens the menu on Esc) */
-        /** @param {KeyboardEvent} ev */
-        function onKey(ev) {
-            var ws = window.LMWinStack;
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(ev) : ev.key === 'Escape' || ev.keyCode === 27))
-                return;
-            if (!backdrop.isConnected) {
-                window.removeEventListener('keydown', onKey, true);
-                return;
+        /* Esc (the Hotkeys window's "Close window" key, #233): an open Restore preview first, then the window; only when
+         * it is the window in front (on window in the capture phase: before the game's handler, which opens the menu on
+         * Esc). The shared window controller (modal-chrome.js LM.ui.windowControl, #266 FX-UI-19); a window taken off
+         * the page without its close stops listening at the next press. */
+        var lmUi = window.LM && window.LM.ui;
+        var ctl = lmUi && typeof lmUi.windowControl === 'function' ? lmUi.windowControl({
+            root: function () { return backdrop; },
+            shown: function () { if (backdrop.isConnected)
+                return true; if (ctl)
+                ctl.closed(); return false; },
+            close: function () {
+                var pvOpen = listEl.querySelector('.lm-hist-preview');
+                if (pvOpen)
+                    closePreview(pvOpen);
+                else
+                    close();
             }
-            if (ws && typeof ws.escFor === 'function' && !ws.escFor(backdrop, ev))
-                return;
-            ev.preventDefault();
-            ev.stopPropagation();
-            var pvOpen = listEl.querySelector('.lm-hist-preview');
-            if (pvOpen)
-                closePreview(pvOpen);
-            else
-                close();
-        }
-        window.addEventListener('keydown', onKey, true);
+        }) : null;
+        if (ctl)
+            ctl.listen();
         /* the other keys typed in it never reach the game hotkeys (keyup passes: a held game key is released) */
         box.addEventListener('keydown', function (ev) { if (ev.key !== 'Escape')
             ev.stopPropagation(); });
