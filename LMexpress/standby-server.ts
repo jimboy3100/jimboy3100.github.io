@@ -2089,8 +2089,10 @@ if (!(window as LmStandbyWindow).recovery) {
                     /* #254: typed diagnostic codes (counted only; no packet, address or room is sent): the primary
                      * relay refused 5 times in a row, an Agile socket closed before it was ready */
                     if (typeof window.lmDiagCode === 'function') {
-                        if (!isAlt && primaryRefusedRun === 5) window.lmDiagCode('relay.primary-refused');
-                        else if (isAlt && !wasReady) window.lmDiagCode('relay.agile-unready');
+                        /* #264 DCE-02: the close code as the reason, the attempt and the next step (fixed words) */
+                        var _lmDiagWhy = 'code-' + ((ev && typeof ev.code === 'number' && ev.code >= 0 && ev.code < 10000) ? ev.code : 0);
+                        if (!isAlt && primaryRefusedRun === 5) window.lmDiagCode('relay.primary-refused', _lmDiagWhy, { 'try': String(primaryRefusedRun), next: altUrl ? 'agile-failover' : 'retry-5min' });
+                        else if (isAlt && !wasReady) window.lmDiagCode('relay.agile-unready', _lmDiagWhy, { next: 'retry-' + Math.round(_lmDelay / 1000) + 's' });
                     }
                     noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped);
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);

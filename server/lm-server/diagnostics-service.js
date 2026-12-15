@@ -54,6 +54,15 @@ const github = !GITHUB_TOKEN ? null : {
         const made = await githubCall('POST', '/repos/' + REPO + '/issues', { title, body, labels });
         return { number: Number(made.number) };
     },
+    /* #264 DCE-02: the release commit of a build ("Version <build>", the release order of developers/RELEASE.md) */
+    async findVersionCommit(build) {
+        if (!/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build))
+            return null;
+        const title = 'Version ' + build;
+        const found = await githubCall('GET', '/search/commits?q=' + encodeURIComponent('"' + title + '" repo:' + REPO));
+        const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
+        return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
+    },
     async upsertComment(issue, marker, body) {
         const list = await githubCall('GET', '/repos/' + REPO + '/issues/' + issue + '/comments?per_page=100');
         const mine = list.find(c => String(c.body || '').indexOf('<!-- ' + marker + ' -->') === 0);

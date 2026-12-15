@@ -421,7 +421,7 @@
         },
         /* #257 TT-R07: the selected teammate left (the team list no longer has him, a leave 12, AgarTool or Agarbot.ovh
          * removed him): the selection clears as before (owner 2026-12-14), and the actions' status line says he left
-         * instead of "No teammate selected" until another selection or a cancel */
+         * until another selection or a cancel */
         _lmTargetLeft() {
             this.setTargetStatus(0);
             this._lmTgLeft = true;
@@ -643,7 +643,8 @@
             var t = typeof lmT === 'function' ? (arg === undefined ? lmT(key) : lmT(key, [arg])) : '';
             return typeof t === 'string' && t !== key ? t : '';
         },
-        /* the status line: why there is no target (or that the selected one left), else the selected teammate's state
+        /* the status line: with no target, only that the selected one left (owner 2026-12-15: no line for no selection
+         * or no living teammate), else the selected teammate's state
          * (#257 TT-R07, each its own words): [Dead] only when a relay reported the death; [Waiting for position] while
          * this life has had no fresh, verified position; [No position] when it had one and it expired, its frame is no
          * longer verified or the teammate went silent; available, the reported player's mass while fresh (#257 TT-R06:
@@ -651,14 +652,8 @@
          * that total apart; [Tracking off] after it while targeting is off */
         _lmTargetStatusText() {
             var list = this.teamPlayers || [];
-            if (!this.targetID) {
-                var other = false;
-                for (var i = 0; i < list.length && !other; i++)
-                    if (this._lmTargetable(list[i]))
-                        other = true;
-                var left = this._lmTgLeft ? this._lmTgText('teamtarget.left') : '';
-                return this.escapeHTML(left || this._lmTgText(other ? 'teamtarget.noTarget' : 'teamtarget.noTeammate'));
-            }
+            if (!this.targetID)
+                return this._lmTgLeft ? this.escapeHTML(this._lmTgText('teamtarget.left')) : '';
             var st = '';
             if (this.targetStatus === 2) {
                 var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? list[ti] : null;

@@ -1333,9 +1333,13 @@ input.hide-url::selection,input.stream-mode::selection{
 #lm-target-actions a.active{
     color:#01d9cc
 }
+/* owner 2026-12-15: the text keeps the HUD text colour (as the leaderboard and Team list rows); an unavailable item
+ * only dims its icon */
 #lm-target-actions a[aria-disabled="true"]{
-    opacity:.5;
     cursor:default
+}
+#lm-target-actions a[aria-disabled="true"]>span[aria-hidden="true"]{
+    opacity:.5
 }
 #lm-target-actions a[aria-disabled="true"]:hover{
     background:none

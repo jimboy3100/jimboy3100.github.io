@@ -1490,9 +1490,9 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
             list.shift();
     }
     /* the grouping must never throw out of an error handler */
-    function group(kind, msg, file, line, stack, tag) {
+    function group(kind, msg, file, line, stack, tag, by) {
         try {
-            lmNoteErrorGroup(kind, msg, file, line, stack, tag, Date.now());
+            lmNoteErrorGroup(kind, msg, file, line, stack, tag, Date.now(), by);
         }
         catch (e) { }
     }
@@ -1506,7 +1506,7 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
         var err = e.error;
         /* the failed file's address only for its kind (lmResourceCategory): it is never kept */
         if (!e.message && target && target.tagName)
-            group('resource', '', target.src || target.href || '', 0, '', target.tagName);
+            group('resource', '', target.src || target.href || '', 0, '', target.tagName, lmDiagProducer(target));
         else
             group('error', e.message, e.filename, e.lineno, err && err.stack, '');
     }, true);
@@ -1560,19 +1560,20 @@ function lmErrorSource(file, pageHost) {
     var clean = p.replace(/^\/+/, '');
     return /^[A-Za-z0-9._/-]{1,100}$/.test(clean) ? { cls: 'first', src: clean } : { cls: 'first', src: 'page' };
 }
-/* up to 3 first-party frames of a stack ("fn (url:line:col)" of Chrome, "fn@url:line:col" of Firefox/Safari) as "path:line fn" */
+/* up to 5 first-party frames of a stack ("fn (url:line:col)" of Chrome, "fn@url:line:col" of Firefox/Safari) as "path:line:col fn"
+ * (#264 DCE-02: the column too, where the browser gives it) */
 function lmErrorFrames(stack, pageHost) {
     var out = [];
     var lines = String(stack == null ? '' : stack).slice(0, 4000).split('\n');
-    for (var i = 0; i < lines.length && out.length < 3; i++) {
-        var m = /^\s*(?:at\s+)?([A-Za-z_$][\w$.<>]{0,60})?\s*[@(]?\s*([a-z][a-z0-9+.-]*:\/\/[^\s)]+?):(\d+)(?::\d+)?\)?\s*$/i.exec(lines[i] || '');
+    for (var i = 0; i < lines.length && out.length < 5; i++) {
+        var m = /^\s*(?:at\s+)?([A-Za-z_$][\w$.<>]{0,60})?\s*[@(]?\s*([a-z][a-z0-9+.-]*:\/\/[^\s)]+?):(\d+)(?::(\d+))?\)?\s*$/i.exec(lines[i] || '');
         if (!m)
             continue;
         var s = lmErrorSource(m[2], pageHost);
         if (s.cls !== 'first')
             continue;
         var fn = m[1] && m[1] !== 'at' ? m[1].replace(/[<>]/g, '') : '';
-        out.push(s.src + ':' + m[3] + (fn ? ' ' + fn : ''));
+        out.push(s.src + ':' + m[3] + (m[4] ? ':' + m[4] : '') + (fn ? ' ' + fn : ''));
     }
     return out;
 }
@@ -1631,6 +1632,39 @@ function lmErrorGroupAdd(store, g) {
     store.list.push(g);
     return true;
 }
+/* #264 DCE-02: the context of a group's first occurrence, as fixed words: the game mode (the connection's serverType,
+ * or replay), whether a life is played, the tab's visibility, and what the call site adds (a failed file's producer:
+ * the nearest app element id; a relay's attempt and next step). Read once per new group, never per repeat or frame.
+ * Keys and values equal the server's CTX_KEYS rule (diagnostics.ts); a value that does not fit is left out. */
+var LM_DIAG_CTX_VALUE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$|^[0-9]{1,6}$/;
+/* the whole context as sent (the same form the server checks) */
+var LM_DIAG_CTX = /^(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,6}$/;
+function lmDiagCtx(extra) {
+    var out = [];
+    try {
+        var lm = window.legendmod;
+        var st = lm && typeof lm.serverType === 'string' && /^[a-z0-9]{1,20}$/.test(lm.serverType) ? lm.serverType : 'none';
+        out.push('mode=' + (window._lmReplayQuiet ? 'replay' : st));
+        out.push('state=' + (lm && lm.play ? 'playing' : lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'menu' : 'offline'));
+        out.push('vis=' + (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'));
+        if (extra)
+            for (var k in extra)
+                if (/^(by|try|next|stage)$/.test(k) && LM_DIAG_CTX_VALUE.test(String(extra[k])))
+                    out.push(k + '=' + extra[k]);
+    }
+    catch (e) { }
+    return out.join(',');
+}
+/* the nearest app element id above a failed file's element (its producer; ids are the app's own, never a value) */
+function lmDiagProducer(el) {
+    var n = el;
+    for (var i = 0; n && i < 4; i++) {
+        if (typeof n.id === 'string' && LM_DIAG_CTX_VALUE.test(n.id))
+            return n.id;
+        n = n.parentElement;
+    }
+    return '';
+}
 /* #264 DCE-02: the kind of a file that did not load, as a fixed word: a first-party file by its folder or type, any
  * other address only as "external", "inline" (data:/blob:) or "none". The address itself is never kept or sent.
  * The list equals RESOURCE_CATEGORIES of server/lm-server/diagnostics.ts (bugintel.js compares them). */
@@ -1672,7 +1706,7 @@ function lmResourceCategory(file, pageHost) {
 }
 /* the last error's raw parts and its group key (see lmNoteErrorGroup) */
 var lmErrorGroupMemo = { last: null };
-function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
+function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var store = window._lmErrorGroups;
     var host = String((window.location && location.host) || '');
     /* #254 BGI-R06: an error repeated in a loop (the usual burst) has the same message, address and stack:
@@ -1725,6 +1759,8 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     if (why)
         g.why = why;
+    /* #264 DCE-02: the context of this first occurrence (a failed file's producer with it) */
+    g.ctx = lmDiagCtx(by ? { by: by } : undefined);
     if (!lmErrorGroupAdd(store, g))
         return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
@@ -1759,9 +1795,9 @@ function lmErrorWireOf(entries) {
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
         var src = cls === 'unknown' ? '-' : g.src;
         var frames = first ? g.at.filter(function (f) {
-            var m = /^([^:]+):\d{1,7}(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
+            var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
-        }).slice(0, 3) : [];
+        }).slice(0, 5) : [];
         var text = first ? g.text : '';
         /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
@@ -1778,6 +1814,8 @@ function lmErrorWireOf(entries) {
         }
         if (why)
             inc.why = why;
+        if (g.ctx && LM_DIAG_CTX.test(g.ctx))
+            inc.ctx = g.ctx;
         seen[key] = inc;
         out.push(inc);
     }
@@ -1811,7 +1849,7 @@ var LM_DIAG_CODES = {
 };
 /* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
 var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
-function lmDiagCode(code, why) {
+function lmDiagCode(code, why, extra) {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
             return;
@@ -1832,6 +1870,7 @@ function lmDiagCode(code, why) {
         var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
         if (w)
             ng.why = w;
+        ng.ctx = lmDiagCtx(extra);
         lmErrorGroupAdd(store, ng);
     }
     catch (e) { }
