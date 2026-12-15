@@ -3356,9 +3356,9 @@ if (groups.on()) {
         check('#137 gap 7: Ctrl+Alt+X runs the CTRL+ALT+X command, not CTRL+X\'s; Ctrl+X still runs CTRL+X',
             h.log.join() === 'other:down,other:up,tab:down' && !h.held(), h.log.join() + ' held ' + h.held());
         h.c.hotkeys['F3'] = 'hk-other';
+        /* the menu's state owner (#253 ROOT-A12-01: _lmMenuShownNow asks app-menu-visibility.js application._lmMenuVisibleNow) */
         let menu = false;
-        /* the menu's effective visibility (app-menu-visibility.js, the one predicate input-handlers asks: #253 ROOT-A12-01) */
-        (h.c.application as { _lmMenuVisibleNow?: () => boolean })._lmMenuVisibleNow = () => menu;
+        (h.c as unknown as { application: { _lmMenuVisibleNow(): boolean } }).application._lmMenuVisibleNow = () => menu;
         const cancelled = (k: number, o?: IhEv): boolean => {
             let n = 0;
             h.c.document.onkeydown!(Object.assign({ keyCode: k, target: { tagName: 'CANVAS', className: '' }, preventDefault() { n++; } }, o));
