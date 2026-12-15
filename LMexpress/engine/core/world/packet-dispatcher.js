@@ -2801,7 +2801,6 @@
                  *
                  * THIS LW beacon is authoritative.
                  */
-                lmSetLegendWorld(true, 'el beacon', LM);
                 lmSetLegendWorld(true, 'el beacon', this);
                 this.serverType =
                     'expandingland';
