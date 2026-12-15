@@ -628,6 +628,34 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         JSON.stringify({ head: !!head, ogVer, older, r1, retry, r2, same, newer, none }));
 }
 
+/* 9d. (owner 2026-12-16) On agar.io the menu showed the saved Google login (no login buttons) while P1's badge read
+ * "Guest" and the game played as a guest: gapi.auth2 loaded but its silent sign-in never gave a token (Chrome's
+ * FedCM switched off for the site: "Uncaught [object Object]" from gapi). Nothing corrected the menu, so the
+ * Google button stayed hidden. After the 15 s startup wait the login buttons come back with one notice; a real
+ * Google login in time keeps the menu as it is. */
+{
+    const gapiPage = (): Page => {
+        const p = page({ fb: 'none', stored: { loginIntent: '1', context: 'google', userInfo: {} } });
+        const auth = { attachClickHandler() { }, currentUser: { listen() { }, get() { } }, isSignedIn: { get: () => false }, signIn() { return null; }, signOut() { } };
+        p.s['gapi'] = { load: (_n: string, cb: () => void) => { cb(); }, auth2: { init: () => auth } };
+        call(p, 'gapiAsyncInit');
+        return p;
+    };
+    const p = gapiPage();
+    const shownAtLoad = hello(p);
+    p.advance(15000);
+    const again = p.toasts.filter((t) => /googleAgain/.test(t.msg)).length;
+    p.advance(60000);
+    const q = gapiPage();
+    const qm = q.s['master'];
+    if (isRecord(qm) && typeof qm['doLoginWithGPlus'] === 'function') Reflect.apply(qm['doLoginWithGPlus'], qm, ['g-tok']);
+    q.advance(15000);
+    check('9d. agar.io, a saved Google login whose silent sign-in gave no token: the login buttons come back after 15 s with one notice; a Google login in time keeps the menu',
+        shownAtLoad === '1' && hello(p) === '0' && again === 1 && p.toasts.filter((t) => /googleAgain/.test(t.msg)).length === 1 && !warned(p, /blocked/i) &&
+        hello(q) === '1' && !q.toasts.some((t) => /googleAgain/.test(t.msg)) && q.m().context === 'google',
+        JSON.stringify({ shownAtLoad, hello: hello(p), again, toasts: p.toasts, q: hello(q), qToasts: q.toasts }));
+}
+
 /* 10. (#130) The UID ban list: the real modules/server/snez-api.js, modules/admin/ban-system.js and
  * LMexpress/bannedUID.js against a stub page (a small element tree, localStorage, toasts) and a stub
  * XMLHttpRequest the checks answer: one list loader with one request at a time and a request generation;
