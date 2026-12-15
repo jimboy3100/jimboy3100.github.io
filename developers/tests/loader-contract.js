@@ -578,7 +578,7 @@ function verifyExtensionFreshPage() {
  * so, and the next call loads it again. */
 function verifyLazy() {
     const src = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.js'), 'utf8').replace(/\r\n/g, '\n');
-    for (const id of ['replayStudio', 'replayStudioUI', 'practiceSim', 'practice', 'discovery', 'themeWorkshop']) {
+    for (const id of ['replayStudio', 'replayStudioUI', 'practiceSim', 'practice', 'themeWorkshop']) {
         assert(src.indexOf("\n    L.load('" + id + "'") < 0, id + ': not loaded at boot');
         assert(src.indexOf("L.load('" + id + "'") > 0, id + ': still loaded by the feature loader');
     }
@@ -2836,6 +2836,15 @@ async function verifyBootHardening() {
     assert.equal(au4.ctx.lmReplayStudio, origReplay, 'AU4: repeat execution preserves lazy wrapper identity');
     assert.equal(au4.ctx.LMDiscovery, origDisc);
     assert.equal(au4.ctx.LMThemeWorkshop, origTw);
+    /* #266 FX-OTHER-34: LMDiscovery.open() opens the Mod Info window at once; it no longer downloads
+     * modules/discovery.js only to call openhelper (before: a tag was added and nothing opened yet) */
+    {
+        let helper = 0;
+        au4.ctx.openhelper = () => { helper++; };
+        au4.ctx.LMDiscovery.open();
+        assert.equal(helper, 1, 'FX-OTHER-34: LMDiscovery.open() opens the Mod Info window');
+        assert.equal(au4.tags.filter((t) => /modules\/discovery\.js/.test(t.src)).length, 0, 'FX-OTHER-34: no discovery.js download');
+    }
     au4.ctx.lmReplayStudio('view', 'dash');
     au4.ctx.LMReplayStudio = { run(a, b) { au4.ran.push(a + ':' + b); } };
     au4.tags.find((t) => /replaystudio\.js/.test(t.src)).onload();
@@ -6817,6 +6826,13 @@ function verifyModAnniversary() {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
         vm.runInContext('closeLcHistoryBanner()', lcCtx);
         assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
+        /* #266 FX-OTHER-38: without the owner it hides and shows nothing itself (before: all four panels) */
+        lcLog.length = 0;
+        delete lcCtx['lmMenuPanelsHide'];
+        delete lcCtx['lmMenuPanelsRestore'];
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/utils/LcHistory/LcHistoryBanner.js'), 'utf8'), lcCtx);
+        vm.runInContext('closeLcHistoryBanner()', lcCtx);
+        assert.equal(lcLog.join(), 'add,remove #lcHistoryBanner', 'FX-OTHER-38: no fallback hides or shows the four menu panels');
     }
     /* Nick characters (nicks/nicknamechars.js, the whole script): it hides the menu panels through their owner, flags
      * its window _lmEsc and focuses its close button; another key leaves it open, Escape closes it (closecustomskinsIframe:

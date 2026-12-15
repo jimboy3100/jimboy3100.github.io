@@ -402,11 +402,16 @@
             tickSmartRamp();
         }
         else {
-            if (P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed, true);
+            rampBase();
         }
         ui();
     }
+    /* #266 FX-OTHER-05: the player's own speed (rampSavedSpeed) comes back through these two only (the toggle, backwards
+     * play, hiding the window, leaving the replay and another recording each copied it) */
+    function rampBase() { if (P.speed !== rampSavedSpeed)
+        setSpeed(rampSavedSpeed, true); }
+    function rampOff() { if (!smartRamp)
+        return; smartRamp = false; rampBase(); }
     function tickSmartRamp() {
         var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
         if (rsP && rsP.cine && rsP.cine.isBusy())
@@ -418,8 +423,7 @@
             return;
         /* forwards only: backwards plays at the chosen speed, not the one of the last forward frame (#146 LM-DEEP-REPLAY-07) */
         if (P.dir <= 0) {
-            if (P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed, true);
+            rampBase();
             return;
         }
         var cur = tAt(shownPos());
@@ -962,11 +966,7 @@
             cancelExportJob();
         if (typeof stopVideoClip === 'function')
             stopVideoClip(true);
-        if (typeof smartRamp !== 'undefined' && smartRamp) {
-            smartRamp = false;
-            if (typeof P !== 'undefined' && P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed, true);
-        }
+        rampOff();
         if (W)
             W.style.display = 'none';
         if (uiTimer) {
@@ -975,11 +975,7 @@
         }
     }
     function onDispose(reason) {
-        if (smartRamp) {
-            smartRamp = false;
-            if (P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed, true);
-        }
+        rampOff();
         if (reason === 'left') {
             if (typeof cancelExportJob === 'function')
                 cancelExportJob();
@@ -989,11 +985,7 @@
     function isShown() { return !!(W && W.style.display !== 'none'); }
     /* another recording shown: its bookmarks are drawn again */
     function marksReset() {
-        if (smartRamp) {
-            smartRamp = false;
-            if (P.speed !== rampSavedSpeed)
-                setSpeed(rampSavedSpeed, true);
-        }
+        rampOff();
         if (W)
             W.marksSig = '';
     }

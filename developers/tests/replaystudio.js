@@ -3773,6 +3773,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     c.window = c;
     c.deactivateView = () => { };
+    c['rampOff'] = () => { }; /* the smart ramp is off in this window */
     /* the core's window hooks (RS.ui) and the live state the window reads (RS.core) */
     c.RS = { ui: { hide: () => c.hide(), isOpen: () => c.isShown() } };
     c.C = { get tab() { return c.tab; }, get selGen() { return c.selectionGeneration || 0; } };
@@ -4094,7 +4095,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         };
         c['window'] = c;
         vm.createContext(c);
-        vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
+        vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'rampBase', 'rampOff', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
         c['toggleSmartRamp']();
         const fwd = P.speed;
         P.dir = -1;
@@ -4865,6 +4866,7 @@ pending.push((async () => {
         W: null,
         smartRamp: false,
         rampSavedSpeed: 1,
+        rampOff: () => { },
         libraryGeneration: 0,
         deactivateView: () => { },
         clearDeleteArm: () => { },

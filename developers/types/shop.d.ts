@@ -351,6 +351,8 @@ interface LmShop {
     _lmIsConfigLoadOwner?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
     _lmFailConfigLoad?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
     _lmInvalidateConfigLoads?: (nextUrl?: string) => void;
+    /* shop-config-loader.js: the one change of the Shop's config source (#266 FX-SHOP-11) */
+    setConfigSource?: (url: string) => void;
     /* shop-deals-grid.js */
     populateDealsGrid?: () => void;
     refreshDealsTab?: () => void;

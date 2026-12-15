@@ -9,17 +9,7 @@
  * in the language chosen in Choose Language (they come from developers/i18n/src/packs.json).
  * LMexpress.js calls window.lmApplyLanguagePack() after every change; loading this file runs it once.
  * Event handlers are bound with a namespace so running it again does not add copies. */
-var _lmLangTimer1 = 0;
-var _lmLangTimer2 = 0;
 window.lmApplyLanguagePack = function () {
-    if (_lmLangTimer1) {
-        clearTimeout(_lmLangTimer1);
-        _lmLangTimer1 = 0;
-    }
-    if (_lmLangTimer2) {
-        clearTimeout(_lmLangTimer2);
-        _lmLangTimer2 = 0;
-    }
     /* the global (Choose Language number) is read below: the Arabic check */
     var languagemod = window.languagemod;
     if ($('#LanguageAuthorPanel').length == 0) {
@@ -286,7 +276,6 @@ window.lmApplyLanguagePack = function () {
     $("#fullscreenBtn").attr("data-original-title", Languageletter307);
     $("#RotateRight").attr("data-original-title", Languageletter308);
     $("#bottomleft").text(Languageletter309);
-    $("#Backtomenu").text(Languageletter283);
     $("#notesaveforlater").text(Languageletter311);
     $("#notesRegion").text(Languageletter312 + ": ");
     $("#notesPlayers").text(Languageletter313 + ": ");
@@ -371,21 +360,9 @@ window.lmApplyLanguagePack = function () {
     }
     $("#donationbtn").attr("data-original-title", Languageletter358);
     $("#opennamechars").attr("data-original-title", Languageletter359);
-    _lmLangTimer1 = setTimeout(function () {
-        _lmLangTimer1 = 0;
-        $("#Backtomenu").text(Languageletter283);
-        $("#userscripter1").text(Externalletter6);
-        $("#userscriptBtn1").text(Externalletter7);
-        $("#userscriptpages").text(Externalletter8);
-        $("#EraseScripter").text(Externalletter9);
-        /* the user script name and URL fields have their own data-i18n texts (modules/userscripts/userscripts.js: lmx.sn.scriptNameN,
-         * lmx.sn.scriptUrlN, lmx.sn.scriptUrlTip), with the script number in every language */
-    }, 4000);
-    _lmLangTimer2 = setTimeout(function () {
-        _lmLangTimer2 = 0;
-        /* #ao2t-hud's "Universal" has its own data-i18n text (pack.universal, LMexpress.js) */
-        $("#block-warn").replace('WARNING! Popups are blocked in the settings.', Languageletter347);
-        $("#block-warn").replace('Temporary unblock', Languageletter348);
-    }, 1500);
+    /* #266 FX-OTHER-18: no late timers write texts here any more. The user scripts window (#userscripter1,
+     * #userscriptpages, #EraseScripter, #Backtomenu: modules/userscripts/userscripts.js) and the popup warning
+     * (#block-warn: app-menu-build.js) carry data-i18n texts that LMi18n puts in the chosen language on every
+     * change; the 4 s and 1.5 s timers wrote the old globals over them (#userscriptBtn1 no longer exists). */
 };
 window.lmApplyLanguagePack();

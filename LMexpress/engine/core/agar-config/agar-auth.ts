@@ -547,6 +547,15 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (window.legendmod) {
             window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
         }
+        /* the account identity first (#266 FX-SHOP-03): this reset is its one clearer on a logout, a domain switch
+         * and a join of a server without accounts, so a failing later step cannot leave the old UIDs in place (the
+         * logout wrapper cleared them a second time before calling this for that) */
+        window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
+        try { localStorage.removeItem("agarioUID"); } catch (e) { }
+        try { localStorage.removeItem("agarioEncodedUID"); } catch (e) { }
+        var uuidField =
+            /** @type {HTMLInputElement | null} */ ((document.getElementById('UserProfileUUID1')) as HTMLInputElement | null);
+        if (uuidField) uuidField.value = '';
         window._lastAllTimeScore = 0;
         window._lastAllTimeScoreExact = undefined;
         window.serverEquippedSkinId = undefined;
@@ -886,17 +895,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             }
         });
 
-        var uuidField =
-            /** @type {HTMLInputElement | null} */ ((document.getElementById('UserProfileUUID1')) as HTMLInputElement | null);
-
-        if (uuidField) {
-            uuidField.value = '';
-        }
-
-        window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
-        try { localStorage.removeItem("agarioUID"); } catch (e) { }
-        try { localStorage.removeItem("agarioEncodedUID"); } catch (e) { }
-
         if (typeof window._lmRefreshIdentityUI === 'function') {
             window._lmRefreshIdentityUI();
         }
@@ -1051,31 +1049,18 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             window._isChangingToPrivateServer = false;
             window._loginRetryCount = 0;
             window._lw_loginNotifShown = false;
-            /* The website does not load the official client, so its 'logout' event that
-             * clears these never fires there; clear the cached account identity here too. */
-            window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', expandingLandUID: '', loggedIn: false, lastLeaguesResponse: null }, 'logout');
-            /* (agar-identity's removeIdentityValue is private to that file: never called from here) */
-            try { localStorage.removeItem('agarioUID'); } catch (e) { }
-            try { localStorage.removeItem('agarioEncodedUID'); } catch (e) { }
-            window.currentLeaguesResponse =
-                null;
-
-            window.lastWeekLeaguesResponse =
-                null;
-
-            window._leagueCurrentUserIdentity =
-                null;
-
-            try {
-                localStorage.removeItem('expandingLandUID');
-            } catch (e) {
+            /* #266 FX-SHOP-03: the account data goes through its one reset (_clearAccountDomainRuntime: identity, stored
+             * UIDs, the UUID field, the league responses, scores, gifts), once: here for a plain logout, in ws-client.js
+             * (_lmConnAccountSwitch) before the logout of a server switch. This wrapper cleared most of it a second time
+             * first. A manual logout kept legendmod.user (userId, coins, skins), so checkUserLoggedIn()/checkUserUID()
+             * still said logged in. The Expanding Land account id is not part of that reset: cleared here. */
+            if (_lmPlainLogout && typeof window._clearAccountDomainRuntime === 'function') {
+                try { window._clearAccountDomainRuntime('logout'); } catch (e) {
+                    console.warn('[LW AUTH] Account reset on logout failed:', e);
+                }
             }
-
-            var uuidField =
-                /** @type {HTMLInputElement | null} */ ((document.getElementById('UserProfileUUID1')) as HTMLInputElement | null);
-            if (uuidField) {
-                uuidField.value = '';
-            }
+            window.lmIdentitySet({ expandingLandUID: '' }, 'logout');
+            try { localStorage.removeItem('expandingLandUID'); } catch (e) { }
 
             /* Expanding Land ignores a login (opcode 102) while the socket is still linked
              * to an account, so tell it about the logout: opcode 207 unlinks the player and
@@ -1104,26 +1089,14 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
              * too: the account reset zeroes the user's level, so the profile sync (getOfficialAgarXpState) fell
              * back to agarioLEVEL and the guest's XP bar showed the old account's level again */
             window.lmIdentitySet({ LMscore: 0, agarioLEVEL: 0, agarioXP: 0, agarioNextXP: 0 }, 'logout');
-            window._lastAllTimeScore = 0;
-            window._lastAllTimeScoreExact = undefined;
             try { localStorage.removeItem('LMscore'); } catch (e) { }
             if (typeof window.updateLegendXpPanel === 'function') {
                 window.updateLegendXpPanel();
             }
 
-            /* A manual logout kept legendmod.user (userId, coins, skins), so
-             * checkUserLoggedIn()/checkUserUID() still said logged in. The server switch
-             * path (ws-client _lmConnAccountSwitch) runs this reset itself before its logout. */
-            if (_lmPlainLogout && typeof window._clearAccountDomainRuntime === 'function') {
-                try { window._clearAccountDomainRuntime('logout'); } catch (e) {
-                    console.warn('[LW AUTH] Account reset on logout failed:', e);
-                }
-            }
-
             /* Login-response data of the account that logged out. */
             delete window._lmHasVIPSubscription;
             window._lmLoginHasLeaguesInfo = undefined;
-            window._lmUserGifts = null;
 
             if (_origLogout) {
                 window._lmQuietLogout = _lmQuietLogout;

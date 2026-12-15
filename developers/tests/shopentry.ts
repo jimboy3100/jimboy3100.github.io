@@ -2400,6 +2400,24 @@ async function runRest(): Promise<void> {
         check('#266 FX-SHOP-01: the public login checks give the same answer before and after the shop batch loads (LM.auth\'s), and the shop does not replace them',
             a > 0 && b > a && c['checkUserLoggedIn'] === fn && before.join() === 'false,false' && after.join() === 'false,false' && loggedIn.join() === 'true,true,true,true');
         if (before.join() !== after.join() || c['checkUserLoggedIn'] !== fn) console.log('  login before ' + before.join() + ' after ' + after.join() + ' replaced ' + (c['checkUserLoggedIn'] !== fn));
+        /* #267 audit 7731456662: the shop-loader.js gate (_isLoaderAuthReady) in the same load order (auth.js, the
+         * identity checks, then shop-loader.js): a UID alone is refused with the login toast and loads nothing; a
+         * logged-in user loads skinsAndDeals.js once */
+        const gateToasts: string[] = [], gateLoads: string[] = [];
+        Object.assign(c, {
+            Promise, _lmxT: (k: string) => k, toastr: { error(m: string) { gateToasts.push(m); } },
+            $: () => ({ length: 0 }),
+            _lmLoader: { isLoaded: () => false, load: (id: string) => { gateLoads.push(id); return new Promise<void>(() => { }); } }
+        });
+        (c['application'] as { user: Record<string, unknown> }).user = {};
+        vm.runInContext(rd('LMexpress/modules/shop/shop-loader.js'), c, { filename: 'shop-loader.js' });
+        const gate = c['BeforeSpecialDeals'] as (tab?: string) => false | void;
+        const refused = gate('skins');
+        const uidOnly = refused === false && gateToasts.join() === 'lmx.ex.shopNeedLogin' && gateLoads.length === 0;
+        (c['application'] as { user: Record<string, unknown> }).user = { userId: 77 };
+        gate('skins');
+        check('#267 shop-loader gate: in the real load order a UID alone is refused (login toast, no load); a logged-in user loads the shop once',
+            uidOnly && gateToasts.length === 1 && gateLoads.join() === 'specialDeals', { refused, gateToasts, gateLoads });
     }
 
     /* ═══ 12. #114 AA: the real getAgarConfigSection (agar-actions.js): GameConfiguration, then
@@ -3938,6 +3956,29 @@ async function runRest(): Promise<void> {
                 relayDown && official2Ok && ownNotPolluted && want.every((u, i) => keys[i] === u && downloads.indexOf(u) >= 0) && allCached,
                 { relayDown, official2Ok, ownNotPolluted, socks: socks.length, keys, downloads, allCached });
         }
+    }
+
+    /* #266 FX-SHOP-11: a library version (deal-utils.js switchLibraryVersion) changes the Shop's config source through
+     * its one owner, setConfigSource of shop-config-loader.js (before: deal-utils.js and the two shop-modal.js
+     * handlers each copied the reset list) */
+    {
+        const loads: number[] = [], sources: string[] = [];
+        const ctx = vm.createContext({ Promise, Object, Date, Math, setTimeout: () => 0, clearTimeout() { },
+            document: { getElementById: () => null }, LM: { utils: { escapeHtml: (s: string) => s } },
+            LM_CONFIG_CDN: 'https://cdn.test/live', LM_CONFIG_URL: () => 'https://cdn.test/live/v15/100/GameConfiguration.json',
+            LoadGameConfiguration: () => { loads.push(1); }, GameConfiguration: { old: 1 }, _dealsShopBuilt: true, _skinShopBuilt: true
+        }) as vm.Context & Record<string, unknown> & { LM: { shop: { setConfigSource?(u: string): void; switchLibraryVersion(v: string): void } } };
+        ctx['window'] = ctx;
+        vm.runInContext(rd('LMexpress/modules/shop/deal-utils.js'), ctx, { filename: 'deal-utils.js' });
+        vm.runInContext(rd('LMexpress/modules/shop/shop-config-loader.js'), ctx, { filename: 'shop-config-loader.js' });
+        const own = ctx.LM.shop.setConfigSource;
+        if (own) ctx.LM.shop.setConfigSource = (u: string) => { sources.push(u); own(u); };
+        ctx.LM.shop.switchLibraryVersion('v15/200/');
+        const url = 'https://cdn.test/live/v15/200/GameConfiguration.json';
+        check('#266 FX-SHOP-11: a library version changes the config source through setConfigSource once (chosen URL, catalog and built grids dropped, one load)',
+            sources.join() === url && ctx['MiniclipConfigDestination'] === url && ctx['_lmShopConfigUrlChosen'] === true && ctx['GameConfiguration'] === null &&
+            ctx['_dealsShopBuilt'] === false && ctx['_skinShopBuilt'] === false && loads.length === 1 && ctx['_isLoadingGameConfig'] === false,
+            { sources, dest: ctx['MiniclipConfigDestination'], chosen: ctx['_lmShopConfigUrlChosen'], loads: loads.length });
     }
 
     /* the library search (deal-utils.js): a version's GameConfiguration.json that stalls after its headers ends at
@@ -7601,6 +7642,23 @@ async function runRest(): Promise<void> {
             a >= 0 && b > a && result === false && opened.length === 0 && offersVm['promoId'] === 0 && offersVm['promoConfig'] === null &&
             offersVm['promoCallback'] === null && pctx['_lmOfficialPromotion'] === null,
             { a, b, result, opened, promoId: offersVm['promoId'], hasCallback: typeof offersVm['promoCallback'] });
+        /* #266 FX-SHOP-03: a plain Logout (the real agar-auth.js wrapper and reset) clears the account identity once,
+         * through the reset, which runs once (before: the wrapper cleared the UIDs, the league responses and the UUID
+         * field itself, then called the reset that clears them again) */
+        const piece = (from: string) => { const s = authJs.indexOf(from), e = authJs.indexOf('\n    };', s); return s < 0 || e < 0 ? '' : authJs.slice(s, e + '\n    };'.length); };
+        const idWrites: string[] = [];
+        let resets = 0, origCalls = 0;
+        Object.assign(pctx, {
+            lmIdentitySet(p: Record<string, unknown>) { idWrites.push(Object.keys(p).join('+')); },
+            logout() { origCalls++; }, _isUserManualLogout: true, _lwResetAuthState() { }, MAX_LOGIN_RETRIES: 3, legendmod: null
+        });
+        vm.runInContext(piece('    window._lmHasLoginSession = function') + '\n' + piece('    var _origLogout = window.logout;'), pctx, { filename: 'agar-auth.js' });
+        const realReset = pctx['_clearAccountDomainRuntime'] as (d?: unknown) => void;
+        pctx['_clearAccountDomainRuntime'] = (d?: unknown) => { resets++; realReset(d); };
+        (pctx['logout'] as () => void)();
+        const uidWrites = idWrites.filter((k) => /(^|\+)agarioUID(\+|$)/.test(k)).length;
+        check('#266 FX-SHOP-03: a plain Logout clears the account identity once, through the one account reset (run once), then logs out',
+            resets === 1 && uidWrites === 1 && origCalls === 1 && idWrites.indexOf('expandingLandUID') >= 0, { resets, uidWrites, origCalls, idWrites });
     }
 
     /* #265 MED-DEALS-TIMER: the 750 ms opening cooldown is the newest opening's: the timer of a failed
