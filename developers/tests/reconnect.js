@@ -4756,6 +4756,89 @@ groups.on() && (() => {
         rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
         thr === 'throw terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 1err', [none, rep, rem, thr].join(' | '));
 })();
+/* #265 CRIT-MB-SOCKET-RETRY: the real Spect connect and onclose (unit-socket.js). A player's reconnect whose socket
+ * the browser refuses to construct (a blocked URL or port after a server change) is a failed attempt through
+ * onclose: the next retry is armed on the backoff, a later attempt that works installs its socket, and a refusal
+ * every time gives up after the 8 attempts (FAILED, the diagnostic code). Before, the throw escaped the retry
+ * timer: no retry, the unit left RECONNECTING with no socket and no timer. A spectator's throw and a new unit's
+ * first one still go to their caller (_lmRetryPassiveConnect, the constructor: addBox frees the slot) */
+(() => {
+    const rdU = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
+    const run = (fails, over, evOut) => {
+        const timers = new Map(), delays = [], sync = [], codes = [];
+        let tid = 0, gen = 10, made = 0, tries = 0, escaped = 0;
+        const win = {
+            multiboxPlayerEnabled: 0, MultiPending: null,
+            createLegendWebSocket(url) { tries++; if (fails > 0) {
+                fails--;
+                throw new Error('blocked port');
+            } made++; return { url, readyState: 0 }; },
+            lmDiagCode(c, _w, _x, ev) { codes.push(c); if (evOut)
+                evOut.push(JSON.stringify(ev === undefined ? null : ev)); },
+            /* another Full Map tile, open (the evidence counts the tiles) */
+            spects: [{ tile: 4, socket: { readyState: 1 } }]
+        };
+        const S = { _lmOffline: () => false, LM_NET_OFFLINE_RETRY_MS: 15000, _lmNoUnitServer: () => '' };
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', 'lmSpectNextGen', 'return ({' + ['connect', 'onclose', '_lmRcNote', '_lmRcEvidence'].map((n) => { try {
+            return us.symbol(n);
+        }
+        catch (e) {
+            return '';
+        } }).filter(Boolean).join(',\n') + '});')((fn, ms) => { timers.set(++tid, { fn, ms }); delays.push(ms); return tid; }, (id) => { timers.delete(id); }, { now: () => 1000 }, win, { ws: 'wss://blocked.example:6000', serverType: 'agario', integrity: true }, S, () => { }, () => 0, undefined, { log() { }, warn() { }, error() { } }, () => ++gen);
+        const sockA = { url: 'old', readyState: 1 };
+        const u = Object.assign(Object.create(proto), {
+            number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
+            active: null, tile: null,
+            resetConnectionState() { this['ws'] = null; this['active'] = null; },
+            _lmUnitSync(r) { sync.push(r); }, _lmTileSync() { }, _lmTileTo() { }, _lmFocusTo() { }, _lmFocusDrop() { }, _lmLoginEnd() { },
+            _armMultiPendingTimeout() { }, _lmDropOtherGenerations() { }, _lmArmElStartupNotice() { }, flushCellsData() { }, _lmDropLooks() { }, terminate() { },
+            _lmPassiveView: () => false, _lmTileQuarantined: () => false, _lmPassiveRetryAllowed: () => false
+        }, over || {});
+        if (over && over.connectionGeneration === 0) {
+            /* a new unit's first connect (the constructor) or a spectator's: the throw goes to the caller */
+            try {
+                u.connect();
+                return 'nothrow';
+            }
+            catch (e) {
+                return 'throws';
+            }
+        }
+        u.onclose(sockA, 4);
+        for (let n = 0; n < 20 && timers.size; n++) {
+            const [id, t] = timers.entries().next().value;
+            timers.delete(id);
+            try {
+                t.fn();
+            }
+            catch (e) {
+                escaped++;
+            }
+        }
+        return [tries + 'try', made + 'made', escaped + 'escaped', u.socket ? 'socket:' + u.socket.url : 'nosocket', timers.size + 'pending', delays.join(','),
+            sync[sync.length - 1], codes.join(',') || '-'].join(' ');
+    };
+    const ok = run(0), once = run(1), always = run(99);
+    const first = run(1, { connectionGeneration: 0 }), spect = run(1, { connectionGeneration: 0, player: false });
+    check('#265 CRIT-MB-SOCKET-RETRY: a unit reconnect whose socket cannot be constructed is a failed attempt (next retry on the backoff, then its socket; given up after 8 with FAILED and the code), never an escaped throw that leaves no retry; a new unit\'s first connect and a spectator\'s still throw to their caller', ok === '1try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000 connect -' &&
+        once === '2try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000,2000 connect -' &&
+        always === '8try 0made 0escaped nosocket 0pending 1000,2000,4000,8000,16000,30000,30000,30000 socket close multibox.reconnect-gave-up' &&
+        first === 'throws' && spect === 'throws', [ok, once, always, first, spect].join(' | '));
+    /* #264 DCE-13: the give-up's code carries the evidence of its episode, captured by the retry owner before the close
+     * resets the state: the failing object, the last close (CloseEvent code class, clean), the phase each attempt reached,
+     * the budget, what comes next, the main connection and the Full Map tiles. Before: a bare code */
+    const J = (v) => JSON.stringify(v);
+    const evP = [], evT = [], evW = [];
+    run(99, undefined, evP);
+    run(0, { player: false, tile: 3, _reconnectAttempts: 8, _lmCloseEv: { code: 1006, clean: false } }, evT);
+    run(0, { player: false, tile: 5, _reconnectAttempts: 8, _openedAt: 500, _lmWorldAt: 400, _lmCloseEv: { code: 1000, clean: true } }, evW);
+    const base = { net: 'online', vis: 'visible' };
+    const wantP = { obj: 'player', tries: 9, max: 8, ...base, next: 'stop', close: 'none', clean: 'unknown', phase: 'not-created', nRefused: 8, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantT = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'abnormal', clean: 'no', phase: 'never-opened', nRefused: 0, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantW = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'normal', clean: 'yes', phase: 'world', nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 1, episodeS: 0, worldAgeS: 1, main: 'down', tiles: 1, tilesOpen: 1 };
+    check('#264 DCE-13: a reconnect give-up carries its episode\'s evidence from the retry owner (failing object, close code class and cleanliness before the reset, the phase each attempt reached, budget, next step, main connection, Full Map tiles); a player\'s 8 refused constructions, a tile closed 1006 before it opened, a tile that had its world', J(evP) === J([J(wantP)]) && J(evT) === J([J(wantT)]) && J(evW) === J([J(wantW)]), [evP, evT, evW].map((x) => x.join()).join(' | '));
+})();
 /* #232 ARCH-R06a / R07 / R08 (#253 RC-01): the real connect, close wait, _finishConnect, _lmConnBind, _lmConnAdopt
  * and _lmConnWatch (world()). A newer choice that opens no socket yet (master's newer attempt, an account-domain
  * logout wait) made in connectTarget, connectStarted or the link reset's flush owns the connection: the older
@@ -18972,6 +19055,24 @@ groups.on() && (() => {
             const gone = board(), s = snapOf(owner);
             const fmt = (l) => (l || []).map((x) => x.nick + ':' + x.mass).join();
             check('#255 further checks: the row lists the players of one send, the first with the nick its record was sent under (not a later one, also when empty), each with its own nick; with all his other players gone no total is held', fmt(before) === 'Owner:600,Two:400' && fmt(renamed) === 'Owner:600,Two:400' && fmt(unnamed) === 'Owner:600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1, JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
+            /* #255 R16 (reassessment 7729977752): P1 'Owner' 600 and P2 'Two' 400, the focus P1 -> P2 -> P1 through the real
+             * sender and receiver. Focused on P2 the record is P2's and the block carries P1: the record's player is not
+             * named Owner (opcode 30 has no nick of his own), P1 keeps his; the row and its total stay */
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            const r16 = [];
+            for (const f of [1, 2, 1]) {
+                ctl.focus = f;
+                feed(tick());
+                const row16 = rowsAt(clock)[0];
+                r16.push(row16.nick + '=' + row16.mass + '[' + fmt(row16._lmSlots) + ']');
+                clock += 1000;
+            }
+            ctl.focus = 1;
+            check('#255 R16: a focus round trip P1 -> P2 -> P1 (P1 Owner 600, P2 Two 400): one row Owner = 1,000; focused on P2 the record\'s player (P2) is not named after P1, whose own entry keeps his nick', r16.join(' ') === 'Owner=1000[Owner:600,Two:400] Owner=1000[:400,Owner:600] Owner=1000[Owner:600,Two:400]', r16.join(' '));
             /* #255 reviews 7721583750 .. 7721811891: R18 a version lost in one life is not held against the next (here the empty
              * version 2 block that would clear it is lost too: he has no seventh player again, so no later block clears it); R36 a player
              * sent without a nick keeps none; R28 a clock set back expires the minimap entries as the blocks; R39 at the minimap
