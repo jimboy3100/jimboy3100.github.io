@@ -446,12 +446,13 @@
                             return;
                         }
 
-                        var customSkinSections: LmGcSections =
-                            Object(window.GameConfiguration && window.GameConfiguration.gameConfig);
+                        /* #253 A1-01 / ROOT-A14-06: the new skin joins the live catalog the game reads (the section
+                         * getAgarConfigSection serves: never a library version the Shop only shows), and the
+                         * derived index is made again from it at its next read */
                         var customSkinConfig =
-                            customSkinSections[
-                            'Gameplay - Equippable Skins'
-                            ];
+                            (typeof window.getAgarConfigSection === 'function'
+                                ? window.getAgarConfigSection('Gameplay - Equippable Skins')
+                                : null) as LmGcSections[string] | null;
 
                         if (
                             Array.isArray(
@@ -514,6 +515,7 @@
                                         type:
                                             'CUSTOM'
                                     });
+                                window._agarConfigIndex = null;
                             }
                         }
 

@@ -397,7 +397,8 @@ window.ExternalScripts = true;
 
     /* Legend 3D (#222): the pieces of a confirmed split or pop whose group has one parent take that
      * parent's visual turn (drawRender._lm3dInherit), then roll on their own; a group of several
-     * parents names none, its pieces start upright. Nothing while 3D Graphics is off (one read). */
+     * parents names none, its pieces start at their own seeded turn (_lm3dSeed, identity roll). Nothing while
+     * 3D Graphics is off (one read). */
     /** @param {LmMergeOwnerState} st @param {number[]} uf @param {number} g @param {number} P @param {number} F */
     function rollInherit(st: LmMergeOwnerState, uf: number[], g: number, P: number, F: number) {
         var dr = window.drawRender;

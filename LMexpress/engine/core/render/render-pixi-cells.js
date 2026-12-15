@@ -5173,12 +5173,16 @@
             if (!ps || ps.id !== parent.id || ps.f < f - 2 || ps.ep !== ep || ps.wk !== this._lm3dWorld())
                 return;
             var st = piece._lm3d;
-            if (st && st.id === piece.id && f - st.b > 2)
+            /* #252 L3D-R16: a piece's state of another replay epoch or world is a life that is over (_lm3dRoll would
+             * start it again): a new life here, born now, so its old birth frame never refuses the parent's turn;
+             * a piece of this epoch and world born more than 2 frames ago keeps its own turn */
+            var old = !!st && (st.id !== piece.id || st.ep !== ep || st.wk !== ps.wk);
+            if (st && !old && f - st.b > 2)
                 return;
             if (!st)
                 st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                     ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
-            if (st.id !== piece.id) {
+            if (old || st.id !== piece.id) {
                 st.id = piece.id;
                 st.f = -1;
                 st.b = f;
@@ -5467,7 +5471,15 @@
                 }
                 P.rawGl = true;
             }
-            var rd = this._lmVariantReady(P, S);
+            /* (DLM-R12: an exception while asking or handing over is this optional pass's rejection, not the
+             * renderer's: the pass retires below unless the context is lost) */
+            var rd = -1;
+            try {
+                rd = this._lmVariantReady(P, S);
+            }
+            catch (e) {
+                rd = -1;
+            }
             if (rd > 0)
                 return true;
             if (rd < 0) {
@@ -5493,6 +5505,9 @@
             delete P.shPass;
             if (S.links && P.gl)
                 this._lmVariantUnlink(S, P.gl);
+            /* (DLM-R11: a warm-up started before the pass existed or before this rule never keeps its programs) */
+            if (typeof this._lmPixiWarmDrop === 'function')
+                this._lmPixiWarmDrop(P, [S.prog, S.vProg]);
             var list = [];
             var off = function (n) {
                 try {

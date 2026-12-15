@@ -810,7 +810,7 @@ async function monitorChecks(): Promise<void> {
     check('monitor: landing pages: the top 10, both host names together', (pages.match(/<tr>/g) || []).length === 10 && /<td>\/<\/td><td class="lm-web-num">55<\/td>/.test(pages), pages.slice(0, 200));
     check('monitor: cards: visits, average and median time on site with "from N visitors"',
         node('lm-web-visits').textContent === '160' && node('lm-web-avg').textContent === '≈ 3 min 7 s' && node('lm-web-median').textContent === '30 s – 1 min' &&
-        node('lm-web-avg-sub').textContent === 'from 25 visitors' && node('lm-web-median-sub').textContent === 'from 25 visitors',
+        node('lm-web-avg-sub').textContent === 'from 25 opted-in sessions' && node('lm-web-median-sub').textContent === 'from 25 opted-in sessions',
         { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, sub: node('lm-web-avg-sub').textContent });
     /* a failed new request clears only its own panels: old values are never shown as the new period's */
     node('lm-web-range').value = '30d';
@@ -829,6 +829,61 @@ async function monitorChecks(): Promise<void> {
     await answer('/history/website', cf(180));
     check('monitor: a failed opt-in answer clears the time cards; Cloudflare still loads',
         node('lm-web-avg').textContent === '—' && node('lm-web-avg-sub').textContent === '' && node('lm-web-visits').textContent === '180' && node('lm-web-status').warn);
+    /* WA-R06 (review 7720689390): a new period empties the panels at once; one answer fills only its own panels */
+    const change = (): void => { (node('lm-web-range').listeners['change'] || []).forEach((fn) => fn()); };
+    change();
+    await answer('/wa/v1/admin/report', wa(25));
+    await answer('/history/website', cf(190));
+    const shownBefore = node('lm-web-visits').textContent === '190' && node('lm-web-avg').textContent !== '—';
+    node('lm-web-range').value = '90d';
+    change();
+    const pendingBoth = node('lm-web-visits').textContent === '—' && node('lm-web-sources').innerHTML === '' && node('lm-web-pages').innerHTML === '' &&
+        node('lm-web-avg').textContent === '—' && node('lm-web-median').textContent === '—' && node('lm-web-avg-sub').textContent === '';
+    await answer('/history/website', cf(200));
+    const oneSettled = node('lm-web-visits').textContent === '200' && node('lm-web-avg').textContent === '—';
+    change();
+    change();
+    const rapid = node('lm-web-visits').textContent === '—' && pending.length === 5;
+    while (pending.length) { const p = pending.shift(); p?.settle(p.url.indexOf('/history/') >= 0 ? cf(210) : wa(25)); await flush(); await flush(); }
+    check('monitor (WA-R06): a new period shows "—" in every panel until its own answers arrive (never the old period\'s values), one settled answer fills only its panels, rapid changes keep only the newest answers',
+        shownBefore && pendingBoth && oneSettled && rapid && node('lm-web-visits').textContent === '210', { shownBefore, pendingBoth, oneSettled, rapid, visits: node('lm-web-visits').textContent });
+    /* WA-R05: entry and mark counts that are not one nested population, or no mark at all, show "—" (no clamp); a population
+     * past the last mark shows a lower bound */
+    const waRows = (n: number, counts: number[]) => ({ status: 200, json: { ok: true, range: { from: '2026-12-08', to: '2026-12-14' }, sessions: n,
+        engagement: { sessions: n, visible: [10, 30, 60, 180, 600, 1800].map((seconds, i) => ({ seconds, sessions: counts[i] ?? 0 })) } } });
+    const timeFor = async (n: number, counts: number[]): Promise<string> => {
+        change();
+        await answer('/history/website', cf(100));
+        await answer('/wa/v1/admin/report', waRows(n, counts));
+        return node('lm-web-avg').textContent + ' | ' + node('lm-web-median').textContent + ' | ' + node('lm-web-avg-sub').textContent;
+    };
+    const above = await timeFor(20, [40, 35, 30, 25, 22, 21]);
+    const notNested = await timeFor(25, [5, 20, 18, 8, 2, 0]);
+    const noMarks = await timeFor(20, [0, 0, 0, 0, 0, 0]);
+    const allLong = await timeFor(20, [20, 20, 20, 20, 20, 20]);
+    const coherent = await timeFor(25, [20, 15, 12, 5, 2, 0]);
+    check('monitor (WA-R05): time cards show "—" for marks above the entries, marks that are not nested or no mark at all; sessions past the last mark give a lower bound (≥); a coherent population its estimate',
+        above === '— | — | ' && notNested === '— | — | ' && noMarks === '— | — | ' && allLong === '≥ 30 min | ≥ 30 min | from 20 opted-in sessions' &&
+        coherent === '≈ 3 min 7 s | 30 s – 1 min | from 25 opted-in sessions', { above, notNested, noMarks, allLong, coherent });
+    /* WA-R07: a sampled answer is marked ≈, visits past the top source list are a row that counts in the shares, a cut page list says so */
+    const cfPartial = cf(160) as { status: number; json: Record<string, unknown> };
+    (cfPartial.json['overview'] as Record<string, unknown>)['notInTopSources'] = 20;
+    cfPartial.json['sampling'] = { sampleInterval: 10, sampled: true };
+    cfPartial.json['truncated'] = { sources: true, pages: true };
+    change();
+    await answer('/wa/v1/admin/report', wa(25));
+    await answer('/history/website', cfPartial);
+    const psrc = node('lm-web-sources').innerHTML, ppages = node('lm-web-pages').innerHTML;
+    const pshares = Array.from(psrc.matchAll(/(\d+(?:\.\d)?)%/g)).map((m) => Number(m[1]));
+    const pvisits = node('lm-web-visits').textContent;
+    const fullCf = cf(160);
+    change();
+    await answer('/wa/v1/admin/report', wa(25));
+    await answer('/history/website', fullCf);
+    const plain = node('lm-web-visits').textContent === '160' && !/Not in the top list/.test(node('lm-web-sources').innerHTML) && !/Partial/.test(node('lm-web-pages').innerHTML);
+    check('monitor (WA-R07): sampled counts are marked ≈; visits past the top source list are their own row and count in the shares (the listed channels no longer add up to 100% alone); a cut landing list says so in one line; a complete answer shows none of it',
+        pvisits === '≈ 160' && plain && /Not in the top list<\/th><td class="lm-web-num">≈ 20<\/td><td class="lm-web-num">14\.3%/.test(psrc) &&
+        pshares.length === 6 && Math.abs(pshares.reduce((a, b) => a + b, 0) - 100) < 0.5 && /≈ 50/.test(psrc) && /Partial: only the most viewed pages were checked\./.test(ppages), { pshares, psrc: psrc.slice(-260), ppages: ppages.slice(-160) });
     const page = read('monitor/website.html');
     const body = page.slice(0, page.indexOf('<!-- lm-monitor-common:start -->'));
     check('monitor page: one period select, visits, time cards, who sends people and landing pages only',
