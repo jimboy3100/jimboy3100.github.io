@@ -2115,13 +2115,30 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && !wasReady) primaryRefusedRun++;
                     var capped = !isAlt && primaryRefusedRun >= 5;
                     if (capped) _lmDelay = Math.max(_lmDelay, 300000);
-                    /* #254: typed diagnostic codes (counted only; no packet, address or room is sent): the primary
-                     * relay refused 5 times in a row, an Agile socket closed before it was ready */
-                    if (typeof window.lmDiagCode === 'function') {
-                        /* #264 DCE-02: the close code as the reason, the attempt and the next step (fixed words) */
+                    /* #254 / #264 DCE-14: relay close diagnostics captured BEFORE noteRelayClose clears so._lmCloseBy */
+                    var _lmDiagBy = so._lmCloseBy || '';
+                    if (typeof window.lmDiagCode === 'function' && ((!isAlt && primaryRefusedRun === 5) || (isAlt && !wasReady))) {
+                        var _lmRCode = ev && typeof ev.code === 'number' ? ev.code : -1;
+                        var _lmRClose = _lmRCode < 0 ? 'unknown' : _lmRCode === 1000 ? 'normal' : _lmRCode === 1001 ? 'away' : _lmRCode === 1006 ? 'abnormal' : _lmRCode === 1008 ? 'policy'
+                            : _lmRCode === 1009 ? 'too-big' : _lmRCode === 1011 ? 'server-error' : _lmRCode === 1012 ? 'restart' : _lmRCode === 1013 ? 'try-later'
+                            : _lmRCode >= 4000 && _lmRCode <= 4999 ? 'app' : 'other';
+                        var _lmRClean = ev && typeof ev.wasClean === 'boolean' ? (ev.wasClean ? 'yes' : 'no') : 'unknown';
+                        var _lmROrigin = _lmDiagBy ? 'local' : (_lmRCode === 1008 ? 'policy' : (_lmRCode === 1006 || _lmRClean === 'no' ? 'abnormal' : _lmRCode > 0 ? 'remote' : 'unknown'));
+                        var _lmROpenS = openedAt ? Math.max(0, Math.min(86400, Math.round((Date.now() - openedAt) / 1000))) : 0;
+                        var _lmRRetryS = Math.max(0, Math.min(3600, Math.round(_lmDelay / 1000)));
+                        var _lmRVis = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible';
+                        var _lmRNet = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online';
                         var _lmDiagWhy = 'code-' + ((ev && typeof ev.code === 'number' && ev.code >= 0 && ev.code < 10000) ? ev.code : 0);
-                        if (!isAlt && primaryRefusedRun === 5) window.lmDiagCode('relay.primary-refused', _lmDiagWhy, { 'try': String(primaryRefusedRun), next: altUrl ? 'agile-failover' : 'retry-5min' });
-                        else if (isAlt && !wasReady) window.lmDiagCode('relay.agile-unready', _lmDiagWhy, { next: 'retry-' + Math.round(_lmDelay / 1000) + 's' });
+                        var _lmByTok = _lmDiagBy && /^(stall|echo|id|send|retired|close)$/.test(_lmDiagBy) ? _lmDiagBy : (_lmDiagBy ? 'other' : 'none');
+                        var _lmREv: Record<string, string | number> = {
+                            role: isAlt ? 'agile' : 'primary', close: _lmRClose, clean: _lmRClean, origin: _lmROrigin,
+                            by: _lmByTok, ready: wasReady ? 'yes' : 'no',
+                            tries: Math.max(0, Math.min(99, !isAlt ? primaryRefusedRun : 1)),
+                            openS: _lmROpenS, retryS: _lmRRetryS, net: _lmRNet, vis: _lmRVis,
+                            next: (!isAlt && primaryRefusedRun === 5) ? (altUrl ? 'agile-failover' : 'retry-5min') : 'retry-backoff'
+                        };
+                        if (!isAlt && primaryRefusedRun === 5) window.lmDiagCode('relay.primary-refused', _lmDiagWhy, { 'try': String(primaryRefusedRun), next: altUrl ? 'agile-failover' : 'retry-5min' }, _lmREv);
+                        else if (isAlt && !wasReady) window.lmDiagCode('relay.agile-unready', _lmDiagWhy, { next: 'retry-' + Math.round(_lmDelay / 1000) + 's' }, _lmREv);
                     }
                     noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped);
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);

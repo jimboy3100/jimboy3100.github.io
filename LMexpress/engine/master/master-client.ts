@@ -1047,7 +1047,11 @@
         _lmRefusedLogout() {
             var lm = window.legendmod;
             /* #264 DCE-03: the game server refused the login (a count only) */
-            if (typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "server-refused");
+            if (typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "server-refused", undefined, {
+                stage: 'login', outcome: 'server-refused', obj: 'account',
+                state: lm && lm.play ? 'playing' : 'menu',
+                vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
+            });
             this.accessToken = null;
             if (lm) { lm.accessTokenSent = false; lm.loginConfirmed = false; }
             try {

@@ -351,7 +351,10 @@
             function diag(id, why) {
                 try {
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('loader.feature-failed', why, { by: id });
+                        window.lmDiagCode('loader.feature-failed', why, { by: id }, {
+                            kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature',
+                            net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'
+                        });
                 }
                 catch (e) { }
             }

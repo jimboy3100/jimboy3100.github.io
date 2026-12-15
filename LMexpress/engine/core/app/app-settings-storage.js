@@ -33,7 +33,7 @@
             }
             /* #264 DCE-03: a saved settings value that is no settings object, and a failed migration below (counts only) */
             if (rawSettings !== null && !settings && typeof window.lmDiagCode === 'function')
-                window.lmDiagCode('caught.settings', 'broken-save');
+                window.lmDiagCode('caught.settings', 'broken-save', undefined, { stage: 'load', outcome: 'corrupt', obj: 'settings' });
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
@@ -88,7 +88,7 @@
                     this._lmSettingsReadBlocked = true;
                     console.warn('[LM] Gameplay migration unavailable; persistence paused.');
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('caught.settings', 'migration');
+                        window.lmDiagCode('caught.settings', 'migration', undefined, { stage: 'migrate', outcome: 'error', obj: 'settings' });
                 }
             }
             if (_lmMigrationSaved) {
@@ -210,7 +210,9 @@
                     }
                     /* #254: a typed diagnostic code, once per run of failed saves */
                     if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('settings.save-failed');
+                        window.lmDiagCode('settings.save-failed', undefined, undefined, {
+                            stage: 'write', outcome: this._lmSettingsReadBlocked ? 'forbidden' : 'refused', obj: 'settings'
+                        });
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }

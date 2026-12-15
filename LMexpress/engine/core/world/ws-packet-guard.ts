@@ -15,6 +15,8 @@
         handleMessage(data) {
             var _lmRx = this.lastPacketReceived = Date.now();
             if (!data || typeof data.getUint8 !== 'function' || !(data.byteLength >= 1)) return;
+            this._lmLastRxOp = data.getUint8(0);
+            this._lmLastRxBytes = data.byteLength;
             var _lmRxSeq = this._connectSeq, _lmRxSock = this.socket;
             var _lmWuBad = this._lmWuBadN, _lmPktBad = this._lmBadPktN || 0, _lmPktIgn = this._lmIgnPktN || 0, _lmPktAborted = this._lmAbortedPktN || 0;
             try {
@@ -39,8 +41,17 @@
         _lmRejectPkt() {
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
-            /* #264 DCE-03: a count only (never the packet) */
-            if (typeof window.lmDiagCode === 'function') window.lmDiagCode('world.packet-rejected', 'handler');
+            /* #264 DCE-03 / DCE-14: registered packet rejection evidence (opcode & length only, never payload) */
+            if (typeof window.lmDiagCode === 'function') {
+                var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
+                window.lmDiagCode('world.packet-rejected', 'handler', undefined, {
+                    cause: 'handler',
+                    op: Math.max(0, Math.min(255, Number(this._lmLastRxOp) || 0)),
+                    bytes: Math.max(0, Math.min(1000000, Number(this._lmLastRxBytes) || 0)),
+                    server: srv,
+                    state: this.play ? 'playing' : 'menu'
+                });
+            }
         },
         _lmIgnorePkt() {
             this._lmIgnPktN = (this._lmIgnPktN || 0) + 1;
@@ -54,7 +65,16 @@
             if (!(e instanceof RangeError)) throw e;
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
-            if (typeof window.lmDiagCode === 'function') window.lmDiagCode('world.packet-rejected', 'truncated');
+            if (typeof window.lmDiagCode === 'function') {
+                var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
+                window.lmDiagCode('world.packet-rejected', 'truncated', undefined, {
+                    cause: 'truncated',
+                    op: Math.max(0, Math.min(255, Number(opcode) || 0)),
+                    bytes: Math.max(0, Math.min(1000000, Number(bytes) || 0)),
+                    server: srv,
+                    state: this.play ? 'playing' : 'menu'
+                });
+            }
             var _lmNow = Date.now();
             if (!(/** @type {number} */ ((this._lmBadPacketAt) as number) > _lmNow - 5000)) { /* undefined: false, the first one logs */
                 this._lmBadPacketAt = _lmNow;

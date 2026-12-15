@@ -625,7 +625,8 @@ function lmStateTable(name, table, opts) {
                 o.illegal(obj, pair);
             if (diagCode && typeof window.lmDiagCode === 'function') {
                 try {
-                    window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24), { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') });
+                    var stepObj = diagCode.indexOf('multibox') === 0 ? 'unit' : diagCode.indexOf('fullmap') === 0 ? 'tile' : 'main';
+                    window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24), { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') }, { stage: 'step', outcome: 'forbidden', obj: stepObj, applied: applied ? 'yes' : 'no' });
                 }
                 catch (eD) { }
             }

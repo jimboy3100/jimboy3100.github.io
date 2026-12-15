@@ -414,7 +414,7 @@
         private failed(): void {
             if (this.warned) return;
             this.warned = true;
-            try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed'); } catch (e) { }
+            try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed', undefined, undefined, { stage: 'flush', outcome: this.broken ? 'corrupt' : 'refused', obj: 'storage' }); } catch (e) { }
             /* the player is told once, as the owners' own storage-full path did when they wrote their keys themselves */
             try { if (window.toastr && typeof window.lmT === 'function') window.toastr.warning(window.lmT('modules.smalltools.storageFull')); } catch (e) { }
         }

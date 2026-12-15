@@ -349,7 +349,9 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                 status = 'failed';
                 reason = e instanceof Error && /Corrupt/.test(e.message) ? 'corrupt' : 'storage';
                 /* #254: a typed diagnostic code (no ledger contents) */
-                if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function') window.lmDiagCode(reason === 'corrupt' ? 'challenges.ledger-corrupt' : 'challenges.ledger-failed');
+                if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function') window.lmDiagCode(reason === 'corrupt' ? 'challenges.ledger-corrupt' : 'challenges.ledger-failed', undefined, undefined, {
+                    stage: 'load', outcome: reason === 'corrupt' ? 'corrupt' : 'error', obj: 'ledger'
+                });
                 queue = []; head = 0;
             }
             changed();

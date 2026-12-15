@@ -2945,7 +2945,9 @@
         toast('error', q ? T('quota') : T('noLib'));
         /* #254: a typed diagnostic code (the library's contents are never sent) */
         if (typeof window.lmDiagCode === 'function')
-            window.lmDiagCode(q ? 'replay.storage-full' : 'replay.library-failed');
+            window.lmDiagCode(q ? 'replay.storage-full' : 'replay.library-failed', undefined, undefined, {
+                stage: 'open', outcome: q ? 'quota' : 'error', obj: 'library'
+            });
         if (!q)
             console.warn('[Replay Studio] library:', e);
     }

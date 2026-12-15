@@ -316,7 +316,12 @@
          * download or timeout, by: the feature id; the address never goes). The code is not counted while the device is
          * offline, and nothing is sent while the reports are off (private-rooms.ts). */
         function diag(id: string, why: string): void {
-            try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('loader.feature-failed', why, { by: id }); } catch (e) { }
+            try {
+                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('loader.feature-failed', why, { by: id }, {
+                    kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature',
+                    net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'
+                });
+            } catch (e) { }
         }
         L.load = function (id, url) {
             var f = feats[id];

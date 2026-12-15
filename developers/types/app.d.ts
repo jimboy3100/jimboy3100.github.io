@@ -52,11 +52,13 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
  * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
  * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
 /* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: Record<string, string | number>; alt?: LmErrorSample[] }
+type LmDiagEvidenceValue = string | number | string[];
+type LmDiagEvidenceMap = Record<string, LmDiagEvidenceValue>;
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
-interface LmErrorSample { at: string[]; ev?: Record<string, string | number>; shape: string; n: number; sent: number }
+interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
-interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample }>; dropped: number }
+interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number }
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number;
@@ -1653,7 +1655,7 @@ interface Window {
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
     /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
-    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: Record<string, string | number>) => void;
+    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;

@@ -221,7 +221,7 @@
                 if (!discard) {
                     toast('warning', T('recFailed'));
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('replay.clip-failed', 'stop');
+                        window.lmDiagCode('replay.clip-failed', 'stop', undefined, { stage: 'stop', outcome: 'error', obj: 'clip' });
                 }
             }
             if (W && W.recClipB)
@@ -339,7 +339,7 @@
             if (!chunks.length) {
                 toast('warning', T('recEmpty'));
                 if (typeof window.lmDiagCode === 'function')
-                    window.lmDiagCode('replay.clip-empty', 'no-data');
+                    window.lmDiagCode('replay.clip-empty', 'no-data', undefined, { stage: 'stop', outcome: 'empty', obj: 'clip' });
                 return;
             }
             var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';

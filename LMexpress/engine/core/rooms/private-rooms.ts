@@ -1298,35 +1298,68 @@ function lmResourceCategory(file: unknown, pageHost: string): string {
 }
 /* the last error's raw parts, its group key and the sample it counted on (see lmNoteErrorGroup) */
 var lmErrorGroupMemo: { last: { raw: string; key: string; alt: LmErrorSample | null } | null } = { last: null };
-/* #264 DCE-R02 / DCE-13: a group keeps its first occurrence's frames (at) or evidence (ev), and up to 3 other samples
- * of another shape: a first-party fault's other caller chains (paths and functions; lines alone are no new one), a
- * code's other episodes (its evidence's fixed words). Each sample has its own count (the group's n is their total;
- * the first sample's is what is left), so the wire sends each one with exactly its occurrences. A repeat of a sample's
- * shape keeps the newest values of it; a fourth other shape counts on the first sample. */
+/* #264 DCE-R02 / DCE-13 / DCE-R05 / DCE-R06 / DCE-R07: a group keeps its primary occurrence's frames (at) or
+ * evidence (ev), up to 3 other samples of distinct shape, plus separate tracking for missing-evidence (`noEv`)
+ * and 5th+ overflow shapes (`evOther`) so neither contaminates the primary shape. Each sample refreshes with its
+ * latest frames/measurements and captures its own event-time context (`ctx`). */
 var LM_ERROR_SAMPLES_MAX = 3;
-function lmErrorShape(at: string[] | undefined, ev: Record<string, string | number> | undefined): string {
-    if (ev) return LM_DIAG_EVIDENCE_SHAPE.map(function (k) { return k + '=' + (ev[k] === undefined ? '' : ev[k]); }).join(',');
+function lmErrorShape(at: string[] | undefined, ev: LmDiagEvidenceMap | undefined): string {
+    if (ev) {
+        var keys = typeof LM_DIAG_EVIDENCE_SHAPE !== 'undefined' ? LM_DIAG_EVIDENCE_SHAPE : [];
+        var parts: string[] = [];
+        for (var i = 0; i < keys.length; i++) {
+            var k = keys[i]!;
+            if (ev[k] !== undefined) parts.push(k + '=' + String(ev[k]));
+        }
+        return parts.join(',');
+    }
     return (at || []).map(function (f) { return f.replace(/:\d+(?::\d+)?/, ''); }).join('|');
 }
-function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: Record<string, string | number> | undefined): LmErrorSample | null {
+function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap | undefined, ctx?: string): LmErrorSample | null {
     if (g.cls !== 'first' && !ev) return null;
-    var shape = lmErrorShape(at, ev);
-    if (shape === lmErrorShape(g.at, g.ev)) return null;
+    if (ev && !g.ev) {
+        /* #264 DCE-R06 (missing -> observed order): primary stays evidence-free; observed episodes use alt/overflow */
+    } else {
+        var shape = lmErrorShape(at, ev);
+        if (shape === lmErrorShape(g.at, g.ev)) {
+            /* #264 DCE-R05: refresh primary sample with latest frames/measurements and event context */
+            if (at && at.length) g.at = at;
+            if (ev) g.ev = ev;
+            if (ctx) g.ctx = ctx;
+            return null;
+        }
+    }
+    var targetShape = lmErrorShape(at, ev);
     var list = g.alt || (g.alt = []);
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
-        if (s && s.shape === shape) { s.n++; s.at = at; if (ev) s.ev = ev; return s; }
+        if (s && s.shape === targetShape) {
+            s.n++;
+            if (at && at.length) s.at = at;
+            if (ev) s.ev = ev;
+            if (ctx) s.ctx = ctx;
+            return s;
+        }
     }
-    if (list.length >= LM_ERROR_SAMPLES_MAX) return null;
-    var ns: LmErrorSample = { at: at, shape: shape, n: 1, sent: 0 };
+    if (list.length >= LM_ERROR_SAMPLES_MAX) {
+        /* #264 DCE-R07: 5th+ distinct evidence shape goes to explicit overflow instead of being attributed to primary */
+        if (ev) { g.evOther = (g.evOther || 0) + 1; if (ctx && !g.evOtherCtx) g.evOtherCtx = ctx; }
+        return null;
+    }
+    var ns: LmErrorSample = { at: at, shape: targetShape, n: 1, sent: 0 };
     if (ev) ns.ev = ev;
+    if (ctx) ns.ctx = ctx;
     list.push(ns);
     return ns;
 }
-/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too */
+/* every count of a group is done (a switch-off or switch-on: nothing of before is sent). #254 BGI-R32: `rearm` forces
+ * the first post-enable recurrence to capture a fresh representative sample/context while keeping local `g.n` for Copy debug info */
 function lmErrorGroupSettled(g: LmErrorGroup): void {
     g.sent = g.n;
-    if (g.alt) for (var i = 0; i < g.alt.length; i++) { var s = g.alt[i]; if (s) s.sent = s.n; }
+    g.noEv = 0; g.noEvSent = 0; delete g.noEvCtx;
+    g.evOther = 0; g.evOtherSent = 0; delete g.evOtherCtx;
+    delete g.alt;
+    g.rearm = true;
 }
 function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown, now: number, by?: string): LmErrorGroup | null {
     var store = window._lmErrorGroups;
@@ -1338,7 +1371,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var last = lmErrorGroupMemo.last;
     if (last && last.raw === raw) {
         var lg = store.byKey[last.key];
-        if (lg) { lg.n++; lg.last = now; if (last.alt) last.alt.n++; return lg; }
+        if (lg && !lg.rearm) { lg.n++; lg.last = now; if (last.alt) last.alt.n++; return lg; }
     }
     var cls: string, src: string, text: string, at: string[] = [], why = '';
     if (kind === 'resource') {
@@ -1364,9 +1397,21 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
+    var ctx = lmDiagCtx(by ? { by: by } : undefined);
     if (g) {
+        if (g.rearm) {
+            /* #254 BGI-R32: replace pre-enablement sample and context on first recurrence in the new reporting session */
+            g.rearm = false;
+            g.at = at;
+            g.build = String(window.OgVer || '');
+            g.ctx = ctx;
+            lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
+            g.n++; g.last = now;
+            if (cls === 'first' && typeof lmDiagSoon === 'function') lmDiagSoon();
+            return g;
+        }
         /* #264 DCE-R02: another caller chain of the same fault is a sample of its own (it was lost here) */
-        var alt = lmErrorGroupSample(g, at, undefined);
+        var alt = lmErrorGroupSample(g, at, undefined, ctx);
         lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
         g.n++; g.last = now;
         return g;
@@ -1375,7 +1420,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     if (why) g.why = why;
     /* #264 DCE-02: the context of this first occurrence (a failed file's producer with it) */
-    g.ctx = lmDiagCtx(by ? { by: by } : undefined);
+    g.ctx = ctx;
     if (!lmErrorGroupAdd(store, g)) return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
     if (cls === 'first' && typeof lmDiagSoon === 'function') lmDiagSoon();
@@ -1398,8 +1443,8 @@ function lmErrorWireIncidents(): Array<{ kind: string; cls: string; src: string;
 /* the wire incidents of the given groups with the given counts (the sender gives the counts not yet sent). #254 BGI-R15:
  * a count is at most the schema's 1000000, also for equal incidents added together; an entry's n is cut to what its
  * incident carries, so the sender settles exactly what was sent and the rest goes in a later batch */
-function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample }>): Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }> {
-    var out: Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }> = [];
+function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>): Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; evOther?: boolean; n: number }> {
+    var out: Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; evOther?: boolean; n: number }> = [];
     var seen: Record<string, { n: number }> = {};
     for (var i = 0; i < entries.length && out.length < 50; i++) {
         var e = entries[i];
@@ -1408,9 +1453,11 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         var first = g.cls === 'first' && lmErrorWirePath(g.src);
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
         var src = cls === 'unknown' ? '-' : g.src;
-        /* #264 DCE-R02 / DCE-13: the sample this entry counts (another caller chain, another episode's evidence) */
+        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07: sample's frames, evidence, missing vs overflow, and event-time context */
         var sampleAt = e.alt ? e.alt.at : g.at;
-        var ev = cls === 'code' ? (e.alt ? e.alt.ev : g.ev) : undefined;
+        var ev = cls === 'code' && !e.noEv && !e.evOther ? (e.alt ? e.alt.ev : g.ev) : undefined;
+        var evOther = cls === 'code' && !!e.evOther && !ev;
+        var sampleCtx = (e.alt && e.alt.ctx) || (e.noEv && g.noEvCtx) || (evOther && g.evOtherCtx) || g.ctx;
         var frames = first ? sampleAt.filter(function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
@@ -1418,7 +1465,7 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         var text = first ? g.text : '';
         /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (ev ? JSON.stringify(ev) : '');
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '');
         var known = seen[key];
         if (known) {
             e.n = Math.min(e.n, 1000000 - known.n);
@@ -1426,11 +1473,12 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
             continue;
         }
         e.n = Math.min(1000000, e.n);
-        var inc: { kind: string; cls: string; src: string; text?: string; at?: string[]; why?: string; ctx?: string; ev?: Record<string, string | number>; n: number } = { kind: g.kind, cls: cls, src: src, n: e.n };
+        var inc: { kind: string; cls: string; src: string; text?: string; at?: string[]; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; evOther?: boolean; n: number } = { kind: g.kind, cls: cls, src: src, n: e.n };
         if (first) { inc.text = text; inc.at = frames; }
         if (why) inc.why = why;
-        if (g.ctx && LM_DIAG_CTX.test(g.ctx)) inc.ctx = g.ctx;
+        if (sampleCtx && LM_DIAG_CTX.test(sampleCtx)) inc.ctx = sampleCtx;
         if (ev) inc.ev = ev;
+        else if (evOther) inc.evOther = true;
         seen[key] = inc;
         out.push(inc);
     }
@@ -1467,44 +1515,169 @@ var LM_DIAG_CODES: Record<string, string> = {
      * lib-guard.ts, the one transition writer: the main connection, a multibox unit, a Full Map tile or the in-game
      * spectator; why: the step's word, stage: from-to-to) */
     'loader.boot-failed': 'errors', 'loader.boot-degraded': 'errors',
-    'world.illegal-step': 'errors', 'multibox.illegal-step': 'errors', 'fullmap.illegal-step': 'errors'
+    'world.illegal-step': 'errors', 'multibox.illegal-step': 'errors', 'fullmap.illegal-step': 'errors',
+    'storage.flush-failed': 'errors'
 };
 /* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
 var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
-/* #264 DCE-13: the evidence a code may carry, registered per code: each field a list of fixed words or an integer
- * range [min, max]; it equals EVIDENCE of server/lm-server/diagnostics.ts (bugintel.js compares them). A field that
- * does not fit is left out (not available), never sent. */
+/* #264 DCE-13 / DCE-14: the evidence a code may carry, registered per code: each field a list of fixed words, an
+ * integer range [min, max], or an ordered token trail { seq, max }; it equals EVIDENCE of server/lm-server/diagnostics.ts
+ * (bugintel.js compares them). A field that does not fit is left out (not available), never sent. */
+type LmDiagEvidenceRule = string[] | [number, number] | { seq: string[]; max: number };
 var LM_DIAG_EV_COUNT: [number, number] = [0, 99];
 var LM_DIAG_EV_SECONDS: [number, number] = [0, 86400];
-var LM_DIAG_RECONNECT_EVIDENCE: Record<string, string[] | [number, number]> = {
+var LM_DIAG_EV_MS: [number, number] = [0, 300000];
+var LM_DIAG_EV_CLOSE = ['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown'];
+var LM_DIAG_EV_SERVER = ['agario', 'expandingland', 'deltio', 'senpa', 'garix', 'sigmally', 'room', 'other'];
+var LM_DIAG_EV_NET = ['online', 'offline'];
+var LM_DIAG_EV_VIS = ['visible', 'hidden'];
+var LM_DIAG_EV_REN = ['webgl2', 'webgpu', 'canvas', 'other'];
+var LM_DIAG_RECONNECT_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     obj: ['tile', 'spectator', 'follow', 'player'],
-    close: ['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown'],
+    close: LM_DIAG_EV_CLOSE,
     clean: ['yes', 'no', 'unknown'],
     phase: ['not-created', 'never-opened', 'opened', 'hello', 'world'],
     tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT, nRefused: LM_DIAG_EV_COUNT, nNoOpen: LM_DIAG_EV_COUNT, nOpen: LM_DIAG_EV_COUNT, nWorld: LM_DIAG_EV_COUNT,
     worldAgeS: LM_DIAG_EV_SECONDS, episodeS: LM_DIAG_EV_SECONDS,
-    net: ['online', 'offline'], vis: ['visible', 'hidden'], next: ['slow-retry', 'stop'], main: ['ok', 'down'],
-    tiles: LM_DIAG_EV_COUNT, tilesOpen: LM_DIAG_EV_COUNT
+    net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, next: ['slow-retry', 'stop'], main: ['ok', 'down'],
+    tiles: LM_DIAG_EV_COUNT, tilesOpen: LM_DIAG_EV_COUNT,
+    trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 }
 };
-var LM_DIAG_EVIDENCE: Record<string, Record<string, string[] | [number, number]>> = {
+var LM_DIAG_WORLD_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
+    close: LM_DIAG_EV_CLOSE,
+    clean: ['yes', 'no', 'unknown'],
+    origin: ['local-watchdog', 'local-overflow', 'local-throw', 'remote-or-net', 'unknown'],
+    server: LM_DIAG_EV_SERVER,
+    world: ['yes', 'no'],
+    tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT,
+    openS: LM_DIAG_EV_SECONDS, worldAgeS: LM_DIAG_EV_SECONDS,
+    net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, ren: LM_DIAG_EV_REN,
+    next: ['retry', 'stop', 'outdated', 'none'],
+    trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
+};
+var LM_DIAG_RELAY_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    role: ['primary', 'agile'],
+    close: LM_DIAG_EV_CLOSE,
+    clean: ['yes', 'no', 'unknown'],
+    origin: ['local', 'policy', 'abnormal', 'remote', 'unknown'],
+    by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
+    ready: ['yes', 'no'],
+    tries: LM_DIAG_EV_COUNT,
+    openS: LM_DIAG_EV_SECONDS,
+    retryS: [0, 3600],
+    net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS,
+    next: ['agile-failover', 'retry-backoff', 'retry-5min', 'stop']
+};
+var LM_DIAG_LOADER_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    kind: ['boot', 'feature'],
+    stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
+    req: ['required', 'optional', 'feature'],
+    ok: [0, 500], fail: [0, 500], pend: [0, 500], rec: [0, 500],
+    elapsedS: [0, 3600],
+    net: LM_DIAG_EV_NET
+};
+var LM_DIAG_RENDER_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    from: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'pixi', 'unknown'],
+    to: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'none', 'unknown'],
+    cause: ['library', 'timeout', 'unsupported', 'init', 'context-lost', 'frame-error', 'unknown'],
+    rebuilt: ['yes', 'no', 'unknown'],
+    step: [0, 10],
+    vis: LM_DIAG_EV_VIS,
+    frameErr: [0, 999]
+};
+var LM_DIAG_PERF_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    kind: ['long-task', 'stall', 'major-stall'],
+    ms: LM_DIAG_EV_MS,
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
+    vis: LM_DIAG_EV_VIS,
+    ren: LM_DIAG_EV_REN,
+    pps: [0, 500],
+    bufKB: [0, 65536],
+    fz: ['on', 'off'],
+    fzStalls: LM_DIAG_EV_COUNT,
+    fzMaxMs: LM_DIAG_EV_MS
+};
+var LM_DIAG_PACKET_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    cause: ['handler', 'truncated', 'other'],
+    op: [0, 255],
+    bytes: [0, 1000000],
+    server: LM_DIAG_EV_SERVER,
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown']
+};
+var LM_DIAG_OP_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
+    stage: ['load', 'migrate', 'write', 'flush', 'readback', 'open', 'save', 'stop', 'getUserMedia', 'connect', 'handshake', 'login', 'purchase', 'step', 'other'],
+    outcome: ['refused', 'quota', 'corrupt', 'denied', 'empty', 'error', 'captcha', 'server-refused', 'google', 'forbidden', 'unknown'],
+    obj: ['main', 'unit', 'tile', 'spectator', 'storage', 'audio', 'video', 'library', 'clip', 'account', 'shop', 'deltio', 'settings', 'socket', 'ledger'],
+    code: [0, 9999],
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
+    vis: LM_DIAG_EV_VIS,
+    applied: ['yes', 'no', 'na']
+};
+var LM_DIAG_EVIDENCE: Record<string, Record<string, LmDiagEvidenceRule>> = {
     'fullmap.reconnect-gave-up': LM_DIAG_RECONNECT_EVIDENCE,
-    'multibox.reconnect-gave-up': LM_DIAG_RECONNECT_EVIDENCE
+    'multibox.reconnect-gave-up': LM_DIAG_RECONNECT_EVIDENCE,
+    'world.reconnect-gave-up': LM_DIAG_WORLD_EVIDENCE,
+    'world.refused': LM_DIAG_WORLD_EVIDENCE,
+    'world.closed-abnormal': LM_DIAG_WORLD_EVIDENCE,
+    'relay.primary-refused': LM_DIAG_RELAY_EVIDENCE,
+    'relay.agile-unready': LM_DIAG_RELAY_EVIDENCE,
+    'loader.boot-failed': LM_DIAG_LOADER_EVIDENCE,
+    'loader.boot-degraded': LM_DIAG_LOADER_EVIDENCE,
+    'loader.feature-failed': LM_DIAG_LOADER_EVIDENCE,
+    'render.fallback': LM_DIAG_RENDER_EVIDENCE,
+    'render.context-lost': LM_DIAG_RENDER_EVIDENCE,
+    'caught.render': LM_DIAG_RENDER_EVIDENCE,
+    'perf.long-task': LM_DIAG_PERF_EVIDENCE,
+    'world.stall': LM_DIAG_PERF_EVIDENCE,
+    'world.packet-rejected': LM_DIAG_PACKET_EVIDENCE,
+    'deltio.refused': LM_DIAG_OP_EVIDENCE,
+    'deltio.captcha': LM_DIAG_OP_EVIDENCE,
+    'login.failed': LM_DIAG_OP_EVIDENCE,
+    'shop.purchase-failed': LM_DIAG_OP_EVIDENCE,
+    'caught.connect': LM_DIAG_OP_EVIDENCE,
+    'caught.settings': LM_DIAG_OP_EVIDENCE,
+    'settings.save-failed': LM_DIAG_OP_EVIDENCE,
+    'storage.flush-failed': LM_DIAG_OP_EVIDENCE,
+    'challenges.ledger-failed': LM_DIAG_OP_EVIDENCE,
+    'challenges.ledger-corrupt': LM_DIAG_OP_EVIDENCE,
+    'replay.library-failed': LM_DIAG_OP_EVIDENCE,
+    'replay.storage-full': LM_DIAG_OP_EVIDENCE,
+    'replay.clip-empty': LM_DIAG_OP_EVIDENCE,
+    'replay.clip-failed': LM_DIAG_OP_EVIDENCE,
+    'voice.media-denied': LM_DIAG_OP_EVIDENCE,
+    'voice.media-failed': LM_DIAG_OP_EVIDENCE,
+    'world.illegal-step': LM_DIAG_OP_EVIDENCE,
+    'multibox.illegal-step': LM_DIAG_OP_EVIDENCE,
+    'fullmap.illegal-step': LM_DIAG_OP_EVIDENCE
 };
 /* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
-var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main'];
-function lmDiagEvidence(code: string, ev: Record<string, string | number> | undefined): Record<string, string | number> | undefined {
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready'];
+function lmDiagEvidence(code: string, ev: LmDiagEvidenceMap | undefined): LmDiagEvidenceMap | undefined {
     var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
     if (!ev || !schema) return undefined;
-    var out: Record<string, string | number> = {}, any = false;
+    var out: LmDiagEvidenceMap = {}, any = false;
     for (var k in schema) {
         var rule = schema[k], v = ev[k];
         if (!rule || v === undefined) continue;
-        if (typeof rule[0] === 'string' ? typeof v === 'string' && (rule as string[]).indexOf(v) >= 0
-            : typeof v === 'number' && Math.floor(v) === v && v >= (rule[0] as number) && v <= (rule[1] as number)) { out[k] = v; any = true; }
+        if (Array.isArray(rule)) {
+            if (typeof rule[0] === 'string' ? typeof v === 'string' && (rule as string[]).indexOf(v) >= 0
+                : typeof v === 'number' && Math.floor(v) === v && v >= (rule[0] as number) && v <= (rule[1] as number)) { out[k] = v; any = true; }
+        } else if (rule && Array.isArray((rule as { seq: string[]; max: number }).seq)) {
+            var sr = rule as { seq: string[]; max: number };
+            if (Array.isArray(v) && v.length > 0 && v.length <= sr.max) {
+                var cleanSeq: string[] = [], seqOk = true;
+                for (var si = 0; si < v.length; si++) {
+                    if (typeof v[si] !== 'string' || sr.seq.indexOf(v[si]!) < 0) { seqOk = false; break; }
+                    cleanSeq.push(v[si]!);
+                }
+                if (seqOk) { out[k] = cleanSeq; any = true; }
+            }
+        }
     }
     return any ? out : undefined;
 }
-function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, evidence?: Record<string, string | number>): void {
+function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap): void {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code)) return;
         var cat = LM_DIAG_CODES[code];
@@ -1514,13 +1687,27 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, 
         var w = typeof why === 'string' && LM_DIAG_WHY.test(why) ? why : '';
         var key = 'code|code|' + code + (w ? '|' + w : ''), now = Date.now();
         var ev = lmDiagEvidence(code, evidence);
+        var ctx = lmDiagCtx(extra);
         var g = store.byKey[key];
-        /* #264 DCE-13: a repeat with evidence of another shape is a sample of its own (it was only counted) */
-        if (g) { g.n++; g.last = now; if (ev) lmErrorGroupSample(g, [], ev); return; }
+        /* #264 DCE-13 / DCE-R05 / DCE-R06 / #254 BGI-R32: each distinct episode shape keeps its own sample; missing
+         * evidence stays missing instead of inheriting g.ev; post-enablement occurrence refreshes the group baseline */
+        if (g) {
+            g.n++; g.last = now;
+            if (g.rearm) {
+                g.rearm = false;
+                if (ev) g.ev = ev; else delete g.ev;
+                g.ctx = ctx;
+                g.build = String(window.OgVer || '');
+                return;
+            }
+            if (ev) lmErrorGroupSample(g, [], ev, ctx);
+            else if (g.ev) { g.noEv = (g.noEv || 0) + 1; if (ctx && !g.noEvCtx) g.noEvCtx = ctx; }
+            return;
+        }
         var ng: LmErrorGroup = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
         if (w) ng.why = w;
         if (ev) ng.ev = ev;
-        ng.ctx = lmDiagCtx(extra);
+        ng.ctx = ctx;
         lmErrorGroupAdd(store, ng);
     } catch (e) { }
 }
@@ -1561,14 +1748,7 @@ function lmDiagRandom(n: number): string {
 function lmDiagSettingOn(): boolean {
     return typeof defaultmapsettings === 'undefined' || !defaultmapsettings || defaultmapsettings.errorReports !== false;
 }
-/* the coarse environment of the schema (fixed words only; the user agent itself never leaves) */
-function lmDiagEnv(): { browser: string; os: string; device: string; renderer: string } {
-    var ua = String((typeof navigator !== 'undefined' && navigator.userAgent) || '');
-    var browser = /SamsungBrowser/.test(ua) ? 'samsung' : /Edg\//.test(ua) ? 'edge' : /OPR\/|Opera/.test(ua) ? 'opera' : /Firefox\//.test(ua) ? 'firefox' :
-        /Chrome\/|CriOS/.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'other';
-    var os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : /CrOS/.test(ua) ? 'chromeos' : /Windows/.test(ua) ? 'windows' :
-        /Mac OS X|Macintosh/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
-    var device = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) ? 'tablet' : /Mobi|iPhone|Android/.test(ua) ? 'phone' : 'desktop';
+function lmDiagRenderer(): string {
     var renderer = 'other';
     try {
         // drawRender's PixiJS state is read through a narrow shape: only the backend's fixed name is used.
@@ -1578,7 +1758,17 @@ function lmDiagEnv(): { browser: string; os: string; device: string; renderer: s
             renderer = k === 'webgpu' ? 'webgpu' : k === 'canvas' ? 'canvas' : 'webgl2';
         } else if (dr && dr._lmPixiOff) renderer = 'canvas';
     } catch (e) { }
-    return { browser: browser, os: os, device: device, renderer: renderer };
+    return renderer;
+}
+/* the coarse environment of the schema (fixed words only; the user agent itself never leaves) */
+function lmDiagEnv(): { browser: string; os: string; device: string; renderer: string } {
+    var ua = String((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+    var browser = /SamsungBrowser/.test(ua) ? 'samsung' : /Edg\//.test(ua) ? 'edge' : /OPR\/|Opera/.test(ua) ? 'opera' : /Firefox\//.test(ua) ? 'firefox' :
+        /Chrome\/|CriOS/.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'other';
+    var os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : /CrOS/.test(ua) ? 'chromeos' : /Windows/.test(ua) ? 'windows' :
+        /Mac OS X|Macintosh/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
+    var device = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) ? 'tablet' : /Mobi|iPhone|Android/.test(ua) ? 'phone' : 'desktop';
+    return { browser: browser, os: os, device: device, renderer: lmDiagRenderer() };
 }
 function lmDiagCategory(g: LmErrorGroup): string {
     return g.kind === 'code' ? (LM_DIAG_CODES[g.src] || '') : 'errors';
@@ -1605,15 +1795,20 @@ function lmDiagBootNote(): void {
     lmDiagBoot.seen = true;
     var ms = typeof bs.elapsedMs === 'number' ? bs.elapsedMs : 0;
     var took = ms >= 60000 ? 'over-60s' : ms >= 30000 ? 'over-30s' : ms >= 10000 ? 'over-10s' : 'under-10s';
+    var net = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online';
+    var cap = function (v: unknown) { var n = Math.round(Number(v) || 0); return n < 0 ? 0 : n > 500 ? 500 : n; };
+    var elapsedS = Math.max(0, Math.min(3600, Math.round(ms / 1000)));
     if (bs.stage !== 'ready') {
         var named = (bs.failures || []).concat(bs.executionFailures || [], bs.waiting || []);
-        lmDiagCode('loader.boot-failed', bs.stage, { stage: String(bs.reason || ''), by: lmDiagBootFile(named), took: took });
+        lmDiagCode('loader.boot-failed', bs.stage, { stage: String(bs.reason || ''), by: lmDiagBootFile(named), took: took },
+            { kind: 'boot', stage: bs.stage, req: 'required', ok: cap(bs.loaded), fail: cap(bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
         return;
     }
     var why = bs.recovered > 0 ? 'fallback' : bs.optionalFailed > 0 ? 'optional-failed' : ms >= 30000 ? 'slow' : '';
     if (!why) return;
     var file = why === 'fallback' ? lmDiagBootFile((bs.recoveries || []).map(function (r) { return r.path; })) : why === 'optional-failed' ? lmDiagBootFile(bs.optionalFailures) : '';
-    lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took });
+    lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took },
+        { kind: 'boot', stage: 'ready', req: bs.optionalFailed > 0 ? 'optional' : 'required', ok: cap(bs.loaded), fail: cap(bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
 }
 /* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
  * the next batch); null when there is nothing to send */
@@ -1623,18 +1818,21 @@ function lmDiagBuild(): LmDiagBatch | null {
     if (!store || !/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build)) return null;
     lmDiagBootNote();
     var rank = function (g: LmErrorGroup): number { return g.cls === 'first' ? 0 : g.cls === 'code' ? 1 : 2; };
-    var parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample }> = [];
+    var parts: LmDiagBatch['parts'] = [];
     for (var i = 0; i < store.list.length; i++) {
         var g = store.list[i];
         if (!g || !lmDiagCategory(g)) continue;
         var d = g.n - (g.sent || 0);
-        /* #264 DCE-R02 / DCE-13: the first sample with what its other samples do not count, then each other sample with
-         * its own unsent count */
-        var others: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample }> = [];
+        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07: allocate counts across distinct samples, evidence-free hits, overflow shapes, then primary */
+        var others: LmDiagBatch['parts'] = [];
         for (var a = 0; g.alt && a < g.alt.length && d > 0; a++) {
             var smp = g.alt[a], sd = smp ? Math.min(d, smp.n - smp.sent) : 0;
             if (smp && sd > 0) { others.push({ g: g, n: sd, alt: smp }); d -= sd; }
         }
+        var nd = Math.min(d, Math.max(0, (g.noEv || 0) - (g.noEvSent || 0)));
+        if (nd > 0) { others.push({ g: g, n: nd, noEv: true }); d -= nd; }
+        var od = Math.min(d, Math.max(0, (g.evOther || 0) - (g.evOtherSent || 0)));
+        if (od > 0) { others.push({ g: g, n: od, evOther: true }); d -= od; }
         if (d > 0) parts.push({ g: g, n: d });
         for (var o = 0; o < others.length; o++) { var op = others[o]; if (op) parts.push(op); }
     }
@@ -1657,7 +1855,14 @@ function lmDiagBuild(): LmDiagBatch | null {
 }
 /* the counts of a batch are done (delivered, refused or given up): they are never sent again */
 function lmDiagSettle(b: LmDiagBatch): void {
-    for (var i = 0; i < b.parts.length; i++) { var p = b.parts[i]; if (p) { p.g.sent = (p.g.sent || 0) + p.n; if (p.alt) p.alt.sent += p.n; } }
+    for (var i = 0; i < b.parts.length; i++) {
+        var p = b.parts[i];
+        if (!p) continue;
+        p.g.sent = (p.g.sent || 0) + p.n;
+        if (p.alt) p.alt.sent += p.n;
+        if (p.noEv) p.g.noEvSent = (p.g.noEvSent || 0) + p.n;
+        if (p.evOther) p.g.evOtherSent = (p.g.evOtherSent || 0) + p.n;
+    }
     lmDiagState.droppedSent += b.dropped;
     lmDiagState.pending = null;
     lmDiagState.tries = 0;
@@ -1730,22 +1935,69 @@ function lmDiagFlush(): void {
         fetch(LM_DIAG_ENDPOINT, init).then(function (r) { done(r.status); }, function () { done(0); });
     } catch (e) { done(0); }
 }
-/* long main-thread tasks (100 ms or more, by size, the page visible) while on; the browser reports them
- * (PerformanceObserver, where it has longtask entries), nothing is measured per frame */
+/* long main-thread tasks (100 ms or more, plus repeated 50-99 ms short-freeze bursts, visible page) while on;
+ * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
+var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0 };
+function lmDiagPerfSnap(ms: number): LmDiagEvidenceMap {
+    var lm = window.legendmod as unknown as { play?: unknown; isSocketOpen?: () => boolean } | undefined;
+    var ev: LmDiagEvidenceMap = {
+        kind: 'long-task',
+        ms: Math.max(0, Math.min(300000, Math.round(ms))),
+        state: lm && lm.play ? 'playing' : lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'menu' : 'offline',
+        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+        ren: lmDiagRenderer(),
+        fz: 'off'
+    };
+    try {
+        var fz = window.clientProfiler && window.clientProfiler.freeze;
+        if (fz && fz.on) {
+            var rep = fz.report();
+            ev['fz'] = 'on';
+            if (rep && Array.isArray(rep.incidents)) {
+                ev['fzStalls'] = Math.max(0, Math.min(99, rep.incidents.length));
+                var fmax = 0;
+                for (var fi = 0; fi < rep.incidents.length; fi++) {
+                    var inc = rep.incidents[fi];
+                    if (inc && typeof inc.stallMs === 'number' && inc.stallMs > fmax) fmax = inc.stallMs;
+                }
+                if (fmax > 0) ev['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(fmax)));
+            }
+        }
+    } catch (eFz) { }
+    return ev;
+}
 function lmDiagLongTasks(on: boolean): void {
     var st = lmDiagState;
-    if (!on) { if (st.longTasks) { try { st.longTasks.disconnect(); } catch (e) { } st.longTasks = null; } return; }
+    if (!on) {
+        lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0;
+        if (st.longTasks) { try { st.longTasks.disconnect(); } catch (e) { } st.longTasks = null; }
+        return;
+    }
     if (st.longTasks || typeof PerformanceObserver !== 'function') return;
     try {
         var types = PerformanceObserver.supportedEntryTypes || [];
         if (types.indexOf('longtask') < 0) return;
         var obs = new PerformanceObserver(function (list) {
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-            var es = list.getEntries();
-            /* #264 DCE-03: short repeated freezes too, by size (the browser's own long-task entries, 50 ms and up) */
+            var es = list.getEntries(), tNow = Date.now();
+            /* #264 DCE-03 / DCE-R03: >=100 ms long tasks AND >=3 short 50-99 ms stalls within 10 s */
             for (var i = 0; i < es.length; i++) {
                 var en = es[i], ms = en ? en.duration : 0;
-                if (ms >= 100) lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms');
+                if (ms >= 100) {
+                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms));
+                } else if (ms >= 50) {
+                    if (!lmDiagShortBurst.start || tNow - lmDiagShortBurst.start > 10000) {
+                        lmDiagShortBurst.start = tNow; lmDiagShortBurst.count = 1; lmDiagShortBurst.maxMs = ms;
+                    } else {
+                        lmDiagShortBurst.count++;
+                        if (ms > lmDiagShortBurst.maxMs) lmDiagShortBurst.maxMs = ms;
+                        if (lmDiagShortBurst.count >= 3) {
+                            var maxBurst = lmDiagShortBurst.maxMs;
+                            lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0;
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst));
+                        }
+                    }
+                }
             }
         });
         obs.observe({ type: 'longtask', buffered: false });
@@ -1759,9 +2011,10 @@ function lmDiagSetEnabled(on: boolean): boolean {
     if (st.on) return true;
     st.on = true;
     lmDiagLongTasks(true);
-    /* only what happens from now on is sent: the earlier counts are marked done; a new reporting session */
+    /* only what happens from now on is sent: earlier counts/samples are cleared from pending report baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) lmErrorGroupSettled(g); }
+    lmErrorGroupMemo.last = null;
     st.session = lmDiagRandom(16);
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
     lmDiagSchedule(LM_DIAG_INTERVAL_MS);
@@ -1780,9 +2033,10 @@ function lmDiagStop(): void {
     st.tries = 0;
     st.session = '';
     lmDiagLongTasks(false);
-    /* the counts not yet sent are cleared: nothing collected while it was on goes later */
+    /* the counts and samples not yet sent are cleared: nothing collected while it was off/before goes later */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) lmErrorGroupSettled(g); }
+    lmErrorGroupMemo.last = null;
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }
 /* #254 BGI-R10: is the event being handled now the player's own use of the switch "Send anonymous error reports"

@@ -715,7 +715,9 @@ var LM_DELTIO_PING_MS = 3000;
                     log('captcha', 'The server asks for a captcha (type ' + cv + '). Legend Mod cannot show it: spawning stays locked on this server.');
                     /* #264 DCE-03: a count only */
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('deltio.captcha');
+                        window.lmDiagCode('deltio.captcha', undefined, undefined, {
+                            stage: 'handshake', outcome: 'captcha', obj: 'deltio', code: Math.max(0, Math.min(9999, cv || 0)), state: 'menu'
+                        });
                 }
                 return r;
             }
@@ -979,7 +981,11 @@ var LM_DELTIO_PING_MS = 3000;
         var first = !l || !l.established;
         /* #264 DCE-03: a count only, by whether the connection had been established (no address, no reason text) */
         if (typeof window.lmDiagCode === 'function')
-            window.lmDiagCode('deltio.refused', first ? 'at-start' : 'later');
+            window.lmDiagCode('deltio.refused', first ? 'at-start' : 'later', undefined, {
+                stage: first ? 'handshake' : 'open', outcome: 'refused', obj: 'deltio', code: Math.max(0, Math.min(9999, code || 0)),
+                state: first ? 'connecting' : 'playing',
+                vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
+            });
         log('', 'The server refused this client (code ' + code + (why ? ', "' + why + '"' : '') + ') at ' + url +
             (first ? ': its list entry is hidden for this session, no automatic retry' : ': no automatic retry'), true);
         if (first && typeof window._lmDeltioListHide === 'function')

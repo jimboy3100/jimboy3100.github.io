@@ -211,7 +211,9 @@
                 else {
                     /* #264 DCE-03: a purchase the server refused for another reason than missing coins (2) */
                     if (spResult !== 2 && typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('shop.purchase-failed', 'server');
+                        window.lmDiagCode('shop.purchase-failed', 'server', undefined, {
+                            stage: 'purchase', outcome: 'server-refused', obj: 'shop', code: Math.max(0, Math.min(9999, Number(spResult) || 0))
+                        });
                     var handledFailure = false;
                     if (entryCurrent &&
                         pendingPurchase &&

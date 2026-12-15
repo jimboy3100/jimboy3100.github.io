@@ -26,7 +26,7 @@
             /* #212: JSON that is no settings object (the defaults replace it at the next save): one raw copy first */
             if (rawSettings !== null && !settings) { try { window.lmUtil.lsKeepBroken('ogarioSettings', (window.lmStore || window.localStorage).getItem('ogarioSettings')); } catch (eKeep) { } }
             /* #264 DCE-03: a saved settings value that is no settings object, and a failed migration below (counts only) */
-            if (rawSettings !== null && !settings && typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'broken-save');
+            if (rawSettings !== null && !settings && typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'broken-save', undefined, { stage: 'load', outcome: 'corrupt', obj: 'settings' });
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
@@ -61,7 +61,7 @@
                     _lmMigrationSaved = false;
                     this._lmSettingsReadBlocked = true;
                     console.warn('[LM] Gameplay migration unavailable; persistence paused.');
-                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'migration');
+                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'migration', undefined, { stage: 'migrate', outcome: 'error', obj: 'settings' });
                 }
             }
             if (_lmMigrationSaved) {
@@ -158,7 +158,9 @@
                      * the caller still gets the error and the next save writes every setting */
                     if (!saved && !_lmSettingsUnsaved) { try { if (window.toastr) toastr.warning(lmT(this._lmSettingsReadBlocked ? 'game1.storage.settingsPaused' : 'modules.smalltools.storageFull')); } catch (eW) { } }
                     /* #254: a typed diagnostic code, once per run of failed saves */
-                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') window.lmDiagCode('settings.save-failed');
+                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') window.lmDiagCode('settings.save-failed', undefined, undefined, {
+                        stage: 'write', outcome: this._lmSettingsReadBlocked ? 'forbidden' : 'refused', obj: 'settings'
+                    });
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }

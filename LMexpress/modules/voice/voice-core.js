@@ -323,8 +323,12 @@ var LmVoiceCoreLib = (function () {
                 if (gen !== this.generation)
                     return null;
                 /* #254: a typed diagnostic code; a refused permission is its own (expected) code */
-                if (typeof window.lmDiagCode === 'function')
-                    window.lmDiagCode(err && err.name === 'NotAllowedError' ? 'voice.media-denied' : 'voice.media-failed');
+                if (typeof window.lmDiagCode === 'function') {
+                    var denied = err && err.name === 'NotAllowedError';
+                    window.lmDiagCode(denied ? 'voice.media-denied' : 'voice.media-failed', undefined, undefined, {
+                        stage: 'getUserMedia', outcome: denied ? 'denied' : 'error', obj: video ? 'video' : 'audio'
+                    });
+                }
                 throw err;
             }
             if (gen !== this.generation) {

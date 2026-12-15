@@ -4982,9 +4982,9 @@ groups.on() && (() => {
     run(0, { player: false, tile: 3, _reconnectAttempts: 8, _lmCloseEv: { code: 1006, clean: false } }, evT);
     run(0, { player: false, tile: 5, _reconnectAttempts: 8, _openedAt: 500, _lmWorldAt: 400, _lmCloseEv: { code: 1000, clean: true } }, evW);
     const base = { net: 'online', vis: 'visible' };
-    const wantP = { obj: 'player', tries: 9, max: 8, ...base, next: 'stop', close: 'none', clean: 'unknown', phase: 'not-created', nRefused: 8, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
-    const wantT = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'abnormal', clean: 'no', phase: 'never-opened', nRefused: 0, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
-    const wantW = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'normal', clean: 'yes', phase: 'world', nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 1, episodeS: 0, worldAgeS: 1, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantP = { obj: 'player', tries: 9, max: 8, ...base, next: 'stop', close: 'none', clean: 'unknown', phase: 'not-created', nRefused: 8, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, trail: ['never-opened', 'not-created', 'not-created', 'not-created', 'not-created', 'not-created', 'not-created', 'not-created', 'not-created'], main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantT = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'abnormal', clean: 'no', phase: 'never-opened', nRefused: 0, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, trail: ['never-opened'], main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantW = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'normal', clean: 'yes', phase: 'world', nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 1, episodeS: 0, worldAgeS: 1, trail: ['world'], main: 'down', tiles: 1, tilesOpen: 1 };
     check('#264 DCE-13: a reconnect give-up carries its episode\'s evidence from the retry owner (failing object, close code class and cleanliness before the reset, the phase each attempt reached, budget, next step, main connection, Full Map tiles); a player\'s 8 refused constructions, a tile closed 1006 before it opened, a tile that had its world',
         J(evP) === J([J(wantP)]) && J(evT) === J([J(wantT)]) && J(evW) === J([J(wantW)]), [evP, evT, evW].map((x) => x.join()).join(' | '));
 })();

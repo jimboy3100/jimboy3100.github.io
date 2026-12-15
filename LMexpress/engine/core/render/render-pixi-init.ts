@@ -843,18 +843,21 @@
             this._lmPixiOff = true;
             if (!P) return;
             P.err = String((e && (e as {message?: unknown}).message) || e).slice(0, 200);
-            var step = this._lmPixiFailStep(P), next = this._lmPixiKind();
+            var step = this._lmPixiFailStep(P), next = this._lmPixiKind(), visNow = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible';
             this._lmPixiRetryAt = step ? -1 : 0;
             console.warn('[LM PixiJS] not available, Canvas2D draws:', P.err +
                 (step === 'rebuild' ? ' (made again once)' : step === 'next' ? ' (next: ' + next + ')' : ''));
             if (this._lmPixiWait !== P) this._lmPixiDrop();
             else this._lmPixiWaitEnd(P);
             P.state = 'failed';
-            /* #254: a backend handed over to the next one (its message is not sent) */
-            /* #264 DCE-02: the failed backend and how it failed (library, timeout, init) as the reason, the next one as the step */
+            /* #254 / #264 DCE-02 / DCE-14: capture failed backend, failure cause, next target and rebuild step before reset */
             if (step !== 'rebuild' && typeof window.lmDiagCode === 'function') {
+                var rCause = !P.libOk ? 'library' : P.timedOut ? 'timeout' : P.unsupported ? 'unsupported' : 'init';
+                var rFrom = P.kind === 'webgl' || P.kind === 'webgpu' || P.kind === 'canvas' ? P.kind : 'pixi';
+                var rTo = step === 'next' ? (next === 'webgl' || next === 'webgpu' || next === 'canvas' ? next : 'canvas2d') : 'canvas2d';
                 window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (!P.libOk ? 'library' : P.timedOut ? 'timeout' : 'init'),
-                    { next: step === 'next' ? String(next) : 'canvas2d' });
+                    { next: step === 'next' ? String(next) : 'canvas2d' },
+                    { from: rFrom, to: rTo, cause: rCause, rebuilt: this._lmPixiRebuilt ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow });
             }
             if (step !== 'rebuild') this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
         },
@@ -947,8 +950,16 @@
         _lmPixiMarkLost(P: LmPixiInitState) {
             if (this._lmPixi !== P) return false;
             if (!P.lost) {
-                /* #254: a typed diagnostic code (counted only; sent only with the player's consent) */
-                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('render.context-lost');
+                /* #254 / #264 DCE-14: capture pre-purge backend & visibility on GPU/GL context loss */
+                if (typeof window.lmDiagCode === 'function') {
+                    var lostKind = this._lmPixiBackendOf(P);
+                    window.lmDiagCode('render.context-lost', undefined, undefined, {
+                        from: lostKind === 'webgl' || lostKind === 'webgpu' || lostKind === 'canvas' ? lostKind : 'webgl',
+                        to: 'canvas2d',
+                        cause: 'context-lost',
+                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
+                    });
+                }
                 P.lost = true;
                 P.lostAt = 0;
                 P.textOwnPreparing = false;

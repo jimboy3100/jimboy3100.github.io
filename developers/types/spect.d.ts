@@ -496,9 +496,9 @@ interface Spect {
     /* #264 DCE-13: the last close event of this socket (read and cleared by onclose) and the reconnect episode the
      * give-up's diagnostic code describes (_lmRcNote per close, _lmRcEvidence at the give-up) */
     _lmCloseEv?: { code: number; clean: boolean } | null;
-    _lmRcEp?: { t0: number; nRefused: number; nNoOpen: number; nOpen: number; nWorld: number; lastWorld: number; close: string; clean: string; phase: string };
+    _lmRcEp?: { t0: number; nRefused: number; nNoOpen: number; nOpen: number; nWorld: number; lastWorld: number; close: string; clean: string; phase: string; trail: string[] };
     _lmRcNote(phase: string, worldAt: number, close: { code: number; clean: boolean } | null, refused: boolean): void;
-    _lmRcEvidence(): Record<string, string | number>;
+    _lmRcEvidence(): Record<string, string | number | string[]>;
     /* #137 gap 1: the main connection moved to another server of the same game: the unit's socket is
      * dropped as a lost one and its reconnect opens the new server (false: no player of ours) */
     _lmServerMove(): boolean;

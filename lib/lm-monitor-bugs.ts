@@ -21,11 +21,13 @@
         status: string; component: string; issue?: number | null; publish?: string;
         at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
         sampleContext?: string; expected?: string; observed?: string;
+        releaseCommit?: string; sourceMapping?: string;
+        places?: Array<{ frame: string; module: string; ts: string }>;
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
         /* #264 DCE-13: a code's registered call site and its evidence per distinct episode (the issue body shows the same) */
         producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceOther?: number;
-        evidence?: Array<{ ev: Record<string, string | number>; n: number; build: string; first: number; last: number }>;
+        evidence?: Array<{ ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
     interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number } }
@@ -92,10 +94,10 @@
             case 'world.reconnect-gave-up': return t('what.world.reconnect-gave-up', 'The game stopped reconnecting to the server');
             case 'multibox.reconnect-gave-up': return t('what.multibox.reconnect-gave-up', 'A multibox player stopped reconnecting');
             case 'fullmap.reconnect-gave-up': return t('what.fullmap.reconnect-gave-up', 'Full Map stopped reconnecting');
-            case 'relay.primary-refused': return t('what.relay.primary-refused', 'The team server refused the connection');
-            case 'relay.agile-unready': return t('what.relay.agile-unready', 'The team connection was not ready');
+            case 'relay.primary-refused': return t('what.relay.primary-refused', 'The primary team relay closed before becoming ready');
+            case 'relay.agile-unready': return t('what.relay.agile-unready', 'The Agile team relay closed before becoming ready');
             case 'perf.long-task': return t('what.perf.long-task', 'The game froze for a moment');
-            case 'world.refused': return t('what.world.refused', 'The game server closed the connection before the game started');
+            case 'world.refused': return t('what.world.refused', 'The game connection ended before the game started');
             case 'world.closed-abnormal': return t('what.world.closed-abnormal', 'The game connection broke while playing');
             case 'world.packet-rejected': return t('what.world.packet-rejected', 'A game message was malformed and skipped');
             case 'world.stall': return t('what.world.stall', 'The game world stopped updating for a moment');
@@ -113,6 +115,7 @@
             case 'world.illegal-step': return t('what.world.illegal-step', 'The game connection made a step it should not');
             case 'multibox.illegal-step': return t('what.multibox.illegal-step', 'A multibox player made a step it should not');
             case 'fullmap.illegal-step': return t('what.fullmap.illegal-step', 'A Full Map view made a step it should not');
+            case 'storage.flush-failed': return t('what.storage.flush-failed', 'Settings sync could not be saved');
             default: return code;
         }
     }
@@ -142,6 +145,7 @@
     /* the one action in flight (one at a time: a second click waits for its answer) */
     let busy = '';
     let controller: AbortController | null = null;
+    const detailFetched: Record<string, boolean> = Object.create(null);
 
     function say(id: string, text: string, warn: boolean): void {
         const s = el(id);
@@ -210,6 +214,20 @@
                 selected = selected === i.id ? '' : i.id;
                 if (!busy) actStatus('', false);
                 render();
+                if (selected === i.id && i.sampleBuild && !i.releaseCommit && !detailFetched[i.id]) {
+                    detailFetched[i.id] = true;
+                    const mine = session, gen = generation, targetId = i.id;
+                    gate.apiJson(ADMIN + '/incidents/' + targetId, { timeoutMs: 12000 }).then((raw) => {
+                        if (mine !== session || gen !== generation) return;
+                        const detail = (raw as { incident?: Incident }).incident;
+                        if (!detail) return;
+                        const idx = list.findIndex((x) => x.id === targetId);
+                        if (idx >= 0) {
+                            list[idx] = detail;
+                            if (selected === targetId) showDetail();
+                        }
+                    }).catch(() => { /* detail view keeps cached incident data cleanly */ });
+                }
             };
             tr.addEventListener('click', pick);
             tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
@@ -230,6 +248,15 @@
         a.setAttribute('rel', 'noopener noreferrer');
         return a;
     }
+    function blobLink(sha: string, frameOrPath: string, label?: string): HTMLElement | null {
+        const m = /^([A-Za-z0-9._/-]+)(?::(\d+))?/.exec(frameOrPath);
+        if (!/^[0-9a-f]{40}$/.test(sha) || !m || !m[1]) return null;
+        const a = make('a', label || frameOrPath);
+        a.setAttribute('href', REPO + 'blob/' + sha + '/' + m[1] + (m[2] ? '#L' + m[2] : ''));
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        return a;
+    }
     function showDetail(): void {
         const i = list.find((x) => x.id === selected);
         const box = el('lm-bugs-detail');
@@ -245,29 +272,60 @@
             .replace('{0}', fmt(i.occurrences)).replace('{1}', fmt(i.reports || 0)).replace('{2}', fmt(i.reportingSessions24h)));
         line(dl, t('d.seen', 'First / last seen'), when(i.firstSeen) + ' / ' + when(i.lastSeen));
         const builds = i.builds || {};
-        line(dl, t('d.version', 'Game version'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5).join(', ') || '—');
-        /* #264 DCE-02/04 (owner 2026-12-15: "the file, the method and everything needed for truly fixing it"): every
-         * piece of evidence the incident has, "not available" for what the reports do not carry. The code location is
-         * the built file as the client reported it (path:line:column function, up to 5 frames); the release of the first
-         * sample's build is found by its "Version" commit. The GitHub issue pins the links and maps a core bundle frame to
-         * its module with that release's own bundle source map (diagnostics.ts locateFrames) */
+        line(dl, t('d.version', 'Affected builds (occurrences)'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5)
+            .map((b) => b + ': ' + fmt(builds[b] || 0)).join(', ') || '—');
+        /* #264 DCE-02/04/14: every piece of evidence + release-pinned provenance + what is unknown */
         const NA = t('na', 'not available');
         const first = i.cls === 'first';
+        const pin = /^[0-9a-f]{40}$/.test(i.releaseCommit || '') ? String(i.releaseCommit) : '';
+        const places = Array.isArray(i.places) ? i.places : [];
+        const place0 = places[0] && places[0].frame === ((i.at || [])[0] || '') ? places[0] : null;
         const top = first ? /^([^:]+):(\d+)(?::(\d+))?(?: (.+))?$/.exec((i.at || [])[0] || '') : null;
         line(dl, t('d.file', 'File / function / line:column'), top ? top[1] + ' / ' + (top[4] || NA) + ' / ' + top[2] + ':' + (top[3] || '?') : first ? i.src + ' / ' + NA : NA);
         const stack = make('div');
-        for (const f of (first ? (i.at || []) : []).slice(0, 5)) stack.appendChild(make('div', f));
+        for (const f of (first ? (i.at || []) : []).slice(0, 5)) {
+            const pl = places.find((p) => p.frame === f);
+            const rowEl = make('div');
+            const lnk = pin ? blobLink(pin, f.split(' ')[0] || '', f) : null;
+            if (lnk) rowEl.appendChild(lnk);
+            else rowEl.appendChild(make('span', f));
+            if (pl && pl.module) {
+                rowEl.appendChild(make('span', ' -> '));
+                const ml = pin ? blobLink(pin, pl.module, pl.module) : null;
+                rowEl.appendChild(ml || make('span', pl.module));
+            }
+            if (pl && pl.ts) {
+                rowEl.appendChild(make('span', ' (TS: '));
+                const tl = pin ? blobLink(pin, pl.ts, pl.ts) : null;
+                rowEl.appendChild(tl || make('span', pl.ts));
+                rowEl.appendChild(make('span', ')'));
+            }
+            stack.appendChild(rowEl);
+        }
         line(dl, t('d.stack', 'First-party stack'), stack.children.length ? stack : NA);
+        if (first && place0 && place0.module) line(dl, t('d.mapping', 'Mapped module location'), place0.module + (place0.ts ? ' (' + place0.ts + '; TS line ' + NA + ')' : ''));
         if (first) {
             const other = make('div');
-            for (const v of (i.variants || []).slice(0, 3)) {
-                other.appendChild(make('div', v.build + (v.ctx ? ' (' + v.ctx + ')' : '') + ':'));
-                for (const f of v.at.slice(0, 5)) other.appendChild(make('div', '  ' + f));
+            const varList = (i.variants || []).slice(0, 3);
+            if (varList.length) {
+                const det = make('details');
+                det.appendChild(make('summary', fmt(varList.length) + ' caller chain variant(s)'));
+                for (const v of varList) {
+                    det.appendChild(make('div', v.build + (v.ctx ? ' (' + v.ctx + ')' : '') + ':'));
+                    for (const f of v.at.slice(0, 5)) det.appendChild(make('div', '  ' + f));
+                }
+                other.appendChild(det);
             }
             line(dl, t('d.variants', 'Other caller chains'), other.children.length ? other : NA);
         }
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
-        if (i.sampleBuild && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(i.sampleBuild)) {
+        if (pin && i.sampleBuild) {
+            const a = make('a', i.sampleBuild + ' (' + pin.slice(0, 8) + ')');
+            a.setAttribute('href', REPO + 'commit/' + pin);
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+            line(dl, t('d.release', 'Source at that release'), a);
+        } else if (i.sampleBuild && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(i.sampleBuild)) {
             const a = make('a', t('d.releaseLink', 'Find the release commit "Version {0}"').replace('{0}', i.sampleBuild));
             a.setAttribute('href', REPO + 'search?q=%22Version+' + encodeURIComponent(i.sampleBuild) + '%22&type=commits');
             a.setAttribute('target', '_blank');
@@ -282,8 +340,12 @@
         for (const part of (i.sampleContext || '').split(',')) { const kv = part.split('='); if (kv[0] && kv[1]) ctx[kv[0]] = kv[1]; }
         line(dl, t('d.context', 'Mode / state / tab'), ctx['mode'] ? ctx['mode'] + ' / ' + (ctx['state'] || NA) + ' / ' + (ctx['vis'] || NA) : NA);
         if (i.kind === 'resource') line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by'] || NA);
-        if (/^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(i.src)) {
-            line(dl, t('d.recovery', 'Close code / attempt / next step'), (i.fn || NA) + ' / ' + (ctx['try'] || NA) + ' / ' + (ctx['next'] || NA));
+        if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|deltio\.refused|relay\.)/.test(i.src)) {
+            const lastEv = (i.evidence || []).slice().sort((a, b) => b.last - a.last)[0];
+            const evMap = lastEv && lastEv.ev ? lastEv.ev : null;
+            line(dl, t('d.recovery', 'Close code / attempt / next step'),
+                (evMap ? String(evMap['close'] || i.fn || NA) + ' (clean: ' + String(evMap['clean'] || NA) + ') / ' + String(evMap['tries'] === undefined ? (ctx['try'] || NA) : evMap['tries']) + (evMap['max'] !== undefined ? ' of ' + String(evMap['max']) : '') + ' / ' + String(evMap['next'] || ctx['next'] || NA)
+                    : (i.fn || NA) + ' / ' + (ctx['try'] || NA) + ' / ' + (ctx['next'] || NA)));
         }
         const envs = i.environments || {};
         line(dl, t('d.envs', 'Browser / system / device / renderer'), Object.keys(envs).sort((a, b) => (envs[b] || 0) - (envs[a] || 0)).slice(0, 3)
@@ -292,18 +354,38 @@
         line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), ctx['role'] || NA);
         if (/^loader\./.test(i.src)) line(dl, t('d.loaderBy', 'Feature or file / start time'), (ctx['by'] || NA) + ' / ' + (ctx['took'] || NA));
         if (/\.illegal-step$/.test(i.src)) line(dl, t('d.step', 'Step (from-to-next)'), ctx['stage'] || NA);
-        /* #264 DCE-13: the registered call site and the evidence of each distinct episode (n times, build, fields) */
-        if (i.producer) line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), i.producer);
+        /* #264 DCE-13 / DCE-14: registered code site (with commit link when available) and evidence per distinct episode */
+        if (i.producer) {
+            const prodPath = i.producer.split(' ')[0] || '';
+            const prodLink = pin && prodPath ? blobLink(pin, prodPath, i.producer) : null;
+            line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), prodLink || i.producer);
+        }
         if (i.evidenceState) {
             const evBox = make('div');
-            evBox.appendChild(make('div', i.evidenceState === 'complete' ? t('d.evComplete', 'Complete') : i.evidenceState === 'partial'
+            const summaryTxt = i.evidenceState === 'complete' ? t('d.evComplete', 'Complete') : i.evidenceState === 'partial'
                 ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0))
-                : t('d.evNone', 'Symptom only: these versions sent no evidence')));
-            for (const s of (i.evidence || []).slice(0, 6)) {
-                evBox.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' + Object.keys(s.ev).map((k) => k + '=' + String(s.ev[k])).join(', ')));
+                : t('d.evNone', 'Symptom only: these versions sent no evidence');
+            evBox.appendChild(make('div', summaryTxt + (i.evidenceOther ? ' (+' + fmt(i.evidenceOther) + ' overflow shapes)' : '')));
+            const samples = (i.evidence || []).slice(0, 6);
+            if (samples.length) {
+                const det = make('details');
+                det.setAttribute('open', '');
+                det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s)'));
+                for (const s of samples) {
+                    det.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' +
+                        Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ')));
+                }
+                evBox.appendChild(det);
             }
             line(dl, t('d.evidence', 'Evidence per episode'), evBox);
         }
+        const unknowns = i.src === 'perf.long-task' ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
+            : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
+            : first && !pin ? t('d.unkBuild', 'Release commit unverified; classic build emits built .js line numbers only (no TS line map).')
+            : first ? t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).')
+            : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
+            : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
+        line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
@@ -382,6 +464,7 @@
         el('lm-bugs-rows').replaceChildren();
         el('lm-bugs-detail').hidden = true;
         actStatus('', false);
+        for (const k of Object.keys(detailFetched)) delete detailFetched[k];
     }
 
     const gate = C.createGate({

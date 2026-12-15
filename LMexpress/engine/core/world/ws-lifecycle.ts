@@ -147,9 +147,12 @@
             var _lmCommitNow = this._lmConnCommit;
             var _lmCloseIntent: LmConnIntent | null = _lmCommitNow && _lmCommitNow.seq === closeSeq ? _lmCommitNow
                 : (typeof this._lmConnIntent === 'function' ? this._lmConnIntent() : null);
-            /* the closed life, read before the hooks below (#146 LM-B01 follow-up: a connect() inside
-             * them makes a new one) */
+            /* the closed life and pre-reset diagnostic snapshot, read before hooks/resets clear them */
             var _lmClosedAlive = !!this.play;
+            var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
+            var _lmCloseOpenAt = this._connOpenTime || 0;
+            var _lmCloseSock = (t && (t.currentTarget || t.target)) || this.socket || null;
+            var _lmWatchDropped = !!(this._lmConnWatchClosed && _lmCloseSock && this._lmConnWatchClosed === _lmCloseSock);
             /* #253 ROOT-A03-01: the team relay join still pending for this game connection (and a Create
              * poll waiting for its party token) end with it, as in closeConnection (ws-close.js), before
              * the hooks below: a connect() inside them makes its own join, and a relay that opens during
@@ -254,14 +257,49 @@
                 this._lmReconnWs = null;
                 this._lmReconnGaveUpWs = null;
             }
-            /* #264 DCE-03: the main game socket refused before its world (why: the phase, or outdated) or closed
-             * abnormally while playing (why: the kind of close code); a normal close (1000), a replaced connection and
-             * the replay URL are no fault. Fixed words only: no address, no reason text */
+            /* #264 DCE-03 / DCE-14: main game socket refused or closed abnormally — capture full pre-reset close evidence */
+            var _lmCloseOwned = !_lmCloseIntent || typeof this._lmConnOwns !== 'function' || this._lmConnOwns(_lmCloseIntent);
             if (this === window.legendmod && !_lmSuperseded && _lastHost !== 'imsolo.pro.replay' && typeof window.lmDiagCode === 'function') {
-                var _lmCc = t && +t.code || 0;
-                if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated');
-                else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world');
-                else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other');
+                var _lmCc = t && typeof t.code === 'number' ? t.code : -1;
+                var _lmClean = t && typeof t.wasClean === 'boolean' ? (t.wasClean ? 'yes' : 'no') : 'unknown';
+                var _lmCloseCls = _lmCc < 0 ? 'unknown' : _lmCc === 1000 ? 'normal' : _lmCc === 1001 ? 'away' : _lmCc === 1006 ? 'abnormal' : _lmCc === 1008 ? 'policy' : _lmCc === 1009 ? 'too-big'
+                    : _lmCc === 1011 ? 'server-error' : _lmCc === 1012 ? 'restart' : _lmCc === 1013 ? 'try-later' : _lmCc >= 4000 && _lmCc <= 4999 ? 'app' : 'other';
+                var _lmWhyTxt = String((t && t.reason) || '');
+                var _lmOrigin = _lmWatchDropped ? (/overflow/i.test(_lmWhyTxt) ? 'local-overflow' : 'local-watchdog')
+                    : /cannot open /i.test(_lmWhyTxt) ? 'local-throw'
+                    : _lmCc > 0 ? 'remote-or-net' : 'unknown';
+                var _lmSrvFam = _lmRoomWs ? 'room' : (this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally') ? this.serverType
+                    : _lmAddrHostIs(lastWs, ['agar.io', 'miniclippt.com']) ? 'agario' : 'other';
+                var _lmRen = 'other';
+                try {
+                    var _dr = window.drawRender as unknown as { _lmPixi?: unknown; _lmPixiOff?: boolean; _lmPixiBackendOf?: (p: unknown) => string } | undefined;
+                    if (_dr && _dr._lmPixi && typeof _dr._lmPixiBackendOf === 'function') {
+                        var _rk = _dr._lmPixiBackendOf(_dr._lmPixi);
+                        _lmRen = _rk === 'webgpu' ? 'webgpu' : _rk === 'canvas' ? 'canvas' : 'webgl2';
+                    } else if (_dr && _dr._lmPixiOff) _lmRen = 'canvas';
+                } catch (eR) { }
+                var _lmNowMs = Date.now();
+                var _lmConnEv: Record<string, string | number | string[]> = {
+                    phase: _closePhase,
+                    close: _lmCloseCls,
+                    clean: _lmClean,
+                    origin: _lmOrigin,
+                    server: _lmSrvFam,
+                    world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
+                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || 0)),
+                    max: this.serverType === 'deltio' ? 10 : 8,
+                    openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
+                    net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
+                    vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                    ren: _lmRen,
+                    next: _lmOutdated ? 'outdated' : (_isPrivateServer && _lmCloseOwned) ? 'retry' : 'none'
+                };
+                if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
+                if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
+                (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]> })._lmLastConnDiagEv = _lmConnEv;
+                if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv);
+                else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv);
+                else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv);
             }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try { window._lmRoomOnClose(lastWs); } catch (e) { }
@@ -282,7 +320,6 @@
             /* ── Private server auto-reconnect with proper backoff ── */
             /* #232 ARCH-R09: only while the closed connection's intent still owns the connection (above); the
              * master path keeps its own generation checks (onDisconnect's delayed retries) */
-            var _lmCloseOwned = !_lmCloseIntent || typeof this._lmConnOwns !== 'function' || this._lmConnOwns(_lmCloseIntent);
             if (_isPrivateServer && !_lmOutdated && !_lmSuperseded && _lmCloseOwned) {
                 this._lmReconnIntent = _lmCloseIntent;
                 /* Cancel any pending reconnect timer to prevent parallel chains */
@@ -454,11 +491,16 @@
                     o._lmConnAt = Date.now();
                     var log = o._lmConnLog || (o._lmConnLog = []);
                     log.push(s);
-                    if (log.length > 8) log.shift();
+                    if (log.length > 24) log.shift();
                     /* #225 3E: the main connection's steps for the role timing's interruption and recovery rows (a throwing profiler never fails a step) */
                     if (o === window.legendmod && window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.conn(s, w); } catch (eP) { } }
-                    /* #254: the main connection's reconnects gave up (a typed diagnostic code; not counted offline) */
-                    if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function') window.lmDiagCode('world.reconnect-gave-up');
+                    /* #254 / #264 DCE-14: main connection gave up with event-time close/trail evidence (not counted offline) */
+                    if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function') {
+                        var gaveEv = Object.assign({}, (o as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]> })._lmLastConnDiagEv || {
+                            phase: 'connecting', close: 'unknown', clean: 'unknown', origin: 'unknown', world: 'no', tries: 0, max: 8
+                        }, { next: 'stop', trail: log.slice(-16) });
+                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv);
+                    }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });
                     }

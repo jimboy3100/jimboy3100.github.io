@@ -683,9 +683,19 @@
                 }
             }
             catch (renderError) {
-                /* #264 DCE-03: a frame that threw and was survived (a count; the error's text stays local) */
-                if (typeof window.lmDiagCode === 'function')
-                    window.lmDiagCode('caught.render', 'frame');
+                /* #264 DCE-03 / DCE-14: a frame that threw and was survived (backend/vis/errCount captured before reset) */
+                if (typeof window.lmDiagCode === 'function') {
+                    var rPx = drawRender._lmPixi;
+                    var rFrom = rPx && !rPx.lost && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(rPx) : 'canvas2d';
+                    var rErrN = rPx && typeof rPx.prepareErr === 'number' ? Math.max(0, Math.min(999, rPx.prepareErr)) : 1;
+                    window.lmDiagCode('caught.render', 'frame', undefined, {
+                        from: rFrom === 'webgl' || rFrom === 'webgpu' || rFrom === 'canvas' ? rFrom : 'canvas2d',
+                        to: 'none',
+                        cause: 'frame-error',
+                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                        frameErr: rErrN
+                    });
+                }
                 if (!drawRender._lastRenderErrorLog || Date.now() - drawRender._lastRenderErrorLog > 5000) {
                     drawRender._lastRenderErrorLog = Date.now();
                     console.error('[LM RENDER] Frame failed:', renderError);
@@ -726,9 +736,21 @@
                         if (_gap > 200 && _gap <= 3000 && !drawRender._lmStallLogged) {
                             drawRender._lmStallLogged = Date.now();
                             drawRender._lmStallCount = (drawRender._lmStallCount || 0) + 1;
-                            /* #264 DCE-03: once per stall, by whether the player was in a life */
-                            if (typeof window.lmDiagCode === 'function')
-                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle');
+                            /* #264 DCE-03 / DCE-14: world update gap + measured rate/queue/renderer + active freeze summary (zero new profiling) */
+                            if (typeof window.lmDiagCode === 'function') {
+                                var _stPx = drawRender._lmPixi, _stRen = _stPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_stPx) : '';
+                                var _stEv = {
+                                    kind: 'stall',
+                                    ms: Math.max(0, Math.min(300000, Math.round(_gap))),
+                                    state: _fl.play ? 'playing' : 'idle',
+                                    vis: 'visible',
+                                    ren: _stRen === 'webgpu' ? 'webgpu' : _stRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _stPx ? 'webgl2' : 'other',
+                                    pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
+                                    bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
+                                    fz: window.clientProfiler && window.clientProfiler.freeze && window.clientProfiler.freeze.on ? 'on' : 'off'
+                                };
+                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle', undefined, _stEv);
+                            }
                             /* Only log every 3rd short stall to avoid console spam */
                             if (drawRender._lmStallCount % 3 === 1) {
                                 console.warn('[LM STALL] No world update for ' + _gap + ' ms (#' + drawRender._lmStallCount + ')', {
@@ -744,6 +766,19 @@
                         /* Major freeze: >3 s */
                         if (_gap > 3000 && !drawRender._lmFreezeLogged) {
                             drawRender._lmFreezeLogged = Date.now();
+                            if (typeof window.lmDiagCode === 'function') {
+                                var _mjPx = drawRender._lmPixi, _mjRen = _mjPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_mjPx) : '';
+                                window.lmDiagCode('world.stall', _fl.play ? 'major-playing' : 'major-idle', undefined, {
+                                    kind: 'major-stall',
+                                    ms: Math.max(0, Math.min(300000, Math.round(_gap))),
+                                    state: _fl.play ? 'playing' : 'idle',
+                                    vis: 'visible',
+                                    ren: _mjRen === 'webgpu' ? 'webgpu' : _mjRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _mjPx ? 'webgl2' : 'other',
+                                    pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
+                                    bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
+                                    fz: window.clientProfiler && window.clientProfiler.freeze && window.clientProfiler.freeze.on ? 'on' : 'off'
+                                });
+                            }
                             /* host only: the address may carry a token */
                             var _flHost = (/^[a-z][a-z0-9+.\-]*:\/\/(?:[^\/?#@]*@)?(\[[^\]\/?#]*\]|[^\/?#:]+)/i.exec(String(_fl.ws || '')) || [])[1] || '';
                             console.warn('[LM FREEZE] No world update for ' + _gap + ' ms while connected', {

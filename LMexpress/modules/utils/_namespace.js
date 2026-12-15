@@ -561,7 +561,7 @@
             this.warned = true;
             try {
                 if (typeof window.lmDiagCode === 'function')
-                    window.lmDiagCode('storage.flush-failed');
+                    window.lmDiagCode('storage.flush-failed', undefined, undefined, { stage: 'flush', outcome: this.broken ? 'corrupt' : 'refused', obj: 'storage' });
             }
             catch (e) { }
             /* the player is told once, as the owners' own storage-full path did when they wrote their keys themselves */

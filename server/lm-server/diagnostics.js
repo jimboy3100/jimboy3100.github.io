@@ -60,6 +60,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.cleanEvidence = cleanEvidence;
 exports.addEvidence = addEvidence;
+exports.addEvidenceOther = addEvidenceOther;
 exports.evidenceText = evidenceText;
 exports.sourceMapAt = sourceMapAt;
 exports.mapBundleFrame = mapBundleFrame;
@@ -145,45 +146,48 @@ exports.DIAG_CODES = Object.freeze({
     'loader.boot-degraded': { component: 'loader', category: 'errors' },
     'world.illegal-step': { component: 'world', category: 'errors' },
     'multibox.illegal-step': { component: 'multibox', category: 'errors' },
-    'fullmap.illegal-step': { component: 'multibox', category: 'errors' }
+    'fullmap.illegal-step': { component: 'multibox', category: 'errors' },
+    'storage.flush-failed': { component: 'settings', category: 'errors' }
 });
 /* #264 DCE-02: what each code's boundary expects and what the code means was observed instead (fixed text of this
- * service, the same for every report; the reason word of the report says which case) */
+ * service, the same for every report; the reason word of the report says which case).
+ * #264 DCE-14: abnormal close 1006 is never presented as proof that the server refused/blocked the connection. */
 const EXPECT = Object.freeze({
-    'render.context-lost': ['the WebGL/WebGPU context stays alive', 'the browser took the graphics context away'],
-    'render.fallback': ['the chosen PixiJS backend starts', 'it failed (reason: backend-library, -timeout or -init) and the next backend took over'],
-    'loader.feature-failed': ['a feature script downloads and starts', 'its download failed or did not end in 20 s while online (reason: download or timeout; by: the feature id)'],
-    'settings.save-failed': ['the settings are written to the browser storage', 'the storage refused the write'],
-    'challenges.ledger-failed': ['challenge progress is written', 'the write failed'],
-    'challenges.ledger-corrupt': ['saved challenge progress reads back valid', 'it read back damaged'],
-    'replay.library-failed': ['the replay library (IndexedDB) opens', 'it did not open'],
-    'replay.storage-full': ['a replay is stored', 'the storage quota was reached'],
-    'voice.media-denied': ['the microphone or camera is allowed', 'the player or browser refused it (expected outcome, not a fault)'],
-    'voice.media-failed': ['the microphone or camera starts', 'it failed to start'],
-    'world.reconnect-gave-up': ['the game reconnects after a drop', 'every reconnect attempt failed and it stopped'],
-    'multibox.reconnect-gave-up': ['a multibox unit reconnects after a drop', 'it stopped after its attempts'],
-    'fullmap.reconnect-gave-up': ['a Full Map spectator reconnects after a drop', 'it stopped after its attempts'],
-    'relay.primary-refused': ['the team relay accepts the connection', 'it closed 5 times in a row before giving an id (reason: the close code)'],
-    'relay.agile-unready': ['the Agile relay socket becomes ready', 'it closed before it was ready (reason: the close code)'],
-    'perf.long-task': ['main-thread tasks stay short', 'a task blocked the page (reason: its size)'],
-    'world.refused': ['the game server accepts the connection and sends the world', 'it closed before the world (reason: the phase reached, or outdated)'],
-    'world.closed-abnormal': ['the game socket stays open while playing or closes normally (1000)', 'it closed abnormally (reason: dropped 1006, timeout, overflow, server code, other)'],
-    'world.packet-rejected': ['every game message is well formed', 'a message was rejected by its handler or cut short (reason)'],
-    'world.stall': ['world updates arrive continuously while connected and visible', 'none arrived for 200 ms to 3 s'],
-    'deltio.refused': ['the delt.io server accepts this client', 'it refused it (close 1007 or invalid protocol)'],
-    'deltio.captcha': ['the delt.io server lets the player spawn', 'it asked for a captcha Legend Mod cannot show'],
-    'login.failed': ['a login started by the player completes', 'it failed (reason: google, server-refused)'],
-    'shop.purchase-failed': ['a purchase the player confirmed completes', 'the server refused it for another reason than missing coins'],
-    'caught.render': ['every frame draws', 'a frame threw and was skipped'],
-    'caught.connect': ['a game socket opens', 'the browser refused to open it'],
-    'caught.settings': ['saved settings read back and migrate', 'they were not a settings object, or the migration failed (reason)'],
-    'replay.clip-empty': ['a video clip the player stopped is saved', 'the recorder delivered no data, nothing was saved'],
-    'replay.clip-failed': ['a video clip the player stopped is saved', 'the recorder failed while stopping, nothing was saved'],
-    'loader.boot-failed': ['the page starts and shows the menu', 'the boot screen stopped (reason: failed, a required file or the start failed; stalled, no progress for 30 s; stage: its reason word; by: the first file it named)'],
-    'loader.boot-degraded': ['the page starts without a fallback and within 30 s', 'it started only after a supported fallback (fallback), with an optional file failed (optional-failed: a core bundle file, its modules then came one by one) or after 30 s (slow); took: the start time bucket'],
-    'world.illegal-step': ['every step of the main connection follows its transition table (ws-lifecycle.ts _lmConnTable)', 'a step outside the table was refused (reason: the step\'s word; stage: from-to-next)'],
-    'multibox.illegal-step': ['every step of a multibox unit follows its table (mb-players.ts unitTable)', 'a step outside the table was refused (reason: the step\'s word; stage: from-to-next)'],
-    'fullmap.illegal-step': ['every step of a Full Map tile or the in-game spectator follows its table (spect.ts Spect._lmTileTable)', 'a step outside the table was counted and applied (reason: the step\'s word; stage: from-to-next)']
+    'render.context-lost': ['the WebGL/WebGPU context stays alive', 'the browser reported graphics context loss (reason: GPU reset, tab/resource limit, or driver reset; close cause not directly inspectable)'],
+    'render.fallback': ['the chosen PixiJS backend starts', 'initialization failed (reason: library, timeout, unsupported, or init; captured pre-reset stage and target fallback backend)'],
+    'loader.feature-failed': ['a feature script downloads and starts', 'its download failed or timed out after 20 s while online (reason: download or timeout; by: feature id)'],
+    'settings.save-failed': ['the settings are written to browser storage', 'browser storage refused the write or was read-blocked'],
+    'challenges.ledger-failed': ['challenge progress is written', 'storage write failed'],
+    'challenges.ledger-corrupt': ['saved challenge progress reads back valid', 'stored ledger failed integrity/parse check'],
+    'replay.library-failed': ['the replay library (IndexedDB) opens', 'IndexedDB open or transaction failed'],
+    'replay.storage-full': ['a replay is stored', 'browser storage quota was reached (QuotaExceededError)'],
+    'voice.media-denied': ['the microphone or camera is allowed', 'the user or browser denied media permission (expected outcome, not a code defect)'],
+    'voice.media-failed': ['the microphone or camera starts', 'media device capture failed or produced no live track'],
+    'world.reconnect-gave-up': ['the game reconnects after a drop', 'reconnect budget/duration was exhausted and stopped (inspect close class, origin, phase reached, and tries before stopping)'],
+    'multibox.reconnect-gave-up': ['a multibox unit reconnects after a drop', 'unit reconnect budget exhausted after 8 tries (inspect close class, phase reached, and main connection state)'],
+    'fullmap.reconnect-gave-up': ['a Full Map spectator reconnects after a drop', 'spectator reconnect budget exhausted after 8 tries and scheduled 3 min slow retry (inspect close class, phase, tiles open, and main connection state)'],
+    'relay.primary-refused': ['the primary team relay becomes ready', 'it closed 5 times in a row before becoming ready (close 1006 is an abnormal closure — network/proxy/process drop — not proof of server refusal)'],
+    'relay.agile-unready': ['the Agile team relay becomes ready', 'it closed before becoming ready (close 1006 is an abnormal closure, not proof of server refusal)'],
+    'perf.long-task': ['main-thread tasks stay short', 'the browser Long Tasks API observed blocking task(s) >= 100 ms or repeated 50-99 ms bursts while visible (blocking JS function not exposed by API)'],
+    'world.refused': ['the game connection opens and receives the world', 'the connection ended before receiving the world (outdated client or pre-world close; abnormal close 1006 is not proof of server refusal)'],
+    'world.closed-abnormal': ['an active game connection stays open or closes normally (1000)', 'the connection ended abnormally after world start (close class 1006 is abnormal closure, not proof of server refusal; check origin local-watchdog/overflow vs remote-or-net)'],
+    'world.packet-rejected': ['every game message is well formed', 'a message was rejected by its handler or truncated (RangeError; inspect opcode and byte length)'],
+    'world.stall': ['world updates arrive continuously while connected and visible', 'no valid world update arrived for >200 ms (or >3 s major stall) while open and visible'],
+    'deltio.refused': ['the delt.io server accepts this client', 'connection closed with code 1007 or protocol/version mismatch message'],
+    'deltio.captcha': ['the delt.io server lets the player spawn', 'server requested a captcha that Legend Mod cannot render'],
+    'login.failed': ['a login started by the player completes', 'OAuth setup/exchange or game server auth failed (excluded cancelled popups; check provider and stage)'],
+    'shop.purchase-failed': ['a purchase the player confirmed completes', 'server returned an error code other than insufficient coins (2)'],
+    'caught.render': ['every frame prepares and draws cleanly', 'renderFrame threw an exception and was caught/reset so the loop continued'],
+    'caught.connect': ['new WebSocket(...) succeeds and opens', 'WebSocket constructor threw before opening'],
+    'caught.settings': ['saved settings read back and migrate', 'stored ogarioSettings was non-object/corrupt JSON or legacy migration threw'],
+    'replay.clip-empty': ['a stopped video clip produces encoded chunks', 'MediaRecorder stopped with zero non-empty chunks (nothing saved)'],
+    'replay.clip-failed': ['a stopped video clip finalizes and saves', 'MediaRecorder.stop threw before finishing'],
+    'loader.boot-failed': ['the page boot completes and displays the menu', 'boot stopped in failed or stalled stage before ready'],
+    'loader.boot-degraded': ['the page boots within 30 s without fallback or failed optional bundles', 'boot succeeded after recovery fallback, optional bundle failure, or >30 s elapsed'],
+    'world.illegal-step': ['main connection transitions follow ws-lifecycle.ts _lmConnTable', 'an out-of-table step was rejected at _lmConnTo'],
+    'multibox.illegal-step': ['multibox unit transitions follow mb-players.ts unitTable', 'an out-of-table step was rejected at lmStateTable'],
+    'fullmap.illegal-step': ['Full Map / spectator tile transitions follow spect.ts _lmTileTable', 'an out-of-table step was counted at lmStateTable'],
+    'storage.flush-failed': ['dirty lmStore document writes persist and verify on readback', 'storage write or post-write readback verification failed']
 });
 /* #264 DCE-02: a code's reason or stage and a resource's kind: one fixed word (the client's LM_DIAG_WHY); a resource
  * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
@@ -199,34 +203,173 @@ exports.ENV_VALUES = Object.freeze({
     renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
-const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'n']);
+const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'n']);
 const EV_COUNT = Object.freeze({ min: 0, max: 99 });
 const EV_SECONDS = Object.freeze({ min: 0, max: 86400 });
-/* a connection's reconnect episode, captured by its retry owner (unit-socket.ts) before the close resets its state:
- * the failing object (not the role in control), the last close (its CloseEvent code as a class, clean or not; none: the
- * browser refused to construct the socket), the furthest phase the last attempt reached, the attempts of the budget and
- * what each reached, the age of the last world update and the episode's length, the network and tab, what happens
- * next (a passive view's slow retry in 3 min, a player stops), the main connection and the Full Map tiles at that time */
+const EV_MS = Object.freeze({ min: 0, max: 300000 });
+const EV_CLOSE = Object.freeze(['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown']);
+const EV_SERVER = Object.freeze(['agario', 'expandingland', 'deltio', 'senpa', 'garix', 'sigmally', 'room', 'other']);
+const EV_NET = Object.freeze(['online', 'offline']);
+const EV_VIS = Object.freeze(['visible', 'hidden']);
+const EV_REN = Object.freeze(['webgl2', 'webgpu', 'canvas', 'other']);
 const RECONNECT_EVIDENCE = Object.freeze({
     obj: ['tile', 'spectator', 'follow', 'player'],
-    close: ['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown'],
+    close: EV_CLOSE,
     clean: ['yes', 'no', 'unknown'],
     phase: ['not-created', 'never-opened', 'opened', 'hello', 'world'],
     tries: EV_COUNT, max: EV_COUNT, nRefused: EV_COUNT, nNoOpen: EV_COUNT, nOpen: EV_COUNT, nWorld: EV_COUNT,
     worldAgeS: EV_SECONDS, episodeS: EV_SECONDS,
-    net: ['online', 'offline'], vis: ['visible', 'hidden'], next: ['slow-retry', 'stop'], main: ['ok', 'down'],
-    tiles: EV_COUNT, tilesOpen: EV_COUNT
+    net: EV_NET, vis: EV_VIS, next: ['slow-retry', 'stop'], main: ['ok', 'down'],
+    tiles: EV_COUNT, tilesOpen: EV_COUNT,
+    trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 }
+});
+const WORLD_EVIDENCE = Object.freeze({
+    phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
+    close: EV_CLOSE,
+    clean: ['yes', 'no', 'unknown'],
+    origin: ['local-watchdog', 'local-overflow', 'local-throw', 'remote-or-net', 'unknown'],
+    server: EV_SERVER,
+    world: ['yes', 'no'],
+    tries: EV_COUNT, max: EV_COUNT,
+    openS: EV_SECONDS, worldAgeS: EV_SECONDS,
+    net: EV_NET, vis: EV_VIS, ren: EV_REN,
+    next: ['retry', 'stop', 'outdated', 'none'],
+    trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
+});
+const RELAY_EVIDENCE = Object.freeze({
+    role: ['primary', 'agile'],
+    close: EV_CLOSE,
+    clean: ['yes', 'no', 'unknown'],
+    origin: ['local', 'policy', 'abnormal', 'remote', 'unknown'],
+    by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
+    ready: ['yes', 'no'],
+    tries: EV_COUNT,
+    openS: EV_SECONDS,
+    retryS: { min: 0, max: 3600 },
+    net: EV_NET, vis: EV_VIS,
+    next: ['agile-failover', 'retry-backoff', 'retry-5min', 'stop']
+});
+const LOADER_EVIDENCE = Object.freeze({
+    kind: ['boot', 'feature'],
+    stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
+    req: ['required', 'optional', 'feature'],
+    ok: { min: 0, max: 500 }, fail: { min: 0, max: 500 }, pend: { min: 0, max: 500 }, rec: { min: 0, max: 500 },
+    elapsedS: { min: 0, max: 3600 },
+    net: EV_NET
+});
+const RENDER_EVIDENCE = Object.freeze({
+    from: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'pixi', 'unknown'],
+    to: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'none', 'unknown'],
+    cause: ['library', 'timeout', 'unsupported', 'init', 'context-lost', 'frame-error', 'unknown'],
+    rebuilt: ['yes', 'no', 'unknown'],
+    step: { min: 0, max: 10 },
+    vis: EV_VIS,
+    frameErr: { min: 0, max: 999 }
+});
+const PERF_EVIDENCE = Object.freeze({
+    kind: ['long-task', 'stall', 'major-stall'],
+    ms: EV_MS,
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
+    vis: EV_VIS,
+    ren: EV_REN,
+    pps: { min: 0, max: 500 },
+    bufKB: { min: 0, max: 65536 },
+    fz: ['on', 'off'],
+    fzStalls: EV_COUNT,
+    fzMaxMs: EV_MS
+});
+const PACKET_EVIDENCE = Object.freeze({
+    cause: ['handler', 'truncated', 'other'],
+    op: { min: 0, max: 255 },
+    bytes: { min: 0, max: 1000000 },
+    server: EV_SERVER,
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown']
+});
+const OP_EVIDENCE = Object.freeze({
+    stage: ['load', 'migrate', 'write', 'flush', 'readback', 'open', 'save', 'stop', 'getUserMedia', 'connect', 'handshake', 'login', 'purchase', 'step', 'other'],
+    outcome: ['refused', 'quota', 'corrupt', 'denied', 'empty', 'error', 'captcha', 'server-refused', 'google', 'forbidden', 'unknown'],
+    obj: ['main', 'unit', 'tile', 'spectator', 'storage', 'audio', 'video', 'library', 'clip', 'account', 'shop', 'deltio', 'settings', 'socket', 'ledger'],
+    code: { min: 0, max: 9999 },
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
+    vis: EV_VIS,
+    applied: ['yes', 'no', 'na']
 });
 exports.EVIDENCE = Object.freeze({
     'fullmap.reconnect-gave-up': RECONNECT_EVIDENCE,
-    'multibox.reconnect-gave-up': RECONNECT_EVIDENCE
+    'multibox.reconnect-gave-up': RECONNECT_EVIDENCE,
+    'world.reconnect-gave-up': WORLD_EVIDENCE,
+    'world.refused': WORLD_EVIDENCE,
+    'world.closed-abnormal': WORLD_EVIDENCE,
+    'relay.primary-refused': RELAY_EVIDENCE,
+    'relay.agile-unready': RELAY_EVIDENCE,
+    'loader.boot-failed': LOADER_EVIDENCE,
+    'loader.boot-degraded': LOADER_EVIDENCE,
+    'loader.feature-failed': LOADER_EVIDENCE,
+    'render.fallback': RENDER_EVIDENCE,
+    'render.context-lost': RENDER_EVIDENCE,
+    'caught.render': RENDER_EVIDENCE,
+    'perf.long-task': PERF_EVIDENCE,
+    'world.stall': PERF_EVIDENCE,
+    'world.packet-rejected': PACKET_EVIDENCE,
+    'deltio.refused': OP_EVIDENCE,
+    'deltio.captcha': OP_EVIDENCE,
+    'login.failed': OP_EVIDENCE,
+    'shop.purchase-failed': OP_EVIDENCE,
+    'caught.connect': OP_EVIDENCE,
+    'caught.settings': OP_EVIDENCE,
+    'settings.save-failed': OP_EVIDENCE,
+    'storage.flush-failed': OP_EVIDENCE,
+    'challenges.ledger-failed': OP_EVIDENCE,
+    'challenges.ledger-corrupt': OP_EVIDENCE,
+    'replay.library-failed': OP_EVIDENCE,
+    'replay.storage-full': OP_EVIDENCE,
+    'replay.clip-empty': OP_EVIDENCE,
+    'replay.clip-failed': OP_EVIDENCE,
+    'voice.media-denied': OP_EVIDENCE,
+    'voice.media-failed': OP_EVIDENCE,
+    'world.illegal-step': OP_EVIDENCE,
+    'multibox.illegal-step': OP_EVIDENCE,
+    'fullmap.illegal-step': OP_EVIDENCE
 });
-/* the fields that make two episodes different samples (the counts and times of one shape are its latest values) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main']);
-/* the registered call site of a code (this service's own table, never the client's word): a code site, not a stack */
+/* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready']);
+/* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 exports.PRODUCERS = Object.freeze({
-    'fullmap.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (the retry budget of a Full Map tile, the in-game spectator or a follow view; evidence: Spect#_lmRcNote / _lmRcEvidence)',
-    'multibox.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (the retry budget of a multibox unit; evidence: Spect#_lmRcNote / _lmRcEvidence)'
+    'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
+    'render.fallback': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiFail (backend failed to initialize and handed off)',
+    'loader.feature-failed': 'LMexpress/engine/core/loader/feature-loaders.ts L.load (script download error or 20 s timeout while online)',
+    'settings.save-failed': 'LMexpress/engine/core/app/app-settings-storage.ts application#saveSettings (storage refusal or read-blocked state)',
+    'storage.flush-failed': 'LMexpress/modules/utils/_namespace.ts LmStore#failed (unified document flush write or readback verification failed)',
+    'challenges.ledger-failed': 'LMexpress/challenges/core/live.ts challenge live ledger init/write catch (storage write/read error)',
+    'challenges.ledger-corrupt': 'LMexpress/challenges/core/live.ts challenge live ledger init catch (corrupt saved ledger)',
+    'replay.library-failed': 'LMexpress/modules/replaystudio.ts libError (IndexedDB open/transaction failure)',
+    'replay.storage-full': 'LMexpress/modules/replaystudio.ts libError (QuotaExceededError writing replay library)',
+    'voice.media-denied': 'LMexpress/modules/voice/voice-core.ts acquire (getUserMedia NotAllowedError permission refusal)',
+    'voice.media-failed': 'LMexpress/modules/voice/voice-core.ts acquire (getUserMedia failure or missing live track)',
+    'world.reconnect-gave-up': 'LMexpress/engine/core/world/ws-lifecycle.ts LM#_lmConnTo (main connection transition to gave-up after retries exhausted)',
+    'multibox.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (multibox player retry budget exhausted; evidence: _lmRcNote / _lmRcEvidence)',
+    'fullmap.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (Full Map / spectator / follow retry budget; evidence: _lmRcNote / _lmRcEvidence)',
+    'relay.primary-refused': 'LMexpress/standby-server.ts socket.onclose (5 consecutive primary closes before ID ready; noteRelayClose)',
+    'relay.agile-unready': 'LMexpress/standby-server.ts socket.onclose (Agile socket closed before ready; noteRelayClose)',
+    'perf.long-task': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagLongTasks (PerformanceObserver longtask >= 100 ms or >= 3x 50-99 ms in 10 s while visible)',
+    'world.refused': 'LMexpress/engine/core/world/ws-lifecycle.ts LM#onClose (outdated opcode 128 or main socket closed before first world update)',
+    'world.closed-abnormal': 'LMexpress/engine/core/world/ws-lifecycle.ts LM#onClose (active main socket closed with non-1000 code)',
+    'world.packet-rejected': 'LMexpress/engine/core/world/ws-packet-guard.ts LM#_lmRejectPkt / _lmBadPacket (handler rejection or truncated RangeError)',
+    'world.stall': 'LMexpress/engine/core/render/render-2d-overlays.ts drawRender loop (no valid world update >200 ms / >3 s while connected and visible)',
+    'deltio.refused': 'LMexpress/engine/core/protocols/deltio.ts closed (close 1007 or invalid-protocol/version-mismatch from delt.io)',
+    'deltio.captcha': 'LMexpress/engine/core/protocols/deltio.ts captcha handler (server requested unsupported captcha)',
+    'login.failed': 'LMexpress/engine/master/master-client.ts _lmRefusedLogout / LMexpress/engine/master/master-oauth.ts Google auth error',
+    'shop.purchase-failed': 'LMexpress/engine/core/world/proto-skins.ts buy handler (server non-balance refusal on skin/potion purchase)',
+    'caught.render': 'LMexpress/engine/core/render/render-2d-overlays.ts frame boundary catch (renderFrame exception skipped and state reset)',
+    'caught.connect': 'LMexpress/engine/core/world/ws-client.ts LM#_lmConnBind (new WebSocket threw synchronously)',
+    'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts application#loadSettings (broken ogarioSettings JSON or migration catch)',
+    'replay.clip-empty': 'LMexpress/modules/replaystudio/replaystudio-ui.ts MediaRecorder#onstop (video clip ended with zero non-empty chunks)',
+    'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts stopVideoClip (MediaRecorder.stop threw on explicit save)',
+    'loader.boot-failed': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus failed/stalled)',
+    'loader.boot-degraded': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus fallback/optional-failed/slow)',
+    'world.illegal-step': 'LMexpress/engine/core/boot/lib-guard.ts lmStateTable / LMexpress/engine/core/world/ws-lifecycle.ts _lmConnTo',
+    'multibox.illegal-step': 'LMexpress/engine/core/boot/lib-guard.ts lmStateTable / LMexpress/engine/core/app/mb-players.ts unitTable',
+    'fullmap.illegal-step': 'LMexpress/engine/core/boot/lib-guard.ts lmStateTable / LMexpress/engine/spect/spect.ts _lmTileTable'
 });
 /** The evidence of an incident as its schema allows it (in the schema's order), or null when it does not fit. */
 function cleanEvidence(src, raw) {
@@ -244,17 +387,32 @@ function cleanEvidence(src, raw) {
         if (Array.isArray(rule)) {
             if (typeof v !== 'string' || rule.indexOf(v) < 0)
                 return null;
+            out[k] = v;
         }
-        else {
+        else if (rule && typeof rule.min === 'number') {
             const r = rule;
             if (typeof v !== 'number' || !Number.isInteger(v) || v < r.min || v > r.max)
                 return null;
+            out[k] = v;
         }
-        out[k] = v;
+        else if (rule && Array.isArray(rule.seq)) {
+            const sr = rule;
+            if (!Array.isArray(v) || v.length < 1 || v.length > sr.max)
+                return null;
+            const clean = [];
+            for (const item of v) {
+                if (typeof item !== 'string' || sr.seq.indexOf(item) < 0)
+                    return null;
+                clean.push(item);
+            }
+            out[k] = clean;
+        }
+        else
+            return null;
     }
     return out;
 }
-const evidenceShape = (ev) => EVIDENCE_SHAPE.map(k => k + '=' + (ev[k] === undefined ? '' : ev[k])).join(',');
+const evidenceShape = (ev) => EVIDENCE_SHAPE.filter(k => ev[k] !== undefined).map(k => k + '=' + String(ev[k])).join(',');
 const EVIDENCE_MAX = 6;
 function parseEvidence(json) {
     try {
@@ -285,10 +443,23 @@ function addEvidence(json, ev, build, n, t) {
         st.other += n;
     return JSON.stringify(st);
 }
+/** #264 DCE-R07: client-reported 5th+ overflow evidence shapes go directly to st.other without polluting primary samples. */
+function addEvidenceOther(json, n) {
+    const st = parseEvidence(json);
+    st.other += n;
+    return JSON.stringify(st);
+}
 /** One sample as text: every field with its unit, "not available" for a field the report did not carry. */
 function evidenceText(src, ev) {
     const schema = exports.EVIDENCE[src] || {};
-    return Object.keys(schema).map(k => k + '=' + (ev[k] === undefined ? 'n/a' : String(ev[k]) + (/S$/.test(k) ? ' s' : ''))).join(', ');
+    return Object.keys(schema).map(k => {
+        const v = ev[k];
+        if (v === undefined)
+            return k + '=n/a';
+        if (Array.isArray(v))
+            return k + '=' + v.join(' -> ');
+        return k + '=' + String(v) + (/S$/.test(k) ? ' s' : k === 'ms' || /Ms$/.test(k) ? ' ms' : k === 'bufKB' ? ' KiB' : '');
+    }).join(', ');
 }
 /* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
  * or a small number; never a name, address or text of a player */
@@ -597,16 +768,21 @@ function validateBatch(body) {
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
         const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
-        /* #264 DCE-13: a registered code's evidence, field by field against its schema */
+        /* #264 DCE-13 / DCE-R07: a registered code's evidence or explicit overflow flag, field by field against its schema */
         let ev = null;
         if (raw['ev'] !== undefined) {
             ev = cls === 'code' ? cleanEvidence(src, raw['ev']) : null;
             if (!ev)
                 return 'ev';
         }
+        const evOther = raw['evOther'] !== undefined;
+        if (evOther && (raw['evOther'] !== true || cls !== 'code' || !exports.EVIDENCE[src] || raw['ev'] !== undefined))
+            return 'evOther';
         const inc = { kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], ctx, n };
         if (ev)
             inc.ev = ev;
+        if (evOther)
+            inc.evOther = true;
         incidents.push(inc);
     }
     return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
@@ -836,7 +1012,88 @@ function createDiagnostics(db, opts) {
         addMeta('evictedIncidents', 1);
         return true;
     }
-    /** One accepted batch: every incident's delta counts, once per batch id. */
+    const releaseCache = new Map();
+    async function ensureReleaseProvenance(github, r) {
+        const build = r.sample_build || '';
+        if (!build || !github)
+            return { sha: '', places: [] };
+        let entry = releaseCache.get(build);
+        if (!entry || (!entry.sha && entry.gh !== github)) {
+            let sha = '';
+            if (typeof github.findVersionCommit === 'function') {
+                try {
+                    sha = (await github.findVersionCommit(build)) || '';
+                }
+                catch (e) {
+                    sha = '';
+                }
+            }
+            if (!releaseCache.has(build) && releaseCache.size >= 16) {
+                const firstKey = releaseCache.keys().next().value;
+                if (firstKey !== undefined)
+                    releaseCache.delete(firstKey);
+            }
+            entry = { sha, registry: null, maps: {}, gh: github };
+            releaseCache.set(build, entry);
+        }
+        if (!entry.sha || r.cls !== 'first')
+            return { sha: entry.sha, places: [] };
+        const read = github.readFileAt;
+        if (typeof read !== 'function')
+            return { sha: entry.sha, places: [] };
+        let frames = [];
+        try {
+            const parsed = JSON.parse(r.sample_at);
+            if (Array.isArray(parsed))
+                frames = parsed.slice(0, 5);
+        }
+        catch (e) {
+            frames = [];
+        }
+        for (const f of frames) {
+            const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
+            const file = (m && m[1]) || '';
+            if (file && BUNDLE_FILE.test(file) && !Object.prototype.hasOwnProperty.call(entry.maps, file)) {
+                try {
+                    entry.maps[file] = await read.call(github, entry.sha, file + '.map');
+                }
+                catch (e) {
+                    entry.maps[file] = null;
+                }
+            }
+        }
+        if (entry.registry === null && frames.length) {
+            try {
+                entry.registry = await read.call(github, entry.sha, 'developers/typescript.sources.json');
+            }
+            catch (e) {
+                entry.registry = '';
+            }
+        }
+        return { sha: entry.sha, places: cachedPlacesFor(entry, frames) };
+    }
+    function cachedPlacesFor(entry, frames) {
+        const out = [];
+        for (const f of frames.slice(0, 5)) {
+            const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
+            if (!m)
+                continue;
+            const file = m[1] || '', line = Number(m[2]), col = m[3] ? Number(m[3]) : 0;
+            let js = file, module = '';
+            if (BUNDLE_FILE.test(file)) {
+                const text = entry.maps[file];
+                const hit = text && col ? mapBundleFrame(text, file, line, col) : null;
+                js = hit ? hit.path : '';
+                module = hit ? hit.path + ':' + hit.line + ':' + hit.column : '';
+            }
+            const ts = js && entry.registry ? tsSourceOf(entry.registry, js) : '';
+            out.push({ frame: f, module, ts });
+        }
+        return out;
+    }
+    /** One accepted batch: every incident's delta counts, once per batch id.
+     *  #264 DCE-R08 / #254 BGI-R31: a single batch carrying multiple samples or caller chains of one incident
+     *  increments `reports` and `environments` once per incident per batch (`ctxs` once per distinct `(incident, ctx)`). */
     function ingest(b) {
         return inTransaction(db, () => {
             const t = now();
@@ -850,6 +1107,8 @@ function createDiagnostics(db, opts) {
             addMeta('batches', 1);
             addMeta('clientDropped', b.dropped);
             let stored = 0, overflow = 0;
+            const seenReport = new Set();
+            const seenCtx = new Set();
             for (const inc of b.incidents) {
                 addMeta('events', inc.n);
                 const id = incidentId(inc);
@@ -867,16 +1126,24 @@ function createDiagnostics(db, opts) {
                     if (!r)
                         continue;
                 }
+                const firstInBatch = !seenReport.has(id);
+                seenReport.add(id);
+                const ctxKey = inc.ctx ? id + '\u0000' + inc.ctx : '';
+                const newCtxInBatch = !!ctxKey && !seenCtx.has(ctxKey);
+                if (newCtxInBatch)
+                    seenCtx.add(ctxKey);
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
-                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
-                    .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), inc.ctx ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
+                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + ?, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
+                    .run(t, inc.n, firstInBatch ? 1 : 0, bump(r.builds, b.build, inc.n), firstInBatch ? bump(r.envs, b.env, 1) : r.envs, newCtxInBatch ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
                 /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
                 const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)
                     db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
-                /* #264 DCE-13: and the evidence of a registered code, per distinct episode shape */
+                /* #264 DCE-13 / DCE-R07: registered code evidence per distinct shape, or explicit 5th+ shape overflow */
                 if (inc.ev)
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
+                else if (inc.evOther && exports.EVIDENCE[inc.src])
+                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
                 const c = canonicalOf(r);
                 let status = c.status, regressionBuild = c.regression_build;
@@ -906,17 +1173,19 @@ function createDiagnostics(db, opts) {
                 if (status !== c.status || regressionBuild !== c.regression_build) {
                     db.prepare('UPDATE diag_incidents SET status = ?, regression_build = ? WHERE id = ?').run(status, regressionBuild, c.id);
                 }
-                let seen = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id).n);
-                /* #254 BGI-R14: a full session list first lets go of the sessions outside the 24 h the threshold counts (kept
-                 * for the 48 h retention otherwise), so a continuing fault's new reporting sessions still count */
-                if (seen >= SESSIONS_PER_INCIDENT) {
-                    seen -= Number(db.prepare('DELETE FROM diag_sessions WHERE incident = ? AND last_at < ? AND session <> ?').run(id, t - DAY, b.session).changes);
+                if (firstInBatch) {
+                    let seen = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id).n);
+                    /* #254 BGI-R14: a full session list first lets go of the sessions outside the 24 h the threshold counts (kept
+                     * for the 48 h retention otherwise), so a continuing fault's new reporting sessions still count */
+                    if (seen >= SESSIONS_PER_INCIDENT) {
+                        seen -= Number(db.prepare('DELETE FROM diag_sessions WHERE incident = ? AND last_at < ? AND session <> ?').run(id, t - DAY, b.session).changes);
+                    }
+                    if (seen < SESSIONS_PER_INCIDENT) {
+                        db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at').run(id, b.session, t);
+                    }
+                    else
+                        db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?').run(t, id, b.session);
                 }
-                if (seen < SESSIONS_PER_INCIDENT) {
-                    db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at').run(id, b.session, t);
-                }
-                else
-                    db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?').run(t, id, b.session);
                 stored++;
             }
             return { duplicate: false, stored, overflow };
@@ -953,7 +1222,7 @@ function createDiagnostics(db, opts) {
         const registered = r.cls === 'code' && !!exports.EVIDENCE[r.src];
         return {
             evidence: st.samples, evidenceOther: st.other, evidenceMissing: Math.max(0, r.occurrences - counted),
-            evidenceState: !registered ? '' : !st.samples.length ? 'symptom-only' : counted < r.occurrences ? 'partial' : 'complete'
+            evidenceState: !registered ? '' : (!st.samples.length && !st.other) ? 'symptom-only' : counted < r.occurrences ? 'partial' : 'complete'
         };
     }
     function view(r, t = now()) {
@@ -974,9 +1243,18 @@ function createDiagnostics(db, opts) {
             for (const k of Object.keys(me))
                 envs[k] = (envs[k] || 0) + (me[k] || 0);
         }
+        const at = JSON.parse(r.sample_at);
+        const cached = r.sample_build ? releaseCache.get(r.sample_build) : undefined;
+        const releaseCommit = cached && cached.sha ? cached.sha : '';
+        const places = cached && releaseCommit && r.cls === 'first' ? cachedPlacesFor(cached, at) : [];
+        const sourceMapping = r.cls === 'code'
+            ? (exports.PRODUCERS[r.src] ? (releaseCommit ? 'verified-release' : 'registered-producer') : 'unverified')
+            : r.cls !== 'first' ? 'not-applicable'
+                : !releaseCommit ? 'unverified'
+                    : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
         return {
-            id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at),
-            sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
+            id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
+            sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13: the registered call site, the evidence samples (their counts and the occurrences that came without
              * any: reports of older builds) and whether the evidence is complete for the code's contract */
@@ -1226,14 +1504,18 @@ function createDiagnostics(db, opts) {
             field('Module file:line:column (built .js)', moduleAt),
             field('TypeScript source', tsAt),
             field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
-            field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(r.src) ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
-                : lastEv ? codeSafe(String(lastEv['close'] || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? NA : lastEv['tries'])) + ' of ' + codeSafe(String(lastEv['max'] === undefined ? NA : lastEv['max'])) + ' / ' + codeSafe(String(lastEv['next'] || NA)) : ''),
-            field('Producer (registered code site, not a stack)', v.producer ? codeSafe(v.producer) : ''),
+            field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|deltio\.refused|relay\.)/.test(r.src) && !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
+                : lastEv ? codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)) : ''),
+            field('Producer (registered code site, not a stack)', v.producer ? codeSafe(v.producer) + (pin && v.producer.split(' ')[0] ? ' (' + fileLink(v.producer.split(' ')[0] || '') + ')' : '') : ''),
+            field('What is unknown / evidence limits', r.src === 'perf.long-task' ? 'Browser Long Tasks API exposes duration & visibility only (not the blocking JS function without an opt-in profiler trace)'
+                : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(r.src) ? 'WebSocket close 1006 is an abnormal closure (network drop, proxy, or remote abort) and is not proof of server refusal; client telemetry cannot observe server internals'
+                    : first && !pin ? 'Release commit not resolved; lines refer to the built file of build ' + codeSafe(sample || '?') + ' and TypeScript line mapping is unavailable'
+                        : first ? 'Exact cause must be verified offline; first-party frame lines follow classic build output (no TS line map)' : 'Counted boundary event; full runtime state outside registered schema fields is unavailable'),
             ...evidenceRows,
             '',
             '### Builds and context',
             '| | |', '|---|---|',
-            field('Affected builds (reports)', builds.map(b => codeSafe(b) + ': ' + (v.builds[b] || 0)).join(', ')),
+            field('Affected builds (occurrences)', builds.map(b => codeSafe(b) + ': ' + (v.builds[b] || 0)).join(', ')),
             field('Build of the first sample', codeSafe(sample)),
             field('Browser / OS / device / renderer (reports)', envs),
             field('Renderer backends', renderers),
@@ -1355,25 +1637,12 @@ function createDiagnostics(db, opts) {
                 out.skipped.push(id + ': not publishable');
                 continue;
             }
-            /* #264 DCE-02: the release commit of the first sample's build, to pin the source links (none: not available) */
-            let sha = '';
-            if (r && r.sample_build && typeof github.findVersionCommit === 'function') {
-                try {
-                    sha = (await github.findVersionCommit(r.sample_build)) || '';
-                }
-                catch (e) {
-                    sha = '';
-                }
-            }
-            /* #264 DCE-02: the frames' module and TypeScript file through that release's own artifacts (none: not available) */
-            let places = [];
-            if (r && r.cls === 'first' && sha) {
-                try {
-                    places = await locateFrames(github, sha, JSON.parse(r.sample_at));
-                }
-                catch (e) {
-                    places = [];
-                }
+            /* #264 DCE-02: release commit + verified module/TypeScript places (cached per release) */
+            let sha = '', places = [];
+            if (r) {
+                const prov = await ensureReleaseProvenance(github, r);
+                sha = prov.sha;
+                places = prov.places;
             }
             /* a create whose answer was lost: find it by its marker before anything else */
             const found = await github.findIssueByMarker(marker);
@@ -1692,6 +1961,16 @@ function createDiagnostics(db, opts) {
     /** Every route, with the one that waits for GitHub: POST /diag/v1/admin/incidents/<id>/issue (Create GitHub
      *  issue) on the host's GitHub client (null: not configured, a visible 503). */
     async function handleAsync(req, github) {
+        const mi = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);
+        if (mi && mi[1] && req.method === 'GET') {
+            const denied = adminGate(req);
+            if (denied)
+                return denied;
+            const r = row(mi[1]);
+            if (r && github)
+                await ensureReleaseProvenance(github, r);
+            return handle(req);
+        }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})\/issue$/.exec(req.path);
         if (!m || !m[1] || req.method !== 'POST')
             return handle(req);

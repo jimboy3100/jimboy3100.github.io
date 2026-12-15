@@ -622,7 +622,7 @@
             const now = performance.now();
             let ep = this._lmRcEp;
             if (!ep || !this._reconnectAttempts)
-                ep = this._lmRcEp = { t0: now, nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 0, lastWorld: 0, close: 'unknown', clean: 'unknown', phase: 'never-opened' };
+                ep = this._lmRcEp = { t0: now, nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 0, lastWorld: 0, close: 'unknown', clean: 'unknown', phase: 'never-opened', trail: [] };
             if (phase === 'not-created')
                 ep.nRefused++;
             else if (phase === 'never-opened')
@@ -634,12 +634,17 @@
             if (worldAt > ep.lastWorld)
                 ep.lastWorld = worldAt;
             ep.phase = phase;
+            if (!Array.isArray(ep.trail))
+                ep.trail = [];
+            ep.trail.push(phase);
+            if (ep.trail.length > 24)
+                ep.trail.shift();
             const c = close ? close.code : -1;
             ep.close = refused ? 'none' : c < 0 ? 'unknown' : c === 1000 ? 'normal' : c === 1001 ? 'away' : c === 1006 ? 'abnormal' : c === 1008 ? 'policy' : c === 1009 ? 'too-big'
                 : c === 1011 ? 'server-error' : c === 1012 ? 'restart' : c === 1013 ? 'try-later' : c >= 4000 && c <= 4999 ? 'app' : 'other';
             ep.clean = close ? (close.clean ? 'yes' : 'no') : 'unknown';
         },
-        /** @returns {Record<string, string | number>} the evidence of this episode at its give-up (the server's EVIDENCE schema) */
+        /** @returns {Record<string, string | number | string[]>} the evidence of this episode at its give-up (the server's EVIDENCE schema) */
         _lmRcEvidence() {
             const ep = this._lmRcEp, now = performance.now();
             const cap = (v, max) => Math.max(0, Math.min(max, Math.round(v)));
@@ -661,6 +666,8 @@
                 ev['episodeS'] = cap((now - ep.t0) / 1000, 86400);
                 if (ep.lastWorld)
                     ev['worldAgeS'] = cap((now - ep.lastWorld) / 1000, 86400);
+                if (Array.isArray(ep.trail) && ep.trail.length)
+                    ev['trail'] = ep.trail.slice(-16);
             }
             /* the main connection then (open with a world update in the last 5 s) and the Full Map tiles open */
             const lm = typeof legendmod !== 'undefined' ? legendmod : null;
