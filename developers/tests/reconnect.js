@@ -23996,9 +23996,17 @@ pending.push((async () => {
         app['top5pos'] = {};
         app.readMessage(s.leave12(45));
         const r19rm = app.top5.length + '/' + redraws;
-        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r13, r16, r17, r19rm };
+        /* #255 R23: his colour from a metadata record reaches his players' minimap entries at once (not only with their next block) */
+        const owner23 = s.cell(46, 'F');
+        app.teamPlayers = [owner23];
+        const unit23 = s.cell(47, '');
+        unit23._lmTeamOwner = 46;
+        app['_lmTeamUnits'] = [unit23];
+        app.readMessage(new DataView(Uint8Array.from([16, 46, 0, 1, 32, 0x11, 0x22, 0x33, 0, 0]).buffer));
+        const r23 = String(unit23.color);
+        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r13, r16, r17, r19rm, r23 };
         return {
-            ok: r19rm === '1/1' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
+            ok: r19rm === '1/1' && r23 === String(owner23.color) && r23 === '#112233' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
                 r32.threw && r32.again === true && r32.shown === true && r19 === 0 && r19Ready === 800 && r23Toggle === 1 && r23Pref === 2 &&
                 r24.noRoom === '-226px/116px/auto' && r24.apart === '' && r13 && r16.ringState === '4/#123456' && r16.culled === false && r16.drawn === true &&
                 / \[B2\]$/.test(l1) && l2 === l1 && / \[C3\]$/.test(l3),

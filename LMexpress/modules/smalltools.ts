@@ -577,9 +577,7 @@
                     for (var i = 0; i < r.addedNodes.length; i++) {
                         /* used as an Element only after the nodeType === 1 check below */
                         var n = /** @type {Element} */ ((r.addedNodes[i]) as Element);
-                        /* a canvas is the game's (PixiJS adopts its own later); not the HUD's edge arrows (#lm-hh-edge, made on
-                         * first use: hidden as at the start of this mode, #257 TT-R21) */
-                        if (n.nodeType === 1 && n.id !== 'lm-shot-chip' && n.id !== 'lm-st-shot-preview' && (!/^(SCRIPT|STYLE|LINK|CANVAS)$/.test(n.tagName) || n.id === 'lm-hh-edge') && h.path.indexOf(n) < 0 && !n.classList.contains('lm-shot-hide')) {
+                        if (n.nodeType === 1 && n.id !== 'lm-shot-chip' && n.id !== 'lm-st-shot-preview' && !/^(SCRIPT|STYLE|LINK|CANVAS)$/.test(n.tagName) && h.path.indexOf(n) < 0 && !n.classList.contains('lm-shot-hide')) {
                             n.classList.add('lm-shot-hide');
                             h.hidden.push(n);
                         }
