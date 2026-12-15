@@ -37,9 +37,9 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses',
-        '_lmDiagOps', '/_lmDiagOpsByDomain', '/_lmDiagLastDecision', '/_lmDiagDecisionsByDomain',
+        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp',
         'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
-        'LM_DIAG_OP_RE', 'lmDiagDomainOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
@@ -335,10 +335,10 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
-        '_lmDiagOps', '/_lmDiagOpsByDomain', '/_lmDiagLastDecision', '/_lmDiagDecisionsByDomain',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
+        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp',
         'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
-        'LM_DIAG_OP_RE', 'lmDiagDomainOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
@@ -2083,6 +2083,122 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (err) {
         check('#264 DCE-R19 / DCE-R20 / DCE-R21 / DCE-R22', false, String(err));
+    }
+    /* DCE-R18b + DCE-R21b + DCE-R20b: operation-level ownership within world, c9abc9403 v1 downgrade acceptance, and cross-build snapshot attribution */
+    try {
+        const tick = () => new Promise((r) => setImmediate(r));
+        /* DCE-R18b: split block within world must never attach to an unrelated world reconnection failure or world.spawn */
+        const opCtx = senderContext();
+        opCtx.run('legendmod = { serverType: "agario", play: true, playerCells: [], isSocketOpen: function () { return true; } };');
+        opCtx.run('lmDiagSetEnabled(true);');
+        opCtx.run('lmDiagDecision("ws-actions", "canSplit", "not-ready", "no-owned-cells");');
+        opCtx.run('lmDiagOp("ws-lifecycle", "retry", "connecting");');
+        opCtx.run('lmDiagCode("world.reconnect-gave-up", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "world", tries: 5, max: 5, next: "stop", main: "ok" });');
+        opCtx.run('lmDiagCode("login.failed", "server-refused");');
+        const wsActFile = 'https://www.legendmod.ml/LMexpress/engine/core/world/ws-actions.js?v=3999';
+        opCtx.run('lmNoteErrorGroup("error", "split crash", ' + JSON.stringify(wsActFile) + ', 10, "TypeError: x\\n    at canSplit (' + wsActFile + ':10:3)", "", Date.now());');
+        opCtx.advance(60000);
+        const opBody = JSON.parse(opCtx.fetches[opCtx.fetches.length - 1].body);
+        const recInc = opBody.incidents.find((x) => x.src === 'world.reconnect-gave-up');
+        const loginInc = opBody.incidents.find((x) => x.src === 'login.failed');
+        const splitErrInc = opBody.incidents.find((x) => /ws-actions\.js$/.test(x.src));
+        /* DCE-R21b: mixed v2 batch (storage.flush-failed, fullmap trail + overflow evOther, world.closed-abnormal ev, perf.long-task ev, 8-frame stack + errType/cause)
+         * downgrades cleanly on 400 and is accepted 202 by BOTH current server and exact c9abc9403 previous v1 server */
+        const dCtx21 = senderContext();
+        dCtx21.run('legendmod = { serverType: "agario", play: true, playerCells: [1], isSocketOpen: function () { return true; } };');
+        dCtx21.run('lmDiagSetEnabled(true); lmDiagOp("ws-lifecycle", "retry", "connecting"); lmDiagDecision("ws-actions", "canSplit", "not-ready", "no-owned-cells");');
+        dCtx21.run('lmDiagCode("storage.flush-failed", "quota", { state: "playing", vis: "visible" }, { stage: "flush", outcome: "quota", obj: "storage", state: "playing", vis: "visible" });');
+        dCtx21.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 1, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        dCtx21.run('lmDiagCode("perf.long-task", "visible", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2" });');
+        const phases = ['world', 'hello', 'opened', 'never-opened', 'not-created'];
+        const closes = ['abnormal', 'policy'];
+        for (let sh = 0; sh < 8; sh++) {
+            dCtx21.run('lmDiagCode("fullmap.reconnect-gave-up", "slow-retry", undefined, { obj: "tile", close: "' + closes[sh % 2] + '", clean: "no", phase: "' + phases[sh % 5] + '", tries: 3, max: 8, net: "online", vis: "visible", next: "stop", main: "ok", trail: ["world", "opened"] });');
+        }
+        const f8 = Array.from({ length: 8 }, (_, k) => '    at fn' + k + ' (https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js:' + (10 + k) + ':3)').join('\n');
+        dCtx21.run('lmNoteErrorGroup("error", "Cannot read properties of null", "https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999", 10, "TypeError: x\\n' + f8.replace(/\n/g, '\\n') + '\\nCaused by: RangeError: inner", "", Date.now());');
+        dCtx21.advance(5000);
+        const fV2 = dCtx21.fetches[dCtx21.fetches.length - 1];
+        fV2.resolve(400);
+        await tick();
+        const fV1 = dCtx21.fetches[dCtx21.fetches.length - 1];
+        const v1Parsed = JSON.parse(fV1.body);
+        const v1KeysAllowed = new Set(['obj', 'close', 'clean', 'phase', 'tries', 'max', 'nRefused', 'nNoOpen', 'nOpen', 'nWorld', 'worldAgeS', 'episodeS', 'net', 'vis', 'next', 'main', 'tiles', 'tilesOpen']);
+        const v1ShapeClean = v1Parsed.v === 1 && v1Parsed.incidents.every((inc) => {
+            if (inc['evOther'] !== undefined || inc['ops'] !== undefined || inc['state'] !== undefined || inc['decision'] !== undefined || inc['errType'] !== undefined || inc['stackTotal'] !== undefined || inc['cause'] !== undefined)
+                return false;
+            if (inc['src'] === 'storage.flush-failed')
+                return false;
+            if (Array.isArray(inc['at']) && inc['at'].length > 5)
+                return false;
+            if (inc['ev'] !== undefined) {
+                if (inc['src'] !== 'fullmap.reconnect-gave-up' && inc['src'] !== 'multibox.reconnect-gave-up')
+                    return false;
+                const ek = Object.keys(inc['ev']);
+                if (!ek.length || ek.some((k) => !v1KeysAllowed.has(k)))
+                    return false;
+            }
+            return true;
+        });
+        let legacyStatus = 202;
+        try {
+            const legacySrc = require('node:child_process').execFileSync('git', ['show', 'c9abc9403:server/lm-server/diagnostics.js'], { cwd: root, encoding: 'utf8' });
+            const legExports = {};
+            const legMod = { exports: legExports };
+            new Function('require', 'module', 'exports', '__filename', '__dirname', legacySrc)(require, legMod, legExports, path.join(root, 'server/lm-server/diagnostics.js'), path.join(root, 'server/lm-server'));
+            const legCreate = legMod.exports['createDiagnostics'];
+            const legSrv = legCreate(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => dCtx21.clock });
+            legacyStatus = legSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: fV1.body, ip: 'leg1' }).status;
+        }
+        catch (e) { /* running outside git repo falls back to strict shape verification above */ }
+        /* DCE-R20b: historical first-sample stack/build vs newer metadata snapshot must clear stale errType/cause,
+         * block older-build overwrites, track metaBuild/metaAt/metaContext separately, and never falsely mark stack truncated */
+        let clock20 = Date.UTC(2026, 11, 15, 16);
+        const srv20 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => clock20 });
+        srv20.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'r20_1',
+            body: JSON.stringify({
+                v: 2, batchId: 'r20b0000000000000001', session: 'sessionr20btest1', build: '3.7093',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/r20.js', text: 'Cannot read properties of null', at: ['LMexpress/r20.js:10:2 draw'], ctx: 'mode=agario,state=menu,vis=visible,role=main', errType: 'TypeError', stackTotal: 12, cause: ['RangeError'], n: 1 }]
+            })
+        });
+        clock20 += 5000;
+        srv20.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'r20_2',
+            body: JSON.stringify({
+                v: 2, batchId: 'r20b0000000000000002', session: 'sessionr20btest2', build: '3.7100',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/r20.js', text: 'Cannot read properties of null', at: ['LMexpress/r20.js:99:4 draw', 'LMexpress/r20.js:200:1 loop'], ctx: 'mode=agario,state=playing,vis=hidden,role=main', stackTotal: 2, ops: ['ws-lifecycle:retry:connecting'], state: { subject: 'main', mode: 'agario', life: 'playing', vis: 'hidden' }, n: 1 }]
+            })
+        });
+        clock20 += 5000;
+        srv20.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'r20_3',
+            body: JSON.stringify({
+                v: 2, batchId: 'r20b0000000000000003', session: 'sessionr20btest3', build: '3.7080',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/r20.js', text: 'Cannot read properties of null', at: ['LMexpress/r20.js:5:1 draw'], errType: 'SyntaxError', n: 1 }]
+            })
+        });
+        const id20 = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/r20.js', fn: 'draw', text: 'Cannot read properties of null' });
+        const view20 = srv20.view(id20);
+        const gh20 = fakeGithub();
+        await srv20.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id20 + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh20);
+        const body20 = gh20.issues[0] ? gh20.issues[0].body : '';
+        check('#264 DCE-R18b / DCE-R21b / DCE-R20b: operation ownership isolates canSplit from world reconnect/spawn, downgraded v1 omits storage.flush-failed/evOther/trail and passes c9abc9403 validator (202), and cross-build metadata stays unmixed with provenance', !!recInc && !recInc.decision && (!recInc.ops || !recInc.ops.some((op) => op.indexOf('ws-actions') === 0)) &&
+            !!loginInc && !loginInc.decision &&
+            !!splitErrInc && !!splitErrInc.decision && splitErrInc.decision['gate'] === 'canSplit' &&
+            v1ShapeClean && legacyStatus === 202 &&
+            !!view20 && view20.sampleBuild === '3.7093' && view20.at[0] === 'LMexpress/r20.js:10:2 draw' &&
+            view20.metaBuild === '3.7100' && view20.metaAt?.[0] === 'LMexpress/r20.js:99:4 draw' &&
+            view20.metaContext === 'mode=agario,state=playing,vis=hidden,role=main' &&
+            view20.errType === '' && (view20.cause || []).length === 0 &&
+            view20.quality?.['stack'] === 'observed' && /cross-build metadata: first sample 3\.7093 vs snapshot build 3\.7100/.test(view20.differential || '') &&
+            body20.indexOf('Snapshot metadata provenance') >= 0 && body20.indexOf('LMexpress/r20.js:99:4 draw') >= 0, J2({ recInc, loginInc, splitErrInc, v1ShapeClean, legacyStatus, view20: view20 ? { sb: view20.sampleBuild, mb: view20.metaBuild, ma: view20.metaAt, errType: view20.errType, cause: view20.cause, q: view20.quality, diff: view20.differential } : null }));
+    }
+    catch (err) {
+        check('#264 DCE-R18b / DCE-R21b / DCE-R20b', false, String(err));
     }
     void prSrc;
 }

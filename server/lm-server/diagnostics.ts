@@ -1177,22 +1177,26 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
         const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
         if (variants !== null) db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
-        /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16: registered code evidence + bounded errType/stackTotal/cause/ops/state/decision metadata */
+        /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b: registered code evidence + atomic per-episode errType/stackTotal/cause/ops/state/decision with snapshot provenance */
         if (inc.ev) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
         else if (inc.evOther && EVIDENCE[inc.src]) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
         if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision) {
-          let metaObj: Record<string, unknown> = {};
-          try { const p: unknown = JSON.parse(r.meta_json || '{}'); if (isRecord(p)) metaObj = p; } catch (e) { metaObj = {}; }
-          if (inc.errType) metaObj['errType'] = inc.errType;
-          if (inc.stackTotal) metaObj['stackTotal'] = inc.stackTotal;
-          if (inc.cause) metaObj['cause'] = inc.cause;
-          /* #264 DCE-R20: keep snapshot fields coherent when a new episode arrives so state, decision & ops never mix across episodes */
-          if (inc.ops || inc.state || inc.decision) {
-            if (inc.ops) metaObj['ops'] = inc.ops; else delete metaObj['ops'];
-            if (inc.state) metaObj['state'] = inc.state; else delete metaObj['state'];
-            if (inc.decision) metaObj['decision'] = inc.decision; else delete metaObj['decision'];
+          let prevMeta: Record<string, unknown> = {};
+          try { const p: unknown = JSON.parse(r.meta_json || '{}'); if (isRecord(p)) prevMeta = p; } catch (e) { prevMeta = {}; }
+          const prevBuild = typeof prevMeta['metaBuild'] === 'string' ? prevMeta['metaBuild'] : '';
+          /* Do not let an older build overwrite a newer build's metadata snapshot, and replace every snapshot field together so episodes never mix */
+          if (!prevBuild || compareBuilds(b.build, prevBuild) >= 0) {
+            const nextMeta: Record<string, unknown> = { metaBuild: b.build };
+            if (inc.ctx) nextMeta['metaCtx'] = inc.ctx;
+            if (inc.at.length) nextMeta['metaAt'] = inc.at;
+            if (inc.errType) nextMeta['errType'] = inc.errType;
+            if (inc.stackTotal) nextMeta['stackTotal'] = inc.stackTotal;
+            if (inc.cause) nextMeta['cause'] = inc.cause;
+            if (inc.ops) nextMeta['ops'] = inc.ops;
+            if (inc.state) nextMeta['state'] = inc.state;
+            if (inc.decision) nextMeta['decision'] = inc.decision;
+            db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
           }
-          db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(metaObj), id);
         }
         /* ... the decisions are the canonical incident's (#254 BGI-R03) */
         const c = canonicalOf(r);
@@ -1286,11 +1290,16 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
   }
   function parseIncidentMeta(json: string | undefined): {
     errType: string; stackTotal: number; cause: string[]; ops: string[]; stateDto: StateDto | null; decision: DecisionDto | null;
+    metaBuild: string; metaContext: string; metaAt: string[];
   } {
     let errType = '', stackTotal = 0, cause: string[] = [], ops: string[] = [], stateDto: StateDto | null = null, decision: DecisionDto | null = null;
+    let metaBuild = '', metaContext = '', metaAt: string[] = [];
     try {
       const p: unknown = JSON.parse(json || '{}');
       if (isRecord(p)) {
+        if (typeof p['metaBuild'] === 'string') metaBuild = p['metaBuild'];
+        if (typeof p['metaCtx'] === 'string') metaContext = p['metaCtx'];
+        if (Array.isArray(p['metaAt'])) metaAt = (p['metaAt'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, MAX_FRAMES);
         if (typeof p['errType'] === 'string') errType = p['errType'];
         if (typeof p['stackTotal'] === 'number') stackTotal = p['stackTotal'];
         if (Array.isArray(p['cause'])) cause = (p['cause'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 2);
@@ -1299,7 +1308,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         if (isRecord(p['decision'])) decision = p['decision'] as DecisionDto;
       }
     } catch (e) { /* invalid meta json */ }
-    return { errType, stackTotal, cause, ops, stateDto, decision };
+    return { errType, stackTotal, cause, ops, stateDto, decision, metaBuild, metaContext, metaAt };
   }
   function view(r: IncidentRow, t = now()) {
     const ev = evaluate(r, t);
@@ -1328,16 +1337,25 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       : !releaseCommit ? 'unverified'
       : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
     const metaInfo = parseIncidentMeta(r.meta_json);
+    const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision);
+    const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
+    const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
+    const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (metaBuild === (r.sample_build || '') ? at : [])) : [];
+    const metaCrossBuild = !!(metaBuild && r.sample_build && metaBuild !== r.sample_build);
     const evView = evidenceView(r, fam);
     const dec = metaInfo.decision;
+    const crossNote = metaCrossBuild ? ' [snapshot build ' + metaBuild + ' vs first sample ' + r.sample_build + ']' : '';
     const differential = dec && dec['saved'] !== undefined && dec['effective'] !== undefined && dec['saved'] !== dec['effective']
-      ? 'setting divergence: ' + String(dec['settingKey'] || '?') + ' saved=' + String(dec['saved']) + ' vs effective=' + String(dec['effective']) + (dec['override'] ? ' (override: ' + String(dec['override']) + ')' : '')
-      : variants.length > 0 && variants[0] && variants[0].build && r.sample_build && variants[0].build !== r.sample_build
-        ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
-        : 'unavailable (no paired healthy baseline)';
+      ? 'setting divergence: ' + String(dec['settingKey'] || '?') + ' saved=' + String(dec['saved']) + ' vs effective=' + String(dec['effective']) + (dec['override'] ? ' (override: ' + String(dec['override']) + ')' : '') + crossNote
+      : metaCrossBuild
+        ? 'cross-build metadata: first sample ' + r.sample_build + ' vs snapshot build ' + metaBuild
+        : variants.length > 0 && variants[0] && variants[0].build && r.sample_build && variants[0].build !== r.sample_build
+          ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
+          : 'unavailable (no paired healthy baseline)';
+    const stackRefLen = metaInfo.metaAt.length || (metaBuild === (r.sample_build || '') ? at.length : 0);
     const quality = {
       message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
-      stack: r.cls !== 'first' ? 'unsupported' : !at.length ? 'missing' : metaInfo.stackTotal > at.length ? 'truncated' : 'observed',
+      stack: r.cls !== 'first' ? 'unsupported' : !at.length ? 'missing' : (stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated' : 'observed',
       evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
       stateDto: metaInfo.stateDto ? 'observed' : 'missing',
       decision: dec ? 'observed' : 'missing',
@@ -1347,6 +1365,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
       sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
       errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
+      metaBuild, metaContext, metaAt,
       quality, differential,
       expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
       /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
@@ -1548,11 +1567,15 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
       '```'
     ] : [];
+    const metaTag = v.metaBuild && v.metaBuild !== sample
+      ? ' [snapshot from build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ', top frame ' + codeSafe(v.metaAt[0]) : '') + (v.metaContext ? ', ' + codeSafe(v.metaContext) : '') + '; first sample ' + codeSafe(sample || '?') + ']'
+      : '';
     const dossierRows = [
-      ...(v.errType ? [field('Exception class / cause chain', codeSafe(v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : ''))] : []),
-      ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')))] : []),
-      ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')))] : []),
-      ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto![k]).join(', ')))] : []),
+      ...(v.metaBuild && v.metaBuild !== sample ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
+      ...(v.errType ? [field('Exception class / cause chain', codeSafe(v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
+      ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')) + metaTag)] : []),
+      ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
+      ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto![k]).join(', ')) + metaTag)] : []),
       field('Evidence quality matrix', 'msg=' + v.quality.message + ', stack=' + v.quality.stack + ', evidence=' + v.quality.evidence + ', state=' + v.quality.stateDto + ', decision=' + v.quality.decision + ', map=' + v.quality.sourceMap),
       field('Healthy-vs-failed differential', codeSafe(v.differential))
     ];

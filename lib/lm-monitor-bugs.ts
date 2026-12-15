@@ -24,6 +24,7 @@
         releaseCommit?: string; sourceMapping?: string;
         errType?: string; stackTotal?: number; cause?: string[]; ops?: string[];
         stateDto?: Record<string, string>; decision?: Record<string, string | boolean>;
+        metaBuild?: string; metaContext?: string; metaAt?: string[];
         quality?: Record<string, string>; differential?: string;
         places?: Array<{ frame: string; module: string; ts: string }>;
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
@@ -390,15 +391,17 @@
             const prodLink = pin && prodPath ? blobLink(pin, prodPath, i.producer) : null;
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), prodLink || i.producer);
         }
-        if (i.ops && i.ops.length) line(dl, t('d.ops', 'Causal operation chain'), i.ops.join(' -> '));
+        const metaTag = i.metaBuild && i.metaBuild !== i.sampleBuild
+            ? ' [' + i.metaBuild + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
+        if (i.ops && i.ops.length) line(dl, t('d.ops', 'Causal operation chain'), i.ops.join(' -> ') + metaTag);
         if (i.decision) {
             const dec = i.decision;
             line(dl, t('d.decision', 'Blocking guard / setting'), String(dec['owner'] || '') + '.' + String(dec['gate'] || '') + ' => ' + String(dec['result'] || '') + ' (' + String(dec['reason'] || '') + ')' +
-                (dec['settingKey'] ? '; ' + String(dec['settingKey']) + ' saved=' + String(dec['saved']) + ' effective=' + String(dec['effective']) + (dec['override'] ? ' override=' + String(dec['override']) : '') : ''));
+                (dec['settingKey'] ? '; ' + String(dec['settingKey']) + ' saved=' + String(dec['saved']) + ' effective=' + String(dec['effective']) + (dec['override'] ? ' override=' + String(dec['override']) : '') : '') + metaTag);
         }
         if (i.stateDto) {
             const stBox = make('details');
-            stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state snapshot')));
+            stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state snapshot') + metaTag));
             stBox.appendChild(make('div', Object.keys(i.stateDto).map((k) => k + '=' + i.stateDto![k]).join(', ')));
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), stBox);
         }
