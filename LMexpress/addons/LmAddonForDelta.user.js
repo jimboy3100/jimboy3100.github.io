@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.6
+// @version      1.10.7
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -103,7 +103,7 @@
      * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
      * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
      * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-    const LDA_VERSION = "1.10.6";
+    const LDA_VERSION = "1.10.7";
     const LDA_HISTORY_MAX = 10;
     const LDA_FAV_MAX = 20;
     const LDA_NOTE_MAX = 120;
@@ -1008,8 +1008,9 @@
            written (#258 LDA-R33/R34) */
         let stats = loaded.stats, durable = ldaStatsCopy(loaded.stats);
         let statsBad = loaded.bad, statsSaveFailed = false, historySaveFailed = false, videoSaveFailed = false;
-        /* this tab's recording state and clear when they could not be saved: they hold here, whatever the storage says
-           (#258 LDA-R08). clearUnsaved: the clear revision this tab's clear gives the stats */
+        /* this tab's recording state and clear when they could not be saved: they hold here (#258 LDA-R08) until another
+           tab stores a choice; base: the stored generation when the user made the change (#258 LDA-R38). clearUnsaved: the
+           clear revision this tab's clear gives the stats */
         let recUnsaved = null, clearUnsaved = null;
         /* the finished lives this tab could not save yet (bounded): each retry adds them to the stats stored then, and a
            later clear in any tab drops those begun before it (#258 LDA-R34) */
@@ -1042,23 +1043,40 @@
             const v = Number(raw);
             return { g: Number.isSafeInteger(v) && v >= 0 ? v : 0, off: read(LDA_STATS_OFF_KEY) === "1" };
         }
-        function rec() { return recUnsaved || recStored(); }
+        /* the stored state as it is now. An unsaved change of this tab holds only while the stored generation is still
+           the one it was made on: a stored generation that moved is another tab's choice, made after it, and that choice
+           wins; the unsaved change is dropped, never written over it later (#258 LDA-R38) */
+        function rec() {
+            const d = recStored();
+            if (recUnsaved && d.g !== recUnsaved.base)
+                recUnsaved = null;
+            return recUnsaved || d;
+        }
         function off() { return rec().off; }
         function gen() { return rec().g; }
-        /* a switch change or a clear: the next generation, never below the stored one (another tab's newer change is not
-           rolled back). Not stored: it holds in this tab only, is shown as not saved and is written again with the next
-           change or save. True when stored */
-        function setRec(isOff) {
-            const d = recStored();
-            const next = { g: Math.max(d.g, recUnsaved ? recUnsaved.g : 0) + 1, off: isOff };
-            if (!write(LDA_STATS_GEN_KEY, JSON.stringify(next))) {
-                recUnsaved = next;
+        function recWrite(r) {
+            if (!write(LDA_STATS_GEN_KEY, JSON.stringify({ g: r.g, off: r.off })))
                 return false;
-            }
-            recUnsaved = null;
             /* for an older version of this add-on in another tab (it reads the switch here; best effort) */
-            write(LDA_STATS_OFF_KEY, isOff ? "1" : "0");
+            write(LDA_STATS_OFF_KEY, r.off ? "1" : "0");
             return true;
+        }
+        /* a switch change or a clear (the user's): the next generation, never below the stored one (another tab's newer
+           change is not rolled back). Not stored: it holds in this tab only, is shown as not saved and is written again at
+           the next life's end or save (recRetry). True when stored */
+        function setRec(isOff) {
+            const d = rec(), base = recStored().g;
+            const next = { g: Math.max(base, d.g) + 1, off: isOff, base };
+            recUnsaved = recWrite(next) ? null : next;
+            return recUnsaved === null;
+        }
+        /* the retry of an unsaved change, as it was made (its generation): a background save, so only while no other tab
+           stored a choice since (rec), never as a new press (#258 LDA-R38/R39) */
+        function recRetry() {
+            rec();
+            const r = recUnsaved;
+            if (r && recWrite(r))
+                recUnsaved = null;
         }
         /* the clear revision a life begins under: the stored one, or this tab's clear not stored yet */
         function clearRev() { return Math.max(statsNow().rev || 0, clearUnsaved || 0); }
@@ -1105,32 +1123,39 @@
             if (!save)
                 return;
             /* a recording change that could not be stored is written again (#258 LDA-R35) */
-            if (recUnsaved && !setRec(recUnsaved.off))
-                statsSaveFailed = true;
+            recRetry();
             if (!dirty)
                 return;
+            /* the stats document's own failure, apart from the recording state's (#258 LDA-R40) */
             const ok = write(LDA_STATS_KEY, JSON.stringify(cur));
-            statsSaveFailed = !ok || recUnsaved !== null;
+            statsSaveFailed = !ok;
             if (ok) {
                 pending = [];
                 clearUnsaved = null;
                 durable = ldaStatsCopy(cur);
             }
         }
+        /* one warning for everything this tab holds unsaved: the recording state, or lives and a clear whose write failed;
+           each goes only when its own write succeeds (#258 LDA-R40) */
+        function unsaved() { rec(); return recUnsaved !== null || (statsSaveFailed && (pending.length > 0 || clearUnsaved !== null)); }
         function saveSession() { historySaveFailed = !env.saveSession(); }
         const observer = ldaObserver(env, {
             life(l) {
-                /* only a life recorded from its start to its end, under the generation it began with; the history keeps
-                   counting lives and deaths */
-                if (l.keep && !off() && l.gen === gen()) {
+                /* only a life recorded from its start to its end, under the generation it began with (an unsaved change of
+                   this tab counts only while no other tab stored a choice since, #258 LDA-R38); the history keeps counting
+                   lives and deaths */
+                const kept = l.keep && !off() && l.gen === gen();
+                if (kept) {
                     pending.push(l);
                     if (pending.length > LDA_LIVES_MAX)
                         pending.splice(0, pending.length - LDA_LIVES_MAX);
-                    statsSync(true);
-                    /* a life begun before the stats were cleared (in this tab or another) is not stored */
-                    if (l.rev >= (stats.rev || 0))
-                        ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
                 }
+                /* every life's end writes again what this tab holds unsaved: a recording change (also one that turned
+                   recording off, when no life is stored) and lives or a clear (#258 LDA-R39/R40) */
+                statsSync(true);
+                /* a life begun before the stats were cleared (in this tab or another) is not stored */
+                if (kept && l.rev >= (stats.rev || 0))
+                    ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
                 if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0, l.start, env.now()))
                     saveSession();
                 refresh(["stats", "challenges", "history"]);
@@ -1759,8 +1784,8 @@
                 const isOff = !cb.checked;
                 /* the switch and the next generation in one write: a life running across the change is not stored, in any
                    tab (#258 LDA-R32); a failed write changes nothing stored and is shown (#258 LDA-R35) */
-                statsSaveFailed = !setRec(isOff);
-                if (isOff || statsSaveFailed)
+                /* its own failure state: the stats document's is not touched (#258 LDA-R40) */
+                if (!setRec(isOff) || isOff)
                     observer.withhold();
                 render();
             });
@@ -1768,7 +1793,7 @@
                 add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
             if (statsBad)
                 add(body, el("p", "lm-cmp-warn", LDA_T.statsBad));
-            if (statsSaveFailed)
+            if (unsaved())
                 add(body, el("p", "lm-cmp-warn", LDA_T.statsStorage));
             add(body, el("p", "lm-cmp-hint", LDA_T.statsActive));
             add(body, el("h4", "lm-cmp-h", LDA_T.statsSession));
