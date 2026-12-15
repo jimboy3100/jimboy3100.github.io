@@ -1208,7 +1208,8 @@
     /** @type {LmDlScene | null} */
     var shown = null, /** @type {LmDlLook | null} */ look = null, /** @type {LmDlPending | null} */ pend = null, /** @type {Record<string, number>} */ failed = {}, wasRec = false, shownAt = -Infinity, gradeAt = 0, fogEaseAt = 0;
     /** @type {LmDlAudio[]} */
-    var audios = [], /** @type {LmDlSub[]} */ subs = [], /** @type {(() => void) | null} */ onVis = null, /** @type {HTMLStyleElement | null} */ styleEl = null, 
+    /* scope: the director's listeners while it is on (one lifecycle scope, #267) */
+    var audios = [], scope = null, /** @type {HTMLStyleElement | null} */ styleEl = null, 
     /** @type {HTMLElement | null} */ ghostEl = null, ghostUntil = 0, /** @type {ArrayLike<HTMLElement>[]} the toasts toastr gave */ toastEls = [], /** @type {ArrayLike<HTMLElement> | null} */ topEl = null;
     // A separate continuity marker for the local scenery clock, never a gameplay timer.
     var trophyGeneration = 0, trophyIntensity = '', trophyCycleOn = false;
@@ -2036,7 +2037,7 @@
      * context only inside a touch or a key press, and the tick is a timer: while sound is wanted
      * and the context is not running (or not made yet: the page was not touched), the next touch,
      * click or key press makes or resumes it (onTouch, one check while on; nothing while off) */
-    var acWant = false, /** @type {(() => void) | null} */ onTouch = null;
+    var acWant = false;
     function acUnlock() {
         if (!on || !acWant || held || (ac && ac.state === 'running'))
             return;
@@ -2697,15 +2698,6 @@
         hbQuiet(true);
         fxCut();
     }
-    /** @template {LmEventName} K @param {K} name @param {(data: LmEventMap[K]) => void} fn */
-    function sub(name, fn) {
-        var ev = W.LMEvents;
-        if (!ev || typeof ev.on !== 'function')
-            return;
-        ev.on(name, fn);
-        /* kept to be taken off under the same name (off compares the listener only) */
-        subs.push([name, /** @type {(data: LmEventMap[LmEventName]) => void} */ (fn)]);
-    }
     function reset() {
         clearTimeout(timer);
         timer = 0;
@@ -2762,24 +2754,28 @@
             styleEl.textContent = CSS;
             (d.head || d.documentElement).appendChild(styleEl);
         }
-        onVis = function () { if (hidden())
+        var s = scope = W.lmUtil.scope('dyingLight.director');
+        s.listen(d, 'visibilitychange', function () { if (hidden())
             pause(now());
         else
-            resume(now()); };
-        d.addEventListener('visibilitychange', onVis);
-        onTouch = acUnlock;
+            resume(now()); });
         for (var i = 0; i < TOUCH_EVS.length; i++)
-            d.addEventListener(TOUCH_EVS[i], onTouch, { capture: true, passive: true });
+            s.listen(d, TOUCH_EVS[i], acUnlock, { capture: true, passive: true });
         /* every player's life (playerDied / playerSpawned); an older core: the main player's */
-        var mb = typeof W.lmMbPlayerEvent === 'function';
-        sub(mb ? 'playerDied' : 'death', onDeath);
-        sub(mb ? 'playerSpawned' : 'spawn', onSpawn);
-        sub('disconnect', onDisconnect);
-        sub('serverChange', onServer);
-        sub('settingsChange', onVolume);
-        sub('settingsChange', trophySettingsChanged);
-        if (W._lmHooks)
-            W._lmHooks.on('settingApplied', trophySettingApplied);
+        var mb = typeof W.lmMbPlayerEvent === 'function', E = W.LMEvents;
+        if (mb) {
+            s.event(E, 'playerDied', onDeath);
+            s.event(E, 'playerSpawned', onSpawn);
+        }
+        else {
+            s.event(E, 'death', onDeath);
+            s.event(E, 'spawn', onSpawn);
+        }
+        s.event(E, 'disconnect', onDisconnect);
+        s.event(E, 'serverChange', onServer);
+        s.event(E, 'settingsChange', onVolume);
+        s.event(E, 'settingsChange', trophySettingsChanged);
+        s.hook(W._lmHooks, 'settingApplied', trophySettingApplied);
         if (!hidden())
             resume(now());
     }
@@ -2795,32 +2791,16 @@
     }
     function stop() {
         trophyGeneration++;
-        if (W._lmHooks)
-            W._lmHooks.off('settingApplied', trophySettingApplied);
         on = false;
         gen = -1;
         clearTimeout(timer);
         timer = 0;
         live = false;
-        var ev = W.LMEvents;
-        while (subs.length) {
-            var s = /** @type {LmDlSub} the loop runs while the list has one */ (subs.pop());
-            try {
-                ev.off(s[0], s[1]);
-            }
-            catch (e) { }
-        }
-        var d = W.document, f = onVis;
-        onVis = null;
-        safe('visibility listener', function () { if (f && d && typeof d.removeEventListener === 'function')
-            d.removeEventListener('visibilitychange', f); });
-        var u = onTouch;
-        onTouch = null;
-        safe('touch listener', function () {
-            if (u && d && typeof d.removeEventListener === 'function')
-                for (var i = 0; i < TOUCH_EVS.length; i++)
-                    d.removeEventListener(TOUCH_EVS[i], u, { capture: true });
-        });
+        /* its listeners (page, LMEvents, the settingApplied hook): the scope's dispose runs each step alone */
+        var s = scope;
+        scope = null;
+        if (s)
+            s.dispose();
         safe('sounds', releaseSounds);
         safe('audio', acClose);
         safe('figure', hideGhost);
@@ -2849,7 +2829,7 @@
  * director's late ticks) the level is not asked for. Decorative, under the HUD, no clicks;
      * the element is made only when first needed. -- */
     var THR_TICK = 250, THR_TICK_LITE = 500, THR_RISE = 250, THR_FALL = 1500, THR_STALE = 1000, THR_A = [0, 0.45, 0.85];
-    var tOn = false, tTimer = 0, /** @type {HTMLElement | null} */ tEl = null, tLvl = 0, tWant = 0, tSince = 0, tUnit = -1, /** @type {LmDlSub[]} */ tSubs = [], /** @type {(() => void) | null} */ tVis = null;
+    var tOn = false, tTimer = 0, /** @type {HTMLElement | null} */ tEl = null, tLvl = 0, tWant = 0, tSince = 0, tUnit = -1, /** the threat look's listeners while it is on (#267) */ tScope = null;
     /* the look can show (not Competitive, not suppressed): else its timer does not run; a change
      * of either comes through changed() */
     function tLive() {
@@ -2940,14 +2920,6 @@
             tShow(want, false);
         tArm();
     }
-    /** @template {LmEventName} K @param {K} name @param {(data: LmEventMap[K]) => void} [fn] */
-    function tSub(name, fn) {
-        var ev = W.LMEvents;
-        if (!ev || typeof ev.on !== 'function')
-            return;
-        ev.on(name, fn || tReset);
-        tSubs.push([name, /** @type {(data: LmEventMap[LmEventName]) => void} */ (fn || tReset)]);
-    }
     /* playerDied / playerSpawned: only the player you control resets it (the main player's death
      * or spawn left the level of the unit you control blank for half a second) */
     /** @param {LmDlLifeEvent} d */
@@ -2963,39 +2935,37 @@
         tStop();
         tOn = true;
         tUnit = -1;
-        tVis = function () { if (hidden()) {
+        var s = tScope = W.lmUtil.scope('dyingLight.threat');
+        s.listen(d, 'visibilitychange', function () { if (hidden()) {
             clearTimeout(tTimer);
             tTimer = 0;
             tReset();
         }
         else if (!tTimer)
-            tArm(); };
-        d.addEventListener('visibilitychange', tVis);
+            tArm(); });
         /* every player's life (playerDied / playerSpawned); an older core: the main player's */
-        var mb = typeof W.lmMbPlayerEvent === 'function';
-        tSub('multiboxSwap');
-        tSub(mb ? 'playerDied' : 'death', tLife);
-        tSub(mb ? 'playerSpawned' : 'spawn', tLife);
-        tSub('serverChange');
-        tSub('disconnect');
+        var mb = typeof W.lmMbPlayerEvent === 'function', E = W.LMEvents;
+        s.event(E, 'multiboxSwap', tReset);
+        if (mb) {
+            s.event(E, 'playerDied', tLife);
+            s.event(E, 'playerSpawned', tLife);
+        }
+        else {
+            s.event(E, 'death', tLife);
+            s.event(E, 'spawn', tLife);
+        }
+        s.event(E, 'serverChange', tReset);
+        s.event(E, 'disconnect', tReset);
         tArm(true);
     }
     function tStop() {
         tOn = false;
         clearTimeout(tTimer);
         tTimer = 0;
-        var ev = W.LMEvents;
-        while (tSubs.length) {
-            var s = /** @type {LmDlSub} the loop runs while the list has one */ (tSubs.pop());
-            try {
-                ev.off(s[0], s[1]);
-            }
-            catch (e) { }
-        }
-        var d = W.document;
-        if (tVis && d && typeof d.removeEventListener === 'function')
-            d.removeEventListener('visibilitychange', tVis);
-        tVis = null;
+        var s = tScope;
+        tScope = null;
+        if (s)
+            s.dispose();
         if (tEl && tEl.parentNode)
             tEl.parentNode.removeChild(tEl);
         tEl = null;
@@ -3043,8 +3013,8 @@
             return {
                 running: on && live, on: on, clock: on ? clock(now()) : 0, phase: phase ? phase.id : null, replay: !!(on && rec()),
                 busy: busy, scene: shown ? shown.url : null, loading: pend ? pend.url : null,
-                sounds: audios.length, timer: !!timer, listeners: subs.length + (onVis ? 1 : 0), ghost: !!ghostEl, toasts: toastEls.length,
-                threat: { on: tOn, level: tLvl, asked: tOn && tAsk(), timer: !!tTimer, listeners: tSubs.length + (tVis ? 1 : 0), shown: !!tEl },
+                sounds: audios.length, timer: !!timer, listeners: scope ? scope.size : 0, ghost: !!ghostEl, toasts: toastEls.length,
+                threat: { on: tOn, level: tLvl, asked: tOn && tAsk(), timer: !!tTimer, listeners: tScope ? tScope.size : 0, shown: !!tEl },
                 audio: { ctx: ac ? ac.state : null, bed: bed ? bed.id + (bed.rich ? '+' : '') : null, fading: oldBeds.length,
                     heart: { level: hb.lvl, bpm: Math.round(hb.bpm), vol: hb.vol, beats: hb.beats },
                     fx: !!(fx && ac && ac.currentTime < fx.end), events: Object.assign({}, sfxN) }

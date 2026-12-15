@@ -90,8 +90,6 @@ interface LmDlLook extends LmDlScene {
 interface LmDlPlace { side: string; top: number | null }
 /* a sound element: the file it holds and its level inside the Dying Light sound level */
 type LmDlAudio = HTMLAudioElement & { _lmUrl?: string | null; _lmGain?: number | null };
-/* an LMEvents subscription kept for the turn-off (the listener added under that name) */
-type LmDlSub = [LmEventName, (data: LmEventMap[LmEventName]) => void];
 /* what the life listeners read: playerDied / playerSpawned, or death / spawn of an older core */
 type LmDlLifeEvent = LmEventBase & {
     readonly role?: 'main' | 'unit'; readonly living?: number; readonly active?: boolean; readonly scope?: string;

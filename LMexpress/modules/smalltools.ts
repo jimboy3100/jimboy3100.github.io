@@ -37,14 +37,14 @@
     /** @typedef {{ id: string, root: HTMLElement, body: HTMLElement, foot: HTMLElement, backdrop: HTMLElement, onClose?: () => void }} StWin  the open window (openWin) */
     /** @typedef {{ root: HTMLElement, els: HTMLElement[], items: string[], cx: number, cy: number, dead: number, sel: number, hold: boolean, t0: number, raf: number, mx?: number, my?: number }} StRing  the open radial menu (ringOpen) */
     /** @typedef {{ hidden: Element[], path: Node[] }} StHide  the elements hidden by the HUD hide and the ancestors of the kept canvases (hideAround) */
-    /** @typedef {{ h: StHide, chip: HTMLElement, mo: MutationObserver | null, menuOff: () => void, wake: () => void, idleT: () => void }} StShot  the HUD hide while on (shotOn) */
+    /** @typedef {{ h: StHide, chip: HTMLElement, scope: LmFeatureScope }} StShot  the HUD hide while on (shotOn); scope: its observer, hook, timer and page listeners (#267) */
     /** @typedef {{ lb: boolean, map: boolean }} StShotOpts  screenshot options (cleanShotOpts) */
 
     /** @param {unknown} o @param {string} k */
     type StWin = { id: string, root: HTMLElement, body: HTMLElement, foot: HTMLElement, backdrop: HTMLElement, onClose?: () => void };
     type StRing = { root: HTMLElement, els: HTMLElement[], items: string[], cx: number, cy: number, dead: number, sel: number, hold: boolean, t0: number, raf: number, mx?: number, my?: number };
     type StHide = { hidden: Element[], path: Node[] };
-    type StShot = { h: StHide, chip: HTMLElement, mo: MutationObserver | null, menuOff: () => void, wake: () => void, idleT: () => void };
+    type StShot = { h: StHide, chip: HTMLElement, scope: LmFeatureScope };
     type StShotOpts = { lb: boolean, map: boolean };
     /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
      * boot, which can be before LMexpress.js has run the utils modules (helperowners.js keeps them equal) */
@@ -602,16 +602,18 @@
          * with the menu open (a capture of the game behind it), the menu stays hidden. */
         /* the menu owner's menuVisibility hook (app-menu-visibility.js, #266 FX-UI-01): it reports the menu's effective
          * visibility once per change, MC's nick dialog included (an #overlays observer of its own missed that) */
-        var menuOn = function (d: { readonly visible: boolean }) { if (d.visible) shotOff(); };
-        var menuOff = function () { if (W._lmHooks) W._lmHooks.off('menuVisibility', menuOn); };
-        if (W._lmHooks) W._lmHooks.on('menuVisibility', menuOn);
+        /* the mode's observer, hook, idle timer and page listeners: one lifecycle scope (#267), disposed by shotOff */
+        var sc = W.lmUtil.scope('smallTools.shot');
+        var obs = mo;
+        if (obs) sc.add(function () { obs!.disconnect(); });
+        sc.hook(W._lmHooks, 'menuVisibility', function (d) { if (d.visible) shotOff(); });
         if (noMotion()) chip.style.transition = 'none';
-        var idleT = 0;
-        var wake = function () { chip.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(function () { chip.classList.add('idle'); }, 2500); };
-        W.addEventListener('mousemove', wake, true);
-        W.addEventListener('touchstart', wake, { capture: true, passive: true });
-        W.addEventListener('keydown', shotKey, true);
-        shot = { h: h, chip: chip, mo: mo, menuOff: menuOff, wake: wake, idleT: function () { clearTimeout(idleT); } };
+        var idleOff = function () { };
+        var wake = function () { chip.classList.remove('idle'); idleOff(); idleOff = sc.timeout(function () { chip.classList.add('idle'); }, 2500); };
+        sc.listen(W, 'mousemove', wake, true);
+        sc.listen(W, 'touchstart', wake, { capture: true, passive: true });
+        sc.listen(W, 'keydown', shotKey, true);
+        shot = { h: h, chip: chip, scope: sc };
         wake();
     }
     function shotOff() {
@@ -619,13 +621,7 @@
         var s = shot;
         shot = null;
         s.h.hidden.forEach(function (n) { n.classList.remove('lm-shot-hide'); });
-        if (s.mo) s.mo.disconnect();
-        s.menuOff();
-        s.idleT();
-        W.removeEventListener('mousemove', s.wake, true);
-        /* passive: ignored by removeEventListener (the options match the addEventListener call) */
-        W.removeEventListener('touchstart', s.wake, /** @type {EventListenerOptions} */ (({ capture: true, passive: true }) as EventListenerOptions));
-        W.removeEventListener('keydown', shotKey, true);
+        s.scope.dispose();
         if (s.chip.parentNode) s.chip.parentNode.removeChild(s.chip);
         D.body.classList.remove('lm-shot-on');
     }

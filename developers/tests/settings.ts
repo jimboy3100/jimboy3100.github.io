@@ -12170,9 +12170,12 @@ if (groups.on()) {
     const game = body.appendChild(new FEl('CANVAS', 'canvas'));
     const hud = body.appendChild(new FEl('DIV', 'overlays-hud'));
     let cb: ((recs: Array<{ addedNodes: FEl[] }>) => void) | null = null;
+    /* the real window.lmUtil (the mode's lifecycle scope), its timers as inert as this check's */
+    const nsWin: { lmUtil?: unknown } = {};
+    testHelpers.loadNamespace(vm.createContext({ window: nsWin, setTimeout: () => 0, clearTimeout() { } }));
     const sc: Record<string, unknown> = {
         D: { body, documentElement: html, getElementById: (id: string) => find(html, id) },
-        W: { drawRender: { canvas: game }, addEventListener() { }, removeEventListener() { } },
+        W: { drawRender: { canvas: game }, addEventListener() { }, removeEventListener() { }, lmUtil: nsWin.lmUtil },
         MutationObserver: class { constructor(f: (recs: Array<{ addedNodes: FEl[] }>) => void) { cb = f; } observe() { } disconnect() { } },
         el: (tag: string) => new FEl(tag.toUpperCase()), t: (k: string) => k, addStyle() { }, closeWin() { }, noMotion: () => true,
         shotKey() { }, capture() { }, shotOff() { }, setTimeout: () => 0, clearTimeout() { }

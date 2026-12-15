@@ -1026,6 +1026,53 @@ async function verifyModInfoPractice(): Promise<void> {
 }
 
 
+/* #267 the lifecycle scope of a feature (utils/_namespace.js lmUtil.scope, the real code): one dispose undoes every step,
+ * the last added first, a step that throws does not stop the next ones, a timer that ran is forgotten, nothing new
+ * starts after dispose, and the next scope(id) after it is a new one */
+function verifyFeatureScope(): void {
+    const timers = new Map<number, () => void>();
+    let nextId = 1;
+    type Undo = () => void;
+    type Scope = { readonly disposed: boolean; readonly size: number; add(u: Undo): Undo; timeout(f: Undo, ms: number): Undo; interval(f: Undo, ms: number): Undo;
+        listen(t: unknown, type: string, f: Undo): Undo; event(e: unknown, name: string, f: Undo): Undo; dispose(): void };
+    const win: { lmUtil?: { scope(id: string): Scope } } = {};
+    testHelpers.loadNamespace(vm.createContext({
+        window: win, console: { warn() { } },
+        setTimeout: (fn: () => void) => { timers.set(nextId, fn); return nextId++; }, clearTimeout: (id: number) => { timers.delete(id); },
+        setInterval: (fn: () => void) => { timers.set(nextId, fn); return nextId++; }, clearInterval: (id: number) => { timers.delete(id); }
+    }));
+    const order: string[] = [];
+    const subs = new Set<string>();
+    const ev = { on(n: string) { subs.add(n); return ev; }, off(n: string) { subs.delete(n); order.push('off:' + n); return ev; } };
+    const page: Record<string, number> = {};
+    const target = { addEventListener(t: string) { page[t] = (page[t] || 0) + 1; }, removeEventListener(t: string) { page[t]!--; order.push('rm:' + t); } };
+    const s = win.lmUtil!.scope('demo');
+    const same = win.lmUtil!.scope('demo') === s;
+    s.event(ev, 'spawn', () => { });
+    s.add(() => { order.push('throws'); throw new Error('x'); });
+    s.listen(target, 'resize', () => { });
+    let ran = 0;
+    s.timeout(() => { ran++; }, 10);
+    s.interval(() => { }, 10);
+    const undoEarly = s.add(() => { order.push('early'); });
+    undoEarly(); undoEarly();
+    const t1 = timers.get(1)!;
+    timers.delete(1);
+    t1();
+    const forgotten = s.size === 4 && ran === 1;
+    s.dispose();
+    s.dispose();
+    const after = s.add(() => { order.push('late'); });
+    after();
+    s.listen(target, 'blur', () => { });
+    const fresh = win.lmUtil!.scope('demo');
+    assert(same && forgotten && order.join() === 'early,rm:resize,throws,off:spawn,late' && subs.size === 0 && page['resize'] === 0 && !page['blur'] &&
+        timers.size === 0 && s.disposed && fresh !== s && !fresh.disposed,
+        '#267 feature scope: one live scope per id; dispose undoes the steps last first, past a throwing one; a run timer is forgotten; nothing starts after dispose: ' +
+        JSON.stringify({ same, forgotten, order, subs: subs.size, page, timers: timers.size }));
+    console.log('PASS #267 feature scope: one dispose undoes timers, page / LMEvents listeners and other steps (last first, each alone), nothing after it');
+}
+
 /* Update notice: version.js, formerly a separate test process. */
 function verifyUpdateNotice(): void {
     const src = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/version.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -7696,6 +7743,7 @@ verifyUserscriptUpdateCheck();
     verifyCloseWindowKey();
     verifyBlockedStorage();
     verifyLabFollowsPlugin();
+    verifyFeatureScope();
     let asyncChecksSettled = false;
     /* a check whose promise never settles drains the event loop and would exit 0 without its asserts */
     process.on('exit', () => {

@@ -112,6 +112,25 @@ interface LmUtilsBase {
     fmtCount(v: unknown, fd?: number): string;          /* a count grouped in the chosen language, every digit of a Long or decimal string kept */
     clamp(v: number, a: number, b: number): number;
     hasOwn(o: unknown, k: string | number): boolean;    /* own property; false for null and undefined */
+    scope(id: string): LmFeatureScope;                         /* #267: the one live lifecycle scope of a feature id */
+}
+/* #267 the lifecycle scope of a feature (modules/utils/_namespace.js, lmUtil.scope(id)): every add returns its own
+ * undo (run once); dispose() undoes the rest, the last added first, each step alone; after it nothing new starts */
+interface LmFeatureScope {
+    readonly id: string;
+    readonly disposed: boolean;
+    readonly size: number;                              /* the steps it still holds (a diagnostic count) */
+    add(undo: () => void): () => void;                  /* any other step to undo (a request's abort, an element's removal) */
+    timeout(fn: () => void, ms: number): () => void;    /* forgotten once it has run */
+    interval(fn: () => void, ms: number): () => void;
+    /* a page listener; removed with the same capture */
+    listen<K extends keyof WindowEventMap>(target: Window, type: K, fn: (e: WindowEventMap[K]) => void, opts?: boolean | AddEventListenerOptions): () => void;
+    listen<K extends keyof DocumentEventMap>(target: Document, type: K, fn: (e: DocumentEventMap[K]) => void, opts?: boolean | AddEventListenerOptions): () => void;
+    listen(target: EventTarget, type: string, fn: (e: Event) => void, opts?: boolean | AddEventListenerOptions): () => void;
+    /* a listener of window.LMEvents / window._lmHooks, passed by the caller (nothing when it is not there) */
+    event<K extends LmEventName>(E: LmEvents | null | undefined, name: K, fn: (data: LmEventMap[K]) => void): () => void;
+    hook<K extends LmHookName>(H: LmHooks | null | undefined, name: K, fn: (data: LmHookMap[K]) => void): () => void;
+    dispose(): void;
 }
 /* the exports of the explicit module source modules/utils/css-color.ts (a type-only import: no runtime module) */
 type LmCssColorModule = typeof import('../../LMexpress/modules/utils/css-color');

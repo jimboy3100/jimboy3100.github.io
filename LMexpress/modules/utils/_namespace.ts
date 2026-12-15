@@ -540,6 +540,82 @@
         window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS, LM_STORE_FAMILIES);
         window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, LM_STORE_SESSION_SECTIONS);
     }
+    /* #267: the lifecycle scope of a feature. What a feature starts (its timers, page listeners, LMEvents and
+     * _lmHooks listeners, any other step to undo) is added to its scope, and ONE dispose() takes it all back, the
+     * last added first, each step alone (one that throws does not keep the next ones from running). A timer that
+     * has run is forgotten; each add returns its own undo (run once). After dispose() nothing new starts.
+     * lmUtil.scope(id) gives the one live scope of an id (the feature id of window._lmLoader.load, or
+     * 'feature.part' for a part with its own on / off); after its dispose() the next scope(id) is a new one. */
+    class LmScopeImpl implements LmFeatureScope {
+        readonly id: string;
+        private steps: Array<{ undo: (() => void) | null }> = [];
+        private done = false;
+        constructor(id: string) { this.id = id; }
+        get disposed(): boolean { return this.done; }
+        /* the steps it still holds (a diagnostic count) */
+        get size(): number { return this.steps.length; }
+        private keep(undo: () => void): { undo: (() => void) | null } {
+            var e = { undo: undo as (() => void) | null };
+            this.steps.push(e);
+            return e;
+        }
+        private forget(e: { undo: (() => void) | null }): (() => void) | null {
+            var u = e.undo;
+            e.undo = null;
+            var i = this.steps.lastIndexOf(e);
+            if (i >= 0) this.steps.splice(i, 1);
+            return u;
+        }
+        private undoer(e: { undo: (() => void) | null }): () => void {
+            var self = this;
+            return function () { var u = self.forget(e); if (u) self.run(u); };
+        }
+        private run(u: () => void): void {
+            try { u(); } catch (err) { try { console.warn('[LM] ' + this.id + ': a step of its dispose failed', err); } catch (e2) { } }
+        }
+        add(undo: () => void): () => void {
+            if (this.done) { this.run(undo); return function () { }; }
+            return this.undoer(this.keep(undo));
+        }
+        timeout(fn: () => void, ms: number): () => void {
+            if (this.done) return function () { };
+            var self = this, id: ReturnType<typeof setTimeout> | undefined;
+            var e = this.keep(function () { clearTimeout(id); });
+            id = setTimeout(function () { self.forget(e); fn(); }, ms);
+            return this.undoer(e);
+        }
+        interval(fn: () => void, ms: number): () => void {
+            if (this.done) return function () { };
+            var id = setInterval(fn, ms);
+            return this.undoer(this.keep(function () { clearInterval(id); }));
+        }
+        /* the typed overloads are LmFeatureScope's (lm-globals.d.ts): each passes the event its type names */
+        listen(target: EventTarget, type: string, fn: (e: never) => void, opts?: boolean | AddEventListenerOptions): () => void {
+            if (this.done) return function () { };
+            var capture = typeof opts === 'boolean' ? opts : !!(opts && opts.capture), f = fn as unknown as EventListener;
+            target.addEventListener(type, f, opts);
+            return this.undoer(this.keep(function () { target.removeEventListener(type, f, capture); }));
+        }
+        event<K extends LmEventName>(E: LmEvents | null | undefined, name: K, fn: (data: LmEventMap[K]) => void): () => void {
+            if (this.done || !E || typeof E.on !== 'function') return function () { };
+            E.on(name, fn);
+            return this.undoer(this.keep(function () { E.off(name, fn); }));
+        }
+        hook<K extends LmHookName>(H: LmHooks | null | undefined, name: K, fn: (data: LmHookMap[K]) => void): () => void {
+            if (this.done || !H || typeof H.on !== 'function') return function () { };
+            H.on(name, fn);
+            return this.undoer(this.keep(function () { H.off(name, fn); }));
+        }
+        dispose(): void {
+            if (this.done) return;
+            this.done = true;
+            while (this.steps.length) {
+                var u = this.forget(this.steps[this.steps.length - 1]!);
+                if (u) this.run(u);
+            }
+        }
+    }
+    var lmScopes: Record<string, LmScopeImpl> = Object.create(null);
     if (!window.lmUtil) {
         /* the storage helpers go through the store (#269): a section's key reads and writes its part of the
          * document, any other key the storage itself */
@@ -656,7 +732,13 @@
             },
             clamp: function clamp(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; },
             /* o has k as its own property (false for null and undefined) */
-            hasOwn: function hasOwn(o: unknown, k: string | number): boolean { return o != null && Object.prototype.hasOwnProperty.call(o, k); }
+            hasOwn: function hasOwn(o: unknown, k: string | number): boolean { return o != null && Object.prototype.hasOwnProperty.call(o, k); },
+            /* #267: the one live lifecycle scope of a feature id (LmFeatureScope); a new one after its dispose() */
+            scope: function scope(id: string): LmFeatureScope {
+                var s = lmScopes[id];
+                if (!s || s.disposed) s = lmScopes[id] = new LmScopeImpl(id);
+                return s;
+            }
         };
     }
     if (window._lmNamespaceLoaded) return;
