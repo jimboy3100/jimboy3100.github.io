@@ -255,6 +255,49 @@
             application.onPlayerDeath(true);
             return true;
         },
+        /* #253 ROOT-A02-04: P1's life starts (its first own cell): the one start the protocol families share
+         * (agar.io and Expanding Land opcode 32, packet-dispatcher.ts; Sigmally opcode 32; Senpa's own cell
+         * record; Garix's own cell adoption), each keeping its own decoding and calling this while P1 does not
+         * play. A new life (_lmLife), playing, the spawn's end of spectating, then (not while Replay Studio
+         * rebuilds quietly: only the acknowledgement) the menu hidden, the acknowledgement, the application's
+         * spawn and the bots; after each synchronous hook it goes on only while the same socket, connection and
+         * life still play. ack: the server acknowledged the spawn (a pending spawn retry of sendNick is cancelled,
+         * the spawnAcked hook). Garix sends no acknowledgement: its own cells are known by the account id of
+         * their records (opcode 161's tab ids), so its life starts without one, as before. Returns whether it ran
+         * to the end. */
+        _lmLifeStart(ack) {
+            var self = this, sock = this.socket, seq = this._connectSeq || 0;
+            if (ack)
+                this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+            var life = this._lmLife = (this._lmLife || 0) + 1;
+            var same = function () {
+                var g = window.legendmod;
+                return (!g || g === self) && self.socket === sock && (self._connectSeq || 0) === seq && self.play === true && self._lmLife === life;
+            };
+            this.play = true;
+            this._lmSpawnEndsSpectate();
+            if (!same())
+                return false;
+            if (window._lmReplayQuiet) {
+                if (ack && window._lmHooks)
+                    window._lmHooks.emit('spawnAcked', { conn: this });
+                return true;
+            }
+            application.hideMenu();
+            if (!same())
+                return false;
+            if (ack && window._lmHooks)
+                window._lmHooks.emit('spawnAcked', { conn: this });
+            if (!same())
+                return false;
+            application.onPlayerSpawn();
+            if (!same())
+                return false;
+            window.userBots.isAlive = true;
+            if (window.userBots.startedBots)
+                window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+            return true;
+        },
         /* "My custom colour" turned off: the own cells got the profile colour when they were
          * added and the server sends a cell's colour only then, so they kept it until the next
          * spawn. They take the colour they would have had without it (the nick's colour, else the

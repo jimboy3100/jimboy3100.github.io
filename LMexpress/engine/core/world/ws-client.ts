@@ -555,13 +555,14 @@
             this.ws = t;
             this.integrity = r.official; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
             this._lmElTokenHost = r.el;
-            /* bots button and panel: shown on agar.io only (every server switch passes here) */
-            if (this === window.legendmod) application.displayPartyBots();
-            /* delt.io: nothing automatic there (owner 2026-12-15): autoplay is switched off here, while
-             * window.autoPlay still reads the switch (on delt.io it reads false, the switch stayed on and
-             * came back on the next server, AP249-F10); off stays off after it, no auto-resume */
+            /* delt.io: nothing automatic there (owner 2026-12-15): autoplay is switched off here, before
+             * serverType is 'deltio', while window.autoPlay still reads the switch (on delt.io it reads false, the
+             * switch stayed on and came back on the next server, AP249-F10); off stays off after it, no auto-resume */
             if (r.type === 'deltio' && this === window.legendmod && window.autoPlay === true && typeof lmSetAutoPlay === 'function') lmSetAutoPlay(false);
+            /* set before the quick buttons follow the server: the Purchase button reads it */
             this.serverType = r.type;
+            /* bots button and panel: shown on agar.io only; Purchase on delt.io only (every server switch passes here) */
+            if (this === window.legendmod) application.displayPartyBots();
             /* the menu's account domain (#helloContainer[data-account-domain]: official, expandingland or empty):
              * logged out on agar.io or Expanding Land, the servers with accounts and levels, the Profile tab hides
              * the account part of the profile panel (ogario.v3.css, owner 2026-12-13) */
@@ -798,15 +799,10 @@
                 if (phase === 'open' ? !(app._lmConnState === 'connecting' && (typeof sock.readyState !== 'number' || sock.readyState === WebSocket.CONNECTING)) : app._lmConnState !== 'handshaking') return;
                 var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
                 console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
-                /* its handlers dropped before onClose, as closeConnection does; it stays app.socket, as after
-                 * any close (the play gate reads its readyState: 'closed' until the retry, lmPlayBlockReason).
-                 * A Senpa WASM socket's callbacks are closures (_senpaOurs: app.socket is that socket), so
-                 * its own close callback after close() would run onClose a second time: _lmConnWatchClosed
-                 * marks it closed here. ws stays for the retry, target for master */
-                try { sock.onopen = null; sock.onmessage = null; sock.onerror = null; sock.onclose = null; } catch (e) { }
-                app._lmConnWatchClosed = sock;
-                try { sock.close(); } catch (e) { }
-                app.onClose({ code: 4408, reason: why, target: sock });
+                /* dropped as lost (ws-lifecycle.ts _lmDropAsLost): it stays app.socket, as after any close (the
+                 * play gate reads its readyState: 'closed' until the retry, lmPlayBlockReason); ws stays for the
+                 * retry, target for master */
+                app._lmDropAsLost(sock, 4408, why);
             }, ms);
             this._lmConnWatchTimer = watchTimer;
         },
@@ -849,10 +845,7 @@
                 var _stableReady = self.integrity && self.serverType !== 'deltio' && self.serverType !== 'expandingland'
                     ? (_hasWorld || self.loginConfirmed === true)
                     : (_hasWorld || _hasValidTraffic);
-                if (_stableReady) {
-                    self._reconnAttempts = 0;
-                    self._reconnStartTime = 0;
-                }
+                if (_stableReady) self._lmConnStable();
                 if (self === window.legendmod && window.master && typeof window.master._lmResetRealmRecovery === 'function') {
                     /* AUTH-R01: opening a socket for 5 s without world data or server login
                      * is not recovery; require loginConfirmed for accounts or a fresh world
@@ -915,6 +908,13 @@
              * may be empty at the time setMainButtons() first checks it. */
             if (window._lwUpdateWorldSpecBtn) window._lwUpdateWorldSpecBtn();
             if (window._lmHooks) window._lmHooks.emit('connectionKeyed', { conn: this });
+        },
+        /* #266 FX-WORLD-16: the connection held long enough with evidence (onOpen's stability timer above: world
+         * data or the server login; ws-lifecycle.ts _lmWuRx: world data after that timer passed without it): the
+         * one reset of this connection's retry backoff */
+        _lmConnStable() {
+            this._reconnAttempts = 0;
+            this._reconnStartTime = 0;
         },
     });
     window._lmCore_ws_client = true;

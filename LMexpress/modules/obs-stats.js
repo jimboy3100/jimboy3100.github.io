@@ -40,8 +40,17 @@
     function t(k) { return typeof window.lmT === 'function' ? window.lmT(P + k) : k; }
     var FIELDS = ['mass', 'rank', 'cells', 'time', 'slot', 'living'];
     var DEFAULT_FIELDS = ['mass', 'rank', 'cells', 'time'];
-    var LAYOUTS = ['row', 'stack', 'minimal'];
-    var BGS = ['green', 'magenta', 'black', 'theme'];
+    /* the look settings' definitions (#253 Workstream D: lmSetting, LM_SETTINGS_SCHEMA; this file loads after the core):
+     * their choices, range and default are the schema's, not a copy here */
+    function setting(k) {
+        var s = window.lmSetting(k);
+        if (!s)
+            throw new Error('obs-stats: no setting ' + k);
+        return s;
+    }
+    /* the schema's choices of a list setting (obsStatsLayout, obsStatsBg) */
+    var LAYOUTS = (setting('obsStatsLayout').rule.choices || []);
+    var BGS = (setting('obsStatsBg').rule.choices || []);
     var MIN_MS = 500; /* at most 2 updates a second */
     var BEAT_MS = 1000; /* heartbeat: time alive moves on, the window's fade-out is re-armed */
     var TTL_MS = 3000; /* the window blanks itself 3 s after the last heartbeat */
@@ -68,11 +77,11 @@
         return FIELDS.filter(function (f) { return want.indexOf(f) >= 0; });
     }
     /** @param {unknown} v @returns {ObsLayout} */
-    function asLayout(v) { var i = LAYOUTS.indexOf(v); return i >= 0 ? LAYOUTS[i] : 'row'; }
+    function asLayout(v) { return setting('obsStatsLayout').orDefault(v); }
     /** @param {unknown} v @returns {ObsBg} */
-    function asBg(v) { var i = BGS.indexOf(v); return i >= 0 ? BGS[i] : 'green'; }
+    function asBg(v) { return setting('obsStatsBg').orDefault(v); }
     /** @param {unknown} v @returns {number} */
-    function asFont(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.min(96, Math.max(12, Math.round(v))) : 32; }
+    function asFont(v) { var s = setting('obsStatsFontSize'); return (typeof v === 'number' && Number.isFinite(v) ? s.fit(v) : s.def); }
     /** The snapshot, by a positive allowlist: each field is read on its own and checked; nothing of
      * the raw object is copied. Not playing: no numbers at all. @param {ObsRaw} r @returns {ObsSnapshot} */
     function buildSnapshot(r) {
@@ -539,9 +548,9 @@
         var fs = mk('label', 'font-weight:400;margin:0 12px 6px 0;display:inline-flex;align-items:center;gap:6px;', t('font'));
         var fi = mk('input', 'width:60px;color:#000;');
         fi.type = 'number';
-        fi.min = '12';
-        fi.max = '96';
-        fi.step = '1';
+        fi.min = String(setting('obsStatsFontSize').range[0]);
+        fi.max = String(setting('obsStatsFontSize').range[1]);
+        fi.step = String(setting('obsStatsFontSize').range[2]);
         fi.value = String(o.font);
         fi.addEventListener('change', function () { var n = asFont(Math.round(Number(fi.value))); fi.value = String(n); save('obsStatsFontSize', n); showPreview(); });
         fs.appendChild(fi);

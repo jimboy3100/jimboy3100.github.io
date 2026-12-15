@@ -133,10 +133,9 @@
                 this._lmSettingsSaveT = null;
                 /* the shared change path: the save announces what changed (lmSettingsCommit),
                  * also when the storage is full (the change is in effect all the same).
-                 * An active Theme Workshop preview must not leak unconfirmed preview sounds (#146 LM-ORG-12). */
+                 * An active Theme Workshop preview must not leak unconfirmed preview sounds (#146 LM-ORG-12): its sounds
+                 * are an override (lmSettingsOverride), so the player's view leaves them out. */
                 var view = lmSettingsUserView(), saved = false;
-                var _saveTw = window.LMThemeWorkshop;
-                if (_saveTw && typeof _saveTw.cleanGameplayView === 'function') view = _saveTw.cleanGameplayView(view);
                 try {
                     if (!this._lmSettingsReadBlocked) {
                         /* #212: another tab's changes stay (lmBagText); a refused read or write notes nothing */
@@ -221,7 +220,6 @@
                  * Exclude unconfirmed Theme Workshop preview values from exports (#146 LM-ORG-12). */
                 var _expTw = window.LMThemeWorkshop;
                 var _expTheme = _expTw && typeof _expTw.cleanThemeView === 'function' ? _expTw.cleanThemeView(defaultSettings) : defaultSettings;
-                var _expSettings = lmSettingsUserView();
                 /** @type {Record<string, unknown> | string | null} the export, then its JSON */
                 let options: Record<string, unknown> | string | null = {
                     ogarioCommands: chatCommand,
@@ -232,7 +230,6 @@
                     ogarioThemeSettings: _expTheme
 
                 };
-                if (_expTw && typeof _expTw.cleanGameplayView === 'function') options['ogarioSettings'] = _expTw.cleanGameplayView(_expSettings);
                 for (const option in options) {
                     if (options.hasOwnProperty(option)) {
                         const checked = $('#export-' + option).prop('checked');

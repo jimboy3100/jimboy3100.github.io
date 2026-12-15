@@ -125,18 +125,9 @@
         var FEATURE_APP = 16;
         var FEATURE_ONLY_COOLDOWN_MS = 20000;
         var lastPresenceSentAt = 0;
-        var hookFullMap = false;
-        var hookBots = false;
-        if (window._lmHooks && typeof window._lmHooks.on === 'function') {
-            window._lmHooks.on('presenceFeatures', function (d) {
-                if (!d)
-                    return;
-                if (typeof d.fullMap === 'boolean')
-                    hookFullMap = d.fullMap;
-                if (typeof d.bots === 'boolean')
-                    hookBots = d.bots;
-            });
-        }
+        /* #266 FX-WORLD-30: Full Map and the bots come from their owners' one record, LM.presenceFeatures (spect-controller.ts
+         * setSpecMode, gui-context-chat.ts), written before their presenceFeatures hook: no copies of the hook here. Open Full Map tiles
+         * still count without it (readPresenceFeatures) */
         var state = {
             nickname: null,
             server: null,
@@ -156,7 +147,7 @@
             var lm = window.legendmod;
             var sp = typeof window.spects !== 'undefined' && Array.isArray(window.spects) ? window.spects : null;
             var pf = window.LM && window.LM.presenceFeatures ? window.LM.presenceFeatures : null;
-            if ((pf && typeof pf.fullMap === 'boolean' ? pf.fullMap : hookFullMap)) {
+            if (pf && pf.fullMap === true) {
                 bits |= FEATURE_FULL_MAP;
             }
             else if (sp) {
@@ -167,7 +158,7 @@
                     }
                 }
             }
-            if ((pf && typeof pf.bots === 'boolean' ? pf.bots : hookBots)) {
+            if (pf && pf.bots === true) {
                 bits |= FEATURE_BOTS;
             }
             var mb = !!(lm && lm.multiBoxPlayerExists);

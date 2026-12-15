@@ -43,6 +43,21 @@
         window._isLoadingGameConfig = false;
     }
 
+    /* #266 FX-SHOP-11: the Shop's config source changes here only (the version list and the URL field of
+     * shop-modal.js, a library version of deal-utils.js; each copied this reset list): the chosen URL, whether
+     * it is a chosen version (not the live LM_CONFIG_URL, which follows agar.io's later versions), the shown
+     * catalog and loads in flight dropped, both grids built again, then the load. */
+    /** @param {string} url */
+    function setConfigSource(url: string): void {
+        window.MiniclipConfigDestination = url;
+        window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && url === window.LM_CONFIG_URL());
+        window.GameConfiguration = null;
+        _lmInvalidateConfigLoads(url);
+        window._dealsShopBuilt = false;
+        window._skinShopBuilt = false;
+        if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+    }
+
     /** @param {unknown} cfg @param {string} targetUrl @returns {boolean} */
     function _canReuseConfig(cfg: unknown, targetUrl: string): boolean {
         const gc: LmGameConfiguration | null = cfg && typeof cfg === 'object' ? Object(cfg) : null;
@@ -279,6 +294,7 @@
     LM.shop._lmIsConfigLoadOwner     = _lmIsConfigLoadOwner;
     LM.shop._lmFailConfigLoad        = _lmFailConfigLoad;
     LM.shop._lmInvalidateConfigLoads = _lmInvalidateConfigLoads;
+    LM.shop.setConfigSource          = setConfigSource;
 
     if (typeof window.LoadGameConfiguration === 'undefined') {
         window.LoadGameConfiguration = LoadGameConfiguration;

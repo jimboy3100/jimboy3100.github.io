@@ -34,7 +34,7 @@ function lmSettingSet(key, value, why, save) {
  * application.setSettings (the switches, sliders, lists and text boxes, presets and their Undo, the import,
  * profiles, scripts, the hotkey, gamepad and HUD toggles through _lmSetSoon, the settings history and the
  * sync pull), application.loadSettings, a slider fitted to its range, syncHotkeyOption and the Theme
- * Workshop's sound preview. It maps the old keys and values (jellyPhisycs: the cell physics choice it gives,
+ * Workshop's sound Keep. It maps the old keys and values (jellyPhisycs: the cell physics choice it gives,
  * lmCellPhysicsFromJelly, #126; massFormat 0 of older scripts: the 12.3k or exact it shows), fits the value
  * (lmSettingValue: a value that does not fit is refused and nothing changes), writes it with its copies
  * (the old Jelly switch, the copy on window.ogario) and does nothing else: no effect, no settingApplied,
@@ -48,8 +48,6 @@ function lmSettingSet(key, value, why, save) {
  *             player's value changed (lmSettingsHeldKeep: then null, nothing written);
  *   'repair'  the owner fits or puts back a value (a slider onto its range, the profile count onto its
  *             list, a rollback, the old value before a hotkey applies the new one): not the player's choice;
- *   'preview' a value shown for a while (the Theme Workshop's sounds, kept out of saves by its
- *             cleanGameplayView): not the player's choice;
  *   'user'    the player's choice (also a script's, a preset's, an import's, Undo's): under an override it
  *             is the player's value, also when it equals the forced one (lmSettingsHeldChoice).
  * The override itself is lmSettingsOverride (its owner forces a value, the player's stays under it).

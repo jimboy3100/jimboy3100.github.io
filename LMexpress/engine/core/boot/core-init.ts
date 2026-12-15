@@ -27,6 +27,9 @@
             //LM.connect(url); //for multibox with new Protocol and Client
         },
         disconnect() {
+            /* #266 FX-BOOT-02: its listeners first (boot/event-bindings.js: the address bar and the videos; it wrapped
+             * this function before) */
+            if (LM && window._lmHooks) window._lmHooks.emit('disconnectRequested', { conn: LM });
             if (
                 LM &&
                 typeof LM.closeConnection ===
@@ -376,9 +379,8 @@
     if (!_lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); })) return;
     (function () {
         setInterval(function () {
-            /* leaving a life without a death (server change, quick respawn, token change) did not
-             * reset the life start: time alive and the session time grew across lives */
-            try { if (window.application && window.legendmod && !window.legendmod.play && !((window._elDeathUiLockedUntil || 0) > Date.now())) window.application._lmLifeStartAt = 0; } catch (e0) { }
+            /* #266 FX-BOOT-10: the life start is cleared by every end of P1's life (application._lmP1LifeTo,
+             * app-life-events.ts), no longer here whenever P1 did not play */
             try {
                 if (window.legendmod5 && window.legendmod5.gameOverStats && window.application && window.legendmod && window.legendmod.play && window.legendmod.playerMass) {
                     var _lmH = window.application._lmMassHist || (window.application._lmMassHist = []);

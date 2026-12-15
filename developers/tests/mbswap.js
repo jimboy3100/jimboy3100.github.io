@@ -3608,7 +3608,7 @@ if (groups.on()) {
     const cb = testHelpers.codeBlock;
     const need = (h, src) => { const b = cb(src, h); if (!b)
         throw new Error('CARRY: ' + h.trim() + ' not found'); return b; };
-    const members = ['        flushCellsData(preserveMapGeometry) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
+    const members = ['        flushCellsData(preserveMapGeometry, resync) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
         '        _lmMbReattach() {', '        _lmMbHandshakeChanged() {', '        _lmWorldReset(scope, why) {'].map((h) => need(h, v4));
     const coords = ['function lmRawToWorld(', 'function lmWorldToRaw(', 'function lmMainCentre(', 'function lmMainScale(', 'function lmDisplayFlip(', 'function lmXfFwd(', 'function lmXfInv('].map((h) => need(h, sp));
     const HOST = hostHelpers.hostHelpers();
@@ -6525,6 +6525,8 @@ if (groups.on()) {
             /* the real window.lmUtil over this store, as its localStorage above */
             lmUtil: testHelpers.realLmUtil({ getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = v; } }),
             lmT: (k) => k, textLanguage: {},
+            /* the real settings model (the gamepad tuning values' ranges and defaults, #253 Workstream D) */
+            lmSetting: testHelpers.realSettingModel().lmSetting,
             application: {
                 macroFeed(onF) { log.push((onF ? 'feed:down:' : 'feed:up:') + st.focus); },
                 dance(onD) { st.dance = !!onD; },

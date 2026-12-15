@@ -11,8 +11,8 @@ type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[
 type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
 /* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
 type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound' | 'setCustomBgSectorsSymbol';
-/* a quick panel (#quick-menu, #quick-bots, #quick-br); null: none */
-type LmQuickPanel = 'menu' | 'bots' | 'br';
+/* a quick panel (#quick-menu, #quick-bots, #quick-br, #quick-delta); null: none */
+type LmQuickPanel = 'menu' | 'bots' | 'br' | 'delta';
 /* setProfileCount: the selection a lower profile count cut off (p / o) and the one it gave
  * instead (fp / fo), to select it again when the count comes back */
 interface LmHiddenSelection { p: ProfileId; o: ProfileId; fp: number; fo: number }
@@ -193,8 +193,9 @@ interface LmApplication {
     addInputBox(id: string, name: LmSettingKey, holder: string, callback: LmAppCallback): void;
     /* the reset button of a text box: value is its default, eventName the box's event that applies it */
     _lmAddInputReset(input: HTMLElement | null, value: unknown, eventName: 'change' | 'input'): void;
-    /* the dropdown of a setting with a menu in LM_SETTINGS_SCHEMA (its options and their text keys; title settings.<name>) */
-    addChoiceBox(id: string, name: LmSettingKey): void;
+    /* the dropdown of a setting with a menu in LM_SETTINGS_SCHEMA (its options and their text keys; title settings.<name>);
+     * the older form of scripts passes the title key and [value, text key] pairs */
+    addChoiceBox(id: string, name: LmSettingKey, oldLabel?: string, oldChoices?: [string | number, string][]): void;
     _lmChoiceSync(name: LmSettingKey): void;
     switchMenuTabs(t: LmJq, e: string): void;
     getQuality(value: string): void;
@@ -215,6 +216,22 @@ interface LmApplication {
     _lmQuickSwitchBR(inBR: boolean): void;
     _lmQuickBR?: boolean;
     _lmQuickInBR?: boolean;
+    /* the Delta HUD (#quick-delta) is open: not saved, closed when the main connection leaves delt.io */
+    _lmQuickDelta?: boolean;
+    /* the Delta HUD's contents from LM.delta (account, shop, buffs, items; part 'items': the items only); its
+     * 1 s timer runs only while it is open and something counts down */
+    renderDeltaHud(part?: 'items'): void;
+    _lmDeltaHudTimer?: number | null;
+    /* LM.delta's 'account' and 'items' listeners are on (added once, at the first draw with LM.delta) */
+    _lmDeltaHudSubs?: boolean;
+    /* the form shows Create Delta account (name, email, password) instead of the sign-in */
+    _lmDeltaSignup?: boolean;
+    /* the last sign-in / sign-up note ('' none) */
+    _lmDeltaMsg?: string;
+    /* the use result last toasted */
+    _lmDeltaUseShown?: LmDeltaUse | null;
+    _lmDeltaResult(r: LmDeltaResult): void;
+    _lmDeltaUseNote(): void;
     /* this page wrote _lmQuickBefore (its value in memory, read before the stored one) */
     _lmQuickBeforeOwn?: boolean;
     _lmQuickBeforeVal?: string | undefined;
@@ -230,6 +247,14 @@ interface LmApplication {
     onPlayerSpawn(): void;
     /* late: Expanding Land's deferred death finalised after a respawn was acknowledged (no auto-respawn) */
     onPlayerDeath(late?: boolean): void;
+    /* #253 ROOT-A02-10: P1's life state (app-life-events.ts): its one writer (true: a new life started its
+     * clock), its reader, the end of a life left without a death, and the cell (or, without lmStateCell, the
+     * plain state) it keeps */
+    _lmP1LifeTo(next: LmP1LifeState, step: LmP1LifeStep): boolean;
+    _lmP1Life(): LmP1LifeState;
+    _lmP1LifeEnd(): void;
+    _lmP1LifeCell?: LmStateCell<LmP1LifeState> | null;
+    _lmP1LifeSt?: LmP1LifeState;
     /* lost: the life ended (not only the focus moved) */
     _lmLifeInputEnd(lost?: boolean): void;
     _lmCreateTimer?: number;

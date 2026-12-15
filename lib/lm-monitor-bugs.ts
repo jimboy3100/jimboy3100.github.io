@@ -23,6 +23,9 @@
         sampleContext?: string; expected?: string; observed?: string;
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
+        /* #264 DCE-13: a code's registered call site and its evidence per distinct episode (the issue body shows the same) */
+        producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceOther?: number;
+        evidence?: Array<{ ev: Record<string, string | number>; n: number; build: string; first: number; last: number }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
     interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number } }
@@ -289,6 +292,18 @@
         line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), ctx['role'] || NA);
         if (/^loader\./.test(i.src)) line(dl, t('d.loaderBy', 'Feature or file / start time'), (ctx['by'] || NA) + ' / ' + (ctx['took'] || NA));
         if (/\.illegal-step$/.test(i.src)) line(dl, t('d.step', 'Step (from-to-next)'), ctx['stage'] || NA);
+        /* #264 DCE-13: the registered call site and the evidence of each distinct episode (n times, build, fields) */
+        if (i.producer) line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), i.producer);
+        if (i.evidenceState) {
+            const evBox = make('div');
+            evBox.appendChild(make('div', i.evidenceState === 'complete' ? t('d.evComplete', 'Complete') : i.evidenceState === 'partial'
+                ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0))
+                : t('d.evNone', 'Symptom only: these versions sent no evidence')));
+            for (const s of (i.evidence || []).slice(0, 6)) {
+                evBox.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' + Object.keys(s.ev).map((k) => k + '=' + String(s.ev[k])).join(', ')));
+            }
+            line(dl, t('d.evidence', 'Evidence per episode'), evBox);
+        }
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';

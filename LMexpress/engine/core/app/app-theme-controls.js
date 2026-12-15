@@ -472,7 +472,7 @@
             /* HUD text size next to the HUD scale it multiplies: a gameplay setting (its key and
              * storage stay, ogario/modules/accessibility.js applies it), so the gameplay slider */
             if (window.application && typeof window.application.addSliderBox === 'function')
-                window.application.addSliderBox('#theme-hud', 'a11yHudTextScale', 1, 1.6, 0.05);
+                window.application.addSliderBox('#theme-hud', 'a11yHudTextScale');
             this.addThemeCheckBox('#theme-hud', 'hudRoundedCorners', 'setHudCorners');
             this.addRgbaColorBox('#theme-chat', 'messageColor', 'setChatColors');
             this.addColorBox('#theme-chat', 'messageTextColor', 'setChatColors');

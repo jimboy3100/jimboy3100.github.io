@@ -61,19 +61,30 @@
     window.proLicenceUID = window.lmUtil.lsGet('proLicenceUID');
     if (window.proLicenceUID == 'null')
         window.proLicenceUID = null;
+    /* #266 FX-BOOT-12: a stored MegaFFA licence is no licence (the legacy check ignores it too): dropped here, at
+     * load, and stored as 'null' (as setItem stored it); boot/init.js no longer corrects it later */
+    if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
+        window.proLicenceUID = null;
+        window.lmUtil.lsSet('proLicenceUID', 'null');
+    }
     /* The discreet "Premium Legend Mod Account" line at the top of the Profiles tab (#profile) while a
      * licence of any kind is held; removed without one. Built with textContent only (data-i18n keeps
      * the chosen language). Run on every licence change (here and boot/init.js) and by the Profiles
-     * tab sync (profile/profile-sync.js), which runs once the tab exists. */
+     * tab sync (profile/profile-sync.js), which runs once the tab exists.
+     * A Delta supporter (LM.delta.supporter, protocols/deltio.ts) gets the same line with a "Delta supporter"
+     * badge, cosmetic only: no licence is stored or granted. */
     function _lmPremiumMark() {
         if (typeof document === 'undefined' || typeof document.getElementById !== 'function')
             return;
         var mark = document.getElementById('lm-premium-mark');
-        if (!window.proLicenceUID) {
+        var dl = window.LM && window.LM.delta, supporter = !!(dl && dl.supporter);
+        if (!window.proLicenceUID && !supporter) {
             if (mark && mark.parentNode)
                 mark.parentNode.removeChild(mark);
             return;
         }
+        if (mark)
+            _lmDeltaBadge(mark, supporter);
         var tab = document.getElementById('profile');
         if (!tab || (mark && mark.parentNode === tab))
             return;
@@ -90,8 +101,26 @@
             mark.appendChild(star);
             mark.appendChild(document.createTextNode(' '));
             mark.appendChild(text);
+            _lmDeltaBadge(mark, supporter);
         }
         tab.insertBefore(mark, tab.firstChild);
+    }
+    /* the "Delta supporter" badge at the end of the Premium line, while LM.delta.supporter */
+    function _lmDeltaBadge(mark, on) {
+        var badge = document.getElementById('lm-premium-delta');
+        if (!on) {
+            if (badge && badge.parentNode)
+                badge.parentNode.removeChild(badge);
+            return;
+        }
+        if (badge)
+            return;
+        badge = document.createElement('span');
+        badge.id = 'lm-premium-delta';
+        badge.style.cssText = 'display:inline-block;margin-left:6px;padding:0 5px;border:1px solid currentColor;border-radius:8px;';
+        badge.setAttribute('data-i18n', 'lmx.ui.deltaSupporter');
+        badge.textContent = xT('lmx.ui.deltaSupporter');
+        mark.appendChild(badge);
     }
     function PremiumUsers() {
         if (typeof ProLicenceUsersTable === 'undefined' || !ProLicenceUsersTable || !ProLicenceUsersTable.ProLicenceUsers)

@@ -776,20 +776,10 @@
         var St = W.Settings;
         return St && St._lmThemeReadBlocked && typeof W.lmT === 'function' ? W.lmT('game1.storage.themePaused') : tx('saveFailed');
     }
-    /** @template {Record<string, unknown>} T @param {T} view @returns {T} */
-    function cleanGameplayView(view) {
-        if (!preview || !view || !preview.sounds.length)
-            return view;
-        var p = preview, copy = null;
-        p.sounds.forEach(function (sk) {
-            if (has(view, sk) && same(view[sk], twNeed(p).appliedS[sk]) && !same(view[sk], twNeed(p).snap.s[sk])) {
-                if (!copy)
-                    copy = Object.assign({}, view);
-                copy[sk] = twNeed(p).snap.s[sk];
-            }
-        });
-        return /** @type {T} */ (copy || view);
-    }
+    /* #253 Workstream D: the previewed sounds are held by the shared session override layer (setting-writer.js
+     * lmSettingsOverride, owner OVERRIDE_OWNER): the game plays them, while the player's values stay what a save,
+     * the export and this capture read (lmSettingsUserView). Keep makes them the player's, Revert gives them back. */
+    var OVERRIDE_OWNER = 'themeworkshop';
     /** @template {Record<string, unknown>} T @param {T} themeObj @returns {T} */
     function cleanThemeView(themeObj) {
         if (!preview || !themeObj)
@@ -823,7 +813,8 @@
         /** @type {TwBody} */
         var body = { theme: theme };
         var curS = S(), sd = W.LM_SETTINGS_DEFAULTS || {}, snd = {}, n = 0;
-        var s = curS ? cleanGameplayView(curS) : null;
+        /* the player's values, not a preview's (the override layer) */
+        var s = curS ? W.lmSettingsUserView() : null;
         if (s)
             SOUND_KEYS.forEach(function (k) {
                 var v = soundValue(k, s[k]);
@@ -958,25 +949,13 @@
         if (exact)
             put(Object.keys(target));
     }
-    /** @param {Record<string, unknown> | undefined} map @returns {string[]} */
-    function setSounds(map) {
-        var s = S(), app = W.application, $ = jq(), changed = [];
-        if (!s || !map)
-            return changed;
-        SOUND_KEYS.forEach(function (k) {
-            if (!has(map, k) || s[k] === map[k])
-                return;
-            /* #232 ARCH-01: a preview through the one validated write (not the player's choice, copy in
-             * ogario); the values passed soundValue (the same lmSettingValue) already */
-            if (typeof W.lmSettingWrite === 'function') {
-                if (!W.lmSettingWrite(k, map[k], 'preview'))
-                    return;
-            }
-            else
-                s[k] = map[k];
-            changed.push(k);
+    /* the sound boxes and the sounds the game plays follow the live values of keys */
+    /** @param {string[]} keys */
+    function showSounds(keys) {
+        var s = S(), app = W.application, $ = jq();
+        keys.forEach(function (k) {
             try {
-                $('#' + k).val(map[k]);
+                $('#' + k).val(s ? s[k] : '');
             }
             catch (e) { }
             try {
@@ -985,6 +964,25 @@
             }
             catch (e) { }
         });
+    }
+    /* A preview's sounds, held by the override layer (lmSettingsOverride validates them: the values passed
+     * soundValue, the same lmSettingValue, already). Returns the keys it changed. */
+    /** @param {Record<string, unknown> | undefined} map @returns {string[]} */
+    function holdSounds(map) {
+        var s = S(), forced = {}, changed = [];
+        if (!s || !map)
+            return changed;
+        SOUND_KEYS.forEach(function (k) {
+            if (has(map, k) && s[k] !== map[k]) {
+                forced[k] = map[k];
+                changed.push(k);
+            }
+        });
+        if (!changed.length)
+            return changed;
+        W.lmSettingsOverride(OVERRIDE_OWNER, forced);
+        changed = changed.filter(function (k) { return s[k] === forced[k]; });
+        showSounds(changed);
         return changed;
     }
     /* The theme's HUD layout through its owner (hudeditor.js). The preview only shows it (showLayout: nothing
@@ -1089,7 +1087,7 @@
         var shown = target || effectiveTheme(body, T());
         preview = /** @type {TwPreview} */ /** @type {Partial<TwPreview>} */ (({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: Object.keys(shown), layout: null }));
         setValues(shown, false);
-        preview.sounds = setSounds(body.sounds);
+        preview.sounds = holdSounds(body.sounds);
         preview.layout = setLayout(body.hudLayout);
         /* the time runs from when the preview is shown: applying a whole theme can take longer than
          * a short preview (a slow device), which then ended before it was ever seen */
@@ -1153,24 +1151,34 @@
             catch (e) {
                 ok = false;
             }
-            if (p.sounds.length && !saveSounds())
-                ok = false;
+            if (p.sounds.length) {
+                /* the previewed sounds become the player's (a sound the player changed meanwhile is the player's already) */
+                var held = S();
+                p.sounds.forEach(function (sk) { if (held && held[sk] === twNeed(p).appliedS[sk])
+                    W.lmSettingWrite(sk, held[sk], 'user'); });
+                W.lmSettingsClearOverrides(OVERRIDE_OWNER);
+                if (!saveSounds())
+                    ok = false;
+            }
             if (!keepLayout(p.layout))
                 ok = false;
             if (!quiet)
                 toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : saveFailedText()));
         }
         else {
-            var d = T(), back = {}, s = S(), sback = {}, k;
+            var d = T(), back = {}, s = S(), k;
             for (k in p.snap.t)
                 if (own.call(p.snap.t, k) && (!has(p.applied, k) || same(twNeed(d)[k], p.applied[k])))
                     back[k] = p.snap.t[k];
             setValues(back, true);
             if (p.sounds.length && s) {
-                /* p: checked at the top */
-                p.sounds.forEach(function (sk) { if (s[sk] === twNeed(p).appliedS[sk])
-                    sback[sk] = twNeed(p).snap.s[sk]; });
-                if (setSounds(sback).length && !gameplayReplaced)
+                /* the sounds still at the previewed value get the player's back (the override ends); one the
+                 * player or an import changed meanwhile stays. p: checked at the top */
+                var sbackKeys = p.sounds.filter(function (sk) { return s[sk] === twNeed(p).appliedS[sk]; });
+                W.lmSettingsClearOverrides(OVERRIDE_OWNER);
+                sbackKeys = sbackKeys.filter(function (sk) { return s[sk] !== twNeed(p).appliedS[sk]; });
+                showSounds(sbackKeys);
+                if (sbackKeys.length && !gameplayReplaced)
                     saveSounds();
             }
             restoreLayout(p.layout);
@@ -1937,7 +1945,6 @@
         endPreview(false, false, false, false, gameplayReplaced === true);
         return true;
     };
-    api['cleanGameplayView'] = cleanGameplayView;
     api['cleanThemeView'] = cleanThemeView;
     api['list'] = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api['importText'] = importText;

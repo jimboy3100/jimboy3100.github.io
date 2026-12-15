@@ -189,8 +189,16 @@
     function app() { return root.application || null; }
     function sess() { return typeof lmSessionType === 'function' ? lmSessionType() : 'live'; }
     function T(k, v) { return typeof lmT === 'function' ? lmT(k, v) : k; }
+    /* a setting's live value as the schema takes it, else its default (#253 Workstream D: lmSetting, the one
+     * definition of the choices, ranges and defaults; this file loads after the core) */
+    function val(k) {
+        var s = S(), d = lmSetting(k);
+        if (!d)
+            throw new Error('musicfx: no setting ' + k);
+        return d.orDefault(s ? s[k] : undefined);
+    }
     function colorHex() {
-        var s = S(), c = s ? String(s.musicFxColor || 'pink') : 'pink';
+        var c = String(val('musicFxColor'));
         if (c === 'team') {
             var oc = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? String(ogarcopythelb.color || '') : '';
             return /^#[0-9a-fA-F]{6}$/.test(oc) ? oc.slice(1).toLowerCase() : COLORS['cyan'];
@@ -198,11 +206,9 @@
         return COLORS[c] || COLORS['pink'];
     }
     function ownLook() {
-        var s = S();
-        own.style = s && STYLE_CH[String(s.musicFxStyle)] ? String(s.musicFxStyle) : 'spectrum';
+        own.style = String(val('musicFxStyle'));
         own.color = '#' + colorHex();
-        var it = s ? Number(s.musicFxIntensity) : 0.7;
-        own.intensity = it >= 0.2 && it <= 1 ? it : 0.7;
+        own.intensity = Number(val('musicFxIntensity'));
     }
     function enabled() { var s = S(); return !!(s && s.musicFx); }
     function showOthers() { var s = S(); return !s || s.musicFxShowOthers !== false; }
@@ -225,10 +231,7 @@
         var s = S();
         if (!s || s.musicFxMuted)
             return 0;
-        var v = Number(s.musicFxVolume), m = Number(s.volMaster);
-        v = v >= 0 && v <= 1 ? v : 0.5;
-        m = m >= 0 && m <= 1 ? m : 1;
-        return v * m;
+        return Number(val('musicFxVolume')) * Number(val('volMaster'));
     }
     function applyVolume() {
         if (A.gain) {
@@ -1237,6 +1240,8 @@
         var stKey = A.state === 'playing' ? 'pkg.musicfx.playing' : A.state === 'loading' ? 'pkg.musicfx.loading' : A.state === 'retry' ? 'pkg.musicfx.retry' :
             A.state === 'blocked' ? 'pkg.musicfx.blocked' : A.state === 'error' ? 'pkg.musicfx.error' : A.state === 'nocors' ? 'pkg.musicfx.noAnalysis' : enabled() ? 'pkg.musicfx.stopped' : 'pkg.musicfx.off';
         row.appendChild(el('span', 'lm-mfx-status', ' ' + T(stKey)));
+        /* owner 2026-12-15: Settings notes are tooltips of their row, not lines */
+        row.title = T('pkg.musicfx.note');
         box.appendChild(row);
         var t = A.track;
         if (t && A.state === 'playing') {
@@ -1267,7 +1272,6 @@
         sa.rel = 'noopener noreferrer';
         stn.appendChild(sa);
         box.appendChild(stn);
-        box.appendChild(el('div', 'lm-mfx-note', T('pkg.musicfx.note')));
     }
     function mount() {
         if (typeof document === 'undefined')
@@ -1275,8 +1279,10 @@
         if (!document.getElementById('lm-mfx-style')) {
             var st = document.createElement('style');
             st.id = 'lm-mfx-style';
-            st.textContent = '#lm-musicfx-panel{margin:6px 0 4px;font-size:12px;line-height:1.4}#lm-musicfx-panel .lm-mfx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}' +
-                '#lm-musicfx-panel .lm-mfx-credit,#lm-musicfx-panel .lm-mfx-station{margin-top:4px}#lm-musicfx-panel .lm-mfx-perm,#lm-musicfx-panel .lm-mfx-note{margin-top:2px;opacity:.75;font-size:11px}';
+            /* a Settings row's look (ogario.v3.css #og-options): 12px, the sides of the rows; secondary text in the theme's
+             * second text colour (menuTextColor2), not faded */
+            st.textContent = '#lm-musicfx-panel{padding-top:6px;padding-bottom:4px;font-size:12px;line-height:1.4}#lm-musicfx-panel .lm-mfx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}' +
+                '#lm-musicfx-panel .lm-mfx-credit,#lm-musicfx-panel .lm-mfx-station{margin-top:4px}#lm-musicfx-panel .lm-mfx-perm{margin-top:2px;color:var(--lm-tc2,#8096a7)}';
             document.head.appendChild(st);
         }
         renderPanel();

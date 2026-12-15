@@ -450,54 +450,27 @@
             window._lmStartPromoRefresh();
         }
 
-        /* a URL other than the live one (LM_CONFIG_URL) is a chosen version that stays; picking the
-         * live one again follows agar.io's later version changes (shop-config-loader.js, shop-auth-state.js) */
-        /** @param {string} url */
-        function _lmShopMarkConfigChoice(url: string) {
-            window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && url === window.LM_CONFIG_URL());
-        }
+        /* a version or URL picked here changes the config source through its one owner (setConfigSource,
+         * shop-config-loader.js, loaded with this file by skinsAndDeals.js; #266 FX-SHOP-11 / FX-SHOP-12) */
+        var setSource = function (url: string, loadingHtml: string): void {
+            var grid = document.getElementById('dealsGrid');
+            if (grid) {
+                grid.innerHTML = '<div style="text-align: center; color: ' + esc(_theme().tc2) + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + loadingHtml + '</div>';
+            }
+            if (window.LM && window.LM.shop && typeof window.LM.shop.setConfigSource === 'function') window.LM.shop.setConfigSource(url);
+        };
 
         $('#ss-select-agarVersionDestinations').change(function () {
             var selectedVer = $('#ss-select-agarVersionDestinations').val();
             var newUrl = window.LM_CONFIG_CDN + '/' + selectedVer + 'GameConfiguration.json';
             $('#GameConfigurationUrl').val(newUrl);
-            _lmShopMarkConfigChoice(newUrl);
-            window.GameConfiguration = null;
-            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
-                window.LM.shop._lmInvalidateConfigLoads(newUrl);
-            } else {
-                window._isLoadingGameConfig = false;
-            }
-            window._dealsShopBuilt = false;
-            window._skinShopBuilt = false;
-            window.MiniclipConfigDestination = newUrl;
-
-            var grid = document.getElementById('dealsGrid');
-            if (grid) {
-                grid.innerHTML = '<div style="text-align: center; color: ' + esc(_theme().tc2) + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _sdEscHtml('lmx.sd.loadingVersion', [selectedVer]) + '</div>';
-            }
-            if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+            setSource(newUrl, _sdEscHtml('lmx.sd.loadingVersion', [selectedVer]));
         });
 
         $('#GameConfigurationUrl').blur(function () {
             var newUrl = $('#GameConfigurationUrl').val();
             if (!newUrl || newUrl === window.MiniclipConfigDestination) return;
-            window.MiniclipConfigDestination = newUrl;
-            _lmShopMarkConfigChoice(String(newUrl));
-            window.GameConfiguration = null;
-            if (window.LM && window.LM.shop && typeof window.LM.shop._lmInvalidateConfigLoads === 'function') {
-                window.LM.shop._lmInvalidateConfigLoads(String(newUrl));
-            } else {
-                window._isLoadingGameConfig = false;
-            }
-            window._dealsShopBuilt = false;
-            window._skinShopBuilt = false;
-
-            var grid = document.getElementById('dealsGrid');
-            if (grid) {
-                grid.innerHTML = '<div style="text-align: center; color: ' + esc(_theme().tc2) + '; padding: 20px;"><i class="fa fa-spinner fa-spin fa-2x"></i><br><br>' + _sdEscHtml('lmx.sd.loadingCustom') + '</div>';
-            }
-            if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+            setSource(String(newUrl), _sdEscHtml('lmx.sd.loadingCustom'));
         });
 
         $(document).off('click', '#CloseSpecialDeals, #specialShopModal .modal-backdrop')

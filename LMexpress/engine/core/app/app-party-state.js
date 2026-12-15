@@ -89,6 +89,9 @@
             this._lmDeathOf = null;
             ogario.play = false;
             ogario.playerColor = null;
+            /* #253 ROOT-A02-10: P1's life state (app-life-events.ts) */
+            if (typeof this._lmP1LifeTo === 'function')
+                this._lmP1LifeTo('lobby', 'end');
         },
         /* LM-R01 (#136 DEP-03): what the team relay alone gave: its roster and parties, the sent-data
          * cache, the chat users by relay id and a teammate target. A relay connect resets only this;

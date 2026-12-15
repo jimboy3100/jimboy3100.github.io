@@ -2465,7 +2465,7 @@ groups.on() && (() => {
         h.m.context = 'facebook';
         h.m.accessToken = 'valid-fb';
         h.s.loggedIn = true;
-        const lmOpenObj = new Function('window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'return {' + onOpenPrefix + '};')(h.s, h.s.Date, h.s.setTimeout, h.s.clearTimeout, h.s.console);
+        const lmOpenObj = new Function('window', 'Date', 'setTimeout', 'clearTimeout', 'console', 'return {' + onOpenPrefix + ',\n' + wsAst.symbol('_lmConnStable') + '};')(h.s, h.s.Date, h.s.setTimeout, h.s.clearTimeout, h.s.console);
         Object.assign(h.s.legendmod, {
             _reconnAttempts: 4,
             _reconnStartTime: h.now(),
@@ -2473,7 +2473,7 @@ groups.on() && (() => {
             _lmLastWorldUpdate: 0,
             _lmResetFreezeDetector() { this._lmLastWorldUpdate = 0; },
             _lmNetDiagStart() { },
-            onOpen: lmOpenObj.onOpen
+            onOpen: lmOpenObj.onOpen, _lmConnStable: lmOpenObj._lmConnStable
         });
         /* 18a: Account socket stays open 6s with loginConfirmed=false (even with world updates): recovery budget stays armed */
         h.s._lmLastDisconnect = { reason: 11, time: h.now() };
@@ -3721,6 +3721,9 @@ groups.on() && (() => {
  * message; no closeConnection with a connect of its own. A connect or disconnect meanwhile keeps it. */
 groups.on() && pending.push((async () => {
     const code = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8');
+    /* the real drop as lost (ws-lifecycle.js _lmDropAsLost, #266 FX-WORLD-17) the overflow uses */
+    const dropSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-lifecycle.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-lifecycle.js').members('_lmDropAsLost');
+    const withDrop = (o) => { Object.assign(o, new Function('setTimeout', 'return ({' + dropSrc + '});')(setTimeout)); };
     const run = async (moveOn) => {
         const log = [];
         const noop = () => { };
@@ -3735,8 +3738,10 @@ groups.on() && pending.push((async () => {
         const win = { legendmod: LM, decodeMobileData: () => ({ compressedData: [1] }),
             _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)) };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        withDrop(LM);
         LM['onMobileData'](new Uint8Array([8]));
-        const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null;
+        /* #266 FX-WORLD-17: marked closed by us as the watchdog's drop marks it (the old copy did not) */
+        const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null && LM['_lmConnWatchClosed'] === sock;
         const before = log.join();
         if (moveOn)
             LM['_connectSeq'] = 6;
@@ -3744,7 +3749,7 @@ groups.on() && pending.push((async () => {
         return (gone ? '' : 'handlers kept;') + before + '|' + log.join();
     };
     const same = await run(false), moved = await run(true);
-    check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it', same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
+    check('102 queue overflow (#266 FX-WORLD-17: the watchdog\'s drop, marked closed by us): the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it', same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
     /* #146 LM-B55 (pass 14a): a message the shared inflate queue refused (full: native-proto.js lmOverload) is not
      * skipped like a broken one: the session's queue ends there (the later messages of it are not applied over
      * the one lost) and the live socket goes the same way; a broken message is skipped as before */
@@ -3766,6 +3771,7 @@ groups.on() && pending.push((async () => {
             _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
         };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        withDrop(LMq);
         LMq['_lmAccountResponseContext'] = () => () => true;
         LMq['unpackageMessage'] = (r) => { log.push('apply ' + r.uncompressedData.id); };
         for (let i = 0; i < 4; i++)
@@ -4798,6 +4804,89 @@ groups.on() && (() => {
         rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
         thr === 'throw terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 1err', [none, rep, rem, thr].join(' | '));
 })();
+/* #265 CRIT-MB-SOCKET-RETRY: the real Spect connect and onclose (unit-socket.js). A player's reconnect whose socket
+ * the browser refuses to construct (a blocked URL or port after a server change) is a failed attempt through
+ * onclose: the next retry is armed on the backoff, a later attempt that works installs its socket, and a refusal
+ * every time gives up after the 8 attempts (FAILED, the diagnostic code). Before, the throw escaped the retry
+ * timer: no retry, the unit left RECONNECTING with no socket and no timer. A spectator's throw and a new unit's
+ * first one still go to their caller (_lmRetryPassiveConnect, the constructor: addBox frees the slot) */
+(() => {
+    const rdU = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
+    const run = (fails, over, evOut) => {
+        const timers = new Map(), delays = [], sync = [], codes = [];
+        let tid = 0, gen = 10, made = 0, tries = 0, escaped = 0;
+        const win = {
+            multiboxPlayerEnabled: 0, MultiPending: null,
+            createLegendWebSocket(url) { tries++; if (fails > 0) {
+                fails--;
+                throw new Error('blocked port');
+            } made++; return { url, readyState: 0 }; },
+            lmDiagCode(c, _w, _x, ev) { codes.push(c); if (evOut)
+                evOut.push(JSON.stringify(ev === undefined ? null : ev)); },
+            /* another Full Map tile, open (the evidence counts the tiles) */
+            spects: [{ tile: 4, socket: { readyState: 1 } }]
+        };
+        const S = { _lmOffline: () => false, LM_NET_OFFLINE_RETRY_MS: 15000, _lmNoUnitServer: () => '' };
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', 'lmSpectNextGen', 'return ({' + ['connect', 'onclose', '_lmRcNote', '_lmRcEvidence'].map((n) => { try {
+            return us.symbol(n);
+        }
+        catch (e) {
+            return '';
+        } }).filter(Boolean).join(',\n') + '});')((fn, ms) => { timers.set(++tid, { fn, ms }); delays.push(ms); return tid; }, (id) => { timers.delete(id); }, { now: () => 1000 }, win, { ws: 'wss://blocked.example:6000', serverType: 'agario', integrity: true }, S, () => { }, () => 0, undefined, { log() { }, warn() { }, error() { } }, () => ++gen);
+        const sockA = { url: 'old', readyState: 1 };
+        const u = Object.assign(Object.create(proto), {
+            number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
+            active: null, tile: null,
+            resetConnectionState() { this['ws'] = null; this['active'] = null; },
+            _lmUnitSync(r) { sync.push(r); }, _lmTileSync() { }, _lmTileTo() { }, _lmFocusTo() { }, _lmFocusDrop() { }, _lmLoginEnd() { },
+            _armMultiPendingTimeout() { }, _lmDropOtherGenerations() { }, _lmArmElStartupNotice() { }, flushCellsData() { }, _lmDropLooks() { }, terminate() { },
+            _lmPassiveView: () => false, _lmTileQuarantined: () => false, _lmPassiveRetryAllowed: () => false
+        }, over || {});
+        if (over && over.connectionGeneration === 0) {
+            /* a new unit's first connect (the constructor) or a spectator's: the throw goes to the caller */
+            try {
+                u.connect();
+                return 'nothrow';
+            }
+            catch (e) {
+                return 'throws';
+            }
+        }
+        u.onclose(sockA, 4);
+        for (let n = 0; n < 20 && timers.size; n++) {
+            const [id, t] = timers.entries().next().value;
+            timers.delete(id);
+            try {
+                t.fn();
+            }
+            catch (e) {
+                escaped++;
+            }
+        }
+        return [tries + 'try', made + 'made', escaped + 'escaped', u.socket ? 'socket:' + u.socket.url : 'nosocket', timers.size + 'pending', delays.join(','),
+            sync[sync.length - 1], codes.join(',') || '-'].join(' ');
+    };
+    const ok = run(0), once = run(1), always = run(99);
+    const first = run(1, { connectionGeneration: 0 }), spect = run(1, { connectionGeneration: 0, player: false });
+    check('#265 CRIT-MB-SOCKET-RETRY: a unit reconnect whose socket cannot be constructed is a failed attempt (next retry on the backoff, then its socket; given up after 8 with FAILED and the code), never an escaped throw that leaves no retry; a new unit\'s first connect and a spectator\'s still throw to their caller', ok === '1try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000 connect -' &&
+        once === '2try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000,2000 connect -' &&
+        always === '8try 0made 0escaped nosocket 0pending 1000,2000,4000,8000,16000,30000,30000,30000 socket close multibox.reconnect-gave-up' &&
+        first === 'throws' && spect === 'throws', [ok, once, always, first, spect].join(' | '));
+    /* #264 DCE-13: the give-up's code carries the evidence of its episode, captured by the retry owner before the close
+     * resets the state: the failing object, the last close (CloseEvent code class, clean), the phase each attempt reached,
+     * the budget, what comes next, the main connection and the Full Map tiles. Before: a bare code */
+    const J = (v) => JSON.stringify(v);
+    const evP = [], evT = [], evW = [];
+    run(99, undefined, evP);
+    run(0, { player: false, tile: 3, _reconnectAttempts: 8, _lmCloseEv: { code: 1006, clean: false } }, evT);
+    run(0, { player: false, tile: 5, _reconnectAttempts: 8, _openedAt: 500, _lmWorldAt: 400, _lmCloseEv: { code: 1000, clean: true } }, evW);
+    const base = { net: 'online', vis: 'visible' };
+    const wantP = { obj: 'player', tries: 9, max: 8, ...base, next: 'stop', close: 'none', clean: 'unknown', phase: 'not-created', nRefused: 8, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantT = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'abnormal', clean: 'no', phase: 'never-opened', nRefused: 0, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantW = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'normal', clean: 'yes', phase: 'world', nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 1, episodeS: 0, worldAgeS: 1, main: 'down', tiles: 1, tilesOpen: 1 };
+    check('#264 DCE-13: a reconnect give-up carries its episode\'s evidence from the retry owner (failing object, close code class and cleanliness before the reset, the phase each attempt reached, budget, next step, main connection, Full Map tiles); a player\'s 8 refused constructions, a tile closed 1006 before it opened, a tile that had its world', J(evP) === J([J(wantP)]) && J(evT) === J([J(wantT)]) && J(evW) === J([J(wantW)]), [evP, evT, evW].map((x) => x.join()).join(' | '));
+})();
 /* #232 ARCH-R06a / R07 / R08 (#253 RC-01): the real connect, close wait, _finishConnect, _lmConnBind, _lmConnAdopt
  * and _lmConnWatch (world()). A newer choice that opens no socket yet (master's newer attempt, an account-domain
  * logout wait) made in connectTarget, connectStarted or the link reset's flush owns the connection: the older
@@ -5026,7 +5115,7 @@ groups.on() && (() => {
         RangeError, Error, Object, Math, DataView, Uint8Array, undefined
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
-    const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {')].join(',\n') + '}); }')(scope), {
+    const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {'), block(src, '        _lmConnStable() {')].join(',\n') + '}); }')(scope), {
         serverType: 'private', _connectSeq: 3, _reconnAttempts: 6, _reconnStartTime: 1000, _connOpenTime: 4000, _reconnStabilityTimer: null,
         _lmND: { live: true, seq: 3, msgAt: 9000, wMsgAt: 0, worldApplied: false },
         _lmWuBadN: 0, _spawnTransitGate: false, accept: false, pps: 0,
@@ -5052,7 +5141,7 @@ groups.on() && (function foundationPacketReadiness() {
         'world/byte-reader.js', 'protocols/world-reader.js', 'protocols/registry.js', 'protocols/agario.js',
         'world/ws-receive.js', 'world/ws-codec.js', 'world/ws-packet-guard.js',
         'world/packet-dispatcher.js', 'world/proto-arena.js', 'world/private-world-updates.js',
-        'world/cell-identity-scan.js', 'world/agar-world-updates.js', 'world/ws-lifecycle.js'
+        'world/cell-identity-scan.js', 'world/agar-world-updates.js', 'world/ws-client.js', 'world/ws-lifecycle.js'
     ];
     const code = files.map(f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8')).join('\n');
     const install = new Function('window', 'performance', 'Date', 'clearTimeout', 'console', 'consoleMsgLM', '_rememberExpandingLandPlayerVisual', '_isExpandingLandClient', 'legendmod', 'calcTarget', 'lmMbWorldPacket', code);
@@ -19844,6 +19933,23 @@ groups.on() && (function elDeferredDeath() {
         /* P1-P6: every life event is the main connection's (no unit's event, units keep their own lives) */
         const own = [a, b, c, d, f].every((x) => x.log.every((y) => y.indexOf(':other') < 0));
         check('#232 ARCH-03 D5: an Expanding Land respawn inside the 650 ms deferred death finalises the old life\'s death once, before the new life (stats, history, death / playerDied, relay death, lifeEnded; no death screen or auto-respawn; the start time does not carry over); after the window, multibox on, a double report, a server change, a reconnect and a stale life as before', inWindow && after && multibox && double && serverChange && reconnect && stale && own, JSON.stringify(r));
+        /* #253 ROOT-A02-10 / #266 FX-BOOT-10: P1's life state (application._lmP1Life) and its clock follow the life's
+         * own steps: a life left without a death (flushData) clears the start at once, so a spawn within the next
+         * second starts a new clock (the old code kept the old life's start until a 1 s check ran); a death sets
+         * dead and clears it, a spawn sets alive */
+        const p = make();
+        const pa = p.app, steps = [];
+        const st = () => (typeof pa._lmP1Life === 'function' ? pa._lmP1Life() : 'none') + ':' + pa._lmLifeStartAt;
+        pa.flushData();
+        steps.push(st());
+        p.runMs(200);
+        p.spawn(21);
+        const pAt = p.now();
+        steps.push(st());
+        p.die();
+        p.runMs(700);
+        steps.push(st());
+        check('#253 ROOT-A02-10 / #266 FX-BOOT-10: P1\'s life state and start follow its steps at once: flushData lobby (start 0), a spawn 200 ms later alive with a new start, a death dead (start 0)', steps.join() === 'lobby:0,alive:' + pAt + ',dead:0', JSON.stringify(steps));
     }
     catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
@@ -20781,7 +20887,8 @@ groups.on() && (() => {
      * and obsolete Game Over dismissal callbacks protect replacement connections & timers. */
     {
         const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
-        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
+        /* with P1's life state owner (_lmP1LifeTo, _lmP1Life, _lmP1LifeEnd) before it */
+        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('_lmP1LifeTo', 'onPlayerDeath');
         const run = (replace) => {
             const timers = [];
             let notes = 0, held = 0, acks = 0, spawnSent = 0, skins = 0;
@@ -21435,7 +21542,9 @@ groups.on() && (() => {
         pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx);
         testHelpers.loadActionPolicy(pdCtx);
-        vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
+        /* with P1's shared life start (_lmLifeStart, own-cell-lifecycle.js) that opcode 32 calls */
+        const oclJs = rd('LMexpress/engine/core/world/own-cell-lifecycle.js');
+        vm.runInContext(pdJs + '\n' + oclJs + '\n' + aaJs, pdCtx);
         const lma = pdLm;
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
         pdLm['_connectSeq'] = 2; /* Reconnect invalidated opcode 85 session */
@@ -21570,10 +21679,37 @@ groups.on() && (() => {
             };
             spCtx['window'] = spCtx;
             vm.createContext(spCtx);
-            vm.runInContext(pdJs, spCtx);
+            vm.runInContext(pdJs + '\n' + oclJs, spCtx);
             spLmA._lmOp32(new DataView(new Uint8Array([32, 9, 0, 0, 0]).buffer));
             check('#146 RA-02-01: connection replacement during spawnAcked hook skips onPlayerSpawn and bots live mark on B', spFx.indexOf('onSpawn') === -1 && spFx.indexOf('botsSend') === -1 &&
                 spCtx['userBots'].isAlive === false && spLmB['play'] === false, JSON.stringify({ spFx, alive: spCtx['userBots'].isAlive, playB: spLmB['play'] }));
+            /* #253 ROOT-A02-04: Garix's life start is the shared one (_lmLifeStart): a menu hide that replaces the
+             * connection stops it there (no spawn, no bots), and it sends no acknowledgement (Garix has none). The
+             * old copy went on with onPlayerSpawn and the bots for the replaced connection. */
+            const gxFx = [];
+            const gxLm = {
+                _connectSeq: 1, socket: { id: 'G' }, play: false, playerCellIDs: [], playerCells: [], _playerIdx: null,
+                _lmSpawnEndsSpectate() { gxFx.push('endsSpec'); }
+            };
+            const gxCtx = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, Uint8Array,
+                _lmReplayQuiet: 0, _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                userBots: { startedBots: true, isAlive: false },
+                connectionBots: { send() { gxFx.push('botsSend'); } },
+                application: {
+                    hideMenu() { gxFx.push('hideMenu'); gxCtx['legendmod'] = { _connectSeq: 2 }; },
+                    onPlayerSpawn() { gxFx.push('onSpawn'); }
+                },
+                _lmHooks: { emit(ev) { gxFx.push('hook:' + ev); } },
+                lmIdxOf: () => 0, legendmod: gxLm, LM: gxLm, ogario: gxLm
+            };
+            gxCtx['window'] = gxCtx;
+            vm.createContext(gxCtx);
+            vm.runInContext(oclJs, gxCtx);
+            const gxAdopt = vm.runInContext('({' + sourceAst.symbols(rd('LMexpress/engine/core/world/private-world-updates.js'), 'private-world-updates.js').symbol('_lmGarixOwnAdopt') + '})', gxCtx);
+            gxAdopt._lmGarixOwnAdopt.call(gxLm, { id: 7 }, '#ff0000');
+            check('#253 ROOT-A02-04: Garix starts P1\'s life through the shared owner: a connection replaced by the menu hide gets no spawn or bots, and no acknowledgement (Garix sends none)', gxFx.join() === 'endsSpec,hideMenu' && gxLm['_lmLife'] === 1 && gxLm['_lmSpawnRetrySeq'] === undefined &&
+                gxCtx['userBots'].isAlive === false, JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
             const regCbs = [];
             const ops22 = [];
@@ -22110,7 +22246,8 @@ groups.on() && (() => {
             buttons: Array.from({ length: 16 }, (_v, i) => ({ pressed: down.indexOf(i) >= 0, value: down.indexOf(i) >= 0 ? 1 : 0 }))
         });
         const gpSrc = rd('LMexpress/engine/gamepad.js');
-        const runPads = (padsNow, frames) => {
+        const settingModel = testHelpers.realSettingModel();
+        const runPads = (padsNow, frames, model) => {
             const log = [], ev = [];
             let menu = false, raf = null;
             const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
@@ -22123,6 +22260,8 @@ groups.on() && (() => {
                 console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
                 /* the real window.lmUtil over the saved map of this check's localStorage */
                 lmUtil: testHelpers.realLmUtil({ getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { } }), _lmG1e: (s) => s,
+                /* the real settings model (the tuning values' ranges and defaults, #253 Workstream D) */
+                lmSetting: model || settingModel.lmSetting,
                 navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
                 MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
                 requestAnimationFrame: (f) => { raf = f; return 1; },
@@ -22147,7 +22286,7 @@ groups.on() && (() => {
                 raf = null;
                 r();
             }
-            return { log, ev };
+            return { log, ev, gp: ctx['LMGamepad'] };
         };
         /* B52: pad 0 moves (left stick), pad 1 zooms (right stick Y): both apply in the same frame */
         const twoPads = runPads([mkPad(0, [1, 0, 0, 0], []), mkPad(1, [0, 0, 0, 1], [])], 1);
@@ -22158,6 +22297,18 @@ groups.on() && (() => {
         const withStart = runPads([mkPad(0, [0.9, 0, 0, 1], [1, 9, 12])], 2);
         const control = runPads([mkPad(0, [0, 0, 0, 0], [1, 12])], 1);
         check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)', withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown', JSON.stringify({ withStart, control: control.log }));
+        /* #253 Workstream D: the tuning values' ranges and defaults are the settings model's (lmSetting), not a copy in
+         * gamepad.js: a model with another dead zone default and trigger range is what LMGamepad.OPTS and getOpts give */
+        const moved = (k) => {
+            const s = settingModel.lmSetting(k);
+            if (!s || (k !== 'gamepadDeadzone' && k !== 'gamepadTrigger'))
+                return s;
+            return { key: s.key, def: k === 'gamepadDeadzone' ? 0.3 : s.def, range: k === 'gamepadTrigger' ? [0.2, 0.9, 0.05] : s.range, fit: (v) => s.fit(v) };
+        };
+        const gpm = runPads([], 0, moved).gp;
+        const real = runPads([], 0).gp;
+        check('#253 D gamepad: LMGamepad.OPTS and the dead zone default come from the settings model (lmSetting), no copied ranges or defaults', JSON.stringify(gpm.OPTS['gamepadTrigger']) === '[0.2,0.9,0.5]' && JSON.stringify(gpm.OPTS['gamepadDeadzone']) === '[0.05,0.5,0.3]' && gpm.getOpts()['gamepadDeadzone'] === 0.3 &&
+            JSON.stringify(real.OPTS) === JSON.stringify({ gamepadDeadzone: [0.05, 0.5, 0.2], gamepadMoveRange: [0.15, 1, 0.45], gamepadMoveCurve: [0.5, 3, 1], gamepadZoomSens: [0.2, 4, 1], gamepadTrigger: [0.1, 0.95, 0.5], gamepadInvertX: false, gamepadInvertY: false, gamepadInvertZoom: false, gamepadVibrate: false }), JSON.stringify({ moved: gpm.OPTS, dz: gpm.getOpts()['gamepadDeadzone'], real: real.OPTS }));
     }
     /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
      * a second toggle before it is refused (no 18, 18, 19, 19); the real ws-actions.js */
@@ -22636,6 +22787,33 @@ groups.on() && (() => {
         };
         const packet = reset('connection-keep-spect'), conn = reset('connection');
         check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent', packet.list === '99:0' && packet.main === -1 && conn.list === '' && conn.main === -1 && conn.p2 === -1, JSON.stringify({ packet, conn }));
+        /* #266 FX-WORLD-07 / FX-WORLD-06: the spawn gate's end and the Expanding Land resync are scopes of the one world
+         * reset (the old code had an inline copy in _lmOp32 without the jelly grid and GPU list, and _lmOp18 put the own
+         * ids back after the flush): 'spawn-gate' keeps P2's cell and the own ids, clears the jelly grid and GPU list,
+         * leaves the pending spawn effect and adds no identities; 'el-resync' keeps the own ids */
+        const fx = [];
+        const lmS = {};
+        const sCtx = { console: quiet, Object, Array, Math, Date, Map, _isExpandingLandClient: () => false, legendmod: lmS,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: { _lmGpuListDrop() { fx.push('gpu'); }, _lmClearPendingSpawn() { fx.push('pendingSpawn'); }, _lmResetSpawnEffects() { fx.push('spawnFx'); } } };
+        sCtx['window'] = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), sCtx);
+        const scoped = (scope) => {
+            fx.length = 0;
+            const own = { id: 5, spectator: 0, color: '#f00' }, p2c = { id: 99, spectator: 2 };
+            Object.assign(lmS, { indexedCells: { 5: own, 99: p2c }, cells: [own, p2c], food: [], viruses: [], playerCells: [], playerCellsMulti: [],
+                playerCellIDs: [5], removedCells: [], connectionIntegrity: true, isLegendWorld: false, _lmCellIdentity: null, clearJellyIndex() { fx.push('jelly'); } });
+            try {
+                lmS._lmWorldReset(scope, 'test');
+            }
+            catch (e) {
+                return 'throws: ' + String(e);
+            }
+            return Object.keys(lmS['indexedCells']).join() + '|' + lmS['playerCellIDs'].join() + '|' + fx.join() + '|' + (lmS['_lmCellIdentity'] ? 'ids' : '');
+        };
+        const gateR = scoped('spawn-gate'), resyncR = scoped('el-resync');
+        check('#266 FX-WORLD-07 / FX-WORLD-06: the world reset scopes of the spawn gate\'s end (P2 and the own ids kept, jelly grid and GPU list cleared, no pending spawn cleared, no identities) and of the Expanding Land resync (own ids kept)', gateR === '99|5|jelly,gpu|' && resyncR === '99|5|jelly,gpu,pendingSpawn|', JSON.stringify({ gateR, resyncR }));
         /* pass 11 LM-B45 (a): the real flushSpecsData: a server move ends Add Player's pending profile question
          * (as the end of the session), the same server's socket opening again ('keep') leaves it */
         const ends = [];

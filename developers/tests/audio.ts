@@ -1088,21 +1088,20 @@ let duckA06Run: Promise<void> = Promise.resolve();
      * panel with the bell (the real ui.sync / ui.close) */
     {
         const nJs = fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8').replace(/\r\n/g, '\n');
-        const grab = (name: string): string => { const at = nJs.indexOf('        ' + name + ': function () {'); return at < 0 ? '' : nJs.slice(at, nJs.indexOf('\n        },\n', at) + 11); };
-        let removed = 0, saves = 0;
+        const grab = (name: string): string => { const at = nJs.indexOf('        ' + name + ': function ('); return at < 0 ? '' : nJs.slice(at, nJs.indexOf('\n        },\n', at) + 11); };
+        let removed = 0, saves = 0, ctlClosed = 0;
         const root = { document: { body: {} }, removeEventListener() { } };
-        /* escCtl: the panel's window controller (modal-chrome.js LM.ui.windowControl): its close takes it off the close route */
-        let ctlClosed = 0;
-        const uiObj = (new Function('root', 'enabled', 'saveNow', 'onEsc', 'escCtl', 'return ({' + grab('sync') + grab('close') + '});') as (...a: unknown[]) => {
-            bell: unknown; panel: { style: { display: string } } | null; sync(): void; expanded(on: boolean): void;
-        })(root, () => false, () => { saves++; }, () => { }, { closed() { ctlClosed++; } });
-        /* the bell's aria-expanded (#253 UI5-12): not part of this check */
-        uiObj.expanded = () => { };
+        /* escCtl: the module's window controller (LM.ui.windowControl), set when the panel opened */
+        const escCtl = { closed() { ctlClosed++; } };
+        const uiObj = (new Function('root', 'enabled', 'saveNow', 'escCtl', 'return ({' + grab('sync') + grab('close') + grab('expanded') + '});') as (...a: unknown[]) => {
+            bell: unknown; panel: { style: { display: string } } | null; sync(): void;
+        })(root, () => false, () => { saves++; }, escCtl);
         uiObj.bell = { parentNode: { removeChild() { removed++; } } };
         uiObj.panel = { style: { display: '' } };
         uiObj.sync();
         check('#265 MED-NOTIF-DISABLE-PANEL: turned off with its panel open, the bell goes and the panel closes',
-            removed === 1 && uiObj.bell === null && uiObj.panel!.style.display === 'none' && saves === 1 && ctlClosed === 1, JSON.stringify({ removed, display: uiObj.panel!.style.display, saves, ctlClosed }));
+            removed === 1 && uiObj.bell === null && uiObj.panel!.style.display === 'none' && saves === 1 && ctlClosed === 1,
+            JSON.stringify({ removed, display: uiObj.panel!.style.display, saves, ctlClosed }));
     }
 
     /* #179 A06-Q01 / Q02: non-quota storage refusal (SecurityError) never evicts committed history, QuotaExceededError truncates cleanly, unchanged history skips redundant write */
@@ -1982,7 +1981,9 @@ let mfxRun: Promise<void> = Promise.resolve();
         toastr: { info() { }, warning() { } },
         LM: { utils: { escapeHtml: (s: string) => String(s) } },
         lmT: (k: string) => k,
-        lmSessionType: () => 'live'
+        lmSessionType: () => 'live',
+        /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
+        lmSetting: testHelpers.realSettingModel().lmSetting
     });
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     type Mfx = { start(): boolean; stop(): void; state(): string; _test: { timers(): { sampler: boolean } } };

@@ -41,6 +41,10 @@
     function ogarioplayfalse() {
         if (window.ogario)
             window.ogario.play = false;
+        /* #266 FX-BOOT-10: P1's life ends without a death (its clock with it), as flushData */
+        var app = window.application;
+        if (window.ogario && app && typeof app._lmP1LifeTo === 'function')
+            app._lmP1LifeTo('lobby', 'end');
         return false;
     }
     LM.ui.skinChanger = {

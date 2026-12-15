@@ -1021,14 +1021,12 @@ let duckA06Run = Promise.resolve();
      * panel with the bell (the real ui.sync / ui.close) */
     {
         const nJs = fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8').replace(/\r\n/g, '\n');
-        const grab = (name) => { const at = nJs.indexOf('        ' + name + ': function () {'); return at < 0 ? '' : nJs.slice(at, nJs.indexOf('\n        },\n', at) + 11); };
-        let removed = 0, saves = 0;
+        const grab = (name) => { const at = nJs.indexOf('        ' + name + ': function ('); return at < 0 ? '' : nJs.slice(at, nJs.indexOf('\n        },\n', at) + 11); };
+        let removed = 0, saves = 0, ctlClosed = 0;
         const root = { document: { body: {} }, removeEventListener() { } };
-        /* escCtl: the panel's window controller (modal-chrome.js LM.ui.windowControl): its close takes it off the close route */
-        let ctlClosed = 0;
-        const uiObj = new Function('root', 'enabled', 'saveNow', 'onEsc', 'escCtl', 'return ({' + grab('sync') + grab('close') + '});')(root, () => false, () => { saves++; }, () => { }, { closed() { ctlClosed++; } });
-        /* the bell's aria-expanded (#253 UI5-12): not part of this check */
-        uiObj.expanded = () => { };
+        /* escCtl: the module's window controller (LM.ui.windowControl), set when the panel opened */
+        const escCtl = { closed() { ctlClosed++; } };
+        const uiObj = new Function('root', 'enabled', 'saveNow', 'escCtl', 'return ({' + grab('sync') + grab('close') + grab('expanded') + '});')(root, () => false, () => { saves++; }, escCtl);
         uiObj.bell = { parentNode: { removeChild() { removed++; } } };
         uiObj.panel = { style: { display: '' } };
         uiObj.sync();
@@ -1912,7 +1910,9 @@ let mfxRun = Promise.resolve();
         toastr: { info() { }, warning() { } },
         LM: { utils: { escapeHtml: (s) => String(s) } },
         lmT: (k) => k,
-        lmSessionType: () => 'live'
+        lmSessionType: () => 'live',
+        /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
+        lmSetting: testHelpers.realSettingModel().lmSetting
     });
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     const M = g['LMMusicFx'];

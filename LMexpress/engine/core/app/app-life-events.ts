@@ -11,6 +11,44 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(application, {
+        /* #253 ROOT-A02-10 / ROOT-A01-03, #266 FX-BOOT-10: P1's life state and its one writer. One lmStateCell
+         * 'p1.life' ('lobby' before a life and after one left without a death, 'alive', 'dead') and the life's
+         * start, _lmLifeStartAt (its public field: the time alive, the mass history, and the life the spawn event,
+         * the recorder and the multibox HUD were sent for). Steps: 'spawn' (onPlayerSpawn: a life without a start
+         * yet starts its clock now, a second spawn report of the same life keeps it; true: a new start), 'death'
+         * (onPlayerDeath) and 'end' (a life left without a death: flushData, _lmP1LifeEnd). Each end clears the
+         * start at once: the 1 s check that cleared it whenever P1 did not play (core-init.ts) is gone. Without
+         * lmStateCell (a test that loads this file alone) the state is a plain field. */
+        _lmP1LifeTo(next: LmP1LifeState, step: LmP1LifeStep): boolean {
+            var cell = this._lmP1LifeCell;
+            if (cell === undefined) {
+                cell = this._lmP1LifeCell = typeof window.lmStateCell === 'function' ? window.lmStateCell<LmP1LifeState>('p1.life', 'lobby', {
+                    table: [['*', 'spawn', 'alive'], ['*', 'death', 'dead'], ['*', 'end', 'lobby']]
+                }) : null;
+            }
+            if (cell) cell.set(next, step);
+            else this._lmP1LifeSt = next;
+            if (next !== 'alive') {
+                this._lmLifeStartAt = 0;
+                return false;
+            }
+            if (this._lmLifeStartAt) return false;
+            this._lmLifeStartAt = Date.now();
+            this._lmMassHist = []; this._lmMassStride = 1; this._lmMassAcc = 0; this._lmMassAccN = 0;
+            return true;
+        },
+        _lmP1Life(): LmP1LifeState {
+            return this._lmP1LifeCell ? this._lmP1LifeCell.get() : (this._lmP1LifeSt || 'lobby');
+        },
+        /* the main connection's flush ended P1's life without a death (a server change, a lost connection, the
+         * practice arena: world-session.ts flushCellsData): the life ends, and with it its spawn in progress
+         * (spawn entry and colour retries) and the auto-respawn's menu timer */
+        _lmP1LifeEnd() {
+            this._lmSpawnEntryOwner = null;
+            this._lmSpawnTries = 0;
+            this._lmP1LifeTo('lobby', 'end');
+            if (typeof this._lmMenuCancelPending === 'function') this._lmMenuCancelPending();
+        },
         onPlayerSpawn() {
             /* a spawn Replay Studio handles again to rebuild (lmReplayChatCut): the playing state
              * only, no spawn handling, effects, events or retries */
@@ -42,7 +80,7 @@
              * (onPlayerDeath merges only the reports of the same life's death) */
             if (window.legendmod) legendmod._lmKiller = null;
             if (window.legendmod) { legendmod._lmSpecLb = null; legendmod._lmSpecCell = null; }
-            if (!this._lmLifeStartAt) { this._lmLifeStartAt = Date.now(); this._lmMassHist = []; this._lmMassStride = 1; this._lmMassAcc = 0; this._lmMassAccN = 0; }
+            this._lmP1LifeTo('alive', 'spawn');
             /* the previous life's time alive is over: this one counts from its first own cell */
             if (spawnConn._lmAliveEnd) lmTimeAlive(spawnConn, -1);
             if (!sameSpawnOwner()) return;
@@ -253,7 +291,7 @@
              * pending: a later report of it (the other packet) is not handled either */
             if (window._lmReplayQuiet) {
                 ogario.play = false; ogario.playerColor = null; ogario.playerMass = 0; ogario.playerScore = 0;
-                this._lmLifeStartAt = 0;
+                this._lmP1LifeTo('dead', 'death');
                 return;
             }
             if (_lmDeathSeen) return;
@@ -318,7 +356,7 @@
             /* steering a living multibox unit: Pause, permanent feed and the keys go on with it */
             var _lmSteer = +/** @type {number} +null is 0: the main player */ ((window.multiboxPlayerEnabled) as number) ? getActiveSpect(+/** @type {number} */ ((window.multiboxPlayerEnabled) as number)) : null;
             var _lmSteerOn = !!(_lmSteer && lmMbAlive(_lmSteer));
-            this._lmLifeStartAt = 0;
+            this._lmP1LifeTo('dead', 'death');
             if (window.lmMbPlayers && typeof window.lmMbPlayers.clearP1Focus === 'function') window.lmMbPlayers.clearP1Focus();
             if (this._lmMmView) this._lmMmView.at = 0;
             ogario.playerColor = null;

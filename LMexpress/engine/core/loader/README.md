@@ -26,8 +26,9 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
   `window.lmReplayStudio(action, arg)` loads `modules/replaystudio.js` then its window
   `modules/replaystudio/replaystudio-ui.js` (`replayStudioUI`; a failed window download loads only it
   again), `window.lmPractice(action, arg)`
-  loads `modules/practice-sim.js` then `modules/practice.js`; the stand-ins `window.LMDiscovery.open()`
-  (`modules/discovery.js`: the Discover features window is removed, #218; the file opens the Mod Info window) and `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
+  loads `modules/practice-sim.js` then `modules/practice.js`; `window.LMDiscovery.open()` opens the Mod Info
+  window itself (the Discover features window is removed, #218; `modules/discovery.js` stays at its address for
+  scripts that load it); the stand-ins `window.LMThemeWorkshop.open()` / `toggle()` (`modules/themeworkshop.js`;
   its Theme tab button is made by `app-menu-build.js`) and `window.LMObsStats.open()` (`modules/obs-stats.js`,
   the OBS statistics output panel of #124; its one entry is the link at the end of Settings > Stats; its output
   starts only from the panel's Start button) load their file, which then puts its own object in
@@ -71,8 +72,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 ## Entry points
 
 `window._lmLoader.load(id, url)`, `isLoaded(id)`, `retry(id)`, `add(base, list, ver)`, `self(re, dflt)`;
-`window.lmReplayStudio`, `window.lmPractice`, `window.LMDiscovery`, `window.LMThemeWorkshop` and `window.LMObsStats` (stand-ins until
-loaded), `window._lmAnalyticsLoad`.
+`window.lmReplayStudio`, `window.lmPractice`, `window.LMThemeWorkshop` and `window.LMObsStats` (stand-ins until
+loaded), `window.LMDiscovery`, `window._lmAnalyticsLoad`.
 
 ## Verification
 
