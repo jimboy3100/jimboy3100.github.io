@@ -4125,6 +4125,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 LM-DEEP-REPLAY-07: Smart Ramp is forwards only: backwards plays at the chosen speed (' + fwd + 'x then ' + P.speed + 'x)', fwd === 4 && P.speed === 0.5);
     }
 }
+const directLmStore = (ls) => ({
+    getItem: (k) => ls.getItem(k),
+    setItem: (k, v) => { ls.setItem(k, v); },
+    removeItem: (k) => { if (typeof ls.removeItem === 'function')
+        ls.removeItem(k); }
+});
 /* The stats of the Replays window (analytics.js): a death is stored after the packet handler that
  * reported it (one deferred flush), at pagehide, or first thing when a view reads the games. */
 {
@@ -4142,6 +4148,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         /* the page's settings global (analytics' Legend Legacy hand-off reads it, #259) */
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4218,6 +4225,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         LM: { settings: { cloudLogin: () => login } },
         LMLegendLegacy: { lives: (list, who) => { handed.push({ slots: list.map(g => g.slot || 0), user: who.user }); } }
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4296,6 +4304,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmPlayerPoint: (main, _s, out) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; },
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
