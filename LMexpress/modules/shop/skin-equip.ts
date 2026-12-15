@@ -179,7 +179,7 @@
     function syncEquippedSkinFromServer() {
         if (!window.application || !window.application.user) return;
 
-        var pendingEquipEpoch = (window as { _lmSkinEquipEpoch?: number })._lmSkinEquipEpoch;
+        var pendingEquipEpoch = window._lmSkinEquipEpoch;
         var sameEquipEpoch = pendingEquipEpoch === undefined || pendingEquipEpoch === _curAccountEpoch();
         var recentEquipAge = (window._lmSkinEquipTime) ? (Date.now() - window._lmSkinEquipTime) : Infinity;
         if (window._lmSkinEquipId && sameEquipEpoch && recentEquipAge >= 0 && recentEquipAge < 10000) {

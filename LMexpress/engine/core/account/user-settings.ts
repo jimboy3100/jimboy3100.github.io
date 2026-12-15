@@ -24,7 +24,7 @@
                         var pendingRaw = window._lmSkinEquipId || '';
                         var pendingNorm = (pendingRaw === 'skin_empty' || pendingRaw === configuredUnequippedTag) ? '' : pendingRaw;
                         var curEquipEpoch = (LM && LM._lmAccountResponseEpoch) || 0;
-                        var pendingEquipEpoch = (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch;
+                        var pendingEquipEpoch = window._lmSkinEquipEpoch;
                         var sameEquipEpoch = pendingEquipEpoch === undefined || pendingEquipEpoch === curEquipEpoch;
                         // Guard: if we recently sent an equip (opcode 80), and the
                         // server's opcode 81 response has a DIFFERENT skin, this is
@@ -59,7 +59,7 @@
                             window._lmSkinEquipId = null;
                             window._lmSkinEquipTime = 0;
                             window._lmLastSkinMismatchLogAt = 0;
-                            (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch = undefined;
+                            window._lmSkinEquipEpoch = undefined;
                         }
 
                         window.serverEquippedSkinId = skinVal;

@@ -549,7 +549,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         }
         window._lastAllTimeScore = 0;
         window._lastAllTimeScoreExact = undefined;
-        (window as { serverEquippedSkinId?: string | undefined }).serverEquippedSkinId = undefined;
+        window.serverEquippedSkinId = undefined;
         window._lmSkinEquipId = null;
         window._lmSkinEquipTime = 0;
         window._lmLastSkinMismatchLogAt = 0;

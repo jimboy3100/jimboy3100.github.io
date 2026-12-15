@@ -303,7 +303,7 @@ window.changeSkin = function (productID: string | null | undefined): boolean {
     // Mark that WE just equipped — suppress opcode 81 overwrites for 10 seconds
     window._lmSkinEquipTime = Date.now();
     window._lmSkinEquipId = productID;
-    (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch = (window.legendmod && window.legendmod._lmAccountResponseEpoch) || 0;
+    window._lmSkinEquipEpoch = (window.legendmod && window.legendmod._lmAccountResponseEpoch) || 0;
 
     try {
         var configuredTag = typeof window.getAgarUserSetting === 'function'
@@ -864,7 +864,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
             window._lmSkinUploadState.busy = false;
             window._lmSkinUploadState.originalButtonText = null;
         }
-        (window as { _lmSkinEquipEpoch?: number | undefined })._lmSkinEquipEpoch = undefined;
+        window._lmSkinEquipEpoch = undefined;
         var pending = (window._lmSkinCreatePending || null) as (LmSkinCreatePending & { sock?: WebSocket | null; seq?: number; ownerCurrent?: (() => boolean) | null }) | null;
         if (pending) {
             var lm = window.legendmod;
