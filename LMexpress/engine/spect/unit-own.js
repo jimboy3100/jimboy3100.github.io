@@ -181,7 +181,6 @@
                     if (typeof legendmod._lmWorldReset === 'function')
                         legendmod._lmWorldReset('main-only', 'unit spawn while main dead');
                     window.lmMbPlayers.setMainHeld(true, 'unit spawn while main dead');
-                    legendmod._lmMultiCellsSeenAt = Date.now();
                 }
                 // A first living secondary unit starts the team life while P1 stays dead.
                 if (typeof lmDeathScope === 'function' && lmDeathScope(this.number) === 'all' &&

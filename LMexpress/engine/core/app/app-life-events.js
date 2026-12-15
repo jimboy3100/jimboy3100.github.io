@@ -394,7 +394,6 @@
                 // Flag to suppress main client adding spectator cells
                 if (window.lmMbPlayers)
                     window.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
-                legendmod._lmMultiCellsSeenAt = Date.now();
             }
             // Auto-switch to surviving multibox spect if any (only when "Auto-switch focus after death" is on)
             /* also with it off while you already steer a living unit (lmMbSteersLiving: a background

@@ -11,10 +11,6 @@
  */
 (function () {
     window._lmMergeDescriptors(Spect.prototype, {
-        /* Kept for older callers: orientation now comes from detectOrientation(). */
-        GhostFix() {
-            this.detectOrientation();
-        },
         /** border known and orientation verified (or a conflicted player) @returns {boolean} */
         /*
          * Offset and orientation known: positions (and the camera) can be trusted.
@@ -73,7 +69,6 @@
                     _lmFood.feed.delete(this.number);
             }
             this._lmOri = state;
-            this.ghostFixed = state === 'VERIFIED';
             if (this.player === true && this.active === true && this.transformReady() &&
                 typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnUnitSpawn === 'function') {
                 drawRender._lmOnUnitSpawn(this);
@@ -408,46 +403,23 @@
         /*
          * This connection's raw coordinates -> the main client's drawn coordinates:
          * world = s * k * (raw - C) + d, to the main frame (/ main k + main centre), then the main client's
-         * Rotate Map flip. Same arithmetic as lmXfFwd(x, axis, this._lmXf()), written out
-         * on its own fields (developers/tests/debugviewports.js runs it alone). Until the
-         * orientation is verified the provisional one is used; a later decision reprojects.
-         * Each property of LM is read once (twice every record of every spect.js connection:
-         * they were read up to 11 times a call, each a lookup by name in LM's properties).
+         * Rotate Map flip. The same derivation as lmXfFwd(x, axis, this._lmXf()), on its own fields
+         * (developers/tests/debugviewports.js runs it alone), without the snapshot object: the
+         * main frame comes from the same lmMainScale / lmMainCentre the snapshot takes (#253
+         * ROOT-A09-03: its own copy of them used the main border's scale on Expanding Land and the
+         * centre by this connection's server type, so the fast path and the snapshot could differ).
+         * Until the orientation is verified the provisional one is used; a later decision reprojects.
          */
         getX(x) {
-            if (this.mapOffsetFixed) {
-                var res = x;
-                if (!this._lmSameFrame) {
-                    var k = legendmod._lmBorderKX, c = legendmod._lmBorderCX;
-                    res = (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) /
-                        (typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1) +
-                        (this._lmServerType === 'expandingland' ? lmMainCentre(0) : (typeof c === 'number' && Number.isFinite(c) ? c : -legendmod.mapOffsetX));
-                }
-                var W = window.legendmod, v = W && W.vector, a = v && v[W.vnr];
-                if (a && a[0]) {
-                    res = legendmod.mapMaxX - (res - legendmod.mapMinX);
-                }
-                return res;
-            }
-            return x;
+            if (!this.mapOffsetFixed)
+                return x;
+            return lmDisplayFlip(this._lmSameFrame ? x : (this.fixX * (this._lmKX || 1) * (x + this.mapOffsetX) + this.fix3x) / lmMainScale(0) + lmMainCentre(0), 0);
         },
         /** @param {number} y @returns {number} */
         getY(y) {
-            if (this.mapOffsetFixed) {
-                var res = y;
-                if (!this._lmSameFrame) {
-                    var k = legendmod._lmBorderKY, c = legendmod._lmBorderCY;
-                    res = (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) /
-                        (typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1) +
-                        (this._lmServerType === 'expandingland' ? lmMainCentre(1) : (typeof c === 'number' && Number.isFinite(c) ? c : -legendmod.mapOffsetY));
-                }
-                var W = window.legendmod, v = W && W.vector, a = v && v[W.vnr];
-                if (a && a[1]) {
-                    res = legendmod.mapMaxY - (res - legendmod.mapMinY);
-                }
-                return res;
-            }
-            return y;
+            if (!this.mapOffsetFixed)
+                return y;
+            return lmDisplayFlip(this._lmSameFrame ? y : (this.fixY * (this._lmKY || 1) * (y + this.mapOffsetY) + this.fix3y) / lmMainScale(1) + lmMainCentre(1), 1);
         },
         /** @param {number} x @returns {number} */
         /* Drawn coordinates (cursor, unit centre) -> the integer raw position sent to this

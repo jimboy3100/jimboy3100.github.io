@@ -11,9 +11,8 @@
     'use strict';
     window._lmMergeDescriptors(Spect.prototype, {
         clearAsyncState() {
-            /* the multibox login wait of an earlier socket (connect() arms it again for the release) */
-            if (this._multiPendingTimer) clearTimeout(this._multiPendingTimer);
-            this._multiPendingTimer = null;
+            /* the multibox login wait's 60 s timer is the wait's own, not this socket's: it runs on
+             * (_armMultiPendingTimeout, #266 FX-MB-11) */
             lmNetTick.remove(this.positionController);
             lmNetTick.remove(this.staticPositionController);
             if (this.socketErrorTimer) clearTimeout(this.socketErrorTimer);
@@ -85,7 +84,6 @@
             delete this.viewMinY;
             delete this.viewMaxX;
             delete this.viewMaxY;
-            this.ghostFixed = false
             this.active = null
             this.targetX = null
             this.targetY = null
@@ -192,9 +190,9 @@
                 try { oldSocket.close(); } catch (e) { }
             }
             const generation = this.connectionGeneration = lmSpectNextGen(this);
-            /* a login popup still open for the old socket: it is let go after 60 s as before, but
-             * that socket's nick is not sent on this one (its own login reply sends it) */
-            if (window.MultiPending === this) this._armMultiPendingTimeout(true);
+            /* a login popup still open for the old socket: its wait runs on to its 60 s, but that
+             * socket's nick is not sent on this one (_lmPendBound; its own login reply sends it, or the
+             * hello takes the request over: getTheOppositeSocialToken) */
             /* cells of an earlier socket of this unit (a second connect() while connecting) are
              * not this socket's: its ids may name other cells */
             try { this._lmDropOtherGenerations(generation); } catch (dropErr) {
@@ -576,11 +574,12 @@
                 this.connect();
                 return true;
             } catch (e) {
-                /* connect can throw after assigning a socket; closeConnection cleans it and retains the slot. */
-                try { this.closeConnection(); } catch (cleanup) {
+                /* connect can throw after assigning a socket: its socket and state are dropped
+                 * (_lmDropSocket), the connection is not closed for good (#266 FX-MB-23: it was closed,
+                 * closedByUser set, then set back so it stayed retryable) and keeps its slot */
+                try { this._lmDropSocket(); } catch (cleanup) {
                     console.error('[SPECT] failed ' + label + ' cleanup:', cleanup);
                 }
-                this.closedByUser = false;
                 this._lmTileTo('failed', 'retries over', 'retry could not create socket');
                 console.error('[SPECT] ' + label + ' of connection ' + this.number + ' failed:', e);
                 if (scheduleSlowOnThrow && !this.reconnectTimer) {
@@ -598,14 +597,28 @@
             }
         },
 
-        /* MB-R40: every step runs also when an earlier one throws (a throw in clearAsyncState or
-         * flushCellsData left the socket open or the state of the old connection); the first error
-         * is thrown again once the connection is closed and reset. */
+        /* Closed for good (Remove Player, multibox off, the end of the main session, a captcha): no
+         * reconnect, the login wait let go, the socket and state dropped (_lmDropSocket), then the
+         * lifecycle step 'remove'. The first error of the drop is thrown again after. */
         closeConnection() {
-            this.closedByUser = true; this._lmCamLast = undefined
+            this.closedByUser = true
             /* A closed unit must not keep the multibox login slot. */
-            if (window.MultiPending === this) window.MultiPending = null
-            if (this._multiPendingTimer) { clearTimeout(this._multiPendingTimer); this._multiPendingTimer = null }
+            this._lmLoginRelease()
+            var err = this._lmDropSocket();
+            /* lifecycle: closed for good */
+            this._lmUnitSync('remove');
+            this._lmTileSync();
+            if (err) throw err;
+        },
+
+        /** @returns {unknown} the first error of a step, or null */
+        /* The socket and the state of this connection dropped (a new generation, the socket closed with
+         * its handlers off, its cells, looks and connection state reset), nothing more: whether it is
+         * closed for good (closeConnection) or stays retryable (_lmRetryPassiveConnect, whose connect
+         * threw) is the caller's. MB-R40: every step runs also when an earlier one throws (a throw in
+         * clearAsyncState or flushCellsData left the socket open or the state of the old connection). */
+        _lmDropSocket(): unknown {
+            this._lmCamLast = undefined
             this.connectionGeneration = lmSpectNextGen(this)
             var err = null;
             try { this.clearAsyncState() } catch (e) { err = e; }
@@ -625,11 +638,7 @@
             try { this._lmDropLooks() } catch (e) { err = err || e; }
             try { this.resetConnectionState() } catch (e) { err = err || e; }
             if (this.player === true && typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmClearPendingUnit === 'function') drawRender._lmClearPendingUnit(this);
-            this.closedByUser = true
-            /* lifecycle: closed for good (Remove Player, multibox off, the end of the main session, a captcha) */
-            this._lmUnitSync('remove');
-            this._lmTileSync();
-            if (err) throw err;
+            return err;
         },
 
         _lmClearSourceObservations(predicate?: (cell: LmCell) => boolean): unknown {
@@ -749,11 +758,13 @@
             const view = this.createView(1);
             view.setUint8(0, action);
             const sent = this.sendMessage(view);
-            if (sent) {
-                if (action === 17 || (action >= 26 && action <= 28)) {
+            /* what went out: a split or a feed, as the main player's sendAction reads it (lmActionPolicy.actionKind, #253 MB-A07) */
+            const kind = sent ? lmActionPolicy.actionKind(action) : 0;
+            if (kind !== 0) {
+                if (kind > 0) {
                     if (window.MergeTimerController && typeof window.MergeTimerController.onSplitRequest === 'function') window.MergeTimerController.onSplitRequest(this);
                     if (this.player === true && window._lmHooks && window._lmHooks.has('unitSplitSent')) window._lmHooks.emit('unitSplitSent', { unit: this });
-                } else if (action === 21 && this.player === true && window._lmHooks && window._lmHooks.has('unitEjectSent')) {
+                } else if (this.player === true && window._lmHooks && window._lmHooks.has('unitEjectSent')) {
                     window._lmHooks.emit('unitEjectSent', { unit: this });
                 }
             }
