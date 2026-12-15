@@ -334,6 +334,21 @@ function lmMbFocusLater(sp) {
     if (sp && sp.openSecond && !sp._lmFocusWait && lmMbAlive(sp))
         sp._lmFocusWait = 2;
 }
+/* how long a unit the player chose keeps its claim on the focus while it spawns again or its place
+ * is found (its _lmWantFocusAt) */
+var LM_MB_WANT_FOCUS_MS = 25000;
+/** #266 FX-MB-09: is the focus choice of p (its _lmWantFocusAt, the Date.now() of the choice) still in
+ * its grace? A stamp from before a wall clock set back (a negative age) is over: it lasted the whole
+ * jump. The one test of that grace: lmMbPendingUnit, lmMbAutoFocusOk, Spect#_lmAdoptOwn and
+ * Spect#beforecalculation. Nothing allocated.
+ * @param {LmConnection | LmMbUnit | null | undefined} p @param {number} [now] Date.now() @returns {boolean} */
+function lmMbWantGrace(p, now) {
+    var at = p ? +(p._lmWantFocusAt || 0) : 0;
+    if (!at)
+        return false;
+    var age = (now === undefined ? Date.now() : now) - at;
+    return age >= 0 && age < LM_MB_WANT_FOCUS_MS;
+}
 /** @type {LmMbUnit[]} */
 var _lmMbPendList = [];
 /** The unit the player chose that waits to take the focus (application._lmMbFocus: a dead one
@@ -344,9 +359,8 @@ function lmMbPendingUnit() {
     var u = lmMbUnits(_lmMbPendList), f = +(window.multiboxPlayerEnabled) || 0, now = Date.now();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
-        /* its 25 s grace is over, or began before a wall clock set back (a negative age: it lasted the whole jump) */
-        var wantAge = now - (s._lmWantFocusAt || 0);
-        if ((!lmMbAlive(s) || !lmMbCanSteer(s)) && s._lmWantFocusAt && !(wantAge >= 0 && wantAge < 25000))
+        /* its grace is over (lmMbWantGrace) */
+        if ((!lmMbAlive(s) || !lmMbCanSteer(s)) && s._lmWantFocusAt && !lmMbWantGrace(s, now))
             continue;
         if (s._lmWantFocusAt && (s._lmFocusOnSpawn || s._lmFocusWait) && +s.number !== f && !s._lmRemoved)
             return s;
@@ -380,8 +394,7 @@ function lmMbAutoFocusOk(sp) {
     var p = lmMbPendingUnit(), f = lmMbFocused();
     if (p && p !== sp)
         return false;
-    var wantAge = f && f._lmWantFocusAt ? Date.now() - f._lmWantFocusAt : -1; /* negative: a wall clock set back, no grace */
-    return !(f && f !== sp && f !== window.legendmod && !lmMbAlive(f) && f._lmWantFocusAt && wantAge >= 0 && wantAge < 25000);
+    return !(f && f !== sp && f !== window.legendmod && !lmMbAlive(f) && lmMbWantGrace(f));
 }
 window.lmMbAutoFocusOk = lmMbAutoFocusOk;
 /** The multibox units in slot order (lmMbPlayers.ordered), then any unit in spects without a

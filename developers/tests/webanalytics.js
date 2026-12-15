@@ -372,7 +372,8 @@ function measureEnv(opts) {
         listeners: () => Object.keys(lm).length,
         pendingTimers: () => timers.length,
         fireDoc(name) { (docListeners[name] || []).forEach((fn) => fn()); },
-        fireWin(name, ev) { (winListeners[name] || []).forEach((fn) => fn(ev)); }
+        fireWin(name, ev) { (winListeners[name] || []).forEach((fn) => fn(ev)); },
+        stateShown() { const on = states.filter((s) => !s.hidden).map((s) => s.attrs['data-lm-wa-state']); return on.length === 2 ? 'both' : on[0] || 'none'; }
     };
 }
 const events = (env) => env.sent.flatMap((s) => s.body.e);
@@ -551,6 +552,33 @@ const events = (env) => env.sent.flatMap((s) => s.body.e);
     priv.controls[1]?.click();
     other.advance(60000);
     check('consent (WA-R01): with storage blocked, allow and stop in one tab reach the other open tab (BroadcastChannel)', JSON.stringify(before) === JSON.stringify(['entry']) && JSON.stringify(events(other)) === JSON.stringify(['entry']) && other.pendingTimers() === 0, { before, after: events(other) });
+}
+{
+    /* WA-R09 (review 7730825008): the privacy page shows the measurement in force, not only the stored choice */
+    const blocked = measureEnv({ path: '/privacy.html', controls: true, localBlocked: true });
+    blocked.run();
+    blocked.controls[0]?.click();
+    blocked.advance(5000);
+    const blockedOn = blocked.stateShown();
+    blocked.controls[1]?.click();
+    const blockedOff = blocked.stateShown();
+    /* a stored allow under Global Privacy Control: the page still binds its controls and says off; Allow sends nothing */
+    const gpcPage = measureEnv({ path: '/privacy.html', controls: true, choice: '1', gpc: true });
+    gpcPage.run();
+    const gpcShown = gpcPage.stateShown();
+    gpcPage.controls[0]?.click();
+    gpcPage.advance(60000);
+    const gpcAfter = gpcPage.stateShown(), gpcBound = (gpcPage.controls[0]?.listeners['click'] || []).length > 0;
+    /* allowed, then Global Privacy Control turned on later: the next check stops it and the page says off */
+    const later = measureEnv({ path: '/privacy.html', controls: true, choice: '1' });
+    later.run();
+    later.advance(5000);
+    const laterOn = later.stateShown();
+    later.nav.globalPrivacyControl = true;
+    later.advance(35000);
+    const laterOff = later.stateShown();
+    check('privacy page (WA-R09): the state shown is the measurement in force: on after Allow with storage blocked, off after Stop; off with a stored allow under Global Privacy Control (controls bound, nothing sent); off once Global Privacy Control turned on later stopped it', blockedOn === 'on' && events(blocked)[0] === 'entry' && blockedOff === 'off' && gpcShown === 'off' && gpcBound && gpcAfter === 'off' && gpcPage.sent.length === 0 && !gpcPage.notice() &&
+        laterOn === 'on' && laterOff === 'off' && JSON.stringify(events(later)) === JSON.stringify(['entry']), { blockedOn, blockedOff, gpcShown, gpcBound, gpcAfter, gpcSent: gpcPage.sent.length, laterOn, laterOff, later: events(later) });
 }
 {
     /* WA-R02: play time is foreground live play, resumed from the authoritative state */
@@ -843,6 +871,27 @@ async function monitorChecks() {
     const plain = node('lm-web-visits').textContent === '160' && !/Not in the top list/.test(node('lm-web-sources').innerHTML) && !/Partial/.test(node('lm-web-pages').innerHTML);
     check('monitor (WA-R07): sampled counts are marked ≈; visits past the top source list are their own row and count in the shares (the listed channels no longer add up to 100% alone); a cut landing list says so in one line; a complete answer shows none of it', pvisits === '≈ 160' && plain && /Not in the top list<\/th><td class="lm-web-num">≈ 20<\/td><td class="lm-web-num">14\.3%/.test(psrc) &&
         pshares.length === 6 && Math.abs(pshares.reduce((a, b) => a + b, 0) - 100) < 0.5 && /≈ 50/.test(psrc) && /Partial: only the most viewed pages were checked\./.test(ppages), { pshares, psrc: psrc.slice(-260), ppages: ppages.slice(-160) });
+    /* WA-R08 (review 7730825008): visits past the top list show with no listed channel; a cut page list says so with no
+     * page row; sampled site and landing counts carry the ≈ of the channel totals */
+    const cfEdge = cf(30);
+    cfEdge.json['overview'] = { visits: 30, internalVisits: 10, notInTopSources: 20 };
+    cfEdge.json['channels'] = { search: 0, ai: 0, social: 0, other: 0, direct: 0, internal: 10 };
+    cfEdge.json['sources'] = [{ host: 'www.legendmod.ml', channel: 'internal', provider: '', visits: 10, pageViews: 12 }];
+    cfEdge.json['pages'] = [{ host: 'www.legendmod.ml', path: '/', visits: 0, pageViews: 3 }];
+    cfEdge.json['truncated'] = { sources: true, pages: true };
+    change();
+    await answer('/wa/v1/admin/report', wa(25));
+    await answer('/history/website', cfEdge);
+    const esrc = node('lm-web-sources').innerHTML, epages = node('lm-web-pages').innerHTML;
+    const cfSampled = cf(160);
+    cfSampled.json['sampling'] = { sampleInterval: 10, sampled: true };
+    change();
+    await answer('/wa/v1/admin/report', wa(25));
+    await answer('/history/website', cfSampled);
+    const ssrc = node('lm-web-sources').innerHTML, spages = node('lm-web-pages').innerHTML;
+    check('monitor (WA-R08): visits past the top list show as their own row when no listed channel has visits; a cut page list with no page row still says it is partial; sampled site and landing counts are marked ≈ like the channel totals', /Not in the top list<\/th><td class="lm-web-num">20<\/td><td class="lm-web-num">100(?:\.0)?%/.test(esrc) && !/No data for this period/.test(esrc) &&
+        /Partial: only the most viewed pages were checked\./.test(epages) &&
+        /<td class="lm-web-host">www\.google\.com<\/td><td class="lm-web-num">≈ 45<\/td>/.test(ssrc) && /<td>\/<\/td><td class="lm-web-num">≈ 55<\/td>/.test(spages), { esrc: esrc.slice(0, 260), epages, ssrc: ssrc.slice(0, 300), spages: spages.slice(0, 120) });
     const page = read('monitor/website.html');
     const body = page.slice(0, page.indexOf('<!-- lm-monitor-common:start -->'));
     check('monitor page: one period select, visits, time cards, who sends people and landing pages only', !/id="lm-web-(?:host|path|country|device|compare|apply|refresh|from|to|channel|csv|played)"|lm-wa-|lm-web-perf|lm-web-trend|lm-web-countries|Source: Cloudflare Web Analytics of|Web Vitals|Own pages|Started playing|How they find us|Data: Cloudflare/.test(body) &&
