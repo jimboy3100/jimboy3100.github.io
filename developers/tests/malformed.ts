@@ -4308,6 +4308,42 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         check('#256 RC-04: a throwing profiler phase never interrupts the world step (camera, sort and compare still run, timing stops)',
             stepErr === '' && ran.join(',') === 'camera,sort,compare' && calls === 1);
     }
+    /* #253 A1-04 / ROOT-A14-11: the chat phase is presentation; a failing optional owner (here Streamer Mode's isActive)
+     * leaves the bubble maps empty and the frame step returns normally (before: the throw left lmWorldFrameStep and the
+     * renderer lost the frame). #253 A4-R05: with the speech and the typing mark both on, the own cell is looked up
+     * once per frame (before: two scans of the same cells) */
+    {
+        const fsW = fsCtx.window as Record<string, unknown>;
+        const fsLm = fsW['legendmod'] as Record<string, unknown>;
+        (fsCtx as Record<string, unknown>)['console'] = { warn() { }, log() { } };
+        (fsCtx as Record<string, unknown>)['defaultmapsettings'] = { showChat: true, showChatMyOwn: true };
+        fsW['application'] = { chatHistory: [], commandHistory: [], lastSentNick: '' };
+        const view: Record<string, unknown> = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } };
+        const stale = new Map([['x', { time: 1 }]]);
+        view['_chatLookup'] = stale;
+        fsW['LM'] = { ui: { streamer: { isActive() { throw new Error('streamer boom'); } } } };
+        let chatErr = '';
+        try {
+            (fsCtx as unknown as { lmWorldFrameStep: (n: number, c: unknown[], v: unknown, m: string | null, a?: number, b?: number, t?: number) => void }).lmWorldFrameStep(
+                3020, [], view, 'Me');
+        } catch (e) { chatErr = (e as Error).message; }
+        check('#253 A1-04 / ROOT-A14-11: a failing optional chat presentation owner never interrupts the frame step (maps left empty)',
+            chatErr === '' && stale.size === 0);
+        if (chatErr) console.log('  chat phase threw: ' + chatErr);
+        let looks = 0;
+        const own = { id: 1, size: 100, targetNick: 'Me', x: 0, y: 0, isPlayerCell: true, removed: false, isInView() { looks++; return true; }, moveCell() { } };
+        fsLm['_playerCellIDSet'] = new Set([1]);
+        fsW['voiceStarted'] = true;
+        fsW['LM'] = { voice: { speakingSince: 3000 } };
+        (fsCtx as unknown as { lmWorldFrameStep: (n: number, c: unknown[], v: unknown, m: string | null, a?: number, b?: number, t?: number) => void }).lmWorldFrameStep(
+            3030, [own], view, 'Me', undefined, undefined, 3010);
+        const marks = view['_chatLookup'] as Map<string, { voiceActivity?: boolean }>;
+        check('#253 A4-R05: the speech and the typing mark share one look for the own cell (one scan, the speech mark kept)',
+            looks === 1 && marks.get('Me')?.voiceActivity === true);
+        if (looks !== 1) console.log('  own-cell looks: ' + looks);
+        delete fsW['LM']; delete fsW['voiceStarted']; delete fsLm['_playerCellIDSet'];
+        (fsCtx as Record<string, unknown>)['defaultmapsettings'] = {};
+    }
     const pgCtx = {
         window: { _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s), legendmod: {} } as Record<string, unknown>,
         Date, RangeError, console: { warn() { } },
