@@ -237,7 +237,21 @@
             var route0 = route();
             i18n.translateOutgoing(tr.lang, body).then(function (translated) {
                 var line = translated || body;
+                /* the rest of a window when the line goes out; none after a wall clock set back (it waited the whole jump) */
+                var waitLeft = function () {
+                    var now = Date.now();
+                    var left = function (at, win) { var since = now - at; return since >= 0 && since < win ? win - since : 0; };
+                    return Math.max(left(app.lastMessageSentTime || 0, 500), LM.isLegendWorld && app._lmLegendChatLast ? left(app._lmLegendChatLast, 2100) : 0);
+                };
+                /* another line went out while this one waited (two translations settled together): it waits
+                 * again, judged when it goes out (#265 CRIT-CHAT-QUEUE); a few times at most */
+                var rewaits = 0;
                 var go = function () {
+                    var again = waitLeft();
+                    if (again > 0 && rewaits++ < 4) {
+                        setTimeout(go, again + 1);
+                        return;
+                    }
                     var ok = false;
                     if ((legendmod._connectSeq || 0) === seq) {
                         if (!senderStillOwned() || route() !== route0) {
@@ -255,10 +269,7 @@
                     if (!ok)
                         toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
                 };
-                var now = Date.now();
-                /* the rest of a window; none after a wall clock set back (it waited the whole jump) */
-                var left = function (at, win) { var since = now - at; return since >= 0 && since < win ? win - since : 0; };
-                var wait = Math.max(left(app.lastMessageSentTime || 0, 500), LM.isLegendWorld && app._lmLegendChatLast ? left(app._lmLegendChatLast, 2100) : 0);
+                var wait = waitLeft();
                 if (wait > 0)
                     setTimeout(go, wait + 1);
                 else

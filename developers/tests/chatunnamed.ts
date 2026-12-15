@@ -5473,6 +5473,41 @@ async function a06ChatAndClipboardGuards(): Promise<void> {
         rSockSwap.sent === 0 && rSockSwap.warned.join() === 'game1.chat.routeChanged',
         JSON.stringify({ rUnchanged, rObjReplaced, rEpochInc, rGenInc, rSockSwap }));
 
+    /* #265 CRIT-CHAT-QUEUE: two translated lines whose translations settle together inside the 500 ms window
+     * go out 500 ms apart, each judged against the window when it goes out (before: both at 1501, the second
+     * one inside the first one's window); a virtual clock and timer queue */
+    {
+        let now = 1000;
+        const timers: Array<{ at: number, f: () => void }> = [];
+        const resolvers: Array<(s: string) => void> = [];
+        const sentAt: number[] = [];
+        const appObj: Record<string, unknown> = {
+            lastMessageSentTime: 0, lastSentClanTag: '', lastSentPartyToken: '', lastSentServerToken: '',
+            _lmRelayOpen: () => true, socket: { id: 'relay' }, _lmSendingTranslated: false, _lmSendTranslated: null as unknown
+        };
+        const ctx: Record<string, unknown> = {
+            console, JSON, Math, Promise, Date: { now: () => now },
+            setTimeout: (f: () => void, ms: number) => { timers.push({ at: now + ms, f }); return timers.length; },
+            $: () => ({ val: () => '' }), toastr: { warning() { } }, _lmG1tag: (_a: unknown, t: string) => t, _lmElTeamChat: () => false,
+            multiboxPlayerEnabled: 0, ogarcopythelb: { nick: 'n' },
+            legendmod: { _connectSeq: 1, isLegendWorld: false, isSocketOpen: () => true, socket: { id: 'main' } },
+            LM: { isLegendWorld: false, i18n: { parseOutgoing: (t: string) => ({ lang: 'fr', body: t.slice(4) }), translateOutgoing: () => new Promise<string>((r) => { resolvers.push(r); }) } },
+            application: appObj
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(sendTr, ctx);
+        const send = (_line: string): boolean => { sentAt.push(now); appObj['lastMessageSentTime'] = now; return true; };
+        const tr = (v: string): boolean => (appObj['_lmSendTranslated'] as (this: unknown, v: string, o: () => boolean, s: (l: string) => boolean) => boolean).call(appObj, v, () => true, send);
+        tr('/fr a'); tr('/fr b');
+        appObj['lastMessageSentTime'] = 1000;
+        resolvers.forEach((r, i) => r('t' + i));
+        await Promise.resolve(); await Promise.resolve();
+        for (let n = 0; n < 20 && timers.length; n++) { timers.sort((x, y) => x.at - y.at); const t = timers.shift()!; now = t.at; t.f(); }
+        check('#265 CRIT-CHAT-QUEUE: translated lines settling together go out at least 500 ms apart, each judged against the window when it goes out',
+            sentAt.length === 2 && sentAt[1]! - sentAt[0]! >= 500, JSON.stringify({ sentAt }));
+    }
+
     /* 2. #179 A06 T01: doMainTranslation drops stale output when setting off, language changed, row detached, or host text mutated */
     const trSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'i18n', 'chat-translation.js'), 'utf8');
     const runT01 = async (mode: 'valid' | 'disabled' | 'language' | 'detached' | 'text') => {
