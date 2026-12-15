@@ -569,8 +569,10 @@
          * #overlays is hidden, the game plays and its browser keys are cancelled) */
         if (!_isTypingTarget && !_isUiKey && Object.prototype.hasOwnProperty.call(_lmBrowserKeys, pressedKey) && !_lmMenuShownNow(null))
             event.preventDefault();
-        /* ESC always reaches the handler (opening the menu), as before. */
-        var _isEscOutsideInput = pressedKey === 'ESC' && _hkTarget.tagName !== 'INPUT';
+        /* Escape on "Close window" (its default) reaches the handler from a text area, a select or an editable element
+         * too (opening the menu), as before; on another command it is a key like the others (owner 2026-12-15: no
+         * reserved keys, every key runs only the command it is bound to in the Hotkeys window) */
+        var _isEscOutsideInput = pressedKey === 'ESC' && hotkeys['ESC'] === 'hk-closeWindow' && _hkTarget.tagName !== 'INPUT';
         /* ESC in the chat input did nothing: cancel the message and close the box */
         if (pressedKey === 'ESC' && _hkTarget.id === 'message') {
             event.preventDefault();
@@ -600,20 +602,6 @@
             (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
         if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
             var press = _lmKeyTake(pressedKey, event.keyCode);
-            if ('ESC' === pressedKey) {
-                /* #233: Esc pressed on the "Close window" field binds it (Esc is that command's key only) */
-                if (_hkTarget.className === hotkeysSetup.inputClassName && _hkTarget.id === 'hk-closeWindow') {
-                    event.preventDefault();
-                    press.cmd = '';
-                    hotkeysSetup.setHotkey(pressedKey, _hkTarget.id);
-                    return;
-                }
-                /* the menu opened by hand is the player's: no unit's spawn hides it (the death
-                 * menu's latch, Spect.beforecalculation) */
-                if (application && application._lmMbMenuByHand)
-                    application._lmMbMenuByHand();
-                return event.preventDefault(), void (application && application.showMenu());
-            }
             /* casts: a key event of the page always has its target element */
             if ( /** @type {HTMLElement} */(event.target).className === hotkeysSetup.inputClassName) {
                 event.preventDefault();
@@ -636,7 +624,10 @@
                 event.preventDefault();
                 var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
                 press.cmd = i;
-                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].byKey !== false && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
+                /* a command's own key press (keyPress: Close window, the close route had it first) else its keyDown */
+                var _lmCmdNow = '' !== i ? hotkeysCommand[i] : undefined;
+                if (_lmCmdNow)
+                    (_lmCmdNow.keyPress || _lmCmdNow.keyDown).call(_lmCmdNow);
             }
         }
         else if (!_isTypingTarget && !_isUiKey && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {

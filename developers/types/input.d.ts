@@ -17,8 +17,9 @@ interface LmHotkeyCommand {
     defaultKey: string;
     keyDown(): void;
     keyUp?: (() => void) | null;
-    /* false: a key press of it is not run by the key handler (hk-closeWindow: the close route took the key) */
-    byKey?: boolean;
+    /* a keyboard press of it, run by the key handler instead of keyDown (hk-closeWindow: the close route had the
+     * press first, on window; a press it let through opens the menu) */
+    keyPress?: () => void;
     type: 'normal' | 'command' | 'special';
 }
 declare let hotkeysCommand: Record<string, LmHotkeyCommand>;

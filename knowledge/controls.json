@@ -713,7 +713,7 @@
       "release": false
     },
     "hk-closeWindow": {
-      "label": "Close window",
+      "label": "Close window / open menu",
       "key": "ESC",
       "type": "normal",
       "release": false

@@ -13,6 +13,12 @@
         function _lmBotsServer(): boolean {
             return !!(window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application);
         }
+        /* the menu opened by hand: the player's, no unit's spawn hides it (the death menu's latch, Spect.beforecalculation) */
+        function _lmOpenMenuByHand(): void {
+            if (!application) return;
+            if (application._lmMbMenuByHand) application._lmMbMenuByHand();
+            application.showMenu();
+        }
         hotkeysCommand = {
             'hk-feed': {
                 get label() { return lmT('settings.hk-feed'); },
@@ -558,18 +564,23 @@
                 type: 'normal'
             },
             /* #233 (owner 2026-12-14: "the esc-close itself i would like it as hotkey"): the key that closes the
-             * Legend Mod window in front, one per press. Its key press is the close route's (modal-chrome.js, on
-             * window before the game's keys: byKey false, the key handler does not run it); Escape keeps its menu
-             * meaning when no window takes it. A mouse or gamepad button bound to it is one press of the route
-             * (LM.ui.closePress, #266 FX-INPUT-06). */
+             * Legend Mod window in front, one per press, and opens the menu when no window takes the press. Owner
+             * 2026-12-15: no reserved keys, Escape is only this command's default (another command may take it, this
+             * one may have another key). Its key press is the close route's first (modal-chrome.js, on window before
+             * the game's keys); a press the route lets through reaches the key handler, which runs keyPress (the
+             * menu). A mouse or gamepad button bound to it is one press of the route (LM.ui.closePress, #266
+             * FX-INPUT-06), then the menu when it closed nothing. */
             'hk-closeWindow': {
                 get label() { return lmT('settings.hk-closeWindow'); },
                 get desc() { return lmT('settings.hk-closeWindowDesc'); },
                 defaultKey: 'ESC',
-                byKey: false,
                 keyDown() {
                     var u = window.LM && window.LM.ui;
-                    if (u && typeof u.closePress === 'function') u.closePress();
+                    if (u && typeof u.closePress === 'function' && u.closePress()) return;
+                    _lmOpenMenuByHand();
+                },
+                keyPress() {
+                    _lmOpenMenuByHand();
                 },
                 keyUp: null,
                 type: 'normal'

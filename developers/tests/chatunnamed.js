@@ -4779,6 +4779,12 @@ unnamedLeaderboard();
         };
         kCtx['window'] = kCtx;
         vm.createContext(kCtx);
+        /* the real command list (owner 2026-12-15: Esc is "Close window"'s default key, no key of its own): its
+         * keyPress opens the menu by hand */
+        kCtx['chatCommand'] = {};
+        vm.runInContext(_lmReadSource('LMexpress/engine/hotkeysCommand.js'), kCtx, { filename: 'hotkeysCommand.js' });
+        kCtx['keyBlind'] = {};
+        kCtx['hotkeys'] = { ESC: 'hk-closeWindow' };
         vm.runInContext(escSlice, kCtx, { filename: 'input-handlers.js#keys' });
         const onDown = kDoc['onkeydown'], onUp = kDoc['onkeyup'];
         const page = { id: '', tagName: 'BODY' };
@@ -4836,6 +4842,29 @@ unnamedLeaderboard();
         /* the one detector sent each real change once (no two equal events in a row) and ends on "shown" */
         const evOk = evs.length > 0 && evs.every((v, i) => i === 0 || v !== evs[i - 1]) && evs[evs.length - 1] === true;
         check('#197 item 4: fast Esc (six presses, one auto-repeated), Play / Esc toggling and Esc in the death menu with the real key handlers and menu owner: Esc always shows the menu (never hides it) and marks it opened by hand, Play hides it, a keyup a window kept is released so the next Esc works; no stuck Esc or menu state, one menuVisibility per change', fastOk && toggleOk && afterKept && deathOk && evOk, JSON.stringify({ fast, toggles, keptReleased, afterKept, deathShown, deathPlay, byHand, evs }));
+        /* owner 2026-12-15 ("all reserved buttons should just be default on hotkeys"): Esc bound to another command runs
+         * only that command (no menu; typed in a text area nothing), and the key now on "Close window" opens the menu */
+        const hcK = kCtx['hotkeysCommand'], hkK = kCtx['hotkeys'];
+        let ranK = 0;
+        hcK['hk-escTest'] = { label: 'test', defaultKey: '', keyDown() { ranK++; }, keyUp: null, type: 'normal' };
+        delete hkK['ESC'];
+        hkK['ESC'] = 'hk-escTest';
+        hkK['X'] = 'hk-closeWindow';
+        play();
+        const byK = byHand;
+        escDown();
+        escUp();
+        const escOther = ranK === 1 && !shown() && byHand === byK;
+        onDown({ key: 'Escape', keyCode: 27, target: { id: '', tagName: 'TEXTAREA' }, repeat: false, preventDefault() { }, stopPropagation() { } });
+        escUp();
+        flush();
+        const escTyped = ranK === 1 && !shown();
+        onDown({ key: 'x', keyCode: 88, target: page, repeat: false, preventDefault() { }, stopPropagation() { } });
+        flush();
+        onUp({ key: 'x', keyCode: 88, target: page });
+        flush();
+        const xMenu = shown() && byHand === byK + 1 && ranK === 1;
+        check('owner 2026-12-15 reserved keys: Esc bound to another command runs only that command (no menu, nothing typed in a text area); the key bound to Close window opens the menu by hand', escOther && escTyped && xMenu, JSON.stringify({ escOther, escTyped, xMenu, ranK, byHand, byK }));
     }
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;

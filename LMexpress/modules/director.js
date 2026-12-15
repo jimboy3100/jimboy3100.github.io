@@ -2861,8 +2861,10 @@
     api.followed = function () { return followed(LMo()); };
     W.addEventListener('resize', function () { if (ui.open)
         ui.place(); bc.placedSig = ''; });
+    /* the Hotkeys window's "Close window" key (Escape by default, LMWinStack.closeKey) ends the picking */
     D.addEventListener('keydown', function (e) {
-        if (st.picking && e.key === 'Escape') {
+        var ws = W.LMWinStack;
+        if (st.picking && (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape')) {
             setPicking(false);
             e.stopPropagation();
         }

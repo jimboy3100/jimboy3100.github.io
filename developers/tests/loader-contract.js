@@ -6480,7 +6480,7 @@ async function verifyUserscriptBatch3b() {
 function closeRouteSrc() {
     const s = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8').replace(/\r\n/g, '\n'), 'modal-chrome.js');
     return 'var LM = window.LM = window.LM || {}; LM.ui = LM.ui || {};\n' + ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => s.symbol(n)).join('\n') +
-        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };\nLM.ui.closePress = function () { closeRoute.press(); };\nLM.ui.focusBack = focusBack;';
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };\nLM.ui.closePress = function () { return closeRoute.press(); };\nLM.ui.focusBack = focusBack;';
 }
 function verifyCloseWindowKey() {
     const winCap = [], winBub = [], docCap = [], docBub = [];
@@ -6602,19 +6602,21 @@ function verifyCloseWindowKey() {
     const openMi = () => { mi.style.display = 'block'; miCtl.listen(); };
     vm.runInContext(sourceAst.symbols(rd('nicks/nicknamechars.js'), 'nicknamechars.js').symbol('_lmNcCtl'), ctx);
     assert.equal(winCap.length, 1, 'one key listener: the close route');
-    /* the game's key handler (input-handlers.js document.onkeydown): Esc outside an INPUT opens the menu, another key
-     * runs its command (not Close window's: byKey false, the route had the key) */
+    /* the game's key handler (input-handlers.js document.onkeydown): a key runs the command it is bound to, a command's
+     * keyPress first (Close window's: the route had the press, the key opens the menu); Escape on Close window also from
+     * a text area (owner 2026-12-15: no reserved keys, Esc is that command's default only) */
+    ctx['application'] = { sendCommand() { }, showMenu() { log.push('menu'); } };
     docBub.push((ev) => {
-        const t = ev.target, name = hs.getPressedKey(ev);
-        if (name === 'ESC' && t.tagName !== 'INPUT') {
-            log.push('menu');
+        const t = ev.target, name = hs.getPressedKey(ev), c = hk()[name];
+        const escOut = name === 'ESC' && c === 'hk-closeWindow' && t.tagName !== 'INPUT';
+        if (!escOut && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA'))
             return;
-        }
-        if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')
+        /* an auto-repeat belongs to the press that started it; a focused button keeps Tab / Enter / Space (_isUiKey) */
+        if (ev.repeat || ((name === 'TAB' || name === 'ENTER' || name === 'SPACE') && t.tagName === 'BUTTON'))
             return;
-        const c = hk()[name];
-        if (c && cmds[c] && cmds[c].byKey !== false)
-            cmds[c].keyDown();
+        const cm = c ? cmds[c] : undefined;
+        if (cm)
+            (cm.keyPress || cm.keyDown).call(cm);
     });
     let ovN = 0;
     const openOverlay = () => {
@@ -6655,15 +6657,23 @@ function verifyCloseWindowKey() {
     openMi();
     us.style.display = 'block';
     const reb = [esc(), keyX(usText), keyX(), keyX(), keyX(), keyX()];
-    assert.deepEqual(reb, ['|menu', '', 'overlay', 'mod info', 'user scripts', ''], 'rebound to X: Esc opens the menu and closes nothing, X in a text field nothing, X one window per press');
+    assert.deepEqual(reb, ['', '', 'overlay|menu', 'mod info', 'user scripts', '|menu'], 'rebound to X: Esc (unbound) does nothing, X in a text field nothing, X one window per press, then the menu');
+    /* owner 2026-12-15: Esc is no reserved key: another command takes it (Close window keeps X) and Esc then runs only
+     * that command (no window closed, no menu) */
+    let fed = 0;
+    ctx['application'] = { sendCommand() { }, showMenu() { log.push('menu'); }, feed() { fed++; } };
     hs.setHotkey('ESC', 'hk-feed');
-    const refused = !('ESC' in hk());
+    const taken = hk()['ESC'] === 'hk-feed' && hk()['X'] === 'hk-closeWindow';
+    us.style.display = 'block';
+    const escFeed = esc();
+    const onlyFeed = taken && escFeed === '' && fed === 1 && us.style.display === 'block';
+    us.style.display = 'none';
     hs.setHotkey('ESC', 'hk-closeWindow');
-    assert.ok(refused && hk()['ESC'] === 'hk-closeWindow' && !('X' in hk()), 'Escape is refused for another command and taken back by Close window');
-    /* unbound: no key closes a window */
+    assert.ok(onlyFeed && hk()['ESC'] === 'hk-closeWindow' && !('X' in hk()) && !Object.keys(hk()).some((k) => hk()[k] === 'hk-feed' && k === 'ESC'), 'Escape bound to Feed runs only Feed (no window closed, no menu); bound back to Close window it replaces X');
+    /* unbound: no key closes a window or opens the menu */
     hs.setHotkey('DEL', 'hk-closeWindow');
     us.style.display = 'block';
-    assert.ok(!Object.keys(hk()).some((k) => hk()[k] === 'hk-closeWindow') && esc() === '|menu' && us.style.display === 'block', 'unbound: Esc closes nothing');
+    assert.ok(!Object.keys(hk()).some((k) => hk()[k] === 'hk-closeWindow') && esc() === '' && us.style.display === 'block', 'unbound: Esc closes nothing');
     /* a mouse button bound to it is one press of the close route (#266 FX-INPUT-06: no key event is made, nothing
      * reaches the game's key handler); a key of it is the route's, the key handler does not run the command */
     hs.setHotkey('ESC', 'hk-closeWindow');
@@ -6675,7 +6685,10 @@ function verifyCloseWindowKey() {
     log.length = 0;
     cmd.keyDown();
     const mouse2 = log.join();
-    assert.deepEqual([mouse1, mouse2, cmd.byKey], ['mod info', 'user scripts', false], 'a mouse button on Close window closes Mod Info, then User Scripts (no menu: no key event); its key is not run by the key handler');
+    log.length = 0;
+    cmd.keyDown();
+    const mouse3 = log.join();
+    assert.deepEqual([mouse1, mouse2, mouse3, typeof cmd.keyPress], ['mod info', 'user scripts', 'menu', 'function'], 'a mouse button on Close window closes Mod Info, then User Scripts (no key event), then with no window open it opens the menu; its key runs keyPress (the route had the press)');
     /* #233 DLM-R04: a bound modifier combination (ALT+X, not a reserved key) is the close key of every window, also
      * of those whose old Escape test refused Ctrl / Alt / Meta (User Scripts, Mod Info, Nick characters): one window
      * per press, the one in front; another combination (CTRL+X), the plain key, a text field and an auto-repeat
@@ -6698,7 +6711,7 @@ function verifyCloseWindowKey() {
     nc.style.display = 'block';
     const ncAlt = altX();
     assert.ok(altBound, 'ALT+X is accepted for Close window');
-    assert.deepEqual([...modPresses, ncAlt], ['', '', '', '', 'overlay', 'mod info', 'user scripts', '', 'nick characters'], 'bound to ALT+X: CTRL+X, X, ALT+X in a text field and a held ALT+X close nothing; ALT+X closes the modal-chrome window, Mod Info, User Scripts, one per press, then nothing; Nick characters too');
+    assert.deepEqual([...modPresses, ncAlt], ['', '', '', '', 'overlay|menu', 'mod info', 'user scripts', '|menu', 'nick characters'], 'bound to ALT+X: CTRL+X, X, ALT+X in a text field and a held ALT+X close nothing; ALT+X closes the modal-chrome window, Mod Info, User Scripts, one per press, then opens the menu; Nick characters too');
     /* the review's table (7696593738): ALT+X, CTRL+X and CTRL+ALT+X bound, each window alone in front */
     const combos = [['ALT+X', { altKey: true }], ['CTRL+X', { ctrlKey: true }], ['CTRL+ALT+X', { ctrlKey: true, altKey: true }]];
     const alone = combos.map(([name, mods]) => {
@@ -6731,6 +6744,15 @@ function verifyCloseWindowKey() {
         const src = rd(rel);
         assert.ok((/closeKey\(e, true\)/.test(src) || /windowControl\(\{[\s\S]{0,600}?plainEsc: true/.test(src)) && !/closeKey\(e\)[^\n]*e\.ctrlKey \|\| e\.altKey/.test(src) && !/e\._lmEscTaken \|\| e\.ctrlKey/.test(src), rel + ': the close key asked with plainEsc (the modifier rule only for the Escape default), no own modifier refusal of a bound combination');
     }
+    /* owner 2026-12-15 (no reserved keys): the page-wide Escape listeners (radial menu, screenshot mode, Director's map
+     * picking, the HUD panel rows, the Multibox slot and account menus) ask the close key: Escape only as the fallback
+     * without the window stack, so a rebound key closes them and Escape on another command runs only that command */
+    for (const rel of ['LMexpress/modules/smalltools.js', 'LMexpress/modules/director.js', 'LMexpress/modules/ui/panel-toggles.js', 'LMexpress/engine/core/app/app-ui-bindings.js']) {
+        const lines = rd(rel).split('\n').filter((l) => /\.key === 'Escape'|keyCode === 27/.test(l));
+        assert.ok(lines.length > 0 && lines.every((l) => /closeKey\([^)]*\) : /.test(l)), rel + ': every Escape test is the close key\'s fallback (' + lines.length + ')');
+    }
+    /* no key is kept from the Hotkeys window: Escape is refused for no command (smalltools keyCheck, setHotkey) */
+    assert.ok(!/BUILTIN_KEYS/.test(rd('LMexpress/modules/smalltools.js')) && !/\|ESC\)\$\//.test(rd('LMexpress/engine/core/input/hotkeys-setup.js')), 'no reserved-key list refuses Escape');
     /* a hotkey map saved before the command: Escape, also before the known list and over a command that never ran on it */
     vm.runInContext('hotkeys = { W: "hk-feed" }', ctx);
     hs.addMissingDefaultHotkeys(null);
