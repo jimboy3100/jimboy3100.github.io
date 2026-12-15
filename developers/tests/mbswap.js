@@ -5130,6 +5130,26 @@ if (groups.on()) {
             advanceClock(v16.clock, 520);
             const got16 = ['Owner', 'Two', 'Mate'].map((n) => v16.reg.eligible(n)).join() + '/' + (v16.reg.eligibleCount ? v16.reg.eligibleCount() : -1);
             check('video skins (#255 R16): a teammate row whose record\'s player is unnamed is heard by the row\'s nick and each named player (Owner, Two, Mate: 3 eligible nicks, none counted twice)', got16 === 'true,true,true/3', got16);
+            /* #255 R42 (review 7751722967): the unnamed first player's mass is nobody's known mass, so the row's nick is heard at
+             * the level with or without the proportional volume, whichever unit is in focus; a known mass stays proportional */
+            const gain = (rows, nick, proportional) => {
+                const r = vsRig({ top5: rows, syncPlay: true, proportional });
+                r.own = ownOf(1, 'u1', 'u2', false);
+                r.draws = [['dl', nick, 0, true]];
+                r.run(5000);
+                return r.videos.get('dl').volume;
+            };
+            const KNOWN = LEVEL * Math.sqrt(100 / 2.4) * 0.01;
+            const g42 = {
+                p1Head: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 24000 }, { nick: 'Owner', mass: 100 }] }], 'Owner', true),
+                p2Head: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 100 }, { nick: 'Owner', mass: 24000 }] }], 'Owner', true),
+                deadP1: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', true),
+                plain: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', false),
+                named: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 24000 }, { nick: 'Two', mass: 100 }] }], 'Two', true),
+                single: gain([{ nick: 'Owner', mass: 100 }], 'Owner', true)
+            };
+            const near42 = (a, b) => Math.abs(a - b) < 1e-6;
+            check('video skins (#255 R42): an unnamed first player\'s mass is never the row nick\'s (same-nick units in either focus and a dead P1: the level, proportional on or off); a named or single player\'s known mass stays proportional', near42(g42.p1Head, LEVEL) && near42(g42.p2Head, LEVEL) && near42(g42.deadP1, LEVEL) && near42(g42.plain, LEVEL) && near42(g42.named, KNOWN) && near42(g42.single, KNOWN), JSON.stringify(g42));
         }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
          * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a
