@@ -290,20 +290,25 @@ function lmMbUnitValid(sp) {
     return !!list && list.indexOf(/** @type {LmMbUnit} not window.legendmod */ (sp)) !== -1;
 }
 window.lmMbUnitValid = lmMbUnitValid;
-/** MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
- * read through here, never raw)? Only while a unit of ours lives that lmMbAlive and lmMbUnitValid
- * accept: a flag left set after every unit died, closed or was removed (cells of it still listed)
- * holds nothing, and the main view (its server viewport, its coverage) counts again. Read-only (the
- * flag itself is written only by lmMbPlayers.setMainHeld); nothing allocated (read per frame).
+/** Does a unit of ours live that may hold the dead main client's view (lmMbAlive and lmMbUnitValid)?
+ * The unit lifecycle (lmMbPlayers.unitTo) asks it at every unit step. Nothing allocated.
  * @returns {boolean} */
-function lmMbMainHeld() {
-    if (!window.mainPlayerDeadMbActive)
-        return false;
+function lmMbUnitHolds() {
     var list = window.spects;
     for (var i = 0; list && i < list.length; i++)
         if (lmMbAlive(list[i]) && lmMbUnitValid(list[i]))
             return true;
     return false;
+}
+/** MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
+ * read through here, never raw)? Its one writer, lmMbPlayers.setMainHeld, sets it at a main death
+ * beside a living unit or a unit's spawn while the main client is dead, and the unit lifecycle
+ * (lmMbPlayers.unitTo) clears it at the step that leaves no unit of ours living (#266 FX-MB-05: the
+ * last one died, lost its socket, failed, closed or was removed), so the main view (its server
+ * viewport, its coverage) counts again at once. Read per frame and per packet: the flag only.
+ * @returns {boolean} */
+function lmMbMainHeld() {
+    return !!window.mainPlayerDeadMbActive;
 }
 window.lmMbMainHeld = lmMbMainHeld;
 /** May the player p take the mouse and keys now: the main client while it plays; a unit of ours
@@ -1056,7 +1061,15 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
-        return !!u && u.player === true ? steps().to(u, next, why) : false;
+        if (!u || u.player !== true)
+            return false;
+        var changed = steps().to(u, next, why);
+        /* #266 FX-MB-05: the dead main client's view is held only while a unit of ours lives; the step
+         * that leaves none living releases it here, once (a watchdog on the main world updates did it
+         * 1.5 s later) */
+        if (window.mainPlayerDeadMbActive && !lmMbUnitHolds())
+            setMainHeld(false, 'no living unit (' + why + ')');
+        return changed;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
@@ -1326,7 +1339,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return true;
     }
     /* STATE-13: the one writer of window.mainPlayerDeadMbActive (the dead main client's view held
-     * for a unit; read through lmMbMainHeld). why: the last change's reason (debugging). */
+     * for a unit; read through lmMbMainHeld; released by unitTo when no unit lives). why: the last
+     * change's reason (debugging). */
     function setMainHeld(on, why) { window.mainPlayerDeadMbActive = !!on; reg.mainHeldWhy = why; }
     /* STATE-13: the one writer of window._lmMbDeathMenuAt, the death menu's latch (0: none; else
      * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS) */

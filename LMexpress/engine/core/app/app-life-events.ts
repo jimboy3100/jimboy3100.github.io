@@ -360,7 +360,6 @@
                 legendmod._lmWorldReset('main-only', 'main death beside a living unit');
                 // Flag to suppress main client adding spectator cells
                 if (window.lmMbPlayers) window.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
-                legendmod._lmMultiCellsSeenAt = Date.now();
             }
 
             // Auto-switch to surviving multibox spect if any (only when "Auto-switch focus after death" is on)

@@ -914,7 +914,7 @@ if (groups.on()) {
     const zsrc = mainAst.symbol('setScale');
     const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} as { viewScale?: number } };
     vm.createContext(zctx);
-    const cam = vm.runInContext('({' + zsrc + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
+    const cam = vm.runInContext('({' + zsrc + ',\n' + mainAst.symbol('_lmScaleCap') + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
     cam.getTargetScale = () => 2; cam.scale = 1; cam._lmFrameF = 1;
     cam.setScale(0, 1);
     const at60 = cam.scale;
@@ -930,7 +930,7 @@ if (groups.on()) {
     zc.window = zc;
     vm.createContext(zc);
     vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);
-    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\ngetZoom() { return z; } })', zc) as
+    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\ngetZoom() { return z; } })', zc) as
         { scale: number; _lmFrameF: number; getTargetScale(size: number, unit?: boolean): number; setScale(size: number, fit: number, unit?: boolean): void };
     let same = 0, n = 0;
     for (const size of [1, 64, 65, 100, 250, 500, 1000, 10000]) for (const zoom of [0.2, 1, 3]) for (const fit of [0.8, 0.95, 1]) for (const f of [0, 0.5, 1, 2, 6]) {
@@ -952,7 +952,7 @@ if (groups.on()) {
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
-    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
+    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
         ',\ngetZoom() { return z; }, canvasWidth: 1920, canvasHeight: 1080, camX: 5, camY: 6, _lmPixi: null })', zc) as
         { scale: number; _lmFrameF: number; _lmCamJ?: unknown; setScale(size: number, fit: number): void };
     const zcx = zc as unknown as { dev: boolean; snaps: Record<string, number | string>[]; LM: { zoomValue?: number; playerMass?: number } };
