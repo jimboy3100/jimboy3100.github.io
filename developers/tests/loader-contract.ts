@@ -2486,7 +2486,7 @@ async function verifyBootHardening(): Promise<void> {
     /* AU3: loader.d.ts type + ogario.v4.js L.coreBatchPending batch ownership and error isolation */
     assert(/coreBatchPending\?:\s*boolean/.test(loaderDts), 'AU3: loader.d.ts declares coreBatchPending');
     const coreFlags = [...engSrc.matchAll(/\['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g)].map((m) => [m[1], m[2]]);
-    assert.equal(coreFlags.length, 165, 'AU3: parsed 165 core flags');
+    assert.equal(coreFlags.length, 166, 'AU3: parsed 166 core flags');
 
     function makeTagFactory(tags: HardeningTag[], throwOnSrc?: unknown) {
         return function makeTag(): HardeningTag {
@@ -3007,7 +3007,7 @@ async function verifyBootHardening(): Promise<void> {
     vm.runInNewContext(flSrc, au4.ctx);
     assert.equal(au4.observers.length, 1, 'AU4: first run registers one observer');
     assert.equal(au4.getQsa(), 1);
-    assert.equal(au4.removedKeys.length, 12);
+    assert.equal(au4.removedKeys.length, 13);
     assert.equal(au4.ctx._lmCore_feature_loaders, true);
     assert.equal(au4.ctx._lmEngineBootReady, true);
 
@@ -3019,7 +3019,7 @@ async function verifyBootHardening(): Promise<void> {
     vm.runInNewContext(flSrc, au4.ctx);
     assert.equal(au4.observers.length, 1, 'AU4: repeat execution does not duplicate MutationObserver');
     assert.equal(au4.getQsa(), 1, 'AU4: repeat execution does not rerun link rewrite pass');
-    assert.equal(au4.removedKeys.length, 12, 'AU4: repeat execution does not repeat storage cleanup');
+    assert.equal(au4.removedKeys.length, 13, 'AU4: repeat execution does not repeat storage cleanup');
     assert.equal(au4.ctx.lmReplayStudio, origReplay, 'AU4: repeat execution preserves lazy wrapper identity');
     assert.equal(au4.ctx.LMDiscovery, origDisc);
     assert.equal(au4.ctx.LMThemeWorkshop, origTw);

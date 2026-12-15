@@ -4,8 +4,8 @@
  * of LM.onOpen, the stream message step (lmProtocolStreamMessage) and their keepalives. Moved whole out
  * of the standard branch of LM.onOpen (ws-client.js), which branched on connectionIntegrity in the
  * same places:
- * - agario: with the agar.io keys (official servers, delt.io, an Expanding Land socket that says so):
- *   254 + master.protocolVersion, 255 + the client version (delt.io: its own), the ReqPing timer;
+ * - agario: with the agar.io keys (official servers, an Expanding Land socket that says so):
+ *   254 + master.protocolVersion, 255 + the client version, the ReqPing timer;
  * - legacy: without keys (protocol 5-10: Imsolo, Agar2, MultiOgar, private servers): 254 +
  *   window.customProtol, 255 + window.customClient (cellz.io: also sent as 80);
  * - raga: Raga.pw (LMexpress/protocols/Raga.md), the agar.io protocol with its keys and its own hello:
@@ -55,25 +55,18 @@
     adapters.agario = {
         name: 'agario',
         onOpen(conn) {
-            /* delt.io: version 0 disables Delta's cipher (no 241 key), and
-             * sendMessage waits for that key, so always send a real version. */
-            conn._deltioClientVersion = conn.clientVersion || 31200;
-            agarHello(conn, conn.serverType === 'deltio' ? conn._deltioClientVersion : conn.clientVersion);
+            agarHello(conn, conn.clientVersion);
             /* 3s, the same cadence Delta uses on official servers */
             if (!conn.pingInterval)
                 conn.pingInterval = setInterval(ReqPing, 3000);
         },
         /* the stream message step (registry.js) */
         onMessage: window.lmProtocolStreamMessage,
-        /* the ReqPing timer (onOpen) and delt.io's 0xFE heartbeat (_finishConnect) */
+        /* the ReqPing timer (onOpen) */
         onClose(conn) {
             if (conn.pingInterval) {
                 clearInterval(conn.pingInterval);
                 conn.pingInterval = null;
-            }
-            if (conn._deltioHeartbeatInterval) {
-                clearInterval(conn._deltioHeartbeatInterval);
-                conn._deltioHeartbeatInterval = null;
             }
         }
     };

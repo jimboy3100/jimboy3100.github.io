@@ -127,18 +127,12 @@
             if (d && d.seq === seq) {
                 if (d.worldApplied)
                     return 'active';
-                if (this.connectionIntegrity && this.serverType !== 'deltio') {
+                if (this.connectionIntegrity) {
                     if (!d.sent254 && !d.sent255)
                         return 'handshake-sends-failed';
                     if (d.keyFailed)
                         return 'key-generation-failed';
                     if (!d.rx241)
-                        return 'pre-241';
-                }
-                else if (this.serverType === 'deltio') {
-                    if (d.keyFailed)
-                        return 'key-generation-failed';
-                    if (!d.rx241 && !this.clientKey)
                         return 'pre-241';
                 }
                 return 'pre-world';

@@ -11,7 +11,8 @@
         /* Protocol 6-10 records (private, imsolo, agar2: owner id, cell type + party code, no
          * extended flags byte) or agar.io / Expanding Land ones (extended flags, account id). */
         _lmWuLegacy() {
-            return (!this.connectionIntegrity && this.serverType !== 'expandingland' && this.serverType !== 'garix') ||
+            /* delt.io: Delta's records are agar.io's (protocols/deltio.js), without the agar.io keys */
+            return (!this.connectionIntegrity && this.serverType !== 'expandingland' && this.serverType !== 'garix' && this.serverType !== 'deltio') ||
                 (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'private');
         },
         /* Record layouts for _lmWorldWalk, one per protocol family. head: bytes after the id, up to

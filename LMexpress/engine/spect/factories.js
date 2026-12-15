@@ -29,8 +29,15 @@ function addBox() {
         return null;
     }
     const reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-    if (reg && (reg._busy || (typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity())))
+    if (reg && (reg._busy || (typeof lmMbCapacity === 'function' && reg.count() >= lmMbCapacity()))) {
+        /* delt.io: at most 2 players (lmMbCapacity), told once per refusal (owner 2026-12-15) */
+        if (!reg._busy && window.legendmod && window.legendmod.serverType === 'deltio') {
+            console.warn('%c[delt.io]%c At most 2 players on delt.io servers: no other unit opened', 'color:#e44', 'color:inherit');
+            if (typeof toastr !== 'undefined')
+                toastr.warning('<b>[' + lmT('game2.tag.multibox') + ']:</b> ' + lmT('game2.deltioMaxPlayers'));
+        }
         return null;
+    }
     const r = reg ? reg.reserve() : null;
     if (reg && !r)
         return null;

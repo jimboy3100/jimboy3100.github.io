@@ -532,6 +532,9 @@ window.lmMbSlotCount = lmMbSlotCount;
  * profiles) closes no player already playing: Add Player only waits until fewer play.
  * @returns {number} */
 function lmMbCapacity() {
+    /* delt.io: at most 2 players, P1 and one unit (owner 2026-12-15; protocols/deltio.js) */
+    if (window.legendmod && window.legendmod.serverType === 'deltio')
+        return 2;
     var d = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? Math.floor(+defaultmapsettings.multiboxAmount) : 0;
     return d >= 2 ? Math.min(lmMbSlotCount(), d) : 2;
 }

@@ -4045,12 +4045,22 @@ pending.push((async () => {
     check('#231: the six Garix entries are listed with Delta\'s names and each connects its own address (Teams plays :teams)', garixSeen.every(Boolean), JSON.stringify(garixSeen));
     check('#231: Expanding Land (5001, 5002) and the private room (5003) stay in the list; ImSolo (6-10) is not shown (owner 2026-12-13)',
         ['5001', '5002', '5003'].every((v) => values.indexOf(v) >= 0) && !['6', '7', '8', '9', '10'].some((v) => values.indexOf(v) >= 0), JSON.stringify(values));
-    /* #231: delt.io takes only Delta's own protocol now (its legacy hello is refused): its nine entries are
-     * not shown (owner 2026-12-13), so none is picked or restored */
-    const dt = b.dom.opts.filter((o) => Number(o.value) >= 10020 && Number(o.value) <= 10028 || /delta/i.test(o.text));
-    check('#231: the Private list shows no delt.io entry', dt.length === 0, JSON.stringify(dt));
-    /* #231: a saved pick that is no longer offered (a Raga.pw mode 11003, a disabled delt.io entry) starts on
-     * 5001; a saved Garix pick is restored */
+    /* delt.io (owner 2026-12-15: "if handshake works, then add back the delta servers"): Legend Mod speaks Delta's
+     * own protocol (protocols/deltio.js), so its nine entries are listed again, each to its own address */
+    const dt = b.dom.opts.filter((o) => Number(o.value) >= 10020 && Number(o.value) <= 10028);
+    const dtGo = dt.map((o) => { b.connects.length = 0; b.dom.gm = o.value; b.dom.handlers.forEach((f) => f({ isTrigger: 0 })); return b.connects.join(); });
+    check('delt.io: the Private list shows the nine delt.io entries again, each connecting its own address',
+        dt.length === 9 && dtGo.join() === ['party', 'party2', 'ffa', 'solo', 'party.na', 'exp', 'dag', 'rookery', 'arctida'].map((h) => 'wss://' + h + '.delt.io').join(), JSON.stringify([dt, dtGo]));
+    /* an entry whose server refused the handshake (close 1007: deltio.js closed) is not listed again in this session */
+    const dh = run('https://www.legendmod.ml/play.html');
+    dh.dom.region = 'Private';
+    (dh.ctx['_lmDeltioListHide'] as (u: string) => void)('wss://ffa.delt.io');
+    (dh.ctx['deleteGamemode'] as (t?: boolean, r?: boolean) => void)(true, true);
+    const dhv = dh.dom.opts.map((o) => o.value);
+    check('delt.io: an entry whose server refused the handshake is hidden for the session, the other eight stay',
+        dhv.indexOf('10022') === -1 && ['10020', '10021', '10023', '10024', '10025', '10026', '10027', '10028'].every((v) => dhv.indexOf(v) >= 0), JSON.stringify(dhv));
+    /* #231: a saved pick that is no longer offered (a Raga.pw mode 11003, an ImSolo entry) starts on
+     * 5001; a saved Garix or delt.io pick is restored */
     const saved = (v: string): string => {
         const s = run('https://www.legendmod.ml/play.html');
         s.dom.region = 'Private';
@@ -4059,8 +4069,8 @@ pending.push((async () => {
         return s.connects.join() + ' ' + s.dom.gm + ' ' + s.fetched.length;
     };
     const rRaga = saved('11003'), rDelt = saved('10022'), rImsolo = saved('7'), rGarix = saved('9004');
-    check('#231: a saved Raga.pw, delt.io or ImSolo pick falls back to Expanding Land FFA (5001); a saved Garix pick is restored; nothing is asked for',
-        rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.legendmod.ml:8080 5001 0' && rImsolo === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rImsolo, rGarix]));
+    check('#231: a saved Raga.pw or ImSolo pick falls back to Expanding Land FFA (5001); a saved Garix or delt.io pick is restored; nothing is asked for',
+        rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.delt.io 10022 0' && rImsolo === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rImsolo, rGarix]));
     /* #229 F12: a player's pick in the Private list runs two change handlers, the list's own (bound on
      * #gamemode by deleteGamemode) and then the page's delegated one (app-ui-bindings.js setUI). The
      * delegated one wrote the raw entry ('9003') over the list's ':teams', and setParty (Play, join,
@@ -4179,7 +4189,7 @@ pending.push((async () => {
         (g['lmProtocolAdapters'] as Record<string, { onOpen(c: unknown): void }>)['legacy'].onOpen(lm);
         const hello = take();
         const wc = _lmReadSource(wsDir + 'ws-client.js').replace(/\r\n/g, '\n');
-        const hbAt = wc.indexOf('// Imsolo/Agar2 heartbeat'), hbEnd = wc.indexOf('// delt.io heartbeat', hbAt);
+        const hbAt = wc.indexOf('// Imsolo/Agar2 heartbeat'), hbEnd = wc.indexOf('this._lmConnAfterSocket(false);', hbAt);
         (vm.runInContext('(function (_lmSock) {\n' + wc.slice(hbAt, hbEnd) + '\n})', g) as (this: unknown, s: unknown) => void).call(lm, sock);
         if (intervals[0]) intervals[0].f();
         const heartbeat = take() + '@' + (intervals[0] ? intervals[0].ms : 0) + (intervals.length === 1 ? '' : ' intervals ' + intervals.length);
@@ -4322,7 +4332,7 @@ pending.push((async () => {
     const ogario = { elPlayerCount: 11, elBotCount: 22, serverHz: 25 };
     let lm!: WorldLM & {
         pingInterval: number; garixPingInterval: number; sigPingInterval: number;
-        _senpaPingInterval: number; imsoloHeartbeatInterval: number; _deltioHeartbeatInterval: number;
+        _senpaPingInterval: number; imsoloHeartbeatInterval: number;
         elPlayerCount: number; elBotCount: number; serverHz: number;
     };
     const stub = mkStub();
@@ -4354,7 +4364,6 @@ pending.push((async () => {
                 lm.sigPingInterval = 903;
                 lm._senpaPingInterval = 904;
                 lm.imsoloHeartbeatInterval = 905;
-                lm._deltioHeartbeatInterval = 906;
                 lm._reconnStabilityTimer = 907;
             }
         },
@@ -4405,7 +4414,6 @@ pending.push((async () => {
         sigPingInterval: 103,
         _senpaPingInterval: 104,
         imsoloHeartbeatInterval: 105,
-        _deltioHeartbeatInterval: 106,
         _reconnStabilityTimer: 107,
         _lmReconnWs: null,
         _lmConnTo: noop,
@@ -4420,12 +4428,12 @@ pending.push((async () => {
     winRaw.legendmod = lm;
     base['LM'] = winRaw.LM;
     lm.onClose({ code: 1006, wasClean: false });
-    const oldCleared = [101, 102, 103, 104, 105, 106].every((id) => clearedIntervals.includes(id)) && clearedTimeouts.includes(107);
+    const oldCleared = [101, 102, 103, 104, 105].every((id) => clearedIntervals.includes(id)) && clearedTimeouts.includes(107);
     const newPreserved =
         lm.pingInterval === 901 && lm.garixPingInterval === 902 && lm.sigPingInterval === 903 &&
-        lm._senpaPingInterval === 904 && lm.imsoloHeartbeatInterval === 905 && lm._deltioHeartbeatInterval === 906 &&
+        lm._senpaPingInterval === 904 && lm.imsoloHeartbeatInterval === 905 &&
         lm._reconnStabilityTimer === 907 &&
-        !clearedIntervals.some((id) => id >= 901 && id <= 906) && !clearedTimeouts.includes(907) &&
+        !clearedIntervals.some((id) => id >= 901 && id <= 905) && !clearedTimeouts.includes(907) &&
         lm.isLegendWorld === true && winRaw.LM.isLegendWorld === true &&
         lm.elPlayerCount === 42 && ogario.elPlayerCount === 42 && ogario.serverHz === 30 &&
         lm._lmReconnWs === null &&
@@ -5236,7 +5244,7 @@ pending.push((async () => {
     const picks = [['raga', true], ['raga', false], ['agario', true], ['deltio', true], ['private', false], ['garix', false], ['sigmally', false], ['senpa', false]]
         .map(([t, i]) => pick({ serverType: t as string, connectionIntegrity: i as boolean }).name).join();
     check('#141 item 15: the Raga.pw hello (102, 1, host, 0) goes first, then 254 / 255 with the agar.io versions; its host is kept per open; only Raga servers get its adapter',
-        helloOk && versionsOk && newHost && picks === 'raga,raga,agario,agario,legacy,garix,sigmally,senpa',
+        helloOk && versionsOk && newHost && picks === 'raga,raga,agario,deltio,legacy,garix,sigmally,senpa',
         JSON.stringify({ hello, host, sent: sent.length, picks }));
 })();
 
@@ -20809,12 +20817,15 @@ pending.push((async () => {
                 return state.actionOk;
             };
             if (server === 'sigmally') lm['sigOpcodeMap'] = { 16: 16, 17: 17, 21: 21 };
+            /* delt.io: its codec (protocols/deltio.js) is not under test here: the packet goes as it is */
+            if (server === 'deltio') lm['_lmDl'] = {};
             const reg = { focusSeq: 1 };
             const c: Record<string, unknown> = {
                 legendmod: lm, application: {}, lmMbPlayers: reg,
                 _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
                 lmSendCipherSequence: (_o: unknown, v: DataView) => wire(v),
                 lmSendViewBytes: (_o: unknown, v: DataView) => wire(v),
+                lmDeltio: { send: (_s: unknown, _l: unknown, v: DataView) => wire(v) },
                 lmMbFocused: () => null, lmMbInactiveMode: () => 'still', lmAimBackpressure: () => false,
                 userBots: { startedBots: false, isAlive: false },
                 LMEvents: { _has: () => true, emit: (n: string) => { events.push(n); } },

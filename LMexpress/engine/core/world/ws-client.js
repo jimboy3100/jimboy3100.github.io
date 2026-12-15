@@ -12,7 +12,7 @@
          * side (the connectTarget hook: app-play-controls.js), the arena orientation reset
          * (_lmConnResetOrientation), the connection sequence, the per-connection and per-server resets
          * (_lmConnResetLink, _lmConnResetServer), then the socket: the protocol adapter's connect step
-         * (Garix, Sigmally, Senpa: ../protocols/) or _finishConnect (agar.io family, private servers). */
+         * (Garix, Sigmally, Senpa, delt.io: ../protocols/) or _finishConnect (agar.io family, private servers). */
         connect(t) {
             /* #232 ARCH-R06: every connect() is a new request, also one that only arms an account-domain
              * logout wait (it advances no _connectSeq): an older connect sees it in its intent (_lmConnOwns) */
@@ -136,7 +136,7 @@
              * _finishConnect's): a caller that asked for it (_lmRoomGo) reads whether it still owns the
              * connection afterwards (_lmConnCommitted) */
             this._lmConnCommit = _lmIntent;
-            /* Garix, Sigmally and Senpa open their own socket (the adapter's connect step, ../protocols/);
+            /* Garix, Sigmally, Senpa and delt.io open their own socket (the adapter's connect step, ../protocols/);
              * the agar.io family and private servers have none and continue below */
             var _adapter = window.lmProtocolAdapterFor(this);
             if (_adapter.connect) {
@@ -208,7 +208,7 @@
                 : (_lmAddrHostIs(t, 'imsolo.pro') || host === 'imsolo.pro.replay') ? 'imsolo'
                     : _lmAddrHostIs(t, 'agar2.com') ? 'agar2'
                         : _lmAddrHostIs(t, 'sigmally.com') ? 'sigmally'
-                            /* delt.io game servers (Delta's server, its agar.io-compatible legacy protocol) */
+                            /* delt.io game servers (Delta's server, Delta's own protocol: protocols/deltio.js) */
                             : _lmAddrHostIs(t, 'delt.io') ? 'deltio'
                                 /* Raga.pw game servers (the agar.io protocol with its own hello: protocols/agario.js) */
                                 : _lmAddrHostIs(t, 'raga.pw') ? 'raga'
@@ -753,7 +753,7 @@
          * (non-agario, first connection) or after the old agario socket's
          * onclose fires (agario-to-agario server switch).
          */
-        _finishConnect(url, app) {
+        _finishConnect(url, _app) {
             /* Never leave a previous game socket alive and bound to our handlers. */
             if (this.socket) {
                 try {
@@ -787,27 +787,14 @@
                         window._lmLastServerSet && window._lmLastServerSet(url);
                     }
                     catch (e) { }
-                },
-                failed: function (kind, t) {
-                    if (app.serverType !== 'deltio')
-                        return;
-                    /* Enhanced delt.io error / close logging */
-                    if (kind === 'error') {
-                        console.error('%c[delt.io]%c WebSocket error on ' + (app.ws || url), 'color:#e44', 'color:inherit', t);
-                        return;
-                    }
-                    var _dtClose = /** @type {CloseEvent | undefined} */ (t);
-                    var _dtCode = _dtClose ? _dtClose.code : '?';
-                    var _dtReason = _dtClose && _dtClose.reason ? _dtClose.reason : 'no reason';
-                    var _dtClean = _dtClose ? _dtClose.wasClean : false;
-                    console.warn('%c[delt.io]%c Connection closed: code=' + _dtCode + ' reason="' + _dtReason + '" clean=' + _dtClean + ' url=' + (app.ws || url), 'color:#e44', 'color:inherit');
                 }
             }))
                 return;
             var _lmSock = /** @type {WebSocket} */ (this.socket);
             /* _lwIntegrity: play.html's P2P WebSocket proxy marks its hash:// sockets false (no keys);
-             * delt.io and Raga.pw use the agar.io keys without being official servers */
-            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'deltio' || this.serverType === 'raga');
+             * Raga.pw uses the agar.io keys without being an official server (delt.io has its own
+             * family and socket: protocols/deltio.js) */
+            this.connectionIntegrity = typeof _lmSock._lwIntegrity === "boolean" ? _lmSock._lwIntegrity : (Boolean(this.integrity) || this.serverType === 'raga');
             if (_lmReplaySock)
                 this._lmConnTo('replay', 'replay url');
             // Imsolo/Agar2 heartbeat: send 0xFE every 2 seconds to keep connection alive
@@ -834,27 +821,6 @@
                     }
                 }, 2000);
                 this.imsoloHeartbeatInterval = imsoloTimer;
-            }
-            // delt.io heartbeat: send 0xFE every 3 seconds to keep connection alive
-            if (this._deltioHeartbeatInterval)
-                clearInterval(this._deltioHeartbeatInterval);
-            if (this.serverType === 'deltio') {
-                var self = this;
-                var hbSocket = _lmSock;
-                this._deltioHeartbeatInterval = setInterval(function () {
-                    if (self.socket === hbSocket && hbSocket.readyState === WebSocket.CONNECTING) {
-                        return; // still connecting, wait
-                    }
-                    if (self.socket === hbSocket && hbSocket.readyState === WebSocket.OPEN) {
-                        var hb = self.createView(1);
-                        hb.setUint8(0, 254); // 0xFE keepalive
-                        self.sendMessage(hb);
-                    }
-                    else {
-                        clearInterval(self._deltioHeartbeatInterval);
-                        self._deltioHeartbeatInterval = null;
-                    }
-                }, 3000);
             }
             this._lmConnAfterSocket(false);
         },

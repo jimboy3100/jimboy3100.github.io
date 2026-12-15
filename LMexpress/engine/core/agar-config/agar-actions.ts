@@ -1294,6 +1294,8 @@ class Writer {
 window.buffers = {
     /** @param {string} url @param {number} protocolVersion @param {number} clientVersion @param {number | string | boolean} userStatus @param {string} botsName @param {number} botsAmount @returns {ArrayBuffer} */
     startBots(url: string, protocolVersion: number, clientVersion: number, userStatus: number | string | boolean, botsName: string, botsAmount: number): ArrayBuffer {
+        /* delt.io: no bots there (owner 2026-12-15), whoever asks: no start message is made */
+        if (typeof _lmAddrHostIs === 'function' && _lmAddrHostIs(url, 'delt.io')) throw new Error('[delt.io] Bots are not allowed on delt.io servers');
         const writer = new Writer(13 + url.length + botsName.length)
         writer.writeUint8(0)
         writer.writeString(url)

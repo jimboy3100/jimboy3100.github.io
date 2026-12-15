@@ -215,6 +215,8 @@ type LmElStartupStage =
  * A number that is undefined before its first value (a camera, an aim) is read only after that
  * value (a stamp or Number.isFinite checked first), as playerX / playerY. */
 interface Spect {
+    /* delt.io (core/protocols/deltio.ts): this unit socket's Delta codec state (null: another family) */
+    _lmDl?: LmDeltioLink | null;
     /* resetConnectionState: the world index the raw id index was checked against, the spare pellets */
     _lmIdxSeen: { [id: string]: LmCell } | null;
     _lmFoodPool: LmCell[];
