@@ -5851,6 +5851,7 @@ function verifyUserscriptBatch3a() {
         assert.ok(/LM_BUTTON_CMDS/.test(padSrc) && /new CustomEvent\('lm-command'/.test(padSrc), '#272 neo gamepad: its buttons run Legend Mod commands by id beside its Hotkeys');
         const ihSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8');
         assert.ok(/addEventListener\('lm-command'/.test(ihSrc) && /setAttribute\('data-lm-hotkeys'/.test(ihSrc), '#272 input handlers: the command event and the page marker');
+        assert.ok(/hasAttribute\('data-lm-hotkeys'\)/.test(elSrc) && /hasAttribute\('data-lm-hotkeys'\)/.test(fs.readFileSync(path.join(root, 'LMexpress/addons/LMTiny.user.js'), 'utf8')), '#272 IO Toolkit and LM Tiny (sandboxed or not) see the page marker and bind no key beside Legend Mod\'s Hotkeys');
         const cineSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/replaystudio/replaystudio-cine.js'), 'utf8');
         assert.ok(!/ke\.key ===/.test(cineSrc) && /cineKeyAct = function/.test(cineSrc), '#272 cine editor: no fixed key of its own');
     }

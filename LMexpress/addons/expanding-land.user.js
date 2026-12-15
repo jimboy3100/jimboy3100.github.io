@@ -278,7 +278,10 @@
         window.dispatchEvent(up);
     }
     function ioFullModActive() {
-        return !!(window._lmInputHandlersBound && window.hotkeysSetup);
+        /* #272: this script runs in the userscript sandbox (GM grants), where the page's window flags are not seen:
+         * Legend Mod's key handler also marks the page (data-lm-hotkeys, input-handlers.js) */
+        return !!(window._lmInputHandlersBound && window.hotkeysSetup) ||
+            !!(document.documentElement && document.documentElement.hasAttribute('data-lm-hotkeys'));
     }
     function ioRefreshBindings() {
         const el = document.getElementById('io-panel');
