@@ -29,13 +29,13 @@
 
     var MEASURE_MS = 2000;
     /** @type {[keyof LmGamepadNumOpts, number, number, number][]} */
-    var SLIDERS: [keyof LmGamepadNumOpts, number, number, number][] = [
-        ['gamepadDeadzone', 0.05, 0.5, 0.01],
-        ['gamepadMoveRange', 0.15, 1, 0.01],
-        ['gamepadMoveCurve', 0.5, 3, 0.1],
-        ['gamepadZoomSens', 0.2, 4, 0.1],
-        ['gamepadTrigger', 0.1, 0.95, 0.05]
-    ];
+    /* [key, min, max, step]: the range of each setting in LM_SETTINGS_SCHEMA (#253 D, lmSetting; this window loads after the core) */
+    var SLIDER_KEYS: (keyof LmGamepadNumOpts)[] = ['gamepadDeadzone', 'gamepadMoveRange', 'gamepadMoveCurve', 'gamepadZoomSens', 'gamepadTrigger'];
+    var SLIDERS: [keyof LmGamepadNumOpts, number, number, number][] = SLIDER_KEYS.map(function (k): [keyof LmGamepadNumOpts, number, number, number] {
+        var def = lmSetting(k), r = def && def.range;
+        if (!r) throw new Error('gamepad-ui: no range for ' + k);
+        return [k, r[0], r[1], r[2]];
+    });
     /** @type {(keyof LmGamepadBoolOpts)[]} */
     var TOGGLES: (keyof LmGamepadBoolOpts)[] = ['gamepadInvertX', 'gamepadInvertY', 'gamepadInvertZoom', 'gamepadVibrate'];
 

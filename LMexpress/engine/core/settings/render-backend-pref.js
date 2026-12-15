@@ -80,11 +80,12 @@ function lmFoldRenderBackend(s) {
     return JSON.stringify([s['renderBackend'], s['pixiRenderer'], s['webgl2Acceleration']]) !== was;
 }
 /* The Renderer select of Settings > Animation (setMenu, app-menu-build.js): one choice (renderBackend;
- * it was the switch "Renderer: PixiJS"). WebGPU is not offered until it measurably wins (#74):
+ * it was the switch "Renderer: PixiJS"). WebGPU is not offered until it measurably wins (#74; the schema's
+ * menu of renderBackend leaves it out):
  * ?renderer=webgpu asks for it on one page */
 /** @param {LmApplication} app */
 function lmRenderBackendMenu(app) {
-    app.addChoiceBox(".animationGroup", "renderBackend", "settings.renderBackend", [['auto', 'settings.renderBackendAuto'], ['webgl', 'settings.renderBackendWebgl'], ['canvas', 'settings.renderBackendCanvas']]);
+    app.addChoiceBox(".animationGroup", "renderBackend");
 }
 /* renderBackend, pixiRenderer or webgl2Acceleration applied (Settings, a preset, an import, a profile,
  * a script: app-menu.js setSettings sends settingApplied, the same value again too). The renderer
