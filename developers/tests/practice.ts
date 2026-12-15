@@ -17,6 +17,10 @@ import sourceAst = require('./lib/source-ast');
 const { globalContext } = vmGlobal;
 const root = path.join(__dirname, '..', '..');
 const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
+/* the main connection's one exit Practice's start calls (ws-close.js LM._lmLeave, #253 A6-08): the real method,
+ * compiled in a test page so its globals (master, application, LMReplayStudio) are that page's */
+const leaveSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-close.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-close.js').members('_lmLeave');
+const leaveIn = (page: object): ((this: { closeConnection(): void }, newSession?: boolean) => number) => vm.runInContext('({' + leaveSrc + '})._lmLeave', page as vm.Context);
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + String(info) + ']')); if (!c) fail++; };
 const near = (a: number, b: number, e?: number): boolean => Math.abs(a - b) <= (e || 1e-6);
@@ -786,6 +790,7 @@ S.SPLIT_MODES.forEach(mode => {
         gameMode?: string;
         _lmConnState?: string;
         closeConnection(): void;
+        _lmLeave?(newSession?: boolean): number;
         flushCellsData(): void;
     }
     interface PracticeUiApi {
@@ -861,7 +866,7 @@ S.SPLIT_MODES.forEach(mode => {
     mbplayers.living(wObj as unknown as vm.Context);
     const P = w.LMPractice!;
     /* main player dead (spectating the live server), multibox unit 2 alive there */
-    w.legendmod = { handleMessage() {}, play: false, socket: { readyState: 1, send() {} }, ws: 'wss://live.example:443', closeConnection() {}, flushCellsData() {} };
+    w.legendmod = { handleMessage() {}, play: false, socket: { readyState: 1, send() {} }, ws: 'wss://live.example:443', closeConnection() {}, flushCellsData() {}, _lmLeave: leaveIn(wObj) };
     w.spects = [{ number: 2, player: true, active: true }];
     let r: unknown;
     try { r = P.start({}); } catch (e) { r = 'threw: ' + (e as Error).message; }
@@ -901,7 +906,7 @@ S.SPLIT_MODES.forEach(mode => {
     w._lmBotsStop = function (serverChange?: boolean) { botStops.push(String(serverChange)); };
     w.userBots = { isAlive: true };
     w.spects = [];
-    w.legendmod = { handleMessage() {}, play: true, socket: { readyState: 1, send() {} }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() {}, flushCellsData() {} };
+    w.legendmod = { handleMessage() {}, play: true, socket: { readyState: 1, send() {} }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() {}, flushCellsData() {}, _lmLeave: leaveIn(wObj) };
     let r3: unknown;
     try { r3 = P.start({}); } catch (e) { r3 = 'threw: ' + (e as Error).message; }
     check('practice from a playing replay: starts at once (' + String(r3) + ', ' + toasts.join() + ')', r3 !== false && P.on === true && toasts.indexOf(i18n.t('modules.practice.leave')) === -1);
@@ -1035,7 +1040,7 @@ S.SPLIT_MODES.forEach(mode => {
             state(): { paused: boolean };
         };
         LMPracticeSim?: PracticeSimApi;
-        legendmod?: { handleMessage(): void; play: boolean; socket: { send(b: ArrayBuffer): void } | null; ws: string; closeConnection(): void; flushCellsData(): void };
+        legendmod?: { handleMessage(): void; play: boolean; socket: { send(b: ArrayBuffer): void } | null; ws: string; closeConnection(): void; flushCellsData(): void; _lmLeave?(newSession?: boolean): number };
         LMi18n?: { setLang(lang: string, opts?: { save?: boolean }): void };
     }
     /** a fresh fake page for practice.js (the global object of a vm context) */
@@ -1060,7 +1065,7 @@ S.SPLIT_MODES.forEach(mode => {
     const built: StubEl[] = [];
     const origCe = w.document.createElement;
     w.document.createElement = function (t?: string) { const e = origCe(t); built.push(e); return e; };
-    w.legendmod = { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
+    w.legendmod = { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {}, _lmLeave: leaveIn(wObj) };
     let err = '';
     try { P.start({}); } catch (e) { err = (e as Error).message; }
     const barOn = bodyCls['lm-pr-on'];
@@ -1114,8 +1119,8 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, lObj);
         vm.runInContext(uiSrc, lObj);
         const LP: { start(o: Record<string, unknown>): void; stop(rejoin?: boolean): void; restart(): void; open(): void; isOpen(): boolean; state(): { on: boolean } } = vm.runInContext('LMPractice', lObj);
-        const lm: { handleMessage(): void; play: boolean; socket: { close(): void } | null; ws: string; closeConnection(): void; flushCellsData(): void } =
-            { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
+        const lm: { handleMessage(): void; play: boolean; socket: { close(): void } | null; ws: string; closeConnection(): void; flushCellsData(): void; _lmLeave(newSession?: boolean): number } =
+            { handleMessage() {}, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {}, _lmLeave: leaveIn(lObj) };
         lObj['legendmod'] = lm;
         /* Esc as the browser delivers it: to every keydown listener of the window */
         const esc = (): void => {
@@ -1209,7 +1214,7 @@ S.SPLIT_MODES.forEach(mode => {
     /* #115 P15: an arena per check on a fake clock (performance.now() is clock.T, the session's 15 ms
      * timer runs by hand: tick); the sim calls practice.js makes are wrapped by the checks */
     interface ArenaSock { readyState: number; send(b: ArrayBuffer): void; close(): void }
-    interface ArenaLM { handleMessage(dv: DataView): void; play: boolean; socket: ArenaSock | null; ws: string; closeConnection(): void; flushCellsData(): void; playingReplayServer?: string | null; _lmConnState?: string; _lmConnTo?(s: string): void; playerNick?: string }
+    interface ArenaLM { handleMessage(dv: DataView): void; play: boolean; socket: ArenaSock | null; ws: string; closeConnection(): void; flushCellsData(): void; _lmLeave(newSession?: boolean): number; playingReplayServer?: string | null; _lmConnState?: string; _lmConnTo?(s: string): void; playerNick?: string }
     interface ArenaApi { on: boolean; start(c: Record<string, unknown>, o?: { confirm?: boolean; keepOpen?: boolean }): boolean; stop(rejoin?: boolean): void; restart(): void; open(): void; close(): void; isOpen(): boolean; state(): { on: boolean; paused?: boolean; errors?: number } }
     const mkArena = (extra?: Record<string, unknown>) => {
         const clock = { T: 1000 };
@@ -1225,7 +1230,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, page);
         vm.runInContext(uiSrc, page);
         const fed: ArrayBuffer[] = [];
-        const lm: ArenaLM = { handleMessage(dv: DataView) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {} };
+        const lm: ArenaLM = { handleMessage(dv: DataView) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() {}, flushCellsData() {}, _lmLeave: leaveIn(page) };
         page['legendmod'] = lm;
         const P: ArenaApi = vm.runInContext('LMPractice', page);
         const PS: PracticeSimApi = vm.runInContext('LMPracticeSim', page);

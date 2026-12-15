@@ -787,7 +787,7 @@
             /* a video's net playback count: a change under the same serial is a new picture, an unknown count
              * on either side is none (as _lmPixiVideoLayer) (#146 LM-COMBO-VIDEO-FRESHNESS) */
             var vq = frameVersion && frameVersion.quality != null ? frameVersion.quality : null;
-            var f = this._glSkinFrame || 0;
+            var f = this._lmGlAge || 0;
             var stored = B.get(img);
             var e = typeof stored === "number" ? undefined : stored;
             var tex = e && e.tex, oldSrc = e && e.src;
@@ -806,10 +806,7 @@
                     B.set(img, e);
                     tex = next;
                 } catch (err) {
-                    try {
-                        if (next && !next.destroyed) next.destroy(true);
-                        else if (src && !src.destroyed) src.destroy();
-                    } catch (cleanup) { }
+                    this._lmPixiTexFree(next, src);
                     return null;
                 }
                 if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
@@ -843,13 +840,13 @@
          * picture shown once (a Theme or Dying Light scene change) no longer keeps its texture for
          * the rest of the page. Drawn again, it is uploaded again. */
         _lmPixiBigTexSweep(P: LmPixiState): void {
-            var B = P.bigTex, f = this._glSkinFrame || 0;
+            var B = P.bigTex, f = this._lmGlAge || 0;
             if (!B || !B.size || f - (P.bigTexAt || 0) < 60) return;
             P.bigTexAt = f;
             // The age policy alone can retain a large burst of backgrounds.
             // Estimate RGBA storage, not driver memory. Keep recent textures
             // (including the working set) even if they exceed the soft budget.
-            var bytes = 0;
+            var bytes = 0, self = this;
             const cache = B;
             var cold: {img: LmFxPicture; at: number; bytes: number}[] = [];
             function drop(img: LmFxPicture) {
@@ -860,13 +857,7 @@
                     P.removedTexBytes = Math.max(0, (P.removedTexBytes || 0) - (P.removedTex.get(img) || 0));
                     P.removedTex.delete(img);
                 }
-                var tex = e && e.tex, src = e && e.src;
-                try {
-                    if (tex && !tex.destroyed) tex.destroy(true);
-                    else if (src && !src.destroyed) src.destroy();
-                } catch (err) {
-                    try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
-                }
+                self._lmPixiTexFree(e && e.tex, e && e.src);
             }
             B.forEach(function (e, img) {
                 var at = typeof e === 'number' ? e : (e && e.at) || 0;

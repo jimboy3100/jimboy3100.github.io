@@ -367,20 +367,12 @@
                 /* the nick before (pnick: the practice name given to an empty one, restorePrev) */
                 nick: l.playerNick, pnick: ''
             };
-            /* a pending automatic reconnect or delayed join of the old connection would replace the
-             * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
-             * reconnect, findServer or realm retry still pending: core.connect's master._lmSupersede) */
-            if (window.master && typeof window.master._lmSupersede === 'function') window.master._lmSupersede();
-            if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
-            l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
-            if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
-            l._connectSeq = /** @type {ConnectionGeneration} */ (((l._connectSeq || 0) + 1) as ConnectionGeneration);
-            /* a replay join still pending (Replay Studio's ticket, the app's 500 ms request) never plays
-             * into the session: dropped as core.disconnect drops it (RP-PENDING) */
-            var rs = window.LMReplayStudio;
-            if (rs && typeof rs.rejectPendingJoin === 'function') { try { rs.rejectPendingJoin(); } catch (e) { } }
-            if (window.application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
-            try { l.closeConnection(); } catch (e) { }
+            /* the old connection ends through the main connection's one exit (ws-close.js _lmLeave, #253
+             * A6-08), as a new session: a pending automatic reconnect or delayed join would replace the
+             * session mid-run (cancelled as connect() does for a new server, master's too: an agar.io
+             * reconnect, findServer or realm retry still pending), and a replay join still pending
+             * (Replay Studio's ticket, the app's 500 ms request) never plays into it (RP-PENDING) */
+            try { l._lmLeave(true); } catch (e) { }
             /* party bots stop as connect() stops them for a new server (ws-client.js _lmConnResetServer):
              * else the practice spawn marks them alive and its cursor steers them on the old server */
             if (typeof window._lmBotsStop === 'function') window._lmBotsStop(true);

@@ -8,6 +8,26 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
+        /* #253 A6-08: the one exit of the main connection for a session that is no server: core.disconnect
+         * and Practice's start (before, each wrote its own copy of these duties). A new connection
+         * generation first (an async connect still starting, Garix fingerprint or Senpa WASM, sees it is
+         * stale and does not open), a replay join still pending dropped (its 500 ms timer, D-20), then the
+         * socket closed with its timers (closeConnection: the reconnect, account-domain and watchdog
+         * timers). newSession (Practice): also master's pending findServer / reconnect superseded, the
+         * reconnect backoff reset (as connect() does for a new server) and Replay Studio's offered ticket
+         * refused. Returns the new generation. */
+        _lmLeave(newSession?: boolean): ConnectionGeneration {
+            if (newSession) {
+                if (window.master && typeof window.master._lmSupersede === 'function') window.master._lmSupersede();
+                this._reconnAttempts = 0; this._reconnStartTime = 0;
+            }
+            this._connectSeq = /** @type {ConnectionGeneration} */ (((this._connectSeq || 0) + 1) as ConnectionGeneration);
+            var rs = newSession ? window.LMReplayStudio : null;
+            if (rs && typeof rs.rejectPendingJoin === 'function') { try { rs.rejectPendingJoin(); } catch (e) { } }
+            if (typeof application !== 'undefined' && application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
+            this.closeConnection();
+            return this._connectSeq;
+        },
         closeConnection() {
             /* P1 fix: clear _lmRecLive on disconnect so the Replay Studio's Live
              * indicator goes away. Without this, _lmRecLive stays true after a

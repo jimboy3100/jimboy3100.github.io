@@ -339,6 +339,10 @@ interface LmConnection {
     /* a server joined: the replay left, a new recording slot */
     replayfunctions(): void;
     closeConnection(): void;
+    /* #253 A6-08: the one exit of the main connection for a session that is no server (core.disconnect,
+     * Practice's start): a new generation, pending replay joins dropped, the socket closed; newSession: master's
+     * pending work superseded and the reconnect backoff reset too. Returns the new generation. */
+    _lmLeave(newSession?: boolean): ConnectionGeneration;
     _lmResetSigHandshake(): void;
     _lmClearWorldSpectatePending(): void;
     _lmWorldSpectateOnSend?: ((conn: LmConnection) => void) | null | undefined;
@@ -857,7 +861,6 @@ interface LmConnection {
     _lmPieRgbOf?: number[] | undefined;
     pieChartRgb?: string[] | null | undefined;
     /* LMexpress/engine/core/render/render-2d-borders-food.ts */
-    drawCommander2?: boolean | undefined;
     spawnX: number;
     spawnY: number;
     /* LMexpress/engine/core/render/render-2d-guides.ts */
