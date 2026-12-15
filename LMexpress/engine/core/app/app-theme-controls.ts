@@ -17,7 +17,18 @@
             this._lmThemeQuiet = true;
             try {
                 var pk = $('#theme .' + k + '-picker');
-                if (pk.length && pk.colorpicker) pk.colorpicker('setValue', text);
+                if (pk.length && pk.colorpicker) {
+                    /* #253 ROOT-A11-05: a picker not made yet (its panel not shown: data-lm-lazy) is not made for this. Its
+                     * box takes the value (the picker reads it when it is made) and its colour's own setter runs, as the
+                     * picker's changeColor would (setTheme does not cover all of them: setMiniMapSectorsColor) */
+                    var lazy = true;
+                    pk.each(function (this: HTMLElement) { if (!this.hasAttribute('data-lm-lazy')) lazy = false; });
+                    if (lazy) {
+                        pk.find('input').val(text);
+                        var cbk = pk.data<LmThemeSetter | '' | undefined>('lmThemeCb');
+                        if (cbk && typeof this[cbk] === 'function') this[cbk]();
+                    } else pk.colorpicker('setValue', text);
+                }
                 var sl = $('#' + k + '-slider');
                 if (sl.length && sl.closest('#theme').length) {
                     sl.val(text).trigger('change');
@@ -82,6 +93,8 @@
             $(id + ' .' + name + '-picker input').val(ds[name] == null ? '' : String(ds[name]));
             var app = this;
             var pk = $(id + ' .' + name + '-picker');
+            /* the colour's own setter, for a value shown while the picker is not made yet (showThemeControl) */
+            pk.data('lmThemeCb', callback || '');
             /* #121: the colour picker of a Theme sub-panel is made when that panel is first shown
              * (application._lmLazyWidgets, as its switches and sliders), not at boot: about 85
              * pickers, each its popup markup in the page. It reads the box's value when it is made.

@@ -11354,6 +11354,36 @@ if (groups.on()) {
             typeof apply === 'function' && fitted !== 401 && fit === ['miniMapWidth', fitted, fitted, true, 1, true, true].join() && asIs === 'mainColor,#123456',
             [fit, asIs, fitted]);
     }
+    /* #253 ROOT-A11-05: a colour picker not made yet (its panel not shown, data-lm-lazy) is not made by a shown value
+     * (showThemeControl): its box takes the value and the colour's own setter runs, as the picker's change would; a
+     * made picker gets the value through the plugin as before */
+    {
+        const keep$ = tw['$'];
+        const calls: string[] = [];
+        let lazyAttr = true;
+        tw['$'] = (sel: unknown) => {
+            const o = jqT(sel);
+            if (String(sel) === '#theme .miniMapSectorsColor-picker') {
+                o['length'] = 1;
+                o['each'] = (fn: (this: { hasAttribute(n: string): boolean }) => void) => { fn.call({ hasAttribute: (n: string) => lazyAttr && n === 'data-lm-lazy' }); return o; };
+                o['colorpicker'] = (m: string, v: string) => { calls.push('picker:' + m + ':' + v); return o; };
+                o['data'] = (k: string) => (k === 'lmThemeCb' ? '_lmT1105' : undefined);
+                o['find'] = () => ({ val: (v: string) => { calls.push('box:' + v); } });
+            }
+            return o;
+        };
+        S['_lmT1105'] = () => { calls.push('setter'); };
+        const wasC = ds['miniMapSectorsColor'];
+        ds['miniMapSectorsColor'] = '#abcdef';
+        (S['showThemeControl'] as (k: string) => void).call(S, 'miniMapSectorsColor');
+        const lazyRun = calls.join();
+        calls.length = 0; lazyAttr = false;
+        (S['showThemeControl'] as (k: string) => void).call(S, 'miniMapSectorsColor');
+        const madeRun = calls.join();
+        tw['$'] = keep$; delete S['_lmT1105']; ds['miniMapSectorsColor'] = wasC;
+        check('#253 ROOT-A11-05: a shown theme value does not make a lazy colour picker (its box takes the value, its colour setter runs); a made picker gets setValue',
+            lazyRun === 'box:#abcdef,setter' && madeRun === 'picker:setValue:#abcdef', [lazyRun, madeRun]);
+    }
     /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
      * observer of the html style did it before) */
     {
