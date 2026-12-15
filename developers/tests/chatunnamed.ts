@@ -2275,7 +2275,7 @@ const msgText = (html: string): string | null => {
         const ctx: Record<string, unknown> = {
             innerWidth: 915, innerHeight: 412, rootR, smallR, drawer, prefs: { btnScale: 1 }, _lmmTouchOnly: false,
             document: { getElementById: (id: string) => (id === 'minimap-hud' ? mm : null) }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop,
-            layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: <T>(v: T) => v
+            layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: <T>(v: T) => v, rpWatch: noop
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);

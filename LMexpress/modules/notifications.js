@@ -604,7 +604,19 @@
         var k = options.lmPrivate;
         return typeof k === 'string' && STREAMER_PRIVATE.indexOf(k) >= 0;
     }
-    /** @param {unknown} toast toastr's jQuery result @param {unknown} options */
+    /* #266 FX-UI-07: a HUD box made (again) here: the bell, or the popups' container (toastr makes #toast-container
+     * with a toast and removes it with the last one): a HUD layout that moves it measures it from now on (the HUD
+     * editor's ResizeObserver; once per frame at most, nothing without an active layout) */
+    function hudBoxMade() {
+        var he = root.LMHudEditor;
+        if (he && typeof he.refresh === 'function') {
+            try {
+                he.refresh();
+            }
+            catch (e) { }
+        }
+    }
+    /** @param {unknown} toast toastr's jQuery result (a toast was shown) @param {unknown} options */
     function markPrivate(toast, options) {
         if (toast && isPrivate(options) && typeof toast.addClass === 'function') {
             try {
@@ -612,6 +624,7 @@
             }
             catch (e) { }
         }
+        hudBoxMade();
         return toast;
     }
     /** @param {(Record<string, unknown> & { _lmNotifWrapped?: boolean }) | null | undefined} t the toastr object */
@@ -929,6 +942,7 @@
                     b.addEventListener(n, function (ev) { ev.stopPropagation(); }, { passive: true });
                 });
                 d.body.appendChild(b);
+                hudBoxMade();
                 this.bell = b;
                 this.count = c;
                 this.expanded(!!this.panel && this.panel.style.display !== 'none');

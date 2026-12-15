@@ -662,7 +662,11 @@
             el.className = 'hud stats-hud-color';
             el.innerHTML = '<span class="lm-mb-grip" role="button">⠿</span><div class="lm-mb-chips"></div>';
             host.appendChild(el);
-            return (this._lmMbRosterEl = el);
+            this._lmMbRosterEl = el;
+            /* #266 FX-UI-07: a HUD layout that moves it measures it from now on */
+            if (window.LMHudEditor)
+                window.LMHudEditor.refresh();
+            return el;
         },
         /* The roster box with displayStats (every 250 ms): h its chips (_lmMbRosterHtml), '' hides
          * it. Shown only while the stats line is (hidden on a phone until its stats are tapped, as
@@ -712,20 +716,13 @@
             var vw = window.innerWidth || 0, vh = window.innerHeight || 0, w = el.offsetWidth || 0, eh = el.offsetHeight || 0;
             /* GP-13 (MB-UI-02): a placed box stays on the screen when its size changes (a player added or
              * removed, more mass digits, the HUD scale) or the screen does (resize, rotation). A HUD
-             * layout's place: the editor clamps it (also on resize / rotation), at once on a size change
-             * instead of on its next 1 s check. The handle's own place (_lmMbRosterAt, no layout took
-             * it): clamped here, the saved place kept for when there is room again */
+             * layout's place: the editor clamps it (on resize / rotation, and on a size change through its
+             * ResizeObserver, #266 FX-UI-07; this painter told it each size change). The handle's own place
+             * (_lmMbRosterAt, no layout took it): clamped here, the saved place kept for when there is room again */
             if (ed && typeof ed.owns === 'function' && ed.owns('mbRoster')) {
-                var size = w + 'x' + eh;
-                if (this._lmMbRosterSize !== size) {
-                    this._lmMbRosterSize = size;
-                    if (typeof ed.refresh === 'function')
-                        ed.refresh();
-                }
                 this._lmMbTeamFit(el);
                 return;
             }
-            this._lmMbRosterSize = null;
             var at = this._lmMbRosterAt;
             if (at) {
                 var b = el.getBoundingClientRect();
