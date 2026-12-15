@@ -637,7 +637,12 @@
                     //console.log(.top5.length);
                     //console.log(.teamPlayers.length);
                     for (var t = '', e = 0, s = this.top5.length, o = 0, approx = false; o < s; o++) {
-                        e += this.top5[o].mass;
+                        /* #255: an Agarbot.ovh mass that is not believable (shown as ?) is not counted (its 1 only keeps the
+                         * row on the list) and makes the team total approximate */
+                        if (this.top5[o]._lmMassUnknown)
+                            approx = true;
+                        else
+                            e += this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false)
                             approx = true;
                         /* #255 R29: the row limit holds for every row (a mass-1 row, AgarTool's or Agarbot.ovh's unknown mass,
@@ -683,7 +688,11 @@
                     var o = 0;
                     var totalMass, barColor, textColor, approx2 = false;
                     for (; o < s; o++) {
-                        e = e + this.top5[o].mass;
+                        /* #255: as the plain list, a mass shown as ? is not counted and makes the total approximate */
+                        if (this.top5[o]._lmMassUnknown)
+                            approx2 = true;
+                        else
+                            e = e + this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false)
                             approx2 = true;
                         if (o < defaultmapsettings.teamboardlimit) {
