@@ -7482,6 +7482,47 @@ function legend3dChecks(check) {
             const kid3 = mk(889, 100);
             R._lm3dInherit(kid3, par2);
             const worldInherit = kid3._lm3d === undefined;
+            /* L3D-R16 (review 7720671818): a retained piece whose state is of an earlier replay epoch (drawn in epoch 1, kept
+             * 5 more frames) is a new life at the next epoch: it takes the parent's turn stepped in that epoch exactly as a fresh
+             * object of its id does; a piece of the current epoch born more than 2 frames ago keeps its own turn; the same
+             * frame asked twice gives the same turn */
+            lmw2.ws = 'wss://b.example.invalid:443';
+            frame();
+            const ep16 = sbe._lmReplayEpoch || 0;
+            const oldKid = mk(1654, 100);
+            R._lm3dRoll(oldKid);
+            for (let i = 0; i < 5; i++)
+                frame();
+            sbe._lmReplayEpoch = ep16 + 1;
+            frame();
+            const par16 = mk(1321, 100);
+            R._lm3dRoll(par16);
+            frame(10);
+            par16.x += 10;
+            R._lm3dRoll(par16);
+            const newKid = mk(1654, 100);
+            R._lm3dInherit(oldKid, par16);
+            R._lm3dInherit(newKid, par16);
+            R._lm3dRoll(oldKid);
+            R._lm3dRoll(newKid);
+            const retainedNewLife = sh(oldKid) === sh(par16) && sh(newKid) === sh(par16);
+            R._lm3dInherit(oldKid, par16);
+            R._lm3dRoll(oldKid);
+            const sameFrame = sh(oldKid) === sh(par16);
+            for (let i = 0; i < 3; i++)
+                frame();
+            R._lm3dRoll(par16);
+            const lateKid = mk(1655, 100);
+            R._lm3dRoll(lateKid);
+            const lateOwn = sh(lateKid);
+            for (let i = 0; i < 3; i++) {
+                frame();
+                R._lm3dRoll(lateKid);
+                R._lm3dRoll(par16);
+            }
+            R._lm3dInherit(lateKid, par16);
+            const currentAgeKept = sh(lateKid) === lateOwn && sh(lateKid) !== sh(par16);
+            check('#252 L3D-R16 a retained piece of an earlier replay epoch is a new life at the inheritance: it takes the current parent\'s turn as a fresh object does (same frame asked twice alike); a current-epoch piece older than 2 frames keeps its own turn', retainedNewLife && sameFrame && currentAgeKept, JSON.stringify({ retainedNewLife, sameFrame, currentAgeKept, par: sh(par16), old: sh(oldKid), fresh: sh(newKid) }));
             ms['graphics3d'] = false;
             sbe._lmReplayEpoch = ep1;
             if (wsKeep === undefined)

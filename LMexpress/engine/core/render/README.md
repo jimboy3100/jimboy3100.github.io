@@ -490,7 +490,8 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   a quaternion turned by the drawn world move: angle = distance / mean radius about the ground axis across
   the move, once per frame, at most 30 rad a second (a rate: the same turn at any frame rate; a ball moving
   under 30 radii a second turns exactly, a tiny fast eject is held at the rate so it does not strobe). A
-  recycled object starts upright; no turn across a frame the cell was not drawn in, over 250 ms between
+  recycled object (another id), a Replay Studio seek or a world change starts a new life: its roll `q` is the
+  identity and it shows its own seeded starting turn (below); no turn across a frame the cell was not drawn in, over 250 ms between
   frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
   (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
   never turn it. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
@@ -501,7 +502,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   the CPU light of the jelly bands, the Expanding Land relief and the arena border), hemispheric ambient
   0.30 + 0.16 facing², Blinn-Phong specular pow(n.H, 32) x 0.12 partly in the material's colour, rim
   (1 - facing)^3 x 0.05; no outline is added. The skin is printed on the
-  ball (the far half mirrored, one seam at the material equator); an animated skin stays upright but lit.
+  ball (the far half mirrored, one seam at the material equator); an animated skin (GIF, video, camera) shows
+  its seeded turn and rolls like any skin, lit, and only its nick stays upright on it so the name stays
+  readable (#252 L3D-R12).
   The nick is printed on the ball from the label atlas (`_lm3dNick`, one more draw after the label pass,
   depth tested against the bodies in front, in ordered frames too) where it fits at half its size or more,
   and fades out across the far side; mass, clan tags, badges, Multibox marks, timers and indicators stay
@@ -526,8 +529,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   scene (`why` 'aborted', not counted) and whether the frame's food was lit (`food`). Ejected mass is a lit
   ball without a turn. A piece of a confirmed own split or pop whose
   group has one parent (mergetimer.js `rollInherit`, main and Multibox units) takes the parent's turn
-  (`_lm3dInherit`, only in its first 2 frames), then rolls on its own; several parents or a spectated split
-  name none (the piece starts upright). Contour rings and the jelly bands (the skin border, virus stroke and
+  (`_lm3dInherit`: the parent's starting turn and roll, only from a parent stepped in the current replay epoch
+  and world, only in the piece's first 2 frames; a piece's state of an earlier epoch or world is a new life
+  there, #252 L3D-R14/R16), then rolls on its own; several parents or a spectated split name none (the piece
+  starts at its own seeded turn, identity roll). Contour rings and the jelly bands (the skin border, virus stroke and
   glow bands) keep their classic programs (unlit); WebGPU and the canvas backend draw classic. The #196 angled
   view and #201 Spherical Spectator experiments it replaced are retired (no Director switch, full-frame copy
   or aim unmap left). `glbatch.js --self-test` and `settings.js` check it (#222).
