@@ -371,20 +371,26 @@
         $('#legendSkinColorHex').on('input', /** @this {HTMLInputElement} */ function () {
             var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(this.value.trim());
             if (!m) {
-                $(this).css('border-color', '#d9534f');
+                $(this).css('border-color', '#d9534f').attr('aria-invalid', 'true');
                 return;
             }
             var h = m[1];
             if (h.length === 3)
                 h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
-            $(this).css('border-color', '');
+            $(this).css('border-color', '').removeAttr('aria-invalid');
             skinColorSet('#' + h, true);
             try {
                 picker.colorpicker('setValue', '#' + h);
             }
             catch (e) { }
+        }).on('keydown', /** @this {HTMLInputElement} */ function (e) {
+            /* Enter takes the colour (leaves the field), nothing else (no upload) */
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                this.blur();
+            }
         }).on('blur', /** @this {HTMLInputElement} */ function () {
-            $(this).val(String($('#legendSkinColorModal').val() || '#FFFF00').toUpperCase()).css('border-color', '');
+            $(this).val(String($('#legendSkinColorModal').val() || '#FFFF00').toUpperCase()).css('border-color', '').removeAttr('aria-invalid');
         });
         if (typeof window.LoadGameConfiguration === 'function') {
             window.LoadGameConfiguration();
