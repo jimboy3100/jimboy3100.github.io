@@ -201,10 +201,14 @@
     function enabled(): boolean { var s = S(); return !!(s && s.musicFx); }
     function showOthers(): boolean { var s = S(); return !s || s.musicFxShowOthers !== false; }
     function playing(): boolean { return A.state === 'playing' && !!A.an; }
+    /* active: something to draw (never in a replay). The maintenance tick runs while something is active and
+     * while the radio plays, a replay included: it watches the playback there with the sampler off (a hidden tab)
+     * and makes the effect active again on the return to a live game (MFX-R19) */
     function setActive(): void {
         api.active = (playing() && enabled() && sess() !== 'replay') || rem.size > 0;
-        if (api.active && !tickTimer) tickTimer = root.setInterval(tick, TICK_MS) as unknown as number;
-        else if (!api.active && tickTimer) { root.clearInterval(tickTimer); tickTimer = 0; }
+        var need = api.active || playing();
+        if (need && !tickTimer) tickTimer = root.setInterval(tick, TICK_MS) as unknown as number;
+        else if (!need && tickTimer) { root.clearInterval(tickTimer); tickTimer = 0; }
     }
 
     /* ---------------- the radio ---------------- */
@@ -546,6 +550,8 @@
         if (!playing() || !enabled()) { stopSampler(); return; }
         applyVolume();
         var now = clock();
+        /* a replay shows none of it and sends nothing: only the playback is watched, no analyser read (MFX-R19) */
+        if (sess() === 'replay') { tx.n = 0; watch(now); return; }
         readOwn(now);
         if (!playing() || watch(now)) return;
         var o = tx.n * (BANDS + 1);
@@ -573,6 +579,7 @@
         if (typeof document === 'undefined') return;
         if (document.hidden) stopSampler();
         else if (playing()) startSampler();
+        setActive();
     }
     function listen(on: boolean): void {
         if (on === A.listening || typeof document === 'undefined') return;
@@ -748,7 +755,7 @@
         st.wasBeat = bt > 0.6;
         st.beat = bt;
     }
-    /* every TICK_MS while something is active: a new relay connection or room, Practice or a replay clears the
+    /* every TICK_MS while something is active or the radio plays (setActive): a new relay connection or room, Practice or a replay clears the
      * teammates, a faded one or one that left the relay list goes, the nicks follow the multibox players and the
      * cells in view */
     function tick(): void {
