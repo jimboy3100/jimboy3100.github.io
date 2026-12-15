@@ -5907,7 +5907,8 @@ if (groups.on()) {
         Settings: {
             _lmThemeReadBlocked: false, _lmMiniBigOrig: 0, _lmMiniBigW: 0,
             setTheme() { },
-            saveThemeSettings() { st.setItem('ogarioThemeSettings', J(tLive)); }
+            /* the theme owner asks the workshop's preview mode first (settings-theme.js, #266 FX-UI-40) */
+            saveThemeSettings(this: { _lmThemeSaveGate?: () => boolean }) { if (typeof this._lmThemeSaveGate === 'function' && this._lmThemeSaveGate() === false) return; st.setItem('ogarioThemeSettings', J(tLive)); }
         },
         LM: {
             i18n: { t: (k: string) => k },

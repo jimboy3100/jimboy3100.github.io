@@ -5012,16 +5012,9 @@
          *  POWER / THERMAL AUTO-SCALER + CONTROLLER DIMMING
          * ═══════════════════════════════════════════════════════ */
         var _powerSaverActive = false;
-        var _powerSaverScaleApplied = false;
-        var _savedCanvasScale = null;
-        /* the Quality choice when the cap was put on: one the player makes meanwhile stays (#265 MED-MOBILE-QUALITY-01:
-         * Low chosen under the cap is 0.75 too, and the end of Power Saver put the old High back) */
-        var _savedQuality = null;
+        /* (a Quality the player chooses under the limit stays when it ends, #265 MED-MOBILE-QUALITY-01: the application keeps
+         * the choice, application._lmSetPowerCap) */
         var _webBatteryLow = false;
-        function qualityChoice() {
-            var q = document.getElementById('quality');
-            return q ? String(q.value) : '';
-        }
         function shouldUsePowerSaver() {
             if (prefs.powerSaver === 'on')
                 return true;
@@ -5049,27 +5042,11 @@
                 _powerSaverActive = active;
                 document.body.classList.toggle('lm-low-power', active);
             }
+            /* the canvas scale at most 0.75 while it is on: a limit the application applies under the Quality chosen
+             * (#266 FX-UI-13: no saved scale put back here) */
             try {
-                if (typeof application !== 'undefined' && application && typeof application.setCanvasScale === 'function') {
-                    if (active && !_powerSaverScaleApplied) {
-                        var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
-                        _savedCanvasScale = cur;
-                        _savedQuality = qualityChoice();
-                        _powerSaverScaleApplied = true;
-                        if (cur > 0.75)
-                            application.setCanvasScale(0.75);
-                    }
-                    else if (!active && _powerSaverScaleApplied) {
-                        var restore = _savedCanvasScale;
-                        var sameQuality = _savedQuality === qualityChoice();
-                        _savedCanvasScale = null;
-                        _savedQuality = null;
-                        _powerSaverScaleApplied = false;
-                        if (restore !== null && sameQuality && application.canvasScale === 0.75 && restore > 0.75) {
-                            application.setCanvasScale(restore);
-                        }
-                    }
-                }
+                if (typeof application !== 'undefined' && application && typeof application._lmSetPowerCap === 'function')
+                    application._lmSetPowerCap(active ? 0.75 : null);
             }
             catch (e) { }
         }

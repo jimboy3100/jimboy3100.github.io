@@ -32,7 +32,7 @@
             $(document).on("click", ".btn-play", /** @this {HTMLElement} */ function (this: HTMLElement) {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
+                var _lmConn = window.legendmod || {}; var isLegend = _lmOnLegend(app);
                 /* app.play is the play() method; the alive flag lives on legendmod.play */
                 if (isLegend && _lmConn.play === true) {
                     app.hideMenu();
@@ -43,7 +43,7 @@
             $(document).on("click", ".btn-play-guest", /** @this {HTMLElement} */ function (this: HTMLElement) {
                 /* Toast buttons reuse these classes for styling; they are not the menu buttons. */
                 if ($(this).closest('#toast-container, .toast').length) return;
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
+                var _lmConn = window.legendmod || {}; var isLegend = _lmOnLegend(app);
                 /* app.play is the play() method; the alive flag lives on legendmod.play */
                 if (isLegend && _lmConn.play === true) {
                     app.hideMenu();
@@ -56,33 +56,12 @@
                  * width:100% + margin overrides required by the parent container. */
                 $(".btn-spectate").after('<button class="btn btn-warning btn-full-map-spec btn-needs-server" style="display:none; width:100%; margin-left:0; margin-top:2px; margin-bottom:5px;" ' + _lmG1a('title', 'game1.menu.worldSpectate') + '>' + _lmG1s('game1.menu.worldSpectate') + '</button>');
 
-                /* Show/hide World Spectate button reactively as the user types the server URL.
-                 * The connect() handler only fires after connecting — this runs immediately
-                 * so the button is visible as soon as a LegendWorld URL is in the field. */
-                function updateWorldSpecButton() {
-                    /* Check URL field AND already-connected server type.
-                     * This ensures the button appears on auto-connect from
-                     * expanding.land even when the URL field is empty. */
-                    /* the server boxes: the address (#server-ws) and the token / link one types (#server-token) */
-                    var isEl = _lmAddrHostIs($("#server-ws").val(), ["legendmod.ml", "expanding.land"]) || _lmAddrHostIs($("#server-token").val(), ["legendmod.ml", "expanding.land"])
-                        /* the connected server type and address are on legendmod (application has neither) */
-                        || legendmod.serverType === "expandingland"
-                        || _lmAddrHostIs(legendmod.ws, ["legendmod.ml", "expanding.land"]);
-                    if (isEl) {
-                        var $btn = $(".btn-full-map-spec");
-                        _applyWorldSpecStyle($btn);
-                        $btn.show();
-                    } else {
-                        $(".btn-full-map-spec").hide();
-                    }
-                }
-                /* Expose so onOpen() can trigger after auto-connect */
-                window._lwUpdateWorldSpecBtn = updateWorldSpecButton;
-                /* React to typing in the URL field */
-                $(document).on("input change", "#server-ws, #server-token", updateWorldSpecButton);
-                /* Also check once right now in case URL is already pre-filled */
-                setTimeout(updateWorldSpecButton, 300);
-            }
+                /* #266 FX-UI-38: one owner of the button's visibility (_lmWorldSpecSync below): typing a server address,
+                 * the connect (connectTarget) and the open (ws-client.js, window._lwUpdateWorldSpecBtn) ask it */
+                window._lwUpdateWorldSpecBtn = function () { _lmWorldSpecSync(''); };
+                $(document).on("input change", "#server-ws, #server-token", function () { _lmWorldSpecSync(''); });
+                /* an address already in the boxes */
+                _lmWorldSpecSync('');            }
             $(document).on("click", ".btn-full-map-spec", function () {
                 var connUrl = legendmod.ws || (typeof app.ws === "string" ? app.ws : "") || "";
                 /* the connection now is Expanding Land (as updateWorldSpecButton tells it) */
@@ -185,7 +164,7 @@
                 //$("#helloContainer").attr("data-party-state", "6");
             })
             $(document).on("click", "#statsContinue2", function () {
-                var _lmConn = window.legendmod || {}; var isLegend = _lmConn.serverType === "expandingland" || !!_lmConn.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
+                var isLegend = _lmOnLegend(app);
                 /* a server that does not work: back to the menu, where Play says why it waits */
                 if (isLegend && !(typeof lmPlayGate === 'function' && lmPlayGate(false))) {
                     // On private LW server: spawn and hide menu, same as spectate hides it
@@ -196,6 +175,24 @@
             });
         },
     });
+    /* the connection (or the one being joined) is Expanding Land (a Legend World server): Play there only hides the menu
+     * while alive, Continue spawns (one test for the three buttons, #266 FX-UI-38) */
+    /** @param {LmApplication} app */
+    function _lmOnLegend(app: LmApplication): boolean {
+        var c = window.legendmod || {};
+        return c.serverType === "expandingland" || !!c.isLegendWorld || _lmAddrHostIs(app.ws, ["legendmod.ml", "expanding.land"]);
+    }
+    /* World Spectate is shown for Expanding Land: an address of it typed in the server boxes, the connection, or the
+     * server being joined now (target: its type from connectTarget, '' when not asked from a connect). Shown, its
+     * text and height again (agar.io's injection overwrites them). */
+    /** @param {string} target */
+    function _lmWorldSpecSync(target: string): void {
+        var el = ["legendmod.ml", "expanding.land"], lm = window.legendmod || {};
+        var on = target === 'expandingland' || _lmAddrHostIs($("#server-ws").val(), el) || _lmAddrHostIs($("#server-token").val(), el) ||
+            (!target && (lm.serverType === "expandingland" || _lmAddrHostIs(lm.ws, el)));
+        var $btn = $(".btn-full-map-spec");
+        if (on) { _applyWorldSpecStyle($btn); $btn.show(); } else $btn.hide();
+    }
     /* the World Spectate button's text, tooltip and the native Spectate button's height (agar.io's
      * btn-full-map-spec injection overwrites its content with glyphicon-globe and the title "Spectate") */
     /** @param {LmJq} $btn */
@@ -225,14 +222,9 @@
         /* the tab's visibility as the connection opens (the play gate, ws-lifecycle.js _lmNetDiagVis) */
         if (typeof c.conn._lmNetDiagVis === 'function') c.conn._lmNetDiagVis(!!document.hidden, 0);
         $(".btn-spectate").show();
-        if (c.serverType === 'expandingland') {
-            var $wsBtn = $(".btn-full-map-spec");
-            _applyWorldSpecStyle($wsBtn);
-            $wsBtn.show();
-        } else {
-            $(".btn-full-map-spec").hide();
-        }
+        _lmWorldSpecSync(c.serverType);
     });
+
     /* the main connection's play gate does not judge a hidden tab, nor one shown again 3 s ago */
     try {
         document.addEventListener('visibilitychange', function () {

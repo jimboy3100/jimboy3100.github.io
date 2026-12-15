@@ -163,6 +163,11 @@
                 return;
             }
 
+            /* #266 FX-UI-13: the choice (Quality, scale_setting) is kept; the scale used is at most Power Saver's limit
+             * (LMmobile.js, _lmSetPowerCap below), so the choice comes back by itself when the limit ends */
+            this._lmScaleChoice = e;
+            var cap = this._lmPowerCap;
+            if (typeof cap === "number" && cap > 0 && e > cap) e = cap;
             this.canvasScale = e;
             if (typeof ogario !== "undefined" && ogario) {
                 ogario.canvasScale = e;
@@ -196,6 +201,12 @@
             ) {
                 window.drawRender.resizeCanvas();
             }
+        },
+        /* Power Saver's limit of the canvas scale (LMmobile.js syncPowerSaver: 0.75 while it is on, null off): the
+         * scale chosen is applied again under it */
+        _lmSetPowerCap(cap) {
+            this._lmPowerCap = typeof cap === "number" && cap > 0 ? cap : null;
+            if (typeof this._lmScaleChoice === "number") this.setCanvasScale(this._lmScaleChoice);
         },
         /* The one Streamer Mode (#195, owner decision 2026-12-12): the saved streamMode is its state and
          * LM.ui.streamer (modules/ui/mini-scripts.js) its one owner, which shows it: the eye's

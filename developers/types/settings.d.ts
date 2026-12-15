@@ -85,6 +85,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmMiniMapFit(): void;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
+    /* #266 FX-UI-40: the preview mode of the Theme workshop: asked by saveThemeSettings first, false: no save now */
+    _lmThemeSaveGate?: (() => boolean) | null;
     /* setThemeMenu: drop (true: one was waiting) / run now / start the pending auto-save of the Theme tab */
     _lmThemeSaveCancel?: () => boolean;
     lmFlushThemeSave?: () => void;

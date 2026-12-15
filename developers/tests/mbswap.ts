@@ -1952,6 +1952,8 @@ if (groups.on()) {
                     vm.runInContext(fns.join('\n') + '\n' + fancySrc + '\n' +
                         'var spects = window.spects = [], defaultmapsettings = { quickResp: true }, self = window, __direct = [], __deleg = [];\n' +
                         'function _lmAddrHostIs() { return false; }\n' +
+                        /* app-play-controls.js's one Legend World test of the buttons (#266 FX-UI-38): not Legend here */
+                        'function _lmOnLegend() { return false; }\n' +
                         'function __is(el, sel) { return sel.split(",").some(function (s) { s = s.trim(); return s.charAt(0) === "." && el.className.split(" ").indexOf(s.slice(1)) !== -1; }); }\n' +
                         'function $(x) { return { length: 1,\n' +
                         '  on: function (ev, a, b) { if (typeof a === "function") __direct.push({ sel: x, fn: a }); else __deleg.push({ sel: a, fn: b }); return this; },\n' +

@@ -2803,7 +2803,9 @@ groups.on() && (() => {
         const menuAst = sourceAst.symbols(menuSrc, 'app-play-controls.js');
         const smbSrc = menuAst.members('setMainButtons');
         /* the World Spectate style helper setMainButtons shares with the connectTarget listener (file scope, ARCH-A8) */
-        const wsStyleSrc = menuAst.symbol('_applyWorldSpecStyle');
+        const wsStyleSrc = menuAst.symbol('_applyWorldSpecStyle') +
+            /* the one Legend World test of the buttons and the button's one visibility owner (#266 FX-UI-38, file scope) */
+            '\n' + menuAst.symbol('_lmOnLegend') + '\n' + menuAst.symbol('_lmWorldSpecSync');
         const onPlaySrc = sourceAst.symbols(playSrc, 'app-play-entry.js').members('onPlay');
         /* the address normalisation World Spectate shares with Connect (gameServerConnect, app-server-session.js) */
         const sessAddrSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-server-session.js'), 'utf8').replace(/\r\n/g, '\n'), 'app-server-session.js').members('gameServerAddress');
