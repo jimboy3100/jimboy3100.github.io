@@ -2612,7 +2612,33 @@ async function profileTests(): Promise<void> {
         const dayChange = await paint([tday({ date: '06-16', awarded: [] }), tday({ awarded: [1, 3] })], [sday({})]);
         const stays = await paint([tday({ awarded: [1] })], [sday({})]);
         const epochs = await paint([tday({ awarded: [1, 3], epoch: 4 })], [sday({ epoch: 5 })]);
+        /* #251 DC-251-R10 (review 7730802975): the first pair differs on the same day (an award of another tab), and the
+         * second read crosses UTC midnight (the day 06-16, the totals still 06-15) or a UTC year (2028 against 2027):
+         * after its bounded re-read such a pair is never painted as one view (neutral loading, no totals), and the view is
+         * not current, so the existing 15 s clock reads it again; that later coherent read paints */
+        const bodyOf = (): string => String((vm.runInContext("document.getElementById('lm-daily-body')", o.ctx) as { innerHTML: string }).innerHTML);
+        const shownEpoch = (): unknown => vm.runInContext('_lmDcView.shownEpoch', o.ctx);
+        const mixed = await paint([tday({ awarded: [1] }), tday({ date: '06-16', awarded: [], resetAt: Date.UTC(2027, 5, 17) })], [sday({})]);
+        const mixedBody = bodyOf(), mixedEpoch = shownEpoch();
+        const ticks: boolean[] = [];
+        const tickRepaints = (): boolean => {
+            const g = vm.runInContext('_lmDcGen', o.ctx) as number;
+            vm.runInContext('_lmDcView.painting = 0; _lmDcTicked()', o.ctx);
+            return vm.runInContext('_lmDcGen', o.ctx) !== g;
+        };
+        ticks.push(tickRepaints());
+        todays = [tday({ date: '06-16', awarded: [], resetAt: Date.UTC(2027, 5, 17) })]; sums = [sday({ date: '06-16', todaySlots: [] })];
+        calls.today = calls.fresh = calls.cached = 0;
+        for (let i = 0; i < 8; i++) await settle();
+        const after = vm.runInContext('_lmDcView', o.ctx) as { today: { date: string } | null; shownEpoch: number };
+        const healed = after.today ? after.today.date : null, healedBody = bodyOf(), healedEpoch = after.shownEpoch;
+        const yearMix = await paint([tday({ awarded: [1] }), tday({ year: 2028, date: '01-01', awarded: [] })], [sday({})]);
+        const yearBody = bodyOf();
         o.ctx['LMLiveGame'] = G;
+        check('DC-251-R10 (#251) Today: a same-day difference and then a read across UTC midnight (06-16 against totals of 06-15) or a UTC year is never painted as one view after its bounded re-read (2 reads each), the window says loading and the view is not current; the existing 15 s clock reads it again and that coherent 06-16 read paints',
+            mixed.calls === '2/1/1' && !/lm-dc-stat/.test(mixedBody) && /role="status"/.test(mixedBody) && mixedEpoch === -1 && ticks[0] === true &&
+            healed === '06-16' && healedEpoch === 5 && !/role="status"/.test(healedBody) && yearMix.calls === '2/1/1' && !/lm-dc-stat/.test(yearBody) && /role="status"/.test(yearBody),
+            [mixed, mixedBody.slice(0, 200), mixedEpoch, ticks, healed, healedEpoch, healedBody.slice(0, 120), yearMix, yearBody.slice(0, 120)]);
         check('MED-DC-DAY-SNAPSHOT / MED-DC-LEDGER-EPOCH (#251) Today\'s reads are one snapshot: trials [1] against totals [1, 3] (an award of another tab between the reads) and a read of another UTC day are read once more with fresh totals and shown consistent; a difference that stays is shown after that one re-read (no loop); the view keeps the older start epoch (4, not 5)',
             join.calls === '2/1/1' && join.shown === '06-15:13' && dayChange.calls === '2/1/1' && dayChange.shown === '06-15:13' && stays.calls === '2/1/1' && stays.shown === '06-15:1' &&
             epochs.calls === '1/1/0' && epochs.epoch === 4, [join, dayChange, stays, epochs]);

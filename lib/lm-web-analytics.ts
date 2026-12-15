@@ -2,7 +2,8 @@
  * loads this file once (defer). Eligible: only the registered site, legendmod.ml and its subdomains (Cloudflare
  * accepts a beacon only from the registered host name and its subdomains: jimboy3100.github.io, agar.io through
  * the userscript or the extension, expanding.land, file: and local test servers do nothing), not the Monitor and
- * quarantine pages, not when the browser sends Global Privacy Control or Do Not Track, and not twice (a second
+ * quarantine pages, not when the browser sends Global Privacy Control or Do Not Track (there only the privacy
+ * page's controls and state work, and they say off), and not twice (a second
  * load, or a frame whose same-origin parent has it).
  *
  * 1. Cloudflare Web Analytics (WA-01): Cloudflare's beacon script, once per document. Async: no page, game start
@@ -47,9 +48,13 @@
         if (loc.protocol !== 'https:' && loc.protocol !== 'http:') return false;
         if (!/(?:^|\.)legendmod\.ml$/i.test(loc.hostname)) return false;
         if (/^\/(?:monitor|quarantine)\//i.test(loc.pathname)) return false;
-        var nav = win.navigator as Navigator & { globalPrivacyControl?: boolean };
-        if (nav.globalPrivacyControl === true || nav.doNotTrack === '1') return false;
         return true;
+    }
+    /* Global Privacy Control / Do Not Track: no beacon, no notice and no measurement; the privacy page's controls
+     * and its state still work (WA-R09: the state shown says off) */
+    function signal(): boolean {
+        var nav = win.navigator as Navigator & { globalPrivacyControl?: boolean };
+        return !!nav && (nav.globalPrivacyControl === true || nav.doNotTrack === '1');
     }
     /* a same-origin parent that has the beacon already counts the visit; a cross-origin one throws */
     function parentHasBeacon(): boolean {
@@ -60,7 +65,7 @@
     try {
         if (!eligible() || hostWin.__lmWebAnalytics || parentHasBeacon()) return;
         hostWin.__lmWebAnalytics = 1;
-        if (!doc.querySelector(SELECTOR)) {
+        if (!signal() && !doc.querySelector(SELECTOR)) {
             var script = doc.createElement('script');
             script.defer = true;
             script.src = BEACON;
@@ -94,15 +99,13 @@
      * legendmod.ml are separate origins with separate choices (no cross-origin identifier is made to join them).
      * Global Privacy Control / Do Not Track turned on later also stop it. */
     function allowed(): boolean {
-        if (memChoice === '0') return false;
-        var nav = win.navigator as Navigator & { globalPrivacyControl?: boolean };
-        if (nav && (nav.globalPrivacyControl === true || nav.doNotTrack === '1')) return false;
+        if (memChoice === '0' || signal()) return false;
         var c = getChoice();
         return c === '1' || (c === 'blocked' && memChoice === '1');
     }
     function revalidate(): boolean {
         if (allowed()) return true;
-        if (session || queue.length || flushTimer || visTimer || playTimer) stop();
+        if (session || queue.length || flushTimer || visTimer || playTimer) { stop(); showState(); }
         return false;
     }
     /* the entry: the address the document was loaded with (the navigation entry keeps it after play.html's own
@@ -357,7 +360,9 @@
     /* privacy.html: [data-lm-wa-choice="1|0"] buttons change the choice; of the [data-lm-wa-state="on|off"] texts
      * (translated by the page's data-i18n) the one that is true is shown */
     function showState(): void {
-        var on = getChoice() === '1';
+        /* WA-R09: the measurement in force (allowed()), not only the stored choice: an allow kept in this page while
+         * storage is blocked shows on, a stored allow under Global Privacy Control / Do Not Track or after a stop shows off */
+        var on = allowed();
         var nodes = doc.querySelectorAll<HTMLElement>('[data-lm-wa-state]');
         for (var i = 0; i < nodes.length; i++) { var n = nodes[i]; if (n) n.hidden = (n.getAttribute('data-lm-wa-state') === 'on') !== on; }
     }
@@ -378,7 +383,7 @@
             var c = getChoice();
             if (c !== '1') { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
             if (c === '1') start();
-            else if (c === '' && !doc.querySelector('[data-lm-wa-choice]')) { showNotice(); hook(); }
+            else if (c === '' && !signal() && !doc.querySelector('[data-lm-wa-choice]')) { showNotice(); hook(); }
         } catch (_) { /* measurement never breaks a page */ }
     }
     try {
