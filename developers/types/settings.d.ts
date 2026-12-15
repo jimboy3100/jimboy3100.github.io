@@ -108,6 +108,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmHudSet(key: string, val: string): boolean;
     setHudPictures(): void;
     lmToggleBigMinimap(): void;
+    /* #270 MM-06: the big minimap fitted again to the window now (the viewport resize owner) */
+    _lmMiniBigRefit(): void;
     restoreThemeSettings(): void;
     addCustomCSS(name: LmThemeCssName, css: string): void;
     addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter): void;

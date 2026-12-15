@@ -612,7 +612,7 @@
                  * menu's latch, Spect.beforecalculation) */
                 if (application && application._lmMbMenuByHand)
                     application._lmMbMenuByHand();
-                return event.preventDefault(), void (application && application.showMenu());
+                return event.preventDefault(), void (application && application.showMenu(0, 'user'));
             }
             /* casts: a key event of the page always has its target element */
             if ( /** @type {HTMLElement} */(event.target).className === hotkeysSetup.inputClassName) {
@@ -1029,6 +1029,9 @@
                         return;
                     _lmLastResizeKey = key;
                     drawRender.resizeCanvas();
+                    /* #270 MM-06: the big minimap's cap follows the window */
+                    if (window.Settings && typeof window.Settings._lmMiniBigRefit === 'function')
+                        window.Settings._lmMiniBigRefit();
                     ogarhusettings();
                     ogarhusettingsImportExportMobile();
                 });

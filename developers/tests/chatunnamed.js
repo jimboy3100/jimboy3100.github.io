@@ -161,6 +161,38 @@ function boot(lang) {
     b.app.displayChatMessage('10:00', 101, 1, 'Me: hello');
     b.app.displayChatMessage('10:00', 101, 7, 'Me: other');
     check('own bubble provenance is based on sender id, not nickname', b.app.chatHistory[0].ownCellChat === true && b.app.chatHistory[1].ownCellChat === false);
+    /* #270 CHAT-04: Show my own chat off (boot's default) hides only our own line; another player with our nick (a
+     * relay id that is not ours) keeps his bubble. A line without a sender id (server chat 99) still goes by the nick. */
+    const sameNick = b.bubbles().get('Me');
+    b.send('Me', 'server line');
+    const srvSelf = b.bubbles().get('Me');
+    check('#270 CHAT-04: Show my own chat off keeps the bubble of another player with the same nick (by sender id); a line with no sender id goes by the nick', !!sameNick && sameNick.message === 'other' && !!srvSelf && srvSelf.message === 'other', JSON.stringify({ sameNick, srvSelf }));
+    /* #270 CHAT-05: Clear chat (hk-clearChat: clearChatHistory(true)) takes the chat popups only (a nick in them); an
+     * ordinary notice stays and toastr.clear() is not called. The chat box mode still empties the box and the history. */
+    {
+        const removed = [];
+        let clearedAll = 0;
+        const toastEls = [{ name: 'chat', nick: true }, { name: 'notice', nick: false }, { name: 'cmd', nick: true }];
+        const coll = (list) => ({
+            length: list.length,
+            filter(fn) { return coll(list.filter((t, i) => fn.call(t, i, t))); },
+            remove() { list.forEach((t) => removed.push(t.name)); return this; }
+        });
+        const jq5 = (sel) => {
+            if (sel === '#toast-container > .toast')
+                return coll(toastEls);
+            if (sel && typeof sel === 'object')
+                return { find: () => ({ length: sel.nick ? 1 : 0 }) };
+            return { empty() { return this; }, remove() { removed.push(String(sel)); return this; } };
+        };
+        const cc = vm.runInContext('({' + mainAst.members('clearChatHistory') + '})', vm.createContext({
+            $: jq5, document: { getElementById: () => null }, defaultmapsettings: { showChatBox: true },
+            toastr: { clear() { clearedAll++; } }
+        }));
+        cc.chatHistory = [1, 2];
+        cc.clearChatHistory(true);
+        check('#270 CHAT-05: Clear chat removes only the chat popups, not other notices; the chat box and its history are still cleared', removed.join() === 'chat,cmd,#chat-box .message' && clearedAll === 0 && cc.chatHistory.length === 0, JSON.stringify({ removed, clearedAll }));
+    }
     const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
     const owner = {}, otherOwner = {};
     const voice = { speakingSince: 1000 };

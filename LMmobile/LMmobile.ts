@@ -2137,7 +2137,7 @@
                     hc.style.display = 'block';
                     if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); /* scale instantly */
                     if (typeof application !== 'undefined' && application.showMenu) {
-                        application.showMenu();
+                        application.showMenu(0, 'user');
                     }
                 } else if (typeof application !== 'undefined' && application.hideMenu) {
                     /* hides #overlays too: left visible it covers the canvas and blocks the joystick */

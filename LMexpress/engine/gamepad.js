@@ -646,7 +646,7 @@
                 a.hideMenu();
         }
         else if (a.showMenu)
-            a.showMenu();
+            a.showMenu(0, 'user');
     }
     /* a button press runs the same command as its key; the pad's own limits: the swap only between
      * existing units, and Start toggles the menu */

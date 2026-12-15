@@ -919,6 +919,9 @@
                             'message': cellReaction ? rawText : _lmNPlain.indexOf('<') !== -1 ? n : rawText,
                             'cellText': cellText,
                             'ownCellChat': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && this.playerID != null && Number(plId) > 0 && Number(plId) < 0x40000000 && plId === this.playerID)),
+                            /* #270 CHAT-04: the sender is known by id (a relay player id, or a line this client sent): Show my own chat then
+                             * goes by ownCellChat, not by the nick (another player with the same nick keeps his bubble) */
+                            'senderKnown': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && Number(plId) > 0 && Number(plId) < 0x40000000)),
                             'nickHtml': a,
                             'messageHtml': n,
                             'rawText': rawText,
@@ -1017,6 +1020,9 @@
                             'message': cellReaction ? rawText : _lmCPlain.indexOf('<') !== -1 ? n : rawText,
                             'cellText': cellText,
                             'ownCellChat': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && this.playerID != null && Number(plId) > 0 && Number(plId) < 0x40000000 && plId === this.playerID)),
+                            /* #270 CHAT-04: the sender is known by id (a relay player id, or a line this client sent): Show my own chat then
+                             * goes by ownCellChat, not by the nick (another player with the same nick keeps his bubble) */
+                            'senderKnown': _lmChatSource !== 'replay' && (localOwn === true || (plId != null && Number(plId) > 0 && Number(plId) < 0x40000000)),
                             'command': true,
                             /* Only the team channel and complete command phrases get urgency,
                              * not arbitrary mentions in regular chat. */

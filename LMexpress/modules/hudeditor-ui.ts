@@ -110,6 +110,8 @@
 
     /* the elements exist while the editor is open (root in the page); null when it is closed */
     var root: HeRoot | null = null, panel: HTMLDivElement | null = null, frames: Record<string, HTMLDivElement> = {}, guideX: HTMLDivElement | null = null, guideY: HTMLDivElement | null = null;
+    /* the 400 ms timer of the open editor's first layout pass (open) */
+    var hintT: ReturnType<typeof setTimeout> | 0 = 0;
     var draft: HeComps = {}, curName = '', baseSig = '', selected = '', drag: HeDrag | null = null, pdrag: { id: number, x0: number, y0: number, l: number, t: number } | null = null;
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
     /* escAt/escSig: the time and the draft of the last unsaved-changes warning on Esc (a second
@@ -369,6 +371,9 @@
         if (ev.button > 0) return;
         ev.preventDefault();
         ev.stopPropagation();
+        /* #270 LAYOUT-05: one gesture at a time: a second finger (another pointer) leaves the box or panel drag that
+         * holds the editor; the same pointer (a mouse whose release was lost) starts again */
+        if ((drag && drag.id !== ev.pointerId) || (pdrag && pdrag.id !== ev.pointerId)) return;
         select(comp.id);
         var e = entry(comp.id);
         if (e && e.lock) return;
@@ -573,6 +578,8 @@
         head.appendChild(btn('\u00d7', t('cancel'), function () { close(false); }, 'warn lm-he-x'));
         head.addEventListener('pointerdown', function (ev) {
             if (/** @type {Element} */ ((ev.target) as Element).closest && /** @type {Element} */ ((ev.target) as Element).closest('button')) return;
+            /* #270 LAYOUT-05: not while a box drag or another pointer's panel drag holds the editor */
+            if (drag || (pdrag && pdrag.id !== ev.pointerId)) return;
             pdrag = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, l: heUiNeed(panel).offsetLeft, t: heUiNeed(panel).offsetTop };
             userMoved = true;
             try { head.setPointerCapture(ev.pointerId); } catch (x) { }
@@ -584,9 +591,11 @@
             heUiNeed(panel).style.top = (pdrag.t + ev.clientY - pdrag.y0) + 'px';
             clampPanel();
         });
-        var endP = function () { pdrag = null; };
+        /* only the release of the pointer that drags the panel ends it (also a capture lost: #270 LAYOUT-05) */
+        var endP = function (ev: PointerEvent) { if (pdrag && ev.pointerId === pdrag.id) pdrag = null; };
         head.addEventListener('pointerup', endP);
         head.addEventListener('pointercancel', endP);
+        head.addEventListener('lostpointercapture', endP);
         panel.appendChild(head);
 
         var body = mk('div', 'lm-he-body');
@@ -738,7 +747,8 @@
     }
     if (W.LMi18n && typeof W.LMi18n.onChange === 'function') W.LMi18n.onChange(relabel);
     /* a box drag ends here: its start (drag.m) was measured in the old viewport (the touch editor's #79) */
-    function onResize() { if (isOpen()) { endDrag(); HE.refreshNow(); placeFrames(); renderList(); clampPanel(); dockPanel(); } }
+    /* #270 LAYOUT-05: the panel drag too (its start is in the old viewport) */
+    function onResize() { if (isOpen()) { endDrag(); pdrag = null; HE.refreshNow(); placeFrames(); renderList(); clampPanel(); dockPanel(); } }
 
     function open() {
         if (isOpen()) return;
@@ -763,6 +773,8 @@
             heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
+        /* #270 LAYOUT-05: a box whose frame lost the pointer's capture (the browser took it) ends its drag */
+        root.addEventListener('lostpointercapture', function (e) { endDrag(e); });
         /* a tap on empty space deselects */
         root.addEventListener('pointerdown', function (e) { if (e.target === root) select(''); });
         D.body.appendChild(root);
@@ -779,14 +791,17 @@
         escAt = 0; escSig = '';
         loadLayout(HE.active());
         dockPanel();
-        /* the popups box appears with the hint a moment later */
-        setTimeout(function () { if (isOpen() && !drag) { placeFrames(); renderList(); dockPanel(); } }, 400);
+        /* the popups box appears with the hint a moment later; #270 LAYOUT-04: this opening's timer only (close clears it,
+         * so it never runs in an editor opened again within 400 ms) */
+        if (hintT) clearTimeout(hintT);
+        hintT = setTimeout(function () { hintT = 0; if (isOpen() && !drag) { placeFrames(); renderList(); dockPanel(); } }, 400);
     }
     /** @param {boolean} kept @returns {boolean | void} */
     function close(kept: boolean): boolean | void {
         if (!isOpen()) return;
         /* pdrag too: closed (Esc, Enter) mid-drag of the panel, it followed the mouse after reopening */
         drag = null; pdrag = null;
+        if (hintT) { clearTimeout(hintT); hintT = 0; }
         W.removeEventListener('keydown', onKey, true);
         if (escCtl) escCtl.closed();
         W.removeEventListener('resize', onResize);

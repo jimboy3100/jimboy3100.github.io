@@ -33,7 +33,7 @@
     function showMenu() {
         var app = menuOwner();
         if (app)
-            app.showMenu();
+            app.showMenu(0, 'user');
         else
             $('#overlays').show();
         $('a[href="#main-panel"]').click();

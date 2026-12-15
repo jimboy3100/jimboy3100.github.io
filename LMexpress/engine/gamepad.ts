@@ -562,7 +562,7 @@
         var a = app();
         if (!a) return;
         if (menuOpen()) { if (a.hideMenu) a.hideMenu(); }
-        else if (a.showMenu) a.showMenu();
+        else if (a.showMenu) a.showMenu(0, 'user');
     }
 
     /* a button press runs the same command as its key; the pad's own limits: the swap only between

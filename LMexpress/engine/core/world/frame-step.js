@@ -206,6 +206,9 @@ function lmWorldChatLookup(map, now, myNick) {
     var app = window.application;
     var lastSentNick = app.lastSentNick;
     var showOwn = defaultmapsettings.showChatMyOwn;
+    /* #270 CHAT-04: a line whose sender is known by id (senderKnown: a relay player id, or a line this client sent) is
+     * our own only by that id (ownCellChat), so another player with our nick keeps his bubble with Show my own chat
+     * off; a line without a sender id (server chat, a replay) still goes by the nick */
     var ch = app.chatHistory, i, line;
     for (i = ch.length - 1; i >= 0; i--) {
         line = ch[i];
@@ -218,8 +221,7 @@ function lmWorldChatLookup(map, now, myNick) {
                 !msg.includes('DosRun') && !msg.includes('https://agar.io/sip=151.80.91.73:1511') &&
                 /* a Script command line (chat-commands.js), taken out of the chat by chat-embeds.js */
                 !msg.includes('Legend.Mod&?player=')) {
-                var isSelf = (line.nick === myNick || line.nick === lastSentNick);
-                if (!isSelf || showOwn) {
+                if (showOwn || !(line.senderKnown === true ? line.ownCellChat === true : (line.nick === myNick || line.nick === lastSentNick))) {
                     map.set(line.nick, line);
                 }
             }
@@ -232,8 +234,7 @@ function lmWorldChatLookup(map, now, myNick) {
             break;
         /* noBubble: a command with markup (an emoticon picture; displayChatMessage) */
         if (line.nick && !line.noBubble) {
-            var isSelf2 = (line.nick === myNick || line.nick === lastSentNick);
-            if (!isSelf2 || showOwn) {
+            if (showOwn || !(line.senderKnown === true ? line.ownCellChat === true : (line.nick === myNick || line.nick === lastSentNick))) {
                 var existing = map.get(line.nick);
                 if (!existing || line.time > existing.time) {
                     map.set(line.nick, line);
