@@ -1525,6 +1525,18 @@ window.lmDiag = {
     enabled: function () { return lmDiagState.on; },
     setEnabled: lmDiagSetEnabled
 };
+/* #254 BGI-R08: another tab of the site whose saved settings switch the reports off stops them in this page at once
+ * (the request in flight too); this page's own switch or a reload decides again. A switch-on elsewhere starts nothing
+ * here. (A switch-off the browser storage refused to keep is in effect for the page and the settings owner warns
+ * that it was not kept: application.saveSettings.) */
+function lmDiagOtherTab(e: { key: string | null; newValue: string | null }): void {
+    if (e.key !== 'ogarioSettings' || !lmDiagState.on) return;
+    try {
+        var v: unknown = JSON.parse(String(e.newValue || 'null'));
+        if (v && typeof v === 'object' && (v as Record<string, unknown>)['errorReports'] === false) lmDiagSetEnabled(false);
+    } catch (eP) { }
+}
+try { if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab); } catch (e) { }
 /* the old opt-in's key: never an explicit "no" (off removed it), so there is nothing to carry over */
 try { window.localStorage.removeItem(LM_DIAG_CONSENT_KEY); } catch (e) { }
 /* "Copy debug info" (Settings): the one report for a bug report. */
