@@ -712,17 +712,21 @@
          * teammate whose skin came from the game socket (an official, bought or drawn agar.io skin,
          * cached under its skin id, not its nick) showed the Legend icon although its cells had it.
          */
+        /* #270 VIS-01: the cells' choice for every candidate: the relay's Legend Mod skins only with Custom
+         * skins on, and a picture, never a video (an <img> shows none: the next candidate does); the names
+         * through customSkinKey, which skips what may not show and keeps the name's own skin. Nothing
+         * derived is written back into the row (its skinURL stays what the relay sent). */
         _lmTeamboardSkinUrl(p) {
-            var map = this.customSkinsMap;
-            var skinUrl = this._lmTeamSkinUrl(p.skinURL) || this._lmTeamSkinUrl(p.skin) ||
-                this._lmTeamSkinUrl(map[p.nick] || map[p.nick + "#000000"] || (p.color ? map[p.nick + p.color] : null));
-            if (skinUrl) {
-                if (!p.skinURL) p.skinURL = skinUrl;
-                return skinUrl;
+            var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            var cand = !ms || ms.customSkins ? [p.skinURL, p.skin] : [];
+            for (var i = 0; i < cand.length; i++) {
+                var u = this._lmTeamSkinUrl(cand[i]);
+                if (u && !this._lmSkinIsVideo(u)) return u;
             }
             if (!p.nick) return '';
             var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true);
-            return key ? this._lmTeamSkinUrl(key) : '';
+            var url = key ? this._lmTeamSkinUrl(key) : '';
+            return url && !this._lmSkinIsVideo(url) ? url : '';
         },
         /*
          * The URL the teamboard <img> of a teammate's skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a

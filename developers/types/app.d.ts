@@ -992,6 +992,12 @@ interface LmApplication {
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
     _lmSkinSet(key: string, url: string, vanilla: boolean | undefined): void;
     _lmSkinAt(key: string, custom: boolean, vanilla: boolean): string | null;
+    /* customSkinKey's pass (#270): a candidate, or null for a video with Video skins off (_lmLkVid);
+     * _lmLkPassed: a Legend Mod skin was passed over, so the name's own agar.io skin may show */
+    _lmLkOk(u: string | null | undefined): string | null;
+    _lmSkinIsVideo(u: string): boolean;
+    _lmLkVid?: boolean;
+    _lmLkPassed?: boolean;
     checkSkinsMap(nick: string, color?: string | null): boolean;
     getCustomSkin(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean): LmSkinPic | null;
     /* null: no skin */

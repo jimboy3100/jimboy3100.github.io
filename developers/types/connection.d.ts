@@ -848,6 +848,8 @@ interface LmConnection {
     _lmPointerOut?: boolean | undefined;
     /* LMexpress/engine/core/app/app-play-entry.ts */
     _lmFoodAutoHid?: boolean | undefined;
+    /* render-2d-borders-food.js _lmAutoHideFood: the player (lmActiveUnit().number) foodIsHidden belongs to */
+    _lmFoodHidOf?: number | undefined;
     _spawnGateTimer?: number | null | undefined;
     _spawnTransitGate?: boolean | undefined;
     /* LMexpress/engine/core/app/app-ppv7.ts */
@@ -1233,6 +1235,8 @@ interface LmConnection {
     untranslateX(x: number): number;
     untranslateY(x: number): number;
     vanillaskins(y: string | null | undefined, g: string | null | undefined, cellColor?: string | null | undefined): void;
+    _lmVanillaResolver(): LmVanillaSkinResolverCache;
+    _lmNameVanillaSkin(y: string): LmNameVanillaSkin | null;
     /* LMexpress/engine/core/world/world-init.ts */
     _lmMePt?: { x: number; y: number; mass: number; } | undefined;
     init(): void;
