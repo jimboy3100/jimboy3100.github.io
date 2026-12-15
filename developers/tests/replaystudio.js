@@ -1638,10 +1638,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const during = map['bob'] === 'https://rec.example/bob.png' && map['ann'] === 'https://rec.example/ann.png';
             map['bob'] = 'https://live2.example/bob.png';
             map['ann'] = 'https://live2.example/ann.png';
+            let cfgRefreshes = 0;
+            e.g.application._lmRefreshConfigSkins = () => { cfgRefreshes++; };
             e.RS.close();
             e.advance(2000);
             const after = e.g.application.customSkinsMap;
-            check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + ')', during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after));
+            check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + '); #270 RP-02: the config skins are refreshed once after the restore (' + cfgRefreshes + ')', during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after) && cfgRefreshes === 1);
         }
         {
             /* #142: Replay cursor & split overlay routes via PixiJS FX layer 3 without allocating lm-rs-overlay DOM canvas,

@@ -2559,6 +2559,12 @@
                 else
                     app.customSkinsMap[k] = /** @type {Record<string, string>} */ (skinBackup)[k]; /* undefined: checked just above */
             });
+            /* #270 RP-02: a configuration rebuilt during the replay updates the config skins it covered (their owner) */
+            try {
+                if (typeof app._lmRefreshConfigSkins === 'function')
+                    app._lmRefreshConfigSkins();
+            }
+            catch (e) { }
         }
         skinBackup = null;
         skinWritten = Object.create(null);
