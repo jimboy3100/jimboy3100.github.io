@@ -8723,6 +8723,35 @@ groups.on() && (() => {
     elHost.flushCellsData.call(elConn);
     check('Expanding Land: the connection-level flush (socket close / error) ends the fixed border on the connection, legendmod and ogario; a packet flush keeps it', elPacketKept && elConn['mapOffsetFixed'] === false && elLm['mapOffsetFixed'] === false && elOg.mapOffsetFixed === false, elPacketKept + '/' + elConn['mapOffsetFixed'] + '/' + elLm['mapOffsetFixed'] + '/' + elOg.mapOffsetFixed);
 })();
+/* #253 ROOT-A14-07: the game asks the Spectator Director for its camera point in one place (ws-aim-auth.js
+ * _lmDirCam, used by free spectate's sendPosition and World Spectate's setView): a Director that throws gives
+ * null (said once), so the spectator's own camera and aim go on; before, the throw left sendPosition and the frame */
+groups.on() && (() => {
+    const aim = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-aim-auth.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-aim-auth.js');
+    let warns = 0, info = null, ok = false;
+    try {
+        const ctx = { Number, console: { warn() { warns++; } } };
+        ctx['window'] = ctx;
+        const conn = vm.runInNewContext('({' + aim.symbol('_lmDirCam') + '})', ctx);
+        const D = { enabled: true, camPoint: () => { throw new Error('director'); } };
+        ctx['LMDirector'] = D;
+        const thrown = [conn._lmDirCam(), conn._lmDirCam()];
+        D.camPoint = () => ({ x: 5, y: NaN });
+        const bad = conn._lmDirCam();
+        D.camPoint = () => ({ x: 5, y: 6 });
+        const good = conn._lmDirCam();
+        D.enabled = false;
+        const off = conn._lmDirCam();
+        delete ctx['LMDirector'];
+        const none = conn._lmDirCam();
+        info = { thrown, warns, bad, good, off, none };
+        ok = thrown[0] === null && thrown[1] === null && warns === 1 && bad === null && !!good && good.x === 5 && good.y === 6 && off === null && none === null;
+    }
+    catch (e) {
+        info = String(e);
+    }
+    check('#253 ROOT-A14-07: the Director camera is asked in one place; a throwing Director gives null (one warning), an off or missing one null, its point otherwise', ok, info);
+})();
 /* 115 P13 B008: the spectator Director (modules/director.js, the real code in a vm with a stub page and a fake
  * clock): a hold is its target's only, a target change within one millisecond starts its glide, the transient
  * camera belongs to one connection, socket and watch, the zoom runs only while the Director steers, and a
@@ -8732,7 +8761,7 @@ groups.on() && (() => {
     const libs = [rd('LMexpress/modules/utils/_namespace.js'), rd('LMexpress/modules/utils/html-escape.js'), rd('LMexpress/modules/director.js')];
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
     /* the real follow helpers of follow-target.js */
-    const follow = new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + '});')();
+    const follow = new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + ',\n' + ft.symbol('_lmSpecFollowStop') + '});')();
     const cell = (nick, id, x, y, size = 100, color = '#ff0000') => ({ id, nick, x, y, size, color });
     const mk = () => {
         const rt = { clock: 1000, rafs: [], writes: 0, hooks: new Map(), emits: 0 };
@@ -8764,7 +8793,7 @@ groups.on() && (() => {
             mapMinX: -7000, mapMaxX: 5000, mapMinY: -6000, mapMaxY: 4000,
             translateX(x) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y) { return this.mapMaxY - (y - this.mapMinY); },
             _lmSpecLb: null, _lmSpecLbRow: null, _lmSpecLbPt: null, _lmSpecCell: null, _lmSpecLbGhost: () => null,
-            _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop
+            _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop, _lmSpecFollowStop: follow._lmSpecFollowStop
         };
         ctx.legendmod = LM;
         ctx.drawRender = { camX: 0, camY: 0 };

@@ -964,6 +964,10 @@ interface LmConnection {
     _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
     _lmSpecCellPos(): { x: number; y: number } | null;
     _lmSpecCellStop(): void;
+    /* #253 ROOT-A14-07: ends every free spectate follow (leaderboard row and clicked player) as one step */
+    _lmSpecFollowStop(): void;
+    /* #253 ROOT-A14-07: the Spectator Director's camera point (ws-aim-auth.js), a throw there caught */
+    _lmDirCam(): { x: number; y: number } | null;
     _lmSpecCellOf(c: LmCell): LmSpecCellRecord;
     _lmSpecCellNear(t: LmSpecCellRecord, c: LmCell): boolean;
     _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell): void;

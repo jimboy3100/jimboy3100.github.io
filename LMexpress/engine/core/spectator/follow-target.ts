@@ -520,6 +520,15 @@
         _lmSpecCellStop() {
             this._lmSpecCell = null;
         },
+        /* #253 ROOT-A14-07: ends every free spectate follow (the leaderboard row's, with its row and spot and its
+         * HUD mark, and the clicked player's) as one step of this owner: another camera takes over (the Spectator
+         * Director's choice, modules/director.js setManual) */
+        _lmSpecFollowStop() {
+            this._lmSpecLb = null;
+            this._lmSpecLbCheck();
+            if (typeof this._lmSpecLbHud === 'function') this._lmSpecLbHud();
+            this._lmSpecCellStop();
+        },
         /* The follow of a player by one of his cells (its nick and colour, its centre and mass now):
          * a click on him, Watch killer's killer in view and the eater the follow passes to. */
         /** @param {LmCell} c */

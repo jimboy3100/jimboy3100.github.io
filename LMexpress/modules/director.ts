@@ -1316,9 +1316,7 @@
         if (mode === 'follow') {
             /* the director's choice replaces a running free spectate follow (_lmSpecLbCheck also drops its row and spot) */
             var lm = drNeed(LM);
-            lm._lmSpecLb = null; lm._lmSpecLbCheck();
-            if (typeof lm._lmSpecLbHud === 'function') lm._lmSpecLbHud();
-            lm._lmSpecCellStop();
+            lm._lmSpecFollowStop();
             mode = camMode(LM);
         }
         /* the zoom of a point is the director's only where it steers the camera */
