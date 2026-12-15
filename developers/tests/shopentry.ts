@@ -3610,7 +3610,13 @@ async function runRest(): Promise<void> {
                 }
             }
             const fails: Record<string, number> = {}, retries: Record<string, number> = {}, blankMarks: Record<string, number> = {};
+            /* #268 MS-NEW-01: the page's FinalizationRegistry as a stand-in: the pictures registered with their object URL,
+             * and collect() runs its callback for them as the collector would once nothing holds them */
+            const registered: Array<[object, string]> = [];
+            let onCollect: ((u: string) => void) | null = null, registries = 0;
+            const collect = (): void => { for (const r of registered.splice(0)) if (onCollect) onCollect(r[1]); };
             const bCtx: Record<string, unknown> = {
+                FinalizationRegistry: class { constructor(cb: (u: string) => void) { onCollect = cb; registries++; } register(o: object, u: string): void { registered.push([o, u]); } },
                 console: { warn() { } }, Object, Math, Number, Map, Set, Promise, Error, Date: { now: () => at },
                 setTimeout: () => 1, clearTimeout() { }, Image: BlobImage, Blob: class { },
                 URL: { createObjectURL: () => 'blob:skin' + (++created), revokeObjectURL: (u: string) => { revoked.push(u); } },
@@ -3639,9 +3645,14 @@ async function runRest(): Promise<void> {
             /* (1) a valid picture */
             ba.loadSkin(ba.customSkinsCache, 'https://skins.example/b214ok.png', undefined, true);
             await settle();
-            const okRun = { created, revoked: revoked.slice(), revokedAtCheck: revokedAtCheck.slice(), jobs: jobs.length };
-            check('#214 skin2: a Blob image\'s object URL is revoked once, after the blank check drew the picture (not before it)',
-                okRun.created === 1 && okRun.revoked.length === 1 && okRun.revoked[0] === 'blob:skin1' && okRun.revokedAtCheck.length === 1 && okRun.revokedAtCheck[0] === false && okRun.jobs === 1, okRun);
+            /* #268 MS-NEW-01: the accepted picture's canvases are drawn later (its CPU job, a thumbnail, another graphics
+             * size): its object URL is still alive after the load, and revoked once when the picture is collected */
+            const keptAfterLoad = revoked.indexOf('blob:skin1') < 0 && registered.length === 1 && registered[0]![1] === 'blob:skin1';
+            collect();
+            collect();
+            const okRun = { created, keptAfterLoad, revoked: revoked.slice(), revokedAtCheck: revokedAtCheck.slice(), jobs: jobs.length };
+            check('#214 skin2 / #268 MS-NEW-01: an accepted Blob image keeps its object URL after the blank check and its load (its canvases are drawn later), revoked once when the picture is collected',
+                okRun.created === 1 && okRun.keptAfterLoad && okRun.revoked.length === 1 && okRun.revoked[0] === 'blob:skin1' && okRun.revokedAtCheck.length === 1 && okRun.revokedAtCheck[0] === false && okRun.jobs === 1, okRun);
             /* (2) a picture found blank: first the cooldown, blank again on its retry: for good */
             blank = true;
             const bl = 'https://skins.example/b214blank.png', t0 = at;
@@ -3733,6 +3744,25 @@ async function runRest(): Promise<void> {
             const animJobs = jobs.slice(jobsBefore);
             check('skin2: core.registerSkin loads its skin with its animated flag (not dropped by cacheCustomSkin\'s earlier load as pending)',
                 animJobs.length === 1 && animJobs[0] === true, { animJobs });
+            /* (7) #268 MS-NEW-01: the IndexedDB copy (a stored Blob decoded through an object URL) wins while the download
+             * still runs: its object URL too lives as long as the accepted picture and is revoked once when it is collected */
+            const idbUrl = 'https://skins.example/b268idb.png';
+            const BlobCtor = bCtx['Blob'] as new () => object;
+            bCtx['LMSkinStorage'] = { get(_u: string, cb: (d: unknown) => void): void { cb(new BlobCtor()); }, put(): void { } };
+            const fetchReal = bCtx['fetch'];
+            bCtx['fetch'] = (u: string): Promise<unknown> => u === idbUrl ? new Promise(() => { }) : (fetchReal as (x: string) => Promise<unknown>)(u);
+            collect();
+            const idbCreated = created, idbJobs = jobs.length;
+            ba.loadSkin(ba.customSkinsCache, idbUrl, undefined, true);
+            await settle();
+            const idbBlobUrl = 'blob:skin' + (idbCreated + 1);
+            const idbRun = { made: created - idbCreated, jobs: jobs.length - idbJobs, kept: revoked.indexOf(idbBlobUrl) < 0 && registered.some((r) => r[1] === idbBlobUrl), revokedAfter: 0 };
+            collect();
+            idbRun.revokedAfter = revoked.filter((u) => u === idbBlobUrl).length;
+            bCtx['LMSkinStorage'] = undefined;
+            bCtx['fetch'] = fetchReal;
+            check('#268 MS-NEW-01: an accepted IndexedDB Blob picture keeps its object URL after its load (its canvases are drawn later), revoked once when the picture is collected; one registry for the page',
+                idbRun.made === 1 && idbRun.jobs === 1 && idbRun.kept && idbRun.revokedAfter === 1 && registries === 1, idbRun);
         }
 
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
