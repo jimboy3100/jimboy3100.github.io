@@ -1694,6 +1694,28 @@ const msgText = (html) => {
     b.app.displayChatMessage('12:34', 101, null, 'Bob: unknown');
     check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
 }
+/* #266 FX-CHAT-01: displayChatMessage hands each chat line it shows to the chat owner once (LM.chat.lineShown: its
+ * chat box row or popup, the sender and the source), after it handled the line's Legend Mod codes itself. Observers
+ * of #chat-box and #toast-container read the shown text again 50 ms later (and ran the codes a second time); no
+ * line was handed. A command line and a code line are not handed. */
+{
+    const b = boot();
+    const shown = [];
+    const rowEl = { id: 'row' }, toastEl = { id: 'toast' };
+    b.ctx.LM['chat'] = {
+        isLegacyProtocolMessage: (t) => /^\[DosRun\]/.test(t), handleCommand: () => { },
+        lineShown: (row, nick, source) => { shown.push((row ? row.id : 'null') + ':' + nick + ':' + source); }
+    };
+    b.ctx.document['getElementById'] = (id) => (id === 'chat-box' ? { lastElementChild: rowEl, scrollHeight: 0, scrollTop: 0, clientHeight: 0 } : null);
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: hello there');
+    b.app.displayChatMessage('12:00', 102, 7, 'Ana: go left');
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: [DosRun]1,2[/DosRun]', null, null, true);
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    b.ctx.toastr.success = () => [toastEl];
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: in a popup', null, null, true);
+    check('#266 FX-CHAT-01: a shown chat line (box row or popup) goes to LM.chat.lineShown once with its nick and source; a command or code line does not', shown.join('|') === 'row:Ana:public|toast:Ana:team', JSON.stringify(shown));
+}
 /* #229 F6: media need no clan tag, so in a room without one the Delta copy of an Agile picture is a public
  * line: it is paired with its Agile copy (chat-embeds.js) as a tagged one is, not shown a second time. */
 {
@@ -2320,32 +2342,6 @@ const msgText = (html) => {
     hkSetup._lmShiftPending = 'hk-feed';
     (winOn['blur'] || []).forEach((f) => f());
     check('hotkey field: a bare Shift / Ctrl / Alt waiting for its keyup is forgotten on blur (no binding from a keyup after Alt+Tab)', (winOn['blur'] || []).length > 0 && hkSetup._lmShiftPending === '', JSON.stringify({ blur: (winOn['blur'] || []).length, pending: hkSetup._lmShiftPending }));
-}
-/* #253 A6-07: chat-embeds.js initEmbedObserver observes #chat-box once, with no replace/dispose path. That holds
- * because the box is never rebuilt: application.setMenu (run once by application.init) appends it right after
- * #message-box, which startLM waits for before it calls initEmbedObserver, and no page source removes or replaces
- * the box (only its .message rows go, which the subtree observer sees and hands to _lmDisposeChatMedia) */
-{
-    const reg = JSON.parse(fs.readFileSync(path.join(_root, 'developers', 'typescript.sources.json'), 'utf8')).sources;
-    const made = [], gone = [];
-    for (const e of reg) {
-        const p = path.join(_root, e.source);
-        if (!fs.existsSync(p))
-            continue;
-        const t = fs.readFileSync(p, 'utf8');
-        if (/id=\\?["']chat-box\\?["']/.test(t))
-            made.push(e.source);
-        if (/#chat-box['"]\)\s*\.\s*(remove|replaceWith|detach|empty)\(|getElementById\(['"]chat-box['"]\)[^;\n]*\.(remove|replaceWith)\(/.test(t))
-            gone.push(e.source);
-    }
-    const mb = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-build.ts'), 'utf8');
-    const up = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-skin-upload.ts'), 'utf8');
-    const boot = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'boot', 'init.ts'), 'utf8');
-    const msgAt = mb.indexOf('<div id="message-box">'), boxAt = mb.indexOf('<div id="chat-box"></div>');
-    const between = msgAt >= 0 && boxAt > msgAt ? mb.slice(msgAt, boxAt) : '';
-    check('#253 A6-07: #chat-box is built once (setMenu, right after #message-box, which startLM waits for before initEmbedObserver) and no page source removes or replaces it', JSON.stringify(made) === JSON.stringify(['LMexpress/engine/core/app/app-menu-build.ts']) && gone.length === 0 && !!between && !/\n\s{8}[A-Za-z_]\w*\([^)]*\)\s*\{\r?\n/.test(between) &&
-        /_lmAppInitState === 'starting' \|\| this\._lmAppInitState === 'complete'\) return;[\s\S]{0,400}this\.setMenu\(\);/.test(up) &&
-        /getElementById\('message-box'\) && !window\._lmStaticInitPending\) \{\s*startLM/.test(boot) && boot.indexOf('LM.chat.initEmbedObserver()') > 0, JSON.stringify({ made, gone, msgAt, boxAt }));
 }
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
@@ -3897,7 +3893,7 @@ async function outgoingTranslation() {
     await noModel.ladvance(8000);
     check('outgoing translation (#146 LM-CHAT-TR-03): a detection that settles after the 8 s deadline starts no request; a request still out at the deadline is aborted', atDeadline === 'bonjour' && late.lx.length === 0 && !!pending && pending.aborted && o5 === 'see you', JSON.stringify({ atDeadline, lateXhr: late.lx.length, aborted: pending && pending.aborted, o5 }));
 }
-/* incoming chat translation (chat-translation.js startTranslating): a chat box line is translated whole.
+/* incoming chat translation (chat-translation.js translateChatRow, after startTranslating): a chat box line is translated whole.
  * It read only the first node of the line's text, so a line with a chat link (chat-embeds.js linkify) or
  * an emoticon picture in it was translated up to there ("mira " of "mira https://x.io es genial"), and a
  * line starting with one was not translated */
@@ -3912,22 +3908,20 @@ async function incomingTranslation() {
         };
         return n;
     };
+    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const row = (body) => {
         const textEl = node('message-text', body);
         const attrs = {};
         const el = Object.assign(node('message', [node('message-time', [], '[12:00] '), node('message-nick', [], 'Bob: '), textEl]), {
-            classList: { contains: (c) => c === 'message' },
+            classList: { contains: (c) => c === 'message' }, parentElement: box,
             getAttribute: (k) => attrs[k] || null, setAttribute: (k, v) => { attrs[k] = v; },
             querySelector: (s) => (s === '.message-text' ? textEl : null)
         });
         return { el, textEl };
     };
     const detected = [];
-    let observe = null;
-    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const ctx = {
         console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
-        MutationObserver: function (fn) { observe = fn; return { observe() { } }; },
         Translator: { create: () => Promise.resolve({ translate: (t) => Promise.resolve('EN(' + t + ')') }) },
         LanguageDetector: { create: () => Promise.resolve({ detect: (t) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
         document: {
@@ -3939,14 +3933,23 @@ async function incomingTranslation() {
     ctx['self'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    (ctx['LM'].i18n).startTranslating();
+    const tr = ctx['LM'].i18n;
     const link = node('lm-chat-link', [node('', [], 'https://x.io')]);
     const a = row([node('', [], 'mira '), link, node('', [], ' es genial')]);
     const emo = row([node('emoticon', [], ''), node('', [], ' hola amigo')]);
-    observe([{ addedNodes: [a.el, emo.el] }]);
+    /* nothing before boot started the translation (window.startTranslating with a user language) */
+    tr.translateChatRow(a.el);
+    for (let i = 0; i < 10; i++)
+        await Promise.resolve();
+    const before = detected.length;
+    tr.startTranslating();
+    tr.translateChatRow(a.el);
+    tr.translateChatRow(emo.el);
+    /* a row is translated once */
+    tr.translateChatRow(a.el);
     for (let i = 0; i < 50; i++)
         await Promise.resolve();
-    check('incoming translation: a line with a link or an emoticon is translated whole', detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent), JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
+    check('incoming translation: a line with a link or an emoticon is translated whole', before === 0 && detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent), JSON.stringify({ before, detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
 }
 /* Translate chat bubbles on cells (translateChatBubbles, off by default; chat-translation.js translateBubble
  * from displayChatMessage): off, the bubble is the original and nothing is translated; on, the bubble shows

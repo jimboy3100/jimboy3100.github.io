@@ -3181,12 +3181,15 @@ async function runRest(): Promise<void> {
          * of app-ppv7.js) sends opcode 10 once (before: the tick set lastSentNick to the typed nick and the send was
          * skipped as a repeat until the nick changed) */
         const ppv = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const sentRec = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
         const frames: number[] = [];
         const nApp: Record<string, unknown> = {
-            lastSentNick: '', _lmRelayStale: null,
-            setLocalSpecialEffect: () => true,
+            setLocalSpecialEffect: () => true, socket: {},
             isSocketOpen: () => true, strToBuff: (op: number) => op, sendBuffer: (op: number) => { frames.push(op); }
         };
+        /* the relay socket's sent-state record (#266 FX-CHAT-05) and the lastSent* name over it (app-core.js) */
+        Object.assign(nApp, vm.runInContext('({' + sentRec.members('_lmRelaySent') + '})', vm.createContext({})));
+        Object.defineProperty(nApp, 'lastSentNick', { get() { return (nApp['_lmRelaySent'] as () => { held: Record<string, unknown> }).call(nApp).held['lastSentNick']; } });
         const nCtx: Record<string, unknown> = {
             document: { hidden: false }, localStorage: { getItem: () => 'SomeShopEffect' },
             $: (sel: string) => ({ val: () => (sel === '#nick' ? 'Bob' : '') }),
@@ -3850,7 +3853,7 @@ async function runRest(): Promise<void> {
             const partyState = rd('LMexpress/engine/core/app/app-party-state.js');
             const partyFns = vm.runInContext('({' +
                 testHelpers.needBlock(partyState, '_lmRelayFlush() {', 'app-party-state.js') + ',\n' +
-                testHelpers.needBlock(partyState, '_lmResetSentPartyData(fresh) {', 'app-party-state.js') + ',\n' +
+                testHelpers.needBlock(partyState, '_lmRelaySent(open) {', 'app-party-state.js') + ',\n' +
                 testHelpers.needBlock(partyState, 'flushPartyData() {', 'app-party-state.js') + ',\n' +
                 'flushChatData() {}, cancelTargeting() {}, _lmTeamDerivedSync() {} })', sCtx) as object;
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');

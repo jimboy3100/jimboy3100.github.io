@@ -85,13 +85,14 @@
                 buf.setUint16(1, 20, true);
                 app.sendBuffer(buf);
                 /* The relay wrapper (standby-server) reopens its inner socket by itself and runs
-                 * this onopen again; the lastSent* dedupe then kept 10-16 from being sent after this
-                 * handshake. This onopen sends the whole state of the new socket (_lmOpenOwner: the
-                 * wrapper replays no cache after it, which sent most of it twice, older values too):
+                 * this onopen again. This onopen sends the whole state of the new socket (_lmOpenOwner: the
+                 * wrapper replays no cache after it, which sent most of it twice, older values too) with
+                 * a new sent-state record (_lmRelaySent: nothing sent on this open yet):
                  * the server we are on as _lmConnAfterSocket tells it (token 16, join 3, region 17,
                  * mode 18; a new wrapper, an application reconnect, has none of them cached), then
                  * all party data and the room 9, then a living player's spawn (the last life state). */
-                app._lmResetSentPartyData(true);
+                app._lmRelaySent(true);
+                app._lmMetaSentKey = null;
                 app._lmSentBgpi = -1;
                 app._lmSentExtras = undefined;
                 if (app.serverToken) {
@@ -1228,17 +1229,14 @@
             this.sendPlayerState(3);
         },
         sendPlayerData(offset, name, str) {
-            /* the same value is not sent again, unless the relay may still hold an older one
-             * (_lmRelayStale, _lmResetSentPartyData): then even an empty one goes out, once */
-            var stale = this._lmRelayStale;
-            if (this[name] !== null && this[name] === str && !(stale && stale[name])) {
+            /* the relay socket's sent-state record (_lmRelaySent): the same value is not sent again, unless
+             * the relay may still hold an older one (forget): then even an empty one goes out, once */
+            var sent = this._lmRelaySent();
+            if (!sent.needs(name, str))
                 return;
-            }
             if (this.isSocketOpen()) {
                 this.sendBuffer(this.strToBuff(offset, str));
-                this[name] = str;
-                if (stale)
-                    stale[name] = false;
+                sent.mark(name, str);
             }
         },
         sendPlayerNick() {

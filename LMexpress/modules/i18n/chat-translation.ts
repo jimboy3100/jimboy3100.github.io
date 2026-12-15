@@ -149,40 +149,27 @@
             }
         }).catch(function () { });
     }
-    /* Attach a MutationObserver to #chat-box (waiting up to 2 min for game UI build).
- * tries so far: a number, left out by the first call (window.startTranslating(),
- * boot/init.js); retain the original bitwise coercion, including for omitted arguments. */
-    function startTranslating(_lmTry?: number) {
-        var targetNode =  ((document.querySelector('#chat-box')) as (Element & { _lmTrObserved?: boolean }) | null);
-        if (!targetNode) {
-            if ((_lmTry! | 0) < 120) {
-                setTimeout(function () { startTranslating((_lmTry! | 0) + 1); }, 1000);
-            }
-            return;
-        }
-        if (targetNode._lmTrObserved) return;
-        targetNode._lmTrObserved = true;
-        var observerMut = new MutationObserver(function (mutationList) {
-            if (!window.defaultmapsettings || !window.defaultmapsettings.showChatTranslation) return;
-            mutationList.forEach(function (mutation) {
-                for (var ai = 0; ai < mutation.addedNodes.length; ai++) {
-                    /* an element: other nodes are skipped by the nodeType check below */
-                    var msgNode =  ((mutation.addedNodes[ai]) as Element);
-                    if (!msgNode || msgNode.nodeType !== 1 || !msgNode.classList) continue;
-                    if (!msgNode.classList.contains('message') || msgNode.classList.contains('command')) continue;
-                    if (msgNode.getAttribute('data-lm-translated')) continue;
-                    /* the whole text of the line: its first node only was translated, so a line with a
-                     * chat link or an emoticon picture was translated up to there, and one starting
-                     * with one not at all */
-                    var textHost = msgTextOf(msgNode);
-                    var lineText = textHost ? textHost.textContent : '';
-                    if (!lineText || !lineText.trim()) continue;
-                    msgNode.setAttribute('data-lm-translated', '1');
-                    doMainTranslation(((targetNode) as Element), lineText, msgNode); /* found at the top */
-                }
-            });
-        });
-        observerMut.observe(targetNode, { childList: true, attributes: false, subtree: false });
+    /* Incoming chat translation (Settings > Chat showChatTranslation): started once at boot (window.startTranslating,
+     * boot/init.js, when the user's language is known). #266 FX-CHAT-01: application.displayChatMessage hands each
+     * chat box row it shows (chat-embeds.js lineShown); a MutationObserver on #chat-box, waiting up to 2 min for the
+     * box, read the rows again. A chat line is translated whole, a command line not. */
+    var translating = false;
+    function startTranslating() {
+        translating = true;
+    }
+    function translateChatRow(row: Element) {
+        if (!translating || !window.defaultmapsettings || !window.defaultmapsettings.showChatTranslation) return;
+        if (!row || !row.classList || !row.classList.contains('message') || row.classList.contains('command')) return;
+        if (row.getAttribute('data-lm-translated')) return;
+        var box = row.parentElement;
+        if (!box) return;
+        /* the whole text of the line: its first node only was translated, so a line with a chat link or an
+         * emoticon picture was translated up to there, and one starting with one not at all */
+        var textHost = msgTextOf(row);
+        var lineText = textHost ? textHost.textContent : '';
+        if (!lineText || !lineText.trim()) return;
+        row.setAttribute('data-lm-translated', '1');
+        doMainTranslation(box, lineText, row);
     }
     /* an LM code line ([url], [tag], [img], [yt], [discord], [srv], [Dos*] ... or a Legend.Mod invite):
      * never translated on a cell */
@@ -376,6 +363,7 @@
 
     LM.i18n.findUserLang     = findUserLang;
     LM.i18n.startTranslating = startTranslating;
+    LM.i18n.translateChatRow = translateChatRow;
     LM.i18n.translateMessage = doMainTranslation;
     LM.i18n.translateText = translateText;
     LM.i18n.translateBubble = translateBubble;

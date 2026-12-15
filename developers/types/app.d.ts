@@ -662,6 +662,17 @@ interface LmWaveRecvRec { u: number; p: number; type: number; x: number; y: numb
 interface LmPlayerPoint { x: number; y: number; mass: number; slot?: number }
 /* the lastSent* fields sendPlayerData compares and keeps */
 type LmLastSentKey = 'lastSentNick' | 'lastSentClanTag' | 'lastSentSkinURL' | 'lastSentCustomColor' | 'lastSentPartyToken' | 'lastSentServerToken';
+/* #266 FX-CHAT-05: what one relay socket was sent of the party data (opcodes 10-16), app-party-state.js
+ * _lmRelaySent. held: the value the relay holds (null: none sent yet); needs: whether a value must go out
+ * (another value, nothing sent yet, or forgotten); mark: it went out; forget: the relay may hold older
+ * values (a flush while the socket stays), so each goes out once even when equal or empty */
+interface LmRelaySentState {
+    readonly socket: unknown;
+    readonly held: Record<LmLastSentKey, string | null>;
+    needs(name: LmLastSentKey, value: string): boolean;
+    mark(name: LmLastSentKey, value: string): void;
+    forget(): void;
+}
 interface LmApplication {
     /* the team relay socket (null before the first connect and after closeConnection) */
     socket: LmRelaySocket | null;
@@ -1066,8 +1077,10 @@ interface LmApplication {
     flushData(keepSkins?: boolean): void;
     /* the team relay's own data (#136 DEP-03): party, chat users, targeting; never ogario.play */
     _lmRelayFlush(): void;
-    /* fresh: a new relay socket (holds nothing yet); else the relay may hold older values (_lmRelayStale) */
-    _lmResetSentPartyData(fresh?: boolean): void;
+    /* #266 FX-CHAT-05: the sent-state record of the relay socket; open: the socket opened (also the relay
+     * wrapper's own reopen), a new record (nothing sent yet). A new socket gets a new one too */
+    _lmRelaySent(open?: boolean): LmRelaySentState;
+    _lmSentRec?: LmRelaySentState;
     flushPartyData(): void;
     /* #266 FX-CHAT-03: the teammate nicks, their Set and skins from the team list, built with it */
     _lmTeamDerivedSync(): void;
@@ -1265,9 +1278,6 @@ interface LmApplication {
     lastSentCustomColor: string;
     lastSentPartyToken: string;
     lastSentServerToken: string;
-    /* the lastSent* fields the relay may still hold another value of (a flush on a living relay
-     * connection): sendPlayerData sends them once even when equal (an empty value too); null: none */
-    _lmRelayStale?: Partial<Record<LmLastSentKey, boolean>> | null;
     parties: string[];
     /* chat user id -> name */
     chatUsers: Record<string, string>;
