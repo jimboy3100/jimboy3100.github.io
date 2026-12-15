@@ -205,5 +205,37 @@ function finishPromise(p, onDone, label = 'async checks') {
         process.exit(1);
     });
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise };
+function scenarioGroups(names, argv = process.argv) {
+    if (argv.includes('--groups')) {
+        console.log(names.join('\n'));
+        process.exit(0);
+    }
+    const arg = argv.find(a => a.startsWith('--group='));
+    const want = arg ? arg.slice('--group='.length).split(',').filter(Boolean) : names.slice();
+    const unknown = want.filter(w => !names.includes(w));
+    if (unknown.length || !want.length)
+        throw new Error('unknown scenario group ' + unknown.join(',') + ' (the groups: ' + names.join(', ') + ')');
+    if (arg)
+        console.log('scenario groups: ' + want.join(', ') + ' (' + want.length + ' of ' + names.length + ')');
+    let cur = -1;
+    return {
+        at(name) {
+            if (names.indexOf(name) !== cur + 1)
+                throw new Error('scenario group ' + name + ' is not the next one declared');
+            cur++;
+        },
+        on() {
+            const name = names[cur];
+            if (name === undefined)
+                throw new Error('a scenario block before the first scenario group');
+            return want.includes(name);
+        },
+        done() {
+            if (cur !== names.length - 1)
+                throw new Error('scenario groups not reached: ' + names.slice(cur + 1).join(', '));
+        },
+        partial: want.length < names.length
+    };
+}
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise, scenarioGroups };
 module.exports = api;

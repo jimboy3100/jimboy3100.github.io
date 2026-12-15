@@ -23,6 +23,9 @@ import differential = require('./lib/differential');
 import inlineFixture = require('./lib/inline-fixture');
 import sourceAst = require('./lib/source-ast');
 import fakedom = require('./lib/fakedom');
+/* scenario groups (lib/test-helpers.ts scenarioGroups): --group=<name>[,<name>] runs the shared fixtures (the top-level code
+ * outside the scenario blocks) and those groups only, --groups lists them; without either every group runs (the complete suite) */
+const groups = testHelpers.scenarioGroups(['connect', 'session', 'lifecycle', 'relay', 'captcha', 'spectate', 'transports', 'effects', 'team']);
 
 const _lmReadSource = sourcePaths.readSource;
 /* the protocol adapters (#80 A6, engine/core/protocols/): LM.onOpen / onMessage / _clearKeepalives call them
@@ -257,8 +260,9 @@ function world(opts: { loggedIn?: boolean; globals?: Record<string, unknown> }):
 }
 const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:443';
 
+groups.at('connect');
 /* 1. agar.io picked during the logout wait while the old server's retry is pending */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: true });
     w.LM.connect(EL); w.run(600);
     const s = w.LM.socket!; s.readyState = 1;
@@ -274,7 +278,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 
 /* 1b. a private server picked from agar.io (logout wait): the old arena's socket closing during the
  * wait starts no master reconnect (it reopened the arena and cancelled the pick); the pick is joined */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: true });
     let mDisc = 0;
     w.win.master = { onDisconnect: () => { mDisc++; } };
@@ -291,7 +295,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 /* #249 AP249-F10: autoplay on, then a delt.io server: the real connect switches it off (lmSetAutoPlay(false)) before
  * serverType is 'deltio', while window.autoPlay still reads the switch (autoplay.js: on delt.io it reads false). Before,
  * the switch stayed on under that false, drove the multibox units and came back on the next agar.io server */
-(() => {
+groups.on() && (() => {
     let setAp = (_on: boolean): boolean => false;
     const w = world({ loggedIn: false, globals: { lmSetAutoPlay: (on: boolean): boolean => setAp(on) } }), L = w.LM, writes: boolean[] = [];
     let raw = true;
@@ -310,7 +314,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 })();
 
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false });
     w.LM.connect(EL); w.LM.socket!.readyState = 1;
     w.now = 10000; w.LM.socket!.readyState = 3; w.LM.socket!.onclose!({ code: 1006 });
@@ -332,7 +336,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * the play gate lets it through and Play / Spectate (the real master.setNick / spectate and
  * _lmPlayReconnect) reopen that server once through the reopen of 'online' (LM._lmReopenLost), not
  * master's agar.io reconnect; nothing for a server the player has left */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false }), L = w.LM;
     const pbr = (new Function('window', srcAst.members('lmPlayBlockReason') + '\nreturn lmPlayBlockReason;') as (win: unknown) => (lm: WorldLM, a: number, m: unknown) => string)({ LMPractice: null });
     const play = masterAst.members('_lmPlayReconnect', 'spectate') + ',\n' + masterAst.members('spectate');
@@ -371,7 +375,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 })();
 
 /* 4. replay URL: its socket's late error/close does not flush the replayed world */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false });
     w.LM.connect('wss://imsolo.pro.replay:2000');
     const s = w.LM.socket!;
@@ -384,7 +388,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 
 /* 4b. Expanding Land through another host name: the beacon's serverType makes it reconnect; the
  * beacon's game mode does not outlive the connection */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false }), PX = 'wss://el-proxy.example.net:443';
     w.LM.connect(PX); const s = w.LM.socket!; s.readyState = 1;
     w.LM.serverType = 'expandingland'; w.LM.gameMode = ':teams'; Object.assign(w.LM, { isLegendWorld: true });
@@ -429,7 +433,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 /* 4b2. A script's LMEvents 'disconnect' handler connects to another private server inside onClose:
  * the private retry is not armed for the closed one, and no later retry reopens either server (the
  * closed server and _connectSeq are read before the event, not after the handler's connect) */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false }), L = w.LM, PICK = 'wss://picked.legendmod.ml:8080';
     w.win.legendmod = L; /* LMEvents disconnect is the main connection's */
     L.connect(EL); const s = L.socket!; s.readyState = 1;
@@ -445,7 +449,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 /* 4b3. A connection the server closed is no longer recorded (lmSetRecLive false, as closeConnection
  * does): Replay Studio showed it live and kept a save of it unsaved; a connect made inside onClose's
  * 'disconnect' handler records its own connection (its replayfunctions runs after the clear) */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false }), L = w.LM;
     w.win.legendmod = L;
     L['replayfunctions'] = (): void => { w.win['_lmRecLive'] = true; };
@@ -466,7 +470,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
 /* 4c. Connection state (ws-client _lmConnTable): the real connect, _finishConnect, onOpen, onMessage
  * and onClose walk connect > open > close > retries > give-up and a replay with no illegal step;
  * an illegal step is counted and still applied */
-(() => {
+groups.on() && (() => {
     const w = world({ loggedIn: false }), L = w.LM, counts: Record<string, number> = {}, seq: string[] = [];
     w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
     /* the real onOpen and onMessage (handleMessage, the packet switch, is not part of this) */
@@ -550,7 +554,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * it), the delt.io connect timeout, master's recovery and give-up at the end of onClose, a late
  * master give-up, a connect master makes inside onClose, and a replay all walk the table with no
  * illegal step */
-(() => {
+groups.on() && (() => {
     const table = srcAst.symbol('_lmConnTable');
     const rows = [...table.matchAll(/\['([^']+)', '([^']+)', '([^']+)'\]/g)].map((m) => ({ from: m[1], why: m[2], to: m[3] }));
     const calls: Array<{ to: string; why: string; at: string }> = [];
@@ -654,7 +658,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
  * a socket of any server still connecting after 10 s, and an open one with no server data for 15 s, close
  * through onClose (connecting / handshaking > closing > reconnect-wait, no illegal step); the first data ends
  * it; a replay and Practice arm none (a black-holed server waited for the OS TCP timeout, or for ever) */
-pending.push((async () => {
+groups.on() && pending.push((async () => {
     const w = world({ loggedIn: false }), L = w.LM, counts: Record<string, number> = {}, seq: string[] = [];
     w.win.lmCounters = { inc: (k) => { counts[k] = (counts[k] || 0) + 1; } };
     const stub = mkStub(), noop = (): void => { };
@@ -774,7 +778,7 @@ pending.push((async () => {
 })());
 
 /* 2. agar.io: after 8 failed reconnects Play is enabled and reconnects */
-(() => {
+groups.on() && (() => {
     const od = masterAst.members('onDisconnect');
     const oc = masterAst.members('onConnect');
     const sn = masterAst.members('_lmPlayReconnect', 'spectate');
@@ -830,7 +834,7 @@ pending.push((async () => {
  * last world update is old but whose other traffic is current gets Play / Spectate back; the
  * automatic respawn's guard (lmPlayGate's return) stays strict; a silent, older, unready, closed or
  * connecting main connection and a living player keep the buttons off; toast buttons are left alone */
-(() => {
+groups.on() && (() => {
     interface Btn { toast: boolean; disabled: boolean; title: string; attrs: Record<string, string>; setAttribute(k: string, v: string): void; removeAttribute(k: string): void; hasAttribute(k: string): boolean }
     const mk = (toast: boolean): Btn => ({ toast, disabled: true, title: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; if (k === 'title') this.title = v; }, removeAttribute(k) { delete this.attrs[k]; if (k === 'title') this.title = ''; }, hasAttribute(k) { return k in this.attrs; } });
     const btns = [mk(false), mk(false), mk(false), mk(false), mk(true)];
@@ -887,7 +891,7 @@ pending.push((async () => {
 /* 2b. AP-18: a connection the server rejected as an outdated client (opcode 128,
  * _lmClientOutdated = its _connectSeq) closes without an automatic reconnect or server hop and
  * without the generic connection-lost handling; a connection the user starts afterwards works */
-(() => {
+groups.on() && (() => {
     /* private server: no retry armed, nothing for 'online' to reopen */
     const w = world({ loggedIn: false });
     w.LM.connect(EL); const s = w.LM.socket!; s.readyState = 1;
@@ -947,7 +951,7 @@ pending.push((async () => {
 })();
 
 /* 5. recording goes on while a replay token is typed into the Join box */
-(() => {
+groups.on() && (() => {
     const a = src.indexOf('            /* every game is recorded; it stops at 100 MB'), b = src.indexOf('            var opcode = data.getUint8(0);', a);
     if (a < 0 || b < 0) throw new Error('code not found: recording step');
     const step = src.slice(a, b);
@@ -1008,8 +1012,9 @@ pending.push((async () => {
         keptEarly && !rp['old.example'] && rp['new.example'].length === 12 && bw['_lmRecFull'] === false);
 })();
 
+groups.at('session');
 /* 6-10. Realm rejection (reason 11), direct-join logout, party rejoin, scoped disconnect, and stale OAuth callbacks */
-(() => {
+groups.on() && (() => {
     const coreInitSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'core-init.js'), 'utf8').replace(/\r\n/g, '\n');
     const mcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-client.js'), 'utf8').replace(/\r\n/g, '\n');
     const moSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', 'master-oauth.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -3071,7 +3076,7 @@ pending.push((async () => {
 })();
 
 /* a new server is a new Battle Royale lobby: the old arena's ring, target and ranks go with connect() */
-(() => {
+groups.on() && (() => {
     const w = world({});
     w.LM.battleRoyale = { state: 2, players: 9, startTime: 5, shrinkTime: 7, timeLeft: 3, x: 100, y: -200, radius: 5000, targetX: 50, targetY: 60, targetRadius: 900,
         maxRadius: 11313, rank: [{ place: 1, name: 'a' }], playerRank: 2, joined: true, started: true, countdown: true };
@@ -3084,7 +3089,7 @@ pending.push((async () => {
 
 /* a new server has no teams pie until its first opcode 50: from one Teams server to another (agar.io
  * Teams to Expanding Land Teams) connect() drops the old shares, their colours and the drawn pie */
-(() => {
+groups.on() && (() => {
     const w = world({});
     const shares = [0.5, 0.3, 0.2], drawn = { width: 200, height: 240 };
     w.win['drawRender'] = { pieChart: drawn };
@@ -3098,7 +3103,7 @@ pending.push((async () => {
 
 /* Play and the spawn packets after a disconnect or without the page boxes: the real LM.sendNick,
  * sendNick2, sendFBIDS and closeConnection with stubs (no TypeError reaches the Play button) */
-(() => {
+groups.on() && (() => {
     const { block } = differential;
     const parts = ['        closeConnection() {\n            /* P1 fix', '        _clearKeepalives() {', '        sendNick(nick) {\n', '        sendNick2(nick) {\n', '        sendFBIDS(data) {', '        _lmResetSigHandshake() {', '        _lmClearWorldSpectatePending() {']
         .map((m) => { const b = block(src, m); if (!b) throw new Error('code not found: ' + m.trim()); return b; });
@@ -3319,7 +3324,7 @@ pending.push((async () => {
 
 /* private room address in the server box: #server-connect (gameServerConnect) opens the room window's
  * Join with the room code instead of the spent single-use ticket; the box shows the room without ?t= */
-(() => {
+groups.on() && (() => {
     const ms = srcAst.members('updateServerInfo', 'gameServerReconnect');
     const rooms: string[] = [], connects: string[] = [], boxes: Record<string, string> = {};
     const win = { _lmIsRoomUrl: (u: unknown) => typeof u === 'string' && u.indexOf('/el-room/') !== -1, _lmRoomOpen: (t: string, c: string) => rooms.push(t + ':' + c),
@@ -3374,7 +3379,7 @@ const roomPage = (): RoomPage => {
 /* Close room answered after its window was closed: the 204 (room closed) or 404 (already gone) still
  * leaves the room and drops its owner key; the end of the room connection then offers no Rejoin
  * (it kept the closed room as current and popped the room window up with Rejoin) */
-pending.push((async () => {
+groups.on() && pending.push((async () => {
     const URL1 = 'wss://api.legendmod.ml/el-room/ABCDEF?t=tk';
     const run = async (status: number, socketEnd: 'during' | 'after'): Promise<string> => {
         const p = roomPage(), s = p.ctx['_lmRoomState'] as Record<string, unknown>, store = p.ctx['localStorage'] as Storage;
@@ -3409,7 +3414,7 @@ pending.push((async () => {
 /* #146 LM-MED-ROOM-CONFIRM: the Close room confirm is for the room shown when it was asked: another tab
  * that owns a newer room meanwhile makes the Yes close nothing and ask again (before: the newer room
  * DEF567 was closed); asked again, it closes that room */
-(() => {
+groups.on() && (() => {
     const p = roomPage(), store = p.ctx['localStorage'] as Storage;
     const keyA = { k: 'abcdefghijklmnop1234', t: Date.now() - 2000 };
     store.setItem('lmRoomOwnerKeys', JSON.stringify({ ABC234: keyA }));
@@ -3430,7 +3435,7 @@ pending.push((async () => {
 /* the room link's QR code (_lmQrSvg): both copies of its format information (error correction M and
  * the mask) hold the same valid word where ISO 18004 puts them; the copy beside the top-left finder
  * was transposed (row and column swapped), so a reader of that copy found no valid format */
-(() => {
+groups.on() && (() => {
     const p = roomPage();
     /* the 8 format words of level M (ISO 18004 table C.1, masks 0-7), bit 14 first */
     const M = ['101010000010010', '101000100100101', '101111001111100', '101101101001011', '100010111111001', '100000011001110', '100111110010111', '100101010100000'].map((b) => parseInt(b, 2));
@@ -3457,7 +3462,7 @@ pending.push((async () => {
 /* BOT-09: one protocol version. master.setProtocolVersion (the version read from agario.core.js)
  * changes master's only; the real onOpen sends master's in the 254 handshake, the player's copy
  * follows it and the in-page bots (window.gameBots) get the same version, with no reload */
-(() => {
+groups.on() && (() => {
     const { block } = differential;
     const w = world({}), L = w.LM, noop = (): void => { }, store = new Map<string, string>();
     const spv = block(msrc, '        setProtocolVersion(serverVersion) {');
@@ -3496,7 +3501,7 @@ pending.push((async () => {
 
 /* #48 & #47: delayed server-switch UI/audio timer (100 ms) and delayed private login timer (200 ms)
  * cancel on disconnect / supersede / domain-switch wait and check socket + _connectSeq ownership */
-(() => {
+groups.on() && (() => {
     const fxEnv = (loggedIn: boolean) => {
         const calls: string[] = [];
         const stub = mkStub();
@@ -3750,7 +3755,7 @@ pending.push((async () => {
 /* AM-2: picking a region runs changeregion once (Private ran it twice: two deleteGamemode, two
  * synchronous connects). The pages' #region has no inline onchange; the delegated handler of setUI
  * sets app.region and leaves Expanding Land, then runs it. */
-(() => {
+groups.on() && (() => {
     const pages = ['play.html'];
     const inline = pages.map((p) => { const m = /<select[^>]*\sid="region"[^>]*>/.exec(fs.readFileSync(path.join(root, p), 'utf8')); return m ? /\sonchange\s*=/i.test(m[0]) : null; });
     const i = src.indexOf('$(document).on("change", "#region"'), j = src.indexOf('/* If Private was already selected', i);
@@ -3775,7 +3780,7 @@ pending.push((async () => {
 /* AM-2b: a private server joined without the Private list (Join box, link, server search) shows
  * Private in #region; picking the region of the arena before again reconnects (the real changeregion:
  * master saw that region still connected and did nothing). On an agar.io arena it stays as it was. */
-(() => {
+groups.on() && (() => {
     const run = (serverType: string): string => {
         const calls: string[] = [];
         const master = { region: 'EU-London', connectionActive: true, setRegion(r: string) { calls.push(r + ':' + master.connectionActive); } };
@@ -3792,7 +3797,7 @@ pending.push((async () => {
 /* The 102 queue overflow (the real onMobileData of proto-account.js): the socket is dropped as a lost
  * connection, its handlers at once, then onClose (the one reconnect path, the menu back) after this
  * message; no closeConnection with a connect of its own. A connect or disconnect meanwhile keeps it. */
-pending.push((async () => {
+groups.on() && pending.push((async () => {
     const code = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8');
     const run = async (moveOn: boolean): Promise<string> => {
         const log: string[] = [];
@@ -3853,7 +3858,7 @@ pending.push((async () => {
  * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
  * (skin map, wallet, stats, user info) and before the death screen (application.onPlayerDeath). The real
  * _lmProtoLogin (proto-account.js), _lmOp102GameOver (packet-dispatcher.js) and LegendModDeath (agar-actions.js). */
-(() => {
+groups.on() && (() => {
     const quota = (): never => { const e = new Error('The quota has been exceeded.'); e.name = 'QuotaExceededError'; throw e; };
     const storage = { getItem: () => null, setItem: quota, removeItem() { } };
     const login = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/proto-account.js').replace(/\r\n/g, '\n'), 'proto-account.js').members('_lmProtoLogin');
@@ -3886,7 +3891,7 @@ pending.push((async () => {
  * (at once when the page is past 'loading'), not on window load: a stalled third-party script held load and
  * L1's 10 s check then told a returning Google player that Google sign-in is blocked. The setup is the
  * generated lm-startup-google-sdk region of play.html (modules/boot/inline/google-sdk.ts), run as served. */
-(() => {
+groups.on() && (() => {
     const res = ['play.html'].map((p) => {
         const html = fs.readFileSync(path.join(root, p), 'utf8');
         let code: string;
@@ -3909,7 +3914,7 @@ pending.push((async () => {
  * joinSIPonstart) builds the Private list with deleteGamemode(), whose 100 ms timer selected 5001 and fired the
  * change handler: core.connect(Expanding Land FFA) replaced the link's server joined meanwhile, and the
  * link's mode (m=) was lost. The real deleteGamemode and joinSIPonstart run with a small jQuery. */
-(() => {
+groups.on() && (() => {
     const block = (s: string, start: string): string => {
         const i = s.indexOf(start); if (i < 0) throw new Error('code not found: ' + start);
         for (let d = 0, k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); }
@@ -4241,7 +4246,7 @@ pending.push((async () => {
 /* #229 F10: Rotate Map by hand is refused while a teammate shares the team frame (#213). Only a teammate
  * updatevnr counts holds it (alive, with mass, heard in the last 3 s): the cached quadrant of one who died or
  * went silent (its entry stays until the age-out) refused the turn too. */
-(() => {
+groups.on() && (() => {
     const rot = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/ui/team-panels.js'), 'team-panels.js').symbol('rotateminimapsectors');
     const run = (mate: Record<string, unknown>) => {
         const out = { toasts: 0, turns: [] as number[] };
@@ -4287,7 +4292,7 @@ pending.push((async () => {
 /* owner 2026-12-14: the Rotate Map icon is shown in an arena only until a Legend Mod teammate's orientation applies
  * there (_lmOri.joined of this connection); no team, a new arena (_lmOriGen) or Practice show it again. The class is
  * written on a change only (once a team tick, not every frame) */
-(() => {
+groups.on() && (() => {
     const src = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js').members('_lmRotateIconSync');
     const cls = new Set<string>();
     let writes = 0, sess = '';
@@ -4318,7 +4323,7 @@ pending.push((async () => {
 
 /* #229 F13: the region player counts (refreshRegionInfo, every 180 s) asked /info with no time limit and no
  * order: a reply slower than the next request wrote its older counts over the newer ones. */
-(() => {
+groups.on() && (() => {
     const calls: Array<{ url: string; o: { success(d: unknown): void; timeout?: number } }> = [];
     const texts: string[] = [];
     const $ = Object.assign((_sel: unknown) => ({ filter: () => ({ text: (t: string) => { texts.push(t); } }) }),
@@ -4339,8 +4344,9 @@ pending.push((async () => {
         JSON.stringify({ n: calls.length, texts, timeouts: calls.map((c) => c.o.timeout) }));
 })();
 
+groups.at('lifecycle');
 /* #78 C08: keepalive cleanup consolidation & onClose disconnect-subscriber reentrancy */
-(() => {
+groups.on() && (() => {
     const clearedIntervals: number[] = [];
     const clearedTimeouts: number[] = [];
     const sockets: WorldSocket[] = [];
@@ -4477,7 +4483,7 @@ pending.push((async () => {
  * its flush) owns the connection from then on: the closed socket's cleanup must not clear the replacement's
  * watchdog, effects and login timers, keepalives, border, Expanding Land flag or server counts, and the closed
  * one schedules no reconnect. A normal close still clears its own. */
-(() => {
+groups.on() && (() => {
     type B01LM = WorldLM & { pingInterval: number; elPlayerCount: number | null; _lmServerBorder: unknown };
     const run = (mode: 'none' | 'connectionClosed' | 'worldFlush') => {
         const clearedT: number[] = [];
@@ -4582,7 +4588,7 @@ pending.push((async () => {
  * play (the closed one ends neither its life nor opens the menu); a reconnect that runs out of time ends
  * the close with connectionCloseEnd as one that runs out of attempts does; a connect() made inside
  * connectTarget or connectStarted wins: the outer one opens nothing and resets nothing of it. */
-(() => {
+groups.on() && (() => {
     interface HookWin { _lmHooks?: { emit(n: string, d?: { url?: string }): void; has(): boolean; on(): void } }
     const A = 'wss://imsolo.pro:2102/';
     {
@@ -4625,7 +4631,7 @@ pending.push((async () => {
  * connect() (it opens), an account-domain switch (its 500 ms logout wait opens it) or master's newer attempt
  * (its server is connected later). The outer connect then resets, opens and arms nothing (before: it reset
  * and opened its own server under the newer sequence, after the newer one); with no choice it opens its own once */
-(() => {
+groups.on() && (() => {
     const A = 'wss://imsolo.pro:2102/', B = 'wss://priv-b.example:8080';
     const run = (react: 'none' | 'connect' | 'switch' | 'master'): string => {
         const w = world({ loggedIn: false }), L = w.LM, stub = mkStub();
@@ -4659,7 +4665,7 @@ pending.push((async () => {
  * lmSetGameMode. A newer choice made in the mode write's gameModeChange (a server, another room, a region or
  * mode pick: master's newer attempt) owns the connection: the older room shows, remembers, connects and
  * arms nothing, and its window paints no joined room; the created room still keeps its owner key */
-pending.push((async () => {
+groups.on() && pending.push((async () => {
     const R1 = 'wss://api.legendmod.ml/el-room/ABC234?t=tk1', R2 = 'wss://api.legendmod.ml/el-room/DEF567?t=tk2', NEWER = 'wss://priv-b.example:8080';
     const setup = () => {
         const p = roomPage(), ctx = p.ctx, store = ctx['localStorage'] as Storage;
@@ -4795,7 +4801,7 @@ pending.push((async () => {
  * socket generation's colours, leaves the successor's cells, state and timers alone and arms no retry (before:
  * it flushed and reset the successor at its generation and armed a retry); a healthy unit's colours stay; a
  * listener that throws is reported once (MB-R40); with no listener the close cleans up and retries once */
-(() => {
+groups.on() && (() => {
     const rdU = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
     interface CSock { id: string }
@@ -4850,7 +4856,7 @@ pending.push((async () => {
  * 300 ms close wait resumes only for the intent it began with. A connect() made in socketOpened owns the socket
  * and its watchdog: the older binding sets nothing up and clears no watchdog (before: B's watchdog was lost and
  * B set up twice) */
-(() => {
+groups.on() && (() => {
     interface HookWin { _lmHooks?: { emit(n: string, d?: { url?: string; socket?: unknown }): void; has(): boolean; on(): void } }
     const A = 'wss://imsolo.pro:2102/', B = 'wss://priv-b.example:8080';
     const urls = (w: WorldResult, from: number): string => w.sockets.slice(from).map((s) => s.url).join('+') || '-';
@@ -4979,7 +4985,7 @@ pending.push((async () => {
  * notifications or in the retry wait owns the connection: the old owner's retry is not armed or is retired and
  * opens nothing, nor does 'online' reopen the left server (before: the retry reopened it). With no newer choice
  * the retry opens once; a newer connect and an account-domain switch keep winning; a stale retry timer is inert */
-(() => {
+groups.on() && (() => {
     interface HookWin { _lmHooks?: { emit(n: string): void; has(): boolean; on(): void } }
     const B = 'wss://priv-b.example:8080';
     /* [kind, retry armed at the close, sockets opened after the close, retry timer and target after 1.5 s, extra] */
@@ -5032,7 +5038,7 @@ pending.push((async () => {
 /* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
  * _lmWuBadN) marks no world applied and leaves the reconnect budget alone; an accepted one marks the first
  * world update and completes the deferred budget reset */
-(() => {
+groups.on() && (() => {
     const { block } = differential;
     const nowRef = { ms: 10000 };
     const marks: string[] = [];
@@ -5071,7 +5077,7 @@ pending.push((async () => {
 /* #146 foundation, RA-01-03 / RA-04-02 / RA-04-03: exercise the emitted production
  * receive→stream→guard→dispatch→world orchestration and real LZ4 JS decoder.
  * Controlled callbacks model same-socket and replacement-socket world changes. */
-(function foundationPacketReadiness(): void {
+groups.on() && (function foundationPacketReadiness(): void {
     const files = [
         'world/byte-reader.js', 'protocols/world-reader.js', 'protocols/registry.js', 'protocols/agario.js',
         'world/ws-receive.js', 'world/ws-codec.js', 'world/ws-packet-guard.js',
@@ -5165,7 +5171,7 @@ pending.push((async () => {
 })();
 
 /* #146 RA-01-01/02: real flush continuation and real connect/link reset, with synchronous replacement. */
-(() => {
+groups.on() && (() => {
     for (const packet of [true, false]) {
         const noop = (): void => { };
         const conn: Record<string, unknown> = {
@@ -5205,7 +5211,7 @@ pending.push((async () => {
 })();
 
 /* #81 CE-11: handshake phase tracking, bounded close log, and stability timer identity/readiness gate */
-(() => {
+groups.on() && (() => {
     const { block } = differential;
     const nowRef = { ms: 10000 };
     const timers = new Map<number, { fn: () => void; ms: number }>(); let tid = 0;
@@ -5294,7 +5300,7 @@ pending.push((async () => {
  * hello (102, 1, the host name, 0) goes out first and plain, then agar.io's 254 + protocol version and
  * 255 + client version; the host name is kept for the 241 key; each open sends a new one. The registry
  * gives `raga` only to Raga servers: every other type keeps its adapter. */
-(() => {
+groups.on() && (() => {
     const win: Record<string, unknown> = { master: { protocolVersion: 23 }, gameBots: {}, lmProtocolAdapters: undefined };
     const stub = mkStub();
     const base: Record<string, unknown> = { window: win, Math, String, DataView, ArrayBuffer, setInterval: () => 77, clearInterval() { }, ReqPing() { } };
@@ -5327,7 +5333,7 @@ pending.push((async () => {
 })();
 
 /* Auth timer ownership: no real tokens, sockets, providers or network requests. */
-(() => {
+groups.on() && (() => {
     const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
     const start = auth.indexOf('    var _lwTabId =');
     const end = auth.indexOf('    /* Only Expanding Land may get', start);
@@ -5389,7 +5395,7 @@ pending.push((async () => {
 
 /* Discord fallback polling: retained timer callbacks cannot consume storage
  * belonging to a newer login. The fixture uses no credentials or provider. */
-(() => {
+groups.on() && (() => {
     const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
     const start = auth.indexOf('                var pollCount = 0;');
     const end = auth.indexOf('                _lwAuthAsync.discordPoll = pollTimer;', start);
@@ -5429,7 +5435,7 @@ pending.push((async () => {
  * its receiver) when the observed SDK offers it, sends opcode 102 directly otherwise (absent SDK, or a
  * modern one without doLoginWithGPlus: never doLoginWithGoogle), and a partial legacy SDK without a
  * required setter still fails with TypeError. Synthetic SDK objects only, no provider or network. */
-(() => {
+groups.on() && (() => {
     const auth = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
     const start = auth.indexOf('    window._lw_applyDiscordLogin = function (discordUser) {');
     const end = auth.indexOf('\n    };', start);
@@ -5486,7 +5492,7 @@ pending.push((async () => {
 })();
 
 /* #106 ws-client spawn readiness, 1800ms fallback guards, EL pre-flush, and background MB P1 play */
-(() => {
+groups.on() && (() => {
     const modSrc = wsClientSrc().replace(/\r\n/g, '\n');
     const rgSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
     const cutBlk = (s: string, start: string): string => { const i = s.indexOf(start); if (i < 0) return ''; let d = 0; for (let k = s.indexOf('{', i); k < s.length; k++) { if (s[k] === '{') d++; else if (s[k] === '}' && !--d) return s.slice(i, k + 1); } return ''; };
@@ -5699,11 +5705,12 @@ pending.push((async () => {
     }
 })();
 
+groups.at('relay');
 /* #136 DEP-03 (LM-R01): the team relay connect (app-ppv7.js connect, the real code, with app-party-state.js's
  * flushes) resets the relay's own data only: Play with the relay down, a same-relay socket still connecting
  * and the first connect keep a living P1's life (ogario.play), colour and the server's skins map; the relay's
  * onopen then tells the relay that spawn once. flushData (a real server change, a replay reset) still ends play. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const party = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
@@ -5749,7 +5756,7 @@ pending.push((async () => {
 /* Team relay orientation (app-ppv7.js updatevnr, setvnr and _applyAbsoluteVnr, the real code): a teammate's
  * orientation (lbgpi) turns the live arena once it was the same in two fresh packets in a row, never Practice
  * (it starts at vnr 0 and keeps the bgpi of the arena before it) or a replay (it carries its own vnr). */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriCommit', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable']
@@ -5784,7 +5791,7 @@ pending.push((async () => {
  * after the packets: our leaderboard sector is our minimap sector, a teammate's Team list sector is the sector its
  * minimap dot is in, and the camera stays on the server's view centre (the map centre stays the centre). The A4 / E4
  * of the screenshot were our own player given back in the mirrored frame (cfdfb70b2), not these owners. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const S = (rel: string) => sourceAst.symbols(rd(rel), path.basename(rel));
     const wcu = S('LMexpress/engine/core/world/world-cell-updates.js'), pd = S('LMexpress/engine/core/world/packet-dispatcher.js');
@@ -5891,7 +5898,7 @@ pending.push((async () => {
  * the founder leaving, a lost relay. Two founders at once: the higher relay id gives way once. A new game
  * connection (the next _lmOriGen) aligns again from fresh evidence. A ping one places lands on the same map spot
  * for the other. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
@@ -6967,7 +6974,7 @@ pending.push((async () => {
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
  * is drawn in the live arena, not into the Practice arena or a replay. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY', 'lmPingLabel', 'lmPingColor', 'addLmPing']
@@ -6997,7 +7004,7 @@ pending.push((async () => {
  * of the relay, also after 1 s and after a failed first socket, for its intent and game connection only: a
  * newer Play or Spectate, the game connection closing, another game connection or Practice drops it. No
  * timer is armed for it, a second open sends nothing again, and the game's life is never touched. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const party = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
@@ -7103,11 +7110,12 @@ pending.push((async () => {
         supOk.slice(5).every((s) => s === '') && liveOk, JSON.stringify({ sup: supOk.slice(5), liveOk }));
 })();
 
+groups.at('captcha');
 /* #136 DEP-01: the one reCAPTCHA v3 widget (engine/captcha.js, the real script) runs one request at a time;
  * the next is the most urgent waiting one (owner.prio(): 0 controlled, 1 playing, 2 passive), FIFO within a
  * class, a request passed over 4 times goes next, a gone socket's request is skipped, a late answer after the
  * 15 s timeout reaches nobody, and the queue is bounded (the most passive newest one dropped) */
-(() => {
+groups.on() && (() => {
     interface Then { ok: (t: string) => void; bad: (e: unknown) => void }
     const runs: Array<{ action: string; then: Then }> = [];
     const timers = new Map<number, { fn: () => void; ms: number }>();
@@ -7320,7 +7328,7 @@ pending.push((async () => {
 /* a captcha request (opcodes 85 and 87, packet-dispatcher.js _lmOp85 / _lmOp87, the real methods) played
  * back in a replay asks for no captcha: the v2 window opened over the replay (its token went to no server)
  * and the v3 check ran for nothing; a live connection's request still asks */
-(() => {
+groups.on() && (() => {
     const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
     const asked: string[] = [];
     const ctx: Record<string, unknown> = {
@@ -7345,7 +7353,7 @@ pending.push((async () => {
 })();
 
 /* _lmOp85 resets widget 0 (falsy id) and skips safely when grecaptcha is unavailable; _lmOp178 clears timeLeft when shrinkTime is 0 */
-(() => {
+groups.on() && (() => {
     const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
     const resets: unknown[] = [];
     const ctx1: Record<string, unknown> = {
@@ -7389,7 +7397,7 @@ pending.push((async () => {
 /* opcode 85 with the bots' limited mode and auto-respawn (_lmOp85 smartbotslimited): it reconnects and presses
  * Play 2 s later for that new connection only; a connect() within the 2 s (a server picked, a reconnect)
  * owns the connection and gets no Play from it (it pressed Play on whatever connection was there) */
-(() => {
+groups.on() && (() => {
     const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
     const timers: Array<() => void> = [];
     let plays = 0;
@@ -7419,7 +7427,7 @@ pending.push((async () => {
  * "press Play again" toast and the main menu are the controlled player's; a unit playing in the background
  * (P1 dead or spectating, the focus on P1 or another unit) is quiet as a spectator (its toast and P1's menu
  * came up, and Play spawned P1); the unit in control still tells */
-(() => {
+groups.on() && (() => {
     const spJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect.js'), 'utf8').replace(/\r\n/g, '\n');
     const c0 = spJs.indexOf('            case 87:'), c1 = spJs.indexOf('break;', c0);
     const caseSrc = spJs.slice(c0, c1 + 6);
@@ -7484,7 +7492,7 @@ pending.push((async () => {
  * (_lmV3CaptchaReq, the socket and sequence that asked) until its token or its failure (owner.failed, also
  * without a Quick Respawn) settles it; ws-spawn's 1800 ms retry of an ordinary Play reads it (checked with
  * LM-B51's run1800 above) */
-(() => {
+groups.on() && (() => {
     const pd = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'packet-dispatcher.js'), 'utf8').replace(/\r\n/g, '\n'), 'packet-dispatcher.js');
     const reqs: { cb: (tok: string) => void; owner: { alive(): boolean; failed?: () => void } }[] = [];
     const ctx: Record<string, unknown> = {
@@ -7522,7 +7530,7 @@ pending.push((async () => {
  * time, a sign-in library still loading waited for 6 s at most, 4. a guest. P1 here plays with Facebook:
  * the units' login is Google. Fails on the old code (a Google library not ready: P2 a guest at once with a
  * console line only; P3 took the login P2 never had). */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const sp = sourceAst.symbols(rd('LMexpress/engine/spect.js'), 'spect.js');
     const mbp = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
@@ -7714,7 +7722,7 @@ pending.push((async () => {
 /* Saved multibox accounts (spect/mb-login.js, the real file): while a forced refresh of the main Google login
  * runs (reason 11, 14, 15: master.accessToken null, master._lmTokenDropped the dropped token), a unit's hello
  * does not pick the main player's own saved account (its token logs P1 out: "Login elsewhere"); a free one it does */
-(() => {
+groups.on() && (() => {
     const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
     const far = Math.floor(Date.now() / 1000) + 3600;
     const tok = (sub: string): string => 'jwt.' + sub;
@@ -7751,7 +7759,7 @@ pending.push((async () => {
  * notice whose click opens Google's popup for this unit; its answer logs the unit in with that account (P1,
  * on Facebook, untouched), no click in 60 s: a guest, offered again only after 10 min. Never while P1 plays
  * with Google (gapi keeps one user); on our sites the silent refresh runs as before. Fails on the old code. */
-(() => {
+groups.on() && (() => {
     const rd = (f: string): string => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', f), 'utf8');
     const mbSrc = rd('mb-login.js'), spawnSrc = rd('unit-spawn.js');
     const nowS = Math.floor(Date.now() / 1000);
@@ -7921,7 +7929,7 @@ pending.push((async () => {
  * and an expired one, never a token; its remove button drops it, no unit picks it again and the old flow's
  * cached token of that account goes too (fails on the old code: the cached token stayed and a later unit's
  * hello sent it, logging out the unit that still played with it; no "last used by"). */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const oauth = rd('LMexpress/engine/master/master-oauth.js');
     const done = oauth.split('window.lmMbLoginDone(');
@@ -8013,7 +8021,7 @@ pending.push((async () => {
 
 /* #146 LM-ACC-01..03: the saved multibox accounts' send result, token revision and unit wait (the real
  * spect/mb-login.js with fake timers and a held One Tap). Each fails on the old code. */
-(() => {
+groups.on() && (() => {
     const mbSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
     const nowS = Math.floor(Date.now() / 1000);
     type Acc = { id: string; token: string; exp: number; unit?: unknown; by: string };
@@ -8120,11 +8128,12 @@ pending.push((async () => {
     }
 })();
 
+groups.at('spectate');
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
  * the real code) holds only within the main session (legendmod._connectSeq) and slot occupancy
  * (slotEpoch) it was taken in, a closed or removed unit takes none, the unit's closeConnection
  * (unit-socket.js) and the main connection-level flushCellsData (world-session.js) drop it */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const cam = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js');
     interface Box { x: number; y: number; size: number; minX: number; maxX: number; minY: number; maxY: number; mainSeq?: number; slotEpoch?: number; stall?: boolean }
@@ -8288,7 +8297,7 @@ pending.push((async () => {
  * clock): a hold is its target's only, a target change within one millisecond starts its glide, the transient
  * camera belongs to one connection, socket and watch, the zoom runs only while the Director steers, and a
  * choice made by hand ends a free spectate follow with its row and spot */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface DPt { x: number; y: number }
     interface DMark { name: string; x: number; y: number; zoom: number; vnr?: number }
@@ -8849,7 +8858,7 @@ pending.push((async () => {
  * while P2 lives with P1 dead, a join ended by connectionReady of its arena and dropped by a server picked
  * since, count refreshes only while the menu shows, open counts closed when the menu hides, favourites saved by
  * another tab read again, and no timer or listener of the closed window. */
-(function serverBrowser(): void {
+groups.on() && (function serverBrowser(): void {
     interface SbMetric { value: number; observedAt: number; source: string; kind: string }
     interface SbView { key: string; status: string; name: string; label: string; region: string; mode: string; recent: number; population: SbMetric | null; rtt: SbMetric | null }
     interface SbFav { k: string; r: string; m: string; l: string; t: number }
@@ -9046,7 +9055,7 @@ pending.push((async () => {
 /* #125 NET-04: the native ping's round trips (world/native-proto.js lmNativePingSent / lmNativePongRtt /
  * lmRttJitter): a bounded history of the last 16 per connection, its count and jitter; a duplicate,
  * unknown or old connection's pong adds no sample; a new connection starts an empty history. */
-(function nativeRttHistory(): void {
+groups.on() && (function nativeRttHistory(): void {
     interface RttLm { _connectSeq: number; socket: object; _lmPingSamples?: number; _lmPingJitter?: number | null; _lmPingWait?: { hist?: number[] } }
     const np = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'native-proto.js'), 'utf8');
     const code = ['function lmNativePingSent(', 'function lmNativePingDrop(', 'function lmNativePongRtt(', 'function lmRttJitter(']
@@ -9080,7 +9089,7 @@ pending.push((async () => {
  * while another of his is in view, a merge of his own cells, a Watch killer still waiting for its id and
  * another connection keep the follow; the eat of his last cell in view moves the follow to the eater, which
  * it then follows. The world update calls it for each eat (agar-world-updates.js _lmWuEatEvents). */
-(function followPassesToEater(): void {
+groups.on() && (function followPassesToEater(): void {
     interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; targetSize?: number; accID?: number; _lmCanonId?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
     interface FRec { id?: number; nick: string; color?: string; x: number; y: number; mass: number; at: number; seq: number; next?: FRec | null; eater?: number }
     interface FLm {
@@ -9451,7 +9460,7 @@ pending.push((async () => {
 /* #134 LM-B17: _lmSpecFree (spectator/follow-target.js, the real method) refuses a new follow while a multibox
  * unit has the focus or steers, in free spectate too (the leaderboard click, the next-top hotkey and a cell
  * pick ask it); with P1 in control free spectate still answers true and the follow camera still switches. */
-(function specFreeRefusedWhileUnitControlled(): void {
+groups.on() && (function specFreeRefusedWhileUnitControlled(): void {
     interface SLm { play: boolean; isFreeSpectate: boolean; isSpectateEnabled: boolean; _isWorldSpectating: boolean; sent: string[]; sendSpectate(): void; sendFreeSpectate(): void; _lmSpecFree(): boolean }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
@@ -9480,7 +9489,7 @@ pending.push((async () => {
  * a unit's box, a settled spectator view and a stale one (left out of the minimap) are listed once each with
  * their kind; the minimap fills the current ones faintly in one path, clamped to the map area, gathers them at
  * most every 250 ms (and on a connection change), at most 32 of them. */
-(function miniMapConnectionViews(): void {
+groups.on() && (function miniMapConnectionViews(): void {
     interface VCall { name: string; b: number[]; kind: number }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const mapAst = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-map.js'), 'render-2d-map.js');
@@ -9941,7 +9950,7 @@ pending.push((async () => {
  * and Expanding Land, which answers none, failed each handshake ("Sent non-empty 'Sec-WebSocket-Protocol'
  * header but no response was received"). The real standby-server.js and the real guard block on a fake
  * window with a recording native WebSocket. */
-(function standbyRelayGuardSubprotocol(): void {
+groups.on() && (function standbyRelayGuardSubprotocol(): void {
     type Made = { url: string; protocols: unknown; argc: number };
     const made: Made[] = [];
     function NativeWs(this: Record<string, unknown>, url: string, protocols?: unknown): void {
@@ -10032,7 +10041,7 @@ pending.push((async () => {
  * non-official sockets. A stored value that is not a subprotocol token ('{broken', seeded in Chrome) made
  * every one of those constructors throw at each boot ("[Boot] application.connect failed: SyntaxError: Failed
  * to construct 'WebSocket': The subprotocol '{broken' is invalid"). The real standby-server.js on a fake window. */
-(function standbyStoredFingerprintToken(): void {
+groups.on() && (function standbyStoredFingerprintToken(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
     /* (the file carries its own FingerprintJS, which computes a new id when none is used) */
     const run = (fnp2: string): unknown => {
@@ -10060,7 +10069,7 @@ pending.push((async () => {
  * the boot screen is gone (user timing mark lm:boot-screen-hidden), not during the boot; a page whose boot screen
  * never hides computes it 10 s after its load event; a stored id computes nothing. The real standby-server.js (with
  * its own FingerprintJS) on a fake window: the computation has started when its hash1 source is registered */
-(function standbyFingerprintAfterBoot(): void {
+groups.on() && (function standbyFingerprintAfterBoot(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
     type Obs = { cb: (list: { getEntriesByName(n: string): unknown[] }) => void; observing: string; disconnected: boolean };
     const make = (fnp2: string | undefined, withObserver: boolean) => {
@@ -10120,10 +10129,11 @@ pending.push((async () => {
     } catch (e) { check('#256 startup: standby-server.js computes the id after the boot screen', false, e instanceof Error ? e.stack : String(e)); }
 })();
 
+groups.at('transports');
 /* Team relay transports (standby-server.js + protocols/ppv7.js on a fake window, no network):
  * standard Delta /ws (byte-identical whether obsolete relayDeltaV7 was false or true), retired /delta7
  * never constructed, and Agile auxiliary / failover (/team-ws). */
-(function teamRelayTransports(): void {
+groups.on() && (function teamRelayTransports(): void {
     type Frame = ArrayBuffer | number;
     interface FakeWs { url: string; protocols: unknown; readyState: number; sent: Frame[]; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null; onclose: (() => void) | null }
     interface Relay { send(d: ArrayBuffer): void; onopen: (() => void) | null; onmessage: ((e: { data: ArrayBuffer }) => void) | null }
@@ -17080,12 +17090,13 @@ pending.push((async () => {
     }
 })();
 
+groups.at('effects');
 /* #137 gap 1 (multibox README "Main connection lost, server change"): the real onError / onClose of the main
  * connection hand the units' part (LM._lmMbCarryFor, stubbed) to the flush: 'keep' flushes through
  * _lmFlushConnection, P1's lost life goes to _lmMbMainLost (no menu while a unit lives) and P1's own reconnect is
  * still armed; '' is the plain flush and the menu. _lmConnResetLink keeps the old border's centre and scale (the
  * units' anchor) only for 'keep'. */
-(() => {
+groups.on() && (() => {
     const timers: number[] = [], log: string[] = [], shown: number[] = [];
     const stub = mkStub();
     const app = { showMenu: (ms: number) => { shown.push(ms); } };
@@ -17179,7 +17190,7 @@ pending.push((async () => {
  * wall clock went back during it: it starts again from then instead of painting negative radii, which a
  * real context's arc and createRadialGradient reject (IndexSizeError) on every frame until the clock catches
  * up; a paint that throws still restores the one save it made */
-(function spawnBurstClockBack(): void {
+groups.on() && (function spawnBurstClockBack(): void {
     const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-el-map.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-el-map.js');
     let clock = 100000;
     const R = (new Function('window', 'Date', 'return ({' + ast.symbol('startSpawnBurst') + ',\n' + ast.symbol('drawSpawnEffect') + '});') as
@@ -17211,7 +17222,7 @@ pending.push((async () => {
 /* #169: unified spawn controller policy (master spawnWaveEffect, reduced-motion, Practice/Replay,
  * EL death-screen cleanup with visuals off, Dying Light non-colour styling without override or cancel,
  * bounded 48-item capacity, Canvas2D & PixiJS stand-in painting, and render-frame over-cell gate) */
-(function spawnControllerPolicyAndTheme(): void {
+groups.on() && (function spawnControllerPolicyAndTheme(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     let clock = 50000;
     let prefReduced = false;
@@ -17344,7 +17355,7 @@ pending.push((async () => {
 /* the death particles over the cells (render/render-frame.js _lmFrameOverCells, the real code): a particle
  * born after now (the wall clock set back since its burst) ends like an expired one instead of staying on
  * screen until the clock catches up; a live one is drawn */
-(function deathParticlesClockBack(): void {
+groups.on() && (function deathParticlesClockBack(): void {
     const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame.js');
     const clock = 500000;
     const parts: Record<string, unknown>[] = [
@@ -17368,7 +17379,7 @@ pending.push((async () => {
  * after now (the wall clock set back since the join) ends it, as the screen shake, instead of a spring of
  * negative time whose exp() grew without bound (the world layers scaled thousands of times, turned, opacity
  * far over 1, until the clock caught up); a running one keeps scale, turn and opacity within their ranges */
-(function entranceClockBack(): void {
+groups.on() && (function entranceClockBack(): void {
     const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
     const clock = 900000;
     const run = (start: number): { on: boolean; active: boolean; s: number; r: number; a: number } => {
@@ -17389,7 +17400,7 @@ pending.push((async () => {
  * started after now (the wall clock set back since the death) ends, as an expired one, instead of keeping its
  * snapshot over the game at its first frame (and its particles drawn backwards) until the clock catches up;
  * a running one is drawn */
-(function deathCinematicClockBack(): void {
+groups.on() && (function deathCinematicClockBack(): void {
     const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame-layers.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-frame-layers.js');
     const clock = 800000;
     const run = (start: number): { active: boolean; pieces: number; blobs: number } => {
@@ -17413,7 +17424,7 @@ pending.push((async () => {
 /* the waves (render/render-2d-map.js drawWaves, the real code, Canvas2D): one started after now (the wall
  * clock set back since) is dropped like an expired one (a team wave counted expired) instead of staying a
  * 1-unit ring until the clock catches up; a running one is drawn and kept */
-(function wavesClockBack(): void {
+groups.on() && (function wavesClockBack(): void {
     const ast = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-map.js'), 'utf8').replace(/\r\n/g, '\n'), 'render-2d-map.js');
     const clock = 700000;
     const stats = { rendered: 0, expired: 0 };
@@ -17442,7 +17453,7 @@ pending.push((async () => {
  * stay busy until its callback runs, so a canvas the browser refuses (getContext null, as on iOS once its canvas
  * memory is used up) or a draw that throws must still answer once with no card (null); a drawn card answers once
  * with its image, and toBlob throwing still answers null once */
-(function matchCardFailure(): void {
+groups.on() && (function matchCardFailure(): void {
     const mr = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'ui', 'match-results.js'), 'utf8').replace(/\r\n/g, '\n');
     const code = ['function _lmRenderMatchCard(callback) {', 'function _lmDrawMatchCard(callback) {', 'function _lmRoundRect(ctx, x, y, w, h, r) {']
         .map((h) => testHelpers.codeBlock(mr, h) || '').join('\n');
@@ -17475,7 +17486,7 @@ pending.push((async () => {
  * it sends opcode 20 with the reported nick and the fake icon, then our own nick and skin again (teammates kept us
  * under the reported nick), restores the profile and says so; with no relay, no relay ID, the practice arena or an
  * empty nick nothing is sent and a warning says why (it returned without a word before) */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const sent: Array<{ op: number; nick?: string; skin?: string; agile?: boolean }> = [];
@@ -17570,6 +17581,7 @@ pending.push((async () => {
         fakeFramesOk, JSON.stringify({ frames, during }));
 })();
 
+groups.at('team');
 /* #141 item 12: teammates see our multibox players (app-ppv7.js sendPlayerPosition, _lmTeamUnitsOut,
  * readMessage, updateTeamPlayerPosition, _lmTeamUnitsIn and _lmTeamUnitsTick, the real code; the real
  * minimapCell of ui/gui-context-chat.js). Sender: behind the opcode 30 of the player you control, a second
@@ -17582,7 +17594,7 @@ pending.push((async () => {
  * before (frozen here), the compatibility userscript's (libLM.user.js, the real code) and the relay
  * wrapper (standby-server.js packetForSocket, the real code) treat the second packet as the same
  * position again. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface Cell { id: number | string; nick: string; x: number; y: number; mass: number; alive: boolean; updateTime: number | null; color: string | null; customColor: string; lbgpi: number; _lmTeamOwner?: number | string; _lmTeamSlot?: number; setColor(c: unknown, cc: unknown): void; setPosition(x: number, y: number): void }
     interface Unit { player: boolean; active: boolean; slotId: number; playerCellIDs: number[]; playerX: number; playerY: number; playerMass: number; nick: string; transformReady(): boolean }
@@ -18474,7 +18486,7 @@ pending.push((async () => {
  *     none (as the loose map); a skin they share stays.
  * 03: a temporary (socket 3) teammate 7 s after its last update was expired only by the teamboard with skins, and
  *     its row already copied into top5 stayed: now updateTeamPlayers drops it whatever the teamboard shows. */
-(function teamboardIdentity(): void {
+groups.on() && (function teamboardIdentity(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface Row { id: number; nick: string; x: number; y: number; mass: number; alive?: boolean; lbgpi: number; lastUpdatedTime?: number; color?: string; skinURL?: string; skin?: string; gameSkin?: string }
     interface HudApp { top5: Row[]; teamPlayers: Row[]; displayTop5(): void; updateTeamPlayers(): void }
@@ -18814,7 +18826,7 @@ pending.push((async () => {
  * for the life it ended, before the new life (no death screen, no auto-respawn then); the timer gives nothing
  * more. Also: a respawn after the window, multibox on, a double death report, a server change, a reconnect
  * and a life counted elsewhere (stale generation). */
-(function elDeferredDeath(): void {
+groups.on() && (function elDeferredDeath(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     let src = '', flushSrc = '';
     try {
@@ -19030,7 +19042,7 @@ pending.push((async () => {
  *     server change reset them); 02: leaving the party on the same arena never sent the relay the empty party
  *     (its sent-data cache was not marked stale); 01: a draft typed in the party box became the party at the next
  *     relay update and flushed the skins, chat users and target. The world's cells and the game's life stay. */
-(function partyOfAddress(): void {
+groups.on() && (function partyOfAddress(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface PApp {
         ws: string; serverToken: string; partyToken: string; teamPlayers: unknown[]; chatUsers: Record<string, string>; cells: Record<string, unknown>;
@@ -19124,7 +19136,7 @@ pending.push((async () => {
 
 /* Team relay packets from other players, crafted (app-ppv7.js readMessage and its readers, the real code with
  * protocols/ppv7.js and the real minimapCell): each check fails on the code before its fix. */
-(function relayCrafted(): void {
+groups.on() && (function relayCrafted(): void {
     interface CrCell { id: number | string; nick: string; skinURL: string; x: number; y: number; mass: number; alive: boolean; color: string | null }
     interface CrApp { teamPlayers: CrCell[]; playerID: number; readMessage(v: DataView): void }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -19224,7 +19236,7 @@ pending.push((async () => {
  * displayChatMessage record what they get), updatevnr (map rotation) and the skin download (cacheCustomSkin
  * records). The /ws relay must stay byte-identical with any opt-in relay setting off: a change here is
  * intended only with a new fixture (node developers/tests/reconnect.js --update-relay-golden), reviewed. */
-(function relayGolden(): void {
+groups.on() && (function relayGolden(): void {
     interface RgSock {
         url: string; readyState: number; OPEN: number; n: number;
         onopen?: (() => void) | null; onmessage?: ((ev: { data: ArrayBuffer }) => void) | null; onclose?: ((ev: { code: number }) => void) | null;
@@ -19602,7 +19614,7 @@ pending.push((async () => {
 
 /* #146 group D: LM-B75 (World Spectate commits only a sent opcode 55), LM-B81 (an old spawn colour retry
  * on a replaced connection), LM-B86 (Pause / Auto Play end a running line split). The real sources. */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     type Timer = { fn: () => void; ms: number };
     const silent = { log() { }, warn() { }, error() { } };
@@ -20028,7 +20040,7 @@ pending.push((async () => {
 })();
 
 /* #146 regression tests for LM-B05..B07, B09, B12, B13, B18..B20, B26..B28 */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 
     /* LM-B05: core.act, ws-actions, and spect unit-send refuse failed wire sends with false and emit 0 split events */
@@ -21128,7 +21140,7 @@ pending.push((async () => {
 })();
 
 /* #146 combined-feature passes 11-14 (LM-B43..LM-B55; pass 14 came in two versions, "14b" is the gamepad / video one) */
-(() => {
+groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const quiet = { log() { }, warn() { }, error() { }, info() { } };
 
@@ -22130,7 +22142,7 @@ pending.push((async () => {
 /* #228 Team Target actions (owner 2026-12-14, second request): the look of the other HUDs (Team list, leaderboard):
  * no panel, picture or border of its own (it lies in #target-hud's HUD background), the HUD text colour, the Team
  * list's 15px size, and the theme's HUD accent (app-theme-apply.js) on the icons and the active item */
-{
+if (groups.on()) {
     const rdS = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const cssT = rdS('LMexpress/css/ogario.v3.css');
     const ruleT = (sel: string): string => { const i = cssT.indexOf('\n' + sel + '{'); if (i < 0) return ''; return cssT.slice(i, cssT.indexOf('}', i)); };
@@ -22156,7 +22168,7 @@ pending.push((async () => {
  * Selection, availability, explicit OFF, invalid coordinates, dead / respawn / stale / removed teammates,
  * cycling and the empty list, cancel, the pause hold, the Delta and Agile routes, the controlled Multibox
  * player's mass and distance, and the one HUD decision with its writes only on a change. */
-{
+if (groups.on()) {
     const rdT = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     type TgNode = { shown: boolean; html: string; cls: Set<string>; attrs: Record<string, string>; writes: number; isConnected: boolean } & Record<string, unknown>;
     type TgMate = { id: number | string; nick: string; skinURL: string; x: number; y: number; mass: number; alive: boolean; color: string; lbgpi: number; updateTime: number; setPosition(x: number, y: number): void };
@@ -23566,7 +23578,7 @@ pending.push((async () => {
 /* #257 FB-R01..R05, R08 (comment 7704209607): the Facebook friend arrow, its minimap dot and the friend
  * badge, on the real generated code with fakes. FB-R06 (the friends sent after the login is
  * acknowledged) is in fblogin.js, with the real master login. */
-{
+if (groups.on()) {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const mapA = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-map.js'), 'render-2d-map.js');
     const guideA = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-guides.js'), 'render-2d-guides.js');
@@ -23731,6 +23743,7 @@ pending.push((async () => {
     }
 }
 
+groups.done();
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))),
     () => {
