@@ -19,11 +19,14 @@ interface DirectorPart { readonly name: string; start(activation: number): void;
 type DirectorParts = { director: DirectorPart } & { [name: string]: DirectorPart };
 type Listener = (value: unknown) => void;
 interface Listeners { on(key: string, f: Listener): void; off(key: string, f: Listener): void }
+/* #267: the director takes its listeners through lmUtil.scope (modules/utils/_namespace.js); this stand-in keeps the same steps and undoes them on dispose */
+interface ScopeTarget { addEventListener(key: string, f: () => void, o?: unknown): void; removeEventListener(key: string): void }
+interface FixtureScope { listen(t: ScopeTarget, k: string, f: () => void, o?: unknown): () => void; event(E: Listeners | undefined, k: string, f: Listener): () => void; hook(H: Listeners | undefined, k: string, f: Listener): () => void; dispose(): void }
 interface DirectorWindow {
     performance: { now(): number };
     document: { hidden: boolean; addEventListener(key: string, f: () => void): void; removeEventListener(key: string): void };
     defaultmapsettings: { dyingLightCycle: boolean };
-    LMEvents: Listeners; _lmHooks: Listeners;
+    LMEvents: Listeners; _lmHooks: Listeners; lmUtil: { scope(id: string): FixtureScope };
     LMDyingLight: { _lm: number; addPart(p: DirectorPart): void; intensity(): string; isEnabled(): boolean; replay(): null; replayScoped(): boolean };
     LMDyingLightDirector?: { trophyCycle(): TrophyDyingLightView };
     _lmReplayQuiet?: boolean;
@@ -119,7 +122,8 @@ const {sdk,A}=(new Function(read('../../../sdk/src/core/trophy-core.js')+'\n'+re
  let time=0,intensity='immersive',enabled=true;
  const listeners=(m: Map<string, Set<Listener>>): Listeners=>({on(k,f){const a=m.get(k)||new Set();a.add(f);m.set(k,a);},off(k,f){m.get(k)?.delete(f);}});
  const dispatch=(m: Map<string, Set<Listener>>,k: string,v: unknown)=>{for(const f of m.get(k)||[])f(v);};
- const W: DirectorWindow={performance:{now:()=>time},document:{hidden:false,addEventListener(k,f){vis.set(k,f);},removeEventListener(k){vis.delete(k);}},defaultmapsettings:{dyingLightCycle:true},LMEvents:listeners(events),_lmHooks:listeners(hooks),
+ const scopeOf=(): FixtureScope=>{const undo: Array<() => void>=[];const keep=(u: () => void): () => void=>{undo.push(u);return u;};return {listen(t,k,f,o){t.addEventListener(k,f,o);return keep(()=>t.removeEventListener(k));},event(E,k,f){if(!E)return ()=>{};E.on(k,f);return keep(()=>E.off(k,f));},hook(H,k,f){if(!H)return ()=>{};H.on(k,f);return keep(()=>H.off(k,f));},dispose(){while(undo.length)undo.pop()!();}};};
+ const W: DirectorWindow={performance:{now:()=>time},document:{hidden:false,addEventListener(k,f){vis.set(k,f);},removeEventListener(k){vis.delete(k);}},defaultmapsettings:{dyingLightCycle:true},LMEvents:listeners(events),_lmHooks:listeners(hooks),lmUtil:{scope:()=>scopeOf()},
  LMDyingLight:{_lm:1,addPart(p){parts[p.name]=p;},intensity:()=>intensity,isEnabled:()=>enabled,replay:()=>null,replayScoped:()=>false}};
  (new Function('window','setTimeout','clearTimeout',script.slice(script.lastIndexOf('(function () {',marker))) as (window: DirectorWindow, setTimeout: () => number, clearTimeout: () => void) => void)(W,()=>1,()=>{});
  const director=parts.director;
