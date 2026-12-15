@@ -64,6 +64,10 @@
             ogarhusettings();
             //ogarhusettingsImportExportMobile();
             $('.submenu-panel').perfectScrollbar('update');
+            /* #253 ROOT-A12-05: the one main tab transition says which panel is shown now (the Hotkeys tab's owner
+             * enters or leaves its keys on it, whatever opened the tab: a click, the keyboard, a script) */
+            if ('menu-panel' === e && window._lmHooks && typeof o === 'string')
+                window._lmHooks.emit('menuTab', { panel: o });
         },
         getDefaultSettings() {
             //this.noSkins = $("#noSkins").prop("checked");

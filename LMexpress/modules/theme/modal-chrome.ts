@@ -470,6 +470,88 @@
     }
     LM.ui.trapFocus = trapFocus;
 
+    /* ---- Window controller (#253 RC-11, #267) --------------------------- */
+
+    /* One window's close key, focus and Tab, on the window stack (winstack.js, looked up at each press: it may
+     * load later) and trapFocus above. Each window keeps its own build, open, close and look; this owns:
+     * - the close key: the Hotkeys window's "Close window" command (LMWinStack.closeKey; Escape without the stack,
+     *   plainEsc: the Escape default without Ctrl, Alt or Meta), only while the window is shown and in front
+     *   (LMWinStack.escFor, which takes the press: one press closes one window); that press is prevented and not
+     *   passed on, then the window's own close runs;
+     * - its keydown listener (capture, on window): for the page's life (listen) or while open (opened / closed);
+     * - a modal window (modal): the focus goes into it when it opens, Tab stays inside (trapFocus), and the focus
+     *   goes back to what had it when it closes (when that is still on the page).
+     * The windows used to repeat the close key test, the stack question and the listener each (#253 RC-11). */
+    class LmWindowControl implements LmWindowControlApi {
+        private readonly o: LmWindowControlOptions;
+        private readonly onKey: (e: KeyboardEvent) => void;
+        private on = false;
+        private untrap: (() => void) | null = null;
+        private back: HTMLElement | null = null;
+        constructor(o: LmWindowControlOptions) {
+            this.o = o;
+            this.onKey = (e: KeyboardEvent): void => {
+                if (!this.isCloseKey(e)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                this.o.close();
+            };
+        }
+        isCloseKey(e: KeyboardEvent & { _lmEscTaken?: boolean }): boolean {
+            if (!e || e._lmEscTaken) return false;
+            var ws = window.LMWinStack, plain = !!this.o.plainEsc;
+            var key = ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, plain)
+                : (e.key === 'Escape' || e.keyCode === 27) && !(plain && (e.ctrlKey || e.altKey || e.metaKey));
+            if (!key) return false;
+            if (this.o.fieldsKeepEsc) {
+                var t = e.target as HTMLElement | null;
+                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return false;
+            }
+            var root = this.o.root();
+            if (!root || !(this.o.shown ? this.o.shown() : root.isConnected !== false && root.style.display !== 'none')) return false;
+            return !(ws && typeof ws.escFor === 'function' && !ws.escFor(root, e));
+        }
+        listen(): void {
+            if (this.on) return;
+            this.on = true;
+            window.addEventListener('keydown', this.onKey, true);
+        }
+        opened(): void {
+            this.listen();
+            var root = this.o.root();
+            if (!this.o.modal || !root || this.untrap) return;
+            var at = document.activeElement as HTMLElement | null;
+            this.back = at && at !== document.body && !root.contains(at) ? at : null;
+            if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+            try { root.focus({ preventScroll: true }); } catch (e) { }
+            this.untrap = trapFocus(root);
+        }
+        closed(): void {
+            if (this.on) { this.on = false; window.removeEventListener('keydown', this.onKey, true); }
+            if (this.untrap) { this.untrap(); this.untrap = null; }
+            var back = this.back;
+            this.back = null;
+            if (back && back.isConnected && typeof back.focus === 'function') {
+                try { back.focus({ preventScroll: true }); } catch (e) { }
+            }
+        }
+    }
+    LM.ui.windowControl = function (o: LmWindowControlOptions): LmWindowControlApi { return new LmWindowControl(o); };
+    /* A div control the keyboard reaches and presses as well (#253 UI5-03, UI5-06): its role, focusable (tabindex 0),
+     * Enter or Space runs its click (the press is not passed on to the game's keys). Once per element. */
+    LM.ui.pressable = function (b: HTMLElement & { _lmPressable?: boolean }, role?: string): void {
+        if (!b || b._lmPressable) return;
+        b._lmPressable = true;
+        b.setAttribute('role', role || 'button');
+        if (!b.hasAttribute('tabindex')) b.tabIndex = 0;
+        b.addEventListener('keydown', function (e: KeyboardEvent) {
+            if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+            e.preventDefault();
+            e.stopPropagation();
+            b.click();
+        });
+    };
+
     /* ---- Global LM Modal Close Routing ---------------------------------- */
 
     /* the delegated close handlers below are installed (createModalOverlay leaves the callbacks to them) */

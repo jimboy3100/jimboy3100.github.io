@@ -1234,23 +1234,21 @@
     }
     /* Esc closes the window wherever the focus is (it opened the
      * game menu over it); a window in front that closes on Esc takes it first (winstack.js) */
-    /** @param {KeyboardEvent} e */
-    function onEsc(e) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = window.LMWinStack;
-        /* no Ctrl, Alt or Meta with the Escape default; a bound combination closes it (DLM-R04) */
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || !isOpen())
-            return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(Wn, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        close();
+    /* the Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, DLM-R04) through
+     * the shared window controller (LM.ui.windowControl, theme/modal-chrome.js) */
+    var escCtl = null;
+    function winCtl() {
+        var u = window.LM && window.LM.ui;
+        if (!escCtl && u && u.windowControl)
+            escCtl = u.windowControl({ root: function () { return Wn; }, close: close, shown: isOpen, plainEsc: true });
+        return escCtl;
     }
     function open() {
         build();
         prNeed(Wn)._lmEsc = true;
-        window.addEventListener('keydown', onEsc, true);
+        var c = winCtl();
+        if (c)
+            c.opened();
         /* the arena waits while its settings are open (phones: the window covers the game) */
         if (ses)
             ses.paused = true;
@@ -1259,7 +1257,8 @@
         hudTick();
     }
     function close() {
-        window.removeEventListener('keydown', onEsc, true);
+        if (escCtl)
+            escCtl.closed();
         if (Wn)
             Wn.style.display = 'none';
         if (ses) {
