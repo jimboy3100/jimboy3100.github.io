@@ -72,6 +72,10 @@ type LmGamepadOptsDef = {
 interface Gamepad {
     readonly hapticActuators?: readonly { pulse(value: number, duration: number): Promise<boolean> }[];
 }
+/* the effects a pad's actuator plays (Gamepad Extensions; not yet in lib.dom.d.ts, absent in older browsers) */
+interface GamepadHapticActuator {
+    readonly effects?: readonly string[];
+}
 /* window.LMGamepad (engine/gamepad.js) */
 interface LmGamepad extends LmHotkeyPad {
     readonly BUTTON_NAMES: string[];
@@ -90,7 +94,8 @@ interface LmGamepad extends LmHotkeyPad {
     isHeld(id: string, focus?: number): boolean;
     cancelHolds?: () => void;
     suggestDeadzone(drift: unknown): number;
-    testRumble(pad: Gamepad | null | undefined): boolean;
+    /** true when a rumble was started; settled(ok) follows once, ok only when the pad played it */
+    testRumble(pad: Gamepad | null | undefined, settled?: (ok: boolean) => void): boolean;
     canVibrate(pad: Gamepad | null | undefined): boolean;
     pads(): Gamepad[];
     openWindow(): void;

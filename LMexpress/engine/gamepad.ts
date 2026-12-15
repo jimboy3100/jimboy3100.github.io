@@ -422,25 +422,37 @@
 
     /** @param {Gamepad | null | undefined} pad @returns {boolean} */
     function canVibrate(pad: Gamepad | null | undefined): boolean {
-        return !!(pad && ((pad.vibrationActuator && typeof pad.vibrationActuator.playEffect === 'function') ||
-            (pad.hapticActuators && pad.hapticActuators[0] && typeof pad.hapticActuators[0].pulse === 'function')));
+        return !!(pad && (dualRumble(pad) || (pad.hapticActuators && pad.hapticActuators[0] && typeof pad.hapticActuators[0].pulse === 'function')));
+    }
+
+    /* the pad's actuator, when it plays 'dual-rumble' (a browser that lists the actuator's effects without it would
+     * reject the effect; a browser with no list is tried) */
+    /** @param {Gamepad} pad @returns {GamepadHapticActuator | null} */
+    function dualRumble(pad: Gamepad): GamepadHapticActuator | null {
+        var a = pad.vibrationActuator;
+        if (!a || typeof a.playEffect !== 'function') return null;
+        var fx = a.effects;
+        return fx && typeof fx.indexOf === 'function' && fx.indexOf('dual-rumble') < 0 ? null : a;
     }
 
     /* short rumble where the browser and the pad have one; only with the option on, except
-     * the window's test button (force) */
-    /** @param {Gamepad | null | undefined} pad @param {number} ms @param {number} strength @param {boolean} [force] @returns {boolean} */
-    function rumble(pad: Gamepad | null | undefined, ms: number, strength: number, force?: boolean): boolean {
+     * the window's test button (force). true when a rumble was started; settled(ok) then follows once: ok only
+     * when the pad played it (a rejected effect, or a pulse that answers false, did not vibrate) */
+    /** @param {Gamepad | null | undefined} pad @param {number} ms @param {number} strength @param {boolean} [force] @param {(ok: boolean) => void} [settled] @returns {boolean} */
+    function rumble(pad: Gamepad | null | undefined, ms: number, strength: number, force?: boolean, settled?: (ok: boolean) => void): boolean {
         if (!pad || (!force && !opt('gamepadVibrate'))) return false;
         try {
-            var a = pad.vibrationActuator;
+            var a = dualRumble(pad);
             /** @type {Promise<unknown> | null} */
             var r: Promise<unknown> | null = null;
-            if (a && typeof a.playEffect === 'function') {
+            if (a) {
                 r = a.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strength, weakMagnitude: strength });
             } else if (pad.hapticActuators && pad.hapticActuators[0] && typeof pad.hapticActuators[0].pulse === 'function') {
                 r = pad.hapticActuators[0].pulse(strength, ms);
             } else return false;
-            if (r && typeof r.catch === 'function') r.catch(function () { });
+            var tell = function (ok: boolean) { if (settled) { var s = settled; settled = undefined; try { s(ok); } catch (e) { } } };
+            if (r && typeof r.then === 'function') r.then(function (v) { tell(v !== false); }, function () { tell(false); });
+            else tell(true);
             return true;
         } catch (e) { }
         return false;
@@ -989,7 +1001,7 @@
         isHeld: function (id, focus) { return !!(hasOwn(holdActive, id) && holdActive[id] && holdEpoch[id] === feedEpoch(id) && (typeof focus !== 'number' || focus < 0 || holdFocus[id] === focus)); },
         cancelHolds: cancelHolds,
         suggestDeadzone: suggestDeadzone,
-        testRumble: function (pad) { return rumble(pad, 250, 0.7, true); },
+        testRumble: function (pad, settled) { return rumble(pad, 250, 0.7, true, settled); },
         canVibrate: canVibrate,
         pads: pads,
         openWindow: openWindow,

@@ -1013,21 +1013,29 @@
         var box = el('div', 'display:flex;gap:4px;margin-top:4px;', null, { 'class': 'lm-rs-edit' });
         var inp = el('input', 'flex:1 1 auto;min-width:40px;', null, { type: 'text', maxlength: field === 'name' ? '80' : '260' });
         inp.value = field === 'name' ? m.name : m.tags.join(', ');
+        var saving = false;
         /** @param {boolean} saveIt */
         var done = function (saveIt: boolean) {
-            if (saveIt) {
-                /** @type {RsRecord} */
-                var c: RsRecord = JSON.parse(JSON.stringify(m));
-                if (field === 'name') c.name = inp.value; else c.tags = parseTags(inp.value);
-                /* only the edited field of the stored entry (#146 LM-PERSIST-04) */
-                libUpdateMeta(c, [field]).then(function () {
-                    /* on the shown record too, once saved (a failed save kept the unsaved value on
-                     * the row): an edit opened before the list is drawn again starts from it */
-                    if (field === 'name') m.name = c.name; else m.tags = c.tags;
-                    refreshLibrary();
-                }, libError);
-            }
-            box.remove();
+            if (saving) return;
+            if (!saveIt) { box.remove(); return; }
+            /** @type {RsRecord} */
+            var c: RsRecord = JSON.parse(JSON.stringify(m));
+            if (field === 'name') c.name = inp.value; else c.tags = parseTags(inp.value);
+            /* the editor stays, with what was typed, until the save is done (#264 DCE-09e: a failed save
+             * lost it): closed once saved, kept with the error when the save failed */
+            saving = true;
+            /* only the edited field of the stored entry (#146 LM-PERSIST-04) */
+            libUpdateMeta(c, [field]).then(function () {
+                saving = false;
+                box.remove();
+                /* on the shown record too, once saved (a failed save kept the unsaved value on
+                 * the row): an edit opened before the list is drawn again starts from it */
+                if (field === 'name') m.name = c.name; else m.tags = c.tags;
+                refreshLibrary();
+            }, function (err) {
+                saving = false;
+                libError(err);
+            });
         };
         inp.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
         inp.addEventListener('keyup', function (e) { e.stopPropagation(); });

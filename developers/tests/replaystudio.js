@@ -3029,6 +3029,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 tx.objectStore = (name) => ({
                     put: (v) => ask(() => { stores[name].set(v.id, v); }),
                     get: (id) => ask(() => stores[name].get(id)),
+                    getKey: (id) => ask(() => (stores[name].has(id) ? id : undefined)),
                     getAll: () => ask(() => [...stores[name].values()]),
                     delete: (id) => ask(() => { stores[name].delete(id); })
                 });
@@ -3140,6 +3141,54 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const J = (v) => JSON.stringify(v);
         const gone = { drawn: drawn.length, rowA: !!rowA, dropped, said: said.slice(), redrawn: redrawn.map((n) => /●$/.test(n.textContent || '') ? 'live' : 'other') };
         check('#264 DCE-09d: a game freed from memory after its library row was drawn: its Save says it is gone (it did nothing) and the rows are drawn again with the live game only ' + J(gone), gone.drawn === 2 && gone.rowA && dropped && J(gone.said) === J([lmT('modules.replaystudio.recGone')]) && J(gone.redrawn) === J(['live']));
+    }
+    /* #264 DCE-09e: a library Rename (the drawn row's editor, real replaystudio-ui.js) whose save fails keeps the editor
+     * with what was typed, and the error shows (the editor was closed before the save ended: the text was lost);
+     * a save that works closes it and the row shows the new name */
+    {
+        const key = 'wss://edit.example:8080';
+        const rec = [];
+        for (let i = 0; i < 40; i++)
+            rec.push(new DataView(new Uint8Array([16, i]).buffer));
+        const errors = [];
+        const s = studio({
+            RecordedProtocol: { [key]: rec }, RecordedArenasSpecifications: { [key]: [1700000000000] }, RecordedProtocolArenas: [key],
+            temporaryRecordedProtocol: key, _lmRecLive: true,
+            toastr: { info() { }, success() { }, warning() { }, error: (m) => { errors.push(m); } }
+        });
+        /* the window's elements leave the page on remove(), as in the browser */
+        const ce2 = s.e.doc.createElement;
+        s.e.doc.createElement = (t2) => { const n = ce2(t2); const x = n; n['remove'] = () => { if (x.parentNode && x.parentNode.removeChild)
+            x.parentNode.removeChild(x); }; return n; };
+        const all = () => { const out = []; (function walk(n) { (n.children || []).forEach((c2) => { out.push(c2); walk(c2); }); })(s.e.doc.body); return out; };
+        const click = (n) => (n && n._ls && n._ls['click'] || []).forEach((f) => f({ preventDefault() { }, stopPropagation() { } }));
+        const idb = s.e.ctx['indexedDB'].stores;
+        s.RS.run('open', key);
+        pending.push((async () => {
+            s.press('save');
+            await wait(30);
+            s.RS.run('view', 'library');
+            await wait(30);
+            const J2 = (v) => JSON.stringify(v) || '';
+            const confirmBtn = (inp) => (inp && inp.parentNode && inp.parentNode.children || []).find((n) => n.textContent === '✓');
+            const rename = () => { click(all().find((n) => n.tagName === 'BUTTON' && n.textContent === '✎')); return all().find((n) => n.tagName === 'INPUT' && !!confirmBtn(n)); };
+            /* the save fails: the entry's packets are gone (another tab deleted it) */
+            const inp1 = rename();
+            if (inp1)
+                inp1.value = 'Typed name';
+            const saved = new Map(idb['data']);
+            idb['data'].clear();
+            click(confirmBtn(inp1));
+            await wait(30);
+            const failed = { editor: !!(inp1 && inp1.parentNode && all().indexOf(inp1.parentNode) >= 0), typed: inp1 && inp1.value, errors: errors.length };
+            /* the same editor saved again once the entry is back: it closes, the row shows the name */
+            saved.forEach((v, k) => idb['data'].set(k, v));
+            click(confirmBtn(inp1));
+            await wait(60);
+            const names = [...idb['meta'].values()].map((m) => m['name']);
+            const ok = { editor: !!(inp1 && inp1.parentNode && all().indexOf(inp1.parentNode) >= 0), names, shown: all().some((n) => n.textContent === 'Typed name') };
+            check('#264 DCE-09e: a library Rename whose save fails keeps the editor with what was typed and shows the error (it was closed and the text lost); a save that works closes it and stores the name ' + J2({ failed, ok }), !!inp1 && failed.editor && failed.typed === 'Typed name' && failed.errors === 1 && !ok.editor && J2(names) === J2(['Typed name']) && ok.shown);
+        })());
     }
     /* #229 R1: cf (cursor in server coordinates) is kept through Save (makeSidecar), a file read (readSidecar),
      * the stored form (sideOut) and a clip (cutSide); an older file has none; the recorder (boot/runtime-globals.js

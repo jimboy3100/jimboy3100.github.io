@@ -197,9 +197,15 @@
         var vib = btn(t('testVibration'), 'btn-primary');
         vib.id = 'lm-gp-vibrate';
         vib.addEventListener('click', function () {
-            var any = false;
-            g.pads().forEach(function (p) { if (g.testRumble(p)) any = true; });
-            if (!any) note(t('noVibration'));
+            /* only a pad that played the rumble counts: one whose effect the browser rejected did not vibrate */
+            var list = g.pads(), left = list.length, any = false;
+            /** @param {boolean} ok */
+            var settled = function (ok: boolean) {
+                if (ok) any = true;
+                if (--left === 0 && !any) note(t('noVibration'));
+            };
+            if (!left) note(t('noVibration'));
+            list.forEach(function (p) { if (!g.testRumble(p, settled)) settled(false); });
         });
         var reset = btn(t('resetTuning'), 'btn-warning');
         reset.id = 'lm-gp-reset-tuning';
