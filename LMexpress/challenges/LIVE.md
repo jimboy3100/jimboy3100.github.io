@@ -261,6 +261,9 @@ per reason; DC-251-R06). An awaited `LMLiveGame.stop()` settles only once every 
 final write done, its lease released), however many stops joined; the collector's own teardown never waits for it
 (DC-251-R07). A cloud sync adds no award of a scope and day whose attachment is still stopping; the held awards are
 added by one sync once every stop settled (DC-251-R08, with #238 DC-R04) (live-trophies.js DC-251-R06, R07, CS14).
+Each held day is released on its own: when its stop settles, one sync adds it even while the next day activates or is
+tracked (UTC midnight with a new life); the tracked or still stopping days stay held, and with only those left no read
+is scheduled (DC-251-R09, live-trophies.js CS15, CS15b).
 The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
 The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life

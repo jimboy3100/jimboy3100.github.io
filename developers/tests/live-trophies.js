@@ -4004,6 +4004,74 @@ async function cloudReviewTests() {
     check('CS14 DC-251-R08 (#251, #238 DC-R04) a sync answering while the stopping tracker\'s final write is pending: the tracked day\'s award from another device waits (another day\'s is added at once); a second stop() neither settles nor releases it; after the write and the stop, one sync adds it exactly once (no toast, no further sync)', duringIds.join() === 'agario:u1|2027|06-01|1' && !duringHeld && pendingBoth && vFollowed === 1 &&
         vAfter.join() === 'agario:u1|2027|06-01|1,agario:u1|2027|06-15|3' && vAgain === 0 && !V.p.toasts.some(t => /^success:/.test(t)) && r4.calls.length - v0 === 2, [duringIds, duringHeld, pendingBoth, vDone1, vDone2, vFollowed, vAfter, vAgain, V.p.toasts, r4.calls.slice(v0).map(c => c.method)]);
     await V.p.game().stop();
+    /* #251 DC-251-R09: UTC midnight with a successor. June 15 is tracked; a sync's read is out; a spawn after midnight starts
+     * June 16's activation while June 15's final write is still pending, and the read answers then. June 1 is added at
+     * once, June 15 (still stopping) and June 16 (activating) wait. When June 15's write is done, one sync adds June 15
+     * exactly once while June 16 goes on tracking (no profile open, no new life); June 16's own award stays held, and with
+     * only it left no further read is scheduled. An account change before June 15's write drops the follow-up */
+    const r5 = newServer();
+    const rec5 = () => JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '06-16', 2, 2, 1, 6], [2027, '06-15', 3, 3, 1, 5], [2027, '06-01', 1, 1, 1, 4]] });
+    const caps5 = ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'];
+    const night = async () => {
+        r5.records.set('g1|daily-challenges', rec5());
+        const R = cloudPage(r5, 'u1', 'g1', page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'none', caps5));
+        R.p.ctx['lmT'] = vars;
+        R.p.setWall(Date.UTC(2027, 5, 15, 23, 59, 50));
+        const ra = own(R.p, 95, 50);
+        R.p.conn.play = true;
+        R.p.conn._lmLife = 1;
+        R.p.game().spawn(R.p.conn);
+        await until(() => !!R.p.hooks() && R.p.loads.indexOf('trophyDay:06-15/r1') >= 0);
+        await quiet();
+        R.p.packet(h => { h.eat(R.p.conn, 95, ra, 1500, { id: 1500, targetSize: 10, size: 10, isFood: true }); });
+        await settle();
+        r5.holdGets = true;
+        const r0 = r5.calls.length;
+        R.fire(3000); /* the spawn's sync: its read is held */
+        await quiet();
+        let fin = () => undefined;
+        R.p.idb.state.hold = (mode, names) => mode === 'readwrite' && names.indexOf('days') >= 0 ? new Promise(r => { fin = () => { R.p.idb.state.hold = undefined; r(); }; }) : null;
+        R.p.ctx['lmTrophyFixtureDate'] = '06-16';
+        R.p.setWall(Date.UTC(2027, 5, 16, 0, 0, 5));
+        R.p.conn._lmLife = 2;
+        R.p.game().spawn(R.p.conn); /* a new life after midnight: June 16 activates */
+        await quiet();
+        r5.holdGets = false;
+        r5.gated.splice(0).forEach(g => g()); /* the read answers while June 15's final write is pending */
+        await quiet();
+        await settle();
+        await quiet();
+        return { R, ids: awardIds(R.p), finish: () => fin(), r0 };
+    };
+    const n1 = await night();
+    const nDuring = n1.ids;
+    n1.finish();
+    await until(() => { const l = daily(n1.R.p).live(); return !!l && l.date === '06-16' && l.state === 'tracking'; }, 5000);
+    await quiet();
+    const nFollowed = n1.R.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    const nAfter = awardIds(n1.R.p), nLive = daily(n1.R.p).live(), nAgain = n1.R.fire(3000);
+    await n1.R.p.game().profile(line()); /* a profile open right after: still fresh, nothing more */
+    const nOpen = n1.R.fire(3000), nGets = r5.calls.slice(n1.r0).map(c => c.method).join();
+    check('CS15 DC-251-R09 (#251, #238 DC-R04) a spawn after UTC midnight activates June 16 while June 15\'s final write is pending: June 1 is added at once, June 15 and June 16 wait; once June 15\'s write is done one sync adds June 15 exactly once while June 16 keeps tracking (no profile open, no new life), June 16\'s own award stays held, no further read, no toast', nDuring.join() === 'agario:u1|2027|06-01|1' && nFollowed === 1 && nAfter.join() === 'agario:u1|2027|06-01|1,agario:u1|2027|06-15|3' &&
+        !!nLive && nLive.date === '06-16' && nLive.state === 'tracking' && nAgain === 0 && nOpen === 0 && nGets === 'GET,GET' && !n1.R.p.toasts.some(t => /^success:/.test(t)), [nDuring, nFollowed, nAfter, nLive, nAgain, nOpen, nGets, n1.R.p.toasts]);
+    await n1.R.p.game().stop();
+    /* the account changes while June 15's write is pending: nothing is added for the old account, no follow-up */
+    const n2 = await night();
+    n2.R.p.ctx['agarioUID'] = 'u9';
+    n2.finish();
+    await until(() => !daily(n2.R.p).live() || daily(n2.R.p).live().date === '06-16', 5000);
+    await quiet();
+    await settle();
+    await quiet();
+    const n2Fired = n2.R.fire(3000);
+    await quiet();
+    await settle();
+    await quiet();
+    check('CS15b DC-251-R09 an account change before June 15\'s write completes drops its held award: no follow-up sync, nothing added for the old account', n2.ids.join() === 'agario:u1|2027|06-01|1' && n2Fired === 0 && awardIds(n2.R.p).join() === 'agario:u1|2027|06-01|1' && r5.calls.slice(n2.r0).length === 1, [n2.ids, n2Fired, awardIds(n2.R.p), r5.calls.slice(n2.r0).map(c => c.method)]);
+    await n2.R.p.game().stop();
 }
 async function trophyDbCloseTests() {
     const idb = fakeIndexedDB({ fail: false });

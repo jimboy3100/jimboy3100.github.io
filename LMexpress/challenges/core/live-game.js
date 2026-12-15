@@ -1822,6 +1822,8 @@
             const i = retiringDays.indexOf(day);
             if (i >= 0)
                 retiringDays.splice(i, 1);
+            /* #251 DC-251-R09: this day's final write is done: its held awards are added now, whatever else still runs */
+            cloudReleased();
         });
         const all = prev ? Promise.all([prev, stopped]).then(() => undefined) : stopped;
         retiring = all;
@@ -2562,8 +2564,11 @@
     const CLOUD_RECORD = 'daily-challenges', CLOUD_AWARDS = 2000, CLOUD_BYTES = 131072, CLOUD_TIMEOUT_MS = 15000;
     const CLOUD_OPEN_MS = 3000, CLOUD_AWARD_MS = 10000, CLOUD_FRESH_MS = 600000, CLOUD_RETRY_MS = 30000, CLOUD_RETRIES = 4;
     let cloudTimer = null, cloudDue = 0, cloudBusy = false, cloudAgain = false, cloudFollow = false;
-    /* the scope the running sync is for, and the scope whose awards of a tracked day wait for its tracker to detach */
-    let cloudBusyScope = '', cloudHeld = '';
+    /* the scope the running sync is for */
+    let cloudBusyScope = '';
+    /* #251 DC-251-R09: the scope, year and UTC day of each award the last sync left to a tracker (its day tracked, activating
+     * or still stopping): each is released on its own once its day is free, also while another day is tracked (cloudReleased) */
+    let cloudHeld = [];
     const cloudSynced = new Map();
     /* per scope: the failed syncs in a row and the time of the timer's next try */
     const cloudFailed = new Map();
@@ -2594,6 +2599,8 @@
     }
     /* a spawn or a profile open: a scope not synced lately on this page is synced soon */
     function cloudOpen() {
+        /* #251 DC-251-R09: a held day that is free now is synced, however fresh the last read (it left that day's awards out) */
+        cloudReleased();
         const scope = scopeOf(), now = Date.now(), at = cloudSynced.get(scope), failed = cloudFailed.get(scope);
         if (at !== undefined && now - at >= 0 && now - at < CLOUD_FRESH_MS)
             return;
@@ -2613,13 +2620,28 @@
     /* the tracker of this page detached (its lease released) or an activation ended without one: the
      * awards of the tracked day that a sync left to it are added by one sync now (DC-R04); an account
      * change meanwhile drops it. #251 DC-251-R08: never while an attachment still stops (its final write may hold that
-     * day's award): retire() calls it again once every stop settled */
+     * day's award): retire() calls it again as each stop settles. #251 DC-251-R09: per held day, so a day that is free
+     * now (its stop settled) is synced even while the next day is activating or tracked; the days still tracked or stopping
+     * stay held, and with only those left nothing is scheduled (no repeated reads) */
+    function cloudDayBusy(scope, year, date, now) {
+        const a0 = act;
+        return (!!a0 && a0.scope === scope && a0.year === year && a0.date === date) ||
+            (checking && year === new Date(now).getUTCFullYear() && date === utcDate(now)) ||
+            retiringDays.some(r => r.scope === scope && r.year === year && r.date === date);
+    }
     function cloudReleased() {
-        if (cloudHeld === '' || act || checking || retiring)
+        if (!cloudHeld.length)
             return;
-        const scope = cloudHeld;
-        cloudHeld = '';
-        if (scopeOf() === scope)
+        const now = Date.now(), scope = scopeOf();
+        let free = false;
+        cloudHeld = cloudHeld.filter(function (h) {
+            if (cloudDayBusy(h.scope, h.year, h.date, now))
+                return true;
+            if (h.scope === scope)
+                free = true;
+            return false;
+        });
+        if (free)
             cloudSoon(CLOUD_OPEN_MS);
     }
     function cloudCurrent(scope, login) {
@@ -2755,11 +2777,18 @@
     /* adds the record's awards this ledger lacks (never under the tracker of their day, nor under one of that scope and
      * day still stopping (#251 DC-251-R08): those wait for cloudReleased); a merged award raises no toast, the views refresh */
     async function cloudAdd(store, scope, remote, mine) {
-        const now = Date.now(), year = new Date(now).getUTCFullYear(), date = utcDate(now), a0 = act;
-        const held = (a) => (!!a0 && a0.scope === scope && a0.year === a.year && a0.date === a.date) || (checking && a.year === year && a.date === date) ||
-            retiringDays.some(r => r.scope === scope && r.year === a.year && r.date === a.date);
-        const missing = remote.filter(a => !mine.has(a.id)), add = missing.filter(a => !held(a));
-        cloudHeld = add.length < missing.length ? scope : '';
+        const now = Date.now();
+        const missing = remote.filter(a => !mine.has(a.id)), add = [];
+        const days = [];
+        for (const a of missing) {
+            if (!cloudDayBusy(scope, a.year, a.date, now)) {
+                add.push(a);
+                continue;
+            }
+            if (!days.some(h => h.year === a.year && h.date === a.date))
+                days.push({ scope, year: a.year, date: a.date });
+        }
+        cloudHeld = days;
         if (add.length && typeof store.merge === 'function') {
             const n = await store.merge(add);
             if (n > 0) {
@@ -2769,8 +2798,7 @@
             }
         }
         /* the tracker detached meanwhile: its day's awards are added by the next sync */
-        if (cloudHeld !== '')
-            cloudReleased();
+        cloudReleased();
     }
     async function cloudRun(scope, login) {
         const got = await cloudRequest(login, 'GET', null);
