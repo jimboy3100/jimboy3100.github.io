@@ -584,7 +584,8 @@ interface OwnershipEvidence {
     vendorNotices: ReadonlySet<string>;
     /* the hash ledger path of developers/tools/build-typescript.js when that ledger parses, else null */
     hashLedger: string | null;
-    features: ReadonlyArray<(p: string) => unknown>;
+    /* a feature with node tests: its paths, and for each test it names the runtime files that may hold it (#253 A7-02: the evidence holds only while every named test exists) */
+    features: ReadonlyArray<{ match: (p: string) => unknown; tests: ReadonlyArray<readonly string[]> }>;
     architecture: string;
     docText: (p: string) => string | null;
 }
@@ -614,7 +615,7 @@ function ownershipEvidenceHolds(kind: string, p: string, exist: ReadonlySet<stri
     if (kind === 'vendor') return ev.vendor.has(p);
     if (kind === 'vendor-notice') return ev.vendorNotices.has(p);
     if (kind === 'hash-ledger') return ev.hashLedger !== null && p === ev.hashLedger;
-    if (kind === 'feature-tests') return ev.features.some((g) => !!g(p) || !!g(sibling));
+    if (kind === 'feature-tests') return ev.features.some((f) => (!!f.match(p) || !!f.match(sibling)) && f.tests.every((alts) => alts.some((r) => exist.has(r))));
     if (kind.startsWith('tsconfig:')) {
         const c = ev.tsconfigs.get(kind.slice(9));
         return c ? c.strict && c.files.has(p) : null;
@@ -753,7 +754,11 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
         vendor: new Set(vendor.map((f) => f.path)),
         vendorNotices: new Set(vendor.map((f) => f.notice || '').filter((n) => /^[\w.-]+(\/[\w.-]+)+$/.test(n))),
         hashLedger,
-        features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => globMatcher(f.paths || [])),
+        /* a test name of features.json is the file name without extension under developers/tests (tools/typecheck: under developers) */
+        features: Object.values(feats).filter((f) => (f.tests || []).length).map((f) => ({
+            match: globMatcher(f.paths || []),
+            tests: (f.tests || []).map((t) => ['developers/tests/' + t + '.js', 'developers/tests/' + t + '.cjs', 'developers/' + t + '.js'])
+        })),
         architecture: fs.readFileSync(path.join(repo, 'ARCHITECTURE.md'), 'utf8').replace(/\r\n/g, '\n'),
         docText: (p: string) => { try { return fs.readFileSync(path.join(repo, p), 'utf8'); } catch (e) { return null; } }
     };
