@@ -707,6 +707,37 @@ if (groups.on()) {
     c2._lmLbFitRo = undefined;
     seq.push(tick(), tick());
     check('clock tick (115 G13): placed on the first show (' + places + ' placings), then only when needed; nothing while hidden (' + seq.join('') + ')', ticks.length === 1 && places === 8 && seq.join('') === '00010111111' && hiddenText === 'old' && c2.timeHUD.textContent === 'DATE+TIME', seq.join(''));
+    /* the clock's place: in the gap below the leaderboard (with its Players / Bots line and action row),
+     * above the minimap's rows; next to the minimap when the gap is too small; its own top without a
+     * leaderboard above it */
+    const rect = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
+    const pl = { lb: rect(1000, 10, 200, 550) };
+    const clockEl = { style: { display: '', top: '', right: '' }, offsetHeight: 20, getClientRects: () => [1], getBoundingClientRect: () => rect(1000, 0, 200, 20) };
+    const mmEl = { firstElementChild: null, getClientRects: () => [1], getBoundingClientRect: () => rect(1000, 600, 200, 200) };
+    const lbEl = { getClientRects: () => (pl.lb ? [1] : []), getBoundingClientRect: () => pl.lb };
+    const pwin = { _lmClockTop: 530, innerWidth: 1210 };
+    const cctx3 = { window: pwin, document: { getElementById: (id) => (id === 'minimap-hud' ? mmEl : id === 'leaderboard-hud' ? lbEl : null) }, Math };
+    vm.createContext(cctx3);
+    const c3 = vm.runInContext('({' + mainAst.span('_lmClockClear').trim().replace(/,\s*$/, '') + ',' + mainAst.span('_lmMmRowsTop').trim().replace(/,\s*$/, '') + '})', cctx3);
+    c3.timeHUD = clockEl;
+    const place = (lb, base) => { pl.lb = lb; pwin['_lmClockTop'] = base; clockEl.style.right = ''; c3._lmClockClear(); return clockEl.style.top + '|' + clockEl.style.right; };
+    const places3 = [place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 570), 530), place(null, 530), place(null, 590), place(rect(0, 10, 200, 580), 530)];
+    /* a shortcut row wider than the minimap: the clock beside them goes left of the row too */
+    mmEl.firstElementChild = { offsetTop: -24, nextElementSibling: null, getClientRects: () => [1], getBoundingClientRect: () => rect(900, 576, 300, 22) };
+    places3.push(place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 530), 530));
+    mmEl.firstElementChild = null;
+    /* a HUD layout that places the clock (Edit HUD > Time moved or resized) keeps its place; a layout that
+     * places only other boxes leaves the clock in the gap */
+    clockEl.style.top = '77px';
+    pwin['LMHudEditor'] = { owns: (id) => id === 'time' };
+    const custom = place(rect(1000, 10, 200, 550), 530);
+    pwin['LMHudEditor'] = { owns: (id) => id === 'minimap' };
+    const other = place(rect(1000, 10, 200, 550), 530);
+    delete pwin['LMHudEditor'];
+    /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
+    const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
+    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
+    check('clock place: below the leaderboard, beside the minimap without room, its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')', J(places3) === J(['564px|', '600px|216px', '530px|', '576px|', '530px|', '600px|316px', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();

@@ -326,13 +326,15 @@
                 }
             }
         },
-        /* The clock has a fixed top (setHudScale) and the minimap is at the bottom of the window: on a
-         * lower window the minimap and its button rows above it (shortcuts, timer, images...) came over
-         * the clock and hid it. Then the clock goes just above them, or, when the leaderboard reaches down
-         * there too, next to the minimap on its left; elsewhere it stays where it was. A HUD layout that
-         * places the clock keeps its place. Runs on the clock's first show, from the size watch and on
-         * the ticks displayTime lets through; the checks without a layout read come first. A run that
-         * placed it keeps what it wrote and its base top (displayTime compares them). */
+        /* The clock goes in the gap between the leaderboard (its rows, its Players / Bots / Total line
+         * and its action row are all inside #leaderboard-hud) and the minimap's button rows (shortcuts,
+         * timer, images...): just below the leaderboard, so it follows its real height (a fixed top drew
+         * it over a long leaderboard's last lines). Without a shown leaderboard it keeps its own top
+         * (setHudScale), moved up just above the minimap's rows when they would cover it. When the gap
+         * is too small it goes next to the minimap on its left. A HUD layout that places the clock keeps
+         * its place. Runs on the clock's first show, from the size watch and on the ticks displayTime
+         * lets through. A run that placed it keeps what it wrote and its base top (displayTime compares
+         * them). */
         _lmClockClear() {
             var t = this.timeHUD, mm = document.getElementById('minimap-hud');
             if (!t || !mm || t.style.display === 'none')
@@ -350,19 +352,34 @@
                 return;
             if (!t.getClientRects().length)
                 return;
-            var top = base, right = '', m = mm.getBoundingClientRect();
+            var top = base, right = '', m = mm.getBoundingClientRect(), h = t.offsetHeight;
+            var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
+            if (lb && lb.getClientRects().length) {
+                /* only a leaderboard above the clock's column counts (a HUD layout may move it away); the
+                 * column is the clock's own, or the minimap's while the clock is moved next to it */
+                var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : t.getBoundingClientRect();
+                if (lr.height && lr.left < col.right && lr.right > col.left)
+                    lbBottom = Math.ceil(lr.bottom);
+            }
+            if (lbBottom)
+                top = lbBottom + 4;
             if (m.height && mm.getClientRects().length) {
                 var rowsTop = this._lmMmRowsTop(mm, m);
-                var h = t.offsetHeight;
-                if (base + h + 4 > rowsTop) {
-                    var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
-                    if (lb && lb.getClientRects().length)
-                        lbBottom = lb.getBoundingClientRect().bottom;
-                    if (rowsTop - h - 4 >= lbBottom + 4)
+                if (top + h + 4 > rowsTop) {
+                    if (rowsTop - h - 4 >= (lbBottom ? lbBottom + 4 : 0))
                         top = Math.floor(rowsTop - h - 4);
                     else {
+                        /* left of the minimap and of its button rows (the shortcut row is wider than the minimap) */
+                        var left = m.left;
+                        for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
+                            if (!c.getClientRects().length)
+                                continue;
+                            var cr = c.getBoundingClientRect();
+                            if (cr.width && cr.height && cr.left < left)
+                                left = cr.left;
+                        }
                         top = Math.max(0, Math.floor(m.top));
-                        right = Math.max(0, Math.round(window.innerWidth - m.left + 6)) + 'px';
+                        right = Math.max(0, Math.round(window.innerWidth - left + 6)) + 'px';
                     }
                 }
             }
