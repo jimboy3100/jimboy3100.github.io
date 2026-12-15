@@ -11894,5 +11894,67 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     ra.restoreSettings();
     check('#265 MED-SETTINGS-RESET-PENDING: a refused Restore saves the change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing', refusedSaved && soon === 1, J({ refusedSaved, soon }));
 }
+{
+    /* #257 TT-R21: the real shotOn (Show/hide HUD) in a fake DOM. A canvas added to the page in this mode is hidden like
+     * every other new element unless it is a game canvas: the HUD's edge arrows (#lm-hh-edge, made on first use) were
+     * left showing because every CANVAS was exempt; PixiJS's waiting canvas and the renderer's stay */
+    const stS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/smalltools.js'), 'utf8'), 'smalltools.js');
+    class FEl {
+        constructor(tagName, id) {
+            this.tagName = tagName;
+            this.nodeType = 1;
+            this.id = '';
+            this.title = '';
+            this.textContent = '';
+            this.parentNode = null;
+            this.kids = [];
+            this.style = {};
+            this.cls = new Set();
+            this.classList = { add: (c) => { this.cls.add(c); }, remove: (c) => { this.cls.delete(c); }, contains: (c) => this.cls.has(c) };
+            if (id)
+                this.id = id;
+        }
+        get firstElementChild() { return this.kids[0] || null; }
+        get nextElementSibling() { const p = this.parentNode; return p ? p.kids[p.kids.indexOf(this) + 1] || null : null; }
+        appendChild(c) { c.parentNode = this; this.kids.push(c); return c; }
+        removeChild(c) { this.kids.splice(this.kids.indexOf(c), 1); c.parentNode = null; return c; }
+        addEventListener() { }
+    }
+    const html = new FEl('HTML'), body = html.appendChild(new FEl('BODY'));
+    const find = (n, id) => { if (n.id === id)
+        return n; for (const k of n.kids) {
+        const f = find(k, id);
+        if (f)
+            return f;
+    } return null; };
+    const game = body.appendChild(new FEl('CANVAS', 'canvas'));
+    const hud = body.appendChild(new FEl('DIV', 'overlays-hud'));
+    let cb = null;
+    const sc = {
+        D: { body, documentElement: html, getElementById: (id) => find(html, id) },
+        W: { drawRender: { canvas: game }, addEventListener() { }, removeEventListener() { } },
+        MutationObserver: class {
+            constructor(f) { cb = f; }
+            observe() { }
+            disconnect() { }
+        },
+        el: (tag) => new FEl(tag.toUpperCase()), t: (k) => k, addStyle() { }, closeWin() { }, noMotion: () => true,
+        shotKey() { }, capture() { }, shotOff() { }, setTimeout: () => 0, clearTimeout() { }
+    };
+    vm.createContext(sc);
+    vm.runInContext('var shot = null;\n' + stS.symbol('/gameCanvases') + '\n' + stS.symbol('/hideAround') + '\n' + stS.symbol('/shotOn'), sc);
+    sc['shotOn']();
+    const startHidden = hud.cls.has('lm-shot-hide') && !game.cls.has('lm-shot-hide');
+    /* made while the mode is on, each added to the game canvas's parent */
+    const edge = body.appendChild(new FEl('CANVAS', 'lm-hh-edge'));
+    const pixi = body.appendChild(new FEl('CANVAS', 'legendmod-pixi'));
+    const gl = body.appendChild(new FEl('CANVAS'));
+    sc['W'].drawRender['glCanvas'] = gl;
+    const toast = body.appendChild(new FEl('DIV', 'toast'));
+    if (cb)
+        cb([{ addedNodes: [edge, pixi, gl, toast] }]);
+    const got = { startHidden, edge: edge.cls.has('lm-shot-hide'), pixi: pixi.cls.has('lm-shot-hide'), gl: gl.cls.has('lm-shot-hide'), toast: toast.cls.has('lm-shot-hide') };
+    check('#257 TT-R21: Show/hide HUD hides the HUD\'s edge-arrow canvas made while it is on (it stayed shown: every canvas was exempt), as it hides a new toast; the game canvases (PixiJS\'s waiting canvas, the renderer\'s) stay shown', !!cb && got.startHidden && got.edge && got.toast && !got.pixi && !got.gl, J(got));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
