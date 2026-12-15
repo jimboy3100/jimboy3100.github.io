@@ -2304,7 +2304,7 @@ ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e) => e.k 
 ctx.application = { showMenu() { } };
 ctx.addEventListener = function () { };
 ctx.document.addEventListener = function () { };
-vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseHeld'), ctx);
+vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseCmdDown'), ctx);
 const kev = (k) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
 ctx.document.onkeydown(kev('Q'));
 ctx.hotkeys['Q'] = '';
@@ -9576,7 +9576,7 @@ if (groups.on()) {
             t['lmUtil'] = testHelpers.realLmUtil(store);
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t);
-        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
+        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
             'pad() { return null; }, showAllKeys() { }, queueSave() { }, flushSave() { this._lmCommitBindings(); },\n' +
             'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t);
@@ -12607,8 +12607,8 @@ if (groups.on()) {
 }
 if (groups.on()) {
     /* the early HUD fixes (modules/ui/hud-fixes.js, the whole script): before the profile name and the command rows
-     * exist each fix waits on a MutationObserver; once they are mounted the name's inline vertical-align is cleared,
-     * the command rows 15-30 are hidden when #comm15 holds "undefined", and both observers stop */
+     * exist the fix waits on a MutationObserver; once it is mounted the name's inline vertical-align is cleared and the
+     * observer stops (#266 FX-UI-03: no command rows are hidden any more, whatever #comm15 holds) */
     const hlog = [];
     const cbs = [];
     let mounted = false, observing = 0, disconnected = 0;
@@ -12631,11 +12631,17 @@ if (groups.on()) {
     hc['window'] = hc;
     vm.createContext(hc);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/ui/hud-fixes.js'), 'utf8'), hc);
-    const waiting = observing === 2 && hlog.length === 0;
+    const waiting = observing === 1 && hlog.length === 0;
     mounted = true;
     cbs.forEach((cb) => cb());
     const hidden = hlog.filter((l) => l.indexOf('hide #comm') === 0).map((l) => +l.slice(10));
-    check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment, hide command rows 15-30 of an "undefined" #comm15 and stop observing', waiting && disconnected === 2 && hlog[0] === 'css vertical-align=' && J(hidden) === J(Array.from({ length: 16 }, (_, i) => 15 + i)) && Array.isArray(hc['bannedUserUIDs']), J({ observing, disconnected, hlog }));
+    check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment and stop observing; no command row hidden', waiting && disconnected === 1 && hlog[0] === 'css vertical-align=' && hidden.length === 0 && Array.isArray(hc['bannedUserUIDs']), J({ observing, disconnected, hlog }));
+    /* #266 FX-UI-03: a chat command stored as the text "undefined" (old saves) keeps its default where the commands are read
+     * (load and import, hotkeys-setup.js _lmCommandsMerge); other stored texts replace theirs, unknown ids and non-texts do not */
+    const ccm = { comm15: 'Feed me!', comm16: 'Split', comm17: 'x' };
+    const hsMerge = vm.runInContext('({' + sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js').members('_lmCommandsMerge') + '})', vm.createContext({ chatCommand: ccm, Object }));
+    hsMerge._lmCommandsMerge({ comm15: 'undefined', comm16: 'Go', comm17: 5, comm99: 'z' });
+    check('#266 FX-UI-03: a command stored as "undefined" keeps its default (rows 15-30 were hidden for it after the fact); a stored text replaces its default', J(ccm) === J({ comm15: 'Feed me!', comm16: 'Go', comm17: 'x' }), J(ccm));
 }
 if (groups.on()) {
     /* the menu helpers (modules/ui/menu.js, the whole script, after utils/html-escape.js): the menu opens on its main

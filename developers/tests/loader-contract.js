@@ -2042,7 +2042,7 @@ function verifyStartupCoordination() {
         _lmReleaseHeldInputs() { },
         _lmNoNav: () => false,
         _lmIsHkField: () => false,
-        _lmMouseHeld: {},
+        _lmMousePress: {},
         spectateBlind() { throw new Error('blind boom'); },
         changeUrl() { },
         drawRender: { resizeCanvas() { } },
