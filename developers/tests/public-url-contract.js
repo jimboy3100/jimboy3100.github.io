@@ -3422,7 +3422,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.1\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.2\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3736,7 +3736,91 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     c.open('stats');
     assert(text().includes('Stats could not be saved on this device'), 'a storage failure is shown, not thrown');
     assert(text().includes('Records by mode') && text().includes(':ffa'));
+    /* the Stats switch acts on the life in progress (one sampler at most); a life recorded only in part is not
+       stored, and switching recording on waits for the next life (#258 LDA-04/05-R01) */
+    const livesStored = () => JSON.parse(stored.get('LM_Delta_Stats') || '{"lives":[]}').lives.length;
+    const statsSwitch = (on) => {
+        const cb = all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox');
+        cb['checked'] = on;
+        for (const f of cb._ls['change'] || [])
+            f({});
+    };
+    const n0 = livesStored();
+    unit.mass = 100;
+    app.emit('spawn');
+    assert.equal(intervals(), 1);
+    statsSwitch(false);
+    assert(intervals() === 0 && stored.get('LM_Delta_Stats_Off') === '1', 'recording off stops the sampler of the life in progress');
+    statsSwitch(true);
+    assert.equal(intervals(), 0, 'recording on waits for the next life');
+    unit.mass = 999;
+    tick();
+    app.emit('death');
+    flush();
+    assert.equal(livesStored(), n0, 'on -> off -> on: the life is not stored');
+    statsSwitch(false);
+    app.emit('spawn');
+    assert.equal(intervals(), 0, 'no sampler for a life begun with recording off');
+    statsSwitch(true);
+    app.emit('death');
+    flush();
+    assert.equal(livesStored(), n0, 'off -> on: the life is not stored');
+    statsSwitch(false);
+    app.emit('spawn');
+    server.connected = false;
+    server.emit('connected', false, true);
+    server.connected = true;
+    server.emit('connected', true, false);
+    statsSwitch(true);
+    assert.equal(livesStored(), n0, 'a connection end while off stores nothing');
+    app.emit('spawn');
+    assert.equal(intervals(), 1, 'the next life is recorded');
+    app.emit('death');
+    flush();
+    assert.equal(livesStored(), n0 + 2, 'stored with the life whose save failed above (kept in memory), and none of the three left out');
+    app.emit('spawn');
+    click(button('Clear stats'));
+    unit.mass = 5000;
+    tick();
+    app.emit('death');
+    flush();
+    assert(!stored.has('LM_Delta_Stats'), 'a life in progress at a clear does not bring the cleared stats back');
+    failStore = true;
+    statsSwitch(false);
+    failStore = false;
+    assert(text().includes('Stats could not be saved on this device'), 'a failed preference save is shown');
+    statsSwitch(true);
+    unit.mass = 250;
     c.close();
+    /* a removed or replaced Delta app ends its observation: no sampler, pending death or listener is left, the
+       ended life is "stopped" (never a death) and a late call of the old app does nothing (#258 LDA-04/05-R02) */
+    const server3 = Object.assign(emitter(), { ws: 'wss://live-arena-abc1xyz.agar.io:443', connected: true });
+    const app3 = Object.assign(emitter(), { server: server3, unitManager: { activeUnit: { mass: 100, cells: [{}] } } });
+    app3.removeListener = () => { }; // its late calls still arrive
+    const server4 = Object.assign(emitter(), { ws: server3.ws, connected: true });
+    const app4 = Object.assign(emitter(), { server: server4, unitManager: { activeUnit: { mass: 300, cells: [{}] } } });
+    let cur = app3;
+    const timeouts = () => Array.from(timers.values()).filter(t => !t.interval).length;
+    const c3 = L.ldaCreateCompanion(Object.assign({}, env, { app: () => cur, doc: fakedom.makeDoc() }));
+    c3.ensure();
+    assert(c3.observer.connection() === 'abc1xyz' && intervals() === 1, 'a life in progress at attach is observed');
+    app3.emit('death');
+    assert(intervals() === 0 && timeouts() === 1, 'a death waits for its settle window');
+    cur = app4;
+    c3.ensure();
+    assert(lastLife()['how'] === 'stopped' && lastLife()['partial'] === true, 'the old app\'s life ends as stopped, not as a death');
+    assert(timeouts() === 0 && intervals() === 1 && server3.count() === 0, 'its settle and sampler are gone; the new app\'s life has one sampler');
+    assert.equal(c3.observer.connection(), 'abc1xyz', 'the same server through the new app stays one connection');
+    app3.emit('death');
+    app3.emit('spawn');
+    assert(intervals() === 1 && timeouts() === 0, 'a late call of the old app does nothing');
+    c3.ensure();
+    assert.equal(intervals(), 1, 'a repeated ensure keeps the one sampler');
+    cur = undefined;
+    c3.ensure();
+    assert(!c3.observer.available() && c3.observer.connection() === '' && intervals() === 0 && timeouts() === 0 && app4.count() === 0 && server4.count() === 0, 'a removed app: nothing is left');
+    assert.equal(lastLife()['how'], 'stopped');
+    c3.stop();
     /* ---- LDA-05 history panel: rejoin, share, favourite, note, filter ---- */
     session.history = [{ nick: 'A', tag: '', server: 'aaa', region: 'EU-London', mode: ':teams', at: now - 3 * 86400000 }, { nick: 'B', tag: '', server: 'bbb', region: 'US-Atlanta', mode: ':ffa' }];
     c.open('history');
@@ -3820,7 +3904,25 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     const v = all().find(e => e.tagName === 'VIDEO');
     for (const f of v._ls['error'] || [])
         f({});
-    assert(all().filter(e => e.tagName === 'VIDEO').length === 0 && text().includes('could not be loaded') && !button('Preview'), 'a failed video is not requested again');
+    assert(all().filter(e => e.tagName === 'VIDEO').length === 0 && text().includes('could not be loaded'), 'a failed video is not requested again by itself');
+    // #258 LDA-06-R03: Preview again is the explicit retry; an old preview's error cannot retire the newer one
+    click(button('Preview'));
+    const vA = all().find(e => e.tagName === 'VIDEO');
+    assert(vA && !text().includes('could not be loaded'), 'an explicit retry clears the mark');
+    const lateA = (vA._ls['error'] || []).slice();
+    click(button('Stop'));
+    assert.equal((vA._ls['error'] || []).length, 0, 'a released preview keeps no error listener');
+    for (const f of lateA)
+        f({});
+    assert(!text().includes('could not be loaded'), 'releasing a preview does not mark its URL failed');
+    click(button('Preview'));
+    const vB = all().find(e => e.tagName === 'VIDEO');
+    for (const f of lateA)
+        f({});
+    assert(all().find(e => e.tagName === 'VIDEO') === vB && vB !== vA && !text().includes('could not be loaded'), 'an old error of the same URL keeps the newer preview');
+    for (const f of vB._ls['error'] || [])
+        f({});
+    assert(all().filter(e => e.tagName === 'VIDEO').length === 0 && text().includes('could not be loaded'), 'the current preview\'s own error still counts');
     click(button('Use'));
     assert(text().includes('Video skin set.'));
     assert.equal(String(skins['skinA'].value), 'https://i.imgur.com/vidskin1.webm', 'set through Delta\'s skin field');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.1
+// @version      1.10.2
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -98,7 +98,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
  * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
  * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
  * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-const LDA_VERSION = "1.10.1";
+const LDA_VERSION = "1.10.2";
 const LDA_HISTORY_MAX = 10;
 const LDA_FAV_MAX = 20;
 const LDA_NOTE_MAX = 120;
@@ -202,7 +202,7 @@ const LDA_T = {
     cloudSaveHint: "[LM] Open Delta's settings and press Save to keep the loaded settings.",
     upload: "Upload",
     download: "Download",
-    statsRecord: "Record my stats on this device",
+    statsRecord: "Record my stats on this device (from the next life; History still counts lives and deaths)",
     statsSession: "This session",
     statsRecords: "Records by mode",
     statsWeeks: "Weekly",
@@ -218,7 +218,7 @@ const LDA_T = {
     statsStorage: "Stats could not be saved on this device (storage full or blocked).",
     statsBad: "Saved stats were unreadable and were reset.",
     statsUnavailable: "Delta's spawn and death events are not available: stats are off.",
-    end: { death: "death", connection: "connection ended", server: "server changed", stopped: "page closed" },
+    end: { death: "death", connection: "connection ended", server: "server changed", stopped: "stopped" },
     clearStats: "Clear stats",
     clearStatsConfirm: "Remove all recorded stats?",
     unknownMode: "unknown mode"
@@ -263,6 +263,8 @@ interface LdaStore { getItem(k: string): string | null; setItem(k: string, v: st
 interface LdaLife {
     start: number; end: number; how: LdaHow | ""; mode: string; key: string; peak: number; sum: number; n: number;
     rank: number; lbMs: number; series: number[]; stride: number; gaps: number; last: number; partial: boolean;
+    /* false once recording was off or the stats were cleared during this life: it is not stored in the stats */
+    keep: boolean;
 }
 interface LdaLifeSummary {
     at: number; ms: number; mode: string; peak: number; avg: number; rank: number; lbMs: number; how: LdaHow; gaps: number;
@@ -277,7 +279,7 @@ interface LdaGap { id: string; reason: string; detail: string }
 interface LdaVideoLib { v: 1; fav: string[]; recent: string[] }
 interface LdaHistoryFilter { mode: string; region: string; days: number; fav: boolean }
 interface LdaObserverHooks { life(l: LdaLife): void; connected(key: string): void; ended(key: string): void }
-interface LdaObserver { attach(): boolean; available(): boolean; life(): LdaLife | null; connection(): string; stop(): void }
+interface LdaObserver { attach(): boolean; available(): boolean; life(): LdaLife | null; connection(): string; withhold(): void; stop(): void }
 interface LdaEnv {
     doc: Document;
     now(): number;
@@ -541,10 +543,12 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
     let pendingKey: string | null = null;
     let key = "", mode = "";
     const subs: Array<[LdaEventSource, string, LdaFn]> = [];
-    function sub(src: LdaEventSource, ev: string, fn: LdaFn): void {
+    /* a callback acts only for the app it was added on: a late call from a replaced app is ignored */
+    function sub(owner: LmDeltaApp, src: LdaEventSource, ev: string, fn: LdaFn): void {
         if (typeof src.on !== "function") throw new Error("no events");
-        src.on(ev, fn);
-        subs.push([src, ev, fn]);
+        const scoped: LdaFn = (...args: unknown[]) => { if (app === owner) fn(...args); };
+        src.on(ev, scoped);
+        subs.push([src, ev, scoped]);
     }
     function detach(): void {
         for (const [src, ev, fn] of subs.splice(0)) {
@@ -611,8 +615,9 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
         if (life && !life.end) return;
         if (life) resolveDeath();
         if (life) finish("connection");
-        life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial };
-        if (sampling()) {
+        const keep = sampling();
+        life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep };
+        if (keep) {
             sampler = env.setInterval(sample, LDA_SAMPLE_MS);
             sample();
         }
@@ -638,23 +643,35 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
         const m = env.modeOf(v);
         if (m) mode = m;
     }
+    /* the connection as the current app reports it; without one it ends */
+    function endConnection(): void {
+        const old = key;
+        key = "";
+        if (old) hooks.ended(old);
+    }
     function attach(): boolean {
         const a = env.app();
         if (a && a === app) return ok;
+        /* the app was removed or replaced: the observation of the old one ends here (a life as "stopped", never
+           a death; its pending death check and sampler with it) and its mode is not carried over */
+        if (life) finish("stopped");
+        mode = "";
         detach();
-        if (!a || typeof a.on !== "function" || !a.server || typeof a.server.on !== "function") return false;
+        if (!a || typeof a.on !== "function" || !a.server || typeof a.server.on !== "function") { endConnection(); return false; }
         app = a;
         try {
-            sub(a, "spawn", onSpawn);
-            sub(a, "death", onDeath);
-            sub(a.server, "connected", onConnection);
-            sub(a.server, "ws", onConnection);
-            sub(a.server, "gameMode", onMode);
+            sub(a, a, "spawn", onSpawn);
+            sub(a, a, "death", onDeath);
+            sub(a, a.server, "connected", onConnection);
+            sub(a, a.server, "ws", onConnection);
+            sub(a, a.server, "gameMode", onMode);
         } catch (_) {
             detach();
+            endConnection();
             return false;
         }
         ok = true;
+        /* the same server through the new app keeps its connection (no new visit); another one ends it */
         onConnection();
         if (liveUnit()) begin(true);
         return true;
@@ -664,11 +681,16 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
         available: () => ok,
         life: () => life,
         connection: () => key,
+        /* recording switched off or the stats cleared: the current life is not stored, and without recording its
+           sampler stops; switching recording on waits for the next life */
+        withhold(): void {
+            if (life) life.keep = false;
+            if (!sampling()) stopSampler();
+        },
         stop(): void {
             if (life) finish("stopped");
-            const old = key;
-            key = "";
-            if (old) hooks.ended(old);
+            endConnection();
+            mode = "";
             detach();
         }
     };
@@ -822,6 +844,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     const video = ldaVideoLoad(read(LDA_VIDEO_KEY));
     const videoFailed = new Set<string>();
     let preview: HTMLVideoElement | null = null, previewUrl = "", videoNote = "";
+    let previewError: (() => void) | null = null;
     let target: "skinA" | "skinB" = "skinA";
     const filter: LdaHistoryFilter = { mode: "", region: "", days: 0, fav: false };
     const chal: { state: "idle" | "loading" | "ready" | "none" | "error"; day: LdaDay | null; utcDay: number; gen: number } = { state: "idle", day: null, utcDay: -1, gen: 0 };
@@ -829,12 +852,13 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
 
     const observer = ldaObserver(env, {
         life(l: LdaLife): void {
-            if (!statsOff) {
+            /* only a life recorded from its start to its end; the history keeps counting lives and deaths */
+            if (l.keep && !statsOff) {
                 sessionLives.unshift(ldaStatsRecord(stats, l));
                 if (sessionLives.length > LDA_LIVES_MAX) sessionLives.length = LDA_LIVES_MAX;
                 statsSaveFailed = !write(LDA_STATS_KEY, JSON.stringify(stats));
             }
-            if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.peak)) env.saveSession();
+            if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0)) env.saveSession();
             refresh(["stats", "challenges", "history"]);
         },
         connected(key: string): void {
@@ -1136,8 +1160,12 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         const ses = ldaStatsSummary(sessionLives);
         if (ses) add(body, el("p", "lm-cmp-hint", LDA_T.statsSession + ": " + ses));
     }
+    /* a preview's error counts only while that element is the current preview: releasing it (which empties its
+       source) or an earlier preview of the same URL cannot mark the URL failed or stop the newer preview. A failed
+       URL keeps its Preview button: pressing it again is the only retry */
     function startPreview(u: string): void {
         releasePreview();
+        videoFailed.delete(u);
         const v = el("video", "lm-cmp-video");
         v.muted = true;
         v.loop = true;
@@ -1147,11 +1175,14 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         v.crossOrigin = "anonymous";
         v.setAttribute("muted", "");
         v.setAttribute("playsinline", "");
-        v.addEventListener("error", () => {
+        const onError = (): void => {
+            if (preview !== v) return;
             videoFailed.add(u);
-            if (previewUrl === u) releasePreview();
+            releasePreview();
             refresh(["skins"]);
-        });
+        };
+        v.addEventListener("error", onError);
+        previewError = onError;
         v.src = u;
         preview = v;
         previewUrl = u;
@@ -1161,6 +1192,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         preview = null;
         previewUrl = "";
         if (!v) return;
+        if (previewError) { try { v.removeEventListener("error", previewError); } catch (_) { } previewError = null; }
         try { v.pause(); } catch (_) { }
         try { v.removeAttribute("src"); v.load(); } catch (_) { }
         if (v.parentNode) v.parentNode.removeChild(v);
@@ -1199,6 +1231,8 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         });
         if (videoNote) add(body, el("p", "lm-cmp-warn", videoNote));
         const urls = video.fav.concat(video.recent.filter(u => video.fav.indexOf(u) < 0));
+        /* failure marks only for URLs still in the library */
+        for (const u of Array.from(videoFailed)) if (urls.indexOf(u) < 0) videoFailed.delete(u);
         if (!urls.length) add(body, el("p", "lm-cmp-hint", LDA_T.videoEmpty));
         for (const u of urls) videoRow(body, u);
         add(body, el("p", "lm-cmp-hint", LDA_T.videoCatalogue));
@@ -1219,7 +1253,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         star.setAttribute("aria-pressed", isFav ? "true" : "false");
         add(top, el("span", "lm-cmp-url", u));
         if (videoFailed.has(u)) add(top, el("span", "lm-cmp-warn", LDA_T.videoFailed));
-        else btn(top, previewUrl === u ? LDA_T.videoStop : LDA_T.videoPreview, () => { if (previewUrl === u) releasePreview(); else startPreview(u); render(); });
+        btn(top, previewUrl === u ? LDA_T.videoStop : LDA_T.videoPreview, () => { if (previewUrl === u) releasePreview(); else startPreview(u); render(); });
         btn(top, LDA_T.videoUse, () => {
             const r = ldaApplySkin(env, target, u);
             videoNote = r === "applied" ? LDA_T.videoApplied : r === "rejected" ? LDA_T.videoRejected : LDA_T.videoNoField;
@@ -1280,7 +1314,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         add(lab, doc.createTextNode(" " + LDA_T.statsRecord));
         cb.addEventListener("change", () => {
             statsOff = !cb.checked;
-            if (statsOff) write(LDA_STATS_OFF_KEY, "1");
+            if (statsOff) { statsSaveFailed = !write(LDA_STATS_OFF_KEY, "1"); observer.withhold(); }
             else drop(LDA_STATS_OFF_KEY);
             render();
         });
@@ -1313,6 +1347,8 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
             if (!env.confirm(LDA_T.clearStatsConfirm)) return;
             stats = ldaStatsEmpty();
             sessionLives.length = 0;
+            /* the life in progress began before the clear: it is not stored */
+            observer.withhold();
             openChart.clear();
             statsBad = false;
             drop(LDA_STATS_KEY);
@@ -3776,7 +3812,9 @@ win.LM_PRIVATE_SERVER_URL = "wss://ffa.legendmod.ml:8080";
         store: () => { try { return localStorage; } catch (_) { return null; } },
         rank: () => {
             const n = document.querySelector("#leaderboard-hud .me .n");
-            const v = n ? parseInt(n.textContent || "", 10) : 0;
+            /* a hidden leaderboard keeps its last row: only a shown row is a rank */
+            if (!n || (typeof n.getClientRects === "function" && n.getClientRects().length === 0)) return 0;
+            const v = parseInt(n.textContent || "", 10);
             return v > 0 && v < 1000 ? v : 0;
         },
         mode: () => lmDeltaMode(document, win.app),
