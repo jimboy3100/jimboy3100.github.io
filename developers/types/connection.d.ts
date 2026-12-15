@@ -1231,6 +1231,8 @@ interface LmConnection {
     untranslateX(x: number): number;
     untranslateY(x: number): number;
     vanillaskins(y: string | null | undefined, g: string | null | undefined, cellColor?: string | null | undefined): void;
+    _lmVanillaResolver(): LmVanillaSkinResolverCache;
+    _lmNameVanillaSkin(y: string): LmNameVanillaSkin | null;
     /* LMexpress/engine/core/world/world-init.ts */
     _lmMePt?: { x: number; y: number; mass: number; } | undefined;
     init(): void;
