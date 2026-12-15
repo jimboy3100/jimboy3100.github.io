@@ -9366,6 +9366,47 @@ if (groups.on()) {
         const autoGuest = uiSrc.indexOf("button(L('game2.pacc.auto')") >= 0 && uiSrc.indexOf("button(L('game2.pacc.auto')") < (elM ? elM.index : -1);
         check('#240 owner 7686664473: the profile account menu shows the game\'s own login options (Expanding Land: Automatic and Guest, said; an Agar.io account given asks for a choice, unchanged; the saved Agar.io accounts and their add buttons only on Agar.io)', !!elM && autoGuest && /lmMbAccList\(\)/.test(elM[1] || '') && /game2\.mbAcc\.addGoogle/.test(elM[1] || '') && /game2\.pacc\.reauth/.test(elM[1] || ''));
     }
+    /* #240 PACC-UI-02 (owner 2026-12-15): one Play button in the main menu and no sign-in panel; P1 signs in from
+     * its profile badge's menu, which presses the main login's own entry points (#gplusLogin, master.facebookLogin,
+     * the Discord button): the game's providers (Agar.io Google + Facebook, Expanding Land Google + Discord), only
+     * while P1 is logged out, never while a Multibox player's sign-in popup is open */
+    {
+        const el = (id) => ({ id, clicks: 0, click() { this.clicks++; } });
+        const uiOf = (s, o) => {
+            const g = el('gplusLogin'), d = el('discord'), fb = [];
+            const ids = { gplusLogin: g, helloContainer: { getAttribute: (a) => (a === 'data-logged-in' ? (o.loggedIn ? '1' : '0') : null) } };
+            if (o.app)
+                ids['lm-android-hide-gplus'] = {};
+            s.ctx['document'] = { getElementById: (id) => ids[id] || null, querySelector: (q) => (o.discord && q === '#socialLoginContainer .btn-discord' ? d : null), addEventListener() { } };
+            s.ctx['master']['facebookLogin'] = function (...a) { fb.push(a); };
+            return { g, d, fb, prov: () => s.fn('lmMbMainSignInProviders')().join(), go: (p) => s.fn('lmMbMainSignIn')(p) };
+        };
+        const sA = scene([], null, Object.assign({}, p1));
+        const a = uiOf(sA, {});
+        const agarList = a.prov(), okG = a.go('google') && a.g.clicks === 1, okF = a.go('facebook') && a.fb.length === 1 && a.fb[0].length === 0;
+        const inList = uiOf(sA, { loggedIn: true }).prov();
+        const appList = uiOf(sA, { app: true }).prov();
+        sA.ctx['MultiPending'] = {};
+        const busy = uiOf(sA, {}), busyGo = busy.go('google');
+        const okBusy = busyGo === false && busy.g.clicks === 0 && sA.toasts.some((t) => /game2\.mbAcc\.busy/.test(t));
+        const sE = scene([], null, Object.assign({}, p1));
+        sE.lm['serverType'] = 'expandingland';
+        const e = uiOf(sE, { discord: true });
+        const elList = e.prov(), okD = e.go('discord') && e.d.clicks === 1 && e.fb.length === 0;
+        const elNoDiscord = uiOf(sE, {}).prov();
+        const page = fs.readFileSync(path.join(__dirname, '..', '..', 'play.html'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'master.css'), 'utf8');
+        const uiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+        const menuBtns = /<div class="form-group" id="agario-main-buttons">([\s\S]*?)<div id="settings"/.exec(page);
+        const mb = menuBtns ? menuBtns[1] || '' : '';
+        const okPage = (mb.match(/class="btn btn-play btn-primary/g) || []).length === 1 && /class="btn btn-play-guest[^"]*" hidden aria-hidden="true" tabindex="-1"/.test(mb) &&
+            mb.indexOf('btn-login-play') === -1 && /<div id="socialLoginContainer">/.test(mb) && /id="gplusLogin"/.test(mb) &&
+            /#socialLoginContainer \.btn-login,\.btn-play-guest\[hidden\] \{\s*display: none !important;/.test(css) &&
+            !/\[data-logged-in="0"\] \.btn-play[ ,{]/.test(css) && !/\[data-logged-in="0"\] \.btn-play-guest/.test(css);
+        const okMenu = /if \(v\.slot === 1\) \{[\s\S]{0,400}?lmMbMainSignInProviders\(\)\.forEach\([\s\S]{0,300}?closeAccMenu\(\);\s*lmMbMainSignIn\(prov\);/.test(uiSrc2);
+        const okLists = agarList === 'google,facebook' && inList === '' && appList === 'facebook' && elList === 'google,discord' && elNoDiscord === 'google';
+        check('#240 PACC-UI-02: one Play button in the main menu (Play as Guest kept hidden for the scripts that press it, no Login and Play, no visible sign-in panel: its entry points stay); P1\'s badge menu signs in with the game\'s providers (Agar.io Google + Facebook, Expanding Land Google + Discord) through those same entry points, only while P1 is logged out, no Google where the app hides it, and not while a Multibox player\'s popup is open', okLists && okG && okF && okD && okBusy && okPage && okMenu, JSON.stringify({ agarList, inList, appList, elList, elNoDiscord, okG, okF, okD, okBusy, okPage, okMenu }));
+    }
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
     const get9 = s9.fn('lmMbPaccGet');
