@@ -193,8 +193,9 @@ interface LmApplication {
     addInputBox(id: string, name: LmSettingKey, holder: string, callback: LmAppCallback): void;
     /* the reset button of a text box: value is its default, eventName the box's event that applies it */
     _lmAddInputReset(input: HTMLElement | null, value: unknown, eventName: 'change' | 'input'): void;
-    /* the dropdown of a setting with a menu in LM_SETTINGS_SCHEMA (its options and their text keys; title settings.<name>) */
-    addChoiceBox(id: string, name: LmSettingKey): void;
+    /* the dropdown of a setting with a menu in LM_SETTINGS_SCHEMA (its options and their text keys; title settings.<name>);
+     * the older form of scripts passes the title key and [value, text key] pairs */
+    addChoiceBox(id: string, name: LmSettingKey, oldLabel?: string, oldChoices?: [string | number, string][]): void;
     _lmChoiceSync(name: LmSettingKey): void;
     switchMenuTabs(t: LmJq, e: string): void;
     getQuality(value: string): void;

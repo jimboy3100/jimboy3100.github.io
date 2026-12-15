@@ -1978,7 +1978,9 @@ let mfxRun: Promise<void> = Promise.resolve();
         toastr: { info() { }, warning() { } },
         LM: { utils: { escapeHtml: (s: string) => String(s) } },
         lmT: (k: string) => k,
-        lmSessionType: () => 'live'
+        lmSessionType: () => 'live',
+        /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
+        lmSetting: testHelpers.realSettingModel().lmSetting
     });
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     type Mfx = { start(): boolean; stop(): void; state(): string; _test: { timers(): { sampler: boolean } } };

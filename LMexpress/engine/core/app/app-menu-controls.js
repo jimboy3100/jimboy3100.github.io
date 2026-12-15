@@ -175,13 +175,20 @@
          * physics). The select has the setting's id, so the Settings search, the presets and the profiles
          * find it as they find a slider, and a change goes through setSettings like a switch.
          * Its options and their names are the setting's menu in LM_SETTINGS_SCHEMA, its title settings.<name>.
-         * It shows the player's choice (lmSettingsUserView, _lmChoiceSync), not a value an override forces
-         * for a while. */
-        addChoiceBox(id, name) {
-            var def = lmSetting(name), menu = def ? def.menuEntries() : null;
-            if (!def || !menu || document.getElementById(name))
+         * The older form addChoiceBox(id, name, label, choices) of scripts (#253 RECHECK-253-01) still works: its
+         * title key and its [value, text key] pairs are used as before, each value checked by the setting's model
+         * (one the setting refuses is left out). It shows the player's choice (lmSettingsUserView, _lmChoiceSync),
+         * not a value an override forces for a while. */
+        addChoiceBox(id, name, oldLabel, oldChoices) {
+            var def = lmSetting(name);
+            if (!def || document.getElementById(name))
                 return;
-            var app = this, num = typeof def.def === 'number', label = 'settings.' + name;
+            var d = def, menu = Array.isArray(oldChoices)
+                ? oldChoices.filter(function (c) { return Array.isArray(c) && d.fit(c[0]) === c[0]; }).map(function (c) { return [String(c[0]), String(c[1])]; })
+                : def.menuEntries();
+            if (!menu || !menu.length)
+                return;
+            var app = this, num = typeof def.def === 'number', label = typeof oldLabel === 'string' && oldLabel ? oldLabel : 'settings.' + name;
             var box = $('<div class="input-box lm-choice-box"></div>');
             $('<span class="title-box"></span>').attr('data-i18n', label).text(lmT(label)).appendTo(box);
             var sel = $('<select class="form-control"></select>').attr('id', name).appendTo(box);

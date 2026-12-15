@@ -792,6 +792,12 @@ class LmSetting {
         }
         return typeof value === typeof def ? value : undefined;
     }
+    /* value made to fit the setting, else the default: what a reader that needs a usable value takes (a
+     * value a script wrote unchecked, a missing one) */
+    orDefault(value: unknown): unknown {
+        var f = this.fit(value);
+        return f !== undefined ? f : this.def;
+    }
     /* the value the game uses now (an override's forced value while one holds the key) */
     effective(): unknown { return (defaultmapsettings as LmSettingsByName)[this.key]; }
     /* the player's value: the one a save keeps (the live one while no override holds the key) */

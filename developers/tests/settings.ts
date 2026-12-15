@@ -607,7 +607,7 @@ if (groups.on()) {
         getElementById: (id: string) => hb.head.kids.find((e) => e.id === id) || null,
         createElement: (): HbStyle => ({ id: '', textContent: '' })
     };
-    const hctx = vm.createContext({ Math, document: hb, defaultmapsettings: { hudBlur: 0 } }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
+    const hctx = vm.createContext({ Math, Number, document: hb, defaultmapsettings: { hudBlur: 0 }, lmSetting: testHelpers.realSettingModel().lmSetting }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
     const A = vm.runInContext('({\n' + mainAst.span('applyHudBlur') + '\n})', hctx) as { applyHudBlur(): void };
     A.applyHudBlur();
     const off = hb.head.kids.length === 0;
@@ -728,10 +728,10 @@ if (groups.on()) {
     const badText = menus.filter((k) => Object.values(SCH[k]!.menu!).some((x) => !/^(settings|pkg)\.[\w.]+$/.test(x)));
     const calls = Array.from(main.matchAll(/addChoiceBox\("[^"]+", "(\w+)"([^)]*)\)/g), (m) => [m[1]!, m[2]!] as const);
     const noMenu = calls.filter((c) => menus.indexOf(c[0]) < 0 || c[1] !== '').map((c) => c[0]);
-    const model = vm.runInContext('(function () { var s = lmSetting("massFormat"), n = lmSetting("noSuchSetting"); return [n === null, s === lmSetting("massFormat"), s.fit("2") === lmSettingValue("massFormat", "2"), s.fit(9), s.def === LM_SETTINGS_DEFAULTS.massFormat, JSON.stringify(s.range), s.saved() === lmSettingsUserView().massFormat, s.effective() === defaultmapsettings.massFormat, JSON.stringify(lmSetting("renderBackend").menuEntries().map(function (e) { return e[0]; }))]; })()', ctx) as unknown[];
+    const model = vm.runInContext('(function () { var s = lmSetting("massFormat"), n = lmSetting("noSuchSetting"); return [n === null, s === lmSetting("massFormat"), s.fit("2") === lmSettingValue("massFormat", "2"), s.fit(9), s.def === LM_SETTINGS_DEFAULTS.massFormat, JSON.stringify(s.range), s.saved() === lmSettingsUserView().massFormat, s.effective() === defaultmapsettings.massFormat, JSON.stringify(lmSetting("renderBackend").menuEntries().map(function (e) { return e[0]; })), s.orDefault("x") === s.def, lmSetting("hudBlur").orDefault(99), lmSetting("obsStatsBg").orDefault("url(x)")]; })()', ctx) as unknown[];
     check('#253 D: dropdowns from the schema menu (' + menus.length + ' settings, ' + calls.length + ' dropdowns): valid values, text keys, every dropdown declared; lmSetting is the one setting model',
         menus.length >= 12 && calls.length >= 12 && !badVal.length && !badText.length && !noMenu.length &&
-        J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]']), J([badVal, badText, noMenu, model]));
+        J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]', true, 8, 'green']), J([badVal, badText, noMenu, model]));
 }
 if (groups.on()) {
     const keep = S.mbInactive;
@@ -2360,10 +2360,15 @@ const setCount = (n: number) => { S.profileNumber = n; P.setProfileCount(); };
 const r29Ctx = ctx as unknown as Record<string, unknown>;
 const r29Was = r29Ctx['LM'];
 let r29Pushes = 0;
-r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; } } });
+/* #266 FX-SET-10: the transaction hands its stored record before and after to the history owner (the gameplay save after
+ * it compares with the stored record, which has the new count already): one entry with the count change */
+const r29Hist: Array<[string, unknown, unknown]> = [];
+r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; }, recordHistory(bag: string, cur: Record<string, unknown>, _c: boolean, base: Record<string, unknown>) { r29Hist.push([bag, base && base['profileNumber'], cur && cur['profileNumber']]); } } });
 setCount(30);
 setCount(30);
 check('#254 BGI-R29: a profile count change tells the cross-domain sync once it is stored; the same count again tells nothing', r29Pushes === 1, J({ r29Pushes }));
+check('#266 FX-SET-10: a count-only change is recorded in the settings history once, from the stored count before it to the new one',
+    J(r29Hist) === J([['ogarioSettings', 15, 30]]), J(r29Hist));
 if (r29Was === undefined) delete r29Ctx['LM']; else r29Ctx['LM'] = r29Was;
 check('15 -> 30: 15 new default profiles, the list shows 30, the selection stays', nicks().length === 30 && J(nicks().slice(0, 15)) === J(range(0, 15)) && nicks()[29] === 'Profile #30' && dom.skins.length === 30 && P.selectedProfile === 12);
 check('the typed nick/skin were kept before the change', (P.savedFields || 0) >= 1);
@@ -3026,7 +3031,21 @@ if (groups.on()) {
             run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
             const held = build() + ';' + String(S['cellPhysicsMode']);
             check('cell physics dropdown: built into its group as a select (form-control) with the three choices, it shows the setting; under an override the player\'s choice',
-                plain === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid' && held === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid;classic', [plain, held]);
+                plain === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid' && held === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid;classic', [plain, held]);            /* #253 RECHECK-253-01: the older four-argument form of scripts: its title key and pairs are used (a value the
+             * setting refuses is left out), also for a setting without a schema menu */
+            run("lmSettingsClearOverrides('t126')");
+            const legacy = (name: string, label: string, pairs: unknown[]): string => {
+                page.kids.length = 0;
+                const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as { addChoiceBox(...a: unknown[]): void };
+                builder.addChoiceBox('.animationGroup', name, label, pairs);
+                const box = all(page, []).find((x) => x.attrs['class'] === 'input-box lm-choice-box');
+                const sel = all(page, []).find((x) => x.attrs['id'] === name);
+                return !box || !sel ? 'none' : all(box, []).filter((x) => x.attrs['data-i18n']).map((x) => (x.attrs['value'] !== undefined ? x.attrs['value'] + '=' : '') + x.attrs['data-i18n']).join();
+            };
+            const oldMenu = legacy('cellPhysicsMode', 'my.title', [['classic', 'my.a'], ['bogus', 'my.b'], ['liquid', 'my.c']]);
+            const noMenu = legacy('fpsLimit', 'my.fps', [[0, 'my.off'], [60, 'my.60'], [-5, 'my.bad']]);
+            check('#253 RECHECK-253-01 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu',
+                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60', [oldMenu, noMenu]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
@@ -3219,6 +3238,8 @@ if (groups.on()) {
             api: { getContext: () => ctxName, isPlaying: () => !!LMf.play }
         }
     };
+    /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
+    g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/obs-stats.js'), 'utf8'), vm.createContext(g), { filename: 'obs-stats.js' });
     type ObsLine = { label: string; value: string };
@@ -3494,6 +3515,8 @@ if (groups.on()) {
         lmMbUnits: (out: unknown[]) => { out.length = 0; for (const u of mbUnits) out.push(u); return out; },
         LMEvents: { on: (n: string, fn: (d: { key: string }) => void) => { if (n === 'settingsChange') settingsCbs.push(fn); } }
     };
+    /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
+    g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
     type MfxApi = {
@@ -5766,7 +5789,10 @@ if (groups.on()) {
         LM_THEME_SCHEMA: { mainColor: { color: true } },
         lmThemeValue: (_k: string, v: unknown) => v,
         lmThemeValueEqual: (a: unknown, b: unknown) => a === b,
-        lmSettingsUserView: () => sLive,
+        /* the real session override layer (setting-writer.js, run below): the preview's sounds are held there */
+        lmSettingsUserView: () => (twCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
+        lmSettingValue: (_k: string, v: unknown) => v, lmSchemaBoolean: (v: unknown) => v === true, lmCellPhysicsSync() { },
+        lmCellPhysicsFromJelly: () => undefined,
         lmSettingsCommit() { }, lmStoredObjectView: (v: unknown) => !!v && typeof v === 'object',
         readLocalStorageJSON: () => null, lmEndPerfMode: () => false, lmFoldLegacySettings: () => false,
         lmHudAdoptOld: () => false, lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
@@ -5793,6 +5819,7 @@ if (groups.on()) {
     (twCtx['application'] as Record<string, unknown>)['setCommandSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setvirusSound'] = () => { };
     vm.createContext(twCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), twCtx, { filename: 'setting-writer.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
     const appTw = twCtx['application'] as { saveSettings(o: unknown, k: string): unknown; exportSettings(): void };
@@ -5803,6 +5830,8 @@ if (groups.on()) {
     };
     const started = twApi.preview({ theme: { mainColor: '#222222' }, sounds: { messageSound: 'https://example.com/preview.mp3' } }, 'PvTest', 15000);
     const liveDuringPv = sLive['messageSound'] === 'https://example.com/preview.mp3' && tLive['mainColor'] === '#222222';
+    const heldOf = (): string => Object.entries((twCtx['lmSettingsHeldSnapshot'] as () => Record<string, { owner: string }>)()).map(([k, h]) => k + ':' + h.owner).join();
+    const heldDuring = heldOf();
     sLive['showGrid'] = true;
     appTw.saveSettings(sLive, 'ogarioSettings');
     const storedSoundDuringPv = (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'];
@@ -5813,9 +5842,19 @@ if (groups.on()) {
     twApi.keep();
     const storedAfterKeep = (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'];
     const themeAfterKeep = (JSON.parse(st.getItem('ogarioThemeSettings')!) as Record<string, unknown>)['mainColor'];
+    const heldAfterKeep = heldOf();
+    /* #253 Workstream D: Revert gives the player's sound back through the same layer, nothing stored changes */
+    (twCtx['LMThemeWorkshop'] as { revert(): void }).revert();
+    twApi.preview({ theme: { mainColor: '#333333' }, sounds: { messageSound: 'https://example.com/other.mp3' } }, 'PvTest2', 15000);
+    const liveDuringPv2 = sLive['messageSound'];
+    (twCtx['LMThemeWorkshop'] as { revert(): void }).revert();
+    const afterRevert = [sLive['messageSound'], (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'], heldOf()];
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
-        started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
-        J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+        started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222' &&
+        /* #253 D: the preview's sound is an override of the shared layer (owner themeworkshop), Keep and Revert end it */
+        heldDuring === 'messageSound:themeworkshop' && heldAfterKeep === '' && liveDuringPv2 === 'https://example.com/other.mp3' &&
+        J(afterRevert) === J(['https://example.com/preview.mp3', 'https://example.com/preview.mp3', '']),
+        J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep, heldDuring, heldAfterKeep, liveDuringPv2, afterRevert }));
     /* #253 RC-10/11 (ROOT-A11-03): with the big minimap on (temporary, only the effective geometry: settings-theme.js
      * lmMiniMapW) the Theme Workshop's capture of the current theme (its package, a saved preset, a share) and the
      * settings export carry the chosen width the theme keeps, as the save does; they read the theme (a chosen 400: 400) */

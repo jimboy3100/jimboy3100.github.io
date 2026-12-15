@@ -183,8 +183,15 @@
     function app(): LmApplication | null { return root.application || null; }
     function sess(): string { return typeof lmSessionType === 'function' ? lmSessionType() : 'live'; }
     function T(k: string, v?: unknown): string { return typeof lmT === 'function' ? lmT(k, v) : k; }
+    /* a setting's live value as the schema takes it, else its default (#253 Workstream D: lmSetting, the one
+     * definition of the choices, ranges and defaults; this file loads after the core) */
+    function val(k: 'musicFxColor' | 'musicFxStyle' | 'musicFxIntensity' | 'musicFxVolume' | 'volMaster'): unknown {
+        var s = S(), d = lmSetting(k);
+        if (!d) throw new Error('musicfx: no setting ' + k);
+        return d.orDefault(s ? s[k] : undefined);
+    }
     function colorHex(): string {
-        var s = S(), c = s ? String(s.musicFxColor || 'pink') : 'pink';
+        var c = String(val('musicFxColor'));
         if (c === 'team') {
             var oc = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? String(ogarcopythelb.color || '') : '';
             return /^#[0-9a-fA-F]{6}$/.test(oc) ? oc.slice(1).toLowerCase() : COLORS['cyan']!;
@@ -192,11 +199,9 @@
         return COLORS[c] || COLORS['pink']!;
     }
     function ownLook(): void {
-        var s = S();
-        own.style = s && STYLE_CH[String(s.musicFxStyle)] ? String(s.musicFxStyle) : 'spectrum';
+        own.style = String(val('musicFxStyle'));
         own.color = '#' + colorHex();
-        var it = s ? Number(s.musicFxIntensity) : 0.7;
-        own.intensity = it >= 0.2 && it <= 1 ? it : 0.7;
+        own.intensity = Number(val('musicFxIntensity'));
     }
     function enabled(): boolean { var s = S(); return !!(s && s.musicFx); }
     function showOthers(): boolean { var s = S(); return !s || s.musicFxShowOthers !== false; }
@@ -215,10 +220,7 @@
     function volume(): number {
         var s = S();
         if (!s || s.musicFxMuted) return 0;
-        var v = Number(s.musicFxVolume), m = Number(s.volMaster);
-        v = v >= 0 && v <= 1 ? v : 0.5;
-        m = m >= 0 && m <= 1 ? m : 1;
-        return v * m;
+        return Number(val('musicFxVolume')) * Number(val('volMaster'));
     }
     function applyVolume(): void {
         if (A.gain) { var v = volume(); if (Math.abs(A.gain.gain.value - v) > 0.001) A.gain.gain.value = v; }

@@ -450,10 +450,17 @@
                 }
             }
             if (!committed) return;
-            /* #254 BGI-R29: the count and the list were stored here, so the gameplay save after it found no change
-             * and the other sites were never told: told once the whole change is stored (syncPushNow waits 1.2 s
-             * and takes one push for a slider drag) */
+            /* #254 BGI-R29 / #266 FX-SET-10: the count and the list were stored here, so the gameplay save after it found
+             * no change: this transaction hands its stored record before and after to the history (one entry, the count
+             * change; recordHistory tells the other sites), and the other sites are told once the whole change is stored
+             * (syncPushNow waits 1.2 s and takes one push for a slider drag, also when only the list changed) */
             var lsSync = window.LM && window.LM.settings;
+            if (lsSync && typeof lsSync.recordHistory === 'function' && settingsWrite) {
+                try {
+                    var before: unknown = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw), after: unknown = JSON.parse(settingsWrite.text);
+                    if (before && typeof before === 'object' && after && typeof after === 'object') lsSync.recordHistory('ogarioSettings', after, true, before);
+                } catch (eH) { }
+            }
             if (lsSync && typeof lsSync.syncPushNow === 'function') lsSync.syncPushNow(false);
             var list = $('#skins');
             if (list.length) {
