@@ -19809,7 +19809,7 @@ groups.on() && (function elDeferredDeath() {
         check('#232 ARCH-03 D5: the real scripts load', false, e instanceof Error ? e.message : String(e));
         return;
     }
-    const make = (multibox = false) => {
+    const make = (multibox = false, autoResp = false) => {
         let nowMs = 10000;
         const timers = [];
         const log = [];
@@ -19845,7 +19845,7 @@ groups.on() && (function elDeferredDeath() {
                 t.done = true; },
             $: jq, document: { getElementById: () => null },
             legendmod: lm, LM: lm, ogario: lm, application: app, drawRender: {}, core: {},
-            defaultmapsettings: { autoResp: false }, ogarcopythelb: { nick: 'P1' }, profiles: [],
+            defaultmapsettings: { autoResp }, ogarcopythelb: { nick: 'P1' }, profiles: [],
             userBots: { isAlive: true, startedBots: false }, connectionBots: { send() { } }, smartbotslimited: false, agarCaptcha: { requestCaptcha() { } },
             _DEATH_SLOWMO_ANIM: 600, _isExpandingLandClient: () => el.on,
             lmOpcodeReaders: { ownCell32: (d, s) => (d.byteLength >= s + 4 ? d.getUint32(s, true) : null) },
@@ -19985,6 +19985,23 @@ groups.on() && (function elDeferredDeath() {
         p.runMs(700);
         steps.push(st());
         check('#253 ROOT-A02-10 / #266 FX-BOOT-10: P1\'s life state and start follow its steps at once: flushData lobby (start 0), a spawn 200 ms later alive with a new start, a death dead (start 0)', steps.join() === 'lobby:0,alive:' + pAt + ',dead:0', JSON.stringify(steps));
+        /* owner 2026-12-15: with auto-respawn on, the Expanding Land death after the window asks the menu owner for the
+         * death screen (which puts it off while auto-respawn's Play is on the way); it showed nothing at all, so a join
+         * the server refused left the player dead with no menu. Off: the death screen at once, as before. */
+        const ar = make(false, true);
+        ar.die();
+        ar.runMs(700);
+        ar.runMs(2000);
+        const arOff = make();
+        arOff.die();
+        arOff.runMs(700);
+        /* #270 RESP-03: the setting on but auto-respawn not effectively due (Background auto-respawn off beside units):
+         * the manual death screen, not nothing */
+        const arNotDue = make(false, true);
+        arNotDue.app._lmAutoRespawnDue = () => false;
+        arNotDue.die();
+        arNotDue.runMs(700);
+        check('owner 2026-12-15 / #270 RESP-03: an Expanding Land death with auto-respawn due goes through the menu owner (put off while the respawn is on the way, never no menu); not effectively due: the manual death screen; off unchanged', ar.log.join() === death1 + ',autoResp,showMenu:death' && arOff.log.join() === death1 + ',autoResp,showMenu:death' && arNotDue.log.join() === death1 + ',autoResp,showMenu:death', JSON.stringify({ on: ar.log.join(), off: arOff.log.join(), notDue: arNotDue.log.join() }));
     }
     catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
@@ -21165,7 +21182,9 @@ groups.on() && (() => {
         const sentinelStats = { finalMass: 999 };
         prCtx['_elPendingGameSessionStats'] = sentinelStats;
         prOldCb.fn();
-        check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal', mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1['removed'] && !mrModal2['removed'] &&
+        /* owner 2026-12-15: the obsolete card's own ✕ closes it (it did nothing and the card stayed for good); the
+         * replacement's modal and handle stay */
+        check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal', mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !!mrModal1['removed'] && !mrModal2['removed'] &&
             prShown === 0 && prCtx['_elGameOverStatsTimer'] === 99 && prCtx['_elPendingGameSessionStats'] === sentinelStats, JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1['removed'], rm2: mrModal2['removed'], prShown, prTimer: prCtx['_elGameOverStatsTimer'] }));
         const report = () => prConn._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
         prCtx['lmDeathScope'] = () => 'unit';
@@ -22555,6 +22574,13 @@ groups.on() && (() => {
         const mbLiving = death(() => { mCtx.lmMbSteersLiving = () => true; });
         check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind', solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:', JSON.stringify({ solo, hidden, replay }));
         check('#146 RA-02-06: same-kind connection replacement without hideMenu and living controlled Multibox unit suppress deferred death menu', sameKindReconnect === 'deferred:' && mbLiving === 'deferred:', JSON.stringify({ sameKindReconnect, mbLiving }));
+        /* #270 RESP-08: the put-off death menu belongs to the life it was asked in and to the menu as it was: a life
+         * that started and ended meanwhile on the same connection, or a menu shown or hidden since (_lmMenuRev), drops it */
+        const lmB = mCtx['legendmod'];
+        const lifeChanged = death(() => { lmB._lmLife = (lmB._lmLife || 0) + 1; });
+        const revChanged = death(() => { app['_lmMenuRev'] = (app['_lmMenuRev'] || 0) + 1; });
+        const stillSame = death(() => { });
+        check('#270 RESP-08: a put-off death menu is dropped after a new life on the same connection or a menu decision since; the same death still gets it', lifeChanged === 'deferred:' && revChanged === 'deferred:' && stillSame === 'deferred:fadeIn:#overlays+show:#helloContainer', JSON.stringify({ lifeChanged, revChanged, stillSame }));
         /* #266 FX-UI-01 / FX-WORLD-25: a show asked during the Expanding Land death UI lock waits for the lock's end (it
          * was dropped, and its callers set timers of their own to ask again); a hideMenu meanwhile drops it. Mode 'death'
          * shows the death screen (the menu on its main panel) without MC's nick dialog. */
