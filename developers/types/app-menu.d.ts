@@ -11,8 +11,8 @@ type LmProfilePartitionStage = (next: LmPlayerProfile[], extra: LmPlayerProfile[
 type LmAppSetter = 'setStreamMode' | 'setHideSkinUrl' | 'setShowQuickMenu' | 'setShowQuickBots' | 'setShowSkinsPanel' | 'setHideChat';
 /* the method a slider or a text box runs after its value changed (addSliderBox / addInputBox) */
 type LmAppCallback = 'applyHudBlur' | 'setProfileCount' | 'setMessageSound' | 'setCommandSound' | 'setvirusSound' | 'setCustomBgSectorsSymbol';
-/* a quick panel (#quick-menu, #quick-bots, #quick-br); null: none */
-type LmQuickPanel = 'menu' | 'bots' | 'br';
+/* a quick panel (#quick-menu, #quick-bots, #quick-br, #quick-delta); null: none */
+type LmQuickPanel = 'menu' | 'bots' | 'br' | 'delta';
 /* setProfileCount: the selection a lower profile count cut off (p / o) and the one it gave
  * instead (fp / fo), to select it again when the count comes back */
 interface LmHiddenSelection { p: ProfileId; o: ProfileId; fp: number; fo: number }
@@ -216,6 +216,22 @@ interface LmApplication {
     _lmQuickSwitchBR(inBR: boolean): void;
     _lmQuickBR?: boolean;
     _lmQuickInBR?: boolean;
+    /* the Delta HUD (#quick-delta) is open: not saved, closed when the main connection leaves delt.io */
+    _lmQuickDelta?: boolean;
+    /* the Delta HUD's contents from LM.delta (account, shop, buffs, items; part 'items': the items only); its
+     * 1 s timer runs only while it is open and something counts down */
+    renderDeltaHud(part?: 'items'): void;
+    _lmDeltaHudTimer?: number | null;
+    /* LM.delta's 'account' and 'items' listeners are on (added once, at the first draw with LM.delta) */
+    _lmDeltaHudSubs?: boolean;
+    /* the form shows Create Delta account (name, email, password) instead of the sign-in */
+    _lmDeltaSignup?: boolean;
+    /* the last sign-in / sign-up note ('' none) */
+    _lmDeltaMsg?: string;
+    /* the use result last toasted */
+    _lmDeltaUseShown?: LmDeltaUse | null;
+    _lmDeltaResult(r: LmDeltaResult): void;
+    _lmDeltaUseNote(): void;
     /* this page wrote _lmQuickBefore (its value in memory, read before the stored one) */
     _lmQuickBeforeOwn?: boolean;
     _lmQuickBeforeVal?: string | undefined;

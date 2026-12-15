@@ -25,6 +25,8 @@
                 '<li class="hotkeys-tab"><a href="#hotkeys" class="hotkeys-link ogicon-keyboard" data-toggle="tab-tooltip" title=""' +
                 _lmG1a('data-original-title', 'pack.hotkeys') + _lmG1a('aria-label', 'pack.hotkeys') + '></a></li><li class="profile-tab"><a href="#profile" class="ogicon-user" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.user') + _lmG1a('aria-label', 'pack.user') + '></a></li></ul><div id="main-panel" class="menu-panel"></div><div id="profile" class="menu-panel"></div><div id="legend" class="menu-panel"></div><div id="og-settings" class="menu-panel"><div class="submenu-panel"></div></div><div id="theme" class="menu-panel"></div><div id="hotkeys" class="menu-panel"></div></div>');
             $("#main-panel").append('<a href="#" class="quick quick-menu ogicon-menu"' + _lmG1a('aria-label', 'pack.menu') + '></a><a href="#" class="quick quick-bots ogicon-trophy" style="display: none;"' + _lmG1a('aria-label', 'game1.bots.title') + '></a><a href="#" class="quick quick-br ogicon-target" style="display: none;"' + _lmG1a('aria-label', 'pack.battleRoyale') + '></a><a href="#" class="quick quick-custom-skin ogicon-trophy" style="display: none;"></a>' +
+                /* Purchase: opens and closes the Delta HUD (#quick-delta) as the bots button its HUD; shown on delt.io only (syncQuickPanels) */
+                '<a href="#" class="quick quick-purchase ogicon-cart" style="display: none;"' + _lmG1a('title', 'lmx.ex.purchase') + _lmG1a('aria-label', 'lmx.ex.purchase') + '></a>' +
                 '<a href="#" class="quick quick-replay ogicon-file-play"' + _lmG1a('aria-label', 'modules.replaystudio.title') + '></a>' +
                 '<a href="#" class="quick quick-skins ogicon-images"' + _lmG1a('aria-label', 'pack.skins') + '></a><div id="profiles"><div id="prev-profile"' + _lmG1a('aria-label', 'modules.profile.prev') + '></div><div id="skin-preview"></div><div id="next-profile"' + _lmG1a('aria-label', 'modules.profile.next') + '></div></div>');
             $("#mainPanel div[role=form]").appendTo($("#main-panel"));
@@ -230,6 +232,12 @@
 					<button id="brFillLobby" class="btn btn-warning btn-sm" style="margin-top:4px" data-i18n="game2.brFillLobby">${_lmG1e(lmT('game2.brFillLobby'))}</button>
 					<button id="brStopFill" class="btn btn-danger btn-sm" style="margin-top:4px;display:none" data-i18n="game2.brStop">${_lmG1e(lmT('game2.brStop'))}</button>
 					</div>
+					</div>`);
+            /* the Delta HUD (delt.io only): its contents drawn by renderDeltaHud while it is open */
+            $(".left-container").append(`<div id="quick-delta" class="agario-panel agario-side-panel" style="display:none">
+					<h5 class="main-color">${_lmG1s('lmx.dh.title')}</h5>
+					<div class="lm-delta-acc"></div>
+					<div class="lm-delta-items"></div>
 					</div>`);
             if (!this.protocolMode) $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_shop']) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_free_coins']) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_gifts']) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_dailyquests']) + '"></a>');
             $(".party-dialog, .partymode-info").remove();
