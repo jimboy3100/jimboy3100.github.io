@@ -261,7 +261,7 @@
             if (window.application && typeof window.application._lmLbFit === 'function') window.application._lmLbFit();
             if (!phoneSized('top5-hud')) $('#top5-hud').css('transform', 'scale(' + hs + ')');
             timeHud.css('top', a + 'px');
-            /* the clock's own top: it moves up from there only when the minimap would cover it (_lmClockClear) */
+            /* the clock's own top without a leaderboard above it; with one it goes just below it (_lmClockClear) */
             window._lmClockTop = a;
             $('#pause-hud').css('top', n + 'px');
             $('#target-hud').css('padding-top', r + 'px');

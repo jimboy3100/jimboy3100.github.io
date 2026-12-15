@@ -16,6 +16,27 @@
   ],
   "keys": [
     {
+      "key": "lmStore",
+      "owner": "LMexpress/modules/utils/_namespace.ts",
+      "domain": "store",
+      "export": "no",
+      "contract": [
+        "LmStoreDoc",
+        "LM_STORE_SECTIONS",
+        "LM_STORE_SECTION_MAX",
+        "LM_STORE_DOC_MAX"
+      ],
+      "recovery": "lmBroken",
+      "note": "#269 the one stored document: the Export Settings JSON (same section names, legendSettings as its bag) grown with every other stored text; holds the sections of LM_STORE_SECTIONS (a section's old key is moved in once, verified, then removed); _lmStore {v, owned}. Export, import and sync use its sections; kept outside: IndexedDB stores and caches, agar.io's, the loaders' and the public add-ons' keys"
+    },
+    {
+      "key": "lmStoreSession",
+      "owner": "LMexpress/modules/utils/_namespace.ts",
+      "domain": "session",
+      "export": "no",
+      "note": "#269 the session-only part of the store (sessionStorage), window.lmStore.session"
+    },
+    {
       "key": "_lmSyncMeta",
       "owner": "LMexpress/modules/settings/settings-io.ts",
       "domain": "sync-meta",
@@ -851,7 +872,8 @@
       "key": "lmLastSeenOgVer",
       "owner": "LMexpress/modules/boot/dom-setup.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "note": "#269 a section of lmStore (moved in from its old key)"
     },
     {
       "key": "lmLegacyCheck",
