@@ -5,13 +5,21 @@
     <link>https://www.legendmod.ml/changelog.html</link>
     <description>Release notes of Legend Mod, the browser client and extension for agar.io-style cell games: new features and fixes of every build.</description>
     <language>en</language>
-    <lastBuildDate>Sat, 28 Nov 2026 18:50:54 +0000</lastBuildDate>
+    <lastBuildDate>Tue, 15 Dec 2026 22:32:46 +0000</lastBuildDate>
     <atom:link href="https://www.legendmod.ml/rss.xml" rel="self" type="application/rss+xml"/>
     <image>
       <url>https://jimboy3100.github.io/LMexpress/assets/icons/icon128.png</url>
       <title>Legend Mod</title>
       <link>https://www.legendmod.ml/</link>
     </image>
+
+    <item>
+      <title>v3.710 — Client profiler, Helper rings and Expanding Land &amp; Jelly physics</title>
+      <link>https://www.legendmod.ml/changelog.html#v3710</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3710</guid>
+      <pubDate>Tue, 15 Dec 2026 22:32:46 +0000</pubDate>
+      <description>Client profiler — each part's last 120 samples in a fixed ring (Float64Array) instead of push + shift, the averages made only when shown (oldest first, the sum's order as before: the same strings) and the HUD rebuilt 4 times a second instead of… · Helper rings and Expanding Land — their WebGL programs are built with the grid context (initGridWebGL, also after a context restore), not in the first frame that draws them · Jelly physics — cheaper collision questions and perimeter step, same shapes · Food on the GPU on every server — the pellets drawCachedFood draws (its cull box, radii, colours,…</description>
+    </item>
 
     <item>
       <title>v3.709 — Texts, Show viewports &amp; Full Map health</title>
