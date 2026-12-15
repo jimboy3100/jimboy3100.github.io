@@ -2517,7 +2517,8 @@ async function runRest() {
             const vals = { '#nick': nick, '#clantag': tag };
             const tCtx = {
                 document: { hidden: false },
-                localStorage: { getItem: () => 'SomeShopEffect' },
+                /* the stored effect (#269: a section of the one stored document, moved in from its old key) */
+                localStorage: { getItem: (k) => (k === 'isActualUsingSpecialEffectsSkin' ? 'SomeShopEffect' : null), setItem() { } },
                 $: (sel) => ({ val: () => vals[sel] }),
                 clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
                 application: { lastSentNick: '', setLocalSpecialEffect: (id) => { sent = id; return true; } },

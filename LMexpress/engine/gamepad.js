@@ -194,9 +194,10 @@
         return out;
     }
     /** @returns {Storage | null} */
+    /* #269: through the one stored document (lmGamepad is its section) */
     function storage() {
         try {
-            return window.localStorage || null;
+            return window.lmStore || window.localStorage || null;
         }
         catch (e) {
             return null;

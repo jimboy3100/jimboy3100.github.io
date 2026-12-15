@@ -132,7 +132,7 @@ function repeatSendingSpecialSkins() {
     }
     var temp: string | null = null;
     /* a blocked storage throws (it did every 10 s): as nothing stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
-    try { temp = localStorage.getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
+    try { temp = (window.lmStore || window.localStorage).getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
     if (application) application._lmSpfxInitialized = true;
     var nick = String($("#nick").val() || (application && application.lastSentNick) || "");
     if (temp && temp != "null") {

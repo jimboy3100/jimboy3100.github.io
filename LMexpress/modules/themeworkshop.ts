@@ -471,7 +471,8 @@
         }
         return JSON.stringify(st).length <= max;
     }
-    function store() { try { return W.localStorage || null; } catch (e) { return null; } }
+    /* #269: through the one stored document (its sections; any other key the storage itself) */
+    function store(): LmStoreApi | Storage | null { try { return W.lmStore || W.localStorage || null; } catch (e) { return null; } }
     /** @param {string} key */
     function readText(key: string) { try { var s = store(); return s ? s.getItem(key) : null; } catch (e) { return null; } }
     /** @param {string} key @param {string | null} text */

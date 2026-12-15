@@ -46,7 +46,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
   `_handleSigmallyLeaderboard`, both in `../world/private-world-updates.js`).
 - `deltio.js`: delt.io, Delta's own protocol (its server's ProtocolDelta), ported from Delta's source with its
   author's permission (owner order 2026-12-15). The socket's subprotocol is a fingerprint of Delta's form
-  (`lmDeltio.fingerprint`, kept in `localStorage` `lmDeltioFp`); the hello is [126][u32 123456] then [255][u32 47]
+  (`lmDeltio.fingerprint`, kept in the stored document's section `lmDeltioFp`); the hello is [126][u32 123456] then [255][u32 47]
   (plain), every later packet xored with murmur2(host + "47", 255), the key stepped per packet; the 241
   Handshake challenge is answered with Delta's `algorithmHandshake`, a Tamper with the timer class, remote code
   (241 Repl, 251) is never run; Delta's 226 / 227 ping goes with the traffic. One codec (`window.lmDeltio`)

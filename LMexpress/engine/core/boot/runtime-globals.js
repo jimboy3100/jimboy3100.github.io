@@ -1026,7 +1026,7 @@ function deleteGamemode(temp, restoreLast) {
     var _lmSavedPs = '';
     if (restoreLast === true) {
         try {
-            _lmSavedPs = String(window.localStorage.getItem('lmLastPrivateServer') || '').replace(/[^0-9]/g, '');
+            _lmSavedPs = String((window.lmStore || window.localStorage).getItem('lmLastPrivateServer') || '').replace(/[^0-9]/g, '');
         }
         catch (e) { }
     }
@@ -1165,7 +1165,7 @@ function deleteGamemode(temp, restoreLast) {
             /* remember only the player's own pick, not the automatic 5001 selection */
             if (!(_lmGmEv && _lmGmEv.isTrigger)) {
                 try {
-                    window.localStorage.setItem('lmLastPrivateServer', String($('#gamemode').val() || ''));
+                    (window.lmStore || window.localStorage).setItem('lmLastPrivateServer', String($('#gamemode').val() || ''));
                 }
                 catch (e) { }
             }

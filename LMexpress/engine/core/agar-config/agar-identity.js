@@ -479,7 +479,7 @@ lmIdentitySet.store = (function () {
 function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
     var rawValue;
     try {
-        rawValue = window.localStorage.getItem(key);
+        rawValue = (window.lmStore || window.localStorage).getItem(key);
     }
     catch (error) {
         if (throwReadError)
@@ -507,7 +507,7 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
         }
         catch (keepError) { }
         try {
-            window.localStorage.removeItem(key);
+            (window.lmStore || window.localStorage).removeItem(key);
             if (seen)
                 seen.raw = null;
         }

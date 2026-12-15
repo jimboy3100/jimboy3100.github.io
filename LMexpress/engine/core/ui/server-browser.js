@@ -695,7 +695,8 @@
             return sbPrefs;
         var text = null;
         try {
-            text = window.localStorage ? window.localStorage.getItem(SB_PREFS_KEY) : null;
+            var sbLs = window.lmStore || window.localStorage;
+            text = sbLs ? sbLs.getItem(SB_PREFS_KEY) : null;
         }
         catch (e) {
             text = null;
@@ -714,7 +715,7 @@
         if (text && (!raw || raw.v !== 1)) {
             console.warn('[Servers] The saved favourites and recent arenas could not be read: starting again');
             try {
-                window.localStorage.removeItem(SB_PREFS_KEY);
+                (window.lmStore || window.localStorage).removeItem(SB_PREFS_KEY);
             }
             catch (e) { }
         }
@@ -724,7 +725,7 @@
         if (!sbPrefs)
             return;
         try {
-            window.localStorage.setItem(SB_PREFS_KEY, JSON.stringify(sbPrefs));
+            (window.lmStore || window.localStorage).setItem(SB_PREFS_KEY, JSON.stringify(sbPrefs));
         }
         catch (e) { }
     }
@@ -2255,6 +2256,9 @@
             if (!e.key || e.key === SB_PREFS_KEY)
                 sbPrefs = null;
         });
+        /* #269: the favourites are a section of the one stored document: another tab's change arrives through it */
+        if (window.lmStore)
+            window.lmStore.on(SB_PREFS_KEY, function () { sbPrefs = null; });
         sbTick();
     }
     window.LMServerBrowser = {

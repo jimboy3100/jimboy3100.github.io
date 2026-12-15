@@ -47,7 +47,7 @@
                     Array.isArray(storage))) {
                 /* #212: JSON that is no theme object (the defaults replace it at the next save): one raw copy first */
                 try {
-                    window.lmUtil.lsKeepBroken('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'));
+                    window.lmUtil.lsKeepBroken('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'));
                 }
                 catch (eKeep) { }
                 storage = null;
@@ -60,7 +60,7 @@
                     if (lmHudAdoptOld(storage, true, true)) {
                         try {
                             var _lmFolded = JSON.stringify(storage);
-                            window.localStorage.setItem('ogarioThemeSettings', _lmFolded);
+                            (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmFolded);
                             _lmRead.raw = _lmFolded;
                         }
                         catch (eCp) { }
@@ -179,11 +179,11 @@
                     var d = done[i];
                     var back = true;
                     try {
-                        if (window.localStorage.getItem(d.key) === d.v) {
+                        if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
                             if (d.prev === null)
-                                window.localStorage.removeItem(d.key);
+                                (window.lmStore || window.localStorage).removeItem(d.key);
                             else
-                                window.localStorage.setItem(d.key, d.prev);
+                                (window.lmStore || window.localStorage).setItem(d.key, d.prev);
                         }
                     }
                     catch (e) {
@@ -269,13 +269,13 @@
             var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
-                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
+                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
                 /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them), written
                  * before the theme and put back when the theme write is refused (F05: committed together) */
                 var _lmHudUndo = this._lmHudKeep(_lmTs);
                 try {
                     if (_lmTsW.text !== null)
-                        window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text);
+                        (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmTsW.text);
                 }
                 catch (eTw) {
                     _lmHudUndo();
@@ -288,7 +288,7 @@
             }
             var _lmHudUndo2 = this._lmHudKeep(_lmTs);
             try {
-                window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
+                (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', JSON.stringify(_lmTs));
             }
             catch (eTw2) {
                 _lmHudUndo2();

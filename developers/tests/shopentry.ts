@@ -3161,7 +3161,8 @@ async function runRest(): Promise<void> {
             const vals: Record<string, string> = { '#nick': nick, '#clantag': tag };
             const tCtx: Record<string, unknown> = {
                 document: { hidden: false },
-                localStorage: { getItem: () => 'SomeShopEffect' },
+                /* the stored effect (#269: a section of the one stored document, moved in from its old key) */
+                localStorage: { getItem: (k: string) => (k === 'isActualUsingSpecialEffectsSkin' ? 'SomeShopEffect' : null), setItem() { } },
                 $: (sel: string) => ({ val: () => vals[sel] }),
                 clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
                 application: { lastSentNick: '', setLocalSpecialEffect: (id: string) => { sent = id; return true; } },

@@ -14,6 +14,7 @@
  *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
  *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
  *                                   LmCoordSpaces, lmCoords), the same way
+ *   realStoreRules()                window.lmStoreRules of the real _namespace.js (#269 section rules)
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  *   realSettingModel()              lmSetting / lmSettingValue of the real engine/core/settings/map-settings.js
@@ -188,10 +189,31 @@ function realLmUtil(storage?: LmStorageLike | null | (() => unknown), over?: Par
         const mem: LmStorageLike = { getItem: (k) => (own.has(k) ? own.get(k)! : null), setItem: (k, v) => { own.set(k, String(v)); } };
         use = () => mem;
     }
-    const win: { lmUtil?: LmUtilReal } = Object.defineProperty({}, 'localStorage', { get: use });
+    const win: { lmUtil?: LmUtilReal; lmStore?: unknown } = Object.defineProperty({}, 'localStorage', { get: use });
+    /* #269: the helpers read and write the storage itself at each call (no page store, window.lmStore, between them and
+     * it): the checks that run the one stored document make their own page store */
+    const direct = (): LmStorageLike & { removeItem?(k: string): void } => {
+        const s = use() as (LmStorageLike & { removeItem?(k: string): void }) | null | undefined;
+        if (!s) throw new Error('SecurityError: no storage');
+        return s;
+    };
+    win.lmStore = {
+        getItem: (k: string) => direct().getItem(k),
+        setItem: (k: string, v: string) => { direct().setItem(k, v); },
+        removeItem: (k: string) => { const s = direct(); if (typeof s.removeItem === 'function') s.removeItem(k); }
+    };
     loadNamespace(vm.createContext({ window: win }));
     if (!win.lmUtil) throw new Error('modules/utils/_namespace.js set no window.lmUtil');
     return Object.assign(win.lmUtil, over);
+}
+
+/* window.lmStoreRules of the real modules/utils/_namespace.js (#269: the section rules of export, import and sync), run in
+ * a context of its own, for a harness that runs settings-io.js or settings-sync-frame.js without the page's store */
+function realStoreRules(): unknown {
+    const win: { lmStoreRules?: unknown } = {};
+    loadNamespace(vm.createContext({ window: win }));
+    if (!win.lmStoreRules) throw new Error('modules/utils/_namespace.js set no window.lmStoreRules');
+    return win.lmStoreRules;
 }
 
 /* the settings model of the real engine/core/settings/map-settings.js (#253 Workstream D): lmSetting(key) (the
@@ -261,5 +283,5 @@ function scenarioGroups(names: readonly string[], argv: readonly string[] = proc
     };
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realSettingModel, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realStoreRules, realSettingModel, finishPromise, scenarioGroups };
 export = api;

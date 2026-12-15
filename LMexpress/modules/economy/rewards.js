@@ -256,8 +256,8 @@
          * storage refused shows the stored state and the storage notice, never a success it did not have */
         var on = window.lmUtil.lsGet('lmClaimRemind') !== '1', saved = false;
         try {
-            localStorage.setItem('lmClaimRemind', on ? '1' : '0');
-            saved = localStorage.getItem('lmClaimRemind') === (on ? '1' : '0');
+            (window.lmStore || window.localStorage).setItem('lmClaimRemind', on ? '1' : '0');
+            saved = (window.lmStore || window.localStorage).getItem('lmClaimRemind') === (on ? '1' : '0');
         }
         catch (er) {
             saved = false;

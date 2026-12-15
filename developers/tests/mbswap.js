@@ -8183,6 +8183,8 @@ if (groups.on()) {
         document: { getElementById: (id) => id === 'lm-session-stats' && sessOld.parentNode ? sessOld : null, createElement() { throw new Error('no menu element is made'); } },
         lmT: (k, n) => k === 'sessionLine' ? 'S {0} {1} {2}' : k === 'game1.unit.m' ? n + 'm' : k === 'game1.unit.h' ? n + 'h' : k
     };
+    /* the page's window (#269: its session part, window.lmStore.session, when the store is there; here the storage) */
+    sessCtx['window'] = sessCtx;
     vm.createContext(sessCtx);
     vm.runInContext(sessFn + '; var _sessF = _lmSessionStats;', sessCtx);
     const sessF = sessCtx['_sessF'];

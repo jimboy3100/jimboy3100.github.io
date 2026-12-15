@@ -24,16 +24,23 @@
         'languagemod',
         'scale_setting'
     ];
-    var JSON_SHAPE = {
-        ogarioSettings: 'object',
-        ogarioThemeSettings: 'object',
-        ogarioHotkeys: 'dict',
-        ogarioCommands: 'dict',
-        ogarioPlayerProfiles: 'array',
-        ogarioHotkeysKnown: 'array'
-    };
     var META_KEY = '_lmSyncMeta';
-    var SECRET_KEY_RE = /webhook|token|secret|auth/i;
+    /* #269: the section rules (the JSON shapes, the secrets, the coupled pairs, the size limits) are the one copy of
+     * utils/_namespace.js (window.lmStoreRules), which settings-sync.html loads first, as the page's settings-io.js uses
+     * it; this frame keeps its own list of the sections it gives and takes (SYNC_KEYS) */
+    function rules() {
+        return window.lmStoreRules;
+    }
+    /* #269: this site's one stored document (utils/_namespace.js, loaded first by settings-sync.html): the settings
+     * are its sections, any other key is the storage itself; an older page without it: the storage */
+    function store() {
+        return (typeof window !== 'undefined' && window.lmStore) || localStorage;
+    }
+    /* the sections written now, before the revision says they are (the store writes in batches) */
+    function kept() {
+        var s = typeof window !== 'undefined' ? window.lmStore : undefined;
+        return !s || s.flush();
+    }
     /** @param {unknown} origin */
     function isAllowedOrigin(origin) {
         return typeof origin === 'string' && ALLOWED_ORIGINS.indexOf(origin) >= 0;
@@ -42,46 +49,9 @@
     function isPlainRecord(v) {
         return !!v && typeof v === 'object' && !Array.isArray(v);
     }
-    /** @param {Record<string, unknown>} rec */
-    function hasReservedKey(rec) {
-        var keys = Object.keys(rec);
-        for (var i = 0; i < keys.length; i++) {
-            var k = keys[i];
-            if (k === '__proto__' || k === 'constructor' || k === 'prototype' ||
-                Object.prototype.hasOwnProperty.call(Object.prototype, k))
-                return true;
-        }
-        return false;
-    }
-    /** @param {string} k @param {string} text */
-    function syncValueUsable(k, text) {
-        var shape = Object.prototype.hasOwnProperty.call(JSON_SHAPE, k) ? JSON_SHAPE[k] : null;
-        if (!shape)
-            return true;
-        var v;
-        try {
-            v = JSON.parse(text);
-        }
-        catch (e) {
-            return false;
-        }
-        if (shape === 'dict') {
-            if (!isPlainRecord(v) || hasReservedKey(v))
-                return false;
-            var keys = Object.keys(v);
-            for (var i = 0; i < keys.length; i++) {
-                if (typeof v[keys[i]] !== 'string')
-                    return false;
-            }
-            return true;
-        }
-        if (shape === 'object')
-            return isPlainRecord(v) && !hasReservedKey(v);
-        return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
-    }
     function readUpdatedAt() {
         try {
-            var raw = localStorage.getItem(META_KEY);
+            var raw = store().getItem(META_KEY);
             if (!raw)
                 return 0;
             var obj = JSON.parse(raw);
@@ -98,7 +68,7 @@
     function hostSyncOn() {
         var raw;
         try {
-            raw = localStorage.getItem('ogarioSettings');
+            raw = store().getItem('ogarioSettings');
         }
         catch (e) {
             return false;
@@ -118,10 +88,10 @@
         var out = {};
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
-            if (SECRET_KEY_RE.test(k))
+            if (rules().isSecret(k))
                 continue;
             try {
-                var val = localStorage.getItem(k);
+                var val = store().getItem(k);
                 if (typeof val === 'string')
                     out[k] = val;
             }
@@ -153,7 +123,7 @@
             return undefined;
         var text;
         try {
-            text = localStorage.getItem(PACC_KEY);
+            text = store().getItem(PACC_KEY);
         }
         catch (e) {
             return false;
@@ -193,20 +163,22 @@
             return;
         if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) || updatedAt <= 0)
             return;
-        var validCount = 0;
-        for (var vi = 0; vi < SYNC_KEYS.length; vi++) {
-            var vk = SYNC_KEYS[vi];
-            if (SECRET_KEY_RE.test(vk))
+        /* #269: a section that does not fit (its shape, or the store's size limit) is refused alone and this site keeps
+         * its own value; a coupled pair is refused together; a push over the document's size limit is not taken */
+        var refused = rules().refused(data, SYNC_KEYS, typeof window !== 'undefined' && window.lmStore ? window.lmStore.limits : null), validCount = 0;
+        if (!refused)
+            return;
+        var taken = {};
+        for (var ti = 0; ti < SYNC_KEYS.length; ti++) {
+            var tk = SYNC_KEYS[ti];
+            if (refused[tk] || !Object.prototype.hasOwnProperty.call(data, tk))
                 continue;
-            if (!Object.prototype.hasOwnProperty.call(data, vk))
-                continue;
-            var pv = data[vk];
-            if (typeof pv !== 'string' || !syncValueUsable(vk, pv))
-                return;
+            taken[tk] = data[tk];
             validCount++;
         }
         if (!validCount)
             return;
+        data = taken;
         /* a key the storage refused: the revision stays, so the same push is taken again later
          * instead of being acknowledged as complete (#146 LM-ORG-02) */
         var failed = false;
@@ -222,7 +194,7 @@
         if (profilesPresent) {
             var oldList;
             try {
-                oldList = localStorage.getItem('ogarioPlayerProfiles');
+                oldList = store().getItem('ogarioPlayerProfiles');
             }
             catch (eOl) {
                 return;
@@ -245,26 +217,28 @@
                     if (!(ck in vals))
                         continue;
                     var nextV = vals[ck];
-                    var prevV = localStorage.getItem(ck);
+                    var prevV = store().getItem(ck);
                     if (prevV !== nextV) {
                         if (nextV === null)
-                            localStorage.removeItem(ck);
+                            store().removeItem(ck);
                         else
-                            localStorage.setItem(ck, nextV);
+                            store().setItem(ck, nextV);
                         wrote.push({ k: ck, prev: prevV, next: nextV });
                     }
                 }
+                if (wrote.length && !kept())
+                    throw new Error('Storage refused the pair');
                 return true;
             }
             catch (eC) {
                 for (var ri = wrote.length - 1; ri >= 0; ri--) {
                     var item = wrote[ri];
                     try {
-                        if (localStorage.getItem(item.k) === item.next) {
+                        if (store().getItem(item.k) === item.next) {
                             if (item.prev === null)
-                                localStorage.removeItem(item.k);
+                                store().removeItem(item.k);
                             else
-                                localStorage.setItem(item.k, item.prev);
+                                store().setItem(item.k, item.prev);
                         }
                     }
                     catch (eRb) { }
@@ -291,13 +265,13 @@
         }
         for (var i = 0; i < SYNC_KEYS.length; i++) {
             var k = SYNC_KEYS[i];
-            if (SECRET_KEY_RE.test(k) || handled[k])
+            if (rules().isSecret(k) || handled[k])
                 continue;
             if (!Object.prototype.hasOwnProperty.call(data, k))
                 continue;
             var v = data[k];
             try {
-                localStorage.setItem(k, v);
+                store().setItem(k, v);
             }
             catch (e) {
                 failed = true;
@@ -309,7 +283,7 @@
         if (hotkeysPresent && !Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown') && !hotkeysWriteFailed) {
             var bindingsStored = false;
             try {
-                bindingsStored = localStorage.getItem('ogarioHotkeys') === data['ogarioHotkeys'];
+                bindingsStored = store().getItem('ogarioHotkeys') === data['ogarioHotkeys'];
             }
             catch (eGet) {
                 bindingsStored = false;
@@ -317,14 +291,14 @@
             if (bindingsStored) {
                 var hadKnown = false;
                 try {
-                    hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null;
+                    hadKnown = store().getItem('ogarioHotkeysKnown') !== null;
                 }
                 catch (eHk) {
                     hadKnown = true;
                 }
                 if (hadKnown) {
                     try {
-                        localStorage.removeItem('ogarioHotkeysKnown');
+                        store().removeItem('ogarioHotkeysKnown');
                     }
                     catch (eKn) {
                         failed = true;
@@ -332,10 +306,11 @@
                 }
             }
         }
-        if (failed)
+        /* a refused section: this site's revision stays (the push is not its state) */
+        if (failed || !kept() || Object.keys(refused).length)
             return;
         try {
-            localStorage.setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
+            store().setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
         }
         catch (eMeta) { }
     }

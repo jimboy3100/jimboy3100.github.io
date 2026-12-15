@@ -500,7 +500,7 @@
             if (!e.isTrusted || e.pointerType !== 'pen')
                 return;
             try {
-                var saved = JSON.parse(localStorage.getItem('lm-mobile-prefs') || 'null');
+                var saved = JSON.parse((window.lmStore || localStorage).getItem('lm-mobile-prefs') || 'null');
                 if (saved && saved.penAim === true)
                     firstTouch();
             }
@@ -969,13 +969,13 @@
                 }
                 /* a refused read or write notes nothing */
                 if (typeof lmBagText === 'function') {
-                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
+                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, (window.lmStore || localStorage).getItem(PREF_KEY), prefs, rows);
                     if (w.text !== null)
-                        localStorage.setItem(PREF_KEY, w.text);
+                        (window.lmStore || localStorage).setItem(PREF_KEY, w.text);
                     lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone, w.extra);
                 }
                 else
-                    localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+                    (window.lmStore || localStorage).setItem(PREF_KEY, JSON.stringify(prefs));
                 saved = true;
             }
             catch (e) { }
@@ -1423,7 +1423,7 @@
             try {
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.store === 'function')
                     return window.LMMobileEditor.store();
-                var rawL = localStorage.getItem('lm-mobile-layouts');
+                var rawL = (window.lmStore || localStorage).getItem('lm-mobile-layouts');
                 return rawL ? JSON.parse(rawL) : null;
             }
             catch (e) {
@@ -1482,8 +1482,8 @@
             var oldP = null, oldL = null;
             /* a refused read cannot be told from a key that is not there, and nothing could be put back: nothing is written */
             try {
-                oldP = localStorage.getItem(PREF_KEY);
-                oldL = localStorage.getItem('lm-mobile-layouts');
+                oldP = (window.lmStore || localStorage).getItem(PREF_KEY);
+                oldL = (window.lmStore || localStorage).getItem('lm-mobile-layouts');
             }
             catch (e) {
                 shareToast('warning', 'misc.mobile.shareImportFailed');
@@ -1498,7 +1498,7 @@
             }
             var newP = JSON.stringify(dec.p), okP = true, okL = true;
             try {
-                localStorage.setItem(PREF_KEY, newP);
+                (window.lmStore || localStorage).setItem(PREF_KEY, newP);
             }
             catch (e) {
                 okP = false;
@@ -1506,10 +1506,23 @@
             /* a refused layouts write left the stored layouts as they were */
             if (okP && newL) {
                 try {
-                    localStorage.setItem('lm-mobile-layouts', JSON.stringify(newL));
+                    (window.lmStore || localStorage).setItem('lm-mobile-layouts', JSON.stringify(newL));
                 }
                 catch (e) {
                     okL = false;
+                }
+            }
+            /* #269: both parts kept now (the store writes in batches); a refused batch is a refused layouts write */
+            if (okP && okL && window.lmStore && !window.lmStore.flush()) {
+                okL = false;
+                if (newL) {
+                    try {
+                        if (oldL === null)
+                            window.lmStore.removeItem('lm-mobile-layouts');
+                        else
+                            window.lmStore.setItem('lm-mobile-layouts', oldL);
+                    }
+                    catch (e) { }
                 }
             }
             if (!okP || !okL) {
@@ -1517,13 +1530,13 @@
                 var back = true;
                 if (okP && newP !== oldP) {
                     try {
-                        if (localStorage.getItem(PREF_KEY) === newP) {
+                        if ((window.lmStore || localStorage).getItem(PREF_KEY) === newP) {
                             if (oldP === null)
-                                localStorage.removeItem(PREF_KEY);
+                                (window.lmStore || localStorage).removeItem(PREF_KEY);
                             else
-                                localStorage.setItem(PREF_KEY, oldP);
+                                (window.lmStore || localStorage).setItem(PREF_KEY, oldP);
                         }
-                        back = localStorage.getItem(PREF_KEY) !== newP;
+                        back = (window.lmStore || localStorage).getItem(PREF_KEY) !== newP;
                     }
                     catch (e) {
                         back = false;
@@ -4881,7 +4894,7 @@
             openEditor: openEditor
         };
         try {
-            if (localStorage.getItem('lm-mobile-layouts'))
+            if ((window.lmStore || localStorage).getItem('lm-mobile-layouts'))
                 loadEditor();
         }
         catch (e) { }

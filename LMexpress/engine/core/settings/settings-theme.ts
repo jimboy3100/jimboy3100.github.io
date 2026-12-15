@@ -47,7 +47,7 @@
                 )
             ) {
                 /* #212: JSON that is no theme object (the defaults replace it at the next save): one raw copy first */
-                try { window.lmUtil.lsKeepBroken('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings')); } catch (eKeep) { }
+                try { window.lmUtil.lsKeepBroken('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings')); } catch (eKeep) { }
                 storage = null;
             }
             /* #212 review: the keys stored before the fold (a key it takes out is retired, never written back) */
@@ -56,7 +56,7 @@
             if (!this._lmThemeReadBlocked && storage) {
                 try {
                     if (lmHudAdoptOld(storage, true, true)) {
-                        try { var _lmFolded = JSON.stringify(storage); window.localStorage.setItem('ogarioThemeSettings', _lmFolded); _lmRead.raw = _lmFolded; } catch (eCp) { }
+                        try { var _lmFolded = JSON.stringify(storage); (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmFolded); _lmRead.raw = _lmFolded; } catch (eCp) { }
                     }
                 } catch (e) {
                     this._lmThemeReadBlocked = true;
@@ -155,9 +155,9 @@
                     var d = done[i];
                     var back = true;
                     try {
-                        if (window.localStorage.getItem(d.key) === d.v) {
-                            if (d.prev === null) window.localStorage.removeItem(d.key);
-                            else window.localStorage.setItem(d.key, d.prev);
+                        if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
+                            if (d.prev === null) (window.lmStore || window.localStorage).removeItem(d.key);
+                            else (window.lmStore || window.localStorage).setItem(d.key, d.prev);
                         }
                     } catch (e) { back = false; }
                     if (!back) continue;
@@ -215,11 +215,11 @@
             var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
-                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
+                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
                 /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them), written
                  * before the theme and put back when the theme write is refused (F05: committed together) */
                 var _lmHudUndo = this._lmHudKeep(_lmTs);
-                try { if (_lmTsW.text !== null) window.localStorage.setItem('ogarioThemeSettings', _lmTsW.text); }
+                try { if (_lmTsW.text !== null) (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmTsW.text); }
                 catch (eTw) { _lmHudUndo(); throw eTw; }
                 lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
                 /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
@@ -227,7 +227,7 @@
                 return;
             }
             var _lmHudUndo2 = this._lmHudKeep(_lmTs);
-            try { window.localStorage.setItem('ogarioThemeSettings', JSON.stringify(_lmTs)); }
+            try { (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', JSON.stringify(_lmTs)); }
             catch (eTw2) { _lmHudUndo2(); throw eTw2; }
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);

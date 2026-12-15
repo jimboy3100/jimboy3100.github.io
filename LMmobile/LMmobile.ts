@@ -514,7 +514,7 @@
         var firstPen = function (e: PointerEvent) {
             if (!e.isTrusted || e.pointerType !== 'pen') return;
             try {
-                var saved = JSON.parse(localStorage.getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
+                var saved = JSON.parse((window.lmStore || localStorage).getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
                 if (saved && saved.penAim === true) firstTouch();
             } catch (err) { }
         };
@@ -896,10 +896,10 @@
                 if (prefsUnread) { if (!window.lmUtil.lsWritable(PREF_KEY)) throw new Error('unread'); prefsUnread = false; }
                 /* a refused read or write notes nothing */
                 if (typeof lmBagText === 'function') {
-                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
-                    if (w.text !== null) localStorage.setItem(PREF_KEY, w.text);
+                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, (window.lmStore || localStorage).getItem(PREF_KEY), prefs, rows);
+                    if (w.text !== null) (window.lmStore || localStorage).setItem(PREF_KEY, w.text);
                     lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone, w.extra);
-                } else localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+                } else (window.lmStore || localStorage).setItem(PREF_KEY, JSON.stringify(prefs));
                 saved = true;
             } catch (e) { }
             /* the same words as the Settings tab's own failed save (app-settings-storage.js) */
@@ -1273,7 +1273,7 @@
         function readSavedLayout(): unknown {
             try {
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.store === 'function') return window.LMMobileEditor.store();
-                var rawL = localStorage.getItem('lm-mobile-layouts');
+                var rawL = (window.lmStore || localStorage).getItem('lm-mobile-layouts');
                 return rawL ? JSON.parse(rawL) : null;
             } catch (e) { return null; }
         }
@@ -1318,7 +1318,7 @@
              * is read again and said as it is */
             var oldP: string | null = null, oldL: string | null = null;
             /* a refused read cannot be told from a key that is not there, and nothing could be put back: nothing is written */
-            try { oldP = localStorage.getItem(PREF_KEY); oldL = localStorage.getItem('lm-mobile-layouts'); } catch (e) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
+            try { oldP = (window.lmStore || localStorage).getItem(PREF_KEY); oldL = (window.lmStore || localStorage).getItem('lm-mobile-layouts'); } catch (e) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
             /* #212 F03: the code's named layouts and this device's together are more than the editor keeps (its cleanStore
              * would drop the device's last ones): the editor's own message, nothing written, the code stays to try again */
             var newL = dec.l ? mergeShareLayouts(dec.l, oldL) : null;
@@ -1327,16 +1327,21 @@
                 return;
             }
             var newP = JSON.stringify(dec.p), okP = true, okL = true;
-            try { localStorage.setItem(PREF_KEY, newP); } catch (e) { okP = false; }
+            try { (window.lmStore || localStorage).setItem(PREF_KEY, newP); } catch (e) { okP = false; }
             /* a refused layouts write left the stored layouts as they were */
-            if (okP && newL) { try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(newL)); } catch (e) { okL = false; } }
+            if (okP && newL) { try { (window.lmStore || localStorage).setItem('lm-mobile-layouts', JSON.stringify(newL)); } catch (e) { okL = false; } }
+            /* #269: both parts kept now (the store writes in batches); a refused batch is a refused layouts write */
+            if (okP && okL && window.lmStore && !window.lmStore.flush()) {
+                okL = false;
+                if (newL) { try { if (oldL === null) window.lmStore.removeItem('lm-mobile-layouts'); else window.lmStore.setItem('lm-mobile-layouts', oldL); } catch (e) { } }
+            }
             if (!okP || !okL) {
                 /* the preferences are put back only while they are still what this import wrote (another tab's newer ones stay) */
                 var back = true;
                 if (okP && newP !== oldP) {
                     try {
-                        if (localStorage.getItem(PREF_KEY) === newP) { if (oldP === null) localStorage.removeItem(PREF_KEY); else localStorage.setItem(PREF_KEY, oldP); }
-                        back = localStorage.getItem(PREF_KEY) !== newP;
+                        if ((window.lmStore || localStorage).getItem(PREF_KEY) === newP) { if (oldP === null) (window.lmStore || localStorage).removeItem(PREF_KEY); else (window.lmStore || localStorage).setItem(PREF_KEY, oldP); }
+                        back = (window.lmStore || localStorage).getItem(PREF_KEY) !== newP;
                     } catch (e) { back = false; }
                 }
                 if (back) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
@@ -4136,7 +4141,7 @@
             syncMultibox: function () { mbMod().resync(true); },
             openEditor: openEditor
         };
-        try { if (localStorage.getItem('lm-mobile-layouts')) loadEditor(); } catch (e) { }
+        try { if ((window.lmStore || localStorage).getItem('lm-mobile-layouts')) loadEditor(); } catch (e) { }
 
         mbInstall();
         mbMod().build();
