@@ -4277,6 +4277,9 @@
                 if (dev.lowPowerMode) return true;
                 if (dev.thermalState === 'serious' || dev.thermalState === 'critical') return true;
                 if (typeof dev.batteryPct === 'number' && dev.batteryPct >= 0 && dev.batteryPct <= 20 && !dev.charging) return true;
+                /* #270 MOB-02: the app's own battery report decides when it gives one (charging, or above 20%): the
+                 * browser's Battery API is asked only when the app has no battery value */
+                if (typeof dev.batteryPct === 'number' && dev.batteryPct >= 0) return false;
             }
             return _webBatteryLow;
         }

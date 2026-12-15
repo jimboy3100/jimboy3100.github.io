@@ -7602,6 +7602,27 @@ if (groups.on()) {
             check('#270 MOB-01: mobile on/off preferences read "false"/0 as off, "true"/1 as on, any other value as the default', mobOk,
                 J({ targetMode: mp['targetMode'], swipeSplit: mp['swipeSplit'], respawnBtn: mp['respawnBtn'], zoomBtns: mp['zoomBtns'], freeSpecBtn: mp['freeSpecBtn'], lbCompact: mp['lbCompact'] }));
         }
+        /* #270 MOB-02 (decided): the real shouldUsePowerSaver: the app's own battery report decides when it gives one (a
+         * charging or 50% app report is no low battery even when the browser's Battery API latched low); without an app
+         * battery value the browser's feed decides as before; the app's low battery, low power and heat still turn it on */
+        {
+            let pr2: Record<string, unknown> = {};
+            try {
+                const ps = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8'), 'LMmobile.js').symbol('shouldUsePowerSaver');
+                const pw = (dev: unknown, webLow: boolean): boolean => {
+                    const c: Record<string, unknown> = { prefs: { powerSaver: 'auto' }, _lmmTouchOnly: true, _webBatteryLow: webLow, __lmxDeviceState: dev };
+                    c['window'] = c;
+                    vm.createContext(c);
+                    return vm.runInContext(ps + '\nshouldUsePowerSaver()', c) as boolean;
+                };
+                pr2 = {
+                    charging: pw({ batteryPct: 15, charging: true }, true), half: pw({ batteryPct: 50 }, true), noBat: pw({ thermalState: 'nominal' }, true),
+                    noDev: pw(null, true), low: pw({ batteryPct: 15 }, false), hot: pw({ batteryPct: 80, thermalState: 'serious' }, false)
+                };
+            } catch (eP) { pr2 = { error: String(eP) }; }
+            check('#270 MOB-02: the app\'s battery report decides over the browser\'s when it has one; the browser\'s decides without it ' + J(pr2),
+                pr2['charging'] === false && pr2['half'] === false && pr2['noBat'] === true && pr2['noDev'] === true && pr2['low'] === true && pr2['hot'] === true);
+        }
         /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
          * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
         const iosCase = (between: (r: VibRun) => void) => {
@@ -11972,6 +11993,24 @@ if (groups.on()) {
         !!onSkin && typed === 'skin-preview=new,profile-2=new' && replaced === '', J({ typed, replaced }));
     check('#254 BGI-R26: a skin example picked is saved in the profile at once (only typing saved the field; a reload brought the old skin back)',
         !!onEx && saves === 1, J({ found: !!onEx, saves }));
+    /* #270 PROFILE-01: the real colour picker handler and its pagehide settle: a colour picked within the 250 ms before the
+     * page goes is saved at pagehide and the store's batch written (flush); nothing waiting: nothing saved */
+    const pickM = /\$\(document\)\.on\("changeColor\.colorpicker", "\.skin", (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    const hideM = /window\.addEventListener\('pagehide', (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    let flushes = 0; saves = 0;
+    const pApp: Record<string, unknown> = { _lmProfColorT: null, saveProfileFields() { saves++; this['_lmProfColorT'] = null; } };
+    const pc0: Record<string, unknown> = { app: pApp, clearTimeout() { }, setTimeout: () => 7, lmStore: { flush() { flushes++; return true; } } };
+    pc0['window'] = pc0;
+    vm.createContext(pc0);
+    const pr: Record<string, unknown> = {};
+    if (pickM && hideM) {
+        const onPick = vm.runInContext('(' + pickM[1] + ')', pc0) as () => void;
+        const onHide = vm.runInContext('(' + hideM[1] + ')', pc0) as () => void;
+        onHide(); pr['idle'] = saves + '/' + flushes;
+        onPick(); onHide(); pr['picked'] = saves + '/' + flushes;
+    }
+    check('#270 PROFILE-01: a profile colour picked within 250 ms of a reload is saved at pagehide and written (flush); nothing waiting saves nothing ' + J(pr),
+        !!pickM && !!hideM && pr['idle'] === '0/0' && pr['picked'] === '1/1');
 }
 if (groups.on()) {
     /* BGI-R27: the real saveProfileFields / setPlayerSettings: '' is the server's colour (a profile without one was given
