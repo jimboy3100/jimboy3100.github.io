@@ -9402,6 +9402,31 @@ groups.on() && (() => {
             root.on['click']({ target: go, preventDefault() { } });
         const p = r.run(300);
         check('Director Go on a camera list row follows that row\'s group (the red Bob of two Bobs, not the biggest)', !!go && !!root && near(p, 100, 0, 1) && D.followed() === 'Bob', JSON.stringify([!!go, !!root, p, D.followed()]));
+        /* #253 A2-V03: the Director panel opened and closed 3 times (nothing followed: a close turns it off): each close
+         * takes back its feature scope (the pointer listeners, the Rotate Map hook), its leaderboard subscription and
+         * its frame loop (the frame still pending runs once and asks for no other) */
+        {
+            let wl = [], lbs = [];
+            ctx['addEventListener'] = (t, f) => { wl.push([t, f]); };
+            ctx['removeEventListener'] = (t, f) => { wl = wl.filter((x) => !(x[0] === t && x[1] === f)); };
+            ctx['LMEvents'] = { on: (n, f) => { if (n === 'leaderboard')
+                    lbs.push(f); }, off: (n, f) => { if (n === 'leaderboard')
+                    lbs = lbs.filter((x) => x !== f); } };
+            const Dc = D;
+            Dc.disable();
+            r.frame(16);
+            const at = () => wl.map((x) => x[0]).join() + '|' + lbs.length + '|' + r.rt.hooks.has('mapFlip') + '|' + r.rt.rafs.length + '|' + Dc.enabled;
+            const base = at(), life = [];
+            for (let i = 0; i < 3; i++) {
+                Dc.open();
+                r.frame(16);
+                life.push(at());
+                Dc.close();
+                r.frame(16);
+                life.push(at());
+            }
+            check('#253 A2-V03 Director lifecycle (director.js open / close): 3 cycles: each close takes back the pointer listeners, the Rotate Map hook, the leaderboard subscription and the frame loop', base === '|0|false|0|false' && life.every((s, i) => s === (i % 2 ? base : 'pointermove,pointerdown|1|true|1|true')), JSON.stringify({ base, life }));
+        }
     }
     /* removing a watched nick keeps Next on the entry after the followed one: an entry before it, and the followed one itself */
     {
@@ -16690,6 +16715,21 @@ groups.on() && (function teamRelayTransports() {
         setting('noSkins', false);
         const nsOn = FakeWs.all.length === socksN + 1;
         check('#270 VIS-06 camera skins: No skins on closes the receiving connection and its timers (the receive opt-in kept, no camera started), off again reconnects', nsOff && nsOn, JSON.stringify({ nsOff, nsOn, ws: wN.readyState }));
+        /* #253 A2-V03: Video skins off and on 3 times: each off closes the receiving connection and its 1 s timers, each
+         * on opens one connection; nothing piles up (open sockets and timers as before the cycles) */
+        {
+            const openWs = () => FakeWs.all.filter((w) => w.readyState !== 3).length;
+            const base = openWs() + '/' + live(1000), bad = [];
+            for (let i = 0; i < 3; i++) {
+                setting('videoSkins', false);
+                const off = (openWs() + 1) + '/' + live(1000) + '/' + cam.live;
+                setting('videoSkins', true);
+                const on = openWs() + '/' + live(1000);
+                if (off !== String(base.split('/')[0]) + '/0/false' || on !== base)
+                    bad.push(i + ': off ' + off + ', on ' + on);
+            }
+            check('#253 A2-V03 camera skins lifecycle (camera-skins.js): Video skins off / on 3 times: each off closes the receiving connection and its timers, each on opens one; sockets and timers as before (' + base + ')', bad.length === 0, bad.join(' | '));
+        }
         app.partyToken = 'P4';
         fire(1000);
         const hidCleared = cam.state().hidden.length === 0;

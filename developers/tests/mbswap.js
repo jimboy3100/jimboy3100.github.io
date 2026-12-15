@@ -132,6 +132,41 @@ if (groups.on()) {
     check('#240 slots follow the profile count (15 profiles: 15, 3: 3, 60: 54), live players limited by Maximum Multibox players (10 of 15, 54 > 15 profiles: 15, 3 profiles: 3); nothing reserved by profiles alone; 14 units in slots 2-15', slots15 === 15 && cap10 === 10 && cap15 === 15 && slots3 === 3 && cap3 === 3 && slotsMax === c.LM_MB_MAX_PLAYERS && c.LM_MB_MAX_PLAYERS === 54 && before === 0 &&
         got.join() === '2,3,4,5,6,7,8,9,10,11,12,13,14,15' && (inv === null || inv === 0), JSON.stringify({ slots15, cap10, cap15, slots3, cap3, slotsMax, before, got, inv }));
 }
+/* #253 A2-V03: unit slots (mb-players.js lmMbPlayers reserve / attach, lmMbRemoveUnit): two units added in their
+ * slots and removed, 3 times: each removal frees its slot (the same slots 2 and 3 again), leaves spects, the focus
+ * and the multibox flag; the registry keeps nothing of a removed unit */
+if (groups.on()) {
+    const e = env();
+    const run = (s) => vm.runInContext(s, e.ctx);
+    e.ctx.spects.length = 0;
+    run('lmMbSyncExists()');
+    const at = () => run('[lmMbPlayers.ordered.length, lmMbPlayers.slots.filter(Boolean).length, spects.length, multiboxPlayerEnabled || 0, legendmod.multiBoxPlayerExists === true, ' +
+        'typeof lmMbPlayers.checkInvariants === "function" ? lmMbPlayers.checkInvariants() : 0].join()');
+    const base = at(), seen = [];
+    for (let i = 0; i < 3; i++) {
+        const us = [], slots = [];
+        for (let n = 2; n <= 3; n++) {
+            const u = new e.ctx.Unit(n), r = e.ctx.lmMbPlayers.reserve();
+            if (!r)
+                break;
+            u.slotId = r.slotId;
+            u.slotEpoch = r.slotEpoch;
+            e.ctx.lmMbPlayers.attach(u);
+            e.ctx.spects.push(u);
+            us.push(u);
+            slots.push(r.slotId);
+        }
+        run('lmMbSyncExists()');
+        e.ctx.multiboxPlayerEnabled = 2;
+        /* the registry only (no invariants: these units skip addBox's lifecycle states) */
+        const added = at().split(',').slice(0, 5).join();
+        for (const u of us)
+            e.ctx.lmMbRemoveUnit(u, 'removed');
+        run('lmMbSyncExists()');
+        seen.push(slots.join(' ') + ' ' + added + ' > ' + at());
+    }
+    check('#253 A2-V03 multibox unit slots lifecycle (lmMbPlayers reserve / attach, lmMbRemoveUnit): 3 add / remove cycles of two units: slots 2 and 3 freed and taken again, spects, focus and the multibox flag back (' + base + ')', seen.every((s) => s === '2 3 2,2,2,2,true > ' + base) && base === '0,0,0,0,false,0', JSON.stringify({ base, seen }));
+}
 /* main player dead: the focus goes to the next living unit, in one event */
 if (groups.on()) {
     const e = env({ focus: 1, mainAlive: false });
