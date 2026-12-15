@@ -222,14 +222,9 @@ function lmPlayerPoint<T extends { x?: number, y?: number, mass?: number }>(main
  * @param {T} pt
  * @returns {T} pt */
 function lmWorldToScreen<T extends { x?: number, y?: number }>(LM: LmConnection, pt: T): T {
-    var dr = window.drawRender, s = Number.isFinite(LM.viewScale) && Math.abs(LM.viewScale) > 0.000001 ? LM.viewScale : 1;
-    var cx = dr && Number.isFinite(dr.camX) ? dr.camX : Number.isFinite(LM.viewX) ? LM.viewX : 0;
-    var cy = dr && Number.isFinite(dr.camY) ? dr.camY : Number.isFinite(LM.viewY) ? LM.viewY : 0;
-    var w = Number.isFinite(LM.canvasWidth) ? LM.canvasWidth : window.innerWidth, h = Number.isFinite(LM.canvasHeight) ? LM.canvasHeight : window.innerHeight;
-    /* no place yet (no camera, no cells): the screen centre, as before (the casts: finite just tested) */
-    pt.x = Number.isFinite(pt.x) ? (/** @type {number} */ ((pt.x) as number) - cx) * s + w * 0.5 : w * 0.5;
-    pt.y = Number.isFinite(pt.y) ? (/** @type {number} */ ((pt.y) as number) - cy) * s + h * 0.5 : h * 0.5;
-    return pt;
+    /* the camera projection of the coordinate converter (spect/coords.js lmCoords, #253 ROOT-A09-01): the
+     * one camera getCursorPosition inverts too; no place yet (no camera, no cells): the screen centre */
+    return lmCoords.displayToScreen(LM, pt);
 }
 window.lmPlayerPoint = lmPlayerPoint;
 /** C2: what the page shows now: 'practice' (practice arena), 'replay' (a replay plays),

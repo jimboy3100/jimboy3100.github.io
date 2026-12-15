@@ -2,7 +2,8 @@
 // @ts-check
 /* coords.js — the coordinate contract of every Spect connection (LM_WORLD_SIZE, lmRawToWorld,
  * lmWorldToRaw, the main connection's centre and scale, the Rotate Map flip and the snapshot
- * transforms lmXfFwd / lmXfInv), moved unchanged from LMexpress/engine/spect.js (#80). play.html
+ * transforms lmXfFwd / lmXfInv; since #253 RC-06 also the camera projection and the map circle, all in
+ * class LmCoordSpaces, instance lmCoords), moved from LMexpress/engine/spect.js (#80). play.html
  * loads it right before spect.js. The main client (window.legendmod) is read only when a
  * function is called, never while this file loads.
  */
@@ -39,36 +40,168 @@ function lmRawToWorld(raw, c, s, d, k) { return s * k * (raw - c) + d; }
 /** world -> raw on one axis
  * @param {number} world @param {number} c @param {number} s @param {number} d @param {number} k @returns {number} */
 function lmWorldToRaw(world, c, s, d, k) { return c + s * (world - d) / k; }
-/** @param {number} axis 0: x, 1: y @returns {number} */
-/* the main connection's border centre (its raw frame); an older core: its mapOffsetX */
-function lmMainCentre(axis) {
-    var lm = window.legendmod;
-    if (lm.isLegendWorld || lm.serverType === 'expandingland') {
-        var lo = axis ? lm.mapMinY : lm.mapMinX, hi = axis ? lm.mapMaxY : lm.mapMaxX;
-        if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo)
-            return (lo + hi) / 2;
+/*
+ * ═══ The coordinate spaces and their converter (#253 RC-06) ═══
+ *
+ * One object, lmCoords (class LmCoordSpaces), converts between the spaces of coords.d.ts:
+ * RawCoord (a connection's server frame), WorldCoord (the shared map-centred world above), DisplayCoord
+ * (what the main client draws in: its raw frame with the Rotate Map flip on top: cell.x, LM.viewX, the
+ * cursor), ScreenPx (CSS px of the page) and MinimapPx. Every connection's fast path (Spect getX / getY)
+ * and its snapshot (lmXfFwd / lmXfInv) take the main frame from it (one derivation), the camera's projection both ways (lmWorldToScreen, the cursor of
+ * getCursorPosition), the map circle of World Spectate's pan (render-frame.js setView, the minimap click)
+ * and Rotate Map's reflection go through it. The spaces are compile-time brands only: plain numbers at
+ * run time, no wrapper object and no allocation per call. The functions below the class are the old
+ * globals, kept as thin wrappers for every caller and script that names them. A var (not a class
+ * declaration): this file may run again over a page that has it (a second copy of the script).
+ */
+var LmCoordSpaces = class LmCoordSpaces {
+    constructor() {
+        this.cam = { x: 0, y: 0, scale: 1, w: 0, h: 0 };
     }
-    var c = axis ? lm._lmBorderCY : lm._lmBorderCX;
-    return typeof c === 'number' && Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX);
-}
+    /** the main connection's border centre on an axis (its raw frame); an older core: its mapOffsetX
+     * @param {number} axis 0: x, 1: y @returns {RawCoord} */
+    mainCentre(axis) {
+        var lm = window.legendmod;
+        if (lm.isLegendWorld || lm.serverType === 'expandingland') {
+            var lo = axis ? lm.mapMinY : lm.mapMinX, hi = axis ? lm.mapMaxY : lm.mapMaxX;
+            if (Number.isFinite(lo) && Number.isFinite(hi) && hi > lo)
+                return ((lo + hi) / 2);
+        }
+        var c = axis ? lm._lmBorderCY : lm._lmBorderCX;
+        return (typeof c === 'number' && Number.isFinite(c) ? c : -(axis ? lm.mapOffsetY : lm.mapOffsetX));
+    }
+    /** the main connection's scale k (world units per raw unit); 1 when unknown (older core, private,
+     * Expanding Land) @param {number} axis @returns {number} */
+    mainScale(axis) {
+        var lm = window.legendmod;
+        if (lm.isLegendWorld || lm.serverType === 'expandingland')
+            return 1;
+        var k = axis ? lm._lmBorderKY : lm._lmBorderKX;
+        return typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1;
+    }
+    /** Rotate Map (ROOT-A09-07): the reflection of an absolute position on an axis while the map is turned
+     * on it (self-inverse: the main frame <-> what is drawn). A vector (a velocity, an offset) only changes
+     * its sign: flipVector. @param {number} v @param {number} axis @returns {number} */
+    displayFlip(v, axis) {
+        var lm = window.legendmod;
+        var vec = lm && lm.vector && lm.vector[lm.vnr];
+        if (!vec || !vec[axis])
+            return v;
+        return this.reflect(v, axis);
+    }
+    /** the reflection across the map on an axis whatever the turn now (LM.translateX / translateY): what a
+     * turn of Rotate Map does to every absolute position stored in the drawn frame
+     * @param {number} v @param {number} axis @returns {number} */
+    reflect(v, axis) {
+        var lm = window.legendmod;
+        return axis ? lm.mapMaxY - (v - lm.mapMinY) : lm.mapMaxX - (v - lm.mapMinX);
+    }
+    /** ROOT-A09-07: Rotate Map turned the map on x (fx) and / or y (fy): a drawn cell's stored positions (now,
+     * target, old, the interpolation's start) reflected on that axis and its extrapolation velocity's sign
+     * turned (a vector, not a position). The one reflection of a live and a removed cell (app-ppv7.js
+     * _retranslateAllOnFlip). @param {LmCell} c @param {boolean} fx @param {boolean} fy */
+    reflectCell(c, fx, fy) {
+        if (fx) {
+            if (c.x != null)
+                c.x = this.reflect(c.x, 0);
+            if (c.targetX != null)
+                c.targetX = this.reflect(c.targetX, 0);
+            if (c.oldX != null)
+                c.oldX = this.reflect(c.oldX, 0);
+            if (c._lmVX)
+                c._lmVX = this.flipVector(c._lmVX, true);
+            if (c.startX != null)
+                c.startX = this.reflect(c.startX, 0);
+        }
+        if (fy) {
+            if (c.y != null)
+                c.y = this.reflect(c.y, 1);
+            if (c.targetY != null)
+                c.targetY = this.reflect(c.targetY, 1);
+            if (c.oldY != null)
+                c.oldY = this.reflect(c.oldY, 1);
+            if (c._lmVY)
+                c._lmVY = this.flipVector(c._lmVY, true);
+            if (c.startY != null)
+                c.startY = this.reflect(c.startY, 1);
+        }
+    }
+    /** ROOT-A09-07: the same turn for a point of the drawn frame (a ghost cell, a predicted one, a jelly point)
+     * @param {{ x?: number | null, y?: number | null }} p @param {boolean} fx @param {boolean} fy */
+    reflectPoint(p, fx, fy) {
+        if (fx && p.x != null)
+            p.x = this.reflect(p.x, 0);
+        if (fy && p.y != null)
+            p.y = this.reflect(p.y, 1);
+    }
+    /** a vector on an axis the reflection turned (flipped: that axis changed): its sign, nothing else
+     * @param {number} v @param {boolean} flipped @returns {number} */
+    flipVector(v, flipped) {
+        return flipped && v ? -v : v;
+    }
+    /** ROOT-A09-01: the camera of the frame on screen: the centre it was drawn around (drawRender.camX/Y; the
+     * view centre LM.viewX/Y before the first frame; else 0), its scale (LM.viewScale; 1 when not a usable
+     * number) and the logical viewport (LM.canvasWidth / Height, the window before the canvas is sized). DPR
+     * and the quality scale change the backing pixels only, never this. The one camera both projections use.
+     * @param {LmConnection} LM @returns {LmViewCamera} the converter's own record, filled again on each call */
+    view(LM) {
+        var dr = window.drawRender, c = this.cam;
+        c.scale = Number.isFinite(LM.viewScale) && Math.abs(LM.viewScale) > 0.000001 ? LM.viewScale : 1;
+        c.x = (dr && Number.isFinite(dr.camX) ? dr.camX : Number.isFinite(LM.viewX) ? LM.viewX : 0);
+        c.y = (dr && Number.isFinite(dr.camY) ? dr.camY : Number.isFinite(LM.viewY) ? LM.viewY : 0);
+        c.w = (Number.isFinite(LM.canvasWidth) ? LM.canvasWidth : window.innerWidth);
+        c.h = (Number.isFinite(LM.canvasHeight) ? LM.canvasHeight : window.innerHeight);
+        return c;
+    }
+    /** ROOT-A09-01: a drawn point (DisplayCoord) -> page px, in place; a point that is not a number goes to the
+     * screen centre (no place yet). The inverse of screenToDisplay.
+     * @template {{ x?: number, y?: number }} T @param {LmConnection} LM @param {T} pt @returns {T} */
+    displayToScreen(LM, pt) {
+        var c = this.view(LM);
+        pt.x = Number.isFinite(pt.x) ? ( /** @type {number} */(pt.x) - c.x) * c.scale + c.w * 0.5 : c.w * 0.5;
+        pt.y = Number.isFinite(pt.y) ? ( /** @type {number} */(pt.y) - c.y) * c.scale + c.h * 0.5 : c.h * 0.5;
+        return pt;
+    }
+    /** ROOT-A09-01: page px (a mouse or touch point; none: the screen centre) -> the drawn point under it, into
+     * out (x, y), with its offset from the screen centre in px (dx, dy: the scan trick's direction). The
+     * inverse of displayToScreen. @param {LmConnection} LM @param {ScreenPx} sx @param {ScreenPx} sy
+     * @param {LmScreenPick} out @returns {LmScreenPick} out */
+    screenToDisplay(LM, sx, sy, out) {
+        var c = this.view(LM), hw = c.w * 0.5, hh = c.h * 0.5;
+        out.dx = (Number.isFinite(sx) ? sx : hw) - hw;
+        out.dy = (Number.isFinite(sy) ? sy : hh) - hh;
+        out.x = (out.dx / c.scale + c.x);
+        out.y = (out.dy / c.scale + c.y);
+        return out;
+    }
+    /** ROOT-A09-04: a drawn point kept on the circular map (Expanding Land: its border's inscribed circle) for
+     * World Spectate's pan: a point outside goes to the circle on its line from the centre, into out; false:
+     * it is inside, or no border is known (out untouched). The one clamp of the pan (setView) and the
+     * minimap click. @param {LmConnection} LM @param {number} x @param {number} y
+     * @param {{ x: number, y: number }} out @returns {boolean} */
+    mapCircleClamp(LM, x, y, out) {
+        var mnX = Number(LM.mapMinX), mxX = Number(LM.mapMaxX), mnY = Number(LM.mapMinY), mxY = Number(LM.mapMaxY);
+        if (!(Number.isFinite(mnX) && Number.isFinite(mxX) && mxX > mnX && Number.isFinite(mnY) && Number.isFinite(mxY) && mxY > mnY))
+            return false;
+        var cx = (mnX + mxX) / 2, cy = (mnY + mxY) / 2, rad = Math.min(mxX - mnX, mxY - mnY) / 2;
+        var dx = x - cx, dy = y - cy, dist = Math.sqrt(dx * dx + dy * dy);
+        if (!(dist > rad && dist > 0))
+            return false;
+        out.x = cx + dx * rad / dist;
+        out.y = cy + dy * rad / dist;
+        return true;
+    }
+};
+var lmCoords = new LmCoordSpaces();
 /** @param {number} axis 0: x, 1: y @returns {number} */
-/* the main connection's scale k (world units per raw unit); 1 when unknown (older core, private) */
-function lmMainScale(axis) {
-    var lm = window.legendmod;
-    if (lm.isLegendWorld || lm.serverType === 'expandingland')
-        return 1;
-    var k = axis ? lm._lmBorderKY : lm._lmBorderKX;
-    return typeof k === 'number' && Number.isFinite(k) && k > 0 ? k : 1;
-}
+/* the main connection's border centre (its raw frame): lmCoords.mainCentre */
+function lmMainCentre(axis) { return lmCoords.mainCentre(axis); }
+/** @param {number} axis 0: x, 1: y @returns {number} */
+/* the main connection's scale k (world units per raw unit): lmCoords.mainScale */
+function lmMainScale(axis) { return lmCoords.mainScale(axis); }
 /** @param {number} v @param {number} axis 0: x, 1: y @returns {number} */
-/* Rotate Map display flip (self-inverse), as the main client does for its own cells */
-function lmDisplayFlip(v, axis) {
-    var lm = window.legendmod;
-    var vec = lm && lm.vector && lm.vector[lm.vnr];
-    if (!vec || !vec[axis])
-        return v;
-    return axis ? lm.mapMaxY - (v - lm.mapMinY) : lm.mapMaxX - (v - lm.mapMinX);
-}
+/* Rotate Map display flip (self-inverse): lmCoords.displayFlip */
+function lmDisplayFlip(v, axis) { return lmCoords.displayFlip(v, axis); }
 /** @param {number} v @param {number} axis @param {LmSpectXf} T @returns {number} */
 /* raw -> drawn (main frame + Rotate Map) with a transform snapshot T (Spect._lmXf) */
 function lmXfFwd(v, axis, T) {
