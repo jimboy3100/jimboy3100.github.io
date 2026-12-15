@@ -22166,9 +22166,9 @@ groups.on() && (() => {
         const shown = [];
         const jq = (sel) => ({
             fadeIn: () => { shown.push('fadeIn:' + sel); }, show: () => { shown.push('show:' + sel); },
-            fadeOut() { }, hide() { }, is: () => false
+            fadeOut() { }, hide() { }, is: () => false, stop() { return this; }
         });
-        const app = { _lmAutoRespAt: 0 };
+        const app = { _lmAutoRespAt: 0, agarStatsAfterDeath: () => false };
         const og = { play: false };
         const mCtx = {
             console: quiet, Date: { now: () => now }, Math, Object, Number, String, Map,
@@ -22207,6 +22207,35 @@ groups.on() && (() => {
         const mbLiving = death(() => { mCtx.lmMbSteersLiving = () => true; });
         check('app LM-B49 (pass 13): a death menu put off by auto-respawn comes back for a still-dead solo player, not after a hideMenu (replay started) nor in a session of another kind', solo === 'deferred:fadeIn:#overlays+show:#helloContainer' && hidden === 'deferred:' && replay === 'deferred:', JSON.stringify({ solo, hidden, replay }));
         check('#146 RA-02-06: same-kind connection replacement without hideMenu and living controlled Multibox unit suppress deferred death menu', sameKindReconnect === 'deferred:' && mbLiving === 'deferred:', JSON.stringify({ sameKindReconnect, mbLiving }));
+        /* #266 FX-UI-01 / FX-WORLD-25: a show asked during the Expanding Land death UI lock waits for the lock's end (it
+         * was dropped, and its callers set timers of their own to ask again); a hideMenu meanwhile drops it. Mode 'death'
+         * shows the death screen (the menu on its main panel) without MC's nick dialog. */
+        mCtx['_isExpandingLandClient'] = () => true;
+        mCtx['lmMbSteersLiving'] = () => false;
+        shown.length = 0;
+        now += 10000;
+        A._lmAutoRespAt = 0;
+        mCtx['_elDeathUiLockedUntil'] = now + 600;
+        A.showMenu(300);
+        const lockHeld = shown.length === 0;
+        now += 700;
+        fire();
+        const lockShown = shown.join('+');
+        shown.length = 0;
+        now += 1000;
+        mCtx['_elDeathUiLockedUntil'] = now + 600;
+        A.showMenu(300);
+        A.hideMenu();
+        now += 700;
+        fire();
+        const lockHidden = shown.join('+');
+        mCtx['_elDeathUiLockedUntil'] = 0;
+        mCtx['MC'] = { showNickDialog() { shown.push('MC'); } };
+        shown.length = 0;
+        A.showMenu(0, 'death');
+        const deathMode = shown.join('+');
+        check('#266 FX-UI-01: a menu shown during the Expanding Land death lock comes at its end (not dropped), not after a hideMenu; the death screen mode skips MC', lockHeld && lockShown === 'fadeIn:#overlays+show:#helloContainer' && lockHidden === '' &&
+            deathMode === 'show:#overlays+show:#helloContainer+show:.ogario-menu+show:#main-panel', JSON.stringify({ lockHeld, lockShown, lockHidden, deathMode }));
     }
     /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js
      * methods; sendPosition and sendAction record): normal, a centre of another life, a refused aim, and the
