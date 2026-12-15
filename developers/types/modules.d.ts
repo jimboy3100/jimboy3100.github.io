@@ -1268,6 +1268,9 @@ interface RsCineApi {
     onHide(): void;
     isBusy(): boolean;
     cancel(reason?: string): void;
+    /* #272: a cine editor command of the Hotkeys window (addKey, nudgeBack, nudgeFwd, nudgeBackBig, nudgeFwdBig,
+     * deleteKey, preview) while the editor is shown; false when it did nothing */
+    key?(action: string): boolean;
 }
 /* Replay Studio (modules/replaystudio.js and its window modules/replaystudio/replaystudio-ui.js, ARCH-A19).
  * RsFlat: flat tuples whose element type depends on the position (events [ms, type letter, value],

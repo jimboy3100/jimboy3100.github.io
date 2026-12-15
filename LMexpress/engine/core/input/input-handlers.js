@@ -594,6 +594,13 @@
                 event.preventDefault();
             return;
         }
+        /* #272: the auto-repeat of a press released early (the menu shown, a replay, a server change, _lmReleaseHeldInputs)
+         * starts nothing: the key runs its command again only when pressed again */
+        if (event.repeat && !_isTypingTarget && _hkTarget.className !== hotkeysSetup.inputClassName && '' !== pressedKey && hotkeys[pressedKey]) {
+            if (!_isUiKey)
+                event.preventDefault();
+            return;
+        }
         /* the chat input sends its message on Enter always (also with the chat key unbound, or
          * when the box was opened by clicking a nick), and on the chat key (spec-messageKey)
          * only when that key types no character: chat on T sent half a message on every "t"
@@ -868,6 +875,33 @@
             });
             document.addEventListener('visibilitychange', function () { if (document.hidden)
                 _lmReleaseHeldInputs(); });
+            /* #272: the menu shown (Esc, a death, the gamepad's Start), a replay started or ended and a server change end
+             * the held keys and buttons as a focus loss does: no macro feed or hold goes on into the menu, the replay or the
+             * new server (a key still down then starts nothing until it is pressed again) */
+            if (window._lmHooks && typeof window._lmHooks.on === 'function')
+                window._lmHooks.on('menuVisibility', function (d) { if (d && d.visible)
+                    _lmReleaseHeldInputs(); });
+            if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+                window.LMEvents.on('replayStart', _lmReleaseHeldInputs);
+                window.LMEvents.on('replayStop', _lmReleaseHeldInputs);
+                window.LMEvents.on('serverChange', _lmReleaseHeldInputs);
+            }
+            /* #272: an add-on's button (the neo gamepad's touch buttons, a sandboxed userscript) runs a Hotkeys command by
+             * its id, not by a key: the document event lm-command, detail 'hk-split:down' / 'hk-split:up' (a string crosses
+             * the userscript sandbox). A command this version does not have does nothing; its release is the one release
+             * of a hold (_lmCommandUp: a key or button still holding it keeps it) */
+            document.addEventListener('lm-command', function (ev) {
+                var d = ev.detail, m = typeof d === 'string' ? /^(hk-[A-Za-z0-9_-]{1,40}):(down|up)$/.exec(d) : null;
+                var c = m && Object.prototype.hasOwnProperty.call(hotkeysCommand, m[1]) ? hotkeysCommand[m[1]] : undefined;
+                if (!m || !c)
+                    return;
+                if (m[2] === 'down') {
+                    if (typeof c.keyDown === 'function')
+                        c.keyDown();
+                }
+                else
+                    _lmCommandUp(m[1]);
+            });
             window.addEventListener('auxclick', function (event) {
                 if (_lmNoNav(event))
                     event.preventDefault();
@@ -1030,6 +1064,12 @@
                 window.visualViewport.addEventListener('resize', _lmScheduleViewportResize);
             spectateBlind();
             window._lmInputHandlersBound = true;
+            /* #272: the page's keys are the Hotkeys window's: add-on userscripts (LM Tiny, the IO Toolkit, sandboxed
+             * from window) see it on the page and bind no key of their own beside it */
+            try {
+                document.documentElement.setAttribute('data-lm-hotkeys', '1');
+            }
+            catch (eAttr) { }
             inputInit = 'idle';
         }
         catch (e) {

@@ -633,7 +633,8 @@
             { id: 'chat', key: 'pkg.hk.catChat', icon: 'ogicon-bubbles3', ids: ['hk-chatMessage', 'hk-clearChat', 'hk-hideChat', 'hk-voiceChat', 'hk-wave', 'hk-minimapDraw'] },
             { id: 'commands', key: 'pkg.hk.catCommands', icon: 'ogicon-menu', ids: [] },
             { id: 'bots', key: 'pkg.hk.catBots', icon: 'ogicon-trophy', ids: ['hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-doubleBotSplit', 'hk-tripleBotSplit', 'hk-popBotSplit', 'hk-splitBot16', 'hk-splitBot32'] },
-            { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow'] }
+            { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow',
+                    'hk-cineAddKey', 'hk-cineNudgeBack', 'hk-cineNudgeFwd', 'hk-cineNudgeBackBig', 'hk-cineNudgeFwdBig', 'hk-cineDeleteKey', 'hk-cinePreview'] }
         ],
         /* the category shown (Gameplay when the page opens) */
         _lmHkCat: 'gameplay',

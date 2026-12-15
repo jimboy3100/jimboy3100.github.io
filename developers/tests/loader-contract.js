@@ -5829,6 +5829,31 @@ function verifyUserscriptBatch3a() {
     elCtx['window'] = elCtx;
     vm.runInNewContext(elSrc, elCtx);
     assert.ok(fpsEl['textContent'] !== undefined && elCtx['onbeforeunload'] === undefined, 'I8 & E1: late injection boots immediately without clobbering window.onbeforeunload');
+    /* #272: LM Tiny's key map: a key given to another action is taken from the one that had it (V: Skin panel -> XP
+     * panel), a key saved twice stays with the first action, the map is saved */
+    {
+        const tinyJs = fs.readFileSync(path.join(root, 'LMexpress/addons/LMTiny.user.js'), 'utf8').replace(/\r\n/g, '\n');
+        const a = tinyJs.indexOf('    var TINY_ACTS = ['), b = tinyJs.indexOf('    _tinyKeysLoad();', a);
+        const store = { tinyKeys: JSON.stringify({ shop: 'M' }) };
+        const t = a < 0 || b < 0 ? null : new Function('_tinyLsGet', '_tinyLsSet', tinyJs.slice(a, b) +
+            '\nreturn { load: _tinyKeysLoad, action: _tinyKeyAction, set: _tinyKeySet, keys: function () { return tinyKeys; } };')((k) => (k in store ? store[k] : null), (k, v) => { store[k] = v; return true; });
+        if (t)
+            t.load();
+        const ok = !!t && t.action('M') === 'shop' && t.keys()['mass'] === '' && t.action('V') === 'skins' && t.set('xp', 'V') === 'skins' &&
+            t.action('V') === 'xp' && t.action('N') === '' && t.keys()['skins'] === '' && JSON.parse(store['tinyKeys'])['xp'] === 'V' && t.action('1') === 'copy1' && t.action('0') === 'copy10';
+        assert.ok(ok, '#272 LM Tiny: one key per action (V moved from Skin panel to XP panel, a key saved twice stays with the first action), saved, digits copy names #1-#10');
+    }
+    /* #272: the Delta add-on's search key is its own setting and yields to a Delta hotkey; the neo gamepad's buttons run
+     * Legend Mod's commands by id (lm-command) when its Hotkeys are on the page; the cine editor's keys are commands */
+    {
+        const dSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/LmAddonForDelta.user.js'), 'utf8');
+        assert.ok(!/keyCode === 8\b/.test(dSrc) && /name === key && !ldaDeltaUses\(name\)/.test(dSrc), '#272 Delta add-on: the search opens on its chosen key only, not on a Delta hotkey\'s key');
+        assert.ok(/LM_BUTTON_CMDS/.test(padSrc) && /new CustomEvent\('lm-command'/.test(padSrc), '#272 neo gamepad: its buttons run Legend Mod commands by id beside its Hotkeys');
+        const ihSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8');
+        assert.ok(/addEventListener\('lm-command'/.test(ihSrc) && /setAttribute\('data-lm-hotkeys'/.test(ihSrc), '#272 input handlers: the command event and the page marker');
+        const cineSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/replaystudio/replaystudio-cine.js'), 'utf8');
+        assert.ok(!/ke\.key ===/.test(cineSrc) && /cineKeyAct = function/.test(cineSrc), '#272 cine editor: no fixed key of its own');
+    }
     /* E3: Expanding Land userscript, DOM readiness, host-specific start and a second injection */
     const runEl = (o) => {
         const appended = [];
@@ -6588,6 +6613,15 @@ function verifyCloseWindowKey() {
     const cmds = ctx['hotkeysCommand'];
     const cmd = cmds['hk-closeWindow'];
     assert.ok(cmd && cmd.defaultKey === 'ESC' && cmd.label === 'settings.hk-closeWindow' && cmd.desc === 'settings.hk-closeWindowDesc' && hk()['ESC'] === 'hk-closeWindow', 'hk-closeWindow: a command of the Hotkeys window, label and description, default ESC');
+    /* #272: one default per key: every command's default is its own (a shared default left one of them unbound), and the
+     * cine editor's keys are commands with free defaults */
+    const defSeen = {}, defDup = [];
+    Object.keys(cmds).forEach((c) => { const k = cmds[c].defaultKey; if (!k)
+        return; if (defSeen[k])
+        defDup.push(k + ':' + defSeen[k] + '/' + c);
+    else
+        defSeen[k] = c; });
+    assert.ok(!defDup.length && ['hk-cineAddKey', 'hk-cineNudgeBack', 'hk-cineNudgeFwd', 'hk-cineDeleteKey', 'hk-cinePreview'].every((c) => !!cmds[c] && hk()[cmds[c].defaultKey] === c), 'every default key belongs to one command; the cine editor commands have their defaults (' + defDup.join() + ')');
     vm.runInContext(rd('LMexpress/modules/winstack.js'), ctx, { filename: 'winstack.js' });
     const ws = ctx['LMWinStack'];
     /* #266 FX-UI-19: the close route of modal-chrome.js is the one key listener; every window is on it through the

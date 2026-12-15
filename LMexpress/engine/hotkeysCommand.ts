@@ -19,6 +19,12 @@
             if (application._lmMbMenuByHand) application._lmMbMenuByHand();
             application.showMenu();
         }
+        /* #272: the Replay Studio cine editor's keys (they were K, [, ], Delete / Backspace and Space inside the editor
+         * only, K beside Ghost Cell Info): Hotkeys window commands, run while the editor is shown */
+        function _lmCineKey(action: string): void {
+            var rs = window.LMReplayStudio, cine = rs && rs.cine;
+            if (cine && typeof cine.key === 'function') cine.key(action);
+        }
         hotkeysCommand = {
             'hk-feed': {
                 get label() { return lmT('settings.hk-feed'); },
@@ -582,6 +588,55 @@
                 keyPress() {
                     _lmOpenMenuByHand();
                 },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineAddKey': {
+                get label() { return lmT('settings.hk-cineAddKey'); },
+                defaultKey: 'ALT+K',
+                keyDown() { _lmCineKey('addKey'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineNudgeBack': {
+                get label() { return lmT('settings.hk-cineNudgeBack'); },
+                defaultKey: '[',
+                keyDown() { _lmCineKey('nudgeBack'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineNudgeFwd': {
+                get label() { return lmT('settings.hk-cineNudgeFwd'); },
+                defaultKey: ']',
+                keyDown() { _lmCineKey('nudgeFwd'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineNudgeBackBig': {
+                get label() { return lmT('settings.hk-cineNudgeBackBig'); },
+                defaultKey: 'ALT+[',
+                keyDown() { _lmCineKey('nudgeBackBig'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineNudgeFwdBig': {
+                get label() { return lmT('settings.hk-cineNudgeFwdBig'); },
+                defaultKey: 'ALT+]',
+                keyDown() { _lmCineKey('nudgeFwdBig'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cineDeleteKey': {
+                get label() { return lmT('settings.hk-cineDeleteKey'); },
+                defaultKey: 'ALT+DEL',
+                keyDown() { _lmCineKey('deleteKey'); },
+                keyUp: null,
+                type: 'normal'
+            },
+            'hk-cinePreview': {
+                get label() { return lmT('settings.hk-cinePreview'); },
+                defaultKey: 'ALT+P',
+                keyDown() { _lmCineKey('preview'); },
                 keyUp: null,
                 type: 'normal'
             },
