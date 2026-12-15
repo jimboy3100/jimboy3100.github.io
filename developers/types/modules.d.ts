@@ -935,7 +935,8 @@ interface LmLegendLegacyApi {
     /* the Legend tab into the Leagues window's area; close() drops every late answer */
     open(area: HTMLElement): void;
     close(): void;
-    status(): { state: string; queued: number; at: number; consent: boolean; service: boolean };
+    /* hide: a withdrawal not confirmed yet, '' / 'pending' / 'failed' (#259 LL-R07) */
+    status(): { state: string; queued: number; at: number; consent: boolean; service: boolean; hide: string };
     /* the setting legendRanking changed (app-menu.js); false when the record could not be written */
     setEnabled(on: boolean): boolean;
     /* the privacy page's data links: 'export' or 'delete' (leagues-modal.js) */

@@ -414,10 +414,10 @@ interface Env {
     daily(): Daily | null; timer(fn: () => void, ms: number): unknown; clear(h: unknown): void;
 }
 interface Sync {
-    lives(games: unknown[], who?: Login | null): void; sync(): Promise<string>; soon(ms: number): void; status(): { state: string; queued: number; consent: boolean };
-    setEnabled(on: boolean): boolean; data(kind: string): Promise<string>;
+    lives(games: unknown[], who?: Login | null): void; sync(): Promise<string>; soon(ms: number): void; status(): { state: string; queued: number; consent: boolean; hide?: string };
+    setEnabled(on: boolean): boolean; data(kind: string): Promise<string>; resume?(): void;
 }
-interface Core { make(env: Env): Sync; summaryOf(d: unknown): Record<string, number | string | null>; SERVICE: string; SYNC_DELAY_MS: number; RETRY_MS: number; QUEUE_MAX: number; LIVES_PER_BATCH: number }
+interface Core { make(env: Env): Sync; summaryOf(d: unknown): Record<string, number | string | null>; hash(s: string): string; SERVICE: string; SYNC_DELAY_MS: number; RETRY_MS: number; QUEUE_MAX: number; LIVES_PER_BATCH: number }
 
 async function clientChecks(): Promise<void> {
     const vm = require('vm') as typeof import('vm');
@@ -441,11 +441,11 @@ async function clientChecks(): Promise<void> {
     const A: Login = { user: 'a1', auth: 'google:tokA', session: '1:0' }, B: Login = { user: 'b2', auth: 'google:tokB', session: '1:0' };
     function device(service: string, ledger: Daily | null = null, first: Login | null = A, shared: Map<string, string> | null = null) {
         const ls = shared || new Map<string, string>(), timers: number[] = [], fns: Array<() => void> = [], sent: Array<{ path: string; body: Record<string, unknown> | null; user: string }> = [];
-        let who: Login | null = first, on = true, disabled = 0;
+        let who: Login | null = first, on = true, disabled = 0, saves = 0;
         let hold: Array<() => void> | null = null;
         let reply: ((m: string, p: string, b: string | null, w: Login | null) => Reply) | null = null;
         const env: Env = {
-            service, now: () => clock, login: () => who, enabled: () => on, disable: () => { on = false; disabled++; }, nick: () => (who ? 'Nick' + who.user : ''), save: () => true,
+            service, now: () => clock, login: () => who, enabled: () => on, disable: () => { on = false; disabled++; }, nick: () => (who ? 'Nick' + who.user : ''), save: () => { saves++; return true; },
             read: (k) => ls.has(k) ? JSON.parse(ls.get(k) as string) : null,
             write: (k, v) => { ls.set(k, JSON.stringify(v)); return true; },
             request: (m, p, b, w) => {
@@ -461,7 +461,7 @@ async function clientChecks(): Promise<void> {
         const fire = async (): Promise<void> => { const fn = fns.pop(); fns.length = 0; if (fn) fn(); for (let i = 0; i < 5; i++) await new Promise<void>((r) => { setImmediate(r); }); };
         const syncs = (): Array<{ path: string; body: Record<string, unknown> | null; user: string }> => sent.filter(x => x.path === 'sync');
         return {
-            s, ls, timers, sent, syncs, fire, get disabled() { return disabled; }, set on(v: boolean) { on = v; },
+            s, ls, timers, sent, syncs, fire, get disabled() { return disabled; }, get saves() { return saves; }, set on(v: boolean) { on = v; },
             set who(l: Login | null) { who = l; }, set reply(f: typeof reply) { reply = f; }, set hold(h: Array<() => void> | null) { hold = h; }
         };
     }
@@ -645,6 +645,89 @@ async function clientChecks(): Promise<void> {
         otherRun === 'deleted' && other.disabled === 1 && other.s.status().queued === 0 && J(afterDel.days) === J([]) && J(afterDel.lives) === J([]) &&
         enrolRun === 'idle' && !enrolBody && newRun === 'done' && (reload.syncs()[0]?.body as { enrol?: boolean }).enrol === true && J(fAll) === J({ trophies: 4, trials: 1, days: 0 }),
         [before, del, reloadRun, otherRun, other.disabled, afterDel, enrolRun, newRun, reload.syncs().map(x => x.body), fAll]);
+
+    /* LL-R07: the switch goes off while the publication is on its way: the withdrawal is what the server keeps */
+    const G: Login = { user: 'g7', auth: 'google:tokG', session: '1:0' };
+    const gDev = device('https://career.test/', null, G);
+    gDev.s.lives([game(clock + 7)]);
+    const gHeld: Array<() => void> = [];
+    gDev.hold = gHeld;
+    const gRun = gDev.s.sync();
+    while (!gHeld.length) await tick();
+    (gHeld.shift() as () => void)();                 /* the batch is answered */
+    while (!gHeld.length) await tick();              /* the publication (public: true) is on its way, unanswered */
+    gDev.on = false;
+    gDev.s.setEnabled(false);
+    await tick();
+    /* the withdrawal is answered first when it was already sent (the review's order), then the older publication */
+    if (gHeld.length >= 2) { (gHeld.splice(1, 1)[0] as () => void)(); await tick(); }
+    gDev.hold = null;
+    (gHeld.shift() as () => void)();
+    await gRun;
+    for (let i = 0; i < 3 && gHeld.length; i++) { (gHeld.shift() as () => void)(); await tick(); }
+    await tick();
+    const gProfile = (ask('GET', 'me?ns=agario', null, G).body as { profile: { public: boolean } }).profile;
+    const gPosts = gDev.sent.filter(x => x.path === 'profile').map(x => (x.body as { public: boolean }).public);
+    const gHide = gDev.s.status().hide;
+    check('LL-R07 the switch going off while the publication is on its way: the withdrawal is sent after the publication was answered, so the service keeps the profile hidden (public false) and the withdrawal is confirmed',
+        gProfile.public === false && J(gPosts) === J([true, false]) && gHide === '', [gProfile, gPosts, gHide]);
+
+    /* LL-R07: a failed withdrawal is kept, tried again (no burst), reported failed; a reload sends it; no tab publishes meanwhile */
+    const H: Login = { user: 'h8', auth: 'google:tokH', session: '1:0' };
+    const hDev = device('https://career.test/', null, H);
+    hDev.s.lives([game(clock + 8)]);
+    await hDev.s.sync();
+    const hWasPublic = (ask('GET', 'me?ns=agario', null, H).body as { profile: { public: boolean } }).profile.public;
+    hDev.reply = (m, p, b, w) => (p === 'profile' ? { status: 503, body: null } : ask(m, p, b, w));
+    hDev.timers.length = 0;
+    hDev.on = false;
+    hDev.s.setEnabled(false);
+    await tick();
+    const hFirst = hDev.s.status().hide;
+    for (let i = 0; i < 4; i++) await hDev.fire();
+    const hFailed = hDev.s.status().hide, hTimers = hDev.timers.slice();
+    const tab2 = device('https://career.test/', null, H, hDev.ls);
+    tab2.s.lives([game(clock + 9)]);
+    await tab2.s.sync();
+    const tab2Public = tab2.sent.filter(x => x.path === 'profile').length;
+    const reload2 = device('https://career.test/', null, H, hDev.ls);
+    reload2.on = false;
+    if (reload2.s.resume) reload2.s.resume();
+    for (let i = 0; i < 3; i++) await tick();
+    const hAfter = (ask('GET', 'me?ns=agario', null, H).body as { profile: { public: boolean } }).profile.public;
+    check('LL-R07 a failed withdrawal is said so: waiting while it is tried again after 30 s, 60 s, 120 s, 240 s (no burst), then failed; while it waits, another tab of the login publishes nothing; a reload sends it again and the service confirms it (hidden)',
+        hWasPublic === true && hFirst === 'pending' && J(hTimers) === J([core.RETRY_MS, core.RETRY_MS * 2, core.RETRY_MS * 4, core.RETRY_MS * 8]) && hFailed === 'failed' &&
+        tab2Public === 0 && hAfter === false && reload2.s.status().hide === '', [hWasPublic, hFirst, hTimers, hFailed, tab2Public, hAfter, reload2.s.status()]);
+
+    /* LL-R08: a fully acknowledged newest page does not end the pass: the older page's award goes in the same sync */
+    const K: Login = { user: 'k9', auth: 'google:tokK', session: '1:0' };
+    const kAwards: Award[] = [];
+    for (let day = 1; day <= 12; day++) for (let slot = 1; slot <= 5; slot++) {
+        const date = '01-' + String(day).padStart(2, '0');
+        kAwards.push({ id: 'agario:u10|2028|' + date + '|' + slot, year: 2028, date, slot, trophies: slot, at: Date.UTC(2028, 0, day, 13), revision: 1 });
+    }
+    const kDev = device('https://career.test/', ledger(kAwards, 'agario:u10'), K);
+    const newest = kAwards.slice().sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, 50).map(a => a.id);
+    kDev.ls.set('lmLegacyQueue', J({ v: 1, items: [], pending: null, acked: { [core.hash('k9') + '|agario:u10']: newest } }));
+    const kRun = await kDev.s.sync();
+    const kSent = kDev.syncs().map(x => ((x.body as { awards: unknown[] }).awards || []).length);
+    check('LL-R08 the award pass reads on past a page with nothing to send (all 50 acknowledged): the older page\'s 10 awards go in the same sync, not after another trigger',
+        kRun === 'done' && J(kSent) === J([10]), [kRun, kSent]);
+
+    /* LL-R09: an export answered after a login change is not saved */
+    const xDev = device('https://career.test/', null, A);
+    const xHeld: Array<() => void> = [];
+    xDev.hold = xHeld;
+    const xPend = xDev.s.data('export');
+    while (!xHeld.length) await tick();
+    xDev.who = B;
+    xDev.hold = null;
+    (xHeld[0] as () => void)();
+    const xEnd = await xPend;
+    xDev.who = A;
+    const xOk = await xDev.s.data('export');
+    check('LL-R09 an export answered after the login changed is not saved (cancelled); the same login\'s export is saved',
+        xEnd === 'cancelled' && xOk === 'exported' && xDev.saves === 1, [xEnd, xOk, xDev.saves]);
 
     /* the details window's values: a value never recorded or hidden is n/a (null), never 0 */
     const det = ask('GET', 'details?self=1', null, A).body;

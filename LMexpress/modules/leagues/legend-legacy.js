@@ -37,6 +37,17 @@
  * - LL-R03: deleting sets this login's fence and the setting off before the request; the server keeps a tombstone
  *   and refuses every batch without enrol (410) until the player turns the switch on again, which is the only
  *   thing that sends enrol.
+ * - LL-R07: the profile's visibility requests go one at a time in the order asked, so a withdrawal is sent only
+ *   after a publication already on its way was answered, and the server keeps the withdrawal. A publication whose
+ *   turn comes after the switch went off (or while a withdrawal of this login waits, also another tab's) is never
+ *   sent. An unconfirmed withdrawal is kept (over a reload too), tried again as a failed sync is (RETRY_MS doubling,
+ *   RETRIES times) and shown in the tab as waiting or failed, with Retry; 200 or 410 (no career) confirm it.
+ *   Limit: a publication whose request timed out here may still reach the server later; another device's switch
+ *   is that device's own choice.
+ * - LL-R08: the award pass reads on (at most AWARD_PASS_PAGES pages in all) past a page with nothing to send, in
+ *   the same sync, so an older page's unacknowledged award is not left waiting for another trigger.
+ * - LL-R09: the export and the list keep the login they were asked with: a late answer for another login (or
+ *   session) is not saved or shown.
  * Tab: one ranked list, as the other tabs' rows (rank, avatar, nick, trophy points of this month); the own row is
  * marked, or added below the page. A row opens the details window: everything the store keeps of that player
  * (GET details), next to the own values when logged in. A failure shows in the tab or the window only; closing
@@ -130,7 +141,7 @@
     }
     function readEnrol(raw) {
         const r = isRec(raw) && raw['v'] === 1 ? raw : {};
-        return { v: 1, users: numMap(r['users']), fresh: numMap(r['fresh']), deleted: numMap(r['deleted']), enrol: numMap(r['enrol']) };
+        return { v: 1, users: numMap(r['users']), fresh: numMap(r['fresh']), deleted: numMap(r['deleted']), enrol: numMap(r['enrol']), hide: numMap(r['hide']) };
     }
     function retryable(r) { return !r || r.status === 0 || r.status === 408 || r.status === 429 || r.status >= 500; }
     function summaryOf(d) {
@@ -222,23 +233,75 @@
                 q.pending = null;
             env.write(KEY_QUEUE, q);
         }
+        /* LL-R07: the visibility requests, one at a time in the order asked */
+        let vis = Promise.resolve(), hideState = '', hideTries = 0, hideTimer = null;
+        function visibly(fn) {
+            const p = vis.then(fn, fn);
+            vis = p.then(function () { return null; }, function () { return null; });
+            return p;
+        }
+        function stopHide() { if (hideTimer !== null)
+            env.clear(hideTimer); hideTimer = null; }
+        /* the withdrawal of this login's profile (public: false), kept until the server confirmed it */
+        function withdraw(login, retry) {
+            const u = hash(login.user), ep = epoch, e = enrolment();
+            if (!e.hide[u]) {
+                e.hide[u] = env.now();
+                env.write(KEY_CONSENT, e);
+            }
+            if (!retry)
+                hideTries = 0;
+            stopHide();
+            hideState = 'pending';
+            void visibly(async function () {
+                /* turned on again, deleted or another login meanwhile: this withdrawal is not this page's to send now */
+                if (ep !== epoch || env.enabled() || !same(login, env.login()))
+                    return;
+                const r = await env.request('POST', 'profile', JSON.stringify({ public: false }), login);
+                if (ep !== epoch)
+                    return;
+                if (r && (r.status === 200 || r.status === 410)) {
+                    const x = enrolment();
+                    delete x.hide[u];
+                    env.write(KEY_CONSENT, x);
+                    hideState = '';
+                    hideTries = 0;
+                    return;
+                }
+                hideTries++;
+                if (retryable(r) && hideTries <= RETRIES)
+                    hideTimer = env.timer(function () { hideTimer = null; withdraw(login, true); }, RETRY_MS * Math.pow(2, hideTries - 1));
+                else
+                    hideState = 'failed';
+            });
+        }
+        /* a withdrawal of the current login left unconfirmed (a reload, a failure): sent again (the tab, Retry) */
+        function resume() {
+            const login = env.login();
+            if (!login || !env.service || env.enabled() || hideState === 'pending' || !enrolment().hide[hash(login.user)])
+                return;
+            withdraw(login, false);
+        }
         /* the setting changed (Settings > "Show me in the Legend ranking"); false when the record could not be written */
         function setEnabled(on) {
             epoch++;
             stopTimer();
+            stopHide();
             const login = env.login();
             if (!on) {
                 dropQueued(null);
                 state = 'off';
                 published.clear();
                 if (login && env.service)
-                    void env.request('POST', 'profile', JSON.stringify({ public: false }), login);
+                    withdraw(login, false);
                 return true;
             }
+            hideState = '';
             if (!login || !env.service)
                 return true;
             const e = enrolment(), u = hash(login.user), t = env.now();
             delete e.deleted[u];
+            delete e.hide[u];
             e.fresh[u] = t;
             e.enrol[u] = t;
             if (!e.users[u])
@@ -308,31 +371,38 @@
             if (!/^agario:[A-Za-z0-9_-]{1,64}$/.test(scope))
                 return none;
             const mk = u + '|' + scope, acked = new Set(q.acked[mk] || []), fresh = enrolment().fresh[u] || 0;
-            const p = pass.get(mk) || { before: null, pages: 0 };
-            const inPass = p.pages < AWARD_PASS_PAGES;
-            const pg = await D.history(inPass ? p.before : null, AWARD_PAGE);
-            if (pg.scope !== scope)
-                return none;
-            const awards = [], ids = [];
-            for (const a of pg.awards) {
-                if (acked.has(a.id) || (fresh && !(Number(a.at) >= fresh)))
-                    continue;
-                const t = awardOf(a);
-                if (t) {
-                    awards.push(t);
-                    ids.push(a.id);
+            let p = pass.get(mk) || { before: null, pages: 0 };
+            /* LL-R08: a pass page with nothing to send moves on at once (nothing to acknowledge) and the next page is
+             * read in this sync; at most AWARD_PASS_PAGES reads in all */
+            for (;;) {
+                const inPass = p.pages < AWARD_PASS_PAGES;
+                const pg = await D.history(inPass ? p.before : null, AWARD_PAGE);
+                if (pg.scope !== scope)
+                    return none;
+                const awards = [], ids = [];
+                for (const a of pg.awards) {
+                    if (acked.has(a.id) || (fresh && !(Number(a.at) >= fresh)))
+                        continue;
+                    const t = awardOf(a);
+                    if (t) {
+                        awards.push(t);
+                        ids.push(a.id);
+                    }
                 }
+                const next = inPass ? { before: pg.next, pages: pg.next ? p.pages + 1 : AWARD_PASS_PAGES } : null;
+                if (awards.length || !next)
+                    return { scope, awards, ids, next };
+                pass.set(mk, next);
+                p = next;
+                if (p.pages >= AWARD_PASS_PAGES)
+                    return { scope, awards, ids, next: null };
             }
-            return { scope, awards, ids, next: inPass ? { before: pg.next, pages: pg.next ? p.pages + 1 : AWARD_PASS_PAGES } : null };
         }
         async function build(login, q) {
             const u = hash(login.user), mine = q.items.filter(x => x.u === u);
             const ns = mine.length ? mine[0].ns : 'agario';
             const lv = mine.filter(x => x.ns === ns).slice(0, LIVES_PER_BATCH).map(x => x.l);
             const aw = ns === 'agario' ? await awardsFor(u, q) : null;
-            /* a pass page with nothing new moves on at once (nothing to acknowledge) */
-            if (aw && aw.next && !aw.awards.length)
-                pass.set(u + '|' + aw.scope, aw.next);
             if (!lv.length && !(aw && aw.awards.length))
                 return null;
             const enrol = !!enrolment().enrol[u], batch = batchId(env.now());
@@ -349,7 +419,13 @@
             const u = hash(login.user), nick = env.nick().trim().slice(0, 24);
             if (!nick || published.get(u) === nick)
                 return;
-            const r = await env.request('POST', 'profile', JSON.stringify({ public: true, nick, ranked: true }), login);
+            /* LL-R07: sent only in its turn, and only while still wanted (no withdrawal of this login waits, also
+             * one of another tab: the shared record) */
+            const r = await visibly(function () {
+                if (ep !== epoch || !same(login, env.login()) || !since(login, false) || enrolment().hide[u])
+                    return Promise.resolve(null);
+                return env.request('POST', 'profile', JSON.stringify({ public: true, nick, ranked: true }), login);
+            });
             if (ep !== epoch || !same(login, env.login()))
                 return;
             if (r && r.status === 200)
@@ -481,7 +557,9 @@
         function status() {
             const login = env.login(), u = login ? hash(login.user) : '';
             const q = readQueue(env.read(KEY_QUEUE));
-            return { state, queued: u ? q.items.filter(x => x.u === u).length : 0, at: lastOk, consent: !!since(login, false), service: !!env.service };
+            /* hide: '' (nothing unconfirmed), 'pending' or 'failed' (LL-R07: the withdrawal as it truly stands) */
+            const hide = !u || !enrolment().hide[u] ? '' : hideState === 'failed' ? 'failed' : 'pending';
+            return { state, queued: u ? q.items.filter(x => x.u === u).length : 0, at: lastOk, consent: !!since(login, false), service: !!env.service, hide };
         }
         /* the privacy page's links: the own data as a file, or the delete (with its fence first, LL-R03) */
         async function data(kind) {
@@ -492,6 +570,9 @@
                 return 'login';
             if (kind === 'export') {
                 const r = await env.request('GET', 'export', null, login);
+                /* LL-R09: a late answer after a login or session change is not saved (it is that login's data) */
+                if (!same(login, env.login()))
+                    return 'cancelled';
                 return r && r.status === 200 ? (env.save(r.body) ? 'exported' : 'failed') : 'failed';
             }
             if (kind !== 'delete')
@@ -500,7 +581,7 @@
             const r = await env.request('POST', 'delete', '{}', login);
             return r && r.status === 200 ? 'deleted' : 'failed';
         }
-        return { lives, sync, soon, status, setEnabled, data, enrolled: function () { return !!since(env.login(), false); } };
+        return { lives, sync, soon, status, setEnabled, resume, data, enrolled: function () { return !!since(env.login(), false); } };
     }
     /* ---------------------------------------------------------------- the browser environment */
     const U = W.lmUtil;
@@ -576,6 +657,8 @@
         clear: function (h) { clearTimeout(h); }
     };
     const sync = make(env);
+    /* a withdrawal a previous page left unconfirmed is sent again (LL-R07) */
+    sync.resume();
     /* ---------------------------------------------------------------- the Legend tab: one ranked list */
     const T = function (k, v) { return typeof lmT === 'function' ? lmT(k, v) : k; };
     const GUEST_AVATAR = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
@@ -672,6 +755,11 @@
         void env.request('GET', 'rankings?ns=agario&metric=trophies&period=month&offset=0&limit=' + PAGE, null, who).then(function (r) {
             if (!live(g))
                 return;
+            /* LL-R09: asked for another login (its own row, its line): asked again for the current one */
+            if (!same(who, login())) {
+                renderList(g, status, list);
+                return;
+            }
             list.textContent = '';
             const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body : null;
             if (!b || !Array.isArray(b.rows)) {
@@ -711,8 +799,15 @@
             /* one short line when the player is not in it */
             if (!who)
                 status.textContent = T('legacy.loginToJoin');
-            else if (!enabled())
-                status.textContent = T('legacy.hiddenBySetting');
+            else if (!enabled()) {
+                /* LL-R07: hidden only once the service confirmed it; waiting or failed is said so (failed: Retry) */
+                const h = sync.status().hide;
+                status.textContent = T(h === 'failed' ? 'legacy.hideFailed' : h === 'pending' ? 'legacy.hidePending' : 'legacy.hiddenBySetting');
+                if (h === 'failed') {
+                    status.appendChild(document.createTextNode(' '));
+                    status.appendChild(button(T('retry'), function () { sync.resume(); renderList(viewGen, status, list); }));
+                }
+            }
             if (t)
                 status.style.color = t.tc2;
         });
@@ -982,7 +1077,7 @@
                 if (g !== dialogGen || !body.isConnected)
                     return;
                 body.textContent = '';
-                body.appendChild(note(T(r === 'deleted' ? 'legacy.deleted' : r === 'exported' ? 'legacy.exported' : r === 'login' ? 'legacy.loginForData' : r === 'unavailable' ? 'legacy.unavailable' : 'legacy.failed')));
+                body.appendChild(note(T(r === 'deleted' ? 'legacy.deleted' : r === 'exported' ? 'legacy.exported' : r === 'login' ? 'legacy.loginForData' : r === 'unavailable' ? 'legacy.unavailable' : r === 'cancelled' ? 'legacy.dataCancelled' : 'legacy.failed')));
             });
         };
         step();
