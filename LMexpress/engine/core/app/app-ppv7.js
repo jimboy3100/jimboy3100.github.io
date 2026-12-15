@@ -3887,6 +3887,7 @@
             this.top5.sort(function (row, conf) {
                 return conf.mass - row.mass;
             });
+            this._lmTeamDerivedSync();
             this.displayTop5();
             /* #228: the open Team Target actions follow who can be selected now, and the selected teammate's skin
              * whether it is still on the list (owner 2026-12-14; only changed values are written); the live

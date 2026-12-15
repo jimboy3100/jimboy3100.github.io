@@ -1069,6 +1069,8 @@ interface LmApplication {
     /* fresh: a new relay socket (holds nothing yet); else the relay may hold older values (_lmRelayStale) */
     _lmResetSentPartyData(fresh?: boolean): void;
     flushPartyData(): void;
+    /* #266 FX-CHAT-03: the teammate nicks, their Set and skins from the team list, built with it */
+    _lmTeamDerivedSync(): void;
     flushCells(): void;
     sendResyncRequest(): boolean | void;
     flushSkinsMap(): void;

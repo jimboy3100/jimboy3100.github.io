@@ -5852,7 +5852,7 @@ groups.on() && (() => {
     const ogario = { play: true, playerColor: '#ff0000' as string | null };
     const log: string[] = [];
     const body = ['connect'].map((n) => ppv7.symbol('application/' + n))
-        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
+        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
     interface RelayApp {
         publicIP: string; socket: FakeWs | null; customSkinsMap: Record<string, string>; chatUsers: Record<string, string>; teamPlayers: unknown[]; parties: unknown[];
         connect(): void; flushData(keep?: boolean): void;
@@ -6077,7 +6077,7 @@ groups.on() && (() => {
         const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb', 'Date', 'lmPpv7Codec',
             'return ({' + body + '});') as (...a: unknown[]) => object)(win, lm, lm, () => 'live', (k: string) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }, FakeDate, codec), {
             playerID: id, socket: {}, teamPlayers: [] as Mate[],
-            _lmTeamRoom: () => true, _lmTeamSkinUrl: () => '', cacheCustomSkin() { }, lmTeamWorldIn: () => false, _lmTeamUnitsIn() { },
+            _lmTeamRoom: () => true, _lmTeamSkinUrl: () => '', cacheCustomSkin() { }, lmTeamWorldIn: () => false, _lmTeamUnitsIn() { }, _lmTeamDerivedSync() { },
             isSocketOpen: () => st.relay, createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendBuffer: (v: DataView) => { out.push(v); return true; },
             lmTeamWorldOut: () => ({ x: 0, y: 0, mass: lm.play ? lm.playerMass : (lm.playerCellsMulti.length ? mass : 0) }),
@@ -6760,7 +6760,7 @@ groups.on() && (() => {
         const statuses: number[] = [], chat: number[] = [];
         const app = Object.assign(c.app, {
             targetID: 401, targetStatus: 1, chatUsers: {}, top5: [] as { id: number }[],
-            isChatUserMuted: () => false, addChatUser: (id: number) => { chat.push(id); }, _lmTeamUnitsTick() { }, displayTop5() { },
+            isChatUserMuted: () => false, addChatUser: (id: number) => { chat.push(id); }, _lmTeamUnitsTick() { }, _lmTeamDerivedSync() { }, displayTop5() { },
             cancelTargeting() { }, setTargetStatus(st2: number) { statuses.push(st2); (this as { targetStatus: number }).targetStatus = st2; }, _lmTargetFeed() { }
         }) as unknown as RotApp & { updateTeamPlayers(): void; top5: { id: number }[] };
         const pos30 = () => { const pv = new DataView(new ArrayBuffer(17)); pv.setUint8(0, 30); pv.setUint32(1, 401, true); pv.setInt32(5, 100, true); pv.setInt32(9, 200, true); pv.setUint32(13, 5000, true); return pv; };
@@ -7240,7 +7240,7 @@ groups.on() && (() => {
         const legendmod = { _connectSeq: 4, _lmConnState: 'open' };
         const win: Record<string, unknown> = {};
         const body = ['connect', 'closeConnection', 'isSocketOpen', 'sendPlayerState', 'sendPlayerSpawn', 'sendPlayerDeath', 'sendPlayerJoin'].map((n) => ppv7.symbol('application/' + n))
-            .concat(['_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
+            .concat(['_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
             .concat(['_lmCancelPendingJoin', 'play', 'onJoin', 'join'].map((n) => entry.symbol('application/' + n)), opt('_lmRelayJoinReady')).join(',\n');
         const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'return ({' + body + '});') as
             (...a: unknown[]) => object)(win, ogario, legendmod, FakeWsCtor,
@@ -17288,6 +17288,8 @@ groups.on() && (function teamRelayTransports(): void {
                 clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.done = true; },
                 setInterval: () => 0, clearInterval() { }
             };
+            /* the team list's skins (team-panels.js, not loaded here): none */
+            win['lmTeamSkinMap'] = () => ({});
             win['window'] = win; win['self'] = win;
             const ctx = vm.createContext(win);
             vm.runInContext('var application = window.application, ogario = window.ogario, legendmod = window.legendmod, LM = window.LM, ogarcopythelb = window.ogarcopythelb, defaultmapsettings = window.defaultmapsettings, defaultSettings = window.defaultSettings, lmPpv7Codec;\n' +
@@ -19075,10 +19077,21 @@ groups.on() && (function teamboardIdentity(): void {
         g['teammatenicks'] = ['old']; g['teammatelegendmodnicks'] = ['old']; g['_lmTeammateNickSet'] = new Set(['old']);
         (app as unknown as { flushPartyData(): void }).flushPartyData();
         res['flush'] = (g['teammatenicks'] as string[]).length + '/' + (g['_lmTeammateNickSet'] as Set<string>).has('old');
+        /* #266 FX-CHAT-03: the nicks are built with the team list (no leaderboard needed): a row and its Multibox players */
+        {
+            const ap = app as unknown as { top5: Row[]; _lmTeamDerivedSync(): void };
+            ap.top5 = [{ ...mate(), nick: 'Mate', _lmSlots: [{ nick: 'Mate', mass: 1 }, { nick: 'MateP2', mass: 1 }] } as unknown as Row];
+            ap._lmTeamDerivedSync();
+            res['derived'] = (g['teammatenicks'] as string[]).join('+') + '/' + (g['_lmTeammateNickSet'] as Set<string>).has('MateP2') + '/' + !!g['_lmTeamSkins'];
+            ap.top5 = [];
+            ap._lmTeamDerivedSync();
+        }
         check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
             ['p', 's'].every((t) => res[t + 'Both'] === '2000/2' && res[t + 'P2'] === '1400/2' && res[t + 'None'] === '1000/1' && res[t + 'Temp'] === '1' && res[t + 'Multi'] === 'E5' &&
                 res[t + 'NoDot'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
-            res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false',
+            res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false' &&
+            /* #266 FX-CHAT-03: built where the list is built */
+            res['derived'] === 'Mate+MateP2/true/true',
             JSON.stringify(res));
     }
 
@@ -19675,7 +19688,9 @@ groups.on() && (function relayGolden(): void {
             lmMyPosition: () => ({ x: LM.viewXTrue, y: LM.viewYTrue, mass: LM.playerMass }), lmPlayerPoint: () => null,
             lmSessionType: () => ctl.session, lmMbUnits: (out: RgUnit[]) => { out.length = 0; for (const u of units) out.push(u); return out; },
             lmMbAlive: (u: RgUnit) => u.player === true && u.active === true, lmMbSlotOf: (u: RgUnit) => u.slotId, lmMbProfileIdx: () => 1, getActiveSpect: () => null,
-            profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w: string) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {}
+            profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w: string) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {},
+            /* the team list's skins (team-panels.js, not loaded here): none */
+            lmTeamSkinMap: () => ({})
         };
         g['window'] = g; g['self'] = g;
         const ctx = vm.createContext(g);
@@ -22646,7 +22661,7 @@ if (groups.on()) {
             teamPlayers: [], top5: [], chatUsers: {}, targetID: 0, targetStatus: 0, targeting: false, privateMiniMap: false, pause: false,
             escapeHTML: (s: unknown) => String(s), shortMassFormat: (m: number) => String(m),
             lmTeamWorldIn: () => false, lmTeamScale: () => 1, sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { },
-            _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
+            _lmTeamUnitsTick() { }, _lmTeamDerivedSync() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
             /* the skin cache: nothing ready; loadSkin counts the requests */
             customSkinsCache: {}, _pendingSkinLoads: new Set<string>(), _failedSkinURLs: {}, _lmSkinShown: () => null, skinLoads: 0,
             loadSkin(this: Record<string, number>) { this['skinLoads']!++; },

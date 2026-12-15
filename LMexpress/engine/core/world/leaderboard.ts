@@ -25,25 +25,7 @@
                                 var s = '<span>';
                                 'isPlayer' === this.leaderboard[i].id ? s = '<span class=\"me\">' : ogarcopythelb.clanTag.length && 0 == this.leaderboard[i].nick.indexOf(ogarcopythelb.clanTag) && (s = '<span class=\"teammate\">'), t += s + (i + 1) + '. ' + application.escapeHTML(this.leaderboard[i].nick) + '</span>';
                             } */
-            window.teammatenicks = [];
-            window.teammatelegendmodnicks = [];
-            if (application.top5) {
-                for (var i = 0; i < application.top5.length; i++) {
-                    /* a teammate without a nick names no one: with one, every unnamed row of the board
-                     * was shown (and kept from the bot count) as a teammate's */
-                    if (application.top5[i].nick) window.teammatelegendmodnicks.push(application.top5[i].nick);
-                    /* #255: a teammate's Multibox players share his one row; their nicks are teammates' too */
-                    var lmSlots = application.top5[i]._lmSlots;
-                    for (var si = 1; lmSlots && si < lmSlots.length; si++) {
-                        if (lmSlots[si]!.nick && window.teammatelegendmodnicks.indexOf(lmSlots[si]!.nick) < 0) window.teammatelegendmodnicks.push(lmSlots[si]!.nick);
-                    }
-                }
-            }
-            window.teammatenicks = window.teammatelegendmodnicks;
-            /* Set copy for the per-cell, per-frame teammate check; the array stays for its other readers */
-            window._lmTeammateNickSet = new Set(window.teammatenicks);
-            /* teammates' cells draw the skin their team list row shows (application.teamSkinUrl) */
-            window._lmTeamSkins = lmTeamSkinMap(application.top5, function (u) { return application.checkSkinURL(u); }, window._lmBlankSkins);
+            /* the teammates' nicks, their Set and skins: built with the team list (application._lmTeamDerivedSync, #266 FX-CHAT-03) */
             let text = '';
             let teamText = '';
 

@@ -118,17 +118,32 @@
                 lastSentCustomColor: true, lastSentPartyToken: true, lastSentServerToken: true
             };
         },
+        /* #266 FX-CHAT-03: what the team list (top5) gives, built where the list is built (updateTeamPlayers) or
+         * emptied (flushPartyData, flushSkinsMap), so it never belongs to an older list: the teammates' nicks with
+         * their Multibox players' (#255; window.teammatenicks and teammatelegendmodnicks: autoplay and scripts read
+         * them), their Set for the per-cell teammate check, and the skins teammates' cells draw (the row's skin) */
+        _lmTeamDerivedSync() {
+            var top5 = this.top5 || [], nicks: string[] = [], app = this;
+            for (var i = 0; i < top5.length; i++) {
+                /* a teammate without a nick names no one: with one, every unnamed row of the board was a teammate's */
+                if (top5[i]!.nick) nicks.push(top5[i]!.nick);
+                var slots = top5[i]!._lmSlots;
+                for (var s = 1; slots && s < slots.length; s++) {
+                    if (slots[s]!.nick && nicks.indexOf(slots[s]!.nick) < 0) nicks.push(slots[s]!.nick);
+                }
+            }
+            window.teammatelegendmodnicks = nicks;
+            window.teammatenicks = nicks;
+            window._lmTeammateNickSet = new Set(nicks);
+            if (top5.length) window._lmTeamSkins = lmTeamSkinMap(top5, function (u) { return app.checkSkinURL(u); }, window._lmBlankSkins);
+            else delete window._lmTeamSkins;
+        },
         flushPartyData() {
             this.teamPlayers = [];
-            /* These derived rows/skin aliases belong to the old relay roster. Do not let a
-             * later leaderboard rebuild resurrect them before the new roster arrives. */
+            /* the old relay roster's rows and what they gave (nicks, their Set, skins): a player of such a nick on
+             * the new server was marked a teammate until the next list (#255 R20) */
             this.top5 = [];
-            delete window._lmTeamSkins;
-            /* #255 R20: and the old roster's teammate nicks (leaderboard.js builds them again from the new list): a player
-             * of such a nick on the new server was marked a teammate until the next leaderboard */
-            window.teammatenicks = [];
-            window.teammatelegendmodnicks = [];
-            window._lmTeammateNickSet = new Set();
+            this._lmTeamDerivedSync();
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;
@@ -164,7 +179,7 @@
             this.customSkinsMap = Object.create(null);
             this.vanillaSkinKeys = Object.create(null);
             this.top5 = [];
-            delete window._lmTeamSkins;
+            this._lmTeamDerivedSync();
             /* the last skin seen per name (vanillaskins) is this server's too: it grew by every name
              * of every server and gave name-only lookups (ghost cells) a skin from an earlier server */
             this.nickSkinSeen = Object.create(null);
