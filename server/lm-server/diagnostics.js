@@ -57,7 +57,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ENV_VALUES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
 exports.validateBatch = validateBatch;
@@ -117,8 +117,26 @@ exports.DIAG_CODES = Object.freeze({
     'fullmap.reconnect-gave-up': { component: 'multibox', category: 'connection' },
     'relay.primary-refused': { component: 'relay', category: 'connection' },
     'relay.agile-unready': { component: 'relay', category: 'connection' },
-    'perf.long-task': { component: 'perf', category: 'performance' }
+    'perf.long-task': { component: 'perf', category: 'performance' },
+    /* #264 DCE-03 (LM_DIAG_CODES of private-rooms.ts names each one's call site) */
+    'world.refused': { component: 'world', category: 'connection' },
+    'world.closed-abnormal': { component: 'world', category: 'connection' },
+    'world.packet-rejected': { component: 'world', category: 'errors' },
+    'world.stall': { component: 'world', category: 'performance' },
+    'deltio.refused': { component: 'world', category: 'connection' },
+    'deltio.captcha': { component: 'world', category: 'connection' },
+    'login.failed': { component: 'app', category: 'errors' },
+    'shop.purchase-failed': { component: 'modules', category: 'errors' },
+    'caught.render': { component: 'render', category: 'errors' },
+    'caught.connect': { component: 'world', category: 'errors' },
+    'caught.settings': { component: 'settings', category: 'errors' },
+    'replay.clip-empty': { component: 'replay', category: 'errors' },
+    'replay.clip-failed': { component: 'replay', category: 'errors' }
 });
+/* #264 DCE-02: a code's reason or stage and a resource's kind: one fixed word (the client's LM_DIAG_WHY); a resource
+ * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
+const WHY = /^[a-z][a-z0-9-]{0,23}$/;
+exports.RESOURCE_CATEGORIES = Object.freeze(['skin', 'avatar', 'icon', 'font', 'audio', 'video', 'shader', 'script', 'style', 'library', 'image', 'page', 'external', 'inline', 'none']);
 const EXT_SOURCES = Object.freeze(['extension', 'userscript', 'other-origin', 'cross-origin']);
 const RESOURCE_SOURCES = Object.freeze(['img', 'script', 'link', 'audio', 'video', 'source', 'iframe', 'other']);
 const FIRST_PARTY_PREFIX = /^(LMexpress|lib|js|ExampleScripts)\/[A-Za-z0-9._/-]{1,90}\.js$/;
@@ -129,7 +147,7 @@ exports.ENV_VALUES = Object.freeze({
     renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
-const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'n']);
+const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'n']);
 const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify', 'delete']);
 /** The one repository the publisher writes to (fixed here, never the client's). */
 exports.ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
@@ -239,6 +257,11 @@ function validateBatch(body) {
             return 'src';
         if (cls === 'unknown' && src !== '-')
             return 'src';
+        /* #264 DCE-02: a reason only for a code, a kind only for a resource (from its fixed list) */
+        const why = raw['why'] === undefined ? '' : raw['why'];
+        if (typeof why !== 'string' || (why !== '' && (!WHY.test(why) || (cls !== 'code' && cls !== 'resource') ||
+            (cls === 'resource' && exports.RESOURCE_CATEGORIES.indexOf(why) < 0))))
+            return 'why';
         const frames = [];
         for (const f of at) {
             const m = typeof f === 'string' ? /^([A-Za-z0-9._/-]{1,100}):(\d{1,7})(?: ([A-Za-z_$][\w$.]{0,60}))?$/.exec(f) : null;
@@ -249,7 +272,7 @@ function validateBatch(body) {
         /* only a first-party fault keeps its text and frames: other origins, resources and faults of no known
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
-        const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : '';
+        const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
         incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], n });
     }
     return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
@@ -726,6 +749,10 @@ function createDiagnostics(db, opts) {
             '',
             '| | |', '|---|---|',
             '| Kind | ' + r.kind + ' |', '| Component | ' + r.component + ' |', '| Severity | ' + r.severity + ' |',
+            /* #264 DCE-04: where it was thrown and in which environments (fixed words only) */
+            '| Source file / top function | ' + codeSafe(r.src) + ' / ' + codeSafe(r.fn || 'not known') + ' |',
+            '| Environments (browser/os/device/renderer: reports) | ' + Object.keys(v.environments).sort((a, b) => (v.environments[b] || 0) - (v.environments[a] || 0)).slice(0, 5)
+                .map(k => codeSafe(k) + ': ' + (v.environments[k] || 0)).join(', ') + ' |',
             '| Affected builds | ' + builds.map(codeSafe).join(', ') + ' |',
             '| First seen / last seen | ' + new Date(r.first_seen).toISOString() + ' / ' + new Date(r.last_seen).toISOString() + ' |',
             '| Occurrences / reports / reporting sessions in 24 h | ' + v.occurrences + ' / ' + v.reports + ' / ' + v.reportingSessions24h + ' (opt-in reports only, not a count of affected players; sessions are random short-lived ids, not people) |',
@@ -734,6 +761,7 @@ function createDiagnostics(db, opts) {
             '', 'Normalized message and first-party frames of the first report (normalization v' + r.norm_version + '; the line numbers belong to build ' + codeSafe(r.sample_build || 'not recorded') + '):',
             '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
             '', 'Cause and reproduction: not known from the reports.',
+            'Evidence gaps: no source map is applied (the paths and lines are those of the built file of the build named above), no reproduction was run, and the place where it was thrown is not proof of the cause.',
             'Acceptance: a targeted reproduction or regression test of the failing case passes on the build with the fix. Fewer or no new reports after the fix is only an observation (the reports come from opt-in players), never proof that the fault is fixed.'
         ].join('\n');
     }

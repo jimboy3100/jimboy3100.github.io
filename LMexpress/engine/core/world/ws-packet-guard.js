@@ -42,6 +42,9 @@
         _lmRejectPkt() {
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
+            /* #264 DCE-03: a count only (never the packet) */
+            if (typeof window.lmDiagCode === 'function')
+                window.lmDiagCode('world.packet-rejected', 'handler');
         },
         _lmIgnorePkt() {
             this._lmIgnPktN = (this._lmIgnPktN || 0) + 1;
@@ -56,6 +59,8 @@
                 throw e;
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
+            if (typeof window.lmDiagCode === 'function')
+                window.lmDiagCode('world.packet-rejected', 'truncated');
             var _lmNow = Date.now();
             if (!( /** @type {number} */(this._lmBadPacketAt) > _lmNow - 5000)) { /* undefined: false, the first one logs */
                 this._lmBadPacketAt = _lmNow;

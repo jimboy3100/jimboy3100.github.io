@@ -249,6 +249,15 @@
                 this._lmReconnWs = null;
                 this._lmReconnGaveUpWs = null;
             }
+            /* #264 DCE-03: the main game socket refused before its world (why: the phase, or outdated) or closed
+             * abnormally while playing (why: the kind of close code); a normal close (1000), a replaced connection and
+             * the replay URL are no fault. Fixed words only: no address, no reason text */
+            if (this === window.legendmod && !_lmSuperseded && _lastHost !== 'imsolo.pro.replay' && typeof window.lmDiagCode === 'function') {
+                var _lmCc = t && +t.code || 0;
+                if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated');
+                else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world');
+                else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other');
+            }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try { window._lmRoomOnClose(lastWs); } catch (e) { }
             }

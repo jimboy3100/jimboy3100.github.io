@@ -784,6 +784,9 @@
                 }
                 if (!mreq)
                     gapiPrevLogin = null;
+                /* #264 DCE-03: a real failure (not a popup the player closed or a refusal of the player) */
+                if (code !== "popup_closed_by_user" && code !== "access_denied" && typeof window.lmDiagCode === "function")
+                    window.lmDiagCode("login.failed", "google");
                 if (window.toastr) {
                     toastr.error(code === "popup_closed_by_user"
                         ? _lmMT("misc.login.googleCancelled", "Google sign-in was cancelled.")

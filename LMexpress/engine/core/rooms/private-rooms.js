@@ -1504,8 +1504,9 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
         var target = e.target && e.target !== window ? (e.target) : null;
         keep((e.message || (target && target.src ? 'failed to load ' + target.src : 'error')) + where);
         var err = e.error;
+        /* the failed file's address only for its kind (lmResourceCategory): it is never kept */
         if (!e.message && target && target.tagName)
-            group('resource', '', '', 0, '', target.tagName);
+            group('resource', '', target.src || target.href || '', 0, '', target.tagName);
         else
             group('error', e.message, e.filename, e.lineno, err && err.stack, '');
     }, true);
@@ -1630,6 +1631,45 @@ function lmErrorGroupAdd(store, g) {
     store.list.push(g);
     return true;
 }
+/* #264 DCE-02: the kind of a file that did not load, as a fixed word: a first-party file by its folder or type, any
+ * other address only as "external", "inline" (data:/blob:) or "none". The address itself is never kept or sent.
+ * The list equals RESOURCE_CATEGORIES of server/lm-server/diagnostics.ts (bugintel.js compares them). */
+var LM_RESOURCE_CATEGORIES = ['skin', 'avatar', 'icon', 'font', 'audio', 'video', 'shader', 'script', 'style', 'library', 'image', 'page', 'external', 'inline', 'none'];
+function lmResourceCategory(file, pageHost) {
+    var f = String(file == null ? '' : file);
+    if (!f)
+        return 'none';
+    if (/^(data|blob):/i.test(f))
+        return 'inline';
+    var m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(f);
+    var host = m && m[2] ? m[2].toLowerCase() : '';
+    if (!m || (host !== pageHost.toLowerCase() && LM_FIRST_PARTY_HOSTS.indexOf(host) < 0))
+        return 'external';
+    var p = (m[3] || '').toLowerCase();
+    if (/\/skins?\//.test(p))
+        return 'skin';
+    if (/avatar/.test(p))
+        return 'avatar';
+    if (/\.(woff2?|ttf|otf)$/.test(p) || /\/fonts?\//.test(p))
+        return 'font';
+    if (/\.(mp3|ogg|wav|m4a)$/.test(p))
+        return 'audio';
+    if (/\.(mp4|webm)$/.test(p))
+        return 'video';
+    if (/shader|\.(glsl|wgsl)$/.test(p))
+        return 'shader';
+    if (/\/(vendor|lib)\//.test(p))
+        return 'library';
+    if (/\.js$/.test(p))
+        return 'script';
+    if (/\.css$/.test(p))
+        return 'style';
+    if (/\/icons?\//.test(p) || /\.ico$/.test(p))
+        return 'icon';
+    if (/\.(png|jpe?g|gif|webp|svg)$/.test(p))
+        return 'image';
+    return 'page';
+}
 /* the last error's raw parts and its group key (see lmNoteErrorGroup) */
 var lmErrorGroupMemo = { last: null };
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
@@ -1648,12 +1688,14 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
             return lg;
         }
     }
-    var cls, src, text, at = [];
+    var cls, src, text, at = [], why = '';
     if (kind === 'resource') {
         cls = 'resource';
         var t = String(tag == null ? '' : tag).toLowerCase();
         src = /^(img|script|link|audio|video|source|iframe)$/.test(t) ? t : 'other';
         text = 'failed to load';
+        /* #264 DCE-02: what kind of file it was (a fixed word); its address never leaves */
+        why = lmResourceCategory(file, host);
     }
     else {
         text = lmNormalizeErrorText(msg) || (kind === 'rejection' ? 'rejected' : 'error');
@@ -1671,7 +1713,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
         if (!at.length && cls === 'first' && typeof line === 'number' && line > 0)
             at = [src + ':' + line];
     }
-    var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : '';
+    var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     lmErrorGroupMemo.last = { raw: raw, key: key };
     var g = store.byKey[key];
@@ -1681,6 +1723,8 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
         return g;
     }
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+    if (why)
+        g.why = why;
     if (!lmErrorGroupAdd(store, g))
         return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
@@ -1719,7 +1763,9 @@ function lmErrorWireOf(entries) {
             return !!m && lmErrorWirePath(m[1] || '');
         }).slice(0, 3) : [];
         var text = first ? g.text : '';
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '');
+        /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
+        var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '') + '|' + why;
         var known = seen[key];
         if (known) {
             known.n = Math.min(1000000, known.n + e.n);
@@ -1730,6 +1776,8 @@ function lmErrorWireOf(entries) {
             inc.text = text;
             inc.at = frames;
         }
+        if (why)
+            inc.why = why;
         seen[key] = inc;
         out.push(inc);
     }
@@ -1749,9 +1797,21 @@ var LM_DIAG_CODES = {
     'voice.media-denied': 'errors', 'voice.media-failed': 'errors',
     'world.reconnect-gave-up': 'connection', 'multibox.reconnect-gave-up': 'connection', 'fullmap.reconnect-gave-up': 'connection',
     'relay.primary-refused': 'connection', 'relay.agile-unready': 'connection',
-    'perf.long-task': 'performance'
+    'perf.long-task': 'performance',
+    /* #264 DCE-03 (each at its owner; the reason is a fixed word of the call site, never a value of the player):
+     * the game socket refused before the world (why: the phase) or closed abnormally while playing (why: dropped,
+     * timeout, overflow, server, other); packets the guard rejected (why: handler, truncated); world updates that
+     * stalled 200 ms to 3 s while connected and visible; delt.io refusing this client or asking for a captcha; a
+     * real login failure (why: google, server-refused; a cancelled popup is not one); a purchase the server refused
+     * for another reason than missing coins; errors caught and survived at the main boundaries (render frame,
+     * socket open, settings load); a Replay Studio clip that saved nothing (empty) or failed (DCE-09) */
+    'world.refused': 'connection', 'world.closed-abnormal': 'connection', 'world.packet-rejected': 'errors', 'world.stall': 'performance',
+    'deltio.refused': 'connection', 'deltio.captcha': 'connection', 'login.failed': 'errors', 'shop.purchase-failed': 'errors',
+    'caught.render': 'errors', 'caught.connect': 'errors', 'caught.settings': 'errors', 'replay.clip-empty': 'errors', 'replay.clip-failed': 'errors'
 };
-function lmDiagCode(code) {
+/* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
+var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
+function lmDiagCode(code, why) {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
             return;
@@ -1761,14 +1821,18 @@ function lmDiagCode(code) {
         var store = window._lmErrorGroups;
         if (!store)
             return;
-        var key = 'code|code|' + code, now = Date.now();
+        var w = typeof why === 'string' && LM_DIAG_WHY.test(why) ? why : '';
+        var key = 'code|code|' + code + (w ? '|' + w : ''), now = Date.now();
         var g = store.byKey[key];
         if (g) {
             g.n++;
             g.last = now;
             return;
         }
-        lmErrorGroupAdd(store, { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 });
+        var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+        if (w)
+            ng.why = w;
+        lmErrorGroupAdd(store, ng);
     }
     catch (e) { }
 }
@@ -1980,7 +2044,7 @@ function lmDiagFlush() {
         done(0);
     }
 }
-/* long main-thread tasks (1 s or more, the page visible) while on; the browser reports them
+/* long main-thread tasks (100 ms or more, by size, the page visible) while on; the browser reports them
  * (PerformanceObserver, where it has longtask entries), nothing is measured per frame */
 function lmDiagLongTasks(on) {
     var st = lmDiagState;
@@ -2004,10 +2068,11 @@ function lmDiagLongTasks(on) {
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible')
                 return;
             var es = list.getEntries();
+            /* #264 DCE-03: short repeated freezes too, by size (the browser's own long-task entries, 50 ms and up) */
             for (var i = 0; i < es.length; i++) {
-                var en = es[i];
-                if (en && en.duration >= 1000)
-                    lmDiagCode('perf.long-task');
+                var en = es[i], ms = en ? en.duration : 0;
+                if (ms >= 100)
+                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms');
             }
         });
         obs.observe({ type: 'longtask', buffered: false });

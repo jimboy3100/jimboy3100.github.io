@@ -680,6 +680,9 @@
             catch (e) {
                 var why = 'cannot open ' + url + ': ' + (e instanceof Error ? e.message : String(e));
                 console.error('[LM] ' + why);
+                /* #264 DCE-03: a count only (the address and the message stay local) */
+                if (!o.replay && typeof window.lmDiagCode === 'function')
+                    window.lmDiagCode('caught.connect', 'socket-open');
                 if (!o.replay && this._connectSeq === seq && this._lmConnState === 'connecting')
                     this.onClose({ code: 1006, reason: why });
                 return null;
