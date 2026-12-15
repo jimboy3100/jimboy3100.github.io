@@ -429,6 +429,8 @@ interface LmConnection {
     _lmReconnWs?: string | null;
     /* the server the retries gave up on (the 'online' listener reopens it) */
     _lmReconnGaveUpWs?: string | null;
+    /* #232 ARCH-R09: the intent that owned the closed connection whose retry waits or gave up (_lmReopenLost) */
+    _lmReconnIntent?: LmConnIntent | null;
     _lmAutoReconnect?: boolean;
     _connOpenTime?: number;
     /* account-domain switch (official agar.io <-> Expanding Land): the logout wait and its target */

@@ -4951,6 +4951,61 @@ pending.push((async () => {
         r8s.join(' | '));
 })();
 
+/* #232 ARCH-R09 (#253 RC-01): the real onClose private retry and _lmReopenLost (world()). A newer choice that opens
+ * no socket yet (master's newer discovery: its connectionGeneration advanced) made before the close, during its
+ * notifications or in the retry wait owns the connection: the old owner's retry is not armed or is retired and
+ * opens nothing, nor does 'online' reopen the left server (before: the retry reopened it). With no newer choice
+ * the retry opens once; a newer connect and an account-domain switch keep winning; a stale retry timer is inert */
+(() => {
+    interface HookWin { _lmHooks?: { emit(n: string): void; has(): boolean; on(): void } }
+    const B = 'wss://priv-b.example:8080';
+    /* [kind, retry armed at the close, sockets opened after the close, retry timer and target after 1.5 s, extra] */
+    const r9 = (kind: 'none' | 'before' | 'close' | 'wait' | 'online' | 'immediate' | 'switch' | 'stale'): string => {
+        const w = world({ loggedIn: kind === 'switch' }), L = w.LM;
+        const master: Record<string, unknown> = { connectionGeneration: 4 };
+        w.win.master = master;
+        (w.win as HookWin)._lmHooks = { emit(n) { if (n === 'connectionClosed' && kind === 'close') master['connectionGeneration'] = 5; }, has: () => true, on() { } };
+        L.connect(EL); w.run(w.now + 600);
+        const s = L.socket!; s.readyState = 1;
+        if (kind === 'before') master['connectionGeneration'] = 5;
+        const before = w.sockets.length;
+        w.now += 1000; s.readyState = 3; s.onclose!({ code: 1006 });
+        const armed = !!L._reconnTimer;
+        const first = w.timers.find((x) => x.id === L._reconnTimer);
+        if (kind === 'wait') master['connectionGeneration'] = 5;
+        else if (kind === 'online') { master['connectionGeneration'] = 5; w.online(); }
+        else if (kind === 'immediate') L.connect(B);
+        else if (kind === 'switch') L.connect(AG);
+        w.run(w.now + 1500);
+        const urls = w.sockets.slice(before).map((x) => x.url).join('+') || '-';
+        const slots = (L._reconnTimer ? 'timer' : 'notimer') + ':' + (L._lmReconnWs ? 'target' : 'notarget');
+        let extra = '';
+        if (kind === 'wait') {
+            /* the newer choice connects itself, once */
+            const n = w.sockets.length; L.connect(B); w.run(w.now + 1500);
+            extra = w.sockets.slice(n).map((x) => x.url).join('+');
+        } else if (kind === 'stale' && first) {
+            /* the retry's socket fails again: a second retry waits; the first timer's callback run late opens nothing */
+            const n = w.sockets.length, cur = L.socket!; cur.readyState = 3; cur.onclose!({ code: 1006 });
+            const second = L._reconnTimer;
+            first.fn();
+            extra = (second && L._reconnTimer === second ? 'second' : 'nosecond') + ':' + (w.sockets.length - n);
+        }
+        return [kind, armed ? 'armed' : 'noarm', urls, slots, extra].join(' ').trim();
+    };
+    const r9s = (['none', 'before', 'close', 'wait', 'online', 'immediate', 'switch', 'stale'] as const).map(r9);
+    check('#232 ARCH-R09: a newer master discovery made before the close, during its notifications or in the retry wait owns the connection: the private retry of the closed server is not armed or is retired and opens nothing, and \'online\' does not reopen it; the newer choice connects once; with no newer choice the retry opens once; a newer connect and an account-domain switch win; a stale retry timer is inert',
+        r9s[0] === 'none armed ' + EL + ' notimer:notarget' &&
+        r9s[1] === 'before noarm - notimer:notarget' &&
+        r9s[2] === 'close noarm - notimer:notarget' &&
+        r9s[3] === 'wait armed - notimer:notarget ' + B &&
+        r9s[4] === 'online armed - notimer:notarget' &&
+        r9s[5] === 'immediate armed ' + B + ' notimer:notarget' &&
+        r9s[6] === 'switch armed ' + AG + ' notimer:notarget' &&
+        r9s[7] === 'stale armed ' + EL + ' notimer:notarget second:0',
+        r9s.join(' | '));
+})();
+
 /* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
  * _lmWuBadN) marks no world applied and leaves the reconnect budget alone; an accepted one marks the first
  * world update and completes the deferred budget reset */
@@ -6482,14 +6537,17 @@ pending.push((async () => {
      * another frame hold a fresh candidate back until 24 s after its last one. Hand-made teammates heard every tick
      * (fresh life), with a quadrant record only on the ticks listed */
     interface Spec { id: number; q: number; recs: number[]; deadFrom?: number }
-    const handRun = (locked: boolean, specs: Spec[], ticks: number) => {
+    /* opts (#235 ORI-R235-10): bg our raw quadrant on the ticks (4: unknown), retries the founder's asks already spent */
+    const handRun = (locked: boolean, specs: Spec[], ticks: number, opts?: { bg?: number; retries?: number }) => {
         const c = mk(320, 0, 1000);
         if (locked) for (let i = 0; i < 8; i++) { clock.t += 1000; c.lm.bgpi = 0; c.app.updatevnr(); }
+        if (opts && opts.retries) (ori(c) as Ori & { retries?: number }).retries = opts.retries;
         const ms = specs.map((sp): Mate => ({ id: sp.id, alive: true, mass: 5000, lbgpi: sp.q, color: '#123456', _lmQSeq: 1 }));
         c.app.teamPlayers = ms;
         const commitAt: number[] = [];
+        const pends: string[] = [];
         for (let i = 1; i <= ticks; i++) {
-            clock.t += 1000; c.lm.bgpi = 0;
+            clock.t += 1000; c.lm.bgpi = opts && opts.bg !== undefined ? opts.bg : 0;
             specs.forEach((sp, k) => {
                 const m = ms[k]!;
                 if (sp.deadFrom && i >= sp.deadFrom) { m.alive = false; m.mass = 0; return; }
@@ -6499,8 +6557,9 @@ pending.push((async () => {
             const before = ori(c).commits;
             c.app.updatevnr();
             if (ori(c).commits !== before) commitAt.push(i);
+            pends.push(ori(c).pend || '');
         }
-        return { c, commitAt };
+        return { c, commitAt, pends };
     };
     const every = (from: number, to: number, step = 1): number[] => { const o: number[] = []; for (let i = from; i <= to; i += step) o.push(i); return o; };
     /* the review's case: two teammates in different frames, one stops sending its quadrant (its positions go on): the
@@ -6790,12 +6849,15 @@ pending.push((async () => {
      * one higher id alone for fewer ticks does not (the documented tie-break exception: it may be a simultaneous founder,
      * which gives way to the lowest id itself); higher ids in the same frame corroborate */
     const z: Record<string, unknown> = {};
-    const fm = (specs: Spec[], wantMerge: boolean) => {
-        const r = handRun(true, specs, 45);
+    /* #235 ORI-R235-10 (review 7720646129): a held merge also says why (pend 'conflict'); a merge clears it */
+    const fm = (specs: Spec[], wantMerge: boolean, opts?: { bg?: number; retries?: number; pend?: string }) => {
+        const r = handRun(true, specs, 45, opts);
         const o = ori(r.c);
-        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 :
-            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) ? true :
-            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend };
+        const pend = opts && opts.pend !== undefined ? opts.pend : wantMerge ? '' : 'conflict';
+        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 && o.joined :
+            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0 && !o.joined) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) &&
+            o.pend === pend ? true :
+            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend, joined: o.joined };
     };
     const all45 = every(1, 45);
     z['loneHigherException'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }], true);
@@ -6806,6 +6868,25 @@ pending.push((async () => {
     z['loneHigherKept'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }, { id: 330, q: 1, recs: all45 }], false);
     /* the same without the higher id: the merge comes once the second lower id's samples expire */
     z['heldLowerOnly'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }], true);
+    /* ORI-R235-10: two higher relay ids in two frames and no lower one: no merge, pend 'conflict' (before: '') */
+    z['higherOnlyConflict'] = fm([{ id: 330, q: 1, recs: all45 }, { id: 340, q: 3, recs: all45 }], false);
+    /* our raw quadrant unknown (bgpi 4) while they disagree: 'reference' stays the reason, no merge */
+    z['conflictInvalidReference'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], false, { bg: 4, pend: 'reference' });
+    /* the 30 asks spent while the conflict persists: 'conflict', no more asks (want false, retries kept) */
+    z['conflictBudgetSpent'] = (() => {
+        const r = handRun(true, [{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], 45, { retries: 30 });
+        const o = ori(r.c) as Ori & { retries?: number; want?: boolean };
+        return r.commitAt.length === 0 && o.flips === 0 && o.pend === 'conflict' && o.want === false && o.retries === 30 ? true :
+            { commitAt: r.commitAt, pend: o.pend, want: o.want, retries: o.retries };
+    })();
+    /* the conflict resolves (the two higher ids die at tick 13): 'conflict' while held, then one merge into the lower
+     * id's frame, joined, pend '' */
+    z['conflictResolves'] = (() => {
+        const r = handRun(true, [{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45, deadFrom: 13 }, { id: 340, q: 1, recs: all45, deadFrom: 13 }], 30);
+        const o = ori(r.c);
+        return r.pends[11] === 'conflict' && r.commitAt.length === 1 && r.commitAt[0]! >= 13 && r.commitAt[0]! <= 16 && o.why === 'merge' && o.joined &&
+            o.flips === 1 && o.pend === '' && r.c.lm.vnr === 2 ? true : { commitAt: r.commitAt, pends: r.pends.join(','), why: o.why, pend: o.pend };
+    })();
     /* three players found at once (three raw mirrors): the lowest id never turns, the others merge once each into it */
     z['threeFounders'] = (() => {
         const A = mk(5, 0, 100), B = mk(7, 1, 100), C = mk(9, 3, 100);
@@ -6857,7 +6938,7 @@ pending.push((async () => {
     /* manual rotation lock and an established frame: nothing turns */
     dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
     dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
-    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
         Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 

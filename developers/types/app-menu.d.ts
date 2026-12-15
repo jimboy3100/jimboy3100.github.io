@@ -109,6 +109,9 @@ interface LmApplication {
     /* the profile's tag and nick on its circle (the box's tooltip, the circle's accessible name);
      * no i: every circle */
     _lmProfileLabels(i?: number): void;
+    /* P1's identity (ogarcopythelb) from the selected profile while P1 does not play (loadProfiles,
+     * setProfile); keepUnits: not while a Multibox player of ours lives */
+    _lmProfileIdentity(keepUnits?: boolean): void;
     _lmHiddenSel?: LmHiddenSelection | null;
     /* t: the id of the element the marquee goes in */
     marqueeSkins(t: string): void;

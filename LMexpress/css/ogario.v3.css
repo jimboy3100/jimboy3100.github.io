@@ -1865,19 +1865,15 @@ input.hide-url::selection,input.stream-mode::selection{
 #user-stats {
    top: 4px !important;
 }
-/* Profile tab, logged out on official agar.io or Expanding Land (owner 2026-12-13, 2026-12-15): no account data shows,
-   only the Daily Challenges entry. Hidden: the Premium line, the account block at the top of the profile panel (its
-   first .clearfix: the login picture, the name with coins/DNA/trophies, the skin picture and the player information of
-   #user-stats) and everything after it in the panel (level bar, boosts, quests, Leagues / Claim All, account rewards and
-   timers, potions). Logged in (#helloContainer[data-logged-in="1"], also set by a server-confirmed login) or on another
-   server (data-account-domain set by ws-client.ts on each connect) nothing is hidden. #user-stats, where
+/* Profile tab, logged out on official agar.io or Expanding Land (owner 2026-12-13, reconfirmed 2026-12-15: hide only
+   these, nothing more): the account part at the top of the profile panel (its first .clearfix: the login picture, the
+   name with coins/DNA/trophies, the skin picture and the player information of #user-stats) is hidden except the Daily
+   Challenges entry. Only that block: the Premium line, the level bar, boosts, quests, Leagues / Claim All, rewards and
+   timers, skins and potions stay. Logged in (#helloContainer[data-logged-in="1"], also set by a server-confirmed login)
+   or on another server (data-account-domain set by ws-client.ts on each connect) nothing is hidden. #user-stats, where
    history-badges.ts puts the entry (made by switchMenuTabs as the tab opens), stays open. */
-#helloContainer:not([data-logged-in="1"])[data-account-domain="official"] #profile > #lm-premium-mark,
-#helloContainer:not([data-logged-in="1"])[data-account-domain="official"] #profile .agario-profile-panel:not(#exp-bar) > :not(:first-child),
 #helloContainer:not([data-logged-in="1"])[data-account-domain="official"] #profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats),
 #helloContainer:not([data-logged-in="1"])[data-account-domain="official"] #profile #user-stats > :not(#lm-daily-challenges),
-#helloContainer:not([data-logged-in="1"])[data-account-domain="expandingland"] #profile > #lm-premium-mark,
-#helloContainer:not([data-logged-in="1"])[data-account-domain="expandingland"] #profile .agario-profile-panel:not(#exp-bar) > :not(:first-child),
 #helloContainer:not([data-logged-in="1"])[data-account-domain="expandingland"] #profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats),
 #helloContainer:not([data-logged-in="1"])[data-account-domain="expandingland"] #profile #user-stats > :not(#lm-daily-challenges) {
    display: none !important;

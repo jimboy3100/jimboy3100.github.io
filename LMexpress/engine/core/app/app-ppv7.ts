@@ -3758,6 +3758,11 @@
                 if (agree || conflict || cand < 0) {
                     ori.cand = -1;
                     ori.candN = 0;
+                    /* #235 ORI-R235-10 (review 7720646129): a merge held back by teammates in other frames (a fresh or
+                     * held one against the candidate, or higher relay ids that disagree among themselves with no lower
+                     * candidate) says so: pend 'conflict', as a pending newcomer's. An unknown own quadrant keeps
+                     * 'reference'; a spent budget stays readable in want / retries */
+                    if (!agree && ori.pend !== 'reference' && (conflict || (cand < 0 && hiCand >= 0 && hiConflict))) ori.pend = 'conflict';
                     return;
                 }
                 if (ori.cand === cand) ori.candN++;
