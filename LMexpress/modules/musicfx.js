@@ -177,8 +177,8 @@
     var pool = [], poolN = 0;
     var ownPts = { list: [], n: 0, last: 0 };
     /* drawErr: failed frames in a row of ours; after 3 the effect stops drawing until a new start or another
-     * renderer (drawErrKey / drawErrGpu: the renderer it failed on) */
-    var drawT = new Float32Array(512), drawN = 0, drawErr = 0, drawErrKey = null, drawErrGpu = false;
+     * renderer (drawErrKey / drawErrGpu / drawErrGen: the renderer, backend and context generation it failed on) */
+    var drawT = new Float32Array(512), drawN = 0, drawErr = 0, drawErrKey = null, drawErrGpu = false, drawErrGen = 0;
     /* a nick that names more than the sender's players (another sender, teammate or our own player has it, or
      * more of its cells are in view than the sender's players have mass): no teammate effect on it */
     var nickClaim = new Map(), nickMass = new Map();
@@ -1124,9 +1124,11 @@
             return;
         var P = dr._lmPixi;
         var gpu = !!(P && P['rings'] && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
-        /* stopped after 3 failed frames: drawn again on another renderer (a backend switch, a restored context) */
+        /* stopped after 3 failed frames: drawn again on another renderer (a backend switch, a restored context: a
+         * context restored in place keeps P but has a new _lmGlGen, MFX-R24) */
+        var gen = +dr._lmGlGen || 0;
         if (drawErr >= 3) {
-            if (P === drawErrKey && gpu === drawErrGpu)
+            if (P === drawErrKey && gpu === drawErrGpu && gen === drawErrGen)
                 return;
             drawErr = 0;
         }
@@ -1204,6 +1206,7 @@
             if (++drawErr === 3) {
                 drawErrKey = P;
                 drawErrGpu = gpu;
+                drawErrGen = gen;
                 console.warn('[LM Music FX] drawing stopped:', e);
             }
         }

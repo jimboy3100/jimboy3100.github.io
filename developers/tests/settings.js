@@ -3921,7 +3921,7 @@ if (groups.on()) {
     check('mfx: Practice sends no packet', sent.length === 0);
     /* drawing: own cell from pooled points, nothing grows once warm, bounded by the budget */
     const batches = [];
-    const dr = { scale: 1, canvasWidth: 1000, canvasHeight: 800, camX: 0, camY: 0, _lmPixi: { rings: {} }, _lmPixiActive: () => true,
+    const dr = { scale: 1, canvasWidth: 1000, canvasHeight: 800, camX: 0, camY: 0, _lmPixi: { rings: {} }, _lmPixiActive: () => true, _lmGlGen: 1,
         drawPixiRingsBatch(list) { let n = 0; for (const p of list) {
             if (!p)
                 break;
@@ -4028,6 +4028,26 @@ if (groups.on()) {
     console.warn = warnOrig;
     dr.drawPixiRingsBatch = okBatch;
     check('mfx: a failed frame (its batch, its points or the 3-failure stop) leaves none of its points to the next one: that draws its own points once each, the pool the same (MFX-R22)', !!base22 && base22.n > 0 && Object.keys(r22).length === 4 && Object.values(r22).every(Boolean), J({ r22, base22, subm }));
+    /* #243 review 7747984372 MFX-R24: a context restored in place keeps the same _lmPixi and backend but a new
+     * _lmGlGen; with no draw in between, the stopped effect draws again there, and stays stopped on the faulty one */
+    let throws24 = 0;
+    dr.drawPixiRingsBatch = () => { throws24++; throw new Error('context lost'); };
+    console.warn = () => { };
+    for (let i = 0; i < 5; i++) {
+        clock += 16;
+        M.draw(dr);
+    }
+    console.warn = warnOrig;
+    dr.drawPixiRingsBatch = okBatch;
+    const stopped24 = throws24 === 3 && M.stats().drawStopped === true;
+    batches.length = 0;
+    clock += 16;
+    M.draw(dr);
+    const sameGenStopped = batches.length === 0;
+    dr._lmGlGen += 2;
+    clock += 16;
+    M.draw(dr);
+    check('mfx: 3 failed frames stay stopped on the same context generation; a context restored in place (same renderer, new _lmGlGen) draws it again (MFX-R24)', stopped24 && sameGenStopped && batches.length === 1 && M.stats().drawStopped === false, J({ throws24, sameGenStopped, b: batches.length }));
     /* stop, start again: still one element, one source node; the radio's state all gone */
     M.stop();
     const afterStop = M._test.timers();
