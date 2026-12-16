@@ -5624,7 +5624,7 @@ groups.on() && (() => {
     lm._sp = [];
     const waitKeyOk = lm.sendNick('Nick') === false && lm._lmSpawnReady() === false &&
         lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'waiting-ready' &&
-        !lm._lmSpawnRetrySeq && timers.length === 0;
+        lm._lmSpawnRetrySeq === 1 && timers.length === 0;
     lm.clientKey = 42;
     const readyOk = lm._lmSpawnReady() === true && lm.sendNick('Nick') === true &&
         lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'sent' &&
@@ -5637,6 +5637,42 @@ groups.on() && (() => {
     lm._lmSpawnRetrySeq++;
     timers[0].fn();
     const ackCancelOk = lm._sent.length === sentBeforeRetry && lm._sp.length === 0 && lm._n2.length === 0;
+    /* DCE-25-A3-02: even a newer refused spawn request retires the earlier fallback.
+     * Restoring readiness must not let that old callback dispatch the newer nickname. */
+    timers.length = 0;
+    lm._sent.length = 0;
+    const firstSentA3 = lm.sendNick('First');
+    const obsoleteRetryA3 = timers[0].fn;
+    lm.clientKey = 0;
+    const newerRefusedA3 = lm.sendNick('Newer') === false;
+    lm.clientKey = 42;
+    obsoleteRetryA3();
+    check('DCE-25-A3-02: superseded spawn fallback is cancelled even after a newer refused request', firstSentA3 && newerRefusedA3 && lm._sent.length === 1 && timers.length === 1, JSON.stringify({ firstSentA3, newerRefusedA3, sent: lm._sent.length, timers: timers.length }));
+    /* DCE-25-A3-04: focus selection can synchronously replace the connection via a multiboxSwap listener. */
+    {
+        const owner = lm;
+        const beforeSocket = owner.socket, beforeSeq = owner._connectSeq, select = ctx.lmMbPlayers.selectPlayer;
+        const replacement = { readyState: 1 };
+        timers.length = 0;
+        lm._sent.length = 0;
+        ctx.lmMbPlayers.selectPlayer = () => {
+            owner.socket = replacement;
+            owner._connectSeq = (beforeSeq || 0) + 1;
+            owner._lmLastSpawnDispatch = { kind: 'new-owner' };
+        };
+        try {
+            const refused = lm.sendNick('Obsolete') === false;
+            check('DCE-25-A3-04: focus hook replacement cancels the old spawn before send or retry', refused && lm._sent.length === 0 && timers.length === 0 && owner._lmLastSpawnDispatch?.kind === 'new-owner', JSON.stringify({ refused, sent: lm._sent.length, timers: timers.length, dispatch: owner._lmLastSpawnDispatch }));
+        }
+        finally {
+            ctx.lmMbPlayers.selectPlayer = select;
+            owner.socket = beforeSocket;
+            if (beforeSeq === undefined)
+                delete owner._connectSeq;
+            else
+                owner._connectSeq = beforeSeq;
+        }
+    }
     /* active 1800ms timer fires sendSpawn once when still dead on same seq */
     timers.length = 0;
     lm._sent.length = 0;
@@ -5742,7 +5778,7 @@ groups.on() && (() => {
         const thrown = lm.sendNick('Nick4');
         const d0 = lm._lmLastSpawnDispatch;
         const throwOk = thrown === false && !!d0 && d0.kind === 'refused' && d0.reason === 'send-failed' &&
-            lr.clientKey === 0x1234567 && timers.length === 0 && lm._lmSpawnRetrySeq === seq0;
+            lr.clientKey === 0x1234567 && timers.length === 0 && lm._lmSpawnRetrySeq === seq0 + 1;
         lr.socket.send = (d) => { wire.push(d); };
         const nextKey = ctx.lmShiftKey(0x1234567);
         const sentOk = lm.sendNick('Nick4') === true && wire.length === 1 && lr.clientKey === nextKey &&

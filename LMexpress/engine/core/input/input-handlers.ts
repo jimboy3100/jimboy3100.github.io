@@ -382,7 +382,7 @@
         var press = _lmPressNew();
         press.cmd = '';
         _lmPhysByCode[code] = {};
-        if (physical) _lmPhysByCode[code]![physical] = true;
+        if (physical) _lmPhysByCode[code]![physical] = ++_lmPhysSeq;
         _lmHeldByCode[code] = name;
         _lmKeyPress[name] = press;
         keyBlind[name] = true;
@@ -391,7 +391,10 @@
     /* #276 A6-IN-07: the physical keys (event.code: ControlLeft / ControlRight) down under one keyCode the game took.
      * Both Ctrl keys are keyCode 17 and the binding CTRL: the release of the second one ended the hold of the first
      * while it was still down. The hold ends at the keyup of the last of them. */
-    var _lmPhysByCode: Record<number, Record<string, boolean>> = {};
+    var _lmPhysByCode: Record<number, Record<string, number>> = {};
+    /* One token per physical press, including a re-press of the other modifier while the shared
+     * logical hold stays alive. A delayed keyup owns the physical press it observed, not its name. */
+    var _lmPhysSeq = 0;
     /* the keyup of such a key while another one stays down (its deferred replay below must not end the hold) */
     var _lmPartialUp: KeyboardEvent | null = null;
     /* #276 A6-IN-16: the keyCode of the bare Shift / Ctrl / Alt whose keyup binds it on a hotkey field */
@@ -532,7 +535,7 @@
          * Ctrl is down, which reads CTRL too) ends the capture, its keyup binds nothing */
         if (hotkeysSetup._lmShiftPending && !event.repeat && event.keyCode !== _lmModPendingCode) hotkeysSetup._lmShiftPending = '';
         /* #276 A6-IN-07: the other physical key of a held name (right Ctrl while left Ctrl holds CTRL) joins its hold */
-        if (!event.repeat && event.code && keyBlind[pressedKey] && _lmHeldByCode[event.keyCode] === pressedKey && _lmPhysByCode[event.keyCode]) _lmPhysByCode[event.keyCode]![event.code] = true;
+        if (!event.repeat && event.code && keyBlind[pressedKey] && _lmHeldByCode[event.keyCode] === pressedKey && _lmPhysByCode[event.keyCode]) _lmPhysByCode[event.keyCode]![event.code] = ++_lmPhysSeq;
         /* auto-repeat of a key the game took: the modifier let go first turns ALT+Q into Q, which
          * ran Q's command and replaced the held ALT+Q, so ALT+Q stayed held and its next press was
          * ignored. A repeat belongs to the press that started it, released at its keyup. */
@@ -588,7 +591,10 @@
         if (event === _lmPartialUp) return;
         /* #276 A6-IN-07: one of two physical keys of a held name let go (right Ctrl, left Ctrl still down): the hold stays */
         var _lmPhys = event.code ? _lmPhysByCode[event.keyCode] : undefined;
-        if (_lmPhys && _lmPhys[event.code]) {
+        if (_lmPhys) {
+            /* An untracked physical key (pressed before focus/binding) owns none of the
+             * known physical presses. Keep the legacy keyCode fallback when no code is known. */
+            if (!_lmPhys[event.code] && Object.keys(_lmPhys).length) return;
             delete _lmPhys[event.code];
             if (Object.keys(_lmPhys).length) { _lmPartialUp = event; return; }
         }
@@ -639,8 +645,11 @@
     window.addEventListener('keyup', function (event) {
         var name = _lmHeldByCode[event.keyCode], press = name ? _lmKeyPress[name] : undefined;
         if (!name || !press) return;
+        var physical = event.code, physicalPress = physical ? _lmPhysByCode[event.keyCode]?.[physical] : undefined;
         setTimeout(function () {
-            if (_lmKeyPress[name] === press && typeof document.onkeyup === 'function') document.onkeyup(event);
+            if (_lmKeyPress[name] === press &&
+                (!physical || _lmPhysByCode[event.keyCode]?.[physical] === physicalPress) &&
+                typeof document.onkeyup === 'function') document.onkeyup(event);
         }, 0);
     }, true);
     /*
@@ -909,9 +918,9 @@
             }
         }
     }
-    window.onmouseup = function (event) {
-        /* #276 A6-IN-12: the emulated mouseup of a tap ends no real mouse button's hold (nor the sticky-cell button) */
-        if (_lmTouchCompatMouse(event)) { if (event.preventDefault && _lmNoNav(event)) event.preventDefault(); return; }
+    /* Release the physical press after its event source has been classified. Deferred release must
+     * not classify the same event again using a newer pointer type or touch timestamp. */
+    function _lmMouseRelease(event: MouseEvent) {
         var _lmMousePressWas = _lmMousePress[event.which];
         delete _lmMousePress[event.which];
         var _lmMouseCmdWas = _lmMousePressWas && _lmMousePressWas.cmd;
@@ -925,6 +934,11 @@
         }
         /* the command this button started on mousedown (also when its binding changed meanwhile) */
         _lmCommandUp(_lmMouseCmdWas);
+    }
+    window.onmouseup = function (event) {
+        /* #276 A6-IN-12: the emulated mouseup of a tap ends no real mouse button's hold (nor the sticky-cell button) */
+        if (_lmTouchCompatMouse(event)) { if (event.preventDefault && _lmNoNav(event)) event.preventDefault(); return; }
+        _lmMouseRelease(event);
     };
     /* A button pressed on the game and released over a layer that keeps mouseup from the window
      * (the radial menu its own press opened, editor windows) was never
@@ -932,9 +946,9 @@
      * Like the keyup above, such a mouseup is released here after the event is done: only the press it saw. */
     window.addEventListener('mouseup', function (event) {
         var btnWhich = event.which, press = _lmMousePress[btnWhich];
-        if (!press) return;
+        if (!press || _lmTouchCompatMouse(event)) return;
         setTimeout(function () {
-            if (_lmMousePress[btnWhich] === press && typeof window.onmouseup === 'function') window.onmouseup(event);
+            if (_lmMousePress[btnWhich] === press) _lmMouseRelease(event);
         }, 0);
     }, true);
     window.onbeforeunload = function (_event) {
