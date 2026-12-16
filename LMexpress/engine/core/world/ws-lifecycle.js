@@ -23,6 +23,8 @@
         _lmResetFreezeDetector() {
             this._lmLastWorldUpdate = 0;
             this.lastPacketReceived = this.lastValidPacket = 0;
+            this._lmLastRxOp = undefined;
+            this._lmLastTxOp = undefined;
             if (window.drawRender) {
                 drawRender._lmStallLogged = 0;
                 drawRender._lmFreezeLogged = 0;
@@ -359,6 +361,14 @@
                     ren: _lmRen,
                     next: _lmOutdated ? 'outdated' : (_isPrivateServer && _lmCloseOwned) ? 'retry' : 'none'
                 };
+                if (_lmCloseOpenAt)
+                    _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
+                if (window._tabShownAt)
+                    _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - window._tabShownAt));
+                if (typeof this._lmLastRxOp === 'number' && this._lmLastRxOp >= 0 && this._lmLastRxOp <= 255)
+                    _lmConnEv['lastRxOp'] = Math.floor(this._lmLastRxOp);
+                if (typeof this._lmLastTxOp === 'number' && this._lmLastTxOp >= 0 && this._lmLastTxOp <= 255)
+                    _lmConnEv['lastTxOp'] = Math.floor(this._lmLastTxOp);
                 if (_lmCloseLastWorld)
                     _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length)

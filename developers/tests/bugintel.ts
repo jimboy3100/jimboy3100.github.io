@@ -3052,6 +3052,37 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             issue24Body.includes('Measured slow-operation boundaries') &&
             /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body),
             { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 600) });
+
+        /* 7) renderFrame/overlays diagnosticOnly sub-scopes, world openMs/visAgeMs/lastRxOp/lastTxOp, and server rejectedReasons */
+        const rfSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-frame.ts'), 'utf8');
+        const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.ts'), 'utf8');
+        const wsLifeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.ts'), 'utf8');
+        const subScopesWired = [4, 5, 23, 24].every((sid) => rfSrc.includes('enterScope(' + sid + ', 0)')) &&
+            [6, 8].every((sid) => ovSrc.includes('enterScope(' + sid + ', 0)')) &&
+            wsLifeSrc.includes("'openMs'") && wsLifeSrc.includes("'visAgeMs'") && wsLifeSrc.includes("'lastRxOp'") && wsLifeSrc.includes("'lastTxOp'");
+        const telCtx = senderContext();
+        telCtx.run('OgVer = 3.720; lmDiagSetEnabled(true);');
+        telCtx.run('lmDiagCode("world.refused", "pre-241", undefined, { phase: "pre-241", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "no", tries: 0, max: 8, openS: 0, openMs: 42, visAgeMs: 1250, lastRxOp: 241, lastTxOp: 255, net: "online", vis: "visible", ren: "webgl2", next: "none" });');
+        telCtx.run('lmDiagCode("world.stall", "playing", undefined, { kind: "stall", ms: 250, state: "playing", vis: "visible", ren: "webgl2", pps: 20, bufKB: 0, fz: "on", visAgeMs: 900 });');
+        const telBatch = JSON.parse((telCtx.run('lmDiagBuild()') as { body: string }).body) as { incidents: Array<{ src: string; ev?: Record<string, unknown> }> };
+        const srvTel = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c5.clock });
+        const telPost = srvTel.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 't1', body: JSON.stringify({ ...telBatch, batchId: 'telworld0000000001' }) });
+        srvTel.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 't2', body: JSON.stringify({ v: 9 }) });
+        srvTel.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 't3', body: JSON.stringify({ v: 2, batchId: 'telbadset000000001', session: 'sessiontelbad001', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 }], settings: { effective: { timeHudTemplate: 'bad' } } }) });
+        srvTel.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 't4', body: '{}' });
+        const telAdmin = srvTel.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }).body as { summary?: { rejected?: number; rejectedReasons?: Record<string, number> } };
+        const refInc = telBatch.incidents.find((x) => x.src === 'world.refused');
+        const stallTelInc = telBatch.incidents.find((x) => x.src === 'world.stall');
+        check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp), and server rejectedReasons counters',
+            subScopesWired &&
+            telPost.status === 202 &&
+            refInc?.ev?.['openMs'] === 42 && refInc?.ev?.['visAgeMs'] === 1250 && refInc?.ev?.['lastRxOp'] === 241 && refInc?.ev?.['lastTxOp'] === 255 &&
+            stallTelInc?.ev?.['visAgeMs'] === 900 &&
+            telAdmin.summary?.rejected === 3 &&
+            telAdmin.summary?.rejectedReasons?.['report.schema'] === 1 &&
+            telAdmin.summary?.rejectedReasons?.['report.settings'] === 1 &&
+            telAdmin.summary?.rejectedReasons?.['config.schema'] === 1,
+            { subScopesWired, telPost: telPost.status, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     } catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && (err as Error).stack || err));
     }

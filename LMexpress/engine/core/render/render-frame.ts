@@ -814,6 +814,10 @@
                 typingAt = 0;
                 application._lmChatTypingAt = 0;
             }
+            var _lmFz = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFzPrep = 0;
+            try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzPrep = _lmFz.enterScope(4, 0); } catch (e) { }
+            try {
             lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
@@ -868,30 +872,44 @@
                 var _tGrid = performance.now();
                 /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                 var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
-                var _elMapMaterialHandled = this._lmFrameGrid();
-                this._lmFrameBackground();
-                /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
-                 * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
-                var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
-                this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
-                if (window.clientProfiler) window.clientProfiler.recordGrid(performance.now() - _tGrid);
-                if (_lmScGrid >= 0 && window._lmScope) window._lmScope.e(_lmScGrid);
+                var _lmFzGrid = 0;
+                try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzGrid = _lmFz.enterScope(23, 0); } catch (e) { }
+                try {
+                    var _elMapMaterialHandled = this._lmFrameGrid();
+                    this._lmFrameBackground();
+                    /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
+                     * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
+                    var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
+                    this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
+                    if (window.clientProfiler) window.clientProfiler.recordGrid(performance.now() - _tGrid);
+                } finally {
+                    if (_lmScGrid >= 0 && window._lmScope) window._lmScope.e(_lmScGrid);
+                    try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzGrid); } catch (e) { }
+                }
                 this._lmFrameUnderCells(_pxU);
                 this._lmFrameRemoved();
                 this._lmFrameCompact();
                 this._lmFrameJelly();
-                var unifiedWebGLWorldOK = this._lmFrameCellScene();
-                /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
-                 * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
-                 * marks Cell.draw puts there, the spawn burst) */
-                var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
-                var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
-                var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
-                this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
-                /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
-                this._lmVidShownFlush(unifiedWebGLWorldOK);
-                this._lmFrameOverCells(_lmFxCtx, _pxO);
-                this._lmFrameDebug(unifiedWebGLWorldOK);
+                try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzPrep); } catch (e) { }
+                _lmFzPrep = 0;
+                var _lmFzCell = 0;
+                try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzCell = _lmFz.enterScope(5, 0); } catch (e) { }
+                try {
+                    var unifiedWebGLWorldOK = this._lmFrameCellScene();
+                    /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
+                     * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
+                     * marks Cell.draw puts there, the spawn burst) */
+                    var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
+                    var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
+                    var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
+                    this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                    /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
+                    this._lmVidShownFlush(unifiedWebGLWorldOK);
+                    this._lmFrameOverCells(_lmFxCtx, _pxO);
+                    this._lmFrameDebug(unifiedWebGLWorldOK);
+                } finally {
+                    try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzCell); } catch (e) { }
+                }
             } catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
                 /* #244: the video skins shown in a failed frame count for no frame */
@@ -901,6 +919,9 @@
             } finally {
                 this.ctx.restore();
                 this.ctx.restore(); // restore DPR scale
+            }
+            } finally {
+                try { if (_lmFzPrep && _lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzPrep); } catch (e) { }
             }
             this._lmFrameTopOverlay(this._lmFramePie());
             this._lmFrameOverlayOut();
@@ -1390,6 +1411,8 @@
                 var _tLiq =
                     performance.now();
                 var _lmScLiq = window._lmScope ? window._lmScope.b('liquid physics') : -1;
+                var _lmFzPhysL = window.clientProfiler && window.clientProfiler.freeze, _lmFzL = 0;
+                try { if (_lmFzPhysL && (_lmFzPhysL.diagnosticOnly || _lmFzPhysL.on) && _lmFzPhysL.enterScope) _lmFzL = _lmFzPhysL.enterScope(24, 0); } catch (e) { }
                 LM.clearJellyIndex();
                 try {
                     LM.prepareLiquidCells(
@@ -1409,6 +1432,9 @@
                         "[LIQUID PHYSICS] frame failed:",
                         liquidError
                     );
+                }
+                finally {
+                    try { if (_lmFzPhysL && _lmFzPhysL.leaveScope) _lmFzPhysL.leaveScope(_lmFzL); } catch (e) { }
                 }
                 if (
                     window
@@ -1434,6 +1460,9 @@
                 var _tPhys =
                     performance.now();
                 var _lmScPhys = window._lmScope ? window._lmScope.b('jelly physics') : -1;
+                var _lmFzPhysJ = window.clientProfiler && window.clientProfiler.freeze, _lmFzJ = 0;
+                try { if (_lmFzPhysJ && (_lmFzPhysJ.diagnosticOnly || _lmFzPhysJ.on) && _lmFzPhysJ.enterScope) _lmFzJ = _lmFzPhysJ.enterScope(24, 0); } catch (e) { }
+                try {
                 /*
                  * ───────────────────────────────────────────────────
                  * PASS 1
@@ -1546,6 +1575,9 @@
                         );
                 }
                 if (_lmScPhys >= 0 && window._lmScope) window._lmScope.e(_lmScPhys);
+                } finally {
+                    try { if (_lmFzPhysJ && _lmFzPhysJ.leaveScope) _lmFzPhysJ.leaveScope(_lmFzJ); } catch (e) { }
+                }
             }
             else {
                 /*
