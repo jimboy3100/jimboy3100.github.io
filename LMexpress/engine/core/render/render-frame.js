@@ -1276,7 +1276,7 @@
             var _lmFzSec = 0;
             try {
                 if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope)
-                    _lmFzSec = _lmFzM.enterScope(34, 0);
+                    _lmFzSec = _lmFzM.enterScope(41, 0);
             }
             catch (e) { }
             try {
@@ -1311,7 +1311,7 @@
             var _lmFzBrd = 0;
             try {
                 if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope)
-                    _lmFzBrd = _lmFzM.enterScope(35, 0);
+                    _lmFzBrd = _lmFzM.enterScope(42, 0);
             }
             catch (e) { }
             try {

@@ -575,14 +575,14 @@
         /* Older diagnostics services do not send a validated investigation lead. */
         if (!i.lead) {
             const causeBox = make('div');
-            const fzLead = i.freezeSummary;
-            const domWork = !!measured && measured.exclusiveMs > 0 && (!fzLead || measured.exclusiveMs >= 50 || ((fzLead.confidence === 'high' || fzLead.confidence === 'medium') && (fzLead.measuredMs || 0) >= (fzLead.unattributedMs || 0)));
+            const fz = i.freezeSummary;
+            const domWork = !!(measured && measured.exclusiveMs > 0 && (!fz || measured.exclusiveMs >= 50 || ((fz.confidence === 'high' || fz.confidence === 'medium') && (fz.measuredMs || 0) >= (fz.unattributedMs || 0))));
             if (hasExc || (first && frames.length)) causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
             else if (domWork && measured) {
                 causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is a measured operation, not proof of the cause.'));
                 if (measured.measurementFrame) causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
-            } else if (fzLead) {
-                causeBox.appendChild(make('div', 'Observed elapsed gap: ' + fmt(fzLead.stallMs) + ' ms total with ' + fmt(fzLead.measuredMs) + ' ms measured work and ' + fmt(fzLead.unattributedMs) + ' ms unattributed elapsed time.'));
+            } else if (fz) {
+                causeBox.appendChild(make('div', 'Observed CPU work (' + fmt(fz.measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + fmt(fz.unattributedMs) + ' ms of ' + fmt(fz.stallMs) + ' ms; confidence=' + fz.confidence + '). Named scopes are not established as the culprit.'));
             } else causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
             line(dl, 'Root-cause evidence', causeBox);
         }
@@ -657,7 +657,7 @@
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), NA + ' (no producer site registered)');
         }
         const metaTag = i.metaBuild && (i.metaBuild !== i.sampleBuild || (i.metaRevision || '') !== (i.sampleRevision || ''))
-            ? ' [snapshot ' + i.metaBuild + (i.metaRevision ? ' @ ' + i.metaRevision.slice(0, 12) : ' (revision unavailable)') + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
+            ? ' [snapshot ' + i.metaBuild + (i.metaRevision ? ' @ ' + i.metaRevision.slice(0, 12) : ' (revision unavailable)') + (i.metaSourceMapping ? ' [' + i.metaSourceMapping + ']' : '') + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
         line(dl, t('d.ops', 'Causal operation chain'), i.ops && i.ops.length ? i.ops.join(' -> ') + metaTag
             : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (no episode-scoped operation transitions recorded)');
         if (i.decision) {
@@ -742,7 +742,7 @@
             const samples = (i.evidence || []).slice(0, 6);
             if (samples.length) {
                 const det = make('details');
-                det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s)'));
+                det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s) (latest representative values)'));
                 for (const s of samples) {
                     const provParts = [s.build, ...(s.ctx ? [s.ctx] : []), ...(s.revision ? ['rev ' + s.revision.slice(0, 12)] : []), 'latest sample @ ' + when(s.last)];
                     const statParts: string[] = [];
@@ -810,7 +810,7 @@
                 sampleRevision: i.sampleRevision || '', metaRevision: i.metaRevision || '', metaReleaseCommit: i.metaReleaseCommit || '', metaSourceMapping: i.metaSourceMapping || '',
                 metaContext: i.metaContext || '',
                 sampleContext: i.sampleContext || '',
-                contexts: i.contexts || {},
+                contextReports: i.contexts || {},
                 builds: i.builds || {},
                 environments: i.environments || {},
                 counts: {

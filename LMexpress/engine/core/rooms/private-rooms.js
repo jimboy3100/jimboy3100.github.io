@@ -2616,7 +2616,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
         if (cfgSnap)
             snap.configuration = cfgSnap.config;
     }
-    var extra = kind === 'resource' ? { ...(resourceAsset ? { by: resourceAsset } : {}), ...(by && /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(by) ? { stage: by } : {}) } : by ? { by: by } : undefined;
+    var extra = kind === 'resource' ? { ...(resourceAsset ? { by: resourceAsset } : { by: 'host-' + lmDiagHostClass(file) }), ...(by && /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(by) ? { stage: by } : {}) } : by ? { by: by } : undefined;
     var ctx = diagOn ? lmDiagCtx(extra) : undefined;
     var buildStr = lmDiagBuildString();
     if (g) {
@@ -2900,6 +2900,17 @@ var LM_DIAG_EV_SERVER = ['agario', 'expandingland', 'deltio', 'senpa', 'garix', 
 var LM_DIAG_EV_NET = ['online', 'offline'];
 var LM_DIAG_EV_VIS = ['visible', 'hidden'];
 var LM_DIAG_EV_REN = ['webgl2', 'webgpu', 'canvas', 'other'];
+var LM_DIAG_EV_ROLE = ['main', 'unit', 'spectator', 'fullmap', 'follow', 'other'];
+var LM_DIAG_EV_GAMEMODE = ['ffa', 'party', 'teams', 'exp', 'battleroyale', 'custom', 'private', 'other'];
+var LM_DIAG_EV_HOSTCLASS = ['first-party', 'jsdelivr', 'github', 'cloudflare', 'google', 'facebook', 'discord', 'imgur', 'skin-host', 'external', 'inline', 'extension', 'unknown'];
+var LM_DIAG_EV_ERRNAME = ['ReferenceError', 'TypeError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError', 'DOMException', 'NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError', 'SecurityError', 'AbortError', 'QuotaExceededError', 'TimeoutError', 'NetworkError', 'LmFeatureLoadTimeout', 'Error', 'other'];
+var LM_DIAG_EV_ERRREASON = ['popup-blocked', 'popup-closed', 'iframe-init', 'cookies-disabled', 'network', 'timeout', 'token-expired', 'token-missing', 'realm-11', 'realm-12', 'server-refused', 'server-5xx', 'server-4xx', 'quota', 'permission-denied', 'no-device', 'device-busy', 'overconstrained', 'corrupt-json', 'read-blocked', 'csp-blocked', 'security', 'other', 'unknown'];
+var LM_DIAG_EV_PROVIDER = ['google', 'facebook', 'discord', 'agario-realm', 'guest', 'deltio', 'indexeddb', 'localstorage', 'webrtc', 'other', 'na'];
+var LM_DIAG_EV_ASSETCLASS = ['core-bundle', 'feature-module', 'vendor', 'plugin', 'banned-list', 'skin-asset', 'external', 'unknown'];
+var LM_DIAG_EV_FAILKIND = ['network', 'timeout', 'exec', 'missing-url', 'missing-symbol', 'csp', 'unknown'];
+var LM_DIAG_EV_SLOWPHASE = ['scripts', 'execution', 'init', 'menu', 'auth', 'optional', 'none', 'unknown'];
+var LM_DIAG_EV_FEATURE = ['bannedUid', 'extendedUi', 'hudHelpers', 'gamepad', 'gamepadUI', 'hudEditorUI', 'legendLegacy', 'liveGame', 'skinResolver', 'mobile', 'legacyGamepad', 'discordSip', 'dyingLight', 'bleedMod', 'rotatingMod', 'lmShopScript', 'skinsAndDeals', 'boot', 'other'];
+var LM_DIAG_EV_ENDPOINT = ['agar-ws', 'el-room', 'custom-ws', 'relay', 'unknown'];
 var LM_DIAG_RECONNECT_EVIDENCE = {
     obj: ['tile', 'spectator', 'follow', 'player'],
     close: LM_DIAG_EV_CLOSE,
@@ -2909,35 +2920,57 @@ var LM_DIAG_RECONNECT_EVIDENCE = {
     worldAgeS: LM_DIAG_EV_SECONDS, episodeS: LM_DIAG_EV_SECONDS,
     net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, next: ['slow-retry', 'stop'], main: ['ok', 'down'],
     tiles: LM_DIAG_EV_COUNT, tilesOpen: LM_DIAG_EV_COUNT,
-    trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 }
+    trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 },
+    closeCode: [0, 9999],
+    server: LM_DIAG_EV_SERVER,
+    gameMode: LM_DIAG_EV_GAMEMODE,
+    endpointKind: LM_DIAG_EV_ENDPOINT,
+    hadErr: ['yes', 'no'],
+    errorMs: LM_DIAG_EV_MS,
+    hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
+    pver: [0, 999],
+    clientVer: [0, 999999999],
+    lastRxOp: [0, 255],
+    lastTxOp: [0, 255],
+    stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown']
 };
 var LM_DIAG_WORLD_EVIDENCE = {
     phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
     close: LM_DIAG_EV_CLOSE,
+    closeCode: [0, 9999],
     clean: ['yes', 'no', 'unknown'],
     origin: ['local-watchdog', 'local-overflow', 'local-throw', 'remote-or-net', 'unknown'],
     server: LM_DIAG_EV_SERVER,
+    gameMode: LM_DIAG_EV_GAMEMODE,
+    endpointKind: LM_DIAG_EV_ENDPOINT,
+    tokenState: ['present', 'none', 'na'],
     world: ['yes', 'no'],
     tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT,
     openS: LM_DIAG_EV_SECONDS, worldAgeS: LM_DIAG_EV_SECONDS,
-    openMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
+    openMs: LM_DIAG_EV_MS, errorMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
     lastRxOp: [0, 255], lastTxOp: [0, 255],
     net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, ren: LM_DIAG_EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
     stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
     discTries: LM_DIAG_EV_COUNT, discMax: LM_DIAG_EV_COUNT,
     pver: [0, 999],
+    clientVer: [0, 999999999],
     hadErr: ['yes', 'no'],
     hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
-    trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
+    trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 },
+    attemptHist: { seq: ['sock-open', 'sock-err', 'sock-close', 'retry-sched', 'find-req', 'find-ok', 'find-fail', 'realm-recover', 'give-up'], max: 16 }
 };
 var LM_DIAG_RELAY_EVIDENCE = {
     role: ['primary', 'agile'],
     close: LM_DIAG_EV_CLOSE,
+    closeCode: [0, 9999],
     clean: ['yes', 'no', 'unknown'],
     origin: ['local', 'policy', 'abnormal', 'remote', 'unknown'],
     by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
     ready: ['yes', 'no'],
+    server: LM_DIAG_EV_SERVER,
+    hadErr: ['yes', 'no'],
+    errorMs: LM_DIAG_EV_MS,
     tries: LM_DIAG_EV_COUNT,
     openS: LM_DIAG_EV_SECONDS,
     retryS: [0, 3600],
@@ -2948,6 +2981,12 @@ var LM_DIAG_LOADER_EVIDENCE = {
     kind: ['boot', 'feature'],
     stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
     req: ['required', 'optional', 'feature'],
+    obj: LM_DIAG_EV_FEATURE,
+    hostClass: LM_DIAG_EV_HOSTCLASS,
+    failKind: LM_DIAG_EV_FAILKIND,
+    slowPhase: LM_DIAG_EV_SLOWPHASE,
+    assetClass: LM_DIAG_EV_ASSETCLASS,
+    tries: LM_DIAG_EV_COUNT,
     ok: [0, 500], fail: [0, 500], pend: [0, 500], rec: [0, 500],
     elapsedS: [0, 3600],
     net: LM_DIAG_EV_NET
@@ -2956,6 +2995,10 @@ var LM_DIAG_RENDER_EVIDENCE = {
     from: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'pixi', 'unknown'],
     to: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'none', 'unknown'],
     cause: ['library', 'timeout', 'unsupported', 'init', 'context-lost', 'frame-error', 'unknown'],
+    errName: LM_DIAG_EV_ERRNAME,
+    stage: ['prepare', 'scene', 'after-frame', 'present', 'init', 'library', 'context', 'other'],
+    cells: LM_DIAG_EV_COUNT,
+    state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
     rebuilt: ['yes', 'no', 'unknown'],
     step: [0, 10],
     vis: LM_DIAG_EV_VIS,
@@ -2963,7 +3006,11 @@ var LM_DIAG_RENDER_EVIDENCE = {
 };
 var LM_DIAG_PERF_EVIDENCE = {
     kind: ['long-task', 'stall', 'major-stall'],
+    stallKind: ['packet-gap', 'packet-rejected', 'main-thread-freeze', 'render-slow', 'mixed', 'unknown'],
     ms: LM_DIAG_EV_MS,
+    server: LM_DIAG_EV_SERVER,
+    gameMode: LM_DIAG_EV_GAMEMODE,
+    role: LM_DIAG_EV_ROLE,
     state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
     vis: LM_DIAG_EV_VIS,
     ren: LM_DIAG_EV_REN,
@@ -2972,6 +3019,13 @@ var LM_DIAG_PERF_EVIDENCE = {
     fz: ['on', 'off'],
     fzStalls: LM_DIAG_EV_COUNT,
     fzMaxMs: LM_DIAG_EV_MS,
+    ltAttr: ['self', 'same-origin', 'cross-origin', 'multiple', 'unknown', 'na'],
+    ltContainer: ['window', 'iframe', 'embed', 'object', 'unknown', 'na'],
+    ltSource: LM_DIAG_EV_HOSTCLASS,
+    rxOp: [0, 255],
+    ownCells: LM_DIAG_EV_COUNT,
+    mbUnits: LM_DIAG_EV_COUNT,
+    suppressor: ['yes', 'no', 'na'],
     packetHandledAgeMs: LM_DIAG_EV_MS,
     validPacketAgeMs: LM_DIAG_EV_MS,
     callbackAgeMs: LM_DIAG_EV_MS,
@@ -2979,12 +3033,23 @@ var LM_DIAG_PERF_EVIDENCE = {
     packetIgnoredDelta: [0, 500],
     packetAbortedDelta: [0, 500],
     worldRejectedDelta: [0, 500],
+    rafGapMaxMs: LM_DIAG_EV_MS,
+    rafFrames: [0, 500],
+    exposureS: LM_DIAG_EV_SECONDS,
+    prevStallMs: LM_DIAG_EV_MS,
     visAgeMs: LM_DIAG_EV_MS
 };
 var LM_DIAG_PACKET_EVIDENCE = {
     cause: ['handler', 'truncated', 'other'],
     op: [0, 255],
+    opPrev: [0, 255],
+    opPrev2: [0, 255],
     bytes: [0, 1000000],
+    compressed: ['yes', 'no', 'unknown'],
+    pver: [0, 999],
+    clientVer: [0, 999999999],
+    errName: LM_DIAG_EV_ERRNAME,
+    role: LM_DIAG_EV_ROLE,
     server: LM_DIAG_EV_SERVER,
     state: ['playing', 'menu', 'idle', 'offline', 'unknown']
 };
@@ -2993,6 +3058,13 @@ var LM_DIAG_OP_EVIDENCE = {
     outcome: ['refused', 'quota', 'corrupt', 'denied', 'empty', 'error', 'captcha', 'server-refused', 'google', 'forbidden', 'unknown'],
     obj: ['main', 'unit', 'tile', 'spectator', 'storage', 'audio', 'video', 'library', 'clip', 'account', 'shop', 'deltio', 'settings', 'socket', 'ledger'],
     code: [0, 9999],
+    httpStatus: [0, 999],
+    provider: LM_DIAG_EV_PROVIDER,
+    errName: LM_DIAG_EV_ERRNAME,
+    errReason: LM_DIAG_EV_ERRREASON,
+    mediaKind: ['audio', 'video', 'both', 'na'],
+    server: LM_DIAG_EV_SERVER,
+    role: LM_DIAG_EV_ROLE,
     state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
     vis: LM_DIAG_EV_VIS,
     applied: ['yes', 'no', 'na']
@@ -3036,7 +3108,7 @@ var LM_DIAG_EVIDENCE = {
     'fullmap.illegal-step': LM_DIAG_OP_EVIDENCE
 };
 /* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
-var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready'];
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
 function lmDiagEvidence(code, ev) {
     var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
     if (!ev || !schema)
@@ -3398,6 +3470,113 @@ function lmDiagCategory(g) {
  * that ended only after a supported fallback, a failed optional file (a core bundle file: its modules came one by one)
  * or 30 s (loader.boot-degraded). A boot that never ran this script reports nothing (no sender ran). Only a
  * first-party file's name goes, any other host as "external"; never an address. */
+function lmDiagErrName(err) {
+    var raw = err && typeof err === 'object' && typeof err.name === 'string'
+        ? String(err.name).trim() : '';
+    return LM_DIAG_EV_ERRNAME.indexOf(raw) >= 0 ? raw : raw ? 'other' : 'Error';
+}
+function lmDiagErrReason(err, httpStatus) {
+    if (typeof httpStatus === 'number' && httpStatus >= 500 && httpStatus <= 599)
+        return 'server-5xx';
+    if (typeof httpStatus === 'number' && httpStatus >= 400 && httpStatus <= 499)
+        return 'server-4xx';
+    var name = lmDiagErrName(err);
+    if (name === 'NotAllowedError')
+        return 'permission-denied';
+    if (name === 'NotFoundError')
+        return 'no-device';
+    if (name === 'NotReadableError' || name === 'AbortError')
+        return 'device-busy';
+    if (name === 'OverconstrainedError')
+        return 'overconstrained';
+    if (name === 'QuotaExceededError')
+        return 'quota';
+    if (name === 'SecurityError')
+        return 'security';
+    if (name === 'TimeoutError' || name === 'LmFeatureLoadTimeout')
+        return 'timeout';
+    if (name === 'NetworkError')
+        return 'network';
+    var msg = err && typeof err === 'object' ? String(err.error || err.message || '') : String(err || '');
+    if (/popup_blocked/i.test(msg))
+        return 'popup-blocked';
+    if (/popup_closed/i.test(msg))
+        return 'popup-closed';
+    if (/idpiframe/i.test(msg))
+        return 'iframe-init';
+    if (/cookie/i.test(msg))
+        return 'cookies-disabled';
+    if (/token/i.test(msg))
+        return 'token-expired';
+    if (/network|fetch|offline/i.test(msg))
+        return 'network';
+    if (/timeout/i.test(msg))
+        return 'timeout';
+    return msg ? 'other' : 'unknown';
+}
+function lmDiagHostClass(url) {
+    var f = String(url == null ? '' : url).trim();
+    if (!f)
+        return 'unknown';
+    if (/^(data|blob):/i.test(f))
+        return 'inline';
+    if (/^(?:chrome|moz|safari|edge)-extension:/i.test(f))
+        return 'extension';
+    var m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#:]+)/i.exec(f);
+    var host = (m && m[1] ? m[1] : f).toLowerCase();
+    if (!host || /^\/\//.test(f) && !host)
+        return 'unknown';
+    if (LM_FIRST_PARTY_HOSTS.indexOf(host) >= 0)
+        return 'first-party';
+    if (/jsdelivr\.net$/i.test(host))
+        return 'jsdelivr';
+    if (/github(?:usercontent)?\.com$/i.test(host))
+        return 'github';
+    if (/cdnjs\.cloudflare\.com$|cloudflare/i.test(host))
+        return 'cloudflare';
+    if (/googleapis\.com$|googleusercontent\.com$|gstatic\.com$|google\.com$/i.test(host))
+        return 'google';
+    if (/facebook\.(com|net)$|fbcdn\.net$/i.test(host))
+        return 'facebook';
+    if (/discord(?:app)?\.(com|net|gg)$/i.test(host))
+        return 'discord';
+    if (/imgur\.com$/i.test(host))
+        return 'imgur';
+    if (/skins?\.|imsolo\.pro$/i.test(host))
+        return 'skin-host';
+    return 'external';
+}
+function lmDiagServerFamily(lm) {
+    var c = (lm || (typeof window !== 'undefined' ? window.legendmod : null));
+    if (!c)
+        return 'other';
+    var wsStr = String(c.ws || '');
+    if (wsStr.indexOf('/el-room/') !== -1)
+        return 'room';
+    if (c.serverType === 'expandingland' || c.serverType === 'deltio' || c.serverType === 'senpa' || c.serverType === 'garix' || c.serverType === 'sigmally' || c.serverType === 'agario')
+        return String(c.serverType);
+    if (String(c.serverType || '') === 'agar' || c.integrity)
+        return 'agario';
+    return 'other';
+}
+function lmDiagGameMode(lm) {
+    var c = (lm || (typeof window !== 'undefined' ? window.legendmod : null));
+    var m = (typeof window !== 'undefined' && window.master && typeof window.master.gameMode === 'string' && window.master.gameMode) || (c && typeof c.gameMode === 'string' ? c.gameMode : '');
+    var s = String(m || '').toLowerCase();
+    if (s.indexOf('party') >= 0)
+        return 'party';
+    if (s.indexOf('team') >= 0)
+        return 'teams';
+    if (s.indexOf('exp') >= 0)
+        return 'exp';
+    if (s.indexOf('battle') >= 0 || s.indexOf('royale') >= 0)
+        return 'battleroyale';
+    if (s.indexOf('ffa') >= 0)
+        return 'ffa';
+    if (s.indexOf('private') >= 0)
+        return 'private';
+    return s ? 'other' : 'custom';
+}
 var lmDiagBoot = { seen: false };
 function lmDiagBootFile(paths) {
     var p = Array.isArray(paths) && typeof paths[0] === 'string' ? paths[0] : '';
@@ -3406,6 +3585,12 @@ function lmDiagBootFile(paths) {
     if (!/^(www\.)?legendmod\.ml\/|^jimboy3100\.github\.io\//i.test(p))
         return 'external';
     return lmDiagResourceAsset('https://' + p) || 'unregistered';
+}
+function lmDiagBootHost(paths) {
+    var p = Array.isArray(paths) && typeof paths[0] === 'string' ? paths[0] : '';
+    if (!p)
+        return 'unknown';
+    return lmDiagHostClass(/^[a-z]+:\/\//i.test(p) ? p : 'https://' + p);
 }
 function lmDiagBootNote() {
     if (lmDiagBoot.seen)
@@ -3421,15 +3606,20 @@ function lmDiagBootNote() {
     var elapsedS = Math.max(0, Math.min(3600, Math.round(ms / 1000)));
     if (bs.stage !== 'ready') {
         var named = (bs.failures || []).concat(bs.executionFailures || [], bs.waiting || []);
-        lmDiagCode('loader.boot-failed', bs.stage, { stage: String(bs.reason || ''), by: lmDiagBootFile(named), took: took }, { kind: 'boot', stage: bs.stage, req: 'required', ok: cap(bs.loaded), fail: cap(bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
+        var bReason = String(bs.reason || '');
+        var fKind = bs.failed > 0 ? 'network' : bs.executionFailed > 0 ? 'exec' : bReason.indexOf('timeout') >= 0 || bs.stage === 'stalled' ? 'timeout' : 'unknown';
+        var sPhase = bReason === 'menu-missing' || bReason.indexOf('initialization') >= 0 ? 'init' : bs.queued > 0 || bs.pending > 0 ? 'scripts' : bs.executionFailed > 0 ? 'execution' : 'unknown';
+        lmDiagCode('loader.boot-failed', bs.stage, { stage: bReason, by: lmDiagBootFile(named), took: took }, { kind: 'boot', stage: bs.stage, req: 'required', failKind: fKind, slowPhase: sPhase, hostClass: lmDiagBootHost(named), ok: cap(bs.loaded), fail: cap(bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
         return;
     }
     var why = bs.recovered > 0 ? 'fallback' : bs.optionalFailed > 0 ? 'optional-failed' : ms >= 30000 ? 'slow' : '';
     if (!why)
         return;
     var isOpt = why === 'optional-failed';
-    var file = why === 'fallback' ? lmDiagBootFile((bs.recoveries || []).map(function (r) { return r.path; })) : isOpt ? lmDiagBootFile(bs.optionalFailures) : '';
-    lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took }, { kind: 'boot', stage: 'ready', req: isOpt ? 'optional' : 'required', ok: cap(bs.loaded), fail: cap(isOpt ? bs.optionalFailed : bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
+    var recPaths = (bs.recoveries || []).map(function (r) { return r.path; });
+    var namedPaths = why === 'fallback' ? recPaths : isOpt ? bs.optionalFailures : [];
+    var file = lmDiagBootFile(namedPaths);
+    lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took }, { kind: 'boot', stage: 'ready', req: isOpt ? 'optional' : 'required', failKind: isOpt ? 'network' : why === 'slow' ? 'timeout' : 'unknown', slowPhase: isOpt ? 'optional' : ms >= 30000 ? 'scripts' : 'none', hostClass: lmDiagBootHost(namedPaths), ok: cap(bs.loaded), fail: cap(isOpt ? bs.optionalFailed : bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
 }
 /* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
  * the next batch); null when there is nothing to send */
@@ -4291,7 +4481,7 @@ function lmDiagMeasuredTask(start, ms) {
         return undefined;
     }
 }
-function lmDiagPerfSnap(ms) {
+function lmDiagPerfSnap(ms, entry) {
     var lm = window.legendmod;
     var ev = {
         kind: 'long-task',
@@ -4299,8 +4489,39 @@ function lmDiagPerfSnap(ms) {
         state: lm && lm.play ? 'playing' : lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'menu' : 'offline',
         vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
         ren: lmDiagRenderer(),
-        fz: 'off'
+        fz: 'off',
+        gameMode: lmDiagGameMode(lm),
+        role: window.lmSpecMode === 'full' ? 'fullmap' : (window.multiboxPlayerEnabled != null ? 'unit' : lm && !lm.play && lm.isSpectateEnabled === true ? 'spectator' : 'main')
     };
+    if (lm && (lm.serverType || lm.ws || lm.integrity)) {
+        ev['server'] = lmDiagServerFamily(lm);
+    }
+    if (lm && Array.isArray(lm.playerCells))
+        ev['ownCells'] = Math.max(0, Math.min(99, lm.playerCells.length));
+    if (Array.isArray(window.spects)) {
+        var mbN = 0;
+        for (var si = 0; si < window.spects.length; si++)
+            if (window.spects[si] && window.spects[si].player)
+                mbN++;
+        ev['mbUnits'] = Math.max(0, Math.min(99, mbN));
+    }
+    try {
+        var attrList = entry ? entry.attribution : null;
+        if (Array.isArray(attrList) && attrList[0]) {
+            var a0 = attrList[0];
+            var an = String(a0.name || '');
+            ev['ltAttr'] = (an === 'self' || an === 'same-origin' || an === 'multiple' || an === 'unknown') ? an : an.indexOf('cross-origin') >= 0 ? 'cross-origin' : 'unknown';
+            var ct = String(a0.containerType || '');
+            ev['ltContainer'] = (ct === 'window' || ct === 'iframe' || ct === 'embed' || ct === 'object') ? ct : 'unknown';
+            ev['ltSource'] = a0.containerSrc ? lmDiagHostClass(a0.containerSrc) : 'na';
+        }
+        else {
+            ev['ltAttr'] = 'na';
+            ev['ltContainer'] = 'na';
+            ev['ltSource'] = 'na';
+        }
+    }
+    catch (_eAttr) { }
     try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
         if (fz && (fz.on || fz.diagnosticOnly))
@@ -4360,7 +4581,7 @@ function lmDiagLongTasks(on) {
                 if (!en || !Number.isFinite(en.startTime) || en.startTime < enabledAt || !Number.isFinite(ms))
                     continue;
                 if (ms >= 100) {
-                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms), undefined, undefined, lmDiagMeasuredTask(en.startTime, ms));
+                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms, en), undefined, undefined, lmDiagMeasuredTask(en.startTime, ms));
                 }
                 else if (ms >= 50) {
                     if (!lmDiagShortBurst.count || en.startTime < lmDiagShortBurst.start || en.startTime - lmDiagShortBurst.start > 10000) {
@@ -4381,7 +4602,7 @@ function lmDiagLongTasks(on) {
                             lmDiagShortBurst.count = 0;
                             lmDiagShortBurst.maxMs = 0;
                             lmDiagShortBurst.maxStart = 0;
-                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(burstStart, maxBurst));
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst, en), undefined, undefined, lmDiagMeasuredTask(burstStart, maxBurst));
                         }
                     }
                 }
@@ -4527,6 +4748,11 @@ window.lmDiag = {
     },
     buildConfig: function () { var c = lmBuildDiagnosticConfiguration(); if (c)
         return c.config; return { version: 1, captureSource: { settings: 'unavailable', theme: 'unavailable', hotkeys: 'unavailable', gamepad: 'unavailable', hud: 'unavailable', mobile: 'unavailable', extras: 'unavailable' }, settings: { effective: {} } }; },
+    errName: lmDiagErrName,
+    errReason: lmDiagErrReason,
+    hostClass: lmDiagHostClass,
+    gameMode: lmDiagGameMode,
+    serverFamily: lmDiagServerFamily,
     exportReport: function (directCopy) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting
 };

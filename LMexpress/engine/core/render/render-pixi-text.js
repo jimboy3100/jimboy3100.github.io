@@ -122,40 +122,59 @@
             var src = reuse ? e.pxSrc : null;
             /* the text into the texture (a new one: a PixiJS texture source of its own), the GL state
              * put back (render-pixi-gl.js); null: not written, or a restore failed (#74 B4) */
-            var tex = this._lmRawGlOwnPut(gl, reuse ? e.tex : null, function () {
-                src = new X.TextureSource({
-                    width: w, height: h, format: 'rgba8unorm',
-                    viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
-                });
-                return R.texture.getGlSource(src).texture;
-            }, stage, at, w, h);
-            P.rawGl = true;
-            if (tex) {
-                /* published only now: the entry's previous texture goes once the new one is complete */
-                if (!reuse) {
-                    this._lmTextOwnFree(e);
-                    e.pxSrc = src;
-                    e.tex = tex;
-                    e.pxGen = gen;
-                    e.pxW = w;
-                    e.pxH = h;
-                    e.pxPinned = -1;
-                }
-                return true;
+            var _fzUp = window.clientProfiler && window.clientProfiler.freeze, _fzUpTok = 0, _fzUpFail = false;
+            try {
+                if (_fzUp && (_fzUp.diagnosticOnly || _fzUp.on) && _fzUp.enterScope)
+                    _fzUpTok = _fzUp.enterScope(35, 0);
             }
-            /* failed: a fresh texture is destroyed and the entry keeps the one it had; a reused one
-             * may hold half its pixels, so the entry loses it */
-            if (!reuse) {
-                if (src) {
-                    try {
-                        src.destroy();
+            catch (eSc) { }
+            try {
+                var tex = this._lmRawGlOwnPut(gl, reuse ? e.tex : null, function () {
+                    src = new X.TextureSource({
+                        width: w, height: h, format: 'rgba8unorm',
+                        viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
+                    });
+                    return R.texture.getGlSource(src).texture;
+                }, stage, at, w, h);
+                P.rawGl = true;
+                if (tex) {
+                    /* published only now: the entry's previous texture goes once the new one is complete */
+                    if (!reuse) {
+                        this._lmTextOwnFree(e);
+                        e.pxSrc = src;
+                        e.tex = tex;
+                        e.pxGen = gen;
+                        e.pxW = w;
+                        e.pxH = h;
+                        e.pxPinned = -1;
                     }
-                    catch (e2) { }
+                    return true;
                 }
+                /* failed: a fresh texture is destroyed and the entry keeps the one it had; a reused one
+                 * may hold half its pixels, so the entry loses it */
+                if (!reuse) {
+                    if (src) {
+                        try {
+                            src.destroy();
+                        }
+                        catch (e2) { }
+                    }
+                }
+                else
+                    this._lmTextOwnFree(e);
+                return false;
             }
-            else
-                this._lmTextOwnFree(e);
-            return false;
+            catch (errUp) {
+                _fzUpFail = true;
+                throw errUp;
+            }
+            finally {
+                try {
+                    if (_fzUp && _fzUp.leaveScope)
+                        _fzUp.leaveScope(_fzUpTok, _fzUpFail);
+                }
+                catch (eScEnd) { }
+            }
         },
         _lmPixiTextOwnQuad(e, x, y, hw, hh, oy, z, alpha) {
             var P = this._lmPixi;
@@ -482,12 +501,31 @@
             this._lmPxRestart(P, P.textPool);
             this._lmPixiTextMiss = false;
             this._lm3dNickN = 0;
-            if (typeof this._lmPixiTextBeginOnce === 'function') {
-                if (!this._lmPixiTextBeginOnce())
-                    return false;
+            var _fzBeg = window.clientProfiler && window.clientProfiler.freeze, _fzBegTok = 0, _fzBegFail = false;
+            try {
+                if (_fzBeg && (_fzBeg.diagnosticOnly || _fzBeg.on) && _fzBeg.enterScope)
+                    _fzBegTok = _fzBeg.enterScope(32, 0);
             }
-            else
-                this._lmTextFrameBegin();
+            catch (eSc) { }
+            try {
+                if (typeof this._lmPixiTextBeginOnce === 'function') {
+                    if (!this._lmPixiTextBeginOnce())
+                        return false;
+                }
+                else
+                    this._lmTextFrameBegin();
+            }
+            catch (eBeg) {
+                _fzBegFail = true;
+                throw eBeg;
+            }
+            finally {
+                try {
+                    if (_fzBeg && _fzBeg.leaveScope)
+                        _fzBeg.leaveScope(_fzBegTok, _fzBegFail);
+                }
+                catch (eScEnd) { }
+            }
             this._lmTextBatchN = 0;
             this._lmTextBatchOn = true;
             try {

@@ -177,9 +177,17 @@
     }
     function failClip(why: 'stop' | 'stop-timeout' | 'recorder-error' | 'save', error?: unknown) {
         toast('warning', T('recFailed'));
-        if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-failed', why, undefined,
-            { stage: why === 'save' ? 'save' : 'stop', outcome: 'error', obj: 'clip' }, undefined, undefined,
-            error === undefined ? undefined : { error: error });
+        if (typeof window.lmDiagCode === 'function') {
+            var clipEv: Record<string, string | number> = { stage: why === 'save' ? 'save' : 'stop', outcome: 'error', obj: 'clip' };
+            if (error !== undefined && typeof window.lmDiag === 'object' && window.lmDiag) {
+                if (typeof window.lmDiag.errName === 'function') clipEv['errName'] = window.lmDiag.errName(error);
+                if (typeof window.lmDiag.errReason === 'function') {
+                    var cr = window.lmDiag.errReason(error);
+                    if (cr !== 'unknown') clipEv['errReason'] = cr;
+                }
+            }
+            window.lmDiagCode('replay.clip-failed', why, undefined, clipEv, undefined, undefined, error === undefined ? undefined : { error: error });
+        }
     }
     function stopVideoClip(discard?: boolean) {
         var cap = clipCap;

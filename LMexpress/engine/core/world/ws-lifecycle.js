@@ -62,7 +62,7 @@
                 /* hidden: the tab's visibility as its page owner last told it (_lmNetDiagVis) */
                 d = this._lmND = {
                     live: false, t0: 0, hidden: !!this._lmNDHidden, visAt: 0, msgAt: 0, wMsgAt: 0,
-                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, hadErr: false, worldApplied: false,
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, hadErr: false, errorAt: 0, worldApplied: false,
                     worldShown: false, playMarked: false
                 };
             }
@@ -75,6 +75,7 @@
             d.keyFailed = false;
             d.keyReady = false;
             d.hadErr = false;
+            d.errorAt = 0;
             this._lmLastConnDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
             d.worldApplied = false;
             d.worldShown = false;
@@ -190,6 +191,11 @@
             var _lmCloseVisAt = window._tabShownAt;
             var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
             var _lmCloseOpenAt = this._connOpenTime || 0;
+            var _lmCloseND = _closeD && (!_closeD.seq || _closeD.seq === _closeSeqNow) ? _closeD : null;
+            var _lmCloseHadErr = !!(_lmCloseND && _lmCloseND.hadErr);
+            var _lmCloseErrAt = (_lmCloseND && _lmCloseND.errorAt) || 0;
+            var _lmCloseHist = Array.isArray(this._lmAttemptHist)
+                ? this._lmAttemptHist.slice(-16) : null;
             var _lmCloseSock = (t && (t.currentTarget || t.target)) || this.socket || null;
             var _lmWatchDropped = !!(this._lmConnWatchClosed && _lmCloseSock && this._lmConnWatchClosed === _lmCloseSock);
             /* #264 DCE-18: capture pre-cleanup owner state BEFORE flushCellsData / play=false resets live fields */
@@ -351,8 +357,11 @@
             var _lmRetryTimedOut = _lmRetryElapsed > (this.serverType === 'deltio' ? 300000 : 120000);
             var _lmRetryAllowed = !_lmRetryTimedOut && (this._reconnAttempts || 0) < _lmRetryMax;
             var _lmMasterPending = this.integrity && window.master && typeof window.master.onDisconnect === 'function' && !_isPrivateServer && !_lmRoomWs && !_lmSuperseded;
+            var _lmConnEv = null;
+            var _lmDiagEp = 0;
+            var _lmCloseOriginObj = undefined;
+            var _lmCc = t && typeof t.code === 'number' ? t.code : -1;
             if (this === window.legendmod && !_lmSuperseded && _lastHost !== 'imsolo.pro.replay' && typeof window.lmDiagCode === 'function') {
-                var _lmCc = t && typeof t.code === 'number' ? t.code : -1;
                 var _lmClean = t && typeof t.wasClean === 'boolean' ? (t.wasClean ? 'yes' : 'no') : 'unknown';
                 var _lmCloseCls = _lmCc < 0 ? 'unknown' : _lmCc === 1000 ? 'normal' : _lmCc === 1001 ? 'away' : _lmCc === 1006 ? 'abnormal' : _lmCc === 1008 ? 'policy' : _lmCc === 1009 ? 'too-big'
                     : _lmCc === 1011 ? 'server-error' : _lmCc === 1012 ? 'restart' : _lmCc === 1013 ? 'try-later' : _lmCc >= 4000 && _lmCc <= 4999 ? 'app' : 'other';
@@ -375,22 +384,32 @@
                 catch (eR) { }
                 var _lmNowMs = _lmCloseAt;
                 var _lmM = !_isPrivateServer && window.master ? window.master : null;
+                var _lmMasterTries = _lmM ? (Number(_lmM._unexpectedFails) || Number(_lmM._lmFindAttempts) || Number(_lmM._lmRealmTries) || 0) : 0;
                 var _lmMasterSockFails = _lmM ? (Number(_lmM._unexpectedFails) || 0) : 0;
                 var _lmSockMax = this.serverType === 'deltio' ? 10 : 8;
-                var _lmConnEv = {
+                var _lmClientV = Number(this.clientVersion || (!this.connectionIntegrity && typeof window.customClient === 'number' ? window.customClient : 0)) || 0;
+                var _lmGameMode = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.gameMode === 'function' ? window.lmDiag.gameMode(this) : 'custom';
+                var _lmEndpoint = _lmRoomWs ? 'el-room' : _isPrivateServer ? 'custom-ws' : 'agar-ws';
+                var _lmTokenSt = !this.connectionIntegrity ? 'na' : (this.accessTokenSent || (_lmM && _lmM.accessToken)) ? 'present' : 'none';
+                _lmConnEv = {
                     phase: _closePhase,
                     close: _lmCloseCls,
                     clean: _lmClean,
                     origin: _lmOrigin,
                     server: _lmSrvFam,
+                    gameMode: _lmGameMode,
+                    endpointKind: _lmEndpoint,
+                    tokenState: _lmTokenSt,
                     world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
-                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterSockFails || 0)),
+                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterSockFails || _lmMasterTries || 0)),
                     max: _lmSockMax,
                     openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                     ren: _lmRen
                 };
+                if (_lmCc >= 0 && _lmCc <= 9999)
+                    _lmConnEv['closeCode'] = Math.floor(_lmCc);
                 if (_lmOutdated) {
                     _lmConnEv['next'] = 'outdated';
                     _lmConnEv['stop'] = 'outdated';
@@ -431,10 +450,15 @@
                 }
                 if (_hsFlags.length)
                     _lmConnEv['hs'] = _hsFlags;
-                if (_closeD && _closeD.seq === _closeSeqNow)
-                    _lmConnEv['hadErr'] = _closeD.hadErr ? 'yes' : 'no';
-                if (typeof this.protocolVersion === 'number' && Number.isFinite(this.protocolVersion) && this.protocolVersion >= 0 && this.protocolVersion <= 999) {
-                    _lmConnEv['pver'] = Math.floor(this.protocolVersion);
+                if (_lmCloseND)
+                    _lmConnEv['hadErr'] = _lmCloseHadErr ? 'yes' : 'no';
+                var _lmPv = Number(this.protocolVersion || (!this.connectionIntegrity && typeof window.customProtol === 'number' ? window.customProtol : 0));
+                if (Number.isFinite(_lmPv) && _lmPv >= 0 && _lmPv <= 999)
+                    _lmConnEv['pver'] = Math.floor(_lmPv);
+                if (_lmClientV >= 0 && _lmClientV <= 999999999)
+                    _lmConnEv['clientVer'] = Math.floor(_lmClientV);
+                if (_lmCloseErrAt > 0 && _lmCloseOpenAt > 0 && _lmCloseErrAt >= _lmCloseOpenAt) {
+                    _lmConnEv['errorMs'] = Math.max(0, Math.min(300000, Math.round(_lmCloseErrAt - _lmCloseOpenAt)));
                 }
                 /* The master decides its own recovery below. Omit an unknown outcome rather than
                  * report "none" for a master reconnect. Its actual give-up transition reports stop. */
@@ -450,22 +474,20 @@
                     _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length)
                     _lmConnEv['trail'] = this._lmConnLog.slice(-16);
-                var _lmDiagEp = this._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
+                if (_lmCloseHist && _lmCloseHist.length)
+                    _lmConnEv['attemptHist'] = _lmCloseHist;
+                _lmDiagEp = this._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
                 var _lmConnOrig = this._lmConnAsyncOrigin || null;
-                this._lmLastConnDiagEv = _lmConnEv;
-                this._lmLastConnDiagEp = _lmDiagEp;
-                this._lmLastConnDiagOwner = _lmPreCloseOwner;
-                this._lmLastConnDiagOrigin = _lmConnOrig;
-                var _lmCloseOriginObj = _lmConnOrig ? { asyncOrigin: _lmConnOrig } : undefined;
+                var _lmDiagBox = this;
+                _lmDiagBox._lmLastConnDiagEv = _lmConnEv;
+                _lmDiagBox._lmLastConnDiagEp = _lmDiagEp;
+                _lmDiagBox._lmLastConnDiagOwner = _lmPreCloseOwner;
+                _lmDiagBox._lmLastConnDiagOrigin = _lmConnOrig;
+                _lmDiagBox._lmLastConnDiagMasterGen = _lmM && typeof _lmM.connectionGeneration === 'number' ? _lmM.connectionGeneration : undefined;
+                _lmCloseOriginObj = _lmConnOrig ? { asyncOrigin: _lmConnOrig } : undefined;
                 if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
                     window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed', undefined, _lmDiagEp || undefined);
                 }
-                if (_lmOutdated)
-                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
-                else if (_closePhase !== 'active')
-                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
-                else if (_lmCc !== 1000)
-                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
             }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try {
@@ -484,11 +506,12 @@
                     clientOutdated: _lmOutdated
                 });
                 /* Keep discovery budgets (findServer max=3, realm max=1) distinct from the game-socket
-                 * retry budget (tries/max=8) while reporting stopReason cleanly (#264). */
+                 * retry budget (tries/max=8) while reporting stop cleanly (#264). */
                 var _lmGaveEv = this._lmLastConnDiagEv;
                 if (this === window.legendmod && _lmGaveEv) {
                     var _mNow = window.master;
                     if (_lmMasterRecovery === 'gave-up') {
+                        _lmGaveEv['next'] = 'stop';
                         if ((_mNow._lmFindAttempts || 0) >= 3) {
                             _lmGaveEv['stop'] = 'find-budget';
                             _lmGaveEv['discTries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
@@ -509,6 +532,7 @@
                         }
                     }
                     else if (_lmMasterRecovery === 'reconnect') {
+                        _lmGaveEv['next'] = 'retry';
                         var _mTries = Number(_mNow._unexpectedFails) || 0;
                         if (_mTries > 0)
                             _lmGaveEv['tries'] = Math.min(99, _mTries);
@@ -522,6 +546,14 @@
                         }
                     }
                 }
+            }
+            if (this === window.legendmod && _lmConnEv && typeof window.lmDiagCode === 'function') {
+                if (_lmOutdated)
+                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
+                else if (_closePhase !== 'active')
+                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
+                else if (_lmCc !== 1000)
+                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
             }
             /* ── Private server auto-reconnect with proper backoff ── */
             /* #232 ARCH-R09: only while the closed connection's intent still owns the connection (above); the
@@ -594,6 +626,12 @@
                         }
                     }, delay);
                     this._reconnTimer = retryTimer;
+                    var _rh = this._lmAttemptHist;
+                    if (Array.isArray(_rh)) {
+                        _rh.push('retry-sched');
+                        if (_rh.length > 16)
+                            _rh.shift();
+                    }
                     this._lmConnTo('reconnect-wait', 'retry timer');
                 }
                 else {
@@ -730,9 +768,11 @@
                     /* #254 / #264 DCE-14: main connection gave up with event-time close/trail evidence (not counted offline) */
                     if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function') {
                         var _oDiag = o;
+                        var _gHist = Array.isArray(_oDiag._lmAttemptHist) ? _oDiag._lmAttemptHist.slice(-15) : [];
+                        _gHist.push('give-up');
                         var gaveEv = Object.assign({}, _oDiag._lmLastConnDiagEv || {
                             phase: 'connecting', close: 'unknown', clean: 'unknown', origin: 'unknown', world: 'no', tries: 0, max: 8
-                        }, { next: 'stop', trail: log.slice(-16) });
+                        }, { next: 'stop', trail: log.slice(-16), attemptHist: _gHist.slice(-16) });
                         window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined, _oDiag._lmLastConnDiagOwner, _oDiag._lmLastConnDiagOrigin ? { asyncOrigin: _oDiag._lmLastConnDiagOrigin } : undefined);
                     }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {

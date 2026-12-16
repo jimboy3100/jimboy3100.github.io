@@ -68,6 +68,8 @@ interface LmNetDiag {
     worldShown?: boolean;
     /* #121: the play gate allowed Play on this connection (lm:play-allowed) */
     playMarked?: boolean;
+    /* #264 A2: non-secret error timing on this connection generation */
+    errorAt?: number;
 }
 
 /* Senpa (senpa.io): a client of opcode 10 (_senpaClients[clientID]; name / team null when an update

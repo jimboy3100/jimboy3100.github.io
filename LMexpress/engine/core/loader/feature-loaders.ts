@@ -315,10 +315,23 @@
         /* #264 DCE-03: a confirmed failed download or a caller timeout of a feature is a typed diagnostic code (why:
          * download or timeout, by: the feature id; the address never goes). The code is not counted while the device is
          * offline, and nothing is sent while the reports are off (private-rooms.ts). */
-        function diag(id: string, why: string, asyncOrigin?: LmDiagAsyncOrigin | null): void {
+        function diag(id: string, why: string, asyncOrigin?: LmDiagAsyncOrigin | null, url?: string, startedAt?: number): void {
             try {
-                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('loader.feature-failed', why, { by: id }, {
-                    kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature',
+                if (typeof window.lmDiagCode !== 'function') return;
+                var hc = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.hostClass === 'function'
+                    ? window.lmDiag.hostClass(url) : (/legendmod\.ml|jimboy3100\.github\.io/i.test(String(url || '')) ? 'first-party' : 'external');
+                var ac = id === 'bannedUid' ? 'banned-list'
+                    : id === 'pixi' || /vendor/i.test(String(url || '')) ? 'vendor'
+                    : /^core-/.test(id) ? 'core-bundle'
+                    : id.indexOf('Skin') >= 0 || id.indexOf('skin') >= 0 ? 'skin-asset'
+                    : hc !== 'first-party' ? 'external' : 'feature-module';
+                var elS = startedAt && startedAt > 0 ? Math.max(0, Math.min(3600, Math.round((Date.now() - startedAt) / 1000))) : 0;
+                var knownIds = ['bannedUid', 'extendedUi', 'hudHelpers', 'gamepad', 'gamepadUI', 'hudEditorUI', 'legendLegacy', 'liveGame', 'skinResolver', 'mobile', 'legacyGamepad', 'discordSip', 'dyingLight', 'bleedMod', 'rotatingMod', 'lmShopScript', 'skinsAndDeals'];
+                var objId = knownIds.indexOf(id) >= 0 ? id : 'other';
+                window.lmDiagCode('loader.feature-failed', why, { by: id }, {
+                    kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature', obj: objId,
+                    failKind: why === 'timeout' ? 'timeout' : (!url || !String(url).trim()) ? 'missing-url' : 'network',
+                    hostClass: hc, assetClass: ac, elapsedS: elS,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'
                 }, undefined, undefined, asyncOrigin ? { asyncOrigin: asyncOrigin } : undefined);
             } catch (e) { }
@@ -347,6 +360,7 @@
             var reqOrigin = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.asyncOrigin === 'function'
                 ? window.lmDiag.asyncOrigin('feature-loaders', 'featureLoad')
                 : null;
+            var nStartedAt = Date.now();
             var n: Feature = {
                 url: url || (f && f.url),
                 state: 'loading',
@@ -375,7 +389,7 @@
                 var wasTimedOut = n.state === 'timedout';
                 n.state = ok ? 'loaded' : 'failed';
                 clearDeadline();
-                if (!ok) diag(id, 'download', reqOrigin);
+                if (!ok) diag(id, 'download', reqOrigin, n.url, nStartedAt);
                 try {
                     if (n.el) n.el.onload = n.el.onerror = null;
                 } catch (er) { } finally {
@@ -391,7 +405,7 @@
                 if (feats[id] !== n || n.state !== 'loading') return;
                 timer = undefined;
                 n.state = 'timedout';
-                diag(id, 'timeout', reqOrigin);
+                diag(id, 'timeout', reqOrigin, n.url, nStartedAt);
                 var error = new Error('[LM] ' + id + ' load timed out');
                 error.name = 'LmFeatureLoadTimeout';
                 // Keep the pending element and callbacks attached: timeout does not authorize duplicate injection.

@@ -16,6 +16,13 @@
      * quiet retry per NET_OFFLINE_RETRY_MS, and the network coming back ('online', profiler.js ->
      * _lmNetworkBack) reconnects at once */
     var NET_OFFLINE_RETRY_MS = 15000;
+    function _lmRecordMasterHist(gen: unknown, tok: string): void {
+        var lm = self.legendmod as unknown as { _lmAttemptHist?: string[]; _lmAttemptHistGen?: number | null } | undefined;
+        if (lm && Array.isArray(lm._lmAttemptHist) && (lm._lmAttemptHistGen == null || lm._lmAttemptHistGen === gen)) {
+            lm._lmAttemptHist.push(tok);
+            if (lm._lmAttemptHist.length > 16) lm._lmAttemptHist.shift();
+        }
+    }
     self.master = {
         ws: null,
         serverIP: null,
@@ -442,6 +449,7 @@
             }
             this._lmFindAttempts = Number(this._lmFindAttempts) + 1;
             this._lmFindGaveUp = false;
+            _lmRecordMasterHist(generation, 'find-req');
             var picKey = "findServer";
             var source2;
             var container = this.setRequestMsg(id, params, null, source2);
@@ -474,6 +482,7 @@
                         }
                     }
                     if (!invalidClient && endpoint && endpoint !== "0.0.0.0:0") {
+                        _lmRecordMasterHist(requestGeneration, 'find-ok');
                         options.serverIP = endpoint;
                         if ((response as {token?: string}).token != null) {
                             options.partyToken = (response as {token: string}).token;
@@ -482,6 +491,7 @@
                         options.connect(options.serverIP, requestGeneration);
                         return;
                     }
+                    _lmRecordMasterHist(requestGeneration, 'find-fail');
                     if (options._lmFindGiveUp(requestGeneration)) return;
                     options.backoffPeriod = Math.min(
                         Math.max(options.backoffPeriod, 500) * 2,
@@ -501,6 +511,7 @@
                         options._lmNetDown = true;
                         options._lmFindAttempts = Math.max(0, Number(options._lmFindAttempts) - 1);
                     }
+                    _lmRecordMasterHist(requestGeneration, 'find-fail');
                     if (options._lmFindGiveUp(requestGeneration)) return;
                     options.backoffPeriod = Math.min(
                         Math.max(options.backoffPeriod, 500) * 2,
@@ -520,9 +531,10 @@
             this.findServerTimer = null;
             this.backoffPeriod = 500;
             this._lmFindGaveUp = true;
-            var _fEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
-            if (_fEv) {
-                (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv = Object.assign({}, _fEv, {
+            var _oLmF = self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown>; _lmLastConnDiagMasterGen?: number } | undefined;
+            var _fEv = _oLmF && _oLmF._lmLastConnDiagEv;
+            if (_fEv && this.connectionGeneration === generation && (_oLmF!._lmLastConnDiagMasterGen === undefined || _oLmF!._lmLastConnDiagMasterGen === generation)) {
+                _oLmF!._lmLastConnDiagEv = Object.assign({}, _fEv, {
                     stop: 'find-budget',
                     discTries: Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3)),
                     discMax: 3
@@ -1000,9 +1012,10 @@
             this.findServerTimer = null;
             this._lmFindGen = null;
             this._lmFindGaveUp = true;
-            var _rEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
-            if (_rEv) {
-                (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv = Object.assign({}, _rEv, {
+            var _oLmR = self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown>; _lmLastConnDiagMasterGen?: number } | undefined;
+            var _rEv = _oLmR && _oLmR._lmLastConnDiagEv;
+            if (_rEv && (_oLmR!._lmLastConnDiagMasterGen === undefined || _oLmR!._lmLastConnDiagMasterGen === this.connectionGeneration)) {
+                _oLmR!._lmLastConnDiagEv = Object.assign({}, _rEv, {
                     stop: 'realm-budget',
                     discTries: Math.max(1, Math.min(99, Number(this._lmRealmTries) || 1)),
                     discMax: 1
@@ -1017,6 +1030,7 @@
          * 3 x 10 s + backoff, plus the socket open) */
         _lmRealmRecover() {
             var realmMaster = this, realmGeneration: number;
+            _lmRecordMasterHist(this.connectionGeneration, 'realm-recover');
             clearTimeout(this.findServerTimer);
             this.findServerTimer = null;
             this._lmFindGen = null;
@@ -1062,11 +1076,12 @@
         /* The quiet logout after the server refused the login (reason 11 twice, reason 12): agar-auth's
          * account reset, master-oauth's, logout(), with no "Logged out!" (the caller shows its one toast).
          * The token goes first, so agar-auth's own guest reconnect does not run: the caller reconnects. */
-        _lmRefusedLogout() {
+        _lmRefusedLogout(reasonCode?: number) {
             var lm = window.legendmod;
             /* #264 DCE-03: the game server refused the login (a count only) */
             if (typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "server-refused", undefined, {
                 stage: 'login', outcome: 'server-refused', obj: 'account',
+                provider: 'agario-realm', errReason: reasonCode === 11 ? 'realm-11' : reasonCode === 12 ? 'realm-12' : 'server-refused', server: 'agario',
                 state: lm && lm.play ? 'playing' : 'menu',
                 vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
             });
@@ -1085,7 +1100,7 @@
          * guest reconnect does not run. */
         _lmRealmGuest() {
             console.warn("[Master] Realm refused the account again (reason 11): logging out, joining as guest");
-            this._lmRefusedLogout();
+            this._lmRefusedLogout(11);
             this._lmRealmAuthStep = 2;   /* logout() reset the episode: it goes on as a guest one */
             this._lmRealmTries = 1;
             var realmToast: LmToastr | undefined = window.toastr ? toastr : undefined;
@@ -1214,7 +1229,7 @@
              * the reconnect below joins as a guest. A guest keeps the plain reconnect. */
             if (serverReason === 12 && (this.accessToken || (window.legendmod && (window.legendmod.accessTokenSent || window.legendmod.loginConfirmed)))) {
                 console.warn("[Master] The server refused the login (reason 12, bad request): logging out, joining as guest");
-                this._lmRefusedLogout();
+                this._lmRefusedLogout(12);
             }
             var dropToken = serverReason === 14 || serverReason === 15;
             console.log("[Master] Unexpected disconnect; reconnecting");

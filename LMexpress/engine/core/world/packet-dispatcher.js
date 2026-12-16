@@ -1518,7 +1518,7 @@
             var _opFz = window.clientProfiler && window.clientProfiler.freeze, _opTok = 0;
             try {
                 if (_opFz && (_opFz.diagnosticOnly || _opFz.on) && _opFz.enterScope)
-                    _opTok = _opFz.enterScope(33, 0);
+                    _opTok = _opFz.enterScope(40, 0);
             }
             catch (eScopeOp) { }
             try {

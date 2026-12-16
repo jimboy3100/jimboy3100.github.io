@@ -562,7 +562,7 @@ interface LmMaster {
     _lmRealmRecover(): void;
     _lmRealmRefresh(): void;
     _lmRealmGuest(): void;
-    _lmRefusedLogout(): void;
+    _lmRefusedLogout(reasonCode?: number): void;
     onConnect(): void;
     /* #253 ROOT-A03-03: its decision for the closed connection (ws-lifecycle.js onClose maps it to the state) */
     onDisconnect(info?: LmMasterDisconnectContext | null): LmMasterRecovery;

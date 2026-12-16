@@ -328,8 +328,11 @@ var LmVoiceCoreLib = (function () {
                 /* #254: a typed diagnostic code; a refused permission is its own (expected) code */
                 if (typeof window.lmDiagCode === 'function') {
                     var denied = err && err.name === 'NotAllowedError';
+                    var eName = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.errName === 'function' ? window.lmDiag.errName(err) : (denied ? 'NotAllowedError' : 'Error');
+                    var eReason = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.errReason === 'function' ? window.lmDiag.errReason(err) : (denied ? 'permission-denied' : 'other');
                     window.lmDiagCode(denied ? 'voice.media-denied' : 'voice.media-failed', undefined, undefined, {
-                        stage: 'getUserMedia', outcome: denied ? 'denied' : 'error', obj: video ? 'video' : 'audio'
+                        stage: 'getUserMedia', outcome: denied ? 'denied' : 'error', obj: video ? 'video' : 'audio',
+                        provider: 'webrtc', mediaKind: video ? 'video' : 'audio', errName: eName, errReason: eReason
                     }, undefined, undefined, { error: err, asyncOrigin: mediaOrigin });
                 }
                 throw err;
@@ -348,7 +351,8 @@ var LmVoiceCoreLib = (function () {
                 var noTrackError = new Error(tr('noLiveTrack'));
                 if (typeof window.lmDiagCode === 'function') {
                     window.lmDiagCode('voice.media-failed', 'no-live-track', undefined, {
-                        stage: 'getUserMedia', outcome: 'error', obj: video ? 'video' : 'audio'
+                        stage: 'getUserMedia', outcome: 'error', obj: video ? 'video' : 'audio',
+                        provider: 'webrtc', mediaKind: video ? 'video' : 'audio', errName: 'Error', errReason: 'no-device'
                     }, undefined, undefined, { error: noTrackError, asyncOrigin: mediaOrigin });
                 }
                 throw noTrackError;

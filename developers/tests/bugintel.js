@@ -43,7 +43,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
         'lmDiagHealthySnap', 'lmDiagBuildString', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
-    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage']) {
+    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_EV_FEATURE', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBootHost']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -338,7 +338,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_EV_FEATURE', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample',
         '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
         'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
@@ -346,7 +346,7 @@ function senderContext() {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src = [];
     for (const n of names) {
         try {
@@ -3074,10 +3074,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             window._advance = 2045;
             fz.leaveScope(hBg);
             var hMap = fz.enterScope(27, 0);
-            var hSec = fz.enterScope(34, 0);
+            var hSec = fz.enterScope(41, 0);
             window._advance = 2095;
             fz.leaveScope(hSec);
-            var hBrd = fz.enterScope(35, 0);
+            var hBrd = fz.enterScope(42, 0);
             window._advance = 2165;
             fz.leaveScope(hBrd);
             fz.leaveScope(hMap);
@@ -3090,10 +3090,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             window._advance = 2800;
             fzApi.rafIn(2800, true);
             var hPkt = fz.enterScope(25, 0);
-            var hDec = fz.enterScope(32, 0);
+            var hDec = fz.enterScope(39, 0);
             window._advance = 2845;
             fz.leaveScope(hDec);
-            var h102 = fz.enterScope(33, 0);
+            var h102 = fz.enterScope(40, 0);
             window._advance = 2925;
             fz.leaveScope(h102);
             fz.leaveScope(hPkt);
@@ -3141,6 +3141,35 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             h.handleSubmessage(new Uint8Array([255, 0]));
             fzApi.rafOut(3070, false);
             window._fzSubWorld = fz.summarizeInterval(3000, 3070);
+        })()`, fzCtx);
+        const fzSubText = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 5000;
+            fzApi.rafIn(5000, true);
+            var tCell = fz.enterScope(5, 0);
+            var tTxt = fz.enterScope(29, 0);
+            var tBeg = fz.enterScope(32, 0); window._advance = 5015; fz.leaveScope(tBeg, false);
+            var tMk = fz.enterScope(33, 0); window._advance = 5035; fz.leaveScope(tMk, false);
+            var tRs = fz.enterScope(34, 0); window._advance = 5065;
+            var tUp = fz.enterScope(35, 0); window._advance = 5265; fz.leaveScope(tUp, false);
+            fz.leaveScope(tRs, false);
+            window._advance = 5270;
+            fz.leaveScope(tTxt, false);
+            fz.leaveScope(tCell, false);
+            fzApi.rafOut(5270, false);
+            return fz.summarizeInterval(5000, 5270);
+        })()`, fzCtx);
+        const fzSubPresent = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 6000;
+            fzApi.rafIn(6000, true);
+            var tSub = fz.enterScope(7, 0);
+            var tPp = fz.enterScope(36, 0); window._advance = 6025; fz.leaveScope(tPp, false);
+            var tBr = fz.enterScope(37, 0); window._advance = 6085; fz.leaveScope(tBr, false);
+            var tSr = fz.enterScope(38, 0); window._advance = 6435; fz.leaveScope(tSr, false);
+            fz.leaveScope(tSub, false);
+            fzApi.rafOut(6435, false);
+            return fz.summarizeInterval(6000, 6435);
         })()`, fzCtx);
         const fzSubWorld = fzCtx['_fzSubWorld'];
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
@@ -3260,6 +3289,13 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:textPass' && sc.exclusiveMs === 155) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:cellDraw2d' && sc.exclusiveMs === 50) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:overCells' && sc.exclusiveMs === 25) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textUpload' && sc.exclusiveMs === 200) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textRaster' && sc.exclusiveMs === 30) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textMarks' && sc.exclusiveMs === 20) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textBegin' && sc.exclusiveMs === 15) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiStageRender' && sc.exclusiveMs === 350) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentBridge' && sc.exclusiveMs === 60) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentPrep' && sc.exclusiveMs === 25) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
@@ -3632,6 +3668,252 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (errW) {
         check('#264 world.stall watch window check ran', false, String(errW && errW.stack || errW));
+    }
+    /* #264 A7/A2/A8 handoff checks (comments 7774703417 & 7775267313) */
+    try {
+        // 1. world.* evidence completeness (no impossible role requirement) + handshake/version/budget fields end-to-end
+        const hCalls = [];
+        const hGuardJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/lib-guard.js'), 'utf8');
+        const hLcJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.js'), 'utf8');
+        const hCtx = {
+            console, Math, Date, Object, Array, Number, String, JSON,
+            setTimeout: () => 0, clearTimeout: () => { },
+            navigator: { onLine: true }, document: { visibilityState: 'visible' },
+            consoleMsgLM: '[LM]',
+            _lmMergeDescriptors: (t, s) => Object.assign(t, s),
+            _lmAddrHostIs: (_u, hosts) => Array.isArray(hosts) && hosts.indexOf('agar.io') >= 0, _lmAddrParts: () => ({ host: 'live-arena.agar.io', path: '' }), _lmHostOnly: () => 'live-arena.agar.io',
+            lmSetRecLive: () => { }, lmSetLegendWorld: () => { },
+            application: { _lmCancelPendingJoin: () => { }, showMenu: () => { } },
+            LM: { loginConfirmed: false }, LMEvents: { _has: () => false },
+            master: {
+                connectionGeneration: 4,
+                _unexpectedFails: 2, _lmFindAttempts: 3, _lmRealmTries: 0,
+                onDisconnect: () => 'gave-up'
+            },
+            window: null, legendmod: null
+        };
+        const hLm = {
+            ws: 'wss://live-arena.agar.io:443', serverType: 'agario', connectionIntegrity: true, integrity: true,
+            _connectSeq: 7, _connOpenTime: Date.now() - 55, _lmLastWorldUpdate: 0,
+            _lmConnState: 'handshaking', _lmConnLog: ['connecting', 'handshaking'],
+            _lmAttemptHist: ['sock-open', 'sock-err', 'sock-close', 'find-req', 'find-fail'],
+            _lmLastRxOp: 0, _lmLastTxOp: 255, protocolVersion: 23, clientVersion: 31129, clientKey: 0, play: false, cells: [], playerCells: [],
+            _lmND: { seq: 7, sent254: true, sent255: true, rx241: false, keyFailed: false, keyReady: false, worldApplied: false, hadErr: true, errorAt: Date.now() - 10 },
+            _clearKeepalives: () => { }, flushCellsData: () => { }, _lmClearServerCounts: () => { }, _lmMbMainLost: () => false
+        };
+        hCtx['legendmod'] = hLm;
+        hCtx['window'] = hCtx;
+        hCtx['lmDiagCode'] = (code, _why, _ctx, ev) => { hCalls.push(ev ? { code, ev } : { code }); };
+        hCtx['lmDiagBucketCount'] = (n) => String(n);
+        hCtx['lmDiagBucketMs'] = (ms) => String(ms);
+        vm.runInNewContext(hGuardJs + '\n' + hLcJs, hCtx);
+        hLm['onClose']({ code: 1006, wasClean: false });
+        const refH = hCalls.find((x) => x.code === 'world.refused');
+        const gaveH = hCalls.find((x) => x.code === 'world.reconnect-gave-up');
+        const hDb = new DatabaseSync(':memory:');
+        const hSrv = mod.createDiagnostics(hDb, { adminKey: 'k', now: () => 2000000 });
+        const hPost = hSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'h1',
+            body: JSON.stringify({
+                v: 3, batchId: 'handoffworld000001', session: 'sessionhndoff1', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [
+                    { kind: 'code', cls: 'code', src: 'world.refused', why: 'pre-241', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: refH?.ev, n: 1 },
+                    { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: gaveH?.ev, n: 1 }
+                ]
+            })
+        });
+        const hRefView = hSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.refused', fn: 'pre-241', text: '' }));
+        const hGaveView = hSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' }));
+        // Generation-ownership guard in master-client _lmFindGiveUp: stale generation cannot overwrite newer close evidence
+        const mcSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/master/master-client.js'), 'utf8');
+        const fgStart = mcSrc.indexOf('        _lmFindGiveUp(generation)');
+        const fgEnd = mcSrc.indexOf('        setRequestMsg(', fgStart);
+        const fgBody = mcSrc.slice(fgStart, fgEnd);
+        const staleEv = { tries: 8, max: 8, stop: 'socket-budget' };
+        const fgCtx = {
+            clearTimeout: () => { }, console: { warn() { } },
+            _lmFindGen: 1, _lmFindAttempts: 3, connectionGeneration: 2, findServerTimer: null, backoffPeriod: 500, _lmFindGaveUp: false,
+            _lmRealmTries: 0, _lmRealmTimer: null,
+            self: { legendmod: { _lmLastConnDiagEv: staleEv, _lmLastConnDiagMasterGen: 2 } },
+            window: {}, _lmG1e: (s) => s, _lmMT: (_k, s) => s
+        };
+        const fgObj = vm.runInNewContext('({' + fgBody + '})', fgCtx);
+        Object.assign(fgObj, fgCtx);
+        fgObj._lmFindGiveUp(1);
+        const staleGuardOk = staleEv.tries === 8 && staleEv.stop === 'socket-budget';
+        // 2. actionableLead: mixed origin/phase separates minority watchdog from dominant remote-or-net; 204/28.9/175.1 stall never blames 12.4ms cellScene
+        const mixedWorldLead = mod.actionableLead('world.reconnect-gave-up', 'complete', [
+            { ev: { origin: 'remote-or-net', phase: 'pre-241' }, n: 44, build: '3.710', first: 1, last: 10 },
+            { ev: { origin: 'local-watchdog', phase: 'active' }, n: 1, build: '3.710', first: 11, last: 20 }
+        ]);
+        const unattrStallLead = mod.actionableLead('world.stall', 'complete', [
+            { ev: { kind: 'stall', stallKind: 'packet-gap', ms: 204, server: 'agario', callbackAgeMs: 204, rafGapMaxMs: 17, rafFrames: 12 }, n: 1, build: '3.710', first: 1, last: 10 }
+        ], null, {
+            stallMs: 204, measuredMs: 28.9, unattributedMs: 175.1, confidence: 'low',
+            contributors: { 'frame.cellScene': 12.4, 'frame.pixiSubmit': 5.1 },
+            topScopes: [{ stage: 'cellScene', stageId: 13, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }]
+        });
+        // 3. addEvidence / view: distribution buckets, peak provenance, separate server families, same-build different-revision differential
+        const revA = 'a'.repeat(64), revB = 'b'.repeat(64);
+        const dDb = new DatabaseSync(':memory:');
+        const dSrv = mod.createDiagnostics(dDb, { adminKey: 'k', now: () => 3000000 });
+        dSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd1',
+            body: JSON.stringify({
+                v: 3, batchId: 'stalldist000000001', session: 'sessiondist001', build: '3.710', revision: revA,
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{
+                        kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', ctx: 'mode=agario,state=playing,vis=visible,role=main', n: 5,
+                        ev: { kind: 'stall', stallKind: 'packet-gap', ms: 620, server: 'agario', state: 'playing', vis: 'visible', ren: 'webgl2', pps: 28, bufKB: 0, fz: 'on', callbackAgeMs: 620, rafGapMaxMs: 17, rafFrames: 36 }
+                    }]
+            })
+        });
+        dSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd2',
+            body: JSON.stringify({
+                v: 3, batchId: 'stalldist000000002', session: 'sessiondist002', build: '3.710', revision: revB,
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{
+                        kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', ctx: 'mode=expandingland,state=playing,vis=visible,role=main', n: 1,
+                        ev: { kind: 'stall', stallKind: 'packet-gap', ms: 204, server: 'expandingland', state: 'playing', vis: 'visible', ren: 'webgl2', pps: 28, bufKB: 0, fz: 'on', callbackAgeMs: 204, rafGapMaxMs: 17, rafFrames: 12 },
+                        freezeSummary: { stallMs: 204, measuredMs: 28.9, unattributedMs: 175.1, confidence: 'low', contributors: { 'frame.cellScene': 12.4 }, topScopes: [{ stage: 'cellScene', stageId: 13, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }], cpuProfiler: 'unavailable' }
+                    }]
+            })
+        });
+        const dView = dSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' }));
+        // 4. world.stall producer: packet-gap (regular RAF, no callbacks), packet-rejected (callbacks + rejection), main-thread-freeze (blocked RAF), and recovery prevStallMs
+        const clCalls = [];
+        let clNow = 500000;
+        const ClDate = Object.assign(function ClDate() { return new Date(clNow); }, { now: () => clNow });
+        const ovJs3 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+        const lAt3 = ovJs3.indexOf('        countFps() {\n');
+        const lEnd3 = ovJs3.indexOf('        _lmResumeCam() {', lAt3);
+        const lSrc3 = ovJs3.slice(lAt3, lEnd3);
+        const clNd = { live: true, seq: 1, msgAt: clNow };
+        const clLm = {
+            play: true, isSpectateEnabled: false, _connectSeq: 1, _lmLastWorldUpdate: clNow,
+            lastPacketReceived: clNow, lastValidPacket: clNow,
+            pps: 25, ppsLastRequest: clNow, _spawnTransitGate: false,
+            serverType: 'agario', socket: { readyState: 1, bufferedAmount: 0 }, cells: [], playerCells: [],
+            _lmBadPktN: 0, _lmIgnPktN: 0, _lmAbortedPktN: 0, _lmWuBadN: 0, _lmND: clNd,
+            isSocketOpen: () => true
+        };
+        const clCtx = {
+            Math, Date: ClDate, JSON, Object, Array, String, Number, Error, isFinite,
+            console: { log() { }, warn() { }, error() { } },
+            performance: { now: () => clNow, mark() { } },
+            requestAnimationFrame: () => 0, setTimeout: () => 0,
+            defaultmapsettings: { fpsLimit: 0, jellyPhisycs: false, cellPhysicsMode: '' },
+            application: {}, document: { hidden: false, getElementById: () => null }, legendmod: clLm,
+            lmDiagBucketMs: (ms) => String(ms), lmDiagBucketCount: (n) => String(n),
+            lmDiagCode: (src, why, _ex, ev) => {
+                if (src === 'world.stall')
+                    clCalls.push({ why, ev: ev || {} });
+            }
+        };
+        clCtx['window'] = clCtx;
+        vm.createContext(clCtx);
+        const clDr = vm.runInContext('({' + lSrc3 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', clCtx);
+        clCtx['drawRender'] = clDr;
+        clDr.render(clNow);
+        // Case A: regular 16ms RAF frames for 240ms while no callbacks arrive -> packet-gap
+        for (let fi = 0; fi < 15; fi++) {
+            clNow += 16;
+            clDr.render(clNow);
+        }
+        const gapCall = clCalls[0];
+        // Resume and settle recovery duration (320ms peak gap)
+        clNow += 80;
+        clDr.render(clNow);
+        clLm['_lmLastWorldUpdate'] = clNow;
+        clLm['lastValidPacket'] = clNow;
+        clNd.msgAt = clNow;
+        clDr.render(clNow);
+        // Case B: callbacks arrive + packet rejected -> packet-rejected + prevStallMs from Case A
+        for (let fi = 0; fi < 14; fi++) {
+            clNow += 16;
+            clNd.msgAt = clNow;
+            clLm['lastPacketReceived'] = clNow;
+            if (fi === 10)
+                clLm['_lmBadPktN'] = 2;
+            clDr.render(clNow);
+        }
+        const rejCall = clCalls[1];
+        // Resume, then Case C: blocked main thread for 260ms in single RAF jump -> main-thread-freeze
+        clLm['_lmLastWorldUpdate'] = clNow;
+        clLm['lastValidPacket'] = clNow;
+        clNd.msgAt = clNow;
+        clDr.render(clNow);
+        clNow += 260;
+        clDr.render(clNow);
+        const frzCall = clCalls[2];
+        check('#264 handoff (#7774703417 & #7775267313): world.* schema completeness, handshake/budget evidence, stale-gen guard, minority watchdog & non-culprit stall leads, distribution/provenance separation, and stallKind classification', hPost.status === 202 &&
+            hRefView?.evidenceState === 'complete' && hRefView?.evidenceIncomplete === 0 &&
+            hGaveView?.evidenceState === 'complete' && hGaveView?.evidenceIncomplete === 0 &&
+            refH?.ev?.['closeCode'] === 1006 && Array.isArray(refH?.ev?.['hs']) && (refH?.ev?.['hs']).join(',') === 'tx254,tx255' &&
+            refH?.ev?.['pver'] === 23 && refH?.ev?.['clientVer'] === 31129 && refH?.ev?.['hadErr'] === 'yes' &&
+            gaveH?.ev?.['stop'] === 'find-budget' && gaveH?.ev?.['tries'] === 2 && gaveH?.ev?.['discTries'] === 3 && gaveH?.ev?.['discMax'] === 3 &&
+            staleGuardOk &&
+            mixedWorldLead.status === 'observed-boundary' && /local-watchdog \(1x\)/.test(mixedWorldLead.finding) && /remote-or-net\/pre-241 \(44x\)/.test(mixedWorldLead.finding) &&
+            unattrStallLead.status === 'observed-boundary' && !/slow operation was measured at cellScene/.test(unattrStallLead.finding) && /unexplained elapsed interval/.test(unattrStallLead.finding) &&
+            (dView?.evidence?.length || 0) === 2 &&
+            dView?.evidence?.[0]?.msMin === 620 && dView?.evidence?.[0]?.msMax === 620 && dView?.evidence?.[0]?.revision === revA &&
+            dView?.evidence?.[1]?.ev['server'] === 'expandingland' && dView?.evidence?.[1]?.revision === revB &&
+            /same build \(3\.710\), different source revision/.test(dView?.differential || '') &&
+            dView?.lead?.status === 'observed-boundary' &&
+            gapCall?.ev['stallKind'] === 'packet-gap' && Number(gapCall?.ev['rafFrames']) >= 6 && Number(gapCall?.ev['rafGapMaxMs']) < 150 &&
+            rejCall?.ev['stallKind'] === 'packet-rejected' && rejCall?.ev['packetRejectedDelta'] === 2 && Number(rejCall?.ev['prevStallMs']) >= 240 &&
+            frzCall?.ev['stallKind'] === 'main-thread-freeze' && Number(frzCall?.ev['rafGapMaxMs']) >= 260, {
+            dView0: dView?.evidence?.[0] ? { min: dView.evidence[0].msMin, max: dView.evidence[0].msMax, rev: dView.evidence[0].revision?.slice(0, 4) } : null,
+            dView1: dView?.evidence?.[1] ? { srv: dView.evidence[1].ev['server'], rev: dView.evidence[1].revision?.slice(0, 4) } : null,
+            diff: dView?.differential, dLeadStatus: dView?.lead?.status,
+            gapCall: gapCall?.ev, rejCall: rejCall?.ev, frzCall: frzCall?.ev
+        });
+    }
+    catch (errH) {
+        check('#264 handoff checks ran', false, String(errH && errH.stack || errH));
+    }
+    // Agile cross-instance expansion checks (closeCode, gameMode, ltAttr/ltSource, loader assetClass/hostClass, packet opPrev, login/voice/relay leads, external resource host class)
+    try {
+        const agCtx = senderContext();
+        agCtx.run('lmDiagSetEnabled(true)');
+        agCtx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, lmDiagPerfSnap(185, { startTime: 1000, duration: 185, attribution: [{ name: "cross-origin-descendant", containerType: "iframe", containerSrc: "https://cdn.example.invalid/ad.html" }] }))');
+        agCtx.run('lmDiagCode("loader.feature-failed", "timeout", { by: "bannedUid" }, { kind: "feature", stage: "timeout", req: "feature", obj: "bannedUid", failKind: "timeout", hostClass: lmDiagHostClass("https://www.legendmod.ml/LMexpress/bannedUID.js"), assetClass: "banned-list", elapsedS: 20, net: "online" })');
+        agCtx.run('lmDiagCode("world.packet-rejected", "truncated", undefined, { cause: "truncated", op: 16, opPrev: 255, opPrev2: 64, bytes: 12, compressed: "no", errName: "RangeError", role: "main", server: "agario", state: "playing" })');
+        agCtx.run('lmDiagCode("login.failed", "google", undefined, { stage: "login", outcome: "google", obj: "account", provider: "google", errReason: "popup-blocked", vis: "visible" })');
+        agCtx.run('lmDiagCode("voice.media-failed", undefined, undefined, { stage: "getUserMedia", outcome: "error", obj: "audio", provider: "webrtc", mediaKind: "audio", errName: "NotReadableError", errReason: "device-busy" })');
+        agCtx.run('lmDiagCode("deltio.captcha", undefined, undefined, { stage: "handshake", outcome: "captcha", obj: "deltio", code: 6, state: "menu" })');
+        agCtx.run('lmDiagCode("shop.purchase-failed", "server", undefined, { stage: "purchase", outcome: "server-refused", obj: "shop", code: 7 })');
+        agCtx.run('lmDiagCode("world.illegal-step", "bad-pair", { stage: "idle-to-open" }, { stage: "step", outcome: "forbidden", obj: "main", applied: "no" })');
+        agCtx.run('lmNoteErrorGroup("resource", "", "https://i.imgur.com/SyntheticSecret99.png", 0, "", "IMG", Date.now())');
+        const agWire = JSON.parse(agCtx.run('lmDiagBuild()').body);
+        const agDb = new DatabaseSync(':memory:');
+        const agSrv = mod.createDiagnostics(agDb, { adminKey: 'k', now: () => agCtx.clock });
+        const agPost = agSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'ag1', body: JSON.stringify({ v: 3, batchId: 'agile00000000001', session: 'sessionagile01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: agWire.incidents }) });
+        const ltView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' }));
+        const lfView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'loader.feature-failed', fn: 'timeout', text: '' }));
+        const wpView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.packet-rejected', fn: 'truncated', text: '' }));
+        const lgView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'login.failed', fn: 'google', text: '' }));
+        const vcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'voice.media-failed', fn: '', text: '' }));
+        const dcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'deltio.captcha', fn: '', text: '' }));
+        const spView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'shop.purchase-failed', fn: 'server', text: '' }));
+        const ilView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.illegal-step', fn: 'bad-pair', text: '' }));
+        const resImg = agWire.incidents.find((x) => x['kind'] === 'resource' && x['src'] === 'img');
+        check('Agile cross-instance diagnostics: perf.long-task attribution, loader assetClass/hostClass, packet prev opcodes, login/voice leads, and external resource host class survive cleanly without leaking URLs', agPost.status === 202 &&
+            ltView?.evidence?.[0]?.ev['ltAttr'] === 'cross-origin' && ltView?.evidence?.[0]?.ev['ltContainer'] === 'iframe' && ltView?.evidence?.[0]?.ev['ltSource'] === 'external' &&
+            /cross-origin\/iframe \(external\)/.test(ltView?.lead?.finding || '') &&
+            lfView?.evidence?.[0]?.ev['assetClass'] === 'banned-list' && lfView?.evidence?.[0]?.ev['hostClass'] === 'first-party' && /obj=bannedUid.*assetClass=banned-list/.test(lfView?.lead?.finding || '') &&
+            wpView?.evidence?.[0]?.ev['opPrev'] === 255 && wpView?.evidence?.[0]?.ev['opPrev2'] === 64 && /prev=255/.test(wpView?.lead?.finding || '') &&
+            /provider=google, reason=popup-blocked/.test(lgView?.lead?.finding || '') &&
+            /errName=NotReadableError, errReason=device-busy/.test(vcView?.lead?.finding || '') &&
+            /type=6/.test(dcView?.lead?.finding || '') &&
+            /result code=7/.test(spView?.lead?.finding || '') &&
+            /applied=no/.test(ilView?.lead?.finding || '') &&
+            String(resImg?.['ctx'] || '').includes('by=host-imgur') && !JSON.stringify(agWire).includes('SyntheticSecret99'), { status: agPost.status, ltEv: ltView?.evidence?.[0]?.ev, ltLead: ltView?.lead, lfLead: lfView?.lead, wpLead: wpView?.lead, lgLead: lgView?.lead, vcLead: vcView?.lead, resCtx: resImg?.['ctx'] });
+    }
+    catch (errA) {
+        check('Agile cross-instance diagnostics ran', false, String(errA && errA.stack || errA));
     }
     void prSrc;
 }

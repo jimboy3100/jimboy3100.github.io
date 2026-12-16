@@ -1053,7 +1053,7 @@
         _lmFrameMapLines(this: DrawRender2D, _elMapMaterialHandled, _pxU) {
             var _lmFzM = window.clientProfiler && window.clientProfiler.freeze;
             var _lmFzSec = 0;
-            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzSec = _lmFzM.enterScope(34, 0); } catch (e) { }
+            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzSec = _lmFzM.enterScope(41, 0); } catch (e) { }
             try {
             /*
              * ============================================================
@@ -1098,7 +1098,7 @@
             }
             } finally { try { if (_lmFzM && _lmFzM.leaveScope) _lmFzM.leaveScope(_lmFzSec); } catch (e) { } }
             var _lmFzBrd = 0;
-            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzBrd = _lmFzM.enterScope(35, 0); } catch (e) { }
+            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzBrd = _lmFzM.enterScope(42, 0); } catch (e) { }
             try {
             /*
              * Battle Royale remains completely unrelated.

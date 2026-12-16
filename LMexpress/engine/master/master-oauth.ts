@@ -734,6 +734,8 @@
                     /* #264 DCE-03: a real failure (not a popup the player closed or a refusal of the player) */
                     if (code !== "popup_closed_by_user" && code !== "access_denied" && typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "google", undefined, {
                         stage: 'login', outcome: 'google', obj: 'account',
+                        provider: 'google',
+                        errReason: code === 'popup_blocked_by_browser' ? 'popup-blocked' : code === 'idpiframe_initialization_failed' ? 'iframe-init' : /network/i.test(String(code || '')) ? 'network' : /cookie/i.test(String(code || '')) ? 'cookies-disabled' : 'other',
                         vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
                     });
                     if (window.toastr) {

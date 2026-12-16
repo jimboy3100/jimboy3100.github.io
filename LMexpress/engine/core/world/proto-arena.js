@@ -74,7 +74,7 @@
             var _dmFz = window.clientProfiler && window.clientProfiler.freeze, _dmTok = 0, _dmFail = false;
             try {
                 if (_dmFz && (_dmFz.diagnosticOnly || _dmFz.on) && _dmFz.enterScope)
-                    _dmTok = _dmFz.enterScope(32, 0);
+                    _dmTok = _dmFz.enterScope(39, 0);
             }
             catch (eScopeD) { }
             try {

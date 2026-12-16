@@ -3011,6 +3011,16 @@ interface DrawRender {
     _lmStallBaseIgn?: number;
     _lmStallBaseAbr?: number;
     _lmStallBaseWu?: number;
+    /* #264 A2/A7: bounded stall cadence, exposure, and recovery duration */
+    _lmStallLastGap?: number;
+    _lmStallLastCompletedMs?: number;
+    _lmStallRafPrev?: number;
+    _lmStallRafGapMax?: number;
+    _lmStallRafN?: number;
+    _lmStallExposureMs?: number;
+    _lmStallExposureLast?: number;
+    _lmStallBaseSock?: WebSocket | null;
+    _lmStallBaseSeq?: number;
     /* world/proto-account.js: the last pong round trip (ms), approximate, performance.now() of it */
     ping?: number;
     pingApprox?: boolean;

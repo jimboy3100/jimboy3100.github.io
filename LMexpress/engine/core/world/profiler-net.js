@@ -934,6 +934,10 @@ window._lmProfilerNet = (function () {
         'render-frame.ts:background', 'render-frame.ts:mapLines',
         'render-pixi-cells.ts:pack', 'render-pixi-cells.ts:textPass',
         'render-frame.ts:cellDraw2d', 'render-frame.ts:overCells',
+        'render-pixi-text.ts:textBegin', 'render-pixi-label-atlas.ts:textMarks',
+        'render-pixi-label-atlas.ts:textRaster', 'render-pixi-label-atlas.ts:textUpload',
+        'render-pixi-init.ts:presentPrep', 'render-pixi-init.ts:presentBridge',
+        'render-pixi-init.ts:pixiStageRender',
         'proto-arena.ts:decompress', 'packet-dispatcher.ts:op102',
         'render-frame.ts:sectors', 'render-frame.ts:borders'
     ];
