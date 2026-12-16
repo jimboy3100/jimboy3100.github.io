@@ -513,8 +513,11 @@
         var out: TwEntry[] = [];
         for (k in vm) if (!own.call(sm, k) && own.call(m, k)) out.push(vm[k]);
         for (k in sm) if (own.call(m, k)) out.push(m[k] as TwEntry);
-        var res: TwStore = { v: 1, themes: out.slice(0, MAX_THEMES) };
-        fitStore(res);
+        /* #276 A5-PERSIST-16: themes another tab added meanwhile with this tab's over the limit: refused (nothing written,
+         * the list-full message), never a saved theme cut off the end; too big after the history trim: refused too */
+        if (out.length > MAX_THEMES) throw new Error('tooMany');
+        var res: TwStore = { v: 1, themes: out };
+        if (!fitStore(res)) throw new Error('tooBigStore');
         var text = JSON.stringify(res);
         return { text: text, kept: text !== JSON.stringify(st), gone: null };
     }
@@ -532,9 +535,12 @@
                 var rows = lmBagRows(themeMap(st));
                 var w = lmBagText(KEY_STORE, ls.getItem(KEY_STORE), st, rows, function (stored, seen) { return mergeThemes(stored, seen, st, rows); });
                 if (w.text !== null) ls.setItem(KEY_STORE, w.text);
+                /* #276 A5-PERSIST-21: saved once the store wrote it (as Keep, #270 THEME-01); a refused write stays staged
+                 * and is retried by the store, this save says so and notes nothing */
+                if (!stored()) return 'storageFull';
                 lmBagNote(KEY_STORE, w.text, rows, w.kept, null);
                 return '';
-            } catch (e) { return 'storageFull'; }
+            } catch (e) { return e instanceof Error && (e.message === 'tooMany' || e.message === 'tooBigStore') ? e.message : 'storageFull'; }
         }
         return writeText(KEY_STORE, JSON.stringify(st)) ? '' : 'storageFull';
     }
@@ -713,12 +719,13 @@
         if (n) body.sounds = snd;
         return body;
     }
-    /* the current theme with one preset put over it: only the keys the preset names change */
+    /* the values one preset sets over the current theme: only the keys it names (#276 A1-THEME-01, A5-PERSIST-01: a
+     * copy of the whole live theme carried a running preview's values into the save and marked every key this tab's) */
     /** @param {TwBuiltin} b */
     function builtinTarget(b: TwBuiltin) {
         var m = presetMap(b), d = T();
         if (!m || !d) return null;
-        var t = Object.assign(Object.assign({}, d), m);
+        var t: Record<string, unknown> = Object.assign({}, m);
         /* lbTeammateColor is no theme value (a marker LMexpress passes on), but the old lists set
          * it with the preset: applied the same way here */
         var set = BUILTIN_SETS.filter(function (x) { return x[0] === b.kind; })[0], setSrc = W.lmWinGet(set[1]), p = isObj(setSrc) ? setSrc[b.key] : null;
@@ -733,9 +740,12 @@
     /* a preset applied and saved at once, as the old lists did */
     /** @param {TwBuiltin} b */
     function applyBuiltin(b: TwBuiltin) {
-        var target = b && builtinTarget(b), St = W.Settings;
-        if (!ready() || !target) return false;
+        var St = W.Settings;
+        if (!ready() || !b || !presetMap(b)) return false;
+        /* a running preview ends first, then the preset's values are taken */
         if (preview) endPreview(false, true);
+        var target = builtinTarget(b);
+        if (!target) return false;
         setValues(target, false);
         /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
         if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(target));
@@ -861,7 +871,11 @@
         var snap = snapshot();
         /* applied / appliedS are set below, before anything reads them */
         var shown = target || effectiveTheme(body, T());
-        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: Object.keys(shown), layout: null })) as Partial<TwPreview>)) as TwPreview);
+        /* Keep writes the keys the theme sets: a picture, title or cursor it leaves out only shows the player's, so
+         * another tab's newer one stays (#276 A5-PERSIST-01) */
+        var bodyT = body.theme || {};
+        var keys = Object.keys(shown).filter(function (k) { return !!target || own.call(bodyT, k) || !(own.call(KEEP_KEYS, k) || own.call(HUD_KEYS, k)); });
+        preview = /** @type {TwPreview} */ ((/** @type {Partial<TwPreview>} */ ((({ snap: snap, name: name || '', deadline: 0, timer: null, sounds: [], keys: keys, layout: null })) as Partial<TwPreview>)) as TwPreview);
         setValues(shown, false);
         preview.sounds = holdSounds(body.sounds);
         preview.layout = setLayout(body.hudLayout);
@@ -911,6 +925,16 @@
             /* #212 review: Keep sets each value of the theme, also one this tab had already (another tab's newer one goes) */
             if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', p.keys);
             try { St.saveThemeSettings(); } catch (e) { ok = false; }
+            /* #276 A5-PERSIST-19: a theme the storage refused is not kept: none of the rest (sounds, layout) is made the
+             * player's, and the preview goes on (its full time again), so Keep can be tried again or Revert used */
+            if (!ok || !stored()) {
+                preview = p;
+                p.deadline = Date.now() + PREVIEW_MS;
+                p.timer = setInterval(tick, 250);
+                if (!quiet) toast('warning', esc(saveFailedText()));
+                renderBar();
+                return;
+            }
             if (p.sounds.length) {
                 /* the previewed sounds become the player's (a sound the player changed meanwhile is the player's already) */
                 var held = S();
@@ -1423,6 +1447,15 @@
         var key = String(id || '').split(':'), i = -1;
         for (var j = 0; j < list.length; j++) if (list[j].id === key[0]) { i = j; break; }
         var e = i >= 0 ? list[i] : null;
+        /* #276 A5-PERSIST-17: after a prompt or a confirmation the library is read again and the change is made on the
+         * theme as stored now: a copy read before it put its old body and versions over another tab's newer ones */
+        var reload = function (): boolean {
+            st = loadStore(); list = st.themes; i = -1;
+            for (var r = 0; r < list.length; r++) if (list[r].id === key[0]) { i = r; break; }
+            e = i >= 0 ? list[i] : null;
+            if (!e) render();
+            return !!e;
+        };
         var save = /** @param {string} [okMsg] */ function (okMsg?: string) {
             var err = saveStore(st);
             if (err) { toast('error', esc(tx(err))); return false; }
@@ -1444,14 +1477,16 @@
         } else if (a === 'update' && e) {
             var nb = captureBody();
             if (sameBody(e.body, nb)) { toast('info', esc(tx('sameTheme', e.name))); return; }
-            if (!W.confirm(tx('confirmUpdate', e.name))) return;
-            pushHistory(e, nb, now);
+            if (!W.confirm(tx('confirmUpdate', e.name)) || !reload()) return;
+            if (sameBody(e!.body, nb)) { toast('info', esc(tx('sameTheme', e!.name))); return; }
+            pushHistory(e!, nb, now);
             save(tx('updated', e.name));
         } else if (a === 'rename' && e) {
             var nn = cleanName(W.prompt(tx('renamePrompt'), e.name));
-            if (!nn || nn === e.name) return;
-            e.name = uniqueName(nn, list.filter(function (x) { return x !== e; }));
-            e.updated = now;
+            if (!nn || !reload() || nn === e!.name) return;
+            var re = e!;
+            re.name = uniqueName(nn, list.filter(function (x) { return x !== re; }));
+            re.updated = now;
             save();
         } else if (a === 'dup' && e) {
             if (list.length >= MAX_THEMES) { toast('error', esc(tx('tooMany'))); return; }
@@ -1459,7 +1494,7 @@
             list.splice(i + 1, 0, { id: newId(), name: uniqueName(cleanName(base), list), author: e.author, description: e.description, created: now, updated: now, src: 'saved', body: clone(e.body), history: [] });
             save();
         } else if (a === 'del' && e) {
-            if (!W.confirm(tx('confirmDelete', e.name))) return;
+            if (!W.confirm(tx('confirmDelete', e.name)) || !reload()) return;
             list.splice(i, 1);
             save();
         } else if (a === 'hist' && e) {
@@ -1532,6 +1567,8 @@
     };
 
     api['cleanThemeView'] = cleanThemeView;
+    /* a shipped preset by its id (as its Apply button; false: none such or not ready) */
+    api['applyBuiltin'] = function (bid: string) { var b = findBuiltin(String(bid)); return b ? applyBuiltin(b) : false; };
     api['list'] = function () { return loadStore().themes.map(function (e) { return { id: e.id, name: e.name, src: e.src || '' }; }); };
     api['importText'] = importText;
     api['exportPackage'] = /** @param {string} [id] */ function (id?: string) { var e = exportEntry(id ? 'm:' + id : 'cur'); return e ? toPackage(e) : null; };

@@ -202,8 +202,18 @@
                 return undo;
             for (var tk in LM_THEME_HUD_KEYS) {
                 var v = t[tk], key = LM_THEME_HUD_KEYS[tk];
-                if (typeof v !== 'string' || v === kept[tk])
+                if (typeof v !== 'string')
                     continue;
+                /* #276 A5-PERSIST-14: a value an explicit action set (an import, a preset, Keep: lmBagTouch) is written
+                 * also when it equals this tab's old one, while the own key holds another (another tab's newer one,
+                 * which the next load would show) */
+                if (v === kept[tk]) {
+                    if (typeof lmBagTouched !== 'function' || !lmBagTouched('ogarioThemeSettings', tk))
+                        continue;
+                    var cur = window.lmUtil.lsRead(key);
+                    if (cur.ok && (cur.value === v || (cur.value === null && v === '')))
+                        continue;
+                }
                 var wasUnread = !!unread[tk];
                 if (wasUnread && !window.lmUtil.lsWritable(key)) {
                     undo();
@@ -357,7 +367,12 @@
              * script calls this without the tab's link); saved again when the reset is refused and nothing reloads
              * (#264 DCE-10c: it was lost, also at pagehide, as Restore settings' was, #265 MED-SETTINGS-RESET-PENDING) */
             var pendingSave = typeof this._lmThemeSaveCancel === 'function' && this._lmThemeSaveCancel() === true;
-            var reset = application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
+            /* #276 A5-PERSIST-13: with cross-domain sync on, the reset is stamped and sent (settings-io.js syncNoteThemeReset),
+             * so the pull after the reload does not bring another site's older theme back */
+            var reset = application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn'], function () {
+                var ls = window.LM && window.LM.settings;
+                return ls && typeof ls.syncNoteThemeReset === 'function' ? ls.syncNoteThemeReset() : true;
+            });
             if (!reset && pendingSave && typeof this._lmThemeSaveSoon === 'function')
                 this._lmThemeSaveSoon();
         },

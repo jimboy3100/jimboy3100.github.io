@@ -746,7 +746,8 @@
             var restore = function () {
                 var failed = false;
                 removed.slice().reverse().forEach(function (k) {
-                    try { (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((backup[k]) as string)); }
+                    /* #276 A5-PERSIST-12: only a key still removed comes back: one another tab wrote meanwhile is newer */
+                    try { if ((window.lmStore || window.localStorage).getItem(k) === null) (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((backup[k]) as string)); }
                     catch (eR) { failed = true; }
                 });
                 if (failed) console.error('[LM] Settings reset rollback incomplete.');

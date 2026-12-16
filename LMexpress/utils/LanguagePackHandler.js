@@ -262,6 +262,9 @@ window.lmApplyLanguagePack = function () {
             $(this).html(text.replace('Team', Languageletter298 + ' '));
         });
     }
+    /* #276 A1-THEME-02: the heading's own text a cleared custom title puts back (hud-bg.js data-lm-title) follows the
+     * language too, also while a custom title shows */
+    $("#leaderboard-hud > h5").attr('data-lm-title', Languageletter299);
     if ($('#leadbtext').val() == "") {
         $("#leaderboard-hud > h5").text(Languageletter299);
     }
