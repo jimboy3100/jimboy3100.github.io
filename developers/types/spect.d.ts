@@ -174,8 +174,8 @@ interface LmMbPaccLocal {
  * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
  * server confirmed it on that socket), a choice that waits for the next login, and the unit.
- * #240 review PACC-R01: acc / provider are the account a P2-P6 socket really sent (P1: its main login's
- * provider, acc null), never the one chosen; want / wantId / wantProvider are the account chosen (null /
+ * #240 review PACC-R01: acc / provider identify the account sent on the current socket, when known in
+ * the bank, never the one chosen; want / wantId / wantProvider are the account chosen (null /
  * '' for Automatic and Guest); held the reason a player waits for the user's choice (lmMbPaccHold:
  * missing, inUse, reauth, send; '' none) */
 interface LmMbProfAccView {

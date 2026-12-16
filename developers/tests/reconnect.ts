@@ -2742,6 +2742,23 @@ groups.on() && (() => {
                 elOk && agOk, JSON.stringify({ elOk, agOk }));
         }
 
+        {
+            // The real main token sender must reject a secondary's reserved identity before
+            // transmission; record provenance only after a successful send.
+            let occupied = true, canSend = false, writes = 0;
+            const sender = new Function('application', 'lmMbAccIdOf', 'lmMbAccSecondaryUser', 'master', 'return {' + sendSrc + '};')(
+                { writeUint32(a: number[], v: number) { a.push(v & 127); } },
+                (_provider: string, token: string) => 'g:' + token, (id: string) => occupied && id === 'g:a' ? 'P2' : '', {}
+            ) as { sendAccessToken(t: string, o: number): boolean; _lmAuthAccountId?: string; _lmAuthAccountProvider?: string; accessTokenSent: boolean };
+            Object.assign(sender, { serverType: 'agario', isSocketOpen: () => true, connectionIntegrity: false, clientVersionString: '3.11.29',
+                accessTokenSent: false, _connectSeq: 4, sendMessage() { if (!canSend) return false; writes++; return true; } });
+            const denied = sender.sendAccessToken('a', 4) === false && !sender.accessTokenSent && !sender._lmAuthAccountId && writes === 0;
+            occupied = false;
+            const failedSend = sender.sendAccessToken('a', 4) === false && !sender._lmAuthAccountId;
+            canSend = true;
+            const sent = sender.sendAccessToken('a', 4) === true && sender._lmAuthAccountId === 'g:a' && sender._lmAuthAccountProvider === 'google' && sender.accessTokenSent && Number(writes) === 1;
+            check('Profile login queue: main sender rejects duplicate account before wire send, and records the exact identity only on successful send', denied && failedSend && sent, JSON.stringify({ denied, failedSend, sent, writes }));
+        }
         const gateSrc = sourceAst.symbols(authSrc, 'agar-auth.js').members('_lw_authServerGate');
         const gate = (lm: Record<string, unknown>): string => (new Function('legendmod', gateSrc + '\nreturn _lw_authServerGate();') as (l: unknown) => string)(lm);
         check('SEC-2: Discord gate: send only on an Expanding Land host, skip after a beacon from another host, wait on a plain private server',

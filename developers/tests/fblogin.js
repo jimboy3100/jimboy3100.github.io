@@ -193,6 +193,24 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     r.advance(10000);
     check('    ... the SDK there after 10 s without calling our fbAsyncInit: our init runs, no "blocked", the saved login is checked', r.fb.inits.length === 1 && !warned(r, /blocked/i) && r.fb.statuses.length === 1 && hello(r) === '1', JSON.stringify({ inits: r.fb.inits.length, toasts: r.toasts, statuses: r.fb.statuses.length }));
 }
+/* A real main provider callback must respect the current secondary ownership check
+ * before writing P1's provider, credentials, login intent or account UI. */
+{
+    const p = page({ fb: 'before' });
+    let reserved = true, seen = '';
+    p.s['lmMbAccMainAllowed'] = (provider, token, id) => {
+        seen = [provider, token, id].join(':');
+        return !reserved;
+    };
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB login').cb(ok('reserved'));
+    const blocked = seen === 'facebook:reserved:42' && !p.m().accessToken && !p.m().context &&
+        hello(p) === '0' && p.sent.length === 0 && p.fb.apis.length === 0 && p.stored()['loginIntent'] !== '1';
+    reserved = false;
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 1, 'FB login').cb(ok('free'));
+    check('Profile login queue: main Facebook callback refuses a reserved secondary account before any main mutation, then signs in normally after release', blocked && p.m().accessToken === 'free' && p.m().context === 'facebook' && hello(p) === '1', JSON.stringify({ blocked, context: p.m().context, hello: hello(p) }));
+}
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */
 {

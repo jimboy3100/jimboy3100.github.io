@@ -1003,7 +1003,7 @@
                 if (v.acc && (v.policy === 'auto' || v.pending))
                     parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
                 else if (p1Other && v.provider && v.state === 'signedIn')
-                    parts.push(L('game2.pacc.nowAs', [nameOf(null, v.provider)]));
+                    parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider)]));
                 if (v.anon)
                     parts.push(L('game2.pacc.st.anon'));
                 parts.push(window.lmMbPaccStateText(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));

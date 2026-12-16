@@ -245,14 +245,46 @@ function lmMbAccMainId(): string {
 function lmMbAccLive(u: Spect): boolean {
     return !u.closedByUser && !u._lmRemoved && (!u.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(u));
 }
-/** @param {LmMbAccount | null} a @param {Spect | null} [unit] @returns {string} the player other than unit
- * that plays with this account ('P1', 'P3' ...), '' none */
+/** Current Agar.io socket's recorded social identity (not the next login's credential). */
+function lmMbAccMainSentId(): string {
+    var lm = window.legendmod;
+    return lm && lm.serverType === 'agario' && lm._lmAuthSentSeq === (lm._connectSeq || 0) &&
+        typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? lm._lmAuthAccountId || '' : '';
+}
+/* The current socket and the next main login can differ. Keep both reserved until the
+ * former socket closes, rather than giving its authenticated account to a secondary. */
 function lmMbAccUser(a: LmMbAccount | null, unit?: Spect | null): string {
     if (!a) return '';
-    if (a.id === lmMbAccMainId()) return 'P1';
-    var u = a.unit;
+    if (a.id === lmMbAccMainSentId()) return 'P1';
+    // A next-login preference never overrides a secondary's existing reservation.
+    return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ? 'P1' : '');
+}
+function lmMbAccSecondaryUser(id: string, unit?: Spect | null): string {
+    if (!id) return '';
+    var a = lmMbAccById(id), u = a && a.unit;
     if (u && u !== unit && lmMbAccLive(u)) return 'P' + (u.slotId || u.number);
+    // Removing a bank entry does not log its player out. A later sign-in of the same
+    // account must still respect the live socket's recorded identity.
+    if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.get === 'function') {
+        var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+        for (var sl = 2; sl <= max; sl++) {
+            var other = lmMbPlayers.get(sl) as Spect | null;
+            if (other && other !== unit && lmMbAccLive(other) && other.accessTokenSent &&
+                other._lmAccId === id && other._lmAccIdGen === other.connectionGeneration) return 'P' + sl;
+        }
+    }
     return '';
+}
+/* An ordinary main provider answer must not take another player's live/reserved account.
+ * Fail before changing main identity or provider storage. No credential or account id in the notice. */
+function lmMbAccMainAllowed(provider: string, token: string, fbId?: string): boolean {
+    // The Agar.io account bank is not the Expanding Land authentication owner.
+    var lm = window.legendmod;
+    if (lm && (lm.serverType === 'expandingland' || lm.isLegendWorld === true)) return true;
+    var id = lmMbAccIdOf(provider, token, fbId), user = lmMbAccSecondaryUser(id);
+    if (!user) return true;
+    lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
+    return false;
 }
 /** @param {LmMbAccount} a @param {number} now @returns {boolean} */
 function lmMbAccValid(a: LmMbAccount, now: number): boolean {
@@ -929,8 +961,8 @@ function lmMbAccAddOpen(req: LmMbLoginReq | null | undefined): boolean {
 window.lmMbAccAddOpen = lmMbAccAddOpen;
 
 /* ---- #240: the account of a profile (the account badge of the profile circles) -------------------
- * A profile may name how its Multibox player logs in: Automatic (nothing stored: the four steps of
- * spect.js getTheOppositeSocialToken, as before), Guest (no login) or one saved account of this bank,
+ * A profile may name how its Multibox player logs in: Automatic (nothing stored: inherit the main
+ * login or Guest if occupied/unavailable), Guest (no login) or one saved account of this bank,
  * by its id only (never a token or a copy of the account). Kept on this device only, in localStorage
  * 'lmMbProfileAcc' (no settings export or import, cloud sync, Workshop or debug info lists it, as
  * lmMbAccounts). The key of a profile is its place in the whole list, the visible profiles then the
@@ -1341,7 +1373,7 @@ function lmMbPaccNeedsClick(v: LmMbProfAccView): boolean {
  * Do not reserve for inactive cards, or displace an already authenticated later socket. */
 function lmMbPaccOccupied(unit: Spect, a: LmMbAccount): boolean {
     if (lmMbAccUser(a, unit)) return true;
-    if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers) return false;
+    if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers || typeof lmMbPlayers.get !== 'function') return false;
     for (var sl = 2; sl < (unit.slotId || 2); sl++) {
         var u = lmMbPlayers.get(sl) as Spect | null;
         if (!u || u === unit || !u.integrity || !lmMbAccLive(u) || u.accessTokenSent ||
@@ -1460,12 +1492,17 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         }
         v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';
         var mainId = lmMbAccMainId();
-        v.state = !v.provider ? 'guest' : lm && lm.serverType === 'agario' && open
-            ? lm.loginConfirmed === true ? 'signedIn' : lm.accessTokenSent === true ? 'connecting' : 'inactive' : 'inactive';
-        // The global main account remains authoritative; matching the selected profile's
-        // binding is not a conflict. Never pretend that a different assigned account is signed in.
-        v.acc = v.state === 'signedIn' || v.state === 'connecting' ? lmMbAccById(mainId) : null;
-        v.pending = !!b && (b.k === 'guest' ? !!v.provider : b.id !== mainId);
+        var sentId = lmMbAccMainSentId();
+        var live = !!lm && lm.serverType === 'agario' && open && (lm.loginConfirmed === true || lm.accessTokenSent === true);
+        if (live) {
+            v.state = lm!.loginConfirmed === true ? 'signedIn' : 'connecting';
+            // Provider and account are from the socket's actual send. Master may already point
+            // at a different account. Unknown identity stays unknown rather than being guessed.
+            v.provider = lm!._lmAuthSentSeq === (lm!._connectSeq || 0) ? lm!._lmAuthAccountProvider || '' : '';
+            v.acc = sentId ? lmMbAccById(sentId) : null;
+            v.anon = !v.acc && !sentId;
+        } else v.state = v.provider ? 'inactive' : 'guest';
+        v.pending = !!b && (b.k === 'guest' ? live || !!v.provider : b.id !== (live ? sentId : mainId));
         return v;
     }
     if (v.slot >= 2) {

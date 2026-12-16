@@ -176,7 +176,11 @@
 					if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Facebook login kept for multibox only");
 				}
 				else{
-					/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
+				if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('facebook', accessToken, response.authResponse.userID)) {
+					if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+					return;
+				}
+				/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
 					var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
 					/* saved only now, with a token (clear() saves nothing before the popup answers) */
 					options.loginIntent = "1";
@@ -465,6 +469,11 @@
             }
             if (asked && gisAttemptGen !== liveAuthGen) return;
             if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google")) return;
+            if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
+                if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+                if (fallbackBox) fallbackBox.style.display = "none";
+                return;
+            }
             if (fallbackBox) fallbackBox.style.display = "none";
             if (typeof master !== "undefined" && master) gisAttemptGen = master.authGeneration = liveAuthGen + 1;
             else gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
@@ -813,8 +822,18 @@
 			}
 			else{
 				if (gapiAttemptGen !== liveAuthGen) return;
-				gapiPrevLogin = null;
 				var idToken = event.getAuthResponse().id_token;
+                if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
+                    if (gapiPrevLogin) {
+                        options.loginIntent = gapiPrevLogin.loginIntent;
+                        options.context = gapiPrevLogin.context;
+                        self.updateStorage();
+                    }
+                    gapiPrevLogin = null;
+                    if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+                    return;
+                }
+				gapiPrevLogin = null;
 				var attrVal = event.getBasicProfile().getImageUrl();
 				master.doLoginWithGPlus(idToken);
 				if (attrVal) {

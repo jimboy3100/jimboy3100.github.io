@@ -9550,7 +9550,9 @@ if (groups.on()) {
         /* the storage refusing the bindings' key (#240 review PACC-R03), the page's listeners (storage) */
         const flags = { get: false, set: false, remove: false };
         const listeners = {};
-        const lm = { serverType: 'agario', loginConfirmed: false, isSocketOpen: () => true };
+        const lm = { serverType: 'agario', loginConfirmed: false, isSocketOpen: () => true,
+            _connectSeq: 1, _lmAuthSentSeq: 1, _lmAuthAccountId: master['context'] === 'google' && typeof master['accessToken'] === 'string' && master['accessToken'].startsWith('jwt.') ? 'g:' + master['accessToken'].slice(4) : '',
+            _lmAuthAccountProvider: master['context'] === 'google' ? 'google' : master['context'] === 'facebook' ? 'facebook' : '' };
         const ctx = {
             master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite, String,
             setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener(t, f) { listeners[t] = f; },
@@ -9657,6 +9659,37 @@ if (groups.on()) {
         s.fn('lmMbPaccSet')(0, { k: 'acc', id: 'g:other' });
         const mismatch = view(0);
         check('Profile login view: a selected P1 profile matching the confirmed main account is not a conflict; a different preference cannot masquerade as the actual account', match.state === 'signedIn' && match.acc?.id === 'g:main' && !match.pending && mismatch.acc?.id === 'g:main' && mismatch.pending);
+        // Provider choice changes before a new socket exists: the old account is still
+        // live, and the next login preference must not be presented as confirmed.
+        s.ctx['master']['accessToken'] = 'jwt.other';
+        const changed = view(0);
+        const account = s.fn('lmMbAccById');
+        const owner = s.fn('lmMbAccUser');
+        const held = owner(account('g:main')) === 'P1' && owner(account('g:other')) === 'P1';
+        s.lm['_connectSeq'] = 2;
+        s.lm['loginConfirmed'] = false;
+        s.lm['accessTokenSent'] = false;
+        const released = owner(account('g:main')) === '' && view(0).state === 'inactive';
+        check('Profile login queue: mutable master choice cannot rename a live P1 account or give it away; the next socket releases the old reservation', changed.acc?.id === 'g:main' && changed.pending && held && released, JSON.stringify({ changed, held, released }));
+        s.lm['loginConfirmed'] = true;
+        const unknown = view(0);
+        check('Profile login view: a confirmation without matching send provenance never names the new master account', unknown.state === 'signedIn' && unknown.acc === null && unknown.pending);
+    }
+    {
+        const s = scene([acc('a', 1)], { v: 1, b: { '1': { k: 'acc', id: 'g:a' } } }, { context: '', accessToken: null });
+        const u = s.unit(2, 1);
+        s.fn('lmMbPaccLogin')(u);
+        u.ready = true;
+        const allowed = s.fn('lmMbAccMainAllowed');
+        const owner = s.fn('lmMbAccSecondaryUser');
+        const reserved = !allowed('google', 'jwt.a');
+        s.fn('lmMbAccRemove')('g:a');
+        const removedStillOwned = owner('g:a') === 'P2' && !allowed('google', 'jwt.a');
+        s.fn('lmMbAccSave')('google', 'jwt.a');
+        const readdedStillOwned = owner('g:a') === 'P2';
+        u.closedByUser = true;
+        const released = allowed('google', 'jwt.a');
+        check('Profile login queue: main login cannot steal a secondary account even after bank removal/re-add; closing its owner releases it', reserved && removedStillOwned && readdedStillOwned && released && u.sent.join() === 'jwt.a', JSON.stringify({ reserved, removedStillOwned, readdedStillOwned, released }));
     }
     /* 4: a full bank (24) keeps the accounts given to a profile when a new one is saved */
     const full = Array.from({ length: 24 }, (_x, i) => acc('k' + i, i + 1));
