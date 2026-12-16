@@ -181,7 +181,16 @@
                     const old = bigTexts.get(first);
                     /* the least recent one drawn in this frame: so are all after it */
                     if (old && old.at === frame && bigTextBytes <= 134217728) break;
-                    if (old) bigTextBytes -= old.bytes;
+                    if (old) {
+                        bigTextBytes -= old.bytes;
+                        /* Retire any GPU texture bound to the evicted big-text canvas at frame end so VRAM is released promptly instead of lingering for 120 frames. */
+                        const P = R._lmPixi, B = P && P.bigTex, kImg = old.cv as unknown as LmFxPicture;
+                        const te = B ? B.get(kImg) : undefined;
+                        if (P && B && te !== undefined) {
+                            B.delete(kImg);
+                            if (typeof te !== 'number' && te.tex && !te.tex.destroyed) (P.bigTexRetire || (P.bigTexRetire = [])).push(te.tex);
+                        }
+                    }
                     bigTexts.delete(first);
                 }
                 return e;

@@ -930,7 +930,8 @@ window._lmProfilerNet = (function () {
         'unit-socket.ts:unitReceive', 'spect.ts:tileQueueSlice', 'net-tick.ts:unitTick',
         'world-init.ts:inputTick', 'render-2d-overlays.ts:minimap',
         'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
-        'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket'
+        'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket',
+        'render-frame.ts:background', 'render-frame.ts:mapLines'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;

@@ -1029,11 +1029,41 @@
                     catch (e) { }
                     try {
                         var _elMapMaterialHandled = this._lmFrameGrid();
-                        this._lmFrameBackground();
+                        var _lmFzBg = 0;
+                        try {
+                            if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                                _lmFzBg = _lmFz.enterScope(26, 0);
+                        }
+                        catch (e) { }
+                        try {
+                            this._lmFrameBackground();
+                        }
+                        finally {
+                            try {
+                                if (_lmFz && _lmFz.leaveScope)
+                                    _lmFz.leaveScope(_lmFzBg);
+                            }
+                            catch (e) { }
+                        }
                         /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
                          * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
                         var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
-                        this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
+                        var _lmFzMap = 0;
+                        try {
+                            if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                                _lmFzMap = _lmFz.enterScope(27, 0);
+                        }
+                        catch (e) { }
+                        try {
+                            this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
+                        }
+                        finally {
+                            try {
+                                if (_lmFz && _lmFz.leaveScope)
+                                    _lmFz.leaveScope(_lmFzMap);
+                            }
+                            catch (e) { }
+                        }
                         try {
                             if (window.clientProfiler)
                                 window.clientProfiler.recordGrid(performance.now() - _tGrid);

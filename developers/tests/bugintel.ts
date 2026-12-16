@@ -1106,10 +1106,12 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const refused = unitT.to({ s: 4 }, 6, 'own cell');
         connT.to({ s: 'connecting' }, 'live', 'Socket Open');
         tileT.to({ s: 'live' }, 'connecting', 'view');
+        const bootOptEv = optional.incs.find((x) => x.src === 'loader.boot-degraded' && x.why === 'optional-failed') as { ev?: { req?: string; fail?: number } } | undefined;
         check('#264 DCE-03 startup and invariants: the boot screen\'s record gives loader.boot-failed (stalled, failed; its reason, the first first-party file or "external", a time bucket) or loader.boot-degraded (an optional file, a fallback, a slow start), once a page and only while the reports are on (a boot still loading, or a normal one, adds nothing); the server accepts it; L.load counts a failed and a timed-out feature download by its id (a loaded one nothing); lmStateTable counts an illegal step of the connection, a unit and a tile with its word and from-to-next (a legal step nothing)',
             boot(stalled) === 'loader.boot-failed:stalled:stage=required-resources-pending,by=asset-core-03,took=over-30s' && stalled.before === 0 && stalled.second === 0 && stalled.code === 202 &&
             boot(failedExt) === 'loader.boot-failed:failed:stage=required-resource-failed,by=external,took=under-10s' &&
-            boot(optional) === 'loader.boot-degraded:optional-failed:by=asset-core-02,took=under-10s' && boot(fallback) === 'loader.boot-degraded:fallback:by=asset-toastr-min,took=over-10s' &&
+            boot(optional) === 'loader.boot-degraded:optional-failed:by=asset-core-02,took=under-10s' && !!bootOptEv && !!bootOptEv.ev && bootOptEv.ev.req === 'optional' && bootOptEv.ev.fail === 1 &&
+            boot(fallback) === 'loader.boot-degraded:fallback:by=asset-toastr-min,took=over-10s' &&
             boot(slow) === 'loader.boot-degraded:slow:took=over-60s' && boot(fine) === '' && boot(loading) === '' && optional.code === 202 &&
             J(codes) === J(['loader.feature-failed:download:{"by":"extendedUi"}', 'loader.feature-failed:timeout:{"by":"hudHelpers"}']) &&
             legal === true && refused === false && J(steps) === J(['multibox.illegal-step:own-cell:{"stage":"LOBBY-to-ALIVE"}', 'world.illegal-step:socket-open:{"stage":"connecting-to-live"}', 'fullmap.illegal-step:view:{"stage":"live-to-connecting"}']),
@@ -3068,6 +3070,20 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             Object.defineProperty(fzCtx, '_advance', { set(v: number) { fzClock = v; } });
             return fzCtx;
         })()) as { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; cpuProfiler?: string; topScopes?: Array<{ stage: string; exclusiveMs: number }> };
+        const fzSubStages = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            fzApi.rafIn(2000, true);
+            var hGrid = fz.enterScope(23, 0);
+            var hBg = fz.enterScope(26, 0);
+            window._advance = 2045;
+            fz.leaveScope(hBg);
+            var hMap = fz.enterScope(27, 0);
+            window._advance = 2165;
+            fz.leaveScope(hMap);
+            fz.leaveScope(hGrid);
+            fzApi.rafOut(2165, false);
+            return fz.summarizeInterval(2000, 2165);
+        })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))') as { kind: string; unavailableReason?: string };
 
@@ -3178,7 +3194,9 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             g2Ok: (g2Ok.asyncOriginFrames?.[0] || '').indexOf('ws-client.js:625:18') >= 0,
             g2Isolated: !g2BadEp.asyncOriginFrames && !g2BadGen.asyncOriginFrames,
             t3: t3CallsAfter6 === 4 && t3CallsAfter10k === 4 && t3SampleCount === 3,
-            fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1,
+            fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
+                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
+                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
                 (cfgPair1.config as { settings?: { effective?: Record<string, unknown> } }).settings?.effective?.['FacebookIDs'] === undefined &&

@@ -2649,9 +2649,10 @@ function lmDiagBootNote(): void {
     }
     var why = bs.recovered > 0 ? 'fallback' : bs.optionalFailed > 0 ? 'optional-failed' : ms >= 30000 ? 'slow' : '';
     if (!why) return;
-    var file = why === 'fallback' ? lmDiagBootFile((bs.recoveries || []).map(function (r) { return r.path; })) : why === 'optional-failed' ? lmDiagBootFile(bs.optionalFailures) : '';
+    var isOpt = why === 'optional-failed';
+    var file = why === 'fallback' ? lmDiagBootFile((bs.recoveries || []).map(function (r) { return r.path; })) : isOpt ? lmDiagBootFile(bs.optionalFailures) : '';
     lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took },
-        { kind: 'boot', stage: 'ready', req: bs.optionalFailed > 0 ? 'optional' : 'required', ok: cap(bs.loaded), fail: cap(bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
+        { kind: 'boot', stage: 'ready', req: isOpt ? 'optional' : 'required', ok: cap(bs.loaded), fail: cap(isOpt ? bs.optionalFailed : bs.failed), pend: cap(bs.pending), rec: cap(bs.recovered), elapsedS: elapsedS, net: net });
 }
 /* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
  * the next batch); null when there is nothing to send */
