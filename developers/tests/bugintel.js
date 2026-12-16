@@ -3105,7 +3105,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const wsLifeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.ts'), 'utf8');
         const subScopesWired = [4, 5, 22, 23, 24].every((sid) => rfSrc.includes('enterScope(' + sid + ', 0)')) &&
             [6, 8].every((sid) => ovSrc.includes('enterScope(' + sid + ', 0)')) &&
-            wsLifeSrc.includes('_lmCloseLastRxOp') && wsLifeSrc.includes('_lmCloseLastTxOp') &&
+            wsLifeSrc.includes('_lmCloseRx') && wsLifeSrc.includes('_lmCloseTx') &&
             ovSrc.includes('window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt') &&
             ovSrc.includes('_flHasWorld');
         const telCtx = senderContext();
