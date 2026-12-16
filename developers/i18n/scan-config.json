@@ -280,6 +280,7 @@
     "LMexpress/modules/voice/voice-chat.js",
     "LMexpress/modules/ui/hud-fixes.js",
     "LMexpress/LMexpress.user.js",
+    "LMexpress/userscript-loader.js",
     "LMexpress/bannedUID.js",
     "LMexpress/proto.decoder.js",
     "LMexpress/extension/content.js",

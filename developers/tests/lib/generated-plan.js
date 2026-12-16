@@ -8,7 +8,7 @@
  * start its check like an output, but they give no ownership, so several generators and the file's owner
  * may edit one page. A generator with history "full" needs the whole Git history: a shallow clone skips it. */
 'use strict';
-const SHARED_OUTPUT = 'LMexpress/LMexpress.user.js';
+const SHARED_OUTPUT = 'LMexpress/userscript-loader.js';
 const SHARED_OWNERS = ['i18n-extension', 'loader-shared'];
 function isShared(p, ids) {
     return p === SHARED_OUTPUT && ids.length === SHARED_OWNERS.length &&

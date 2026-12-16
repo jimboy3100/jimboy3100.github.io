@@ -78,6 +78,7 @@
         { "path": "LICENSE", "why": "licence" },
         { "path": "MITlicence.txt", "why": "licence" },
         { "path": "LMexpress/LMexpress.user.js", "why": "the userscript (install, @updateURL and @downloadURL)" },
+        { "path": "LMexpress/userscript-loader.js", "why": "the hosted Legend Express loader: LMexpress.user.js 1.10.0 and later download, keep and run it at www.legendmod.ml (no @require)" },
         { "path": "LMexpress/extension/manifest.json", "why": "the Chrome extension" },
         { "path": "LMexpress/engine/captcha.html", "why": "extension captcha handler loaded by Legend Express & Legend Mod Android" },
         { "path": "LMexpress/LegendExpressExtension.zip", "why": "the extension download (clan article link)" },

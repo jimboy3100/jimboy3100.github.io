@@ -372,7 +372,7 @@ function assertGeneratedPlanContracts() {
     assert(p([x, g('y', ['x.js'])], ['x.js']).errors.some(e => e.includes('Conflicting')));
     assert(p([x, g('y', ['x.js'])], []).errors.some(e => e.includes('Conflicting')));
     assert(p([g('a', ['lib/**']), g('b', ['lib/x.js'])], ['lib/x.js']).errors.some(e => e.includes('Conflicting')));
-    const file = 'LMexpress/LMexpress.user.js', a = g('i18n-extension', [file]), b = g('loader-shared', [file]);
+    const file = 'LMexpress/userscript-loader.js', a = g('i18n-extension', [file]), b = g('loader-shared', [file]);
     assert.deepEqual(p([a, b], [file]).errors, []);
     assert(p([a, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));
     assert(p([a, b, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));

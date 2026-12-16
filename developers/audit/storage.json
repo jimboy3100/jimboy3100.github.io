@@ -2451,6 +2451,18 @@
     },
     {
       "backend": "GM storage (GM_setValue / GM.setValue)",
+      "key": "loader-1",
+      "owner": "developers/loader/userscript-stub.ts",
+      "readers": [],
+      "domain": "cache",
+      "schema": "{ code, time }: the last downloaded hosted loader LMexpress/userscript-loader.js (its first line the GENERATED marker, its last // lmx-loader:end) and when it was saved",
+      "version": "the 1 of the key",
+      "size": "one hosted loader (about 125 KB)",
+      "export": "no",
+      "note": "the userscript starter (1.10.0 and later) runs it at document-start and replaces it with a newer download; no localStorage fallback"
+    },
+    {
+      "backend": "GM storage (GM_setValue / GM.setValue)",
       "key": "io_nickname",
       "owner": "LMexpress/addons/expanding-land.user.ts",
       "readers": [],
@@ -2475,7 +2487,8 @@
     }
   ],
   "backendOutputs": {
-    "LMexpress/LMexpress.user.js": "developers/loader/userscript.ts",
+    "LMexpress/LMexpress.user.js": "developers/loader/userscript-stub.ts",
+    "LMexpress/userscript-loader.js": "developers/loader/userscript.ts",
     "LMexpress/extension/content.js": "developers/loader/extension-content.ts"
   },
   "backendExternal": {
