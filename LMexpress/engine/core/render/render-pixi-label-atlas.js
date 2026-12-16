@@ -204,6 +204,12 @@
                 return true;
             if (!gl || a.gl !== gl || a.banks.length >= (this.glTextAtlasBanks || 1))
                 return false;
+            var _fzBk = window.clientProfiler && window.clientProfiler.freeze, _fzBkTok = 0, _fzBkFail = false;
+            try {
+                if (_fzBk && (_fzBk.diagnosticOnly || _fzBk.on) && _fzBk.enterScope)
+                    _fzBkTok = _fzBk.enterScope(35, 0);
+            }
+            catch (eSc) { }
             var px = null, tex = null, sync = null, ok = false;
             try {
                 /* a texture array source of its own, made by PixiJS (_lmPixiTexArray) */
@@ -219,6 +225,7 @@
                 ok = true;
             }
             catch (e) {
+                _fzBkFail = true;
                 return false;
             }
             finally {
@@ -235,6 +242,11 @@
                     catch (e) { }
                 }
                 this._lmRawGlUnit0(gl);
+                try {
+                    if (_fzBk && _fzBk.leaveScope)
+                        _fzBk.leaveScope(_fzBkTok, _fzBkFail);
+                }
+                catch (eScEnd) { }
             }
             var b = a.banks.length;
             a.banks.push({ tex: tex, start: a.layers, n: n, idle: 0, sync: sync, due: (this._lmTextFrame || 0) + 3, src: px ? px.src : null });
@@ -548,7 +560,23 @@
                 return;
             }
             /* the GPU copy (render-pixi-gl.js); a failed one gives the slot back */
-            if (!this._lmRawGlAdopt(gl, a, e, slot, bank)) {
+            var _fzAd = window.clientProfiler && window.clientProfiler.freeze, _fzAdTok = 0, _fzAdOk = false;
+            try {
+                if (_fzAd && (_fzAd.diagnosticOnly || _fzAd.on) && _fzAd.enterScope)
+                    _fzAdTok = _fzAd.enterScope(35, 0);
+            }
+            catch (eSc) { }
+            try {
+                _fzAdOk = !!this._lmRawGlAdopt(gl, a, e, slot, bank);
+            }
+            finally {
+                try {
+                    if (_fzAd && _fzAd.leaveScope)
+                        _fzAd.leaveScope(_fzAdTok, !_fzAdOk);
+                }
+                catch (eScEnd) { }
+            }
+            if (!_fzAdOk) {
                 lmTextAtlasFree(a.alloc, slot);
                 return;
             }
@@ -568,7 +596,23 @@
             var gl = this._lmTextGl();
             /* the staged labels first: the atlas gets every label in the order it was drawn */
             this._lmTextStageFlush();
-            if (!gl || a.gl !== gl || this._lmRawGlLost(gl) || !this._lmRawGlAtlasPut(gl, a, this._lmTextAtlasBankOf(a, slot.page), slot, w, h)) {
+            var _fzAp = window.clientProfiler && window.clientProfiler.freeze, _fzApTok = 0, _fzApOk = false;
+            try {
+                if (_fzAp && (_fzAp.diagnosticOnly || _fzAp.on) && _fzAp.enterScope)
+                    _fzApTok = _fzAp.enterScope(35, 0);
+            }
+            catch (eSc) { }
+            try {
+                _fzApOk = !!(gl && a.gl === gl && !this._lmRawGlLost(gl) && this._lmRawGlAtlasPut(gl, a, this._lmTextAtlasBankOf(a, slot.page), slot, w, h));
+            }
+            finally {
+                try {
+                    if (_fzAp && _fzAp.leaveScope)
+                        _fzAp.leaveScope(_fzApTok, !_fzApOk);
+                }
+                catch (eScEnd) { }
+            }
+            if (!_fzApOk) {
                 if (typeof this._lmTextStageQuarantine === 'function')
                     this._lmTextStageQuarantine(a, [{ slot: slot }]);
                 return false;
@@ -628,6 +672,12 @@
             /* the context the atlas lives in (PixiJS's: _lmTextGl) */
             var gl = this._lmTextGl();
             var list = st.list;
+            var _fzSf = window.clientProfiler && window.clientProfiler.freeze, _fzSfTok = 0, _fzSfFail = false;
+            try {
+                if (_fzSf && (_fzSf.diagnosticOnly || _fzSf.on) && _fzSf.enterScope)
+                    _fzSfTok = _fzSf.enterScope(35, 0);
+            }
+            catch (eSc) { }
             try {
                 /* st is set only with a */
                 if (!gl || (a).gl !== gl || this._lmRawGlLost(gl)) {
@@ -641,6 +691,7 @@
                 st.cost = st.cost ? st.cost * 0.8 + per * 0.2 : per;
             }
             catch (err) {
+                _fzSfFail = true;
                 if (typeof this._lmTextStageQuarantine === 'function' && a)
                     this._lmTextStageQuarantine(a, list);
                 st.tex = st.fb = null;
@@ -651,6 +702,11 @@
             finally {
                 list.length = 0;
                 st.x = st.y = st.rowH = st.w = st.n = 0;
+                try {
+                    if (_fzSf && _fzSf.leaveScope)
+                        _fzSf.leaveScope(_fzSfTok, _fzSfFail);
+                }
+                catch (eScEnd) { }
             }
         },
         _lmTextStageQuarantine(a, list) {
@@ -768,77 +824,92 @@
             /* no 2D context: nothing to draw (the null every caller handles) */
             if (!tctx)
                 return null;
-            tctx.font = font;
-            var metrics = tctx.measureText(text);
-            /* Match the old Canvas2D text box: its height was always
-             * fontSize + 2 * (fontSize * 0.2) = 1.4 * fontSize.
-             * Do not add fixed pixel padding vertically: fixed pixels become
-             * variable world-space distance after division by viewScale. */
-            var sidePad = Math.max(1, Math.ceil(strokeWidth || 0));
-            var w = Math.ceil(metrics.width + sidePad * 2);
-            var fontSizeMatch = font.match(/(\d+)\s*px/);
-            var fontPx = fontSizeMatch ? parseInt(fontSizeMatch[1], 10) : 24;
-            var h = Math.ceil(fontPx * 1.4);
-            /* (NaN or infinite metrics: no reservation, nothing drawn) */
-            if (!(w >= 1 && h >= 1 && Number.isFinite(w) && Number.isFinite(h)))
-                return null;
-            /* Clamp to reasonable size to avoid huge textures. Scale the
-             * drawing down uniformly instead of cropping it, so the whole
-             * text fits and the w/h aspect used by the quad stays right. */
-            var fullW = w, fullH = h;
-            var texScale = Math.min(1, 2048 / w, 512 / h);
-            if (texScale < 1) {
-                w = Math.max(1, Math.ceil(w * texScale));
-                h = Math.max(1, Math.ceil(h * texScale));
-            }
-            var at = stage ? this._lmTextStageAt(stage, w, h) : null;
-            /* at is set only with the stage it is on */
-            var c = at ? ((stage).stage).ctx : tctx;
-            /* the shared staging canvas keeps no clip or transform of a paint that threw (save
-             * outside the try: a save that failed pops nothing); a failed reservation stays an
-             * unused hole until the next stage flush */
-            if (at)
-                c.save();
+            var _fzRt = window.clientProfiler && window.clientProfiler.freeze, _fzRtTok = 0;
             try {
-                if (at) {
-                    /* moved by whole pixels: the glyphs are rasterised as at (0, 0) */
-                    c.setTransform(1, 0, 0, 1, at[0], at[1]);
-                    c.beginPath();
-                    c.rect(0, 0, w, h);
-                    c.clip();
+                if (_fzRt && (_fzRt.diagnosticOnly || _fzRt.on) && _fzRt.enterScope)
+                    _fzRtTok = _fzRt.enterScope(34, 0);
+            }
+            catch (eSc) { }
+            try {
+                tctx.font = font;
+                var metrics = tctx.measureText(text);
+                /* Match the old Canvas2D text box: its height was always
+                 * fontSize + 2 * (fontSize * 0.2) = 1.4 * fontSize.
+                 * Do not add fixed pixel padding vertically: fixed pixels become
+                 * variable world-space distance after division by viewScale. */
+                var sidePad = Math.max(1, Math.ceil(strokeWidth || 0));
+                var w = Math.ceil(metrics.width + sidePad * 2);
+                var fontSizeMatch = font.match(/(\d+)\s*px/);
+                var fontPx = fontSizeMatch ? parseInt(fontSizeMatch[1], 10) : 24;
+                var h = Math.ceil(fontPx * 1.4);
+                /* (NaN or infinite metrics: no reservation, nothing drawn) */
+                if (!(w >= 1 && h >= 1 && Number.isFinite(w) && Number.isFinite(h)))
+                    return null;
+                /* Clamp to reasonable size to avoid huge textures. Scale the
+                 * drawing down uniformly instead of cropping it, so the whole
+                 * text fits and the w/h aspect used by the quad stays right. */
+                var fullW = w, fullH = h;
+                var texScale = Math.min(1, 2048 / w, 512 / h);
+                if (texScale < 1) {
+                    w = Math.max(1, Math.ceil(w * texScale));
+                    h = Math.max(1, Math.ceil(h * texScale));
                 }
-                else {
-                    tc.width = w;
-                    tc.height = h;
-                    c.setTransform(1, 0, 0, 1, 0, 0);
+                var at = stage ? this._lmTextStageAt(stage, w, h) : null;
+                /* at is set only with the stage it is on */
+                var c = at ? ((stage).stage).ctx : tctx;
+                /* the shared staging canvas keeps no clip or transform of a paint that threw (save
+                 * outside the try: a save that failed pops nothing); a failed reservation stays an
+                 * unused hole until the next stage flush */
+                if (at)
+                    c.save();
+                try {
+                    if (at) {
+                        /* moved by whole pixels: the glyphs are rasterised as at (0, 0) */
+                        c.setTransform(1, 0, 0, 1, at[0], at[1]);
+                        c.beginPath();
+                        c.rect(0, 0, w, h);
+                        c.clip();
+                    }
+                    else {
+                        tc.width = w;
+                        tc.height = h;
+                        c.setTransform(1, 0, 0, 1, 0, 0);
+                    }
+                    c.clearRect(0, 0, w, h);
+                    if (texScale < 1)
+                        c.scale(w / fullW, h / fullH);
+                    c.font = font;
+                    c.textAlign = 'center';
+                    /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
+                     * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
+                     * jumped on every frame that changed renderer (glbatch.js --labels). */
+                    c.textBaseline = 'alphabetic';
+                    var baseY = fullH / 2 + this._lmLabelBase(fontPx);
+                    /* none: undefined > 0 is false */
+                    if (strokeStyle && (strokeWidth) > 0) {
+                        c.strokeStyle = strokeStyle;
+                        c.lineWidth = (strokeWidth);
+                        c.lineJoin = 'round';
+                        c.miterLimit = 2;
+                        c.strokeText(text, fullW / 2, baseY);
+                    }
+                    c.fillStyle = fillStyle;
+                    c.fillText(text, fullW / 2, baseY);
+                    return at ? [w, h, at[0], at[1]] : [w, h];
                 }
-                c.clearRect(0, 0, w, h);
-                if (texScale < 1)
-                    c.scale(w / fullW, h / fullH);
-                c.font = font;
-                c.textAlign = 'center';
-                /* The baseline where Cell.draw's Canvas2D label has it (_lmLabelBase), below the middle.
-                 * 'middle' put the text about a tenth of the font size higher than Canvas2D: labels
-                 * jumped on every frame that changed renderer (glbatch.js --labels). */
-                c.textBaseline = 'alphabetic';
-                var baseY = fullH / 2 + this._lmLabelBase(fontPx);
-                /* none: undefined > 0 is false */
-                if (strokeStyle && (strokeWidth) > 0) {
-                    c.strokeStyle = strokeStyle;
-                    c.lineWidth = (strokeWidth);
-                    c.lineJoin = 'round';
-                    c.miterLimit = 2;
-                    c.strokeText(text, fullW / 2, baseY);
+                finally {
+                    if (at)
+                        c.restore();
+                    else
+                        c.setTransform(1, 0, 0, 1, 0, 0);
                 }
-                c.fillStyle = fillStyle;
-                c.fillText(text, fullW / 2, baseY);
-                return at ? [w, h, at[0], at[1]] : [w, h];
             }
             finally {
-                if (at)
-                    c.restore();
-                else
-                    c.setTransform(1, 0, 0, 1, 0, 0);
+                try {
+                    if (_fzRt && _fzRt.leaveScope)
+                        _fzRt.leaveScope(_fzRtTok, false);
+                }
+                catch (eScEnd) { }
             }
         },
         /* Draws an image or canvas (a mark of _lmGlMarkQuad) on this._textCanvas at its own size
@@ -856,12 +927,27 @@
             /* no 2D context: nothing to draw (the null every caller handles) */
             if (!tctx)
                 return null;
-            tc.width = w;
-            tc.height = h;
-            tctx.setTransform(1, 0, 0, 1, 0, 0);
-            tctx.clearRect(0, 0, w, h);
-            tctx.drawImage(src, 0, 0, w, h);
-            return [w, h];
+            var _fzRi = window.clientProfiler && window.clientProfiler.freeze, _fzRiTok = 0;
+            try {
+                if (_fzRi && (_fzRi.diagnosticOnly || _fzRi.on) && _fzRi.enterScope)
+                    _fzRiTok = _fzRi.enterScope(34, 0);
+            }
+            catch (eSc) { }
+            try {
+                tc.width = w;
+                tc.height = h;
+                tctx.setTransform(1, 0, 0, 1, 0, 0);
+                tctx.clearRect(0, 0, w, h);
+                tctx.drawImage(src, 0, 0, w, h);
+                return [w, h];
+            }
+            finally {
+                try {
+                    if (_fzRi && _fzRi.leaveScope)
+                        _fzRi.leaveScope(_fzRiTok, false);
+                }
+                catch (eScEnd) { }
+            }
         },
         /*
          * Mass text of one cell that the glyph atlas does not draw (_lmMassGlyphDraw): its own
@@ -1447,6 +1533,12 @@
             var ms = defaultmapsettings, c = this._lmMarkCtx();
             c._sn = 0;
             this._lmMarkAt(cell, c);
+            var _fzMk = window.clientProfiler && window.clientProfiler.freeze, _fzMkTok = 0;
+            try {
+                if (_fzMk && (_fzMk.diagnosticOnly || _fzMk.on) && _fzMk.enterScope)
+                    _fzMkTok = _fzMk.enterScope(33, 0);
+            }
+            catch (eSc) { }
             try {
                 if (which < 2) {
                     /* the rule and size of cell.draw (eat pulse included) */
@@ -1484,6 +1576,13 @@
             catch (e) {
                 /* a mark failing must not stop the labels of the other cells */
             }
+            finally {
+                try {
+                    if (_fzMk && _fzMk.leaveScope)
+                        _fzMk.leaveScope(_fzMkTok, false);
+                }
+                catch (eScEnd) { }
+            }
         },
         /* _lmMarkCtx set up for a mark of this cell: its depth, the frame alpha and the Expanding
          * Land map deformation (dx / dy: the cell moved to its render point as a rigid body, as
@@ -1512,6 +1611,12 @@
             cell._lmMgAt = this._glSkinFrame;
             var c = this._lmMarkCtx();
             this._lmMarkAt(cell, c);
+            var _fzMg = window.clientProfiler && window.clientProfiler.freeze, _fzMgTok = 0;
+            try {
+                if (_fzMg && (_fzMg.diagnosticOnly || _fzMg.on) && _fzMg.enterScope)
+                    _fzMgTok = _fzMg.enterScope(33, 0);
+            }
+            catch (eSc) { }
             try {
                 var lab = cell.lmLabels(cell.size);
                 if (!(lab & 1))
@@ -1528,6 +1633,13 @@
             }
             catch (e) {
                 /* a timer failing must not stop the labels of the other cells */
+            }
+            finally {
+                try {
+                    if (_fzMg && _fzMg.leaveScope)
+                        _fzMg.leaveScope(_fzMgTok, false);
+                }
+                catch (eScEnd) { }
             }
         },
         /* The FB friend badge and special effect of _lmGlMarks 0, drawn on the mark context c

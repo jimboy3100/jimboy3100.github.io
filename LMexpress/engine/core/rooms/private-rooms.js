@@ -2909,6 +2909,7 @@ var LM_DIAG_EV_PROVIDER = ['google', 'facebook', 'discord', 'agario-realm', 'gue
 var LM_DIAG_EV_ASSETCLASS = ['core-bundle', 'feature-module', 'vendor', 'plugin', 'banned-list', 'skin-asset', 'external', 'unknown'];
 var LM_DIAG_EV_FAILKIND = ['network', 'timeout', 'exec', 'missing-url', 'missing-symbol', 'csp', 'unknown'];
 var LM_DIAG_EV_SLOWPHASE = ['scripts', 'execution', 'init', 'menu', 'auth', 'optional', 'none', 'unknown'];
+var LM_DIAG_EV_FEATURE = ['bannedUid', 'extendedUi', 'hudHelpers', 'gamepad', 'gamepadUI', 'hudEditorUI', 'legendLegacy', 'liveGame', 'skinResolver', 'mobile', 'legacyGamepad', 'discordSip', 'dyingLight', 'bleedMod', 'rotatingMod', 'lmShopScript', 'skinsAndDeals', 'boot', 'other'];
 var LM_DIAG_EV_ENDPOINT = ['agar-ws', 'el-room', 'custom-ws', 'relay', 'unknown'];
 var LM_DIAG_RECONNECT_EVIDENCE = {
     obj: ['tile', 'spectator', 'follow', 'player'],
@@ -2980,6 +2981,7 @@ var LM_DIAG_LOADER_EVIDENCE = {
     kind: ['boot', 'feature'],
     stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
     req: ['required', 'optional', 'feature'],
+    obj: LM_DIAG_EV_FEATURE,
     hostClass: LM_DIAG_EV_HOSTCLASS,
     failKind: LM_DIAG_EV_FAILKIND,
     slowPhase: LM_DIAG_EV_SLOWPHASE,

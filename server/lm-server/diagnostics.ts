@@ -561,6 +561,7 @@ const EV_PROVIDER = Object.freeze(['google', 'facebook', 'discord', 'agario-real
 const EV_ASSETCLASS = Object.freeze(['core-bundle', 'feature-module', 'vendor', 'plugin', 'banned-list', 'skin-asset', 'external', 'unknown']);
 const EV_FAILKIND = Object.freeze(['network', 'timeout', 'exec', 'missing-url', 'missing-symbol', 'csp', 'unknown']);
 const EV_SLOWPHASE = Object.freeze(['scripts', 'execution', 'init', 'menu', 'auth', 'optional', 'none', 'unknown']);
+const EV_FEATURE = Object.freeze(['bannedUid', 'extendedUi', 'hudHelpers', 'gamepad', 'gamepadUI', 'hudEditorUI', 'legendLegacy', 'liveGame', 'skinResolver', 'mobile', 'legacyGamepad', 'discordSip', 'dyingLight', 'bleedMod', 'rotatingMod', 'lmShopScript', 'skinsAndDeals', 'boot', 'other']);
 const EV_ENDPOINT = Object.freeze(['agar-ws', 'el-room', 'custom-ws', 'relay', 'unknown']);
 const RECONNECT_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   obj: ['tile', 'spectator', 'follow', 'player'],
@@ -632,6 +633,7 @@ const LOADER_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   kind: ['boot', 'feature'],
   stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
   req: ['required', 'optional', 'feature'],
+  obj: EV_FEATURE,
   hostClass: EV_HOSTCLASS,
   failKind: EV_FAILKIND,
   slowPhase: EV_SLOWPHASE,
@@ -999,7 +1001,7 @@ export function actionableLead(src: string, evidenceState: string, samples: read
   }
   if (/^loader\.(feature-failed|boot-degraded|boot-failed)$/.test(src)) {
     const lp: string[] = ['stage=' + String(last.ev['stage'] || 'unknown')];
-    for (const lk of ['failKind', 'assetClass', 'hostClass', 'slowPhase'] as const) {
+    for (const lk of ['obj', 'failKind', 'assetClass', 'hostClass', 'slowPhase'] as const) {
       const lv = last.ev[lk];
       if (lv && lv !== 'unknown' && lv !== 'none') lp.push(lk + '=' + String(lv));
     }

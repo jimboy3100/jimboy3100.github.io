@@ -43,7 +43,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
         'lmDiagHealthySnap', 'lmDiagBuildString', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
-    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBootHost']) {
+    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_EV_FEATURE', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBootHost']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -338,7 +338,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_EV_ROLE', 'LM_DIAG_EV_GAMEMODE', 'LM_DIAG_EV_HOSTCLASS', 'LM_DIAG_EV_ERRNAME', 'LM_DIAG_EV_ERRREASON', 'LM_DIAG_EV_PROVIDER', 'LM_DIAG_EV_ASSETCLASS', 'LM_DIAG_EV_FAILKIND', 'LM_DIAG_EV_SLOWPHASE', 'LM_DIAG_EV_ENDPOINT', 'LM_DIAG_EV_FEATURE', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample',
         '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
         'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
@@ -3122,6 +3122,23 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(3070, false);
             window._fzSubWorld = fz.summarizeInterval(3000, 3070);
         })()`, fzCtx);
+        const fzSubText = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 5000;
+            fzApi.rafIn(5000, true);
+            var tCell = fz.enterScope(5, 0);
+            var tTxt = fz.enterScope(29, 0);
+            var tBeg = fz.enterScope(32, 0); window._advance = 5015; fz.leaveScope(tBeg, false);
+            var tMk = fz.enterScope(33, 0); window._advance = 5035; fz.leaveScope(tMk, false);
+            var tRs = fz.enterScope(34, 0); window._advance = 5065;
+            var tUp = fz.enterScope(35, 0); window._advance = 5265; fz.leaveScope(tUp, false);
+            fz.leaveScope(tRs, false);
+            window._advance = 5270;
+            fz.leaveScope(tTxt, false);
+            fz.leaveScope(tCell, false);
+            fzApi.rafOut(5270, false);
+            return fz.summarizeInterval(5000, 5270);
+        })()`, fzCtx);
         const fzSubWorld = fzCtx['_fzSubWorld'];
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))');
@@ -3237,6 +3254,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:textPass' && sc.exclusiveMs === 155) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:cellDraw2d' && sc.exclusiveMs === 50) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:overCells' && sc.exclusiveMs === 25) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textUpload' && sc.exclusiveMs === 200) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textRaster' && sc.exclusiveMs === 30) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textMarks' && sc.exclusiveMs === 20) &&
+                (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textBegin' && sc.exclusiveMs === 15) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
@@ -3807,7 +3828,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const agCtx = senderContext();
         agCtx.run('lmDiagSetEnabled(true)');
         agCtx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, lmDiagPerfSnap(185, { startTime: 1000, duration: 185, attribution: [{ name: "cross-origin-descendant", containerType: "iframe", containerSrc: "https://cdn.example.invalid/ad.html" }] }))');
-        agCtx.run('lmDiagCode("loader.feature-failed", "timeout", { by: "bannedUid" }, { kind: "feature", stage: "timeout", req: "feature", failKind: "timeout", hostClass: lmDiagHostClass("https://www.legendmod.ml/LMexpress/bannedUID.js"), assetClass: "banned-list", elapsedS: 20, net: "online" })');
+        agCtx.run('lmDiagCode("loader.feature-failed", "timeout", { by: "bannedUid" }, { kind: "feature", stage: "timeout", req: "feature", obj: "bannedUid", failKind: "timeout", hostClass: lmDiagHostClass("https://www.legendmod.ml/LMexpress/bannedUID.js"), assetClass: "banned-list", elapsedS: 20, net: "online" })');
         agCtx.run('lmDiagCode("world.packet-rejected", "truncated", undefined, { cause: "truncated", op: 16, opPrev: 255, opPrev2: 64, bytes: 12, compressed: "no", errName: "RangeError", role: "main", server: "agario", state: "playing" })');
         agCtx.run('lmDiagCode("login.failed", "google", undefined, { stage: "login", outcome: "google", obj: "account", provider: "google", errReason: "popup-blocked", vis: "visible" })');
         agCtx.run('lmDiagCode("voice.media-failed", undefined, undefined, { stage: "getUserMedia", outcome: "error", obj: "audio", provider: "webrtc", mediaKind: "audio", errName: "NotReadableError", errReason: "device-busy" })');
@@ -3825,7 +3846,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         check('Agile cross-instance diagnostics: perf.long-task attribution, loader assetClass/hostClass, packet prev opcodes, login/voice leads, and external resource host class survive cleanly without leaking URLs', agPost.status === 202 &&
             ltView?.evidence?.[0]?.ev['ltAttr'] === 'cross-origin' && ltView?.evidence?.[0]?.ev['ltContainer'] === 'iframe' && ltView?.evidence?.[0]?.ev['ltSource'] === 'external' &&
             /cross-origin\/iframe \(external\)/.test(ltView?.lead?.finding || '') &&
-            lfView?.evidence?.[0]?.ev['assetClass'] === 'banned-list' && lfView?.evidence?.[0]?.ev['hostClass'] === 'first-party' && /assetClass=banned-list/.test(lfView?.lead?.finding || '') &&
+            lfView?.evidence?.[0]?.ev['assetClass'] === 'banned-list' && lfView?.evidence?.[0]?.ev['hostClass'] === 'first-party' && /obj=bannedUid.*assetClass=banned-list/.test(lfView?.lead?.finding || '') &&
             wpView?.evidence?.[0]?.ev['opPrev'] === 255 && wpView?.evidence?.[0]?.ev['opPrev2'] === 64 && /prev=255/.test(wpView?.lead?.finding || '') &&
             /provider=google, reason=popup-blocked/.test(lgView?.lead?.finding || '') &&
             /errName=NotReadableError, errReason=device-busy/.test(vcView?.lead?.finding || '') &&

@@ -360,8 +360,10 @@
                                 : id.indexOf('Skin') >= 0 || id.indexOf('skin') >= 0 ? 'skin-asset'
                                     : hc !== 'first-party' ? 'external' : 'feature-module';
                     var elS = startedAt && startedAt > 0 ? Math.max(0, Math.min(3600, Math.round((Date.now() - startedAt) / 1000))) : 0;
+                    var knownIds = ['bannedUid', 'extendedUi', 'hudHelpers', 'gamepad', 'gamepadUI', 'hudEditorUI', 'legendLegacy', 'liveGame', 'skinResolver', 'mobile', 'legacyGamepad', 'discordSip', 'dyingLight', 'bleedMod', 'rotatingMod', 'lmShopScript', 'skinsAndDeals'];
+                    var objId = knownIds.indexOf(id) >= 0 ? id : 'other';
                     window.lmDiagCode('loader.feature-failed', why, { by: id }, {
-                        kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature',
+                        kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature', obj: objId,
                         failKind: why === 'timeout' ? 'timeout' : (!url || !String(url).trim()) ? 'missing-url' : 'network',
                         hostClass: hc, assetClass: ac, elapsedS: elS,
                         net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'
