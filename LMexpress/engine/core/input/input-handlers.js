@@ -985,8 +985,14 @@
                 /* #276 A6-IN-12: the browser's emulated mousedown after a tap (touch controls on) is no mouse press: it replaced
                  * the record of a real mouse button held meanwhile (its hold then never ended) and set the sticky-cell button */
                 var _lmTouchCompat = _lmTouchCompatMouse(event);
-                if (!_lmTouchCompat)
+                if (!_lmTouchCompat) {
+                    /* A genuine up may be intercepted and still awaiting deferred cleanup. Finish that
+                     * press before replacing its record, including when the button was rebound meanwhile. */
+                    var previous = _lmMousePress[event.which];
+                    if (previous && previous.mouseUp)
+                        _lmMouseRelease(previous.mouseUp);
                     _lmMousePress[event.which] = _lmPressNew();
+                }
                 /* the click that brought the focus back runs no command (checked first: it is the first mousedown) */
                 var _lmFocusTake = _lmFocusClick(event);
                 /* clicking into the chat input or a HUD button/select must not split or feed */
@@ -1107,6 +1113,7 @@
                 var btnWhich = event.which, press = _lmMousePress[btnWhich];
                 if (!press || _lmTouchCompatMouse(event))
                     return;
+                press.mouseUp = event;
                 setTimeout(function () {
                     if (_lmMousePress[btnWhich] === press)
                         _lmMouseRelease(event);

@@ -3423,6 +3423,29 @@ if (groups.on()) {
                 h.c.onmouseup(e);
             }, emulated ? 'other:down,|,other:up' : 'other:down,other:up,|'
         ]),
+        /* DCE-25-A3-06: an intercepted real release must retire its own command even when
+         * a subsequent physical press (possibly rebound) arrives before deferred cleanup. */
+        ['deferred mouseup, rebind, new press before cleanup: both commands release once', (h) => {
+                const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+                h.c.onmousedown(e());
+                h.fire('win:mouseup', e());
+                h.c.hotkeys['MOUSE 4'] = 'hk-other';
+                h.c.onmousedown(e());
+                h.flush();
+                h.log.push('|');
+                h.c.onmouseup(e());
+            }, 'feed:down,feed:up,other:down,|,other:up'],
+        ['deferred mouseup then blur, new press before cleanup: old callback cannot release new press', (h) => {
+                const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+                h.c.onmousedown(e());
+                h.fire('win:mouseup', e());
+                h.fire('win:blur');
+                h.c.hotkeys['MOUSE 4'] = 'hk-other';
+                h.c.onmousedown(e());
+                h.flush();
+                h.log.push('|');
+                h.c.onmouseup(e());
+            }, 'feed:down,feed:up,other:down,|,other:up'],
         /* #276 A6-IN-16: a bare Ctrl on a hotkey field is bound when it is let go alone: Alt pressed meanwhile ends that */
         ['Ctrl then Alt on a hotkey field, Alt let go first, then Ctrl: nothing bound; Ctrl alone: CTRL bound', (h) => { const fld = { tagName: 'INPUT', className: 'custom-key-in', id: 'hk-other' }; h.down(17, { target: fld, code: 'ControlLeft' }); h.down(18, { target: fld, ctrlKey: true, altKey: true, code: 'AltLeft' }); h.up(18, { target: fld, ctrlKey: true, code: 'AltLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); h.log.push('|'); h.down(17, { target: fld, code: 'ControlLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); }, '|,bind:CTRL']
     ];
