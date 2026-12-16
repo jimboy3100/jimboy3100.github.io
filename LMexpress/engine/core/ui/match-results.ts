@@ -285,12 +285,17 @@
                  * the look and the hover are the .lm-go-btn rule below */
                 '<button type="button" id="lm-go-close" class="lm-go-btn" data-i18n-title="core.close" title="' + _lmTH('core.close', '') + '" data-i18n-aria-label="core.close" aria-label="' + _lmTH('core.close', '') + '" style="right:12px;font-size:18px;">' +
                 '<span aria-hidden="true">✕</span></button>' +
-                /* #200: the copy, share and picture buttons are Font Awesome 4.7 icons (the bundled set), not emoji */
-                '<button type="button" id="lm-go-copy" class="lm-go-btn" data-i18n-title="copyStats" title="' + _lmTH('copyStats', '') + '" data-i18n-aria-label="copyStats" aria-label="' + _lmTH('copyStats', '') + '" style="left:12px;"><i class="fa fa-clipboard" aria-hidden="true"></i></button>' +
-                '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" style="left:40px;"><i class="fa fa-link" aria-hidden="true"></i></button>' +
-                '<button type="button" id="lm-go-dlcard" class="lm-go-btn" data-i18n-title="game2.downloadCard" title="' + _lmTH('game2.downloadCard', '') + '" data-i18n-aria-label="game2.downloadCard" aria-label="' + _lmTH('game2.downloadCard', '') + '" style="left:68px;"><i class="fa fa-camera" aria-hidden="true"></i></button>' +
+                /* One header entry for all ways of sharing or saving the match statistics. */
+                '<button type="button" id="lm-go-share-toggle" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" aria-controls="lm-go-share-actions" aria-expanded="false" style="left:12px;"><i class="fa fa-share-alt" aria-hidden="true"></i></button>' +
                 '<div class="lm-go-title" style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
                 '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
+                '</div>' +
+
+                /* Share actions stay in the card's scroll flow and are hidden until requested. */
+                '<div id="lm-go-share-actions" class="lm-go-share-actions" hidden>' +
+                '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '"><i class="fa fa-link" aria-hidden="true"></i><span data-i18n="shareStats">' + _lmTH('shareStats', '') + '</span></button>' +
+                '<button type="button" id="lm-go-copy" class="lm-go-btn" data-i18n-aria-label="copyStats" aria-label="' + _lmTH('copyStats', '') + '"><i class="fa fa-clipboard" aria-hidden="true"></i><span data-i18n="copyStats">' + _lmTH('copyStats', '') + '</span></button>' +
+                '<button type="button" id="lm-go-dlcard" class="lm-go-btn" data-i18n-aria-label="game2.downloadCard" aria-label="' + _lmTH('game2.downloadCard', '') + '"><i class="fa fa-camera" aria-hidden="true"></i><span data-i18n="game2.downloadCard">' + _lmTH('game2.downloadCard', '') + '</span></button>' +
                 '</div>' +
 
                 /* Stats */
@@ -322,10 +327,10 @@
                     'width:24px;height:24px;margin:0;padding:0;border:0;display:flex;align-items:center;justify-content:center;' +
                     'border-radius:var(--lm-radius-s,4px);background:rgba(255,255,255,0.05);transition:color 0.15s}' +
                     '.lm-go-btn:hover,.lm-go-btn:focus-visible{color:' + vmc + ';background:rgba(255,255,255,0.1)}' +
-                    /* #200 review UI200-R06 follow-up: on a touch screen the header buttons have the shared control
-                     * size (ui-kit.js --lm-w-ctl, 36px on coarse pointers) instead of 24px; at that size the three on
-                     * the left would run into the title, so they sit in one row with the close button on the right
-                     * and the title below it (the card scrolls when the screen is short) */
+                    '.lm-go-share-actions[hidden]{display:none}' +
+                    '.lm-go-share-actions:not([hidden]){display:flex;flex-direction:column;gap:4px;padding:8px 12px;border-bottom:1px solid ' + vpc2 + '}' +
+                    '.lm-go-share-actions .lm-go-btn{position:static;width:100%;height:auto;min-height:var(--lm-w-ctl,28px);justify-content:flex-start;gap:8px;padding:6px 10px;text-align:left;line-height:1.3}' +
+                    /* The two header controls retain the shared touch size and the title has its own row. */
                     '@media (pointer:coarse){.lm-go-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px}' +
                     '.lm-go-head .lm-go-btn{position:static;width:var(--lm-w-ctl,36px);height:var(--lm-w-ctl,36px);font-size:16px}' +
                     '.lm-go-head #lm-go-close{order:1;margin-left:auto}.lm-go-head .lm-go-title{order:2;flex:1 0 100%}}' +
@@ -430,6 +435,14 @@
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });
             var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
             if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent()) return; if (_lmGoWatchSelf._lmWatchKiller()) dismissGameOver(); });
+            var shareToggle = document.getElementById('lm-go-share-toggle');
+            var shareActions = document.getElementById('lm-go-share-actions');
+            if (shareToggle && shareActions) shareToggle.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (!goControl.interact() || !shareToggle || !shareActions) return;
+                shareActions.hidden = !shareActions.hidden;
+                shareToggle.setAttribute('aria-expanded', String(!shareActions.hidden));
+            });
             var copyBtn = document.getElementById('lm-go-copy');
             if (copyBtn) copyBtn.addEventListener('click', function (e) {
                 e.stopPropagation();
@@ -452,10 +465,9 @@
                 if (typeof copy === 'function') copy(text, done);
                 else done(false);
             });
-            /* Share (the one share button; there was also a "Share match card" button): the match card
-             * image with the text and your link through the phone/browser share sheet, the text and
-             * link alone where files cannot be shared, else a tweet in a new tab. Cancelling the sheet
-             * is no error. Saving the image is the camera icon. */
+            /* Share action: the match card image with the text and link through the native share sheet,
+             * text and link alone where files cannot be shared, else a tweet in a new tab.
+             * Cancelling the sheet is no error. */
             /** @type {LmShareBtn | null} */
             var shareBtn: LmShareBtn | null = document.getElementById('lm-go-share');
             /* The share sheet needs the tap itself (a browser refuses it a moment later, Safari at
@@ -712,7 +724,7 @@
                 ctx.closePath();
             }
 
-            /* Download card button (camera icon in header) */
+            /* Download card action in the share panel. */
             /** @type {LmShareBtn | null} */
             var dlCardBtn: LmShareBtn | null = document.getElementById('lm-go-dlcard');
             if (dlCardBtn) dlCardBtn.addEventListener('click', function (e) {
