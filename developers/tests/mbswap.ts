@@ -9997,6 +9997,64 @@ if (groups.on()) {
         reg1 === reg2 && first === 5 && added.length === 5 && fns.size === 1 && types === 'focusin,input,keydown,mousedown,touchstart' && gctx['_lmMbDeathMenuAt'] === 0,
         JSON.stringify({ same: reg1 === reg2, first, total: added.length, fns: fns.size, latch: gctx['_lmMbDeathMenuAt'] }));
 }
+{
+    /* #240 skin-box account badges: Facebook and Google keep only their left icon (no duplicate F / G letter next to it) */
+    type El = { tagName: string; className: string; innerHTML: string; title: string; attrs: Record<string, string>; children: El[]; setAttribute(k: string, v: string): void; appendChild(c: El): void };
+    const mkEl = (tag: string): El => ({
+        tagName: tag.toUpperCase(), className: '', innerHTML: '', title: '', attrs: {}, children: [],
+        setAttribute(k: string, v: string) { this.attrs[k] = v; },
+        appendChild(c: El) { this.children.push(c); }
+    });
+    const badges: El[] = [mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div')];
+    const views = [
+        { policy: 'acc', wantProvider: 'facebook', provider: 'facebook', state: 'signedIn', slot: 2, pending: false, anon: false, want: null, acc: null },
+        { policy: 'acc', wantProvider: 'google', provider: 'google', state: 'reauth', slot: 3, pending: false, anon: false, want: null, acc: null },
+        { policy: 'acc', wantProvider: 'discord', provider: 'discord', state: 'signedIn', slot: 4, pending: false, anon: false, want: null, acc: null },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 5, pending: false, anon: false, want: null, acc: null }
+    ];
+    const jq = (sel: unknown) => {
+        if (sel === '#skins') return { length: 1 };
+        const m = typeof sel === 'string' && /^#profile-(\d+)$/.exec(sel);
+        if (m) {
+            const b = badges[Number(m[1])];
+            return {
+                length: b ? 1 : 0,
+                closest: () => b ? {
+                    length: 1,
+                    0: b,
+                    find: (c: string) => c === '.lm-pacc' ? [b.children.find((x) => x.className.indexOf('lm-pacc') >= 0)] : []
+                } : { length: 0 }
+            };
+        }
+        return { length: 0, closest: () => ({ length: 0 }) };
+    };
+    const app: Record<string, unknown> = {};
+    const pCtx: Record<string, unknown> = {
+        console, Math, Number, String, Object, Array,
+        document: {
+            getElementById: () => ({ id: 'lm-pacc-css' }),
+            createElement: (t: string) => mkEl(t)
+        },
+        $: jq, ogario: {}, application: app, profiles: [{}, {}, {}, {}],
+        _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s),
+        lmT: (k: string) => k === 'game2.pacc.guestShort' ? 'Guest' : k,
+        _lmG1e: (s: string) => String(s),
+        lmMbPaccView: (i: number) => views[i],
+        lmMbPaccName: (_a: unknown, p: string) => p,
+        lmMbPaccStateText: (st: string) => st
+    };
+    pCtx['window'] = pCtx;
+    vm.createContext(pCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8'), pCtx);
+    (app['_lmProfileAccBadges'] as () => void)();
+    const htmls = badges.map((b) => (b.children[0] ? b.children[0].innerHTML : ''));
+    const fbOk = htmls[0]!.includes('fa-facebook') && !htmls[0]!.includes('<span>F</span>');
+    const ggOk = htmls[1]!.includes('fa-google') && !htmls[1]!.includes('<span>G</span>');
+    const dcOk = htmls[2]!.includes('<span>D</span>') && !htmls[2]!.includes('fa-');
+    const guOk = htmls[3]!.includes('<span>Guest</span>') && !htmls[3]!.includes('fa-');
+    check('skin-box account badges render only the single left icon for Facebook (f) and Google (G) without duplicate F/G letters',
+        fbOk && ggOk && dcOk && guOk, JSON.stringify({ htmls }));
+}
 
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
