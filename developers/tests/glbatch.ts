@@ -599,6 +599,7 @@ interface GlEnv {
         indexedCells: Record<number, GlPageCell>;
         selected?: number | undefined;
         _isReplay?: boolean;
+        _lmConnState?: string;
         isLegendWorld?: boolean;
         serverType?: string;
         mapMinX?: number;
@@ -977,6 +978,7 @@ function rendererFactory(src: string): RendererBundle {
             'function lmMultiboxIdMaster() { return null; }\n' +
             /* (C100: env.activeSlot, the player the keys move in a case that switches it; else P1) */
             'function lmMultiboxControlledPlayer() { return env.activeSlot || 1; }\n' +
+            'function lmIsReplayConn(lm) { return !!(lm && (lm._lmConnState === "replay" || (typeof lm.ws === "string" && /^(?:wss?:\\/\\/)?imsolo\\.pro\\.replay(?:[:/?#]|$)/i.test(lm.ws)))); }\n' +
             parts.join('\n') + '\n' +
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
             'var R = ' + lit + ';\n' +
@@ -5026,12 +5028,12 @@ const VIDEO_PAGE = String.raw`
             await step('Teams, idle frames: still no upload', cells, bodyLook, { uploads: 0, frames: 12 });
             LM.gameMode = app.gameMode = ':ffa';
             await step('FFA again: the video pictures back (at most one upload a source)', cells, vidLook(null), { uploadsMax: 6 });
-            /* a replay: its socket (renderFrame's replay test: LM.ws names it) and LM._isReplay */
-            LM.ws = 'wss://replay.local/'; LM._isReplay = true; win.replayGreyScale = true;
+            /* a replay: its connection state (renderFrame sets LM._isReplay from LM._lmConnState === 'replay', RP-HOST) */
+            LM.ws = 'wss://imsolo.pro.replay/'; LM._lmConnState = 'replay'; LM._isReplay = true; win.replayGreyScale = true;
             await step('Replay grayscale: the ordered frame with the filter, Canvas2D grayscale(100%) of each picture', cells, vidLook('grayscale(100%)'), { uploads: 0, ord: true });
             win.replayGreyScale = false; win.replaySepia = true;
             await step('Replay sepia: Canvas2D sepia(100%) of each picture', cells, vidLook('sepia(100%)'), { uploads: 0, ord: true });
-            win.replaySepia = false; LM._isReplay = false; LM.ws = 'wss://live.local/';
+            win.replaySepia = false; LM._lmConnState = 'open'; LM._isReplay = false; LM.ws = 'wss://live.local/';
             await step('Replay ended: no filter left on the live cells', cells, vidLook(null), { uploads: 0 });
             /* Practice: the world is a two-cell snapshot without skins */
             LM.ws = 'lm-practice://local';
