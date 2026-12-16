@@ -13110,6 +13110,50 @@ if (groups.on()) {
         menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
 }
 
+/* #276 A2-GFX-01: the Screen Image (canvasbimg) is a rule of hud-bg.js's own stylesheet on the background canvas
+ * (#legendmod-render-background, made by render-scene-gate.js initOverlayCanvas), which every renderer shows; not
+ * on #canvas, which PixiJS hides (filter opacity(0)) and whose background initOverlayCanvas resets */
+{
+    const jqCalls: string[] = [];
+    const heads: Array<{ id: string; textContent: string }> = [];
+    const doc = {
+        head: { appendChild: (e: { id: string; textContent: string }) => { heads.push(e); return e; } },
+        getElementById: (id: string) => heads.find((e) => e.id === id) || null,
+        createElement: () => ({ id: '', textContent: '' })
+    };
+    const jq = (sel: string) => {
+        const o = { length: 1, val: () => '', attr: () => undefined, removeAttr() { }, text() { }, css() { jqCalls.push(sel); return o; } };
+        return o;
+    };
+    const cssUrl = (u: unknown) => {
+        const s = typeof u === 'string' ? u.trim() : '';
+        return !s || /^[a-z][a-z0-9+.-]*:/i.test(s) && !/^https?:/i.test(s) ? 'none' : 'url("' + s.replace(/"/g, '\\"') + '")';
+    };
+    const c: Record<string, unknown> = { console, JSON, String, Object, RegExp, document: doc, _lmCssUrl: cssUrl, lmT: (k: string) => k,
+        lmUtil: { lsGet: () => null, lsSet: () => true, lsWritable: () => true } };
+    c['window'] = c; c['$'] = c['jQuery'] = jq;
+    c['lmWinGet'] = (k: string) => c['_w_' + k]; c['lmWinSet'] = (k: string, v: unknown) => { c['_w_' + k] = v; };
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c);
+    const hudApply = (c['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme.hudApply;
+    const sheet = () => (doc.getElementById('lm-screen-image-css') || { textContent: '' }).textContent;
+    hudApply('canvasbimg', 'https://img.example/screen.png');
+    const on = sheet() === '#legendmod-render-background{background-image:url("https://img.example/screen.png") !important;background-size:cover !important;background-position:center !important}' &&
+        c['_w_canvasbimg'] === 'https://img.example/screen.png';
+    const notCanvas = jqCalls.every((s) => s !== '#canvas');
+    hudApply('canvasbimg', 'javascript:alert(1)');
+    const invalidCleared = sheet() === '';
+    hudApply('canvasbimg', 'https://img.example/b.png');
+    hudApply('canvasbimg', '');
+    const cleared = sheet() === '' && heads.length === 1;
+    /* the canvas the rule names is the background canvas initOverlayCanvas makes; PixiJS hides #canvas only */
+    const gate = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-scene-gate.js'), 'utf8');
+    const layer = /backgroundCanvas\.id =\s*'legendmod-render-background'/.test(gate) && /parent\.insertBefore\(\s*backgroundCanvas,\s*this\.canvas\s*\)/.test(gate);
+    const res = { on, notCanvas, invalidCleared, cleared, layer };
+    check('#276 A2-GFX-01: the Screen Image is a stylesheet rule on the background canvas every renderer shows (#legendmod-render-background, cover), not on the #canvas PixiJS hides; an empty or refused address removes it, one stylesheet',
+        Object.values(res).every(Boolean), J({ res, sheet: sheet(), jqCalls }));
+}
+
 groups.done();
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

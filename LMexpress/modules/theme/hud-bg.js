@@ -65,15 +65,36 @@
     }
     /* ---- the fields ----------------------------------------------------- */
     /* by storage key (also the name of the legacy global): the <input>, the HUD element and the kind
-     * ('bg' a background picture, 'canvas' the screen background: opacity 1 + cover, 'text' an <h5> title) */
+     * ('bg' a background picture, 'canvas' the screen background: cover, screenImage, 'text' an <h5> title) */
     var FIELDS = {
         minimapbckimg: ['#minimapPicture', '#minimap-hud', 'bg'],
         leadbimg: ['#leadbPicture', '#leaderboard-hud', 'bg'],
         teambimg: ['#teambPicture', '#top5-hud', 'bg'],
-        canvasbimg: ['#canvasPicture', '#canvas', 'canvas'],
+        canvasbimg: ['#canvasPicture', '#legendmod-render-background', 'canvas'],
         leadbtext: ['#leadbtext', '#leaderboard-hud > h5', 'text'],
         teambtext: ['#teambtext', '#top5-hud > h5', 'text']
     };
+    /**
+     * #276 A2-GFX-01: the Screen Image is the CSS picture of the background canvas (render-scene-gate.js
+     * initOverlayCanvas, #legendmod-render-background: the custom background's layer, under the game drawing),
+     * which every renderer shows. It was on #canvas, which PixiJS hides (filter opacity(0)) and whose background
+     * initOverlayCanvas resets. A rule of its own stylesheet, not an inline style: it holds whenever that canvas
+     * is made, and wins over the canvas's inline background:transparent. 'none' removes it.
+     * @param {string} sel @param {string} css a CSS url() or 'none'
+     */
+    function screenImage(sel, css) {
+        var st = document.getElementById('lm-screen-image-css');
+        if (!st) {
+            if (css === 'none')
+                return;
+            st = document.createElement('style');
+            st.id = 'lm-screen-image-css';
+            (document.head || document.documentElement).appendChild(st);
+        }
+        var rule = css === 'none' ? '' : sel + '{background-image:' + css + ' !important;background-size:cover !important;background-position:center !important}';
+        if (st.textContent !== rule)
+            st.textContent = rule;
+    }
     /**
      * Shows a value: the legacy global, then the picture or the title. An empty title puts back the heading's
      * own text (kept the first time a title replaced it): from a theme (#212, setHudPictures) and from its field
@@ -84,9 +105,7 @@
         var f = FIELDS[storageKey];
         window.lmWinSet(storageKey, val);
         if (f[2] === 'canvas') {
-            var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none';
-            $(f[1]).css({ 'background-image': css === 'none' ? '' : css, opacity: css === 'none' ? '' : 1,
-                'background-size': css === 'none' ? '' : 'cover' });
+            screenImage(f[1], typeof _lmCssUrl === 'function' ? _lmCssUrl(val) : 'none');
         }
         else if (f[2] === 'text') {
             var $h = $(f[1]);
