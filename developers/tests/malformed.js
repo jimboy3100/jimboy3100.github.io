@@ -653,6 +653,25 @@ function same(kind, pre, bad) {
     feed(world([[11, 900]], [{ id: 11, x: 120, y: 220, size: 123 }], [12], false));
     delete L.g.lmCounters;
     check('a dropped world update counts invalidPackets once, a whole one nothing', inv.join() === 'invalidPackets,invalidPackets');
+    /* DCE-25-A2-03: use existing rejected/valid world fixtures, no extra packet workload. */
+    const layoutReports = [];
+    let layoutOn = true;
+    L.g['lmDiag'] = { enabled: () => layoutOn };
+    L.g['lmDiagCode'] = (code, why, _ctx, ev) => layoutReports.push({ code, why, ev });
+    reset(L, 'agario');
+    L._lmWuBadAt = 0;
+    feed(noEnd);
+    feed(remPartial);
+    const layoutStamp = L._lmWuBadN;
+    layoutOn = false;
+    L._lmWuBadAt = 0;
+    feed(noEnd);
+    delete L.g['lmDiag'];
+    delete L.g['lmDiagCode'];
+    check('DCE-25-A2-03 layout rejection reports one bounded sample, OFF retains count without report', layoutReports.length === 1 && layoutReports[0]?.code === 'world.packet-rejected' &&
+        layoutReports[0]?.why === 'world-layout' && layoutReports[0]?.ev['op'] === 16 &&
+        layoutReports[0]?.ev['server'] === 'agario' && !('bytes' in layoutReports[0].ev) &&
+        L._lmWuBadN === (layoutStamp || 0) + 1);
     /* Expanding Land identity memory is not touched by a cut-short eat list or record */
     reset(L, 'expandingland');
     feed(EL[0]);
@@ -4522,6 +4541,49 @@ let fmInflateProbe = () => Promise.resolve();
     L['_lmOwnDeathCheck'] = origCheck;
     const agarAbsentOk = L.playerCellIDs.length === 0 && !L['play'] && ownDeathCalled === 1;
     check('#134 LM-B08/B09/B11/B16: Garix fault isolation, Sigmally/Garix fault-death carry & absent own ID cleanup (' + gxRes + '/' + sigRes + '/' + agarAbsentOk + ')', gxRes === '111' && sigRes === '11' && agarAbsentOk);
+    /* DCE-25-A2-04: old private-world commit/fault tails must not touch the replacement. */
+    const oldHooks = L.g['_lmHooks'], oldFault = L['_lmWuFault'];
+    const app = L.g['application'];
+    const oldDeath = app.onPlayerDeath;
+    let staleDeath = 0, staleFault = 0;
+    app.onPlayerDeath = () => { staleDeath++; };
+    L['_lmWuFault'] = () => { staleFault++; };
+    try {
+        const outcomes = [];
+        for (const kind of ['garix', 'sigmally'])
+            for (const throws of [false, true]) {
+                reset(L, kind);
+                L['socket'] = {};
+                L['_connectSeq'] = 1;
+                L.g['_lmHooks'] = { has: (n) => n === 'worldCommitted', emit() {
+                        L['socket'] = {};
+                        L['_connectSeq'] = 2;
+                        L.indexedCells = {};
+                        L['_lmLastWorldUpdate'] = 99;
+                        L['play'] = true;
+                        L['removePlayerCell'] = true;
+                        if (throws)
+                            throw new Error('hook replaced owner');
+                    } };
+                let ret, err = '';
+                try {
+                    ret = kind === 'garix' ? L.garixUpdateCells(view(gx([], [], [], [])), 1) : L._handleSigmallyCellUpdate(view(sig([], [], [])));
+                }
+                catch (e) {
+                    err = e.message;
+                }
+                outcomes.push((throws ? err === 'hook replaced owner' : ret === false) &&
+                    L['_connectSeq'] === 2 && L['_lmLastWorldUpdate'] === 99 && L['play'] === true);
+            }
+        check('DCE-25-A2-04 private world commit hook replacement has no stale death or fault recovery', outcomes.every(Boolean) && staleDeath === 0 && staleFault === 0);
+    }
+    finally {
+        L.g['_lmHooks'] = oldHooks;
+        L['_lmWuFault'] = oldFault;
+        app.onPlayerDeath = oldDeath;
+        delete L['socket'];
+        delete L['_connectSeq'];
+    }
 }
 /* ---- 15. #134 Batches 5-6 regressions (LM-B18..B27) ---- */
 {
@@ -4706,6 +4768,7 @@ let fmInflateProbe = () => Promise.resolve();
         _senpaClients: { 1: { name: 'old', color: 0, team: '', isBot: false } },
         _senpaPlayers: { 1: { clientID: 1, color: 1, skin: '' } },
         _lmSenpaWorldWalk: spCtx.window['legendmod']['_lmSenpaWorldWalk'],
+        _lmWuSame(sock, seq, world) { return this['socket'] === sock && (Number(this['_connectSeq']) || 0) === seq && (world === undefined || this['indexedCells'] === world); },
         megaFFAscore() { }, translateX() { throw new Error('injected transform fault'); }, translateY: (v) => v,
         indexedCells: { 7: vic }, cells: [], food: [], viruses: [], playerCells: [], playerCellIDs: [], _playerCellIDSet: new Set(),
         removePlayerCell: false, countPps() { }, rgb2Hex: () => '#000',
@@ -4721,6 +4784,7 @@ let fmInflateProbe = () => Promise.resolve();
         spConn['_senpaPlayers'][1].color === 1 && spConn['badPkts'] === 2;
     // Senpa case 20 fault during add/transform still applies removal of ID 7
     const w20 = writer().u8(20).u16(0).u16(1).u32(8).u32(100).u32(100).u16(50).u8(1).u16(0).u16(1).u32(7).b;
+    spConn['_lmLastWorldUpdate'] = 7;
     let b22Caught = '';
     try {
         spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
@@ -4729,6 +4793,25 @@ let fmInflateProbe = () => Promise.resolve();
         b22Caught = e.message;
     }
     check('#134 LM-B21/B22: Senpa metadata atomic rejection and world fault deletion recovery', b21Ok && b22Caught === 'injected transform fault' && !spConn['indexedCells'][7] && !!vic.removed);
+    const failedWorldStamp = spConn['_lmLastWorldUpdate'];
+    spConn['translateX'] = (v) => v;
+    spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
+    check('DCE-25-A2-02 Senpa commit advances freshness; aborted apply does not', failedWorldStamp === 7 && Number(spConn['_lmLastWorldUpdate']) > 7);
+    let spCommitted = 0;
+    spCtx.window['_lmHooks'] = { has: () => true, emit: () => { spCommitted++; } };
+    spConn['socket'] = {};
+    spConn['_connectSeq'] = 1;
+    const replacementCell = { removed: false, removeCell() { this.removed = true; } };
+    spConn['translateX'] = (v) => {
+        spConn['socket'] = {};
+        spConn['_connectSeq'] = 2;
+        spConn['indexedCells'] = { 7: replacementCell };
+        spConn['_lmLastWorldUpdate'] = 99;
+        return v;
+    };
+    spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
+    check('DCE-25-A2-05 Senpa replacement during apply preserves new world and freshness', spCommitted === 0 && spConn['_lmLastWorldUpdate'] === 99 && !replacementCell.removed &&
+        Object.keys(spConn['indexedCells']).join() === '7');
     /* LM-B26: Spect._lmAdoptOwn rejects virus & ejected mass + LM-B23 flush fault isolation */
     const uCtx = {
         window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: { indexedCells: {}, viruses: [], playerCellsMulti: [] }, profiles: [{ nick: 'P', color: '#111' }] },

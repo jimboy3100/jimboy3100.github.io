@@ -36,7 +36,7 @@
             try {
                 /* when the page handled the last message (the play gate, lmPlayBlockReason) */
                 var _lmNd = this._lmND;
-                if (_lmNd)
+                if (_lmNd && _lmNd.live && (!_lmNd.seq || _lmNd.seq === (this._connectSeq || 0)))
                     _lmNd.msgAt = performance.now();
                 var _lmRawMsg = (message && typeof message === 'object' && 'data' in message) ? message.data : message;
                 var _lmMsgBytes = _lmRawMsg ? (typeof _lmRawMsg.byteLength === 'number' ? _lmRawMsg.byteLength : (typeof _lmRawMsg.length === 'number' ? _lmRawMsg.length : 0)) : 0;

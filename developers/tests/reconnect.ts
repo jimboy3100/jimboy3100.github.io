@@ -5197,7 +5197,7 @@ groups.on() && (() => {
     };
     const scope = new Proxy(base, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined : (typeof k === 'string' && k in t ? t[k] : stub) });
     interface Op16Lm {
-        _lmOp16(d: DataView): void; accept: boolean; _lmWuBadN: number; _reconnAttempts: number; _reconnStartTime: number; pps: number;
+        _lmOp16(d: DataView): void; _lmWuRx(): void; accept: boolean; _lmWuBadN: number; _reconnAttempts: number; _reconnStartTime: number; pps: number;
         _lmND: { live: boolean; seq: number; msgAt: number; wMsgAt: number; worldApplied: boolean };
     }
     const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {'), block(src, '        _lmConnStable() {')].join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
@@ -5217,6 +5217,18 @@ groups.on() && (() => {
     const accepted = lm._lmND.worldApplied && lm._lmND.wMsgAt === 9000 && lm._reconnAttempts === 0 && lm._reconnStartTime === 0 && marks.join() === 'lm:first-world-update';
     check('#146 B38: a rejected world update marks no world applied and keeps the reconnect budget; an accepted one marks it and resets the budget',
         rejected && accepted, JSON.stringify({ rejected, accepted, nd: lm._lmND, att: lm._reconnAttempts, marks }));
+    /* DCE-25-A2-08: stale/ended diagnostic owners cannot advance world readiness or reset retry budget. */
+    const oldMarks = marks.length;
+    lm._reconnAttempts = 6; lm._reconnStartTime = 1000;
+    Object.assign(lm._lmND, { live: true, seq: 2, wMsgAt: 50, worldApplied: false });
+    lm._lmWuRx();
+    const stale = lm._lmND.wMsgAt === 50 && !lm._lmND.worldApplied && lm._reconnAttempts === 6;
+    Object.assign(lm._lmND, { live: false, seq: 3, wMsgAt: 50, worldApplied: false });
+    lm._lmWuRx();
+    check('DCE-25-A2-08 stale and ended world readiness cannot change retry budget',
+        stale && lm._lmND.wMsgAt === 50 && !lm._lmND.worldApplied && lm._reconnAttempts === 6 &&
+        lm._reconnStartTime === 1000 && marks.length === oldMarks);
+
 })();
 
 
@@ -5381,6 +5393,7 @@ groups.on() && (() => {
     installAdapters(scope);
     const parts = [
         srcAst.members('LM/onOpen', 'onError'),
+        block(src, '        _lmResetFreezeDetector() {'),
         block(src, '        _lmNetDiagStart() {'),
         block(src, '        _lmNetDiagEnd() {'),
         block(src, '        _lmWuRx() {'),
@@ -5391,7 +5404,7 @@ groups.on() && (() => {
     ];
     const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
         _connectSeq: 1, serverType: 'agario', integrity: true, connectionIntegrity: true, protocolVersion: 23, clientVersion: 31200,
-        _lmConnTo() { }, _lmConnWatch() { }, _lmConnCloseStart() { }, _lmResetFreezeDetector() { }, flushCellsData() { }, _clearKeepalives() { },
+        _lmConnTo() { }, _lmConnWatch() { }, _lmConnCloseStart() { }, flushCellsData() { }, _clearKeepalives() { },
         createView: (n: number) => new DataView(new ArrayBuffer(n)), isSocketOpen(this: WorldLM) { return !!(this.socket && this.socket.readyState === 1); }
     }) as unknown as WorldLM & {
         _connOpenTime: number;
@@ -5433,8 +5446,34 @@ groups.on() && (() => {
     const wuDeferredReset = lm._reconnAttempts === 0 && lm._reconnStartTime === 0;
     /* Close logs non-secret phase & flags before clearing _lmND */
     lm._connectSeq = 4; lm.onOpen(); lm._lmND.rx241 = false;
+    /* DCE-25-A2-01: use the real reset and a slow cleanup callback; pre-close evidence is immutable. */
+    const closeEvidence: Array<Record<string, unknown>> = [];
+    win['lmDiagCode'] = (_code: string, _why: string, _ctx: unknown, ev: Record<string, unknown>) => { closeEvidence.push(ev); };
+    nowRef.ms = 26750;
+    win['_tabShownAt'] = 25750;
+    Object.assign(lm, { _lmLastRxOp: 16, _lmLastTxOp: 17 });
+    lm.flushCellsData = () => { nowRef.ms += 2500; win['_tabShownAt'] = nowRef.ms; };
     lm.onClose({ code: 1006, wasClean: false });
+    const closeEv = closeEvidence[0];
+    check('DCE-25-A2-01 close evidence retains pre-reset opcode and elapsed time',
+        closeEvidence.length === 1 && closeEv?.['lastRxOp'] === 16 && closeEv?.['lastTxOp'] === 17 &&
+        closeEv?.['openMs'] === 750 && closeEv?.['visAgeMs'] === 1000 &&
+        (lm as unknown as Record<string, unknown>)['_lmLastRxOp'] === undefined &&
+        (lm as unknown as Record<string, unknown>)['_lmLastTxOp'] === undefined,
+        JSON.stringify(closeEv));
     const closeLogOk = logs.some((l) => /phase=pre-241/.test(l) && /seq=4/.test(l) && /tx254=true/.test(l) && /rx241=false/.test(l) && !/token/i.test(l));
+    /* DCE-25-A2-06: the private close report agrees with the actual exhausted/retry decision. */
+    closeEvidence.length = 0;
+    lm.flushCellsData = () => { };
+    lm.serverType = 'expandingland'; lm.integrity = false; lm.connectionIntegrity = false;
+    lm.ws = 'wss://example.test/'; lm._reconnAttempts = 8; lm._reconnStartTime = nowRef.ms - 1000;
+    lm.onClose({ code: 1006, wasClean: false });
+    const stopped = closeEvidence[0]?.['next'] === 'stop' && !lm._reconnTimer;
+    closeEvidence.length = 0; lm._reconnAttempts = 2; lm._reconnStartTime = nowRef.ms - 1000;
+    lm.onClose({ code: 1006, wasClean: false });
+    check('DCE-25-A2-06 private retry report agrees with actual budget outcome',
+        stopped && closeEvidence[0]?.['next'] === 'retry' && !!lm._reconnTimer);
+
     check('#81 CE-11: phase classification, non-secret close log, stability readiness gate and deferred world reset',
         phConnecting === 'connecting' && phHandshakeFail === 'handshake-sends-failed' && phPre241 === 'pre-241' &&
         phKeyFail === 'key-generation-failed' && phPreWorld === 'pre-world' && phActive === 'active' &&
@@ -21567,16 +21606,17 @@ groups.on() && (() => {
                     onPlayerSpawn() { gxFx.push('onSpawn'); }
                 },
                 _lmHooks: { emit(ev: string) { gxFx.push('hook:' + ev); } },
-                lmIdxOf: () => 0, legendmod: gxLm, LM: gxLm, ogario: gxLm
+                lmIdxOf: () => -1, legendmod: gxLm, LM: gxLm, ogario: gxLm
             };
             gxCtx['window'] = gxCtx;
             vm.createContext(gxCtx);
             vm.runInContext(oclJs, gxCtx);
+            let staleOwnAdds = 0; gxLm['_lmOwnCellAdded'] = () => { staleOwnAdds++; };
             const gxAdopt = vm.runInContext('({' + sourceAst.symbols(rd('LMexpress/engine/core/world/private-world-updates.js'), 'private-world-updates.js').symbol('_lmGarixOwnAdopt') + '})', gxCtx) as { _lmGarixOwnAdopt(this: unknown, c: unknown, col: string | null): void };
             gxAdopt._lmGarixOwnAdopt.call(gxLm, { id: 7 }, '#ff0000');
             check('#253 ROOT-A02-04: Garix starts P1\'s life through the shared owner: a connection replaced by the menu hide gets no spawn or bots, and no acknowledgement (Garix sends none)',
                 gxFx.join() === 'endsSpec,hideMenu' && gxLm['_lmLife'] === 1 && gxLm['_lmSpawnRetrySeq'] === undefined &&
-                (gxCtx['userBots'] as { isAlive: boolean }).isAlive === false,
+                (gxCtx['userBots'] as { isAlive: boolean }).isAlive === false && staleOwnAdds === 0,
                 JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
 
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
