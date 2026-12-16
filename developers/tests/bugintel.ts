@@ -870,7 +870,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             'login.failed': 'LMexpress/engine/master/master-oauth.ts', 'shop.purchase-failed': 'LMexpress/engine/core/world/proto-skins.ts',
             'caught.render': 'LMexpress/engine/core/render/render-2d-overlays.ts', 'caught.connect': 'LMexpress/engine/core/world/ws-client.ts',
             'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts',
-            'storage.flush-failed': 'LMexpress/modules/utils/_namespace.ts',
+            'storage.flush-failed': 'LMexpress/modules/utils/_namespace.ts', 'storage.merge-conflict': 'LMexpress/modules/utils/_namespace.ts',
             'replay.clip-empty': 'LMexpress/modules/replaystudio/replaystudio-ui.ts', 'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts'
         };
         const missing = Object.keys(owners).filter((c) => !new RegExp('lmDiagCode\\([\'"]' + c.replace(/\./g, '\\.') + '[\'"]').test(fs.readFileSync(path.join(root, owners[c] || ''), 'utf8')));
@@ -2579,6 +2579,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         dCtx21.run('legendmod = { serverType: "agario", play: true, playerCells: [1], isSocketOpen: function () { return true; } };');
         dCtx21.run('lmDiagSetEnabled(true); lmDiagOp("ws-lifecycle", "retry", "connecting"); lmDiagDecision("ws-actions", "canSplit", "not-ready", "no-owned-cells");');
         dCtx21.run('lmDiagCode("storage.flush-failed", "quota", { state: "playing", vis: "visible" }, { stage: "flush", outcome: "quota", obj: "storage", state: "playing", vis: "visible" });');
+        dCtx21.run('lmDiagCode("storage.merge-conflict", undefined, undefined, { stage: "write", outcome: "refused", obj: "storage" });');
         dCtx21.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 1, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
         dCtx21.run('lmDiagCode("perf.long-task", "visible", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2" });');
         const phases = ['world', 'hello', 'opened', 'never-opened', 'not-created'];
@@ -2600,7 +2601,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const v1KeysAllowed = new Set(['obj', 'close', 'clean', 'phase', 'tries', 'max', 'nRefused', 'nNoOpen', 'nOpen', 'nWorld', 'worldAgeS', 'episodeS', 'net', 'vis', 'next', 'main', 'tiles', 'tilesOpen']);
         const v1ShapeClean = v1Parsed.v === 1 && v1Parsed.incidents.every((inc) => {
             if (inc['evOther'] !== undefined || inc['ops'] !== undefined || inc['state'] !== undefined || inc['decision'] !== undefined || inc['errType'] !== undefined || inc['stackTotal'] !== undefined || inc['cause'] !== undefined) return false;
-            if (inc['src'] === 'storage.flush-failed') return false;
+            if (inc['src'] === 'storage.flush-failed' || inc['src'] === 'storage.merge-conflict') return false;
             if (Array.isArray(inc['at']) && inc['at'].length > 5) return false;
             if (inc['ev'] !== undefined) {
                 if (inc['src'] !== 'fullmap.reconnect-gave-up' && inc['src'] !== 'multibox.reconnect-gave-up') return false;
@@ -3119,16 +3120,22 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const telAdmin = srvTel.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }).body as { summary?: { rejected?: number; rejectedReasons?: Record<string, number> } };
         const refInc = telBatch.incidents.find((x) => x.src === 'world.refused');
         const stallTelInc = telBatch.incidents.find((x) => x.src === 'world.stall');
-        check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp), and server rejectedReasons counters',
+        telCtx.run('lmDiagCode("storage.merge-conflict", undefined, undefined, { stage: "write", outcome: "refused", obj: "storage" });');
+        const mergeBatch = JSON.parse((telCtx.run('lmDiagBuild()') as { body: string }).body) as { incidents: Array<{ src: string; ev?: Record<string, unknown> }> };
+        const mergePost = srvTel.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 't5', body: JSON.stringify({ ...mergeBatch, batchId: 'telmerge0000000001' }) });
+        const mergeInc = mergeBatch.incidents.find((x) => x.src === 'storage.merge-conflict');
+        check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp), storage.merge-conflict, and server rejectedReasons counters',
             subScopesWired &&
             telPost.status === 202 &&
+            mergePost.status === 202 &&
+            mergeInc?.ev?.['stage'] === 'write' && mergeInc?.ev?.['outcome'] === 'refused' && mergeInc?.ev?.['obj'] === 'storage' &&
             refInc?.ev?.['openMs'] === 42 && refInc?.ev?.['visAgeMs'] === 1250 && refInc?.ev?.['lastRxOp'] === 241 && refInc?.ev?.['lastTxOp'] === 255 &&
             stallTelInc?.ev?.['visAgeMs'] === 900 &&
             telAdmin.summary?.rejected === 3 &&
             telAdmin.summary?.rejectedReasons?.['report.schema'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['report.settings'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['config.schema'] === 1,
-            { subScopesWired, telPost: telPost.status, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
+            { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     } catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && (err as Error).stack || err));
     }

@@ -153,7 +153,8 @@ exports.DIAG_CODES = Object.freeze({
     'world.illegal-step': { component: 'world', category: 'errors' },
     'multibox.illegal-step': { component: 'multibox', category: 'errors' },
     'fullmap.illegal-step': { component: 'multibox', category: 'errors' },
-    'storage.flush-failed': { component: 'settings', category: 'errors' }
+    'storage.flush-failed': { component: 'settings', category: 'errors' },
+    'storage.merge-conflict': { component: 'settings', category: 'errors' }
 });
 /* #264 DCE-02: what each code's boundary expects and what the code means was observed instead (fixed text of this
  * service, the same for every report; the reason word of the report says which case).
@@ -193,7 +194,8 @@ const EXPECT = Object.freeze({
     'world.illegal-step': ['main connection transitions follow ws-lifecycle.ts _lmConnTable', 'an out-of-table step was rejected at _lmConnTo'],
     'multibox.illegal-step': ['multibox unit transitions follow mb-players.ts unitTable', 'an out-of-table step was rejected at lmStateTable'],
     'fullmap.illegal-step': ['Full Map / spectator tile transitions follow spect.ts _lmTileTable', 'an out-of-table step was counted at lmStateTable'],
-    'storage.flush-failed': ['dirty lmStore document writes persist and verify on readback', 'storage write or post-write readback verification failed']
+    'storage.flush-failed': ['dirty lmStore document writes persist and verify on readback', 'storage write or post-write readback verification failed'],
+    'storage.merge-conflict': ['conflicting tab edits merge within section size and validation rules', 'a conflicting section merger threw or failed validation/size check, leaving the newer stored section unchanged']
 });
 /* #264 DCE-02: a code's reason or stage and a resource's kind: one fixed word (the client's LM_DIAG_WHY); a resource
  * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
@@ -533,6 +535,7 @@ exports.EVIDENCE = Object.freeze({
     'caught.settings': OP_EVIDENCE,
     'settings.save-failed': OP_EVIDENCE,
     'storage.flush-failed': OP_EVIDENCE,
+    'storage.merge-conflict': OP_EVIDENCE,
     'challenges.ledger-failed': OP_EVIDENCE,
     'challenges.ledger-corrupt': OP_EVIDENCE,
     'replay.library-failed': OP_EVIDENCE,
@@ -554,6 +557,7 @@ exports.PRODUCERS = Object.freeze({
     'loader.feature-failed': 'LMexpress/engine/core/loader/feature-loaders.ts L.load (script download error or 20 s timeout while online)',
     'settings.save-failed': 'LMexpress/engine/core/app/app-settings-storage.ts application#saveSettings (storage refusal or read-blocked state)',
     'storage.flush-failed': 'LMexpress/modules/utils/_namespace.ts LmStore#failed (unified document flush write or readback verification failed)',
+    'storage.merge-conflict': 'LMexpress/modules/utils/_namespace.ts LmStore#flush (cross-tab section merge threw or failed rule/size validation)',
     'challenges.ledger-failed': 'LMexpress/challenges/core/live.ts challenge live ledger init/write catch (storage write/read error)',
     'challenges.ledger-corrupt': 'LMexpress/challenges/core/live.ts challenge live ledger init catch (corrupt saved ledger)',
     'replay.library-failed': 'LMexpress/modules/replaystudio.ts libError (IndexedDB open/transaction failure)',

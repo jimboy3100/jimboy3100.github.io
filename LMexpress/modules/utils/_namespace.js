@@ -581,7 +581,7 @@
             if (held.length) {
                 try {
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('storage.merge-conflict');
+                        window.lmDiagCode('storage.merge-conflict', undefined, undefined, { stage: 'write', outcome: 'refused', obj: 'storage' });
                 }
                 catch (e) { }
             }

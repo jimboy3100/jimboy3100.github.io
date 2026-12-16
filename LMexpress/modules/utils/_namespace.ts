@@ -425,7 +425,7 @@
             var told = this.adopt(back, false);
             merged.forEach(function (m) { if (told.indexOf(m) < 0) told.push(m); });
             told.forEach((c) => this.emit(c));
-            if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict'); } catch (e) { } }
+            if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict', undefined, undefined, { stage: 'write', outcome: 'refused', obj: 'storage' }); } catch (e) { } }
             return !held.length;
         }
         /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.
