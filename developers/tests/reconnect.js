@@ -14914,6 +14914,18 @@ groups.on() && (function teamRelayTransports() {
         const codec = win['lmPpv7Codec'];
         check('#246 voice page: loading opens no socket and no microphone; the invitation fills room, tag and party (no password) and leaves the address', !!pageApi && FakeWs.all.length === 0 && gum === 0 && els.get('vp-server').value === 'tok1' && els.get('vp-tag').value === 'TAG' &&
             els.get('vp-party').value === 'P1' && els.get('vp-pass').value === '' && historyCalls.length === 1, JSON.stringify({ api: !!pageApi, ws: FakeWs.all.length, gum, history: historyCalls.length }));
+        {
+            /* #246 Legend Voice userscript (legend-voice.user.js): agar.io only, nothing on a Legend Mod page; it loads this
+             * page's own adapter and core by URL (no second voice), listens on join (data-listen-on-join), picks the room from
+             * the party address, and never touches the game's socket */
+            const usSrc = rdv('LMexpress/addons/legend-voice.user.js');
+            const us = require(path.join(root, 'LMexpress/addons/legend-voice.user.js'));
+            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the page adapter and shared core by URL, the party of the address as the room, no game socket', /\/\/ @match\s+https:\/\/agar\.io\/\*\n/.test(usSrc) && /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/legend-voice\.user\.js\n/.test(usSrc) &&
+                /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/WebSocket|\?v=/.test(usSrc) && /data-listen-on-join/.test(usSrc) &&
+                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,lib/lm-voice-page.js' &&
+                us.partyFromHash('#ab12cd') === 'AB12CD' && us.partyFromHash('#join=xyz') === '' && us.partyFromHash('') === '' &&
+                us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ') === '6aav8jr', JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
+        }
         const ops = (w) => w.sent.map((b) => b[0]);
         const is48 = (b, sub) => b[0] === 48 && b[1] === sub;
         const frame48 = (sub, json) => { const p = new TextEncoder().encode(JSON.stringify(json)); const f = new Uint8Array(2 + p.length); f[0] = 48; f[1] = sub; f.set(p, 2); return f; };
@@ -14941,6 +14953,16 @@ groups.on() && (function teamRelayTransports() {
         const stun = (pc) => !!pc && JSON.stringify(pc.config['iceServers']).indexOf('stun:') >= 0 && pc.config['iceTransportPolicy'] === undefined;
         check('#246 voice page: the camera m-line goes only to a peer that announced the camera (VP8 only); the others stay audio only', FakePc.all.length === 2 && kinds(pcB) === 'audio,video' && kinds(pcC) === 'audio' && stun(pcB) &&
             JSON.stringify(pcB.tr[1].prefs) === JSON.stringify([{ mimeType: 'video/VP8' }]) && w1.sent.filter((b) => is48(b, 4)).length === 2, JSON.stringify({ pcs: FakePc.all.length, b: kinds(pcB), c: kinds(pcC) }));
+        {
+            /* #246 userscript: the speaker volume of everyone scales each person's own volume (the shared core) */
+            const vm2 = pageApi.mesh;
+            vm2.setPeerVolume('b1', 0.5);
+            vm2.setOutputVolume(0.5);
+            const vb = vm2.peers.get('b1').audio.volume, vc = vm2.peers.get('c2').audio.volume;
+            vm2.setOutputVolume(1);
+            vm2.setPeerVolume('b1', 1);
+            check('#246 Legend Voice: the speaker volume scales every person\'s volume and goes back', vb === 0.25 && vc === 0.5 && vm2.peers.get('b1').audio.volume === 1, JSON.stringify({ vb, vc }));
+        }
         click('vp-cam');
         await tick3();
         const camTrack = pcB.tr[1].sender.track;
