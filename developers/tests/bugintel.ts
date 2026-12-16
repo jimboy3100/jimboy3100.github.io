@@ -3311,7 +3311,9 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             var tGh = fz.enterScope(49, 0); window._advance = 7075; fz.leaveScope(tGh, false);
             fz.leaveScope(tGd, false);
             fzApi.rafOut(7075, false);
-            return fz.summarizeInterval(7000, 7075);
+            /* Async RAF skinUploadTick outside rafIn/rafOut: must still summarize by [a, b] */
+            var tSu = fz.enterScope(55, 0); window._advance = 7100; fz.leaveScope(tSu, false);
+            return fz.summarizeInterval(7000, 7100);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubTextPack = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
@@ -3464,6 +3466,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiTick' && sc.exclusiveMs === 45) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-fx.ts:ghostMask' && sc.exclusiveMs === 30) &&
+                (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-skin-gpu.ts:skinUploadTick' && sc.exclusiveMs === 25) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textMesh' && sc.exclusiveMs === 40) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:ordSlot' && sc.exclusiveMs === 30) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-gl.ts:textRawReset' && sc.exclusiveMs === 25) &&

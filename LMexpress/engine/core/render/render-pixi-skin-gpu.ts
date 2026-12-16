@@ -235,6 +235,8 @@
             var tick = this._lmSkinUpTick || (this._lmSkinUpTick = function (stamp) {
                 self._lmSkinRaf = 0;
                 var q = self._lmSkinReady || [];
+                var _fzUpTk = window.clientProfiler && window.clientProfiler.freeze, _fzUpTkTok = 0;
+                try { if (_fzUpTk && (_fzUpTk.diagnosticOnly || _fzUpTk.on) && _fzUpTk.enterScope) _fzUpTkTok = _fzUpTk.enterScope(55, 0); } catch (eSc) { }
                 /* a throw of the purge or the run still asks for the next frame while jobs wait
                  * (#74 PX-SKIN-SCHEDULER); the error itself is not caught */
                 try {
@@ -251,6 +253,7 @@
                     if (quiet && !hasVideo) return;
                     self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._lmGlAge || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
                 } finally {
+                    try { if (_fzUpTkTok && _fzUpTk && _fzUpTk.leaveScope) _fzUpTk.leaveScope(_fzUpTkTok); } catch (eScEnd) { }
                     /* the queue read again: its owner may have replaced it */
                     if ((self._lmSkinReady || []).length) self._lmScheduleSkinUploads();
                 }

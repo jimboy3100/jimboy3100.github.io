@@ -238,41 +238,49 @@
                 }
             }, 15000);
             P!.promise = load.then(function () {
-                clearT('loadTimer');
-                if (stale()) return null;
-                var X = window.PIXI as LmPixiApi;
-                if (X && X.VERSION !== ver) throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
-                if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
-                /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
-                P!.libOk = true;
-                return self._lmPixiCreate(P!, X, stale);
+                var _fzPi0 = window.clientProfiler && window.clientProfiler.freeze, _fzPi0Tok = 0;
+                try { if (_fzPi0 && (_fzPi0.diagnosticOnly || _fzPi0.on) && _fzPi0.enterScope) _fzPi0Tok = _fzPi0.enterScope(48, 0); } catch (eSc) { }
+                try {
+                    clearT('loadTimer');
+                    if (stale()) return null;
+                    var X = window.PIXI as LmPixiApi;
+                    if (X && X.VERSION !== ver) throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
+                    if (!X || typeof X.WebGLRenderer !== 'function') throw new Error('PIXI has no WebGLRenderer');
+                    /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
+                    P!.libOk = true;
+                    return self._lmPixiCreate(P!, X, stale);
+                } finally { try { if (_fzPi0Tok && _fzPi0 && _fzPi0.leaveScope) _fzPi0.leaveScope(_fzPi0Tok); } catch (eScEnd) { } }
             }).then(function (R) {
-                clearT('initTimer');
-                settle();
-                if (!R) {
-                    disposeCand();
-                    if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
-                    return null;
-                }
-                if (stale()) {
-                    disposeCand();
-                    if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
-                    return null;
-                }
-                var bad = self._lmPixiBackendBad(P!, R);
-                if (bad) {
-                    disposeCand();
-                    throw new Error(bad);
-                }
-                P!.initCandidate = null;
-                P!.initContext = null;
-                P!.renderer = R;
-                P!.backend = R.name;
-                if (R.name === 'webgpu') self._lmPixiGpuWatch(P!);
-                try { var ca = R.gl && self._lmRawGlAttribs(R.gl); if (ca && typeof ca.antialias === 'boolean') P!.aaGot = ca.antialias; } catch (e) { }
-                P!.state = 'made';
-                self._lmPixiAdopt(P!);
-                return R;
+                var _fzPi1 = window.clientProfiler && window.clientProfiler.freeze, _fzPi1Tok = 0;
+                try { if (_fzPi1 && (_fzPi1.diagnosticOnly || _fzPi1.on) && _fzPi1.enterScope) _fzPi1Tok = _fzPi1.enterScope(48, 0); } catch (eSc) { }
+                try {
+                    clearT('initTimer');
+                    settle();
+                    if (!R) {
+                        disposeCand();
+                        if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
+                        return null;
+                    }
+                    if (stale()) {
+                        disposeCand();
+                        if (self._lmPixiWait === P) self._lmPixiWaitEnd(P!);
+                        return null;
+                    }
+                    var bad = self._lmPixiBackendBad(P!, R);
+                    if (bad) {
+                        disposeCand();
+                        throw new Error(bad);
+                    }
+                    P!.initCandidate = null;
+                    P!.initContext = null;
+                    P!.renderer = R;
+                    P!.backend = R.name;
+                    if (R.name === 'webgpu') self._lmPixiGpuWatch(P!);
+                    try { var ca = R.gl && self._lmRawGlAttribs(R.gl); if (ca && typeof ca.antialias === 'boolean') P!.aaGot = ca.antialias; } catch (e) { }
+                    P!.state = 'made';
+                    self._lmPixiAdopt(P!);
+                    return R;
+                } finally { try { if (_fzPi1Tok && _fzPi1 && _fzPi1.leaveScope) _fzPi1.leaveScope(_fzPi1Tok); } catch (eScEnd) { } }
             }).catch(function (e) {
                 clearT('loadTimer');
                 clearT('initTimer');
