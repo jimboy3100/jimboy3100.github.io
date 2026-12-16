@@ -303,6 +303,7 @@
                 '</div>' +
                 '<label for="legendSkinColorHex" style="display: block; font-size: 11px; font-weight: 400; margin: -8px 0 0; color: ' + esc(t.tc2) + ';"><span data-i18n="lmx.sd.hexColor">' + _sdEscHtml('lmx.sd.hexColor') + '</span></label>' +
                 '<div id="legendSkinColorMsg" role="status" aria-live="polite" style="font-size: 11px; min-height: 0; margin-bottom: 8px; color: #d9534f;"></div>' +
+                '<p style="font-size: 11px; margin: 0 auto 8px; max-width: 360px; color: ' + esc(t.tc2) + ';" data-i18n="lmx.sd.mobileBorderNotice">' + _sdEscHtml('lmx.sd.mobileBorderNotice') + '</p>' +
                 '<div style="text-align: center; margin-bottom: 12px;">' +
                 '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid #FFFF00; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
                 '</div>' +

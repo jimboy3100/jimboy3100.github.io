@@ -495,6 +495,23 @@ async function runRest() {
             check('#271 skin metadata colour: exact 0xRRGGBB of a full #RRGGBB, black written as 1, every written value read back by agar.io\'s desktop client (its reader threw on 0)', !!stdParseInt && officialRead('0') === null && officialRead('16776960') === 0xFFFF00 &&
                 got.length === samples.length && samples.every(([, want], i) => got[i] === want) &&
                 got.every((v) => officialRead(String(v)) === v), { readerFound: !!stdParseInt, zeroRead: stdParseInt ? officialRead('0') : 'no reader', got });
+            // Compare against the reference desktop editor's actual writer and model setter.
+            // RGBA is not a safe replacement: leading zeroes disappear before the six-digit truncation.
+            const writer = /parseInt\(this\.getToolColorById\('border'\)\.border\.replace\('#', '0x'\), 16\)/.exec(rd('agario/bundle_end.js'));
+            const setter = /set_cellColor: function\(value\) \{[\s\S]*?\n\s*\}/.exec(refClient);
+            const refWrite = writer ? vm.runInNewContext('(function(){return ' + writer[0] + ';})') : undefined;
+            const model = setter ? vm.runInNewContext('({' + setter[0] + '})') : undefined;
+            const readDesktop = (n) => {
+                const parsed = officialRead(String(n));
+                return parsed === null || !model || !stdParseInt ? null : stdParseInt(model.set_cellColor('0x' + parsed.toString(16).toUpperCase()));
+            };
+            const exact = ['#FF0000', '#FF8000', '#FFFF00', '#00FF00', '#0000FF', '#00FFFF', '#AA00FF', '#FF00AA', '#FFFFFF', '#123456', '#012345', '#0F1234', '#010101'];
+            check('custom skin colour: official desktop writer parity, desktop model roundtrip, RGBA is not a universal compatible replacement', !!refWrite && !!model && !!metaColor && exact.every(hex => {
+                const expected = refWrite.call({ getToolColorById: () => ({ border: hex }) });
+                return metaColor(hex) === expected && readDesktop(expected) === expected;
+            }) && readDesktop(0xFF0000FF) === 0xFF0000 && readDesktop(0x00FF00FF) === 0xFF00FF &&
+                readDesktop(0x0000FFFF) === 0x00FFFF && readDesktop(0x012345FF) !== 0x012345 &&
+                readDesktop(1) === 1, { writerFound: !!writer, setterFound: !!setter, rgbaGreen: readDesktop(0x00FF00FF), rgbaBlue: readDesktop(0x0000FFFF) });
         }
     }
     /* ═══ 5. #69 real shop-loader + shop-modal bootstrap cold-load gates (rapid clicks, reject/retry, room/auth change) ═══ */
@@ -7793,7 +7810,7 @@ async function runRest() {
         const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
         const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(used\)/.test(m) &&
             /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
-        check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter, { field, preview, oneSetter });
+        check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter && m.includes('data-i18n="lmx.sd.mobileBorderNotice"'), { field, preview, oneSetter });
     }
     /* #253 A2-V03: the Special Deals window (the real SpecialDeals reopen and closeSpecialShopModal of shop-modal.js, the real
      * startShopLoginSync of shop-auth-state.js) opened and closed 3 times, the game configuration not there yet: each close
