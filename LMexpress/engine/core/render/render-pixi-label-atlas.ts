@@ -1310,36 +1310,36 @@
             /* (0: the FB badge, special effect and multibox ring, _lmGlFgDone) */
             if (which === 0) cell._lmFgAt = this._glSkinFrame;
             else cell._lmMkAt = this._glSkinFrame;
-            var ms = defaultmapsettings, c = this._lmMarkCtx();
+            var ms = defaultmapsettings, ce: LmChatBubbleLine | null = null, y = 0;
+            if (which === 1) {
+                if (!ms.teammatesInd || cell.isPlayerCell || !window.teammatenicks || !cell.targetNick) return;
+                if (!(window._lmTeammateNickSet ? window._lmTeammateNickSet.has(cell.targetNick) : window.teammatenicks.includes(cell.targetNick))) return;
+                y = cell.size;
+                if (cell._eatPulseTime) y *= this._lmEatPulseK(cell, Date.now());
+                if (y > 800) return;
+            } else if (which === 2) {
+                ce = cell.lmChatLine();
+                if (!ce) return;
+            }
+            var c = this._lmMarkCtx();
             c._sn = 0;
             this._lmMarkAt(cell, c);
             var _fzMk = window.clientProfiler && window.clientProfiler.freeze, _fzMkTok = 0;
             try { if (_fzMk && (_fzMk.diagnosticOnly || _fzMk.on) && _fzMk.enterScope) _fzMkTok = _fzMk.enterScope(33, 0); } catch (eSc) { }
             try {
-                if (which < 2) {
-                    /* the rule and size of cell.draw (eat pulse included) */
-                    /* read only by which 0 and 1 (set here); undefined in the type: the checker does not follow which */
-                    var y: number | undefined = cell.size;
-                    if (cell._eatPulseTime) y *= this._lmEatPulseK(cell, Date.now());
-                }
                 if (which === 0) {
-                    /* (the map deformation: moved by _lmMarkAt's dx / dy, as cell.draw, #266 FX-RENDER-07) */
-                    /* y: set above (which < 2) */
-                    this._lmGlFg(cell, c, ((y) as number));
+                    /* the rule and size of cell.draw (eat pulse included); deformed by _lmMarkAt */
+                    y = cell.size;
+                    if (cell._eatPulseTime) y *= this._lmEatPulseK(cell, Date.now());
+                    this._lmGlFg(cell, c, y);
                     /* the cell's multibox ring over them, as in Canvas2D (the ring pass left it out) */
                     this._lmGlRingOne(cell);
                     return;
                 }
                 if (which === 1) {
-                    /* y: set above (which < 2) */
-                    if (ms.teammatesInd && !cell.isPlayerCell &&  ((y) as number) <= 800 && window.teammatenicks && cell.targetNick != "" &&
-                        (window._lmTeammateNickSet ? window._lmTeammateNickSet.has(cell.targetNick) : window.teammatenicks.includes(cell.targetNick))) {
-                        this.drawTeammatesInd(c, cell.x, cell.y, ((y) as number));
-                    }
+                    this.drawTeammatesInd(c, cell.x, cell.y, y);
                     return;
                 }
-                var ce = cell.lmChatLine();
-                if (!ce) return;
                 /* as the WebGL branch of cell.draw drew it on the overlay */
                 cell.setDrawing();
                 cell.setDrawingScale();
