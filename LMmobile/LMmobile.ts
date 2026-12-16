@@ -3939,7 +3939,7 @@
                     els.push(mm);
                     /* #276 A4-HUD-06: and its button rows and picture-in-picture button drawn above it (the open toolbar),
                      * as the buttons around it count them (repositionButtons) */
-                    for (var mi = 0, mk2 = mm.children; mi < mk2.length; mi++) if (mk2[mi].classList.contains('hud') || mk2[mi].id === 'lm-pip-btn') els.push(mk2[mi] as HTMLElement);
+                    for (var mi = 0, mk2 = mm.children; mk2 && mi < mk2.length; mi++) if ((mk2[mi].classList && mk2[mi].classList.contains('hud')) || mk2[mi].id === 'lm-pip-btn') els.push(mk2[mi] as HTMLElement);
                 }
                 for (var k in c) {
                     var ctlK = c[k];

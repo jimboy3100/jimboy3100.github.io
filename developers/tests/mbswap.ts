@@ -8343,7 +8343,7 @@ if (groups.on()) {
     const t5 = {
         style: { setProperty(k: string, v: string) { t5Props[k] = v; }, removeProperty(k: string) { delete t5Props[k]; } },
         getClientRects: () => [1],
-        getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'); return { left: 10, right: 230, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
+        getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'), ml = parseFloat(t5Props['margin-left'] || '0'); return { left: 10 + ml, right: 230 + ml, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
     };
     const tfCtx: Record<string, unknown> = { window: null, document: { getElementById: (id: string) => id === 'top5-hud' ? t5 : null } };
     tfCtx['window'] = tfCtx;
@@ -8363,6 +8363,18 @@ if (groups.on()) {
     check('team board: moved below the multibox roster only while it shows and covers it, back without it, never when a HUD layout places it',
         fitShift === '19px' && fitStable === '19px' && fitCleared && fitPlaced,
         JSON.stringify({ fitShift, fitStable, fitCleared, fitPlaced }));
+    /* #276 A4-HUD-14: a roster as high as a 640x360 screen (a layout's, scale 2): the board goes beside it (margin-left), not
+     * 334 px down off the screen; a roster as wide too leaves the board as low as it stays on the screen */
+    delete (tfCtx as { LMHudEditor?: unknown }).LMHudEditor;
+    Object.assign(tfCtx, { innerWidth: 640, innerHeight: 360 });
+    tf._lmMbTeamFit({ getBoundingClientRect: () => ({ left: 4, right: 344, top: 40, bottom: 360, width: 340, height: 320 }) });
+    const beside = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    tf._lmMbTeamFit({ getBoundingClientRect: () => ({ left: 4, right: 600, top: 40, bottom: 360, width: 596, height: 320 }) });
+    const capped = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    tf._lmMbTeamFit(null);
+    const restored = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    check('#276 A4-HUD-14: team board beside a screen-high roster (margin-left 338px), as low as the screen lets it when there is no side room (205px), back without the roster (' + [beside, capped, restored].join(' | ') + ')',
+        beside === '- 338px' && capped === '205px -' && restored === '- -', [beside, capped, restored].join(' | '));
 
     /* Owner 2026-12-11: the session line is on the Game Over card, no longer under the menu footer */
     const sessFn = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/stats/history-badges.js', 'utf8'), 'history-badges.js').symbol('_lmSessionStats');

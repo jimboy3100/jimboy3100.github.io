@@ -351,6 +351,8 @@ interface LmApplication {
     _lmMbRosterAt?: { left: number; top: number } | null;
     _lmMbTeamFit(el: HTMLElement | null): void;
     _lmMbTeamDy?: number;
+    /* #276 A4-HUD-14: the board moved beside a roster too high to go below (margin-left) */
+    _lmMbTeamDx?: number;
     _lmMbRosterHeld?: LmMbRosterHeld | null;
     _lmMbRosterTap?: LmMbRosterTap | null;
     _lmMbRosterTapAt?: number;
