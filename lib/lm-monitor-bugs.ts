@@ -616,7 +616,6 @@
         }
         if (i.stateDto) {
             const stBox = make('details');
-            stBox.setAttribute('open', '');
             const stSummaryTag = i.stateDto['scope'] === 'main-summary' && /^(unit|spectator|fullmap|relay)$/.test(String(i.stateDto['subject'] || ''))
                 ? ' [main-summary]' : '';
             stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state & settings snapshot') + metaTag + stSummaryTag));
@@ -628,7 +627,6 @@
         if (i.freezeSummary) {
             const fz = i.freezeSummary;
             const fzBox = make('details');
-            fzBox.setAttribute('open', '');
             fzBox.appendChild(make('summary', 'stall=' + fmt(fz.stallMs) + ' ms, measured=' + fmt(fz.measuredMs) + ' ms, unattributed=' + fmt(fz.unattributedMs) + ' ms (' + fz.confidence + (fz.cpuProfiler ? ', profiler=' + fz.cpuProfiler : '') + ')' + metaTag));
             const contribKeys = Object.keys(fz.contributors || {});
             if (contribKeys.length) fzBox.appendChild(make('div', 'Contributors: ' + contribKeys.map((k) => k + '=' + fmt(fz.contributors[k] || 0) + 'ms').join(', ')));
@@ -643,7 +641,6 @@
         const setSnap = (cfgSnap && cfgSnap.settings) || i.settings || null;
         if (setSnap && setSnap.effective) {
             const setBox = make('details');
-            setBox.setAttribute('open', '');
             const effKeys = Object.keys(setSnap.effective);
             const ndMap = setSnap.nonDefault || {};
             const ndKeys = Object.keys(ndMap);
@@ -666,7 +663,6 @@
         }
         if (cfgSnap) {
             const cfgBox = make('details');
-            cfgBox.setAttribute('open', '');
             const secNames = ['settings', 'theme', 'hotkeys', 'gamepad', 'hud', 'mobile', 'extras'].filter((k) => !!(cfgSnap as unknown as Record<string, unknown>)[k]);
             cfgBox.appendChild(make('summary', 'Full configuration sections (' + secNames.join(', ') + ')' + (i.configHash ? ' #' + i.configHash : '') + metaTag));
             /* The actual retained configuration, separate from the incident dossier. */
@@ -700,7 +696,6 @@
             const samples = (i.evidence || []).slice(0, 6);
             if (samples.length) {
                 const det = make('details');
-                det.setAttribute('open', '');
                 det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s)'));
                 for (const s of samples) {
                     det.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' +
