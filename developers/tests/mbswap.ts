@@ -3429,8 +3429,45 @@ if (groups.on()) {
         ['E unbound, pressed, bound to a hold command while held, the window loses focus: no release', (h) => { delete h.c.hotkeys['E']; h.down(69); h.c.hotkeys['E'] = 'hk-other'; h.fire('win:blur'); h.up(69); }, ''],
         /* #276 A6-IN-07: both Ctrl keys (one keyCode, one binding): the hold ends at the release of the last one */
         ['left Ctrl on a hold command held, right Ctrl pressed and let go: the hold stays until left Ctrl goes', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); const rUp: IhEv = { keyCode: 17, code: 'ControlRight', ctrlKey: true, target: { tagName: 'CANVAS', className: '' }, preventDefault() { } }; h.fire('win:keyup', rUp); h.c.document.onkeyup!(rUp); h.flush(); h.log.push('|'); h.up(17, { code: 'ControlLeft' }); }, 'other:down,|,other:up'],
+        /* DCE-25-A3-01: an intercepted physical modifier keyup may be deferred past the next press
+         * of that same physical key while the other modifier keeps the logical hold alive. */
+        ['deferred right Ctrl release cannot retire the new right Ctrl press while left Ctrl is held', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight', ctrlKey: true }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.flush(); h.up(17, { code: 'ControlLeft' }); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,|,other:up'],
+        ['untracked right Ctrl release cannot end left Ctrl hold', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.up(17, { code: 'ControlRight' }); h.log.push('|'); h.up(17, { code: 'ControlLeft' }); }, 'other:down,|,other:up'],
+        ['deferred untracked right Ctrl release cannot end a subsequent right Ctrl press', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.flush(); h.up(17, { code: 'ControlLeft' }); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,|,other:up'],
         /* #276 A6-IN-12: a tap's emulated mousedown / mouseup (touch controls on) keeps a real held mouse button's press */
         ['MOUSE 1 on a hold command held by the real mouse, a tap\'s emulated mousedown and mouseup, the real mouseup: one release at the real one', (h) => { (h.c as unknown as Record<string, unknown>)['LM_TOUCH_CONTROLS'] = true; h.c.hotkeys['MOUSE 1'] = 'hk-other'; const m = (down: boolean, emu: boolean) => (down ? h.c.onmousedown! : h.c.onmouseup!)({ which: 1, emu, target: { tagName: 'CANVAS' }, preventDefault() { } }); m(true, false); m(true, true); m(false, true); h.log.push('|'); m(false, false); }, 'other:down,|,other:up'],
+        /* DCE-25-A3-05: the pointer classifier uses mutable touch/pointer state, so capture must own
+         * its original result even if the pointer source changes before the deferred release runs. */
+        ...[true, false].map((emulated): [string, (h: ReturnType<typeof ih>) => void, string] => [
+            'deferred mouseup retains capture-time source, emulated=' + emulated,
+            (h) => {
+                const c = h.c as unknown as Record<string, unknown>;
+                c['LM_TOUCH_CONTROLS'] = true; h.c.hotkeys['MOUSE 1'] = 'hk-other';
+                let classified = false; c['lmIsEmulatedMouse'] = () => classified;
+                const e = { which: 1, target: { tagName: 'CANVAS' }, preventDefault() { } };
+                h.c.onmousedown!(e); classified = emulated; h.fire('win:mouseup', e);
+                classified = !emulated; h.flush(); h.log.push('|');
+                classified = false; h.c.onmouseup!(e);
+            }, emulated ? 'other:down,|,other:up' : 'other:down,other:up,|'
+        ]),
+        /* DCE-25-A3-07: an intercepted keyup is retired before a new physical press. */
+        ['deferred keyup, rebind, new physical press before cleanup: both commands release once', (h) => { h.down(69, { code: 'KeyE' }); h.fire('win:keyup', { keyCode: 69, code: 'KeyE' }); h.c.hotkeys['E'] = 'hk-other'; h.down(69, { code: 'KeyE' }); h.flush(); h.log.push('|'); h.up(69, { code: 'KeyE' }); }, 'feed:down,feed:up,other:down,|,other:up'],
+        ['both modifier releases deferred, new press before cleanup: old hold ends before new one', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlLeft' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight' }); h.down(17, { code: 'ControlRight' }); h.flush(); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,other:up,other:down,|,other:up'],
+        ['ordinary captured keyup delivered to document before new press: callback releases nothing twice', (h) => { h.down(69, { code: 'KeyE' }); const e: IhEv = { keyCode: 69, code: 'KeyE' }; h.fire('win:keyup', e); h.c.document.onkeyup!(e); h.down(69, { code: 'KeyE' }); h.flush(); h.log.push('|'); h.up(69, { code: 'KeyE' }); }, 'feed:down,feed:up,feed:down,|,feed:up'],
+        /* DCE-25-A3-06: an intercepted real release must retire its own command even when
+         * a subsequent physical press (possibly rebound) arrives before deferred cleanup. */
+        ['deferred mouseup, rebind, new press before cleanup: both commands release once', (h) => {
+            const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+            h.c.onmousedown!(e()); h.fire('win:mouseup', e());
+            h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.c.onmousedown!(e()); h.flush();
+            h.log.push('|'); h.c.onmouseup!(e());
+        }, 'feed:down,feed:up,other:down,|,other:up'],
+        ['deferred mouseup then blur, new press before cleanup: old callback cannot release new press', (h) => {
+            const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+            h.c.onmousedown!(e()); h.fire('win:mouseup', e()); h.fire('win:blur');
+            h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.c.onmousedown!(e()); h.flush();
+            h.log.push('|'); h.c.onmouseup!(e());
+        }, 'feed:down,feed:up,other:down,|,other:up'],
         /* #276 A6-IN-16: a bare Ctrl on a hotkey field is bound when it is let go alone: Alt pressed meanwhile ends that */
         ['Ctrl then Alt on a hotkey field, Alt let go first, then Ctrl: nothing bound; Ctrl alone: CTRL bound', (h) => { const fld = { tagName: 'INPUT', className: 'custom-key-in', id: 'hk-other' }; h.down(17, { target: fld, code: 'ControlLeft' }); h.down(18, { target: fld, ctrlKey: true, altKey: true, code: 'AltLeft' }); h.up(18, { target: fld, ctrlKey: true, code: 'AltLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); h.log.push('|'); h.down(17, { target: fld, code: 'ControlLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); }, '|,bind:CTRL']
     ];

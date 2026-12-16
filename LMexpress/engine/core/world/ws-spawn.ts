@@ -20,6 +20,11 @@
             return true;
         },
         sendNick(nick) {
+            /* The newest request owns the existing fallback, even when it cannot be dispatched.
+             * Otherwise a refused request can leave an older callback sending the new nickname. */
+            var _lmRetrySeq = this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+            this._lmSpawnAutoRetry = false;
+            var _lmReqSocket = this.socket, _lmReqSeq = this._connectSeq || 0;
             nick = String(nick == null ? '' : nick);
             var _lmBg = !!(this._lmPlayBackground || (typeof window !== 'undefined' && window.application && window.application._lmBackgroundPlayDispatch)) &&
                 !!(typeof window !== 'undefined' && window.multiboxPlayerEnabled && typeof lmMbAlive === 'function' &&
@@ -34,9 +39,13 @@
             }
             if (!_lmBg && (!this._lmConnState || (typeof this._lmSpawnReady === 'function' && this._lmSpawnReady()))) {
                 if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers.selectPlayer) lmMbPlayers.selectPlayer(null, 'play'); else lmSetMbUnit(0);
+                /* The focus hook can synchronously replace the connection or dispatch a newer Play.
+                 * Neither the old request nor its pending focus cleanup owns that new operation. */
+                if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq || this._lmSpawnRetrySeq !== _lmRetrySeq) return false;
                 /* the main player spawns: a unit chosen before takes no focus from it (lmMbChoicesEnd) */
                 if (typeof lmMbChoicesEnd === 'function') lmMbChoicesEnd();
             }
+            if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq || this._lmSpawnRetrySeq !== _lmRetrySeq) return false;
             /* Full Map keeps running through the spawn (owner: play with or without it): its tiles
              * stay open, the same sockets, and only add the rest of the map; the camera, the input
              * and the own cells stay the main connection's. The in-game spectator ends when the
@@ -211,8 +220,6 @@
             /* the private servers' spawn: the same packet with token '0' */
             var sendSpawnPrivateServer = function () { return sendSpawn('0'); };
 
-            var _lmReqSocket = this.socket;
-            var _lmReqSeq = this._connectSeq || 0;
             var _lmRetryApp = (typeof window !== 'undefined' && window.application) || null;
             var _lmIsAutoRetry = !!(
                 (_lmRetryApp && _lmRetryApp._lmAutoRespDispatch) ||
@@ -221,7 +228,7 @@
             );
             var _lmRetryLife = +this._lmLife || 0;
             var dispatched = !LM.integrity ? sendSpawnPrivateServer() : sendSpawn('0');
-            if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq) return false;
+            if (this.socket !== _lmReqSocket || (this._connectSeq || 0) !== _lmReqSeq || this._lmSpawnRetrySeq !== _lmRetrySeq) return false;
             if (dispatched !== true) {
                 var waiting = (typeof this.isSocketOpen === 'function' && !this.isSocketOpen()) ||
                     (this.connectionIntegrity && !this.clientKey) ||
@@ -243,7 +250,6 @@
             /* Retry only on the same connection & socket, while still not playing and with no
              * newer spawn or spectate request (#146 RA-02-03). */
             var _lmRetrySocket = _lmReqSocket;
-            var _lmRetrySeq = this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
             setTimeout(function () {
                 if (!window.cookieCaptchaOK && LM.integrity) {
                     if (self.socket !== _lmRetrySocket || (self._connectSeq || 0) !== _lmReqSeq || !self.isSocketOpen() || ogario.play || self._lmSpawnRetrySeq !== _lmRetrySeq || (+self._lmLife || 0) !== _lmRetryLife) return;
@@ -286,6 +292,9 @@
 
         },
         sendNick2(nick) {
+            /* Direct/extended spawn requests also retire any previous generic fallback. */
+            this._lmSpawnRetrySeq = (this._lmSpawnRetrySeq || 0) + 1;
+            this._lmSpawnAutoRetry = false;
             if (ogario.play) {
                 /* as sendNick: Play also resumes the game from the menu, no client-made "[SERVER]" chat line */
                 this._lmLastSpawnDispatch = { kind: 'refused', reason: 'alive' };
