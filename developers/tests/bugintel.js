@@ -3977,7 +3977,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const ptSrv = mod.createDiagnostics(ptDb, { adminKey: 'k', now: () => patchedCtx.clock });
         const ptPost = ptSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'lf1', body: JSON.stringify({ v: 3, batchId: 'loaf000000000001', session: 'sessionloaf01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: ptWire.incidents }) });
         const ptView = ptSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' }));
-        check('LoAF attribution: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, and Monitor actionableLead cites first-party script#fn + layoutMs', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
+        const chLead = mod.actionableLead('challenges.ledger-corrupt', 'complete', [{ ev: { stage: 'load', outcome: 'corrupt', obj: 'ledger', provider: 'indexeddb', errName: 'Error', errReason: 'corrupt-json' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        const rpLead = mod.actionableLead('replay.storage-full', 'complete', [{ ev: { stage: 'open', outcome: 'quota', obj: 'library', provider: 'indexeddb', errName: 'QuotaExceededError', errReason: 'quota' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        check('LoAF attribution & remaining storage/ledger leads: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, and Monitor actionableLead covers LoAF, challenges ledger, and replay library', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
             lSum.loafScripts[0]?.src === 'LMexpress/engine/bundle/core-10.js' && lSum.loafScripts[0]?.fn === 'applyThemePanel' && lSum.loafScripts[0]?.styleMs === 44 &&
             lSum.loafScripts[1]?.src === 'external' && lSum.loafScripts[1]?.hostClass === 'external' && !lSum.loafScripts[1]?.fn &&
             !JSON.stringify(lSum).includes('secretUser123') && !JSON.stringify(lSum).includes('SecretToken') &&
@@ -3985,7 +3987,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             ptView?.evidence?.[0]?.ev['loafHost'] === 'first-party' && ptView?.evidence?.[0]?.ev['loafType'] === 'event-listener' && ptView?.evidence?.[0]?.ev['loafStyleMs'] === 44 &&
             ptView?.freezeSummary?.loafScripts?.[0]?.src === 'LMexpress/engine/bundle/core-10.js' &&
             ptView?.lead?.status === 'measured-operation' &&
-            /LMexpress\/engine\/bundle\/core-10\.js#applyThemePanel/.test(ptView?.lead?.finding || '') && /layout=44 ms/.test(ptView?.lead?.finding || ''), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead });
+            /LMexpress\/engine\/bundle\/core-10\.js#applyThemePanel/.test(ptView?.lead?.finding || '') && /layout=44 ms/.test(ptView?.lead?.finding || '') &&
+            /Persistent ledger boundary failed/.test(chLead.finding) && /reason=corrupt-json/.test(chLead.finding) &&
+            /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, chLead, rpLead });
     }
     catch (errL) {
         check('LoAF attribution checks ran', false, String(errL && errL.stack || errL));

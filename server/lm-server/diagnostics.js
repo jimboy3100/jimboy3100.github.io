@@ -1155,6 +1155,12 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             finding: 'Replay video recorder boundary (' + src + ': stage=' + String(last.ev['stage'] || 'stop') + ', outcome=' + String(last.ev['outcome'] || 'unknown') + (last.ev['errName'] ? ', errName=' + String(last.ev['errName']) : '') + ').',
             next: 'Verify MediaRecorder mimeType/timeslice chunks and canvas capture stream lifetime during clip finalization.'
         };
+    if (/^(challenges\.ledger-(failed|corrupt)|replay\.(library-failed|storage-full))$/.test(src))
+        return {
+            status: 'observed-boundary',
+            finding: 'Persistent ' + String(last.ev['obj'] || 'storage') + ' boundary failed (' + src + ': stage=' + String(last.ev['stage'] || 'open') + ', outcome=' + String(last.ev['outcome'] || 'error') + (last.ev['errName'] ? ', errName=' + String(last.ev['errName']) : '') + (last.ev['errReason'] ? ', reason=' + String(last.ev['errReason']) : '') + ').',
+            next: 'Check IndexedDB/localStorage quota, private-browsing/blocked storage, or ledger JSON integrity for ' + String(last.ev['obj'] || 'store') + '.'
+        };
     if (/^caught\./.test(src))
         return {
             status: 'observed-boundary',

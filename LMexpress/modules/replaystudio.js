@@ -2996,10 +2996,15 @@
         var q = e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || e)));
         toast('error', q ? T('quota') : T('noLib'));
         /* #254: a typed diagnostic code (the library's contents are never sent) */
-        if (typeof window.lmDiagCode === 'function')
+        if (typeof window.lmDiagCode === 'function') {
+            var rld = typeof window.lmDiag === 'object' && window.lmDiag ? window.lmDiag : null;
             window.lmDiagCode(q ? 'replay.storage-full' : 'replay.library-failed', undefined, undefined, {
-                stage: 'open', outcome: q ? 'quota' : 'error', obj: 'library'
-            });
+                stage: 'open', outcome: q ? 'quota' : 'error', obj: 'library',
+                provider: 'indexeddb',
+                errName: q ? 'QuotaExceededError' : (rld && typeof rld.errName === 'function' ? rld.errName(e) : 'Error'),
+                errReason: q ? 'quota' : (rld && typeof rld.errReason === 'function' ? rld.errReason(e) : 'other')
+            }, undefined, undefined, e instanceof Error ? { error: e } : undefined);
+        }
         if (!q)
             console.warn('[Replay Studio] library:', e);
     }

@@ -364,10 +364,15 @@ const LMLiveTrophies = (function () {
                 status = 'failed';
                 reason = e instanceof Error && /Corrupt/.test(e.message) ? 'corrupt' : 'storage';
                 /* #254: a typed diagnostic code (no ledger contents) */
-                if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function')
+                if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function') {
+                    var ld = typeof window.lmDiag === 'object' && window.lmDiag ? window.lmDiag : null;
                     window.lmDiagCode(reason === 'corrupt' ? 'challenges.ledger-corrupt' : 'challenges.ledger-failed', undefined, undefined, {
-                        stage: 'load', outcome: reason === 'corrupt' ? 'corrupt' : 'error', obj: 'ledger'
-                    });
+                        stage: 'load', outcome: reason === 'corrupt' ? 'corrupt' : 'error', obj: 'ledger',
+                        provider: 'indexeddb',
+                        errName: ld && typeof ld.errName === 'function' ? ld.errName(e) : 'Error',
+                        errReason: reason === 'corrupt' ? 'corrupt-json' : (ld && typeof ld.errReason === 'function' ? ld.errReason(e) : 'other')
+                    }, undefined, undefined, e instanceof Error ? { error: e } : undefined);
+                }
                 queue = [];
                 head = 0;
             }
@@ -423,8 +428,14 @@ const LMLiveTrophies = (function () {
                  * from its retired tracker, no award reported without a commit. */
                 if (status === 'saveFailed' && (dirty || awards.length)) {
                     reason = 'storage';
-                    if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('challenges.ledger-failed', 'final-write', undefined, { stage: 'write', outcome: 'error', obj: 'ledger' }, undefined, undefined, lastWriteError === undefined ? undefined : { error: lastWriteError });
+                    if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function') {
+                        var ldw = typeof window.lmDiag === 'object' && window.lmDiag ? window.lmDiag : null;
+                        window.lmDiagCode('challenges.ledger-failed', 'final-write', undefined, {
+                            stage: 'write', outcome: 'error', obj: 'ledger', provider: 'indexeddb',
+                            errName: lastWriteError !== undefined && ldw && typeof ldw.errName === 'function' ? ldw.errName(lastWriteError) : 'Error',
+                            errReason: lastWriteError !== undefined && ldw && typeof ldw.errReason === 'function' ? ldw.errReason(lastWriteError) : 'other'
+                        }, undefined, undefined, lastWriteError === undefined ? undefined : { error: lastWriteError });
+                    }
                 }
                 else if (status !== 'failed' && status !== 'conflict')
                     status = 'stopped';
