@@ -193,6 +193,23 @@
                     this._lmPixiWaitEnd(W);
                 return;
             }
+            /* An abandoned GPU init cannot be cancelled by Pixi. It must not hold
+             * a new GPU choice forever, nor permit an unlimited number of GPU inits.
+             * Continue at the existing Canvas backend while the old flight is retained. */
+            var oldFlight = this._lmPixiInitFlight;
+            if (oldFlight && (oldFlight.timedOut || oldFlight.state === 'off' || oldFlight.state === 'failed') &&
+                this._lmPixiKind() !== 'canvas' && this._lmPixiKind() &&
+                (!W || W.state === 'idle')) {
+                var canvasStep = this._lmPixiChain().indexOf('canvas');
+                if (canvasStep >= 0) {
+                    if (W) {
+                        this._lmPixiWaitEnd(W);
+                        W = null;
+                    }
+                    this._lmPixiStep = canvasStep;
+                    this._lmPixiRebuilt = false;
+                }
+            }
             if (!W) {
                 /* the next backend of the chain (none left: the Canvas2D painters draw for the page) */
                 var nk = this._lmPixiKind();
@@ -232,6 +249,8 @@
                 P.initPending = false;
                 if (self._lmPixiInitFlight === P)
                     self._lmPixiInitFlight = null;
+                if (self._lmPixiCanvasFlight === P)
+                    self._lmPixiCanvasFlight = null;
             };
             /* a PIXI already on the page (a userscript's) is used only when it is our version; another
              * one is left as it is: loading ours would replace window.PIXI under it, and the render-pixi
@@ -372,24 +391,30 @@
                 backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
             }).then(function () { return R; });
         },
-        /* One PixiJS init at a time (an init is not cancelled: its renderer is destroyed once it
-         * settled), so another init in flight holds a candidate of kind back (not P's own). A GPU
-         * init that timed out does not hold the canvas backend back (#74 B3): that one asks no GPU,
-         * and the stalled init may never settle. */
+        /* One active init normally. An abandoned GPU init must not block the
+         * independent Canvas backend, and vice versa. Keep both reservations
+         * until their actual promises settle; a Canvas fallback must not overwrite
+         * a hung GPU reservation and permit repeated unbounded GPU allocations. */
         _lmPixiFlightBlocks(P, kind) {
-            var F = this._lmPixiInitFlight;
-            return !!F && F !== P && !(kind === 'canvas' && F.timedOut);
+            var gpu = this._lmPixiInitFlight;
+            var canvas = this._lmPixiCanvasFlight;
+            var own = kind === 'canvas' ? canvas : gpu, other = kind === 'canvas' ? gpu : canvas;
+            if (own && own !== P)
+                return true;
+            return !!other && other !== P && !other.timedOut && other.state !== 'off' && other.state !== 'failed';
         },
         /* R's init starts: it is P's candidate (disposed only after its init settled) and the one
          * init in flight. Not done within 15 s of the first call (null: the WebGPU probe before R,
          * only the clock started): _lmPixiFail, timed out (the canvas backend next, _lmPixiFailStep) */
         _lmPixiInitBegin(P, R) {
             var self = this;
-            if (R) {
+            if (R)
                 P.initCandidate = R;
-                P.initPending = true;
+            P.initPending = true;
+            if (this._lmPixiBackendOf(P) === 'canvas')
+                this._lmPixiCanvasFlight = P;
+            else
                 this._lmPixiInitFlight = P;
-            }
             if (P.initTimer)
                 return;
             P.initTimer = setTimeout(function () {
@@ -525,8 +550,8 @@
          * dropped (_lmGlGen) */
         _lmPixiCachesReset() {
             this._lmGlGen = (this._lmGlGen || 0) + 1;
-            if (this._lmSkinReady && typeof this._lmSkinPurge === 'function')
-                this._lmSkinPurge(this._lmSkinReady);
+            if (typeof this._lmSkinRetireJobs === 'function')
+                this._lmSkinRetireJobs();
             this.glSkinArray = null;
             this.glSkinArray2 = null;
             this._lmSkinSrc = null;
@@ -1069,12 +1094,16 @@
          * (_lmPixiTick). The chain ends with the canvas backend; after it (or when the library itself
          * does not load) the Canvas2D painters draw for the rest of the page. A change of backend is
          * told once per page (_lmPixiNotice). */
-        _lmPixiFail(e) {
+        _lmPixiFail(e, reason) {
             var P = this._lmPixi || this._lmPixiWait;
             this._lmPixiOff = true;
             if (!P)
                 return;
             P.err = String((e && e.message) || e).slice(0, 200);
+            /* Capture the actual failed stage and rebuild state before teardown/chain advance. */
+            var rCause = !P.libOk ? 'library' : P.timedOut ? 'timeout' : P.unsupported ? 'unsupported' :
+                P.lost || P.gpuLost ? 'context-lost' : P.state === 'ready' ? 'frame-error' : 'init';
+            var hadRebuild = !!this._lmPixiRebuilt;
             var step = this._lmPixiFailStep(P), next = this._lmPixiKind(), visNow = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible';
             this._lmPixiRetryAt = step ? -1 : 0;
             console.warn('[LM PixiJS] not available, Canvas2D draws:', P.err +
@@ -1085,18 +1114,17 @@
                 this._lmPixiWaitEnd(P);
             P.state = 'failed';
             /* #254 / #264 DCE-02 / DCE-14: capture failed backend, failure cause, next target and rebuild step before reset */
-            if (step !== 'rebuild' && typeof window.lmDiagCode === 'function') {
-                var rCause = !P.libOk ? 'library' : P.timedOut ? 'timeout' : P.unsupported ? 'unsupported' : 'init';
+            if ((step !== 'rebuild' || reason) && typeof window.lmDiagCode === 'function') {
                 var rFrom = P.kind === 'webgl' || P.kind === 'webgpu' || P.kind === 'canvas' ? P.kind : 'pixi';
                 var rTo = step === 'next' ? (next === 'webgl' || next === 'webgpu' || next === 'canvas' ? next : 'canvas2d') : 'canvas2d';
                 var _rEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                 try {
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision('render-pixi', 'pixiFail', 'failed', rCause === 'context-lost' || rCause === 'frame-error' ? 'init' : rCause, undefined, undefined, _rEp || undefined);
+                        window.lmDiag.decision('render-pixi', 'pixiFail', 'failed', rCause === 'context-lost' || rCause === 'frame-error' ? 'unknown' : rCause, undefined, undefined, _rEp || undefined);
                     }
                 }
                 catch (eD) { }
-                window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (!P.libOk ? 'library' : P.timedOut ? 'timeout' : 'init'), { next: step === 'next' ? String(next) : 'canvas2d' }, { from: rFrom, to: rTo, cause: rCause, rebuilt: this._lmPixiRebuilt ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
+                window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (reason || rCause), { next: step === 'next' ? String(next) : 'canvas2d' }, { from: rFrom, to: rTo, cause: rCause, rebuilt: hadRebuild ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
             }
             if (step !== 'rebuild')
                 this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
@@ -1116,9 +1144,16 @@
                 this._lmPixiRebuilt = true;
                 return 'rebuild';
             }
-            this._lmPixiStep = at + 1;
+            var next = at + 1;
+            /* A timed-out native GPU promise can remain pending indefinitely.
+             * Do not select another GPU backend that its own lock cannot start. */
+            if (P.timedOut && this._lmPixiInitFlight === P) {
+                while (next < C.length && C[next] !== 'canvas')
+                    next++;
+            }
+            this._lmPixiStep = next;
             this._lmPixiRebuilt = false;
-            return at + 1 < C.length ? 'next' : '';
+            return next < C.length ? 'next' : '';
         },
         /* frames between a failure and the next PixiJS candidate (the GPU process settles; the
          * Canvas2D painters draw meanwhile) */
@@ -1220,8 +1255,8 @@
                     this._lmPixiOwnRetire(P);
                 this._lmGlLost = true;
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
-                if (this._lmSkinReady && typeof this._lmSkinPurge === 'function')
-                    this._lmSkinPurge(this._lmSkinReady);
+                if (typeof this._lmSkinRetireJobs === 'function')
+                    this._lmSkinRetireJobs();
             }
             return true;
         },
@@ -1250,8 +1285,8 @@
                 if (self._lmRawGlLost(P.gl))
                     return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
-                if (self._lmSkinReady && typeof self._lmSkinPurge === 'function')
-                    self._lmSkinPurge(self._lmSkinReady);
+                if (typeof self._lmSkinRetireJobs === 'function')
+                    self._lmSkinRetireJobs();
                 try {
                     if (P.text)
                         self._lmPixiTextReset();
@@ -2264,6 +2299,14 @@
             var preparedGPU = !!this._lmFrameGL;
             var wasLost = !!P.lost, lost = !!this._lmPixiPollLost(P);
             var on = !lost && this._lmPixiActive(), failed = lost && (!wasLost || preparedGPU), failure = null;
+            /* A mounted game canvas and detached Pixi canvas cannot display the stage.
+             * Do not count this as a submission or hide the surviving Canvas2D surface. */
+            var detached = !!(on && this.canvas && this.canvas.parentNode && P.canvas.parentNode !== this.canvas.parentNode);
+            if (detached) {
+                on = false;
+                failed = true;
+                failure = 'Pixi canvas detached from game canvas parent';
+            }
             if (on) {
                 try {
                     if (P.linkFail)
@@ -2315,9 +2358,15 @@
                             }
                         }
                     }
+                    /* Synchronous Pixi/feature callbacks can retire this owner during preparation.
+                     * Never submit or change the visibility of its replacement. */
+                    if (this._lmPixi !== P)
+                        return false;
                     /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
                     var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer.render({ container: P.stage, clear: true });
+                    if (this._lmPixi !== P)
+                        return false;
                     if (gq >= 0)
                         this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P))
@@ -2336,12 +2385,27 @@
                     catch (es) { }
                 }
                 catch (e) {
+                    if (this._lmPixi !== P)
+                        return false;
                     /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
                      * the failure chain from the next frame on (_lmPixiFail) */
                     on = false;
                     failed = true;
                     failure = e;
                     P.presentErr = (P.presentErr || 0) + 1;
+                    /* This catch owns the original submission exception. The RAF
+                     * caller only sees false, and a successful rebuild otherwise
+                     * leaves no report. A context loss has its own existing code. */
+                    if (!P.gpuLost && !this._lmPixiPollLost(P) && typeof window.lmDiagCode === 'function') {
+                        try {
+                            window.lmDiagCode('caught.render', 'present', undefined, {
+                                from: this._lmPixiBackendOf(P), to: 'none', cause: 'frame-error',
+                                vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                                frameErr: Math.min(999, P.presentErr)
+                            }, undefined, undefined, { error: e });
+                        }
+                        catch (eDiag) { }
+                    }
                     if (P.food) {
                         for (var fdi = 0; fdi < P.food.length; fdi++) {
                             var Fd = P.food[fdi];
@@ -2369,9 +2433,13 @@
                     }
                 }
             }
+            if (this._lmPixi !== P)
+                return false;
             P.textOwnPreparing = false;
             if (typeof this._lmPixiOwnRetire === 'function')
                 this._lmPixiOwnRetire(P);
+            if (this._lmPixi !== P)
+                return false;
             var f = on ? 'opacity(0)' : '';
             if (this.canvas && this.canvas.style.filter !== f)
                 this.canvas.style.filter = f;
@@ -2413,7 +2481,7 @@
             if (typeof this._lmPixiOverlayMissed === 'function')
                 this._lmPixiOverlayMissed(on);
             if (failed && this._lmPixi === P && !this._lmPixiPollLost(P))
-                this._lmPixiFail(failure);
+                this._lmPixiFail(failure, detached ? 'canvas-detached' : undefined);
             return !failed && !discarded;
         },
         /* A canvas a module puts right after #canvas at #canvas's z-index (the Practice overlay, the

@@ -1975,9 +1975,10 @@ interface DrawRender {
     /* the PixiJS candidate loading (the Canvas2D painters draw), until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
     _lmPixiInitFlight?: LmPixiState | null;
+    _lmPixiCanvasFlight?: LmPixiState | null;
     /* another init in flight holds a candidate of kind back (a timed-out one: not the canvas backend) */
     _lmPixiFlightBlocks(P: LmPixiInitState | null, kind: LmPixiBackendKind | ''): boolean;
-    _lmPixiFail(e: unknown): void;
+    _lmPixiFail(e: unknown, reason?: 'canvas-detached'): void;
     _lmPixiDisposeInit(P: LmPixiState): void;
     _lmPixiMarkLost(P: LmPixiState): boolean;
     _lmPixiPollLost(P: LmPixiState): boolean;
@@ -2484,6 +2485,8 @@ interface DrawRender {
     _lmSkinBmpMax: number;
     _lmSkinQueueBytesMax: number;
     _lmSkinDecodeMs: number;
+    _lmSkinQueueRoom(own?: boolean, video?: boolean): boolean;
+    _lmSkinRetireJobs(): void;
     /* generation of gl: one up on every context loss and restore */
     _lmGlGen: number;
     /* true: queued (or waiting for room); false: upload it now */
@@ -2494,7 +2497,7 @@ interface DrawRender {
     /* a static job of the current context that is still the pending job of its node */
     _lmStaticSkinJobCurrent(job: LmSkinJob): boolean;
     _lmSkinStale(job: LmSkinJob): boolean;
-    _lmSkinPurge(q: LmSkinJob[]): void;
+    _lmSkinPurge(q: LmSkinJob[], all?: boolean): void;
     _lmScheduleSkinUploads(): void;
     _lmUploadSkinJob(job: LmSkinJob, bmp: ImageBitmap | null): void;
     /* the Graphics quality's skin canvas size (512 / graphics), 512 when it cannot be read */
@@ -2755,7 +2758,7 @@ interface DrawRender {
     /* the reach of the labels of a cell whose nick was never laid out (world units), -1 without the text canvas */
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
-    renderFrame(): void;
+    renderFrame(): false | void;
     /* renderFrame's phases, in its order (POSTR-FRAME-C; render-frame-layers.js: the shake, the
      * entrance, the layer and overlay CSS, the background canvas, the overlay prep, the pie and the
      * top overlay pass; render-frame.js the others). pxU / pxO: the PixiJS layer under / over the cells. */

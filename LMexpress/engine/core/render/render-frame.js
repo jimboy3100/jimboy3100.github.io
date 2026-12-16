@@ -972,9 +972,12 @@
                 /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
                  * before (render() caught and logged it) */
                 if (!this.ctx) {
-                    if (window.clientProfiler && window.clientProfiler.netOn)
-                        window.clientProfiler.net.prob(1);
-                    return;
+                    try {
+                        if (window.clientProfiler && window.clientProfiler.netOn)
+                            window.clientProfiler.net.prob(1);
+                    }
+                    catch (e) { }
+                    return false;
                 }
                 /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
                 var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
@@ -982,33 +985,39 @@
                     this._lmPixiInkClear(_lmClrW, _lmClrH);
                 else
                     this.ctx.clearRect(0, 0, _lmClrW, _lmClrH);
-                this.ctx.save();
-                this.ctx.scale(this.dpr || 1, this.dpr || 1);
-                this.ctx.save();
-                this.ctx.translate((this.canvasWidth / 2) -
-                    (this.camX * this.scale), (this.canvasHeight / 2) -
-                    (this.camY * this.scale));
-                this.ctx.scale(this.scale, this.scale);
-                /* the world layers: the screen shake and the join entrance as CSS transforms (render-frame-layers.js) */
-                var _shakeCssTransform = this._lmFrameShake();
-                var _elEntranceRunning = this._lmFrameEntrance();
-                /* With no shake and no entrance the layers keep the reset styles written once when the
-                 * last effect ended: no strings, closure or style reads every frame for nothing. */
-                var _elLayersIdle = !_shakeCssTransform && !_elEntranceRunning && this._elEntranceAlpha === 1;
-                if (!_elLayersIdle || !this._elLayersReset)
-                    this._lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning);
-                this._elLayersReset = _elLayersIdle;
-                /*
-                 * ── Expanding Land: per-frame map deformation physics ──
-                 * Measures actual border velocity and drives the damped strain spring.
-                 * Does NOT apply any Canvas transform — deformWorldPoint() is used
-                 * individually by border, grid, food, and debris drawing code.
-                 */
-                if (this.isLegendWorldMapDeformationServer &&
-                    this.isLegendWorldMapDeformationServer()) {
-                    this.updateLegendWorldMapDeformation(performance.now());
-                }
+                /* Retain the context that owns the saves, including when preparation replaces it.
+                 * Enter cleanup before the first save: a pre-grid throw must unwind the stack even
+                 * on browsers without CanvasRenderingContext2D.reset(). */
+                var _lmSavedCtx = this.ctx, _lmSaveDepth = 0;
                 try {
+                    _lmSavedCtx.save();
+                    _lmSaveDepth++;
+                    _lmSavedCtx.scale(this.dpr || 1, this.dpr || 1);
+                    _lmSavedCtx.save();
+                    _lmSaveDepth++;
+                    this.ctx.translate((this.canvasWidth / 2) -
+                        (this.camX * this.scale), (this.canvasHeight / 2) -
+                        (this.camY * this.scale));
+                    this.ctx.scale(this.scale, this.scale);
+                    /* the world layers: the screen shake and the join entrance as CSS transforms (render-frame-layers.js) */
+                    var _shakeCssTransform = this._lmFrameShake();
+                    var _elEntranceRunning = this._lmFrameEntrance();
+                    /* With no shake and no entrance the layers keep the reset styles written once when the
+                     * last effect ended: no strings, closure or style reads every frame for nothing. */
+                    var _elLayersIdle = !_shakeCssTransform && !_elEntranceRunning && this._elEntranceAlpha === 1;
+                    if (!_elLayersIdle || !this._elLayersReset)
+                        this._lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning);
+                    this._elLayersReset = _elLayersIdle;
+                    /*
+                     * ── Expanding Land: per-frame map deformation physics ──
+                     * Measures actual border velocity and drives the damped strain spring.
+                     * Does NOT apply any Canvas transform — deformWorldPoint() is used
+                     * individually by border, grid, food, and debris drawing code.
+                     */
+                    if (this.isLegendWorldMapDeformationServer &&
+                        this.isLegendWorldMapDeformationServer()) {
+                        this.updateLegendWorldMapDeformation(performance.now());
+                    }
                     var _tGrid = performance.now();
                     /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                     var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
@@ -1025,8 +1034,11 @@
                          * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
                         var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
                         this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
-                        if (window.clientProfiler)
-                            window.clientProfiler.recordGrid(performance.now() - _tGrid);
+                        try {
+                            if (window.clientProfiler)
+                                window.clientProfiler.recordGrid(performance.now() - _tGrid);
+                        }
+                        catch (e) { }
                     }
                     finally {
                         if (_lmScGrid >= 0 && window._lmScope)
@@ -1076,19 +1088,26 @@
                     }
                 }
                 catch (eRenderScene) {
-                    console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
                     /* #244: the video skins shown in a failed frame count for no frame */
                     try {
                         this._lmVidShownFlush(false, false);
                     }
                     catch (eVidFlush) { }
-                    /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
-                    if (window.clientProfiler && window.clientProfiler.netOn)
-                        window.clientProfiler.net.prob(0);
+                    /* The scene is incomplete. Keep the existing problem counter, but let the RAF owner
+                     * reject this frame and record the original exception. Its finally still schedules
+                     * the next frame, and the 2D restores below run before the owner resets state. */
+                    try {
+                        if (window.clientProfiler && window.clientProfiler.netOn)
+                            window.clientProfiler.net.prob(0);
+                    }
+                    catch (e) { }
+                    throw eRenderScene;
                 }
                 finally {
-                    this.ctx.restore();
-                    this.ctx.restore(); // restore DPR scale
+                    while (_lmSaveDepth > 0) {
+                        _lmSaveDepth--;
+                        _lmSavedCtx.restore();
+                    }
                 }
             }
             finally {

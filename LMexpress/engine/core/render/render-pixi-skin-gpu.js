@@ -96,15 +96,17 @@
             }
             var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
             var size = this.glSkinTexSize || 512;
+            var gen = this._lmGlGen || 0, base = this.glSkinArray;
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
+                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray)
+                    return -1;
                 /* the destination once the source is ready (a second array may be made for it now);
                  * no layer or no array for it: nothing is reserved or written, the next draw asks again */
                 var layer = this._lmSkinLayerFree();
                 var dst = this._lmSkinArrayOf(layer);
                 if (!dst)
                     return -1;
-                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
                  * this layer loses its keys now, so a throw from here on leaves no old key pointing at
                  * pixels that may be overwritten (a failed source above keeps the old skin) */
@@ -113,7 +115,8 @@
                 this._lmSkinMips(layer);
                 /* #214: read back once per array (_lmSkinVerify); no pictures kept: the arrays go */
                 if (!this._lmSkinVerify(gl, dst, layer, srcCanvas, false)) {
-                    this._lmGlSkinRelease();
+                    if (this._lmSkinPutSame(gl, gen, base, dst, layer))
+                        this._lmGlSkinRelease();
                     return -1;
                 }
                 /* a context lost or a skin array replaced meanwhile: nothing is published */
@@ -127,6 +130,9 @@
                 return layer;
             }
             catch (error) {
+                /* Failure belongs to the allocation that attempted the upload, never its replacement. */
+                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl))
+                    return -1;
                 /* a tainted scratch canvas would fail every later upload: start a fresh one */
                 this._lmSkinScratch = null;
                 try {
@@ -136,6 +142,7 @@
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
                     this.glSkinMap[sourceNode] = -1;
                 }
+                this.glSkinNodeMap.set(node, -1);
                 return -1;
             }
         },
@@ -171,11 +178,11 @@
         },
         /* stale queued skins: bitmap closed at once, no layer taken; a draw that asks for one
          * again queues it again */
-        _lmSkinPurge(q) {
+        _lmSkinPurge(q, all) {
             var k = 0;
             for (var i = 0; i < q.length; i++) {
                 var job = q[i];
-                if (!this._lmSkinStale(job) && (job.video ? job.gen === this._lmGlGen && !!job.e && job.e.pending === job && this._lmVideoJobCurrent(job) :
+                if (!all && !this._lmSkinStale(job) && (job.video ? job.gen === this._lmGlGen && !!job.e && job.e.pending === job && this._lmVideoJobCurrent(job) :
                     this._lmStaticSkinJobCurrent(job))) {
                     q[k++] = job;
                     continue;
@@ -189,6 +196,18 @@
                 job.bmp = null;
             }
             q.length = k;
+        },
+        /* A retired texture allocation owns no ready work. Native decodes cannot be cancelled;
+         * remove their JS lookup identities now but preserve their actual reservations until settlement. */
+        _lmSkinRetireJobs() {
+            this._lmSkinQuietFree();
+            if (this._lmSkinReady)
+                this._lmSkinPurge(this._lmSkinReady, true);
+            var pend = this._lmSkinPend;
+            if (pend) {
+                pend.keys = {};
+                pend.nodes = new WeakMap();
+            }
         },
         /* 4 ms per frame, shared with the skin canvases (lmSkinJobsRun, lmSkinSlack): the next
          * upload starts only when it is expected to fit (running average of the last ones);
@@ -327,6 +346,7 @@
                 /* a job queued before a context loss (or loss and restore): dropped, the next draw asks again */
                 if (!gl || this._lmRawGlLost(gl) || !this.glSkinArray || job.gen !== this._lmGlGen)
                     return;
+                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 if (!this.glSkinNodeMap)
                     this.glSkinNodeMap = new WeakMap();
                 var known = this.glSkinNodeMap.get(node);
@@ -374,13 +394,14 @@
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
                         if (!bmp)
                             cv = this._lmSkinSized(node, size);
+                        if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray)
+                            return;
                         /* the source is ready: this admitted job takes its layer (a second array may
                          * be made for it now); none, or no array for it: dropped before any write */
                         var layer = this._lmSkinLayerFree();
                         var dst = this._lmSkinArrayOf(layer);
                         if (!dst)
                             return;
-                        var gen = this._lmGlGen || 0, base = this.glSkinArray;
                         /* reserve the layer before the GPU write (as the synchronous upload); the new
                          * skin's keys are published after it */
                         this._lmSkinLayerStore(layer, node, keys);
@@ -395,11 +416,14 @@
                         /* #214: the first skins of an array read back once; an array that keeps no
                          * pictures is let go (Canvas2D draws the skins), nothing published */
                         if (!this._lmSkinVerify(gl, dst, layer, /** @type {LmSkinNode} */ (cv), viaPut)) {
-                            this._lmGlSkinRelease();
+                            if (this._lmSkinPutSame(gl, gen, base, dst, layer))
+                                this._lmGlSkinRelease();
                             return;
                         }
                     }
                     catch (upErr) {
+                        if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl))
+                            return;
                         /* as the synchronous path: a tainted canvas stays tainted, start a fresh one */
                         this._lmSkinCpuScratch = null;
                         this._lmSkinGpuScratch = null;
@@ -561,6 +585,9 @@
         /* both skin texture arrays freed (PixiJS let go, _lmPixiDrop): the skins are uploaded again
          * once a PixiJS GPU backend draws them (_lmPixiSkinsMake) */
         _lmGlSkinRelease() {
+            /* This fence belongs to the released skin arrays, not a future upload RAF.
+             * Free it even if no upload frame will run again (backend switch / hidden tab). */
+            this._lmSkinRetireJobs();
             var ps = this._lmSkinSrc;
             this._lmSkinSrc = null;
             this.glSkinArray = null;
@@ -1114,6 +1141,8 @@
                 return this._lmVidShownMark(cell, url, usable ? e.layer : -1);
             var j = e.pending;
             if (!j) {
+                if (!this._lmSkinQueueRoom(!!(cell.isPlayerCell || cell.isPlayerCellMulti), true))
+                    return this._lmVidShownMark(cell, url, usable ? e.layer : -1);
                 j = e.pending = {
                     video: true, node: v, keys: [], gen: gen, arr: arr,
                     url: url, e: e, P: P, seen: 0, wall: 0,
