@@ -1244,8 +1244,9 @@
             box.className = 'lm-list-search' + (o.wrapClass ? ' ' + o.wrapClass : '');
             /* the same distance from the tab row in every tab (owner 2026-12-16): the Settings box is inside its panel
              * (its top padding and the sub-tab row's spacing), the Theme and Hotkeys boxes sit above theirs and add it themselves:
-             * 38px, measured from the owner's screenshots (the Hotkeys box was 20px higher with 18px) */
-            box.setAttribute('style', o.abovePanel ? 'padding:38px 8px 2px;' : 'padding:6px 8px 2px;');
+             * their tab row (39px tall) lies over the top of the box, so 39px + the Settings box's 18px (owner's measurement:
+             * row 169-208, box 169-240, input 208-238 with 38px) */
+            box.setAttribute('style', o.abovePanel ? 'padding:57px 8px 2px;' : 'padding:6px 8px 2px;');
             var input = document.createElement('input');
             input.type = 'search';
             input.id = o.id;
