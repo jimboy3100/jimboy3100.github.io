@@ -573,11 +573,12 @@
                 if (typeof item['id'] !== 'string' || typeof item['t'] !== 'number' || !Number.isFinite(item['t']) || !isPlainRecord(item['diff']))
                     continue;
                 /* each change is a [before, after] pair: a damaged one (null, a number) made Restore and
-                 * its preview throw for this entry and every older one; it is left out */
+                 * its preview throw for this entry and every older one; it is left out. #276 A5-PERSIST-15: so is
+                 * an array of another length ([] read as "before: none" took the setting back to its default) */
                 var diff = Object.create(null), dn = 0;
                 for (var dk in item['diff']) {
                     var pair = item['diff'][dk];
-                    if (Object.prototype.hasOwnProperty.call(item['diff'], dk) && Array.isArray(pair)) {
+                    if (Object.prototype.hasOwnProperty.call(item['diff'], dk) && Array.isArray(pair) && pair.length === 2) {
                         diff[dk] = pair;
                         dn++;
                     }
@@ -651,7 +652,17 @@
         if (!hasDiff)
             return;
         var now = Date.now();
-        var list = readHistory();
+        /* #276 A5-PERSIST-06: a refused read of the history is no empty history: this change is not recorded,
+         * the stored entries stay (written over by the new one alone, they were lost) */
+        var rawList;
+        try {
+            rawList = (window.lmStore || window.localStorage).getItem(HISTORY_KEY);
+        }
+        catch (eRh) {
+            syncPushNow(false);
+            return;
+        }
+        var list = readHistory(rawList);
         if (coalesce !== false && list.length > 0 && list[0].bag === bag && now - list[0].t >= 0 && now - list[0].t <= HISTORY_BURST_MS) {
             var head = list[0];
             var dKeys = Object.keys(diff);
@@ -673,7 +684,11 @@
                 list.shift();
         }
         else {
-            list.unshift({ id: String(now) + '-' + (++_histSeq), t: now, bag: bag, diff: diff });
+            /* #276 A5-PERSIST-25: unique also beside another tab's entry of the same millisecond (each tab counts from 0) */
+            var nid = String(now) + '-' + (++_histSeq);
+            while (list.some(function (x) { return x.id === nid; }))
+                nid = String(now) + '-' + (++_histSeq) + Math.random().toString(36).slice(2, 6);
+            list.unshift({ id: nid, t: now, bag: bag, diff: diff });
             if (list.length > HISTORY_MAX)
                 list.length = HISTORY_MAX;
         }
@@ -756,19 +771,42 @@
         }
         return { targets: targets, deletedByBag: deletedByBag };
     }
+    /* #276 A5-PERSIST-05: a change of the Theme or Settings tab still waiting for its auto-save is saved before a
+     * restore is shown or applied: the restore is planned from the stored copy, so a waiting change was silently
+     * lost; saved, it is an entry of the history the preview lists */
+    function flushPendingEdits() {
+        var st = window.Settings, app = window.application;
+        try {
+            if (st && typeof st.lmFlushThemeSave === 'function')
+                st.lmFlushThemeSave();
+        }
+        catch (eFt) { }
+        try {
+            if (app && app._lmSettingsSaveT != null && typeof app._lmSettingsSaveFlush === 'function')
+                app._lmSettingsSaveFlush();
+        }
+        catch (eFs) { }
+    }
     /** @param {string} id @returns {number} the entry's place in the list, -1 when it is gone */
     function historyIndex(list, id) {
+        var at = -1;
         for (var i = 0; i < list.length; i++) {
-            if (list[i].id === id)
-                return i;
+            if (list[i].id !== id)
+                continue;
+            /* #276 A5-PERSIST-25: an id two entries share (two tabs' first entries in one millisecond, before ids were
+             * made unique) names no single restore: none (the window draws the rows again) */
+            if (at >= 0)
+                return -1;
+            at = i;
         }
-        return -1;
+        return at;
     }
     /** What Restore of an entry would change, before it applies: each setting whose stored value
      * differs from the one it would get (a key taken back to its default shows the default; a
      * theme value fitted as the restore fits it). null when the entry is gone.
      * @param {string} id @returns {LmSettingsRollbackChange[] | null} */
     function previewRollback(id) {
+        flushPendingEdits();
         var list = readHistory();
         var idx = historyIndex(list, id);
         if (idx < 0)
@@ -825,8 +863,26 @@
             return false;
         }
     }
-    /** @param {string} id @returns {boolean} */
-    function rollbackHistory(id) {
+    /** @param {string} id @param {LmSettingsRollbackChange[] | null} [confirmed] @returns {boolean} */
+    function rollbackHistory(id, confirmed) {
+        /* #276 A5-PERSIST-02: a Theme Workshop preview ends first (as the other restores): its Revert or timer put its
+         * snapshot back over a restored value equal to the previewed one */
+        var twH = window.LMThemeWorkshop;
+        if (twH && typeof twH.settle === 'function') {
+            try {
+                twH.settle();
+            }
+            catch (eTw) { }
+        }
+        /* #276 A5-PERSIST-07: the restore the player confirmed, or none: another tab's change since (coalesced into
+         * the same entry, or a newer entry) would be restored unseen; refused, the window shows the rows again */
+        if (confirmed) {
+            var nowPlan = previewRollback(id);
+            if (!nowPlan || JSON.stringify(nowPlan) !== JSON.stringify(confirmed))
+                return false;
+        }
+        else
+            flushPendingEdits();
         var rawHistory;
         try {
             rawHistory = (window.lmStore || window.localStorage).getItem(HISTORY_KEY);
@@ -974,6 +1030,7 @@
             return false;
         }
         _histPaused = true;
+        var hudUndo = null;
         try {
             if (targets.ogarioSettings) {
                 assertHistoryOwned('ogarioSettings');
@@ -984,6 +1041,17 @@
             if (targets.ogarioThemeSettings) {
                 assertHistoryOwned('ogarioThemeSettings');
                 var tStr = JSON.stringify(targets.ogarioThemeSettings);
+                /* #276 A5-PERSIST-03: the own keys of the HUD pictures and titles (they win at the next load) are
+                 * committed with the theme by the theme owner (_lmHudKeep, as its save does); a refused one throws */
+                var stH = window.Settings;
+                if (stH && typeof stH._lmHudKeep === 'function') {
+                    var hudView = Object.assign({}, targets.ogarioThemeSettings);
+                    var hudDel = deletedByBag.ogarioThemeSettings ? Object.keys(deletedByBag.ogarioThemeSettings) : [];
+                    for (var hdi = 0; hdi < hudDel.length; hdi++)
+                        if (defT && Object.prototype.hasOwnProperty.call(defT, hudDel[hdi]))
+                            hudView[hudDel[hdi]] = defT[hudDel[hdi]];
+                    hudUndo = stH._lmHudKeep(hudView);
+                }
                 (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', tStr);
                 writtenLs['ogarioThemeSettings'] = tStr;
             }
@@ -998,6 +1066,10 @@
             if (!writeHistoryExact(nextHist))
                 throw new Error('History write failed');
             writtenLs[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;
+            /* #276 A5-PERSIST-24: restored once the store wrote it (the store writes in batches): a refused write puts
+             * everything back (rollbackTx) and the restore is refused, the entry stays */
+            if (window.lmStore && window.lmStore.flush() !== true)
+                throw new Error('Storage refused the restore');
             if (targets.ogarioSettings) {
                 var gs = targets.ogarioSettings;
                 if (liveG) {
@@ -1064,6 +1136,10 @@
                         }
                     }
                     syncThemeLiveAndUi(tApplied, liveT);
+                    /* #276 A5-PERSIST-04: the restored store is what the next theme save compares with (lmBagText): from
+                     * the old note, every restored value counted as this tab's change and went over another tab's newer one */
+                    if (typeof lmBagNote === 'function' && typeof lmBagRows === 'function')
+                        lmBagNote('ogarioThemeSettings', tStr, lmBagRows(liveT));
                 }
                 _histBaseline.ogarioThemeSettings = readStoredBag('ogarioThemeSettings');
             }
@@ -1084,6 +1160,8 @@
             return true;
         }
         catch (e) {
+            if (hudUndo)
+                hudUndo();
             rollbackTx();
             return false;
         }
@@ -1093,13 +1171,23 @@
     }
     /* #264 DCE-08d: false when the storage refused the removal (the history stays; the window says so) */
     function clearHistory() {
+        var hs = window.lmStore || window.localStorage, was = null;
         try {
-            (window.lmStore || window.localStorage).removeItem(HISTORY_KEY);
-            return true;
+            was = hs.getItem(HISTORY_KEY);
+            hs.removeItem(HISTORY_KEY);
         }
         catch (e) {
             return false;
         }
+        /* #276 A5-PERSIST-24: cleared once the store wrote it; a refused write puts the history back (shown as it stays) */
+        if (!window.lmStore || window.lmStore.flush() === true)
+            return true;
+        try {
+            if (was !== null && hs.getItem(HISTORY_KEY) === null)
+                hs.setItem(HISTORY_KEY, was);
+        }
+        catch (eBack) { }
+        return false;
     }
     /* ---- cross-domain settings auto-sync (legendmod.ml <-> github.io <-> expanding.land) */
     var SYNC_ORIGINS = [
@@ -1527,6 +1615,25 @@
                     }
                 }
             }
+            /* #276 A5-PERSIST-09: the own keys of the HUD pictures and titles the pulled theme names win at the next load
+             * (settings-theme.js _lmHudFold): they get the pulled values with the theme, else this device's old picture
+             * came back while the revision was taken. A theme without them (an older version's) leaves them. */
+            if (changedKeys['ogarioThemeSettings'] && typeof LM_THEME_HUD_KEYS !== 'undefined' && typeof lmThemeValue === 'function') {
+                var pulledHud = readStoredBag('ogarioThemeSettings');
+                for (var hudK in LM_THEME_HUD_KEYS) {
+                    if (!Object.prototype.hasOwnProperty.call(pulledHud, hudK))
+                        continue;
+                    var hudFit = lmThemeValue(hudK, pulledHud[hudK]);
+                    if (typeof hudFit !== 'string')
+                        continue;
+                    var hudKey = LM_THEME_HUD_KEYS[hudK];
+                    var hudRd = window.lmUtil.lsRead(hudKey);
+                    if (hudRd.ok && (hudRd.value === hudFit || (hudRd.value === null && hudFit === '')))
+                        continue;
+                    if (!hudRd.ok || !window.lmUtil.lsSet(hudKey, hudFit))
+                        writeFailed = true;
+                }
+            }
             /* Settle only a preview whose domain actually committed, before the live loads.
              * A refused write leaves the preview running. If gameplay was replaced, reverting
              * its temporary sounds must not save the old gameplay bag over the new one. */
@@ -1614,6 +1721,15 @@
                              * another (the old switch virMassShots writes the choice virMassType), which
                              * must still end as pulled */
                             var nextG = Object.assign({}, liveG);
+                            /* #276 A5-PERSIST-08: a setting the pulled copy leaves out is the default, as a fresh load
+                             * of it reads it (the load leaves the live value, which the save below stored again) */
+                            var pulledG = readStoredBag('ogarioSettings');
+                            var defG2 = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS : null;
+                            if (defG2)
+                                for (var dg in defG2) {
+                                    if (Object.prototype.hasOwnProperty.call(defG2, dg) && Object.prototype.hasOwnProperty.call(nextG, dg) && !Object.prototype.hasOwnProperty.call(pulledG, dg))
+                                        nextG[dg] = defG2[dg];
+                                }
                             var sKeys = Object.keys(nextG);
                             for (var si = 0; si < sKeys.length; si++) {
                                 var sk = sKeys[si];
@@ -1646,6 +1762,15 @@
                 }
                 if (changedKeys['ogarioThemeSettings'] && liveT) {
                     var st = window.Settings;
+                    /* #276 A5-PERSIST-08: a theme value the pulled copy leaves out is the default, as a fresh load of
+                     * it reads it (the load keeps the live value of a missing key, and a later save stored it again) */
+                    var pulledT = readStoredBag('ogarioThemeSettings');
+                    var defT2 = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
+                    if (defT2)
+                        for (var dt in defT2) {
+                            if (Object.prototype.hasOwnProperty.call(defT2, dt) && Object.prototype.hasOwnProperty.call(liveT, dt) && !Object.prototype.hasOwnProperty.call(pulledT, dt))
+                                liveT[dt] = defT2[dt];
+                        }
                     if (st && typeof st.loadThemeSettings === 'function')
                         st.loadThemeSettings();
                     var tChanged = [];
@@ -2115,6 +2240,35 @@
             return false;
         }
     }
+    /* #276 A5-PERSIST-13: Restore theme (settings-theme.js restoreThemeSettings), after the stored theme was removed and
+     * before the reload: with sync on, the reset is this site's newest change and is sent as an empty theme (all
+     * defaults; the HUD pictures' own keys stay, as a reset leaves them), so neither the pull after the reload nor a
+     * peer keeps the old theme. A removed theme was sent as nothing: the pull brought the peer's old copy back.
+     * false: refused (the stored theme comes back and nothing reloads) */
+    function syncNoteThemeReset() {
+        if (!syncEnabled())
+            return true;
+        var store = window.lmStore || window.localStorage;
+        try {
+            store.setItem('ogarioThemeSettings', '{}');
+            if (window.lmStore && !window.lmStore.flush())
+                throw new Error('Storage refused the theme reset');
+        }
+        catch (eSet) {
+            try {
+                store.removeItem('ogarioThemeSettings');
+            }
+            catch (eRm) { }
+            return false;
+        }
+        if (touchSyncTimestamp())
+            return true;
+        try {
+            store.removeItem('ogarioThemeSettings');
+        }
+        catch (eRm2) { }
+        return false;
+    }
     /* ---- namespace registration ---------------------------------------- */
     LM.settings.KEYS = { SIMPLE_KEYS: SIMPLE_KEYS, MAPPED_KEYS: MAPPED_KEYS, SLOT_TYPES: SLOT_TYPES, SLOT_SUFFIXES: SLOT_SUFFIXES };
     LM.settings.getSafe = getSafe;
@@ -2134,6 +2288,7 @@
     LM.settings.initAutoSync = initAutoSync;
     LM.settings.syncPushNow = syncPushNow;
     LM.settings.syncNoteReset = syncNoteReset;
+    LM.settings.syncNoteThemeReset = syncNoteThemeReset;
     LM.settings._syncHelpers = {
         isAllowedSyncOrigin: isAllowedSyncOrigin,
         stripSecretsFromSyncBag: stripSecretsFromSyncBag,

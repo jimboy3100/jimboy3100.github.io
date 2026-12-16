@@ -534,7 +534,7 @@
                         apply.className = 'btn btn-xs btn-success';
                         apply.textContent = xT('lmx.ex.historyApply');
                         apply.addEventListener('click', function () {
-                            if (LM.settings && typeof LM.settings.rollbackHistory === 'function' && LM.settings.rollbackHistory(entry.id)) {
+                            if (LM.settings && typeof LM.settings.rollbackHistory === 'function' && LM.settings.rollbackHistory(entry.id, changes)) {
                                 if (window.toastr) toastr.success(xT('lmx.ex.historyRestored'));
                             } else if (window.toastr) {
                                 /* #264 DCE-08e: refused (the entry is gone, the settings changed meanwhile, the storage refused):
