@@ -913,12 +913,38 @@
         return { id: a.id, provider: a.provider, token: a.token, exp: a.exp,
             picture: p && typeof p.picture === 'string' ? p.picture : '', name: a.name || '' };
     }
+    // Reuse the existing Quick Respawn request/timer, even when its optional hotkey
+    // feature is disabled: this is an explicitly requested Play, not a new setting.
+    function paccMainPlanPlay(lm: LmConnection, idx: number, ws: string, generation: number, pending: boolean): LmQuickRequest | null {
+        var app = window.application;
+        if (!app || typeof app._lmQuickStart !== 'function' || typeof app._lmQuickCancel !== 'function') return null;
+        var old = app._lmQuickReq;
+        if (old && old.profileLogin && old.target === lm && old.generation === generation && app._lmQuickValid(old)) return old;
+        var now = Date.now(), b = lmMbPaccGet(idx);
+        if (old && (old.target !== lm || old.deadline <= now || old.profileLogin)) old = null;
+        var r: LmQuickRequest = {
+            id: app._lmQuickSeq = (app._lmQuickSeq || 0) + 1,
+            reason: 'profile-login', target: lm, socket: pending ? null : lm.socket,
+            generation: generation, life: +lm._lmLife || 0, sourceUrl: ws,
+            pendingConnect: pending, phase: pending ? 'waiting-connection' : 'waiting-ready',
+            startedAt: now, deadline: old ? Math.min(old.deadline, now + 15000) : now + 15000,
+            profileLogin: { idx: idx, binding: b ? b.k === 'acc' ? 'acc:' + b.id : 'guest' : 'auto',
+                auth: master.authGeneration || 0, account: lmMbAccMainId(),
+                selection: typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.selectCount || 0 : 0,
+                background: !!app._lmBackgroundPlayDispatch, auto: !!app._lmAutoRespDispatch,
+                quick: !!old && (!old.profileLogin || old.profileLogin.quick) }
+        };
+        app._lmQuickCancel('profile-login');
+        app._lmQuickStart(r);
+        return app._lmQuickReq === r ? r : null;
+    }
     function paccMainReady(): boolean {
         var lm = window.legendmod;
         if (!lm || paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws) return false;
         // A failed/retired transition must not disable the normal Play/reconnect recovery.
-        return (lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
-            (!lm.isSocketOpen() || !lm.clientKey);
+        return ((lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
+            (!lm.isSocketOpen() || !lm.clientKey)) ||
+            (!!master.accessToken && lm.isSocketOpen() && !!lm.clientKey && !lm.loginConfirmed);
     }
     self.lmMbPaccMainChanging = function (): boolean {
         var blocked = paccMainBlockedPlay;
@@ -932,8 +958,18 @@
             typeof lmMbPaccGet !== 'function' || typeof lmMbProfileIdx !== 'function' ||
             !self.core || typeof self.core.connect !== 'function' || !lm.ws ||
             typeof window._clearAccountDomainRuntime !== 'function') return false;
+        var app = window.application;
+        if (fromPlay && app && app._lmQuickReq && app._lmQuickReq.profileLogin && !app._lmProfilePlayDispatch &&
+            app._lmQuickValid(app._lmQuickReq)) {
+            paccMainBlockedPlay = true;
+            return true;
+        }
         if (paccMainChanging || paccMainReady()) {
-            if (fromPlay) paccMainBlockedPlay = true;
+            if (fromPlay) {
+                paccMainBlockedPlay = true;
+                var at = lmMbProfileIdx(lm);
+                if (!paccMainChanging && at >= 0) paccMainPlanPlay(lm, at, lm.ws, lm._connectSeq || 0, !lm.socket);
+            }
             return true;
         }
         var idx = lmMbProfileIdx(lm);
@@ -1015,9 +1051,27 @@
             if (sentId && lm.socket && lm.socket.readyState < 3) paccMainRetiring = { socket: lm.socket, id: sentId };
             // Do not send an account token to the old authenticated connection. The existing
             // connect() close-wait and handshake/login route owns all network activity.
-            self.core.connect(ws);
-            paccMainSeq = lm._connectSeq || 0;
-            paccMainWs = ws;
+            var deferred = fromPlay ? paccMainPlanPlay(lm, idx, ws, seq + 1, true) : null;
+            var wasQuick = app && app._lmQuickConnecting;
+            if (deferred && app) app._lmQuickConnecting = true;
+            try { self.core.connect(ws); }
+            finally { if (deferred && app) app._lmQuickConnecting = !!wasQuick; }
+            // If connect was superseded before its own generation committed, retire the
+            // request; never adopt an unrelated arena or later generation.
+            if (deferred && app && app._lmQuickReq === deferred) {
+                if ((lm._connectSeq || 0) !== deferred.generation || (lm.ws && lm.ws !== ws)) app._lmQuickCancel('superseded-connect');
+                else if (deferred.profileLogin && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+                    lmMbPlayers.selectWhy === 'session' && lmMbPlayers.selectCount === deferred.profileLogin.selection + 1 &&
+                    typeof lmMbUnits === 'function' && !lmMbUnits().length) {
+                    // The solo connection reset selects P1 automatically, once. This is
+                    // not a newer user choice; do not cancel the original explicit Play.
+                    deferred.profileLogin.selection = lmMbPlayers.selectCount;
+                }
+            }
+            if ((lm._connectSeq || 0) === seq + 1 && (!lm.ws || lm.ws === ws)) {
+                paccMainSeq = seq + 1;
+                paccMainWs = ws;
+            } else paccMainSeq = -1;
             if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
             return true;
         } catch (e) {

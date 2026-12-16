@@ -51,7 +51,7 @@
             }
         },
         onPlay() {
-            if (typeof window.lmMbPaccMainChanging === 'function' && window.lmMbPaccMainChanging()) return;
+            if (!this._lmProfilePlayDispatch && typeof window.lmMbPaccMainChanging === 'function' && window.lmMbPaccMainChanging()) return;
             if (this._lmCancelPendingJoin) this._lmCancelPendingJoin();
             //                this.play(), this.hideMenu(), window.addKeyListeners && window.addKeyListeners(), defaultmapsettings.autoHideFood && (i.showFood = true), window['ga'] && window['ga']('create', 'UA-92655864-7', 'auto', 'ogarioTracker'), window['ga'] && window['ga']('ogarioTracker.send', 'pageview');
 

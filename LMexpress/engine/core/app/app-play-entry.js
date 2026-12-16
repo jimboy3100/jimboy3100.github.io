@@ -58,7 +58,7 @@
             }
         },
         onPlay() {
-            if (typeof window.lmMbPaccMainChanging === 'function' && window.lmMbPaccMainChanging())
+            if (!this._lmProfilePlayDispatch && typeof window.lmMbPaccMainChanging === 'function' && window.lmMbPaccMainChanging())
                 return;
             if (this._lmCancelPendingJoin)
                 this._lmCancelPendingJoin();

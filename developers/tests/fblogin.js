@@ -303,6 +303,83 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const restore = apply() && m.accessToken === 'base-fb';
     ready();
     check('Profile P1 transition: refused temporary credential falls back to Guest without erasing Auto, cannot immediately resend, and Auto can restore the original account', again && refused && noLoop && restore && JSON.stringify(p.stored()) === storageBefore, JSON.stringify({ again, refused, noLoop, restore }));
+    const app = { _lmBackgroundPlayDispatch: true };
+    const reg = { selectCount: 9, selectWhy: 'switch-respawn', noteP1Focus() { focusMarks++; }, clearP1Focus() { focusMarks = 0; } };
+    let spawns = 0, onPlays = 0, focusMarks = 0, solo = false;
+    Object.assign(app, { onPlay() { onPlays++; }, showMenu() { }, unlockButtons() { } });
+    Object.assign(p.s, { application: app, ogario: lm, defaultmapsettings: { quickResp: false, autoResp: false },
+        lmMbPlayers: reg, lmMbUnits: () => solo ? [] : [{}], lmMbLiving: () => !solo,
+        _lmMergeDescriptors: Object.assign, lmT: (k) => k });
+    const respawnSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-respawn.js'), 'utf8');
+    const scope = new Proxy(p.s, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined :
+            typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k) });
+    Reflect.apply(new Function('scope', 'with (scope) {\n' + respawnSrc + '\n}'), undefined, [scope]);
+    const oldConnect = core['connect'];
+    core['connect'] = (url) => {
+        app._lmQuickOnConnect(lm, Number(lm['_connectSeq']) + 1, url);
+        oldConnect(url);
+        if (solo) {
+            reg.selectWhy = 'session';
+            reg.selectCount++;
+        }
+        app._lmQuickOnSocket(lm, Number(lm['_connectSeq']), lm['socket']);
+    };
+    core['sendNick'] = () => {
+        spawns++;
+        lm['_lmLastSpawnDispatch'] = { kind: 'sent' };
+        return true;
+    };
+    core['sendFbToken'] = core['sendGplusToken'] = (token) => { if (!lm['accessTokenSent'])
+        send(token); };
+    lm['_lmSpawnReady'] = () => lm['isSocketOpen']() && !!lm['clientKey'];
+    lm['_lmLife'] = 1;
+    account.exp = 4.6e6;
+    binding = { k: 'acc', id: 'g:b' };
+    const deferred = m.setNick() === false && !!app._lmQuickReq && spawns === 0;
+    const joined = m.setNick() === false && spawns === 0;
+    ready();
+    lm['loginConfirmed'] = false;
+    app._lmQuickWake(lm);
+    const beforeConfirm = spawns === 0 && !!app._lmQuickReq;
+    lm['loginConfirmed'] = true;
+    app._lmQuickWake(lm);
+    app._lmQuickWake(lm);
+    const exactlyOnce = Number(spawns) === 1 && onPlays === 1 && focusMarks === 1;
+    lm['play'] = true;
+    lm['_lmLife'] = 2;
+    app._lmQuickNotifySpawn(lm);
+    const settled = !app._lmQuickReq;
+    check('Profile P1 continuation: explicit Tab/Play with Quick Respawn disabled waits for confirmed login, joins duplicate presses and spawns exactly once with the survivor focus mark', deferred && joined && beforeConfirm && exactlyOnce && settled, JSON.stringify({ deferred, joined, beforeConfirm, exactlyOnce, settled, spawns, focusMarks, onPlays }));
+    lm['play'] = false;
+    binding = null;
+    app._lmBackgroundPlayDispatch = false;
+    solo = true;
+    const soloPlanned = m.setNick() === false && !!app._lmQuickReq;
+    ready();
+    app._lmQuickWake(lm);
+    const soloOnce = Number(spawns) === 2 && onPlays === 2;
+    lm['play'] = true;
+    lm['_lmLife'] = 3;
+    app._lmQuickNotifySpawn(lm);
+    check('Profile P1 continuation: solo reconnect automatic session focus reset preserves the user Play', soloPlanned && soloOnce && !app._lmQuickReq, JSON.stringify({ soloPlanned, soloOnce, spawns }));
+    lm['play'] = false;
+    binding = { k: 'acc', id: 'g:b' };
+    const stalePlanned = m.setNick() === false && !!app._lmQuickReq;
+    binding = null;
+    ready();
+    app._lmQuickWake(lm);
+    const staleCancelled = !app._lmQuickReq && Number(spawns) === 2;
+    check('Profile P1 continuation: a newer profile policy cancels the queued Play before spawn', stalePlanned && staleCancelled);
+    // Return to the original login, then create a fresh deferred request.
+    apply();
+    ready();
+    binding = { k: 'acc', id: 'g:b' };
+    const focusPlanned = m.setNick() === false && !!app._lmQuickReq;
+    reg.selectWhy = 'switch';
+    reg.selectCount++;
+    ready();
+    app._lmQuickWake(lm);
+    check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */
