@@ -626,8 +626,28 @@
             /* the frame age (#253 A4-R02): one per rendered frame, however often the scene gate is
              * asked in it (_glSkinFrame stays the attempt identity) */
             this._lmGlAge = (this._lmGlAge || 0) + 1;
-            if (this._lmPixiTick)
-                this._lmPixiTick(now);
+            if (this._lmPixiTick) {
+                var _fzTk = window.clientProfiler && window.clientProfiler.freeze, _fzTkTok = 0, _fzTkFail = false;
+                try {
+                    if (_fzTk && (_fzTk.diagnosticOnly || _fzTk.on) && _fzTk.enterScope)
+                        _fzTkTok = _fzTk.enterScope(48, 0);
+                }
+                catch (eSc) { }
+                try {
+                    this._lmPixiTick(now);
+                }
+                catch (eTk) {
+                    _fzTkFail = true;
+                    throw eTk;
+                }
+                finally {
+                    try {
+                        if (_fzTk && _fzTk.leaveScope)
+                            _fzTk.leaveScope(_fzTkTok, _fzTkFail);
+                    }
+                    catch (eScE) { }
+                }
+            }
         },
         /* src (size x size) into the layer; copy: src is a CPU canvas (copied onto a GPU canvas
          * first). False when the program is missing or the layer cannot be drawn into (then the

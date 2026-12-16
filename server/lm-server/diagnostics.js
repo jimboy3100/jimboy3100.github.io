@@ -1031,8 +1031,11 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
         const cbAge = last && typeof last.ev['callbackAgeMs'] === 'number' ? last.ev['callbackAgeMs'] : undefined;
         const valAge = last && typeof last.ev['validPacketAgeMs'] === 'number' ? last.ev['validPacketAgeMs'] : undefined;
         const rafGap = last && typeof last.ev['rafGapMaxMs'] === 'number' ? last.ev['rafGapMaxMs'] : undefined;
+        const rejDelta = last ? (Number(last.ev['packetRejectedDelta'] || 0) + Number(last.ev['worldRejectedDelta'] || 0) + Number(last.ev['packetAbortedDelta'] || 0)) : 0;
         const detail = stallKind === 'packet-gap'
-            ? ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while no socket message callbacks arrived' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + '; this points to an upstream/transport packet gap rather than a client CPU freeze.'
+            ? (cbAge !== undefined && cbAge < 150 && rejDelta === 0
+                ? ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while non-world socket callbacks arrived cleanly (callbackAgeMs=' + Math.round(cbAge) + ' ms, zero rejections; validPacketAgeMs=' + (valAge !== undefined ? Math.round(valAge) + ' ms' : 'unknown') + '); this points to a server/protocol world-update gap rather than a client freeze or rejected packet.'
+                : ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while no socket message callbacks arrived' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + '; this points to an upstream/transport packet gap rather than a client CPU freeze.')
             : stallKind === 'packet-rejected'
                 ? ' Socket callbacks continued arriving' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + ' while valid world updates stalled' + (valAge !== undefined ? ' (validPacketAgeMs=' + Math.round(valAge) + ' ms)' : '') + '; check packet rejection/abort counters.'
                 : ' Elapsed wait (network/server gap, scheduling, or uninstrumented work) dominates observed client CPU work; named scopes' + (measured ? ' such as ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms)' : '') + ' are minor background work, not a demonstrated culprit.';

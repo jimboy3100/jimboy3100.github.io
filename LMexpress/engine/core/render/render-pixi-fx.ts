@@ -422,8 +422,13 @@
                 !gpu.maskB || !gpu.maskB.mesh || gpu.maskB.mesh.destroyed) return;
             /* one GPU scope for both passes while clientProfiler.gpu captures (render-pixi-gl.js _lmTimerBegin; off: one read) */
             var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || S.timerQ) ? this._lmTimerBegin(S, 'ghost') : -1;
-            S.renderer.render({ container: gpu.maskContainer, target: gpu.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
-            S.renderer.render({ container: gpu.hContainer, target: gpu.hRT, clear: true, clearColor: [0, 0, 0, 0] });
+            var _fzGh = cpg && cpg.freeze, _fzGhTok = 0, _fzGhFail = false;
+            try { if (_fzGh && (_fzGh.diagnosticOnly || _fzGh.on) && _fzGh.enterScope) _fzGhTok = _fzGh.enterScope(49, 0); } catch (eSc) { }
+            try {
+                S.renderer.render({ container: gpu.maskContainer, target: gpu.maskRT, clear: true, clearColor: [0, 0, 0, 0] });
+                S.renderer.render({ container: gpu.hContainer, target: gpu.hRT, clear: true, clearColor: [0, 0, 0, 0] });
+            } catch (eGh) { _fzGhFail = true; throw eGh; }
+            finally { try { if (_fzGh && _fzGh.leaveScope) _fzGh.leaveScope(_fzGhTok, _fzGhFail); } catch (eScE) { } }
             if (gq >= 0) this._lmTimerEnd(S, gq);
         },
         /* the multibox rings of the GPU cells after the bodies (buildWebGLMultiboxRingData) */
