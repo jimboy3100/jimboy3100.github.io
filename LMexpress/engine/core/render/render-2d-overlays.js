@@ -854,8 +854,13 @@
                     var _flHasWorld = !!(_fl && (_fl.play || _fl.isSpectateEnabled === true) && !(_fl._lmKeepMainSuppressed && _fl._lmKeepMainSuppressed()) && !_fl._spawnTransitGate);
                     if (_fl && _fl._lmLastWorldUpdate && _flHasWorld && !document.hidden && _fl.isSocketOpen && _fl.isSocketOpen()) {
                         var _stNow = Date.now();
-                        /* Do not count hidden-tab duration toward a visible world stall after tab wake, while still firing if updates remain absent once visible */
-                        var _stSince = window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt ? window._tabShownAt : _fl._lmLastWorldUpdate;
+                        var _flSock = _fl.socket || null;
+                        if (!drawRender._lmWorldWatchSince || drawRender._lmWorldWatchSock !== _flSock) {
+                            drawRender._lmWorldWatchSince = _stNow;
+                            drawRender._lmWorldWatchSock = _flSock;
+                        }
+                        /* Do not count hidden-tab, held-multibox, spawn-gate, or pre-play duration toward a live stall */
+                        var _stSince = Math.max(_fl._lmLastWorldUpdate || 0, window._tabShownAt || 0, drawRender._lmWorldWatchSince || 0);
                         var _gap = _stNow - _stSince;
                         /* Short stall tracker: log stalls 200ms–3s that repeat; reset when a newer committed world update advances (_lmLastWorldUpdate) */
                         if (_gap > 200 && _gap <= 3000 && !drawRender._lmStallLogged) {
@@ -872,7 +877,7 @@
                                     state: _fl.play ? 'playing' : 'idle',
                                     vis: 'visible',
                                     ren: _stRen === 'webgpu' ? 'webgpu' : _stRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _stPx ? 'webgl2' : 'other',
-                                    pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
+                                    pps: _fl.ppsLastRequest && _stNow - _fl.ppsLastRequest > 2000 ? 0 : Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _stFz && (_stFz.on || _stFz.diagnosticOnly) ? 'on' : 'off'
                                 };
@@ -941,7 +946,7 @@
                                     state: _fl.play ? 'playing' : 'idle',
                                     vis: 'visible',
                                     ren: _mjRen === 'webgpu' ? 'webgpu' : _mjRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _mjPx ? 'webgl2' : 'other',
-                                    pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
+                                    pps: _fl.ppsLastRequest && _stNow - _fl.ppsLastRequest > 2000 ? 0 : Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _mjFz && (_mjFz.on || _mjFz.diagnosticOnly) ? 'on' : 'off'
                                 };
@@ -1003,6 +1008,10 @@
                             console.warn('[LM FREEZE] World updates resumed after ' + (_stNow - drawRender._lmFreezeLogged + 3000) + ' ms');
                             drawRender._lmFreezeLogged = 0;
                         }
+                    }
+                    else {
+                        drawRender._lmWorldWatchSince = 0;
+                        drawRender._lmWorldWatchSock = null;
                     }
                 }
                 catch (_freezeCheckError) { }

@@ -3225,7 +3225,8 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             [6, 8].every((sid) => ovSrc.includes('enterScope(' + sid + ', 0)')) &&
             ntSrc.includes('enterScope(11, 0)') && pdSrc.includes('enterScope(1, 0)') &&
             wsLifeSrc.includes('_lmCloseRx') && wsLifeSrc.includes('_lmCloseTx') &&
-            ovSrc.includes('window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt') &&
+            ovSrc.includes('_lmWorldWatchSince') &&
+            ovSrc.includes('window._tabShownAt') &&
             ovSrc.includes('_flHasWorld') && ovSrc.includes('_lmKeepMainSuppressed') &&
             !ovSrc.includes('_fl.cells.length > 0') &&
             prSrc.text.includes('lmDiagShortBurst.maxStart = 0');
@@ -3298,6 +3299,76 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     } catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && (err as Error).stack || err));
+    }
+    try {
+        const wsStallCalls: Array<{ why: string; ev: Record<string, unknown> }> = [];
+        let fakeNow = 100000;
+        const FakeDate = Object.assign(function FakeDate() { return new Date(fakeNow); }, { now: () => fakeNow });
+        const ovJs2 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+        const loopAt2 = ovJs2.indexOf('        countFps() {\n');
+        const loopEnd2 = ovJs2.indexOf('        _lmResumeCam() {', loopAt2);
+        const loopSrc2 = loopAt2 >= 0 && loopEnd2 > loopAt2 ? ovJs2.slice(loopAt2, loopEnd2) : '';
+        let suppressed = true;
+        const sockA = { readyState: 1, bufferedAmount: 0 };
+        const lmWatch: Record<string, unknown> = {
+            play: true, isSpectateEnabled: false, _lmLastWorldUpdate: fakeNow,
+            lastPacketReceived: fakeNow, lastValidPacket: fakeNow,
+            pps: 25, ppsLastRequest: fakeNow, _spawnTransitGate: false,
+            serverType: 'agar', socket: sockA, cells: [], playerCells: [],
+            _lmKeepMainSuppressed: () => suppressed,
+            isSocketOpen: () => true
+        };
+        const stDoc = { hidden: false, getElementById: () => null };
+        const stCtx: Record<string, unknown> = {
+            Math, Date: FakeDate, JSON, Object, Array, String, Number, Error, isFinite,
+            console: { log() {}, warn() {}, error() {} },
+            performance: { now: () => fakeNow, mark() {} },
+            requestAnimationFrame: () => 0, setTimeout: () => 0,
+            defaultmapsettings: { fpsLimit: 0, jellyPhisycs: false, cellPhysicsMode: '' },
+            application: {}, document: stDoc, legendmod: lmWatch,
+            lmDiagBucketMs: (ms: number) => String(ms),
+            lmDiagBucketCount: (n: number) => String(n),
+            lmDiagCode: (src: string, why: string, _ex?: unknown, ev?: Record<string, unknown>) => {
+                if (src === 'world.stall') wsStallCalls.push({ why, ev: ev || {} });
+            }
+        };
+        stCtx['window'] = stCtx;
+        vm.createContext(stCtx);
+        const stDr = vm.runInContext('({' + loopSrc2 + ' _lmFrameDue() { return true; }, _lmScheduleFrame() {}, renderFrame() { return true; }, _lmPaintFrameOverlays() { return 0; }, canvas: { style: { filter: "" } }, _lmPixi: null, _lmFinishRenderTiming() {} })', stCtx) as {
+            render(ts: number): void; _lmStallLogged?: number; _lmFreezeLogged?: number; _lmWorldWatchSince?: number;
+        };
+        stCtx['drawRender'] = stDr;
+        // 1. Held by Multibox for 12s, then unsuppressed before next opcode-16: no false 12s stall.
+        stDr.render(fakeNow);
+        fakeNow += 12000;
+        lmWatch['lastValidPacket'] = fakeNow - 4;
+        suppressed = false;
+        stDr.render(fakeNow);
+        const noFalseAfterHold = wsStallCalls.length === 0;
+        // 2. Active play stalls 260ms with stale ppsLastRequest (>2s): fires playing with pps=0.
+        fakeNow += 260;
+        lmWatch['lastValidPacket'] = fakeNow - 10;
+        stDr.render(fakeNow);
+        const realShortOk = wsStallCalls.length === 1 && wsStallCalls[0]?.why === 'playing' &&
+            wsStallCalls[0]?.ev['ms'] === 260 && wsStallCalls[0]?.ev['pps'] === 0;
+        // 3. Stays stalled to 3200ms while watching: fires major-playing.
+        fakeNow += 2940;
+        stDr.render(fakeNow);
+        const realMajorOk = wsStallCalls.length === 2 && wsStallCalls[1]?.why === 'major-playing' &&
+            wsStallCalls[1]?.ev['ms'] === 3200;
+        // 4. Spawn transit gate hold resets watch baseline when gate clears later.
+        lmWatch['_spawnTransitGate'] = true;
+        fakeNow += 5000;
+        stDr.render(fakeNow);
+        lmWatch['_spawnTransitGate'] = false;
+        fakeNow += 5000;
+        stDr.render(fakeNow);
+        const noFalseAfterGate = wsStallCalls.length === 2;
+        check('#264 world.stall watch window starts on resume from Multibox hold / spawn gate without false multi-second stalls while detecting true stalls',
+            noFalseAfterHold && realShortOk && realMajorOk && noFalseAfterGate,
+            { noFalseAfterHold, realShortOk, realMajorOk, noFalseAfterGate, wsStallCalls });
+    } catch (errW) {
+        check('#264 world.stall watch window check ran', false, String(errW && (errW as Error).stack || errW));
     }
     void prSrc;
 }

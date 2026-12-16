@@ -3003,6 +3003,8 @@ interface DrawRender {
     _lmStallLogged?: number;
     _lmStallLastWorldAt?: number;
     _lmFreezeLogged?: number;
+    _lmWorldWatchSince?: number;
+    _lmWorldWatchSock?: WebSocket | null;
     /* world/proto-account.js: the last pong round trip (ms), approximate, performance.now() of it */
     ping?: number;
     pingApprox?: boolean;

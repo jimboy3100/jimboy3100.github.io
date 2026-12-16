@@ -26,6 +26,8 @@
             if (window.drawRender) {
                 drawRender._lmStallLogged = 0;
                 drawRender._lmFreezeLogged = 0;
+                drawRender._lmWorldWatchSince = 0;
+                drawRender._lmWorldWatchSock = null;
             }
         },
         /* Connection timing (Date.now(), 0 before the first one of this connection):
