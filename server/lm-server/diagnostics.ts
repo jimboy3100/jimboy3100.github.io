@@ -786,11 +786,22 @@ export function actionableLead(src: string, evidenceState: string, samples: read
   }
   if (freezeSummary?.topScopes?.length) {
     const measured = freezeSummary.topScopes.slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
-    if (measured && measured.exclusiveMs > 0) return {
-      status: 'measured-operation',
-      finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap). The operation is a measured contributor, not proof of the upstream cause.',
-      next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
-    };
+    const stallMs = freezeSummary.stallMs || 0;
+    const measuredMs = freezeSummary.measuredMs || 0;
+    const unattributedMs = freezeSummary.unattributedMs ?? Math.max(0, stallMs - measuredMs);
+    if (measured && measured.exclusiveMs > 0) {
+      const dominantWork = measured.exclusiveMs >= 50 || ((freezeSummary.confidence === 'high' || freezeSummary.confidence === 'medium') && measuredMs >= unattributedMs);
+      if (dominantWork) return {
+        status: 'measured-operation',
+        finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap within ' + Math.round(stallMs) + ' ms; ' + Math.round(measuredMs) + ' ms measured / ' + Math.round(unattributedMs) + ' ms unattributed). The operation is a measured contributor, not proof of the upstream cause.',
+        next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
+      };
+      return {
+        status: 'observed-boundary',
+        finding: 'A ' + Math.round(stallMs) + ' ms gap elapsed with ' + Math.round(measuredMs) + ' ms measured main-thread work and ' + Math.round(unattributedMs) + ' ms unattributed elapsed time (largest named scope ' + measured.stage + ' was only ' + Math.round(measured.exclusiveMs) + ' ms). This indicates a wait or unattributed elapsed gap rather than a ' + Math.round(stallMs) + ' ms synchronous CPU/render freeze.',
+        next: 'Inspect packetHandledAgeMs, validPacketAgeMs, callbackAgeMs, RAF cadence, and external waits instead of focusing primarily on ' + measured.stage + '.'
+      };
+    }
   }
   const last = samples.reduce<EvidenceSample | null>((best, sample) => !best || sample.last > best.last ? sample : best, null);
   if (!last || !evidenceState || evidenceState === 'symptom-only') return {
@@ -2589,7 +2600,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
         : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
       '```',
-      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev))),
+      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values): ' + codeSafe(evidenceText(r.src, s.ev))),
       ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
       '```'
     ] : [];

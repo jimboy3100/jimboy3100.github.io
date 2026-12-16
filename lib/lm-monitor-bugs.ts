@@ -574,10 +574,14 @@
         /* Older diagnostics services do not send a validated investigation lead. */
         if (!i.lead) {
             const causeBox = make('div');
+            const fzLead = i.freezeSummary;
+            const domWork = !!measured && measured.exclusiveMs > 0 && (!fzLead || measured.exclusiveMs >= 50 || ((fzLead.confidence === 'high' || fzLead.confidence === 'medium') && (fzLead.measuredMs || 0) >= (fzLead.unattributedMs || 0)));
             if (hasExc || (first && frames.length)) causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
-            else if (measured && measured.exclusiveMs > 0) {
+            else if (domWork && measured) {
                 causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is a measured operation, not proof of the cause.'));
                 if (measured.measurementFrame) causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
+            } else if (fzLead) {
+                causeBox.appendChild(make('div', 'Observed elapsed gap: ' + fmt(fzLead.stallMs) + ' ms total with ' + fmt(fzLead.measuredMs) + ' ms measured work and ' + fmt(fzLead.unattributedMs) + ' ms unattributed elapsed time.'));
             } else causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
             line(dl, 'Root-cause evidence', causeBox);
         }
@@ -729,7 +733,7 @@
                 const det = make('details');
                 det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s)'));
                 for (const s of samples) {
-                    det.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' +
+                    det.appendChild(make('div', fmt(s.n) + '× (' + s.build + ', latest sample @ ' + when(s.last) + '): ' +
                         Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ')));
                 }
                 evBox.appendChild(det);

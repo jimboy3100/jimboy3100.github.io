@@ -1765,6 +1765,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         ]);
         const throwSite = mod.actionableLead('caught.render', '', [], { kind: 'caught-exception', exceptionFrames: ['LMexpress/engine/core/render/render-frame.js:10:2 render'] });
         const stall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 300, measuredMs: 210, unattributedMs: 90, confidence: 'medium', contributors: { render: 210 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 210, exclusiveMs: 210, overlapMs: 210 }] });
+        const unattributedStall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 204, measuredMs: 28.9, unattributedMs: 175.1, confidence: 'low', contributors: { 'scope.render-frame.ts:cellScene': 12.4, 'scope.render-2d-overlays.ts:pixiSubmit': 5.1 }, topScopes: [{ stage: 'render-frame.ts:cellScene', stageId: 5, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }] });
         const anonymous = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 250, measuredMs: 200, unattributedMs: 50, confidence: 'low', contributors: { 'browser.longtask': 190, render: 10 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 10, exclusiveMs: 10, overlapMs: 10 }] });
         check('#264 actionable: validated source fields produce specific investigation paths; historical and remote-network evidence never assert an unobserved root cause',
             old.status === 'insufficient' && /current v3/.test(old.next) &&
@@ -1773,8 +1774,10 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             remote.status === 'observed-boundary' && /cannot identify server versus network/.test(remote.finding) &&
             mixedLateWatchdog.status === 'observed-boundary' && /44 of 45/.test(mixedLateWatchdog.finding) && /local-watchdog/.test(mixedLateWatchdog.finding) &&
             throwSite.status === 'captured-exception' && stall.status === 'measured-operation' &&
-            /not proof/.test(stall.finding) && anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding),
-            { old, local, overflow, remote, mixedLateWatchdog, throwSite, stall, anonymous });
+            /not proof/.test(stall.finding) &&
+            unattributedStall.status === 'observed-boundary' && !/slow operation/i.test(unattributedStall.finding) && /175 ms unattributed/i.test(unattributedStall.finding) &&
+            anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding),
+            { old, local, overflow, remote, mixedLateWatchdog, throwSite, stall, unattributedStall, anonymous });
     }
     await closingAuditChecks(mod, DatabaseSync);
 }
@@ -3484,6 +3487,42 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const closeOpCall = wsCalls.find((x) => x.code === 'world.refused');
         const ltLead = mod.actionableLead('perf.long-task', 'complete', [{ ev: { ms: 644, state: 'playing' }, n: 1, build: '3.710', first: 1, last: 2 }]);
         const loginLead = mod.actionableLead('login.failed', 'complete', [{ ev: { stage: 'login', outcome: 'server-refused' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        const stallLeadCalls: Array<{ code: string; reason: string | undefined; ev: Record<string, unknown> | undefined }> = [];
+        const ovRtSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8');
+        const ovSym = sourceAst.symbols(ovRtSrc, 'render-2d-overlays.js');
+        let ovWall = 10000, ovPerf = 5000;
+        const ovLm: Record<string, unknown> = {
+            play: true, cells: [], playerCells: [], ws: 'wss://live-arena.agar.io:443', pps: 25, ppsLastRequest: 9900,
+            socket: { bufferedAmount: 0 },
+            isSocketOpen: () => true,
+            _lmLastWorldUpdate: 9950,
+            lastPacketReceived: 9950,
+            lastValidPacket: 9690,
+            _lmBadPktN: 1, _lmIgnPktN: 2, _lmAbortedPktN: 0, _lmWuBadN: 3,
+            _lmND: { msgAt: 4910 }
+        };
+        const ovCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } },
+            Math, Date: { now: () => ovWall }, performance: { now: () => ovPerf },
+            document: { hidden: false },
+            lmDiagBucketCount: (n: number) => String(n),
+            lmDiagBucketMs: (ms: number) => String(ms),
+            lmDiagCode: (code: string, reason?: string, _c?: unknown, ev?: Record<string, unknown>) => { stallLeadCalls.push({ code, reason, ev }); },
+            legendmod: ovLm
+        };
+        ovCtx['window'] = ovCtx;
+        vm.createContext(ovCtx);
+        const ovDr = vm.runInContext('var _lmDr = ({ ' + ovSym.symbol('render') + ' }); _lmDr;', ovCtx) as Record<string, unknown>;
+        ovDr['countFps'] = () => { }; ovDr['_lmFrameDue'] = () => true; ovDr['renderFrame'] = () => true;
+        ovDr['_lmScheduleFrame'] = () => { }; ovDr['_lmFinishRenderTiming'] = () => { };
+        ovDr['_lmPixi'] = {}; ovDr['_lmPixiBackendOf'] = () => 'webgl2';
+        ovCtx['drawRender'] = ovDr;
+        vm.runInContext('drawRender.render(5000)', ovCtx);
+        ovLm['_lmBadPktN'] = 4;
+        ovLm['_lmWuBadN'] = 5;
+        ovWall = 10250; ovPerf = 5120;
+        vm.runInContext('drawRender.render(5120)', ovCtx);
+        const ovStallEv = stallLeadCalls.find((x) => x.code === 'world.stall')?.ev;
         check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp preserved in onClose), storage.merge-conflict, actionableLead, and server rejectedReasons',
             subScopesWired &&
             telPost.status === 202 &&
@@ -3492,6 +3531,11 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             lmObj['_lmLastRxOp'] === undefined && lmObj['_lmLastTxOp'] === undefined &&
             ltLead.status === 'observed-boundary' && /between frames|compositor|GC/i.test(ltLead.next) &&
             loginLead.status === 'observed-boundary' && /server-refused/.test(loginLead.finding) &&
+            ovStallEv?.['callbackAgeMs'] === 210 &&
+            ovStallEv?.['packetRejectedDelta'] === 3 &&
+            ovStallEv?.['packetIgnoredDelta'] === 0 &&
+            ovStallEv?.['packetAbortedDelta'] === 0 &&
+            ovStallEv?.['worldRejectedDelta'] === 2 &&
             mergeInc?.ev?.['stage'] === 'write' && mergeInc?.ev?.['outcome'] === 'refused' && mergeInc?.ev?.['obj'] === 'storage' &&
             refInc?.ev?.['openMs'] === 42 && refInc?.ev?.['visAgeMs'] === 1250 && refInc?.ev?.['lastRxOp'] === 241 && refInc?.ev?.['lastTxOp'] === 255 &&
             stallTelInc?.ev?.['visAgeMs'] === 900 && stallTelInc?.ev?.['callbackAgeMs'] === 123 && stallTelInc?.ev?.['packetRejectedDelta'] === 2 && stallTelInc?.ev?.['packetIgnoredDelta'] === 3 && stallTelInc?.ev?.['packetAbortedDelta'] === 4 && stallTelInc?.ev?.['worldRejectedDelta'] === 1 &&
@@ -3499,7 +3543,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             telAdmin.summary?.rejectedReasons?.['report.schema'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['report.settings'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['config.schema'] === 1,
-            { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
+            { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, ovStallEv, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     } catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && (err as Error).stack || err));
     }

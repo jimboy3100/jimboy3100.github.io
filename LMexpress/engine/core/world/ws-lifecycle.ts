@@ -31,6 +31,12 @@
                 drawRender._lmFreezeLogged = 0;
                 drawRender._lmWorldWatchSince = 0;
                 drawRender._lmWorldWatchSock = null;
+                drawRender._lmStallBaseWorldAt = 0;
+                drawRender._lmStallBaseWatch = 0;
+                drawRender._lmStallBaseBad = 0;
+                drawRender._lmStallBaseIgn = 0;
+                drawRender._lmStallBaseAbr = 0;
+                drawRender._lmStallBaseWu = 0;
             }
         },
         /* Connection timing (Date.now(), 0 before the first one of this connection):
