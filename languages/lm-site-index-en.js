@@ -462,7 +462,7 @@
 "site.index.catalogVideo": "Video Skins",
 "site.index.catalogVideoDesc": "A separate video skin script. Legend Mod already provides custom skin features.",
 "site.index.catalogVoice": "Legend Voice",
-"site.index.catalogVoiceDesc": "Voice chat inside agar.io for players without Legend Mod: a speaker and a microphone button at the bottom right. Install the script.",
+"site.index.catalogVoiceDesc": "Voice and camera chat inside agar.io for players without Legend Mod: speaker, microphone and camera buttons at the bottom right. Install the script.",
 "site.index.catalogSIP": "Simple multiplayer script",
 "site.index.catalogSIPDesc": "A separate historical multiplayer IP utility.",
 "site.index.catalogDiscord": "Send SIP to Discord",

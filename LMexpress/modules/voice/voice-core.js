@@ -1989,6 +1989,16 @@ var LmVoiceCoreLib = (function () {
     function encodeCapsFrame(video) {
         return new Uint8Array([48, 7, video ? 1 : 0]).buffer;
     }
+    // [10, nick as UTF-16LE]: the relay's nick record (the name in a room's roster) of a connection outside Legend Mod's
+    // game (lib/lm-voice-page.js; camera-skins.js without application.strToBuff)
+    function encodeNickFrame(nick) {
+        var out = new Uint8Array(1 + nick.length * 2);
+        var view = new DataView(out.buffer);
+        out[0] = 10;
+        for (var i = 0; i < nick.length; i++)
+            view.setUint16(1 + i * 2, nick.charCodeAt(i), true);
+        return out.buffer;
+    }
     // The server's TURN reply ([48, 6] JSON): its valid URLs and credentials, or null.
     function parseServerTurn(obj) {
         if (!obj || typeof obj !== 'object')
@@ -2063,10 +2073,11 @@ var LmVoiceCoreLib = (function () {
         encodeSignalFrame: encodeSignalFrame,
         encodeTurnRequestFrame: encodeTurnRequestFrame,
         encodeCapsFrame: encodeCapsFrame,
+        encodeNickFrame: encodeNickFrame,
         parseServerTurn: parseServerTurn,
         parseRelayPacket: parseRelayPacket,
         rejectText: rejectText,
-        /* the text key prefix of the core's messages (the standalone page names its own area) */
+        /* the text key prefix of the core's messages (the userscript's adapter names its own area) */
         setTextPrefix: function (prefix) { textPrefix = String(prefix || 'lmx.vr.'); },
         tr: tr
     };

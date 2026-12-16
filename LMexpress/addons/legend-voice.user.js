@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Legend Voice
 // @namespace    https://www.legendmod.ml/voice/
-// @version      3.0
-// @description  Legend Voice inside agar.io for players without Legend Mod: a speaker and a microphone button at the bottom right, in the same voice rooms as Legend Mod players. Microphone off until you turn it on.
+// @version      3.1
+// @description  Legend Voice inside agar.io for players without Legend Mod: speaker, microphone and camera buttons at the bottom right, in the same voice and camera rooms as Legend Mod players; cameras show on the players' cells. Microphone and camera off until you turn them on.
 // @homepage     https://www.legendmod.ml/
 // @author       Jimboy3100
 // @license      MIT
@@ -41,9 +41,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 /* #246: Legend Voice inside the agar.io page, for players without Legend Mod (it replaces the talky.io rooms of
- * "Agario Voice Chat Rooms", Greasy Fork 31353). Two round buttons at the bottom right, nothing else: the speaker (on
- * by default: joined to the voice room and hearing the others; off: all sound muted, and the room left while the
- * microphone is off too) and the microphone (off by default; the browser asks for the permission at its first press).
+ * "Agario Voice Chat Rooms", Greasy Fork 31353). Three round buttons at the bottom right, nothing else: the speaker
+ * (on by default: joined to the voice room and hearing the others; off: all sound muted, and the room left while the
+ * microphone is off too), the microphone (off by default; the browser asks for the permission at its first press) and
+ * the camera (off by default; the permission asked at its first press, after the consent).
  * The voice is the adapter lib/lm-voice-page.js on the shared core LMexpress/modules/voice/voice-core.js, driven
  * through its window._lmVoicePage calls (join, leave, setMic, setDeafened, state, watch): one voice implementation,
  * the same relay (opcode 9 room, opcode 48 voice) and rooms as Legend Mod's in-game voice. The first click on the page
@@ -54,12 +55,20 @@ SOFTWARE.
  * is; no message, send or event of the socket is touched), and the token is made by Legend Mod's own server codec
  * (app-server-session.js lm-server-codec with runtime-globals.js's region packing, read by address like the tests
  * read them); without the codec the server part is DEFAULT_ROOM. A new game socket (another server or party) joins the
- * new room with the same buttons. On a page with Legend Mod (which has its own voice) it does nothing. */
+ * new room with the same buttons. On a page with Legend Mod (which has its own voice) it does nothing.
+ * Cameras (#245, owner 2026-12-16): Legend Mod's live camera skins, LMexpress/modules/voice/camera-skins.js, loaded with
+ * this script's host (window.LmCameraSkinsHost: the same server token and party, the nick of the last spawn): the same
+ * camera room as Legend Mod players, who see this player's camera on his cells, and receiving always on. The pictures
+ * are drawn on agar.io's own cells the way the Video Skins userscript (VidMod.user.js) draws its video: agar.io's
+ * core.registerSkin gives a cell nick a placeholder skin (a per-nick address), and the game canvas's drawImage of that
+ * placeholder draws the camera's latest frame instead (copied only when a new frame came; a camera without frames
+ * draws nothing over the cell's colour). No game traffic is changed. */
 (function () {
     'use strict';
     var HOST = 'https://www.legendmod.ml/';
-    // in load order: the translations (site.voice texts), the room codec, the shared core, the adapter
-    var SCRIPTS = ['lib/lm-i18n.js', 'LMexpress/engine/core/protocols/ppv7.js', 'LMexpress/modules/voice/voice-core.js', 'lib/lm-voice-page.js'];
+    // in load order: the translations (site.voice texts), the room codec, the shared core, the camera skins, the adapter
+    var SCRIPTS = ['lib/lm-i18n.js', 'LMexpress/engine/core/protocols/ppv7.js', 'LMexpress/modules/voice/voice-core.js',
+        'LMexpress/modules/voice/camera-skins.js', 'lib/lm-voice-page.js'];
     // the room's server part when Legend Mod's codec is not available: every userscript player of one party meets there
     var DEFAULT_ROOM = 'agar.io';
     // the name saved by the adapter at a join (lib/lm-voice-page.ts NICK_KEY)
@@ -67,6 +76,12 @@ SOFTWARE.
     var ROOT_ID = 'lm-voice-us';
     var SPEAKER_ID = 'lm-voice-us-speaker';
     var MIC_ID = 'lm-voice-us-mic';
+    var CAM_ID = 'lm-voice-us-cam';
+    // the camera skins: the placeholder picture (one address per nick: SKIN_BASE#lmcam<n>), at most MAX_SKINS nicks a
+    // page (agar.io has no way to take a registered skin back), checked every SKIN_MS
+    var SKIN_BASE = HOST + 'LMexpress/assets/icons/icon48.png';
+    var MAX_SKINS = 64;
+    var SKIN_MS = 1000;
     // the bounded watch: 200 checks of 1.5 s (5 minutes) put the buttons back if the page takes them out
     var MAX_CHECKS = 200;
     var CHECK_MS = 1500;
@@ -143,10 +158,13 @@ SOFTWARE.
     // the page's own window (the userscript manager may run this script in a sandbox with its own window object)
     var pageWin = (typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window);
     var NativeSocket = pageWin.WebSocket;
+    // each game socket is another game connection (a camera started for one ends with it)
+    var socketSeq = 0;
     var socketProxy = wrapSocket(pageWin, function (url) {
         if (!gameSocketUrl(url))
             return;
         gameUrl = url;
+        socketSeq++;
         follow();
     });
     function serverToken() {
@@ -192,6 +210,33 @@ SOFTWARE.
         // i18n-ok: a nick sent to the voice room, not a text of this page
         return (n || 'Unnamed').slice(0, 24);
     }
+    // the camera skins of Legend Mod (camera-skins.js), once loaded
+    function cams() {
+        var c = pageWin.LmCameraSkins;
+        return c && typeof c.videoFor === 'function' ? c : null;
+    }
+    // the nick of the cells: the one the player spawned with last (agar.io's onPlayerSpawn), before that the menu's
+    var playNick = '';
+    function cellNick() {
+        if (playNick)
+            return playNick;
+        var game = document.getElementById('nick');
+        return game && game.value ? game.value.trim().slice(0, 24) : '';
+    }
+    // the host of camera-skins.js on this page (read by that script when it loads)
+    var camHost = {
+        room: function () {
+            if (retired || !gameUrl || !codecDone)
+                return null;
+            // i18n-ok: a nick sent to the camera room, not a text of this page
+            return { server: roomServer('', serverToken()), party: partyFromSocket(gameUrl), nick: cellNick() || 'Unnamed' };
+        },
+        connection: function () { return retired || !gameUrl ? '' : 'game' + socketSeq; },
+        receive: function () { return !retired; },
+        consent: function () { return typeof pageWin.confirm === 'function' && pageWin.confirm(text('camConsent')); }
+    };
+    // the camera button pressed before camera-skins.js loaded: started once it has
+    var camWanted = false;
     // The voice as the two buttons want it: in the room of the game socket while the speaker or the microphone is on
     // (a new server or party joins the new room), the speaker muted while it is off, the microphone as chosen; the room
     // left when both are off. Waits for the game socket and the codec (a few seconds at most).
@@ -226,8 +271,8 @@ SOFTWARE.
         render();
     }
     // the buttons' titles: the site.voice texts once lib/lm-i18n.js has them, else these
-    // i18n-ok: the English of site.voice.deafen, undeafen, micOn, micOff (before the language files load)
-    var EN = { deafen: 'Mute all sound', undeafen: 'Unmute all sound', micOn: 'Turn microphone on', micOff: 'Turn microphone off' };
+    // i18n-ok: the English of site.voice.deafen, undeafen, micOn, micOff, camOn, camOff, camConsent (before the language files load)
+    var EN = { deafen: 'Mute all sound', undeafen: 'Unmute all sound', micOn: 'Turn microphone on', micOff: 'Turn microphone off', camOn: 'Turn camera on', camOff: 'Turn camera off', camConsent: 'Your camera picture (no sound) becomes the skin of your cells for the Legend Mod and Legend Voice players on this server. Anyone who sees it can record it, and it may show who and where you are. It goes through the Legend Mod relay server. Start the camera?' };
     function text(key) {
         var full = 'site.voice.' + key;
         var tr = pageWin.lmT;
@@ -254,6 +299,10 @@ SOFTWARE.
         var note = st ? (st.error || (st.inRoom ? st.status : '')) : loadError;
         setLook(document.getElementById(SPEAKER_ID), speakerOn, text(speakerOn ? 'deafen' : 'undeafen') + (note ? '\n' + note : ''));
         setLook(document.getElementById(MIC_ID), micOn, text(micOn ? 'micOff' : 'micOn'));
+        var c = cams();
+        var cs = c ? c.state() : null;
+        var camOn = cs ? cs.sending || cs.starting : camWanted;
+        setLook(document.getElementById(CAM_ID), camOn, text(camOn ? 'camOff' : 'camOn'));
     }
     function toggleSpeaker() {
         speakerOn = !speakerOn;
@@ -263,6 +312,166 @@ SOFTWARE.
     function toggleMic() {
         micOn = !micOn;
         follow();
+        render();
+    }
+    function toggleCam() {
+        var c = cams();
+        if (c)
+            c.toggle();
+        else
+            camWanted = !camWanted;
+        render();
+    }
+    // a placeholder address and the nick whose camera it draws (null: this player's own camera)
+    var skinNick = new Map();
+    // the nicks with a placeholder (own: '\u0000' + nick)
+    var skinOf = new Map();
+    var stages = new Map();
+    var drawProto = null;
+    var drawOrig = null;
+    var drawWrap = null;
+    var mcProto = null;
+    var spawnOrig = null;
+    var spawnWrap = null;
+    var gameCanvas = null;
+    var skinTimer = null;
+    // the camera's latest frame on the placeholder's canvas (cover-scaled), copied only when a new frame came; a camera
+    // without fresh frames leaves it empty (the cell's colour shows)
+    function frameFor(src, img) {
+        var nick = skinNick.get(src);
+        if (nick === undefined)
+            return null;
+        var st = stages.get(src);
+        if (!st) {
+            var cv = document.createElement('canvas');
+            var ctx = cv.getContext('2d');
+            if (!ctx)
+                return null;
+            st = { cv: cv, ctx: ctx, video: null, time: -1 };
+            stages.set(src, st);
+        }
+        var w = img.naturalWidth || 256, h = img.naturalHeight || 256;
+        if (st.cv.width !== w || st.cv.height !== h) {
+            st.cv.width = w;
+            st.cv.height = h;
+            st.time = -1;
+        }
+        var c = cams();
+        var v = c ? c.videoFor(nick) : null;
+        if (!v || !(v.videoWidth > 0 && v.videoHeight > 0)) {
+            if (st.time !== -2) {
+                st.ctx.clearRect(0, 0, w, h);
+                st.time = -2;
+                st.video = null;
+            }
+            return st.cv;
+        }
+        if (v !== st.video || v.currentTime !== st.time) {
+            var vw = v.videoWidth, vh = v.videoHeight;
+            var scale = Math.max(w / vw, h / vh);
+            var dw = vw * scale, dh = vh * scale;
+            st.ctx.clearRect(0, 0, w, h);
+            st.ctx.drawImage(v, 0, 0, vw, vh, (w - dw) / 2, (h - dh) / 2, dw, dh);
+            st.video = v;
+            st.time = v.currentTime;
+        }
+        return st.cv;
+    }
+    // drawImage of the game canvas (#canvas) wrapped once: a placeholder picture is drawn as the camera's frame; any
+    // other draw, and every draw while no placeholder exists, goes through unchanged
+    function installDraw() {
+        if (drawWrap || retired)
+            return;
+        var Ctx = pageWin.CanvasRenderingContext2D;
+        if (!Ctx)
+            return;
+        var proto = Ctx.prototype;
+        var orig = proto.drawImage;
+        if (typeof orig !== 'function')
+            return;
+        var wrap = function (...args) {
+            if (skinNick.size) {
+                var first = args[0];
+                var src = first && typeof first === 'object' ? first.src : undefined;
+                if (typeof src === 'string' && skinNick.has(src)) {
+                    if (!gameCanvas || !gameCanvas.isConnected)
+                        gameCanvas = document.getElementById('canvas');
+                    if (gameCanvas && this.canvas === gameCanvas) {
+                        var frame = frameFor(src, first);
+                        if (frame)
+                            args[0] = frame;
+                    }
+                }
+            }
+            return orig.apply(this, args);
+        };
+        proto.drawImage = wrap;
+        drawProto = proto;
+        drawOrig = orig;
+        drawWrap = wrap;
+    }
+    // agar.io's onPlayerSpawn (its MC object, as the Video Skins userscript hooks it) wrapped once: the nick the cells
+    // carry is the menu's at the spawn
+    function installSpawn() {
+        if (spawnWrap || retired)
+            return;
+        var mc = pageWin.MC;
+        if (!mc || (typeof mc !== 'object' && typeof mc !== 'function'))
+            return;
+        var proto = Object.getPrototypeOf(mc);
+        var orig = proto ? proto['onPlayerSpawn'] : null;
+        if (!proto || typeof orig !== 'function')
+            return;
+        var o = orig;
+        var wrap = function (...args) {
+            var game = document.getElementById('nick');
+            playNick = game && game.value ? game.value.trim().slice(0, 24) : '';
+            return o.apply(this, args);
+        };
+        proto['onPlayerSpawn'] = wrap;
+        mcProto = proto;
+        spawnOrig = o;
+        spawnWrap = wrap;
+    }
+    // a placeholder skin for a nick with a camera (own: nick null), once; at most MAX_SKINS a page; never for an
+    // empty nick (it would name every unnamed cell)
+    function ensureSkin(nick, name) {
+        var id = nick === null ? '\u0000' + name : name;
+        if (!name || skinOf.has(id) || skinOf.size >= MAX_SKINS)
+            return;
+        var core = pageWin.core;
+        if (!core || typeof core.registerSkin !== 'function')
+            return;
+        var n = skinOf.size + 1;
+        var src = SKIN_BASE + '#lmcam' + n;
+        try {
+            core.registerSkin(name, '%lmcam' + n, src, 3, '0xFFFFFF');
+        }
+        catch (_) {
+            return;
+        }
+        skinOf.set(id, src);
+        skinNick.set(src, nick);
+    }
+    // every SKIN_MS: the hooks once agar.io has them, a placeholder for every camera shown (and the own one while it
+    // is live), the camera button's look
+    function syncSkins() {
+        if (retired)
+            return;
+        installDraw();
+        installSpawn();
+        var c = cams();
+        if (c) {
+            if (camWanted) {
+                camWanted = false;
+                c.start();
+            }
+            var st = c.state();
+            if (st.sending)
+                ensureSkin(null, playNick);
+            for (var i = 0; i < st.shown.length; i++)
+                ensureSkin(st.shown[i], st.shown[i]);
+        }
         render();
     }
     // the buttons' place and look win over the game page's own button styles (!important); a line crosses the icon out
@@ -275,11 +484,12 @@ SOFTWARE.
         '#' + ROOT_ID + ' button[aria-pressed=false]{background:rgba(60,60,72,.9)}' +
         '#' + ROOT_ID + ' svg{display:inline-block!important;width:18px;height:18px;vertical-align:middle}' +
         '#' + ROOT_ID + ' button[aria-pressed=true] .off{display:none}';
-    // a speaker and a microphone (drawn, no icon font on agar.io), with the line shown while off
+    // a speaker, a microphone and a camera (drawn, no icon font on agar.io), with the line shown while off
     var STRIKE = '<path class="off" d="M3 3l18 18" stroke="currentColor" stroke-width="2.5" fill="none"/>';
     var ICONS = {
         speaker: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/>',
-        mic: '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>'
+        mic: '<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>',
+        cam: '<path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/>'
     };
     var root = null;
     var style = null;
@@ -305,7 +515,9 @@ SOFTWARE.
             }
             a.watch(render);
             follow();
-            render();
+            if (skinTimer === null)
+                skinTimer = setInterval(syncSkins, SKIN_MS);
+            syncSkins();
             return;
         }
         var s = document.createElement('script');
@@ -374,7 +586,7 @@ SOFTWARE.
         el.id = ROOT_ID;
         // the adapter starts for these buttons without a form (lib/lm-voice-page.ts init)
         el.setAttribute('data-vp-embedded', '');
-        el.append(makeButton(SPEAKER_ID, ICONS['speaker'], toggleSpeaker), makeButton(MIC_ID, ICONS['mic'], toggleMic));
+        el.append(makeButton(SPEAKER_ID, ICONS['speaker'], toggleSpeaker), makeButton(MIC_ID, ICONS['mic'], toggleMic), makeButton(CAM_ID, ICONS['cam'], toggleCam));
         // keys and the wheel on the buttons stay there (agar.io splits, ejects and zooms on the window's keys and wheel)
         ['keydown', 'keyup', 'keypress', 'wheel'].forEach(function (type) {
             el.addEventListener(type, function (e) { e.stopPropagation(); });
@@ -382,6 +594,8 @@ SOFTWARE.
         document.body.appendChild(el);
         root = el;
         render();
+        // camera-skins.js reads its host when it loads
+        pageWin.LmCameraSkinsHost = camHost;
         // the speaker is on by default: the voice starts with the page
         if (nextScript === 0 && !loading)
             loadCodec();
@@ -403,6 +617,25 @@ SOFTWARE.
             }
             catch (_) { }
         }
+        // the camera stops now; receiving ends at camera-skins' next tick (its host says no)
+        var c = cams();
+        if (c) {
+            try {
+                c.stop();
+            }
+            catch (_) { }
+        }
+        if (skinTimer) {
+            clearInterval(skinTimer);
+            skinTimer = null;
+        }
+        if (drawProto && drawWrap && drawProto.drawImage === drawWrap && drawOrig)
+            drawProto.drawImage = drawOrig;
+        if (mcProto && spawnWrap && mcProto['onPlayerSpawn'] === spawnWrap && spawnOrig)
+            mcProto['onPlayerSpawn'] = spawnOrig;
+        drawWrap = spawnWrap = null;
+        skinNick.clear();
+        stages.clear();
         if (root) {
             root.remove();
             root = null;

@@ -14344,17 +14344,21 @@ groups.on() && (function teamRelayTransports(): void {
             check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the adapter and shared core by URL, the default room',
                 /\/\/ @match\s+https:\/\/agar\.io\/\*\n/.test(usSrc) && /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/legend-voice\.user\.js\n/.test(usSrc) &&
                 /\/\/ @run-at\s+document-start\n/.test(usSrc) && /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/\?v=/.test(usSrc) && /data-vp-embedded/.test(usSrc) &&
-                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,lib/lm-voice-page.js' &&
+                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,LMexpress/modules/voice/camera-skins.js,lib/lm-voice-page.js' &&
                 us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ', 'zzz') === '6aav8jr' && us.roomServer('', 'abc1234') === 'abc1234',
                 JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
-            /* 3.0 (owner 2026-12-16): only a speaker (on by default) and a microphone (off) button at the bottom right, styled
-             * when mounted and put back by a bounded watch; no panel, form or room field; the adapter is driven through
-             * window._lmVoicePage (join, setMic, setDeafened, watch) and starts without a form for data-vp-embedded; the
-             * manager's menu toggles the microphone; Legend Mod retires the adapter (R25) */
+            /* 3.1 (owner 2026-12-16): only a speaker (on by default), a microphone (off) and a camera (off) button at the
+             * bottom right, styled when mounted and put back by a bounded watch; no panel, form or room field; the adapter is
+             * driven through window._lmVoicePage (join, setMic, setDeafened, watch) and starts without a form for
+             * data-vp-embedded; the camera is Legend Mod's camera-skins.js with this script's host (LmCameraSkinsHost), drawn
+             * on agar.io's cells through registerSkin placeholders and the game canvas's drawImage (as VidMod.user.js); the
+             * manager's menu toggles the microphone; Legend Mod retires the adapter (R25) and gives drawImage back */
             const mountSrc = usSrc.slice(usSrc.indexOf('function mount()'), usSrc.indexOf('function retire()'));
             const pageSrc = rdv('lib/lm-voice-page.js');
-            check('#246 Legend Voice userscript 3.0: two buttons (speaker on, microphone off) put back when taken out, no panel, the adapter driven without a form, dispose',
-                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+3\.0\n/.test(usSrc) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
+            check('#246 Legend Voice userscript 3.1: three buttons (speaker on, microphone and camera off) put back when taken out, no panel, the adapter driven without a form, camera skins by host, dispose',
+                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+3\.1\n/.test(usSrc) &&
+                /pageWin\.LmCameraSkinsHost = camHost;/.test(mountSrc) && /core\.registerSkin\(name, '%lmcam' \+ n, src, 3,/.test(usSrc) &&
+                /drawProto\.drawImage = drawOrig/.test(usSrc) && /if \(host\)\s*return host\.connection\(\) !== '';/.test(rdv('LMexpress/modules/voice/camera-skins.js')) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
                 /\/\/ @homepage\s+https:\/\/www\.legendmod\.ml\/\n/.test(usSrc) && /var speakerOn = true;/.test(usSrc) && /var micOn = false;/.test(usSrc) &&
                 /right:10px!important;bottom:10px!important/.test(usSrc) && !/id="vp-|<form|<input/.test(usSrc) &&
                 /a\.join\(server, party, nickName\(\)\)/.test(usSrc) && /a\.setMic\(micOn\)/.test(usSrc) && /a\.setDeafened\(!speakerOn\)/.test(usSrc) &&
