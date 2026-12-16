@@ -189,7 +189,8 @@ export const ENV_VALUES: Readonly<Record<string, readonly string[]>> = Object.fr
   device: Object.freeze(['desktop', 'phone', 'tablet', 'other']),
   renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
-const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
+const BATCH_FIELDS_V1 = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
+const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'settings']);
 const INCIDENT_FIELDS_V1 = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'n']);
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'ops', 'state', 'decision', 'n']);
 const MAX_FRAMES = 10;
@@ -786,7 +787,9 @@ export interface CleanIncident {
   kind: string; cls: string; src: string; fn: string; text: string; privateFlag?: boolean; at: string[]; ctx: string; n: number;
   ev?: Evidence; evOther?: boolean; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: StateDto; decision?: DecisionDto;
 }
-export interface CleanBatch { batchId: string; session: string; build: string; env: string; incidents: CleanIncident[]; dropped: number; schemaVersion: number }
+export type CleanSettingPrimitive = boolean | number | string;
+export interface CleanSettingsSnapshot { effective: Record<string, CleanSettingPrimitive>; savedDiff?: Record<string, CleanSettingPrimitive>; nonDefault?: Record<string, CleanSettingPrimitive> }
+export interface CleanBatch { batchId: string; session: string; build: string; env: string; incidents: CleanIncident[]; dropped: number; schemaVersion: number; settings?: CleanSettingsSnapshot }
 
 interface IncidentRow {
   id: string; kind: string; cls: string; src: string; fn: string; text: string; sample_at: string;
@@ -858,15 +861,48 @@ function onlyFields(o: Record<string, unknown>, allowed: readonly string[]): boo
   return Object.keys(o).every(k => allowed.indexOf(k) >= 0);
 }
 
+function cleanSettingsMap(raw: unknown, maxKeys: number): Record<string, CleanSettingPrimitive> | null {
+  if (!isRecord(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length > maxKeys) return null;
+  const out: Record<string, CleanSettingPrimitive> = {};
+  for (const k of keys) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(k)) return null;
+    const v = raw[k];
+    if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7) out[k] = v;
+    else if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(v)) out[k] = v;
+    else return null;
+  }
+  return out;
+}
+function cleanSettingsSnapshot(raw: unknown): CleanSettingsSnapshot | null {
+  if (!isRecord(raw) || !onlyFields(raw, ['effective', 'savedDiff', 'nonDefault'])) return null;
+  const effective = cleanSettingsMap(raw['effective'], 280);
+  if (!effective) return null;
+  const out: CleanSettingsSnapshot = { effective };
+  if (raw['savedDiff'] !== undefined) {
+    const sd = cleanSettingsMap(raw['savedDiff'], 100);
+    if (!sd) return null;
+    if (Object.keys(sd).length) out.savedDiff = sd;
+  }
+  if (raw['nonDefault'] !== undefined) {
+    const nd = cleanSettingsMap(raw['nonDefault'], 160);
+    if (!nd) return null;
+    if (Object.keys(nd).length) out.nonDefault = nd;
+  }
+  return out;
+}
 /** The strict schema of a report batch: the clean batch, or the reason it is refused (nothing of it is kept). */
 export function validateBatch(body: string): CleanBatch | string {
   if (Buffer.byteLength(body, 'utf8') > MAX_BODY_BYTES) return 'too large';
   let data: unknown;
   try { data = JSON.parse(body); } catch (e) { return 'not JSON'; }
-  if (!isRecord(data) || !onlyFields(data, BATCH_FIELDS)) return 'unknown field';
+  if (!isRecord(data)) return 'unknown field';
   const ver = data['v'];
   if (ver !== SCHEMA_VERSION && ver !== MIN_SCHEMA_VERSION) return 'schema version';
   const v1 = ver === MIN_SCHEMA_VERSION;
+  if (!onlyFields(data, v1 ? BATCH_FIELDS_V1 : BATCH_FIELDS)) return 'unknown field';
   const maxFrames = v1 ? MAX_FRAMES_V1 : MAX_FRAMES;
   const incFields = v1 ? INCIDENT_FIELDS_V1 : INCIDENT_FIELDS;
   const batchId = data['batchId'], session = data['session'], build = data['build'], env = data['env'], list = data['incidents'];
@@ -962,7 +998,15 @@ export function validateBatch(body: string): CleanBatch | string {
     if (decDto) inc.decision = decDto;
     incidents.push(inc);
   }
-  return { batchId, session, build, env: envParts.join('/'), incidents, dropped, schemaVersion: Number(ver) };
+  let settings: CleanSettingsSnapshot | undefined;
+  if (data['settings'] !== undefined) {
+    const cleanSet = cleanSettingsSnapshot(data['settings']);
+    if (!cleanSet) return 'settings';
+    settings = cleanSet;
+  }
+  const out: CleanBatch = { batchId, session, build, env: envParts.join('/'), incidents, dropped, schemaVersion: Number(ver) };
+  if (settings) out.settings = settings;
+  return out;
 }
 
 /** The stable identity of an incident: normalization version + kind + class + source + top function + text,
@@ -1264,11 +1308,11 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
         if (inc.ev) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
         else if (inc.evOther && EVIDENCE[inc.src]) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
-        if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision || b.schemaVersion >= 2) {
+        if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision || b.settings || b.schemaVersion >= 2) {
           let prevMeta: Record<string, unknown> = {};
           try { const p: unknown = JSON.parse(r.meta_json || '{}'); if (isRecord(p)) prevMeta = p; } catch (e) { prevMeta = {}; }
           const prevBuild = typeof prevMeta['metaBuild'] === 'string' ? prevMeta['metaBuild'] : '';
-          const hasSnapshot = !!(inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision);
+          const hasSnapshot = !!(inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision || b.settings);
           /* Do not let an older build overwrite a newer build's metadata snapshot, and keep richer snapshot fields when a v2 ping has no extra snapshot */
           if (!prevBuild || (hasSnapshot && compareBuilds(b.build, prevBuild) >= 0)) {
             const nextMeta: Record<string, unknown> = hasSnapshot ? { metaBuild: b.build, schema: b.schemaVersion } : { ...prevMeta, schema: b.schemaVersion };
@@ -1281,6 +1325,8 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
               if (inc.ops) nextMeta['ops'] = inc.ops;
               if (inc.state) nextMeta['state'] = inc.state;
               if (inc.decision) nextMeta['decision'] = inc.decision;
+              if (b.settings) nextMeta['settings'] = b.settings;
+              else if (prevMeta['settings']) nextMeta['settings'] = prevMeta['settings'];
             }
             db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
           } else if (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion) {
@@ -1379,9 +1425,10 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
   }
   function parseIncidentMeta(json: string | undefined): {
     errType: string; stackTotal: number; cause: string[]; ops: string[]; stateDto: StateDto | null; decision: DecisionDto | null;
-    metaBuild: string; metaContext: string; metaAt: string[]; schema: number;
+    settings: CleanSettingsSnapshot | null; metaBuild: string; metaContext: string; metaAt: string[]; schema: number;
   } {
     let errType = '', stackTotal = 0, cause: string[] = [], ops: string[] = [], stateDto: StateDto | null = null, decision: DecisionDto | null = null;
+    let settings: CleanSettingsSnapshot | null = null;
     let metaBuild = '', metaContext = '', metaAt: string[] = [], schema = 0;
     try {
       const p: unknown = JSON.parse(json || '{}');
@@ -1396,9 +1443,10 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         if (Array.isArray(p['ops'])) ops = (p['ops'] as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 12);
         if (isRecord(p['state'])) stateDto = p['state'] as StateDto;
         if (isRecord(p['decision'])) decision = p['decision'] as DecisionDto;
+        if (isRecord(p['settings']) && isRecord(p['settings']['effective'])) settings = p['settings'] as unknown as CleanSettingsSnapshot;
       }
     } catch (e) { /* invalid meta json */ }
-    return { errType, stackTotal, cause, ops, stateDto, decision, metaBuild, metaContext, metaAt, schema };
+    return { errType, stackTotal, cause, ops, stateDto, decision, settings, metaBuild, metaContext, metaAt, schema };
   }
   function view(r: IncidentRow, t = now()) {
     const ev = evaluate(r, t);
@@ -1429,7 +1477,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       : !releaseCommit ? 'unverified'
       : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
     const metaInfo = parseIncidentMeta(r.meta_json);
-    const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision);
+    const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision || metaInfo.settings);
     const reportSchema = metaInfo.schema || (hasMeta ? 2 : 1);
     const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
     const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
@@ -1464,7 +1512,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
       sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
       errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
-      metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: SCHEMA_VERSION,
+      settings: metaInfo.settings, metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: SCHEMA_VERSION,
       quality, differential,
       expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
       /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
@@ -1675,6 +1723,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')) + metaTag)] : []),
       ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['ageB'] ? ' [' + String(v.decision['ageB']) + ' ms ago]' : '') + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
       ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto![k]).join(', ')) + metaTag)] : []),
+      ...(v.settings ? [field('Player settings snapshot', codeSafe(Object.keys(v.settings.effective).length + ' safe settings captured' + (v.settings.nonDefault && Object.keys(v.settings.nonDefault).length ? '; customized: ' + Object.keys(v.settings.nonDefault).map(k => k + '=' + String(v.settings!.nonDefault![k])).join(', ') : '') + (v.settings.savedDiff && Object.keys(v.settings.savedDiff).length ? '; saved!=effective: ' + Object.keys(v.settings.savedDiff).map(k => k + '=' + String(v.settings!.savedDiff![k])).join(', ') : '')) + metaTag)] : []),
       field('Evidence quality matrix', 'msg=' + v.quality.message + ', stack=' + v.quality.stack + ', evidence=' + v.quality.evidence + ', state=' + v.quality.stateDto + ', decision=' + v.quality.decision + ', map=' + v.quality.sourceMap),
       field('Healthy-vs-failed differential', codeSafe(v.differential))
     ];

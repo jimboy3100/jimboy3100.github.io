@@ -1197,7 +1197,15 @@ function lmErrorSource(file: unknown, pageHost: string): { cls: string; src: str
     if (/-extension$/.test(proto)) return { cls: 'ext', src: 'extension' };
     if (/\.user\.js$|userscript/i.test(p)) return { cls: 'ext', src: 'userscript' };
     if (proto !== 'http' && proto !== 'https') return { cls: 'ext', src: 'other-origin' };
-    if (host !== pageHost.toLowerCase() && LM_FIRST_PARTY_HOSTS.indexOf(host) < 0) return { cls: 'ext', src: 'other-origin' };
+    var firstHost = host === pageHost.toLowerCase() || LM_FIRST_PARTY_HOSTS.indexOf(host) >= 0;
+    if (!firstHost && host === 'cdn.jsdelivr.net') {
+        var jsd = /^\/gh\/jimboy3100\/jimboy3100\.github\.io@[^/]+\/(.+)$/.exec(p);
+        if (jsd && jsd[1]) { p = '/' + jsd[1]; firstHost = true; }
+    } else if (!firstHost && host === 'raw.githubusercontent.com') {
+        var rawgh = /^\/jimboy3100\/jimboy3100\.github\.io\/(?:refs\/heads\/)?[^/]+\/(.+)$/.exec(p);
+        if (rawgh && rawgh[1]) { p = '/' + rawgh[1]; firstHost = true; }
+    }
+    if (!firstHost) return { cls: 'ext', src: 'other-origin' };
     var clean = p.replace(/^\/+/, '');
     return /^[A-Za-z0-9._/-]{1,100}$/.test(clean) ? { cls: 'first', src: clean } : { cls: 'first', src: 'page' };
 }
@@ -2277,9 +2285,58 @@ function lmDiagBootNote(): void {
 }
 /* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
  * the next batch); null when there is nothing to send */
+/* #264 DCE-18: capture full privacy-safe Legend Mod settings JSON (only schema-validated booleans, finite numbers,
+ * and fixed choice enums from LM_SETTINGS_DEFAULTS/LM_SETTINGS_SCHEMA; never URLs, user text, or Facebook IDs). */
+function lmDiagSafeSettingVal(key: string, val: unknown, def: unknown, schema: Record<string, LmSettingRule> | undefined): LmDiagSettingPrimitive | undefined {
+    var rule = schema && Object.prototype.hasOwnProperty.call(schema, key) ? schema[key] : undefined;
+    if (typeof def === 'boolean') return typeof val === 'boolean' ? val : undefined;
+    if (typeof def === 'number') return typeof val === 'number' && Number.isFinite(val) && Math.abs(val) <= 1e7 ? val : undefined;
+    if (typeof def === 'string') {
+        if (typeof val !== 'string') return undefined;
+        if (rule && Array.isArray(rule.choices) && rule.choices.indexOf(val) >= 0) return val;
+        if (/^(left|right|middle|mouse[45])Click$/.test(key) && /^[A-Za-z0-9_.-]{1,24}$/.test(val)) return val;
+    }
+    return undefined;
+}
+function lmDiagSettingsSnapshot(): LmDiagSettingsSnapshot | undefined {
+    try {
+        var defs = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS as unknown as Record<string, unknown> : null;
+        var effObj = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings as unknown as Record<string, unknown> : null;
+        if (!defs || !effObj) return undefined;
+        var schema = typeof LM_SETTINGS_SCHEMA !== 'undefined' ? LM_SETTINGS_SCHEMA as unknown as Record<string, LmSettingRule> : undefined;
+        var savedObj = typeof lmSettingsUserView === 'function' ? lmSettingsUserView() as unknown as Record<string, unknown> : effObj;
+        var effective: Record<string, LmDiagSettingPrimitive> = {};
+        var savedDiff: Record<string, LmDiagSettingPrimitive> = {};
+        var nonDefault: Record<string, LmDiagSettingPrimitive> = {};
+        var count = 0;
+        for (var k in defs) {
+            if (!Object.prototype.hasOwnProperty.call(defs, k) || !/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(k)) continue;
+            var defVal = defs[k];
+            var ev = lmDiagSafeSettingVal(k, effObj[k], defVal, schema);
+            if (ev === undefined) continue;
+            effective[k] = ev;
+            count++;
+            if (ev !== defVal) nonDefault[k] = ev;
+            var sv = lmDiagSafeSettingVal(k, savedObj ? savedObj[k] : undefined, defVal, schema);
+            if (sv !== undefined && sv !== ev) savedDiff[k] = sv;
+        }
+        if (!count) return undefined;
+        var snap: LmDiagSettingsSnapshot = { effective: effective };
+        if (Object.keys(savedDiff).length) snap.savedDiff = savedDiff;
+        if (Object.keys(nonDefault).length) snap.nonDefault = nonDefault;
+        return snap;
+    } catch (e) { return undefined; }
+}
+function lmDiagBuildString(): string {
+    var v = window.OgVer;
+    if (typeof v === 'number' && Number.isFinite(v)) {
+        return Math.round(v * 1000) === Math.round(v * 100) * 10 ? v.toFixed(3) : String(v);
+    }
+    return String(v || '');
+}
 function lmDiagBuild(): LmDiagBatch | null {
     var st = lmDiagState, store = window._lmErrorGroups;
-    var build = String(window.OgVer || '');
+    var build = lmDiagBuildString();
     if (!store || !/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build)) return null;
     lmDiagBootNote();
     var rank = function (g: LmErrorGroup): number { return g.cls === 'first' ? 0 : g.cls === 'code' ? 1 : 2; };
@@ -2308,15 +2365,32 @@ function lmDiagBuild(): LmDiagBatch | null {
     if (!parts.length && !dropped) return null;
     if (!st.session) st.session = lmDiagRandom(16);
     var id = lmDiagRandom(24), env = lmDiagEnv(), wireVer = st.schemaCap === 1 ? 1 : 2, v1Only = wireVer === 1;
+    var settingsSnap = !v1Only && typeof lmDiagSettingsSnapshot === 'function' ? lmDiagSettingsSnapshot() : undefined;
+    var encodeBatch = function (incList: unknown[], cfg?: LmDiagSettingsSnapshot): string {
+        var payload: Record<string, unknown> = { v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: incList, dropped: dropped };
+        if (cfg) payload['settings'] = cfg;
+        return JSON.stringify(payload);
+    };
     for (; ;) {
         var incidents = lmErrorWireOf(parts, v1Only);
-        var body = JSON.stringify({ v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: incidents, dropped: dropped });
+        var body = encodeBatch(incidents, settingsSnap);
         if (body.length <= LM_DIAG_MAX_BYTES) return { id: id, body: body, parts: parts, dropped: dropped };
         if (parts.length <= 1) {
+            if (settingsSnap && (settingsSnap.nonDefault || settingsSnap.savedDiff)) {
+                var slimSettings: LmDiagSettingsSnapshot = { effective: {} };
+                if (settingsSnap.nonDefault) slimSettings.nonDefault = settingsSnap.nonDefault;
+                if (settingsSnap.savedDiff) slimSettings.savedDiff = settingsSnap.savedDiff;
+                body = encodeBatch(incidents, slimSettings);
+                if (body.length <= LM_DIAG_MAX_BYTES) return { id: id, body: body, parts: parts, dropped: dropped };
+            }
+            if (settingsSnap) {
+                body = encodeBatch(incidents, undefined);
+                if (body.length <= LM_DIAG_MAX_BYTES) return { id: id, body: body, parts: parts, dropped: dropped };
+            }
             if (incidents[0]) {
                 var slim = incidents[0] as Record<string, unknown>;
                 delete slim['ops']; delete slim['state']; delete slim['decision'];
-                body = JSON.stringify({ v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: [slim], dropped: dropped });
+                body = encodeBatch([slim], undefined);
             }
             if (body.length > LM_DIAG_MAX_BYTES) return null;
             return { id: id, body: body, parts: parts, dropped: dropped };
