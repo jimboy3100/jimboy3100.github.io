@@ -947,6 +947,46 @@ async function monitorChecks() {
     check('monitor (WA-R08): visits past the top list show as their own row when no listed channel has visits; a cut page list with no page row still says it is partial; sampled site and landing counts are marked ≈ like the channel totals', /Not in the top list<\/th><td class="lm-web-num">20<\/td><td class="lm-web-num">100(?:\.0)?%/.test(esrc) && !/No data for this period/.test(esrc) &&
         /Partial: only the most viewed pages were checked\./.test(epages) &&
         /<td class="lm-web-host">www\.google\.com<\/td><td class="lm-web-num">≈ 45<\/td>/.test(ssrc) && /<td>\/<\/td><td class="lm-web-num">≈ 55<\/td>/.test(spages), { esrc: esrc.slice(0, 260), epages, ssrc: ssrc.slice(0, 300), spages: spages.slice(0, 120) });
+    /* WA-R14: dataSince coverage qualification (90d extending before recorded history vs fully covered range, no history vs verified zero) */
+    const waCov = (from, to, dataSince, n, counts, overflow = 0) => ({
+        status: 200,
+        json: {
+            ok: true, range: { from, to }, dataSince, sessions: n, overflow,
+            engagement: { sessions: n, visible: [10, 30, 60, 180, 600, 1800].map((seconds, i) => ({ seconds, sessions: counts[i] ?? 0 })) }
+        }
+    });
+    node('lm-web-range').value = '90d';
+    change();
+    await answer('/history/website', cf(120));
+    await answer('/wa/v1/admin/report', waCov('2026-09-16', '2026-12-14', '2026-12-08', 25, [20, 15, 12, 5, 2, 0]));
+    const r90PartialSub = node('lm-web-avg-sub').textContent;
+    const r90PartialStatus = node('lm-web-status').textContent;
+    const r90PartialWarn = node('lm-web-status').warn;
+    change();
+    await answer('/history/website', cf(120));
+    await answer('/wa/v1/admin/report', waCov('2026-09-16', '2026-12-14', '2026-09-01', 25, [20, 15, 12, 5, 2, 0]));
+    const r90FullSub = node('lm-web-avg-sub').textContent;
+    const r90FullStatus = node('lm-web-status').textContent;
+    change();
+    await answer('/history/website', cf(120));
+    await answer('/wa/v1/admin/report', waCov('2026-09-16', '2026-12-14', null, 0, [0, 0, 0, 0, 0, 0]));
+    const noHistSub = node('lm-web-avg-sub').textContent;
+    const noHistStatus = node('lm-web-status').textContent;
+    change();
+    await answer('/history/website', cf(120));
+    await answer('/wa/v1/admin/report', waCov('2026-12-08', '2026-12-14', '2026-12-01', 0, [0, 0, 0, 0, 0, 0]));
+    const zeroVerSub = node('lm-web-avg-sub').textContent;
+    const zeroVerStatus = node('lm-web-status').textContent;
+    change();
+    await answer('/history/website', cf(120));
+    await answer('/wa/v1/admin/report', waCov('2026-09-16', '2026-12-14', '2026-12-08', 25, [20, 15, 12, 5, 2, 0], 5));
+    const overPartSub = node('lm-web-avg-sub').textContent;
+    check('monitor (WA-R14): 90d range extending before dataSince qualifies estimate and status (non-warn) while fully covered range stays unqualified, and null dataSince is distinguished from verified zero', /estimate from daily totals \(25 opted-in entries\) · recorded from 2026-12-08/.test(r90PartialSub) &&
+        /recorded from 2026-12-08/.test(r90PartialStatus) && !r90PartialWarn &&
+        r90FullSub === 'estimate from daily totals (25 opted-in entries)' && r90FullStatus === '' &&
+        /No recorded opt-in history yet/.test(noHistSub) && /No recorded opt-in history yet/.test(noHistStatus) &&
+        /0 opted-in entries recorded in period/.test(zeroVerSub) && zeroVerStatus === '' &&
+        /unavailable \(counter cap reached\); recorded from 2026-12-08/.test(overPartSub), { r90PartialSub, r90PartialStatus, r90PartialWarn, r90FullSub, r90FullStatus, noHistSub, zeroVerSub, overPartSub });
     const page = read('monitor/website.html');
     const body = page.slice(0, page.indexOf('<!-- lm-monitor-common:start -->'));
     check('monitor page: one period select, visits, time cards, who sends people and landing pages only', !/id="lm-web-(?:host|path|country|device|compare|apply|refresh|from|to|channel|csv|played)"|lm-wa-|lm-web-perf|lm-web-trend|lm-web-countries|Source: Cloudflare Web Analytics of|Web Vitals|Own pages|Started playing|How they find us|Data: Cloudflare/.test(body) &&
