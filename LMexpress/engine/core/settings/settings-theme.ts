@@ -104,6 +104,8 @@
                     if ((_lmOldCorners === 'true' || _lmOldCorners === 'false') && !(storage && Object.prototype.hasOwnProperty.call(storage, 'hudRoundedCorners'))) {
                         defaultSettings.hudRoundedCorners = _lmOldCorners === 'true';
                         this.saveThemeSettings();
+                        /* #264: setItem stages the new theme; do not retire the old flag until it is durable. */
+                        if (window.lmStore && window.lmStore.flush() !== true) throw new Error('[LM] HUD corners migration not stored.');
                     }
                     window.localStorage.removeItem('MAINBTBtn');
                 } catch (eOc2) { }

@@ -50,7 +50,7 @@
     type LmGpStickEl = { box: HTMLDivElement, cv: HTMLCanvasElement, val: HTMLDivElement };
     type LmGpChipEl = HTMLDivElement & { _on?: boolean };
     type LmGpModal = HTMLDivElement & { _lmEscTop?: boolean };
-    type LmGpLive = { chips: LmGpChipEl[], info: HTMLDivElement, ls: LmGpStickEl, rs: LmGpStickEl, res: HTMLDivElement, use: HTMLButtonElement, padsKey: string | null };
+    type LmGpLive = { chips: LmGpChipEl[], info: HTMLDivElement, ls: LmGpStickEl, rs: LmGpStickEl, res: HTMLDivElement, use: HTMLButtonElement, padsKey: string | null, suggestion: { pad: number, padId: string, value: number } | null };
     var modal: LmGpModal | null = null;
     /** @type {HTMLDivElement | null} */
     var backdrop: HTMLDivElement | null = null;
@@ -67,7 +67,7 @@
     var live: LmGpLive | null = null;       // elements the live loop updates on the current tab
     var testPad = -1;      // pad index shown on the Test tab
     /** @type {{ until: number, left: number, right: number } | null} */
-    var measure: { until: number, left: number, right: number, pad: number } | null = null;    // { until, left, right, pad } while measuring drift
+    var measure: { until: number, left: number, right: number, pad: number, padId: string } | null = null;    // { until, left, right, pad } while measuring drift
 
     /** @returns {LmGamepad | null} */
     function G(): LmGamepad | null {
@@ -117,7 +117,12 @@
         previewed = null;
         if (p && g && Object.keys(p).length) g.setOpts(p);
     }
-    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', settlePreview);
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function () {
+        if (!previewed || !Object.keys(previewed).length) return;
+        /* #264: the store's earlier pagehide flush cannot include this newly staged tuning value. */
+        try { settlePreview(); }
+        finally { if (window.lmStore) window.lmStore.flush(); }
+    });
 
     /** @param {string} [text] */
     function note(text?: string) {
@@ -209,13 +214,16 @@
         var foot = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;');
         var vib = btn(t('testVibration'), 'btn-primary');
         vib.id = 'lm-gp-vibrate';
+        var vibAttempt = 0;
         vib.addEventListener('click', function () {
+            var attempt = ++vibAttempt, message = msgEl;
+            note('');
             /* only a pad that played the rumble counts: one whose effect the browser rejected did not vibrate */
             var list = g.pads(), left = list.length, any = false;
             /** @param {boolean} ok */
             var settled = function (ok: boolean) {
                 if (ok) any = true;
-                if (--left === 0 && !any) note(t('noVibration'));
+                if (--left === 0 && !any && attempt === vibAttempt && msgEl === message && vib.isConnected !== false) note(t('noVibration'));
             };
             if (!left) note(t('noVibration'));
             list.forEach(function (p) { if (!g.testRumble(p, settled)) settled(false); });
@@ -297,13 +305,24 @@
         use.id = 'lm-gp-use-deadzone';
         use.style.display = 'none';
         mb.addEventListener('click', function () {
-            if (!g.pads().length) { res.textContent = t('noPad'); return; }
-            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: testPad };
+            var pads = g.pads();
+            var selected = pads.find(function (p) { return p.index === testPad; }) || pads[0];
+            if (live && live.use === use) live.suggestion = null;
+            if (!selected) { measure = null; use.style.display = 'none'; res.textContent = t('noPad'); return; }
+            testPad = selected.index;
+            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: testPad, padId: selected.id };
             use.style.display = 'none';
             res.textContent = t('measuring');
         });
         use.addEventListener('click', function () {
-            var v = Number(use.getAttribute('data-v'));
+            var lv = live;
+            if (!lv || lv.use !== use || !lv.suggestion) return;
+            var sug = lv.suggestion, current = g.pads().find(function (p) { return p.index === testPad; });
+            /* The pad may change between the last live frame and this click. */
+            if (!current || current.index !== sug.pad || current.id !== sug.padId) {
+                lv.suggestion = null; use.style.display = 'none'; res.textContent = current ? '' : t('noPad'); return;
+            }
+            var v = sug.value;
             if (!(v > 0)) return;
             g.setOpts({ gamepadDeadzone: v });
             note(t('deadzoneSet', { s: v }));
@@ -314,7 +333,7 @@
         cal.appendChild(el('div', 'font-size:11px;color:' + c.tc2 + ';', t('paused')));
         sticks.appendChild(cal);
         wrap.appendChild(sticks);
-        live = { chips: chips, info: info, ls: ls, rs: rs, res: res, use: use, padsKey: null };
+        live = { chips: chips, info: info, ls: ls, rs: rs, res: res, use: use, padsKey: null, suggestion: null };
         return wrap;
     }
 
@@ -374,6 +393,10 @@
             /** @type {Gamepad | null} */
             var pad: Gamepad | null = null;
             for (var k = 0; k < list.length; k++) if (list[k].index === testPad) pad = list[k];
+            /* A finished recommendation belongs to the measured device, not its reused slot. */
+            if (lv.suggestion && (!pad || pad.index !== lv.suggestion.pad || pad.id !== lv.suggestion.padId)) {
+                lv.suggestion = null; lv.use.style.display = 'none'; lv.res.textContent = pad ? '' : t('noPad');
+            }
             var a = pad && pad.axes ? pad.axes : [];
             /** @param {number} i @returns {number} */
             var ax = function (i: number): number { var v = Number(a[i]); return isFinite(v) ? v : 0; };
@@ -394,8 +417,9 @@
             if (measure && !pad) {
                 measure = null;
                 lv.res.textContent = t('noPad');
-            } else if (measure && pad && pad.index !== measure.pad) {
-                measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: pad.index };
+            } else if (measure && pad && (pad.index !== measure.pad || pad.id !== measure.padId)) {
+                /* A new device can reuse the same browser gamepad slot. Never mix its drift with the old one. */
+                measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: pad.index, padId: pad.id };
             }
             if (measure) {
                 if (pad) {
@@ -406,7 +430,7 @@
                     var sug = g.suggestDeadzone(Math.max(measure.left, measure.right));
                     lv.res.textContent = t('drift', { l: round2(measure.left).toFixed(2), r: round2(measure.right).toFixed(2), s: sug.toFixed(2) });
                     lv.use.textContent = t('use', { s: sug.toFixed(2) });
-                    lv.use.setAttribute('data-v', String(sug));
+                    lv.suggestion = { pad: measure.pad, padId: measure.padId, value: sug };
                     lv.use.style.display = '';
                     measure = null;
                 }

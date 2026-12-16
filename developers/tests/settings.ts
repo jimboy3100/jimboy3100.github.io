@@ -5956,6 +5956,136 @@ if (groups.on()) {
         atLoad === 'p'.repeat(32) && typed === 'q'.repeat(32) && exported === 'q'.repeat(32), J([atLoad && atLoad.length, typed && typed.length, exported]));
 }
 
+/* #264 DCE-25-A5: after the one store's earlier pagehide flush, the UI owners must commit their
+ * pending save, not merely stage it. Legacy recovery keys must survive a refused physical migration. */
+if (groups.on()) {
+    const make = (seed: Record<string, string> = {}, deny = false) => {
+        const fault = { read: false, write: deny };
+        const physical = new Map(Object.entries(seed)), page: Array<() => void> = [];
+        const ls = { getItem: (k: string) => { if (fault.read && k === 'lmStore') throw new Error('SecurityError'); return physical.get(k) ?? null; },
+            setItem(k: string, v: string) { if (fault.write && k === 'lmStore') throw new Error('QuotaExceeded'); physical.set(k, String(v)); },
+            removeItem: (k: string) => { physical.delete(k); }, get length() { return physical.size; }, key: (i: number) => Array.from(physical.keys())[i] ?? null };
+        const c: Record<string, unknown> = { localStorage: ls, console: { warn() {}, log() {}, error() {} },
+            setTimeout: () => 1, clearTimeout() {}, addEventListener: (e: string, f: () => void) => { if (e === 'pagehide') page.push(f); },
+            _lmMergeDescriptors: Object.assign, application: {}, Settings: {}, ogario: {}, defaultmapsettings: { macroFeeding: 5 },
+            defaultSettings: { hudRoundedCorners: true }, lmSettingsUserView: () => c['defaultmapsettings'], lmSettingsCommit() {},
+            lmT: (k: string) => k, document: { addEventListener() {} }, $: () => ({ on(_e: string, _s: string, f: () => void) { c['themeInput'] = f; } }) };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), c);
+        const store = c['lmStore'] as { getItem(k: string): string | null; setItem(k: string, v: string): void };
+        return { c, physical, page, store, fault, app: c['application'] as { _lmSettingsSaveSoon(): void; loadSettings(): void },
+            theme: c['Settings'] as { saveThemeSettings(): void; loadThemeSettings(): void; _lmHudFold(): boolean },
+            disk: () => JSON.parse(physical.get('lmStore') || '{}') as Record<string, Record<string, unknown>> };
+    };
+    const gameOwner = 'LMexpress/engine/core/app/app-settings-storage.js', themeOwner = 'LMexpress/engine/core/settings/settings-theme.js';
+    const game = make();
+    game.store.getItem('ogarioSettings'); // register the storage pagehide first
+    vm.runInContext(_lmReadSource(gameOwner), game.c);
+    game.app._lmSettingsSaveSoon(); game.page.forEach(f => f());
+    const gameSaved = game.disk()['ogarioSettings']?.['macroFeeding'] === 5;
+    const th = make();
+    th.store.getItem('ogarioThemeSettings');
+    th.theme.saveThemeSettings = () => th.store.setItem('ogarioThemeSettings', J({ hudRoundedCorners: false }));
+    const a = main.indexOf('var _lmThemeSaveT'), b = main.indexOf("$('#theme').append(", a);
+    vm.runInContext(main.slice(a, b), th.c);
+    (th.c['themeInput'] as () => void)(); th.page.forEach(f => f());
+    const themeSaved = th.disk()['ogarioThemeSettings']?.['hudRoundedCorners'] === false;
+    check('#264 DCE-25-A5-01: pending gameplay and theme saves reach the physical document during pagehide',
+        gameSaved && themeSaved, J({ gameSaved, themeSaved }));
+    const oldTheme = (deny: boolean) => {
+        const e = make({ MAINBTBtn: 'false' }, deny);
+        Object.assign(e.c, { readLocalStorageJSON: (_k: string, d: unknown) => d, lmThemeValue: (_k: string, v: unknown) => v, lmHudAdoptOld: () => false });
+        vm.runInContext(_lmReadSource(themeOwner), e.c);
+        e.theme._lmHudFold = () => false;
+        e.theme.saveThemeSettings = () => e.store.setItem('ogarioThemeSettings', J(e.c['defaultSettings']));
+        e.theme.loadThemeSettings();
+        return { kept: e.physical.get('MAINBTBtn') === 'false', saved: e.disk()['ogarioThemeSettings']?.['hudRoundedCorners'] === false };
+    };
+    const oldPerf = (deny: boolean) => {
+        const e = make({ lmPerfBackup: J({ videoSkins: true }) }, deny);
+        Object.assign(e.c, { readLocalStorageJSON: () => ({ performanceMode: true, videoSkins: false }), lmStoredObjectView: (v: unknown) => !!v && typeof v === 'object',
+            lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false, lmFoldShortcutsRow: () => false, lmSettingMirror() {},
+            lmSettingWrite: (k: string, v: unknown) => { (e.c['defaultmapsettings'] as Record<string, unknown>)[k] = v; return true; },
+            lmRenderBackendNote: () => false, defaultmapsettings: { videoSkins: false } });
+        vm.runInContext(mainAst.symbol('lmEndPerfMode'), e.c);
+        vm.runInContext(_lmReadSource(gameOwner), e.c); e.app.loadSettings();
+        return { kept: e.physical.has('lmPerfBackup'), saved: e.disk()['ogarioSettings']?.['videoSkins'] === true };
+    };
+    const tf = oldTheme(true), ts = oldTheme(false), pf = oldPerf(true), ps = oldPerf(false);
+    check('#264 DCE-25-A5-02: legacy theme/performance recovery keys retire only after the new settings reach physical storage',
+        tf.kept && !tf.saved && pf.kept && !pf.saved && !ts.kept && ts.saved && !ps.kept && ps.saved, J({ tf, ts, pf, ps }));
+    const gp = make();
+    gp.store.getItem('ogarioSettings');
+    gp.c['G'] = () => ({ setOpts: (p: unknown) => gp.store.setItem('ogarioSettings', J(p)) });
+    const gpText = _lmReadSource('LMexpress/modules/gamepad-ui.js');
+    const gpA = gpText.indexOf('var previewed ='), gpB = gpText.indexOf('function note(', gpA);
+    vm.runInContext(gpText.slice(gpA, gpB), gp.c);
+    vm.runInContext('previewed={gamepadDeadzone:0.25}', gp.c);
+    gp.page.forEach(f => f());
+    const gpSaved = gp.disk()['ogarioSettings']?.['gamepadDeadzone'] === 0.25;
+    check('#264 DCE-25-A5-03: gamepad preview committed at pagehide reaches the physical store', gpSaved);
+    const namedLayout = (deny: boolean) => {
+        const e = make({}, deny), notes: string[] = [];
+        e.store.getItem('lm-mobile-layouts');
+        Object.assign(e.c, { W: e.c, toast: (kind: string, t: string) => notes.push(kind + ':' + t), T: (k: string) => k });
+        const src = sourceAst.symbols(_lmReadSource('LMmobile/LMmobile-editor.js'), 'LMmobile-editor.js');
+        vm.runInContext("var storeUnread=false, KEY='lm-mobile-layouts', store={named:{},active:null}, work={landscape:{},portrait:{}}, loadedName=null, NAME_MAX=30, MAX_NAMED=20;var own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k), cleanName=n=>n, cleanLayout=v=>v, edNeed=v=>v;\n" + src.symbol('/save') + '\n' + src.symbol('/saveNamed'), e.c);
+        const result = vm.runInContext("saveNamed('Fixture')", e.c);
+        return { success: result === 'Fixture', saved: !!(e.disk()['lm-mobile-layouts']?.['named'] as Record<string, unknown> | undefined)?.['Fixture'],
+            toastSuccess: notes.includes('success:misc.editor.namedSaved'), toastError: notes.includes('error:misc.editor.saveFailed') };
+    };
+    const namedOk = namedLayout(false), namedFail = namedLayout(true);
+    check('#264 DCE-25-A5-04: mobile Save As acknowledges only durable named layouts; a refused physical write warns',
+        namedOk.success && namedOk.saved && namedOk.toastSuccess && !namedFail.success && !namedFail.saved && !namedFail.toastSuccess && namedFail.toastError, J({ namedOk, namedFail }));
+    const episode = make(), codes: string[] = [], warnings: string[] = [];
+    episode.c['lmDiagCode'] = (code: string) => codes.push(code);
+    episode.c['toastr'] = { warning: (message: string) => warnings.push(message) };
+    const storage = episode.store as typeof episode.store & { flush(): boolean };
+    storage.getItem('ogarioSettings'); storage.setItem('ogarioSettings', J({ macroFeeding: 5 }));
+    episode.fault.write = true;
+    const first = storage.flush(), duplicate = storage.flush();
+    episode.fault.write = false; const recovered = storage.flush();
+    storage.setItem('ogarioSettings', J({ macroFeeding: 6 })); episode.fault.write = true;
+    const second = storage.flush();
+    episode.fault.write = false; const recoveredAgain = storage.flush();
+    storage.setItem('ogarioSettings', J({ macroFeeding: 7 })); episode.fault.read = true;
+    const readRefused = storage.flush();
+    episode.fault.read = false; const finalRecovery = storage.flush();
+    check('#264 DCE-25-A5-05: each independent storage outage is reported once, including refused reads',
+        !first && !duplicate && recovered && !second && recoveredAgain && !readRefused && finalRecovery &&
+        codes.filter(c => c === 'storage.flush-failed').length === 3 && warnings.length === 3 &&
+        episode.disk()['ogarioSettings']?.['macroFeeding'] === 7, J({ codes, warnings, first, duplicate, recovered, second, recoveredAgain, readRefused, finalRecovery }));
+
+    const histFault = make();
+    const hs = histFault.store as typeof histFault.store & { flush(): boolean };
+    const history = J([{ id: 'theme-fault', t: Date.now(), bag: 'ogarioThemeSettings', diff: { mainColor: ['#222222', '#111111'] } }]);
+    hs.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
+    hs.setItem('lmSettingsHistory', history);
+    const seeded = hs.flush();
+    let visible = '#111111', applyCount = 0;
+    const historyReports: string[] = [];
+    histFault.c['lmDiagCode'] = (code: string, why: string) => historyReports.push(code + ':' + why);
+    Object.assign(histFault.c, { defaultSettings: { mainColor: '#111111' }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
+        lmThemeValue: (_k: string, v: unknown) => v, hotkeys: {},
+        Settings: { lmThemeApply(vals: Record<string, string>) {
+            visible = vals['mainColor']!; applyCount++;
+            if (visible === '#222222') throw new Error('controlled theme apply failure');
+        } } });
+    const hsrc = sourceAst.symbols(_lmReadSource('LMexpress/modules/settings/settings-io.js'), 'settings-io.js');
+    const functions = ['isPlainRecord', 'isSafeHistKey', 'cloneHistVal', 'sameHistVal', 'snapshotHistBag', 'readStoredBag', 'readHistory',
+        'rollbackTargets', 'historyIndex', 'writeHistoryExact', 'syncThemeLiveAndUi', 'refreshHotkeysLive', 'rollbackHistory'];
+    vm.runInContext("var HISTORY_KEY='lmSettingsHistory', HISTORY_MAX=30, HISTORY_BAGS=['ogarioSettings','ogarioThemeSettings','ogarioHotkeys'], _histBaseline={}, _histPaused=false; function flushPendingEdits(){} function syncPushNow(){}\n" +
+        functions.map(k => hsrc.symbol(k)).join('\n'), histFault.c);
+    const refused = (histFault.c['rollbackHistory'] as (id: string) => boolean)('theme-fault');
+    const liveColor = (histFault.c['defaultSettings'] as Record<string, unknown>)['mainColor'];
+    check('#264 DCE-25-A5-08: failed live theme restore rolls back the durable history, theme and visible effect',
+        seeded && refused === false && applyCount === 2 && visible === '#111111' && liveColor === '#111111' &&
+        J(historyReports) === J(['caught.settings:history-apply']) &&
+        histFault.disk()['ogarioThemeSettings']?.['mainColor'] === '#111111' && J(histFault.disk()['lmSettingsHistory']) === history,
+        J({ refused, applyCount, visible, liveColor, stored: histFault.disk()['ogarioThemeSettings'], historyKept: J(histFault.disk()['lmSettingsHistory']) === history }));
+}
+
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
 if (groups.on()) {
@@ -12998,8 +13128,28 @@ if (groups.on()) {
         refusedKept && deleted, J({ refusedKept, deleted, st }));
     /* DCE-11b: the HUD editor's Snap and Grid tell a refused save, as its layout saves do */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.js'), 'utf8');
-    check('#264 DCE-11b: the HUD editor\'s Snap and Grid changes warn when their save is refused (they were not stored, silently)',
-        /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
+    /* DCE-25-A5-09: execute the actual preference owner and change callbacks, not a source-text warning check. */
+    const heCore = _lmReadSource('LMexpress/modules/hudeditor.js');
+    let prefsWritable = false;
+    const hePrefs = { snap: true, grid: 0 }, heNotices: string[] = [], heChanges: Record<string, () => void> = {};
+    const snapInput = { checked: false, addEventListener(_e: string, f: () => void) { heChanges['snap'] = f; } };
+    const gridInput = { value: '16', addEventListener(_e: string, f: () => void) { heChanges['grid'] = f; } };
+    const heApi: { setPrefs?: (v: unknown) => boolean } = {};
+    const hc = vm.createContext({ api: heApi, HE: heApi, load: () => ({ prefs: hePrefs }), GRIDS: [0, 8, 16, 32], save: () => prefsWritable,
+        snapCb: snapInput, gridSel: gridInput, heUiNeed: (v: unknown) => v, prefs: () => hePrefs,
+        toast: (_k: string, msg: string) => heNotices.push(msg), t: (k: string) => k, showGrid() {} });
+    const p0 = heCore.indexOf('    api.setPrefs = function'), p1 = heCore.indexOf('    /* Applies a saved layout', p0);
+    vm.runInContext(heCore.slice(p0, p1), hc);
+    for (const name of ['snapCb', 'gridSel']) {
+        const a = heUi.indexOf(name + ".addEventListener('change'");
+        const b = heUi.indexOf('\n        });', a);
+        vm.runInContext(heUi.slice(a, b + '\n        });'.length), hc);
+    }
+    heChanges['snap']!(); heChanges['grid']!();
+    const refusedPrefs = hePrefs.snap && hePrefs.grid === 0 && snapInput.checked && gridInput.value === '0' && heNotices.length === 2;
+    prefsWritable = true; gridInput.value = '8'; heChanges['grid']!();
+    check('#264 DCE-11b / DCE-25-A5-09: refused HUD preference writes restore live policy and controls; later successful edits do not persist a refused change',
+        refusedPrefs && hePrefs.snap && Number(hePrefs.grid) === 8 && heNotices.length === 2, J({ refusedPrefs, hePrefs, heNotices }));
 }
 if (groups.on()) {
     /* owner 2026-12-15: the main menu (#helloContainer) is a box of the HUD editor. The whole hudeditor.js on a
@@ -13124,38 +13274,53 @@ if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
      * again from its start (the suggestion mixed both), no pad left ends it with "no pad" (a suggestion came from none) */
     const gs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
-    let pads: Array<{ index: number; axes: number[]; buttons: unknown[] }> = [{ index: 0, axes: [0.02, 0, 0, 0], buttons: [] }];
+    let pads: Array<{ index: number; id: string; axes: number[]; buttons: unknown[] }> = [{ index: 0, id: 'a', axes: [0.02, 0, 0, 0], buttons: [] }];
     let now = 1000;
     const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
     const live = { chips: names.map(() => ({ textContent: '', className: '', _on: false })), info: {}, ls: {}, rs: {}, res: { textContent: '' },
-        use: { style: { display: 'none' }, textContent: '', setAttribute() { } } };
+        use: { style: { display: 'none' }, textContent: '', setAttribute() { } }, suggestion: null as { pad: number; padId: string; value: number } | null };
     const gc: Record<string, unknown> = { modal: true, raf: 0, testPad: 0, MEASURE_MS: 2000, measure: null, live, Math, isFinite, Number, String,
         G: () => ({ pads: () => pads, buttonDown: () => false, getOpts: () => ({ gamepadDeadzone: 0.1 }), BUTTON_NAMES: names, suggestDeadzone: (d: number) => Math.round((d + 0.05) * 100) / 100 }),
         colors: () => ({}), padsInfo() { }, drawStick() { }, t: (k: string) => k, round2: (x: number) => x, requestAnimationFrame: () => 0, Date: { now: () => now } };
     vm.createContext(gc);
-    let mixed = true, gone = false, single = false;
+    let mixed = true, gone = false, single = false, replacement = false, expiredSuggestion = false;
     try {
         vm.runInContext(gs.symbol('tick'), gc);
         const tick = gc['tick'] as () => void;
-        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0 };
+        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0, padId: 'a' };
         tick();
-        pads = [{ index: 1, axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
+        pads = [{ index: 1, id: 'b', axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
         now = 3100; tick();
         mixed = live.use.style.display !== 'none';
         now = 4100; tick();
         single = live.use.style.display === '' && /^use/.test(live.use.textContent) && gc['measure'] === null;
         live.use.style.display = 'none';
-        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1 }; pads = []; tick();
+        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1, padId: 'b' }; pads = []; tick();
         gone = gc['measure'] === null && live.res.textContent === 'noPad' && live.use.style.display === 'none';
+        pads = [{ index: 1, id: 'b', axes: [0.8, 0, 0, 0], buttons: [] }];
+        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1, padId: 'b' }; tick();
+        pads = [{ index: 1, id: 'c', axes: [0.02, 0, 0, 0], buttons: [] }]; now += 1000; tick(); now += 1100; tick();
+        const m = gc['measure'] as { left: number; padId: string } | null;
+        replacement = !!m && m.left === 0.02 && m.padId === 'c' && live.use.style.display === 'none';
+        now += 1000; tick();
+        const finished = live.use.style.display === '' && live.suggestion?.padId === 'c';
+        pads = [{ index: 1, id: 'd', axes: [0.8, 0, 0, 0], buttons: [] }]; tick();
+        const replaced = live.suggestion === null && live.use.style.display === 'none';
+        gc['measure'] = { until: now, left: 0, right: 0, pad: 1, padId: 'd' }; tick();
+        const finishedAgain = live.use.style.display === '' && live.suggestion?.padId === 'd';
+        pads = []; tick();
+        expiredSuggestion = finished && replaced && finishedAgain && live.suggestion === null && live.use.style.display === 'none' && live.res.textContent === 'noPad';
     } catch (eG) { mixed = true; }
     check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"',
         !mixed && single && gone, J({ mixed, single, gone }));
+    check('#264 DCE-25-A5-07: replacement controller in the same slot restarts drift measurement', replacement);
+    check('#264 DCE-25-A5-10: completed drift recommendation is retired on controller replacement or disconnect', expiredSuggestion);
 }
 if (groups.on()) {
     /* DCE-12b: the real Test Vibration button (gamepad-ui.js buildTuning, note) on the real rumble (engine/gamepad.js):
      * only a pad that played the rumble counts. Every pad's effect rejected said nothing (a rejection counted as
      * played); a pad that lists no 'dual-rumble' effect is not asked; no pad or no vibration API says it at once */
-    type GpEl = { id: string; textContent: string; style: { display: string }; children: GpEl[]; _ls: Record<string, Array<() => void>>; appendChild(c: GpEl): GpEl; addEventListener(t: string, f: () => void): void };
+    type GpEl = { id: string; isConnected?: boolean; textContent: string; style: { display: string }; children: GpEl[]; _ls: Record<string, Array<() => void>>; appendChild(c: GpEl): GpEl; addEventListener(t: string, f: () => void): void };
     const mkEl = (_t?: string, _css?: string, text?: string): GpEl => {
         const n: GpEl = { id: '', textContent: text || '', style: { display: 'none' }, children: [], _ls: {},
             appendChild(c) { n.children.push(c); return c; }, addEventListener(t, f) { (n._ls[t] = n._ls[t] || []).push(f); } };
@@ -13199,10 +13364,23 @@ if (groups.on()) {
         res['notListed'] = press([act(true, ['trigger-rumble'])]);
         res['notListedPlayed'] = played - before;
         res['listed'] = press([act(true, ['dual-rumble', 'trigger-rumble'])]);
+        const delayed: Array<(ok: boolean) => void> = [];
+        pads = [{ vibrationActuator: { playEffect: () => ({ then(y: (v: unknown) => void, n: (e: unknown) => void) { delayed.push(ok => ok ? y('complete') : n(new Error('NotSupportedError'))); } }) } }];
+        const msg = mkEl(); vc['msgEl'] = msg;
+        const w = (vc['buildTuning'] as (c: unknown) => GpEl)({ mc: '#fff' });
+        const b = find(w, 'lm-gp-vibrate')!;
+        const click = () => (b._ls['click'] || []).forEach(f => f());
+        click(); delayed.shift()!(false);
+        click(); delayed.shift()!(true); res['retryCleared'] = msg.textContent === '';
+        click(); click(); const old = delayed.shift()!, newer = delayed.shift()!; newer(true); old(false);
+        res['noStale'] = msg.textContent === '';
+        click(); b.isConnected = false; delayed.shift()!(false); res['noDetached'] = msg.textContent === '';
     } catch (eV) { res = { error: String(eV) }; }
     check('#264 DCE-12b: Test Vibration counts only a pad that played the rumble: every effect rejected (or a pulse answering false) says noVibration (it said nothing); one that played says nothing; a pad that lists no dual-rumble effect is not asked; no pad or no vibration API says it as before ' + J(res),
         res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
         res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
+    check('#264 DCE-25-A5-06: retry clears stale vibration feedback; obsolete and detached button callbacks cannot overwrite it',
+        res['retryCleared'] === true && res['noStale'] === true && res['noDetached'] === true, J(res));
     /* #270 INPUT-06: the real buildTuning slider and settlePreview: a value dragged (input) with no release (change) is saved
      * once when the window closes or the page goes; a released value is not saved twice; Reset tuning drops the preview */
     let r6: Record<string, unknown> = {};
