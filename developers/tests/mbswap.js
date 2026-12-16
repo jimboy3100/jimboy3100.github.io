@@ -9615,19 +9615,49 @@ if (groups.on()) {
     const missU = s3.unit(6, 5), missDec = login(missU);
     const oldU = s3.unit(6, 6);
     const oldDec = login(oldU);
-    const okLogin = autoDecides === false && !!autoPick && autoPick.id === 'g:a' &&
+    const okLogin = autoDecides === true && auto.sent.length === 0 && auto.spawned.join() === 'hello' && !!autoPick && autoPick.id === 'g:a' &&
         gDec && given.sent.join() === 'jwt.b' && given.spawned.length === 0 &&
         guestDec && guest.sent.length === 0 && guest.spawned.join() === 'hello' &&
-        mainDec && mainU.sent.length === 0 && mainU.spawned.length === 0 && mainU._lmPaccHold === 1 &&
+        mainDec && mainU.sent.length === 0 && mainU.spawned.join() === 'hello' && mainU._lmPaccHold === -1 &&
         missDec && missU.sent.length === 0 && missU.spawned.length === 0 && missU._lmPaccHold === 1 &&
-        oldDec && oldU.sent.length === 0 && oldU.spawned.length === 0 && oldU._lmPaccHold === 1 && s3.toasts.length === 3 &&
+        oldDec && oldU.sent.length === 0 && oldU.spawned.length === 0 && oldU._lmPaccHold === 1 && s3.toasts.length === 2 &&
         s3.toasts.every((t) => /game2\.pacc\.held/.test(t)) &&
-        /inUse/.test(s3.toasts[0] || '') && /missing/.test(s3.toasts[1] || '') && /reauth/.test(s3.toasts[2] || '');
+        /missing/.test(s3.toasts[0] || '') && /reauth/.test(s3.toasts[1] || '');
     /* an Automatic player never takes an account given to another profile: with only g:b free it plays without */
     const s3b = scene([acc('b', 2)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' } } }, p1);
     const autoB = s3b.unit(2, 1), autoNone = s3b.fn('lmMbAccPick')(autoB) === null;
     const ownB = s3b.unit(3, 2), ownPick = s3b.fn('lmMbAccPick')(ownB);
-    check('#240 profile accounts: a unit\'s login follows its profile: Automatic as before (step 0 decides nothing), an account given is the only one sent, Guest sends none, an account in use (P1\'s), removed or signed out is never replaced by another one nor by a guest (#240 review PACC-R02): held unspawned with a notice saying why; an Automatic player does not take an account given to another profile', okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, toasts: s3.toasts, autoNone, ownPick }));
+    check('Profile accounts: Auto and occupied accounts spawn as Guest, a valid explicit account is the only one sent; missing or expired explicit accounts keep the sign-in-again hold; legacy account selection respects profile bindings', okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, toasts: s3.toasts, autoNone, ownPick }));
+    // An earlier enabled profile wins even if its socket's hello arrives later.
+    {
+        const s = scene([acc('a', 1), acc('b', 2)], { v: 1, b: { '1': { k: 'acc', id: 'g:a' }, '2': { k: 'acc', id: 'g:a' }, '3': { k: 'acc', id: 'g:b' }, '4': { k: 'acc', id: 'g:a' } } }, { context: '', accessToken: null });
+        const decide = s.fn('lmMbPaccLogin');
+        const early = s.unit(2, 1), late = s.unit(3, 2), different = s.unit(4, 3);
+        decide(late);
+        decide(early);
+        decide(different);
+        const firstOK = late.spawned.join() === 'hello' && late.sent.length === 0 && early.sent.join() === 'jwt.a' && different.sent.join() === 'jwt.b';
+        const binding = s.fn('lmMbPaccGet');
+        const kept = JSON.stringify(binding(2)) === '{"k":"acc","id":"g:a"}' && s.fn('lmMbPaccView')(2).state === 'guest';
+        early.closedByUser = true;
+        late.connectionGeneration++;
+        late.spawned = [];
+        decide(late);
+        const nextOK = late.sent.join() === 'jwt.a' && late.spawned.length === 0;
+        check('Profile login queue: earlier enabled unit wins reversed hello order, later duplicate is Guest, distinct accounts work, saved binding survives and next login takes freed account', firstOK && kept && nextOK, JSON.stringify({ firstOK, kept, nextOK }));
+        const auto = s.unit(5, 5);
+        decide(auto);
+        check('Profile login queue: Auto with no main login does not choose an unrelated bank account', auto.sent.length === 0 && auto.spawned.join() === 'hello');
+    }
+    {
+        const s = scene([acc('main', 1), acc('other', 2)], { v: 1, b: { '0': { k: 'acc', id: 'g:main' } } }, Object.assign({}, p1));
+        s.lm['loginConfirmed'] = true;
+        const view = s.fn('lmMbPaccView');
+        const match = view(0);
+        s.fn('lmMbPaccSet')(0, { k: 'acc', id: 'g:other' });
+        const mismatch = view(0);
+        check('Profile login view: a selected P1 profile matching the confirmed main account is not a conflict; a different preference cannot masquerade as the actual account', match.state === 'signedIn' && match.acc?.id === 'g:main' && !match.pending && mismatch.acc?.id === 'g:main' && mismatch.pending);
+    }
     /* 4: a full bank (24) keeps the accounts given to a profile when a new one is saved */
     const full = Array.from({ length: 24 }, (_x, i) => acc('k' + i, i + 1));
     const s4 = scene(full, { v: 1, b: { '7': { k: 'acc', id: 'g:k0' } } }, { context: '' });
@@ -10100,7 +10130,7 @@ if (groups.on()) {
         s.fn('MultiTokenReady')(u3);
         const cNotSent = u3.sent.length === 0 && u3.resumed === 1 && !(byId('g:c') || {}).unit;
         m['accessTokenGPlus'] = 'jwt.d';
-        const u4 = s.unit(4, 4);
+        const u4 = s.unit(4, -1); // legacy unprofiled unit: preserve the failed-send reservation check
         u4.sendGplusToken = function (t) { this.sent.push(t); };
         s.fn('MultiTokenReady')(u4);
         const dNotKept = u4.sent.join() === 'jwt.d' && !(byId('g:d') || {}).unit;

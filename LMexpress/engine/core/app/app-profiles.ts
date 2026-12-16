@@ -809,12 +809,15 @@
                  * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
                  * player held for its account is never green) */
                 /* PACC-R09: a Guest choice shows Guest also while P1 still plays its main login (said in the tooltip) */
-                var prov = v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider;
+                // An active duplicate falls back to Guest, but its stored account remains
+                // selected in the same badge menu. An inactive card still shows its preference.
+                var guestNow = v.slot >= 2 && v.state === 'guest' && !v.acc;
+                var prov = guestNow ? '' : v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider;
                 var letter = prov === 'discord' ? 'D' : (prov === 'google' || prov === 'facebook') ? '' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
-                var p1Other = v.slot === 1 && v.policy !== 'auto';
+                var p1Other = v.slot === 1 && v.policy !== 'auto' && (v.pending || v.policy === 'guest' || !v.acc || v.acc.id !== v.wantId);
                 var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
-                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, prov || 'google');
+                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, v.wantProvider || 'google');
                 var parts = [who];
                 if (v.acc && (v.policy === 'auto' || v.pending)) parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
                 else if (p1Other && v.provider && v.state === 'signedIn') parts.push(L('game2.pacc.nowAs', [nameOf(null, v.provider)]));
@@ -823,7 +826,7 @@
                 if (v.pending) parts.push(L('game2.pacc.st.pending'));
                 /* owner report 2026-12-15: why "sign-in needed" and what one click does (mb-login.js lmMbPaccNeedsClick) */
                 if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v)) parts.push(L('game2.pacc.reauthTip', [v.wantProvider === 'facebook' ? 'Facebook' : 'Google']));
-                if (v.slot === 1 && v.policy !== 'auto') parts.push(L('game2.pacc.st.p1'));
+                if (p1Other) parts.push(L('game2.pacc.st.p1'));
                 var label = L('game2.pacc.badge', [parts.join(' · ')]);
                 var el = $box.find('.lm-pacc')[0] as HTMLElement | undefined;
                 if (!el) {
