@@ -280,6 +280,8 @@ interface LmApplication {
     _lmAutoRespAt?: number;
     /* app-respawn.js: whether auto-respawn presses Play for P1 after a death now (the effective policy) */
     _lmAutoRespawnDue(): boolean;
+    /* #276 A4-HUD-08: its last Play found no enabled Play button (true): that death respawns by hand, its Game Over card shows */
+    _lmAutoRespRefused?: boolean;
     /* app-menu-visibility.js: drops the menu's put-off show; auto-respawn's Play (hide: the menu goes now) */
     _lmMenuCancelPending?(): void;
     _lmMenuAwaitRespawn(hide: boolean): void;
@@ -389,7 +391,8 @@ interface LmApplication {
     _lmClockBase?: number;
     _lmClockTopW?: string;
     _lmClockRightW?: string;
-    _lmMmRowsTop(mm: HTMLElement, m: DOMRect): number;
+    /* col: only the minimap and rows under that column (Infinity when none is) */
+    _lmMmRowsTop(mm: HTMLElement, m: DOMRect, col?: { left: number; right: number }): number;
     _lmLbFitWatch(lb: HTMLElement, mm: HTMLElement | null): void;
     _lmLbFitRo?: ResizeObserver;
     _lastTop5Html?: string;

@@ -116,7 +116,7 @@
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
     /* escAt/escSig: the time and the draft of the last unsaved-changes warning on Esc (a second
      * Esc within 3 s discards only that same draft) */
-    var menuWasOpen = false, /** @type {unknown} */ hint = null, escAt = 0, escSig = '', delArm = 0, userMoved = false;
+    var menuWasOpen = false, /** @type {unknown} */ hint = null, escAt = 0, escSig = '', delArm = 0, delFor = '', userMoved = false;
     var listEl = null, layoutSel = null, nameIn = null, snapCb = null, gridSel = null, delBtn = null;
     function isOpen() { return !!(root && root.parentNode); }
     function sig() { return JSON.stringify(core.cleanComps(draft)); }
@@ -363,6 +363,58 @@
         core.COMPONENTS.forEach(function (c, i) { if (frames[c.id])
             frames[c.id].style.zIndex = z[i] ? String(z[i]) : ''; });
         placeLabels();
+        watchFrames();
+    }
+    /* #276 A4-HUD-04: a box whose size changes while the editor is open (leaderboard rows, a player added, a box made)
+     * gets its frame drawn again, once in the next frame; observed only while the editor is open (close lets them go).
+     * A box drag keeps its start: its end draws every frame (endDrag) */
+    var fro = null, froEls = [], froRaf = 0;
+    function framesSoon() {
+        if (froRaf || !isOpen())
+            return;
+        froRaf = W.requestAnimationFrame(function () { froRaf = 0; if (isOpen() && !drag) {
+            placeFrames();
+            dockPanel();
+        } });
+    }
+    function watchFrames() {
+        if (!isOpen())
+            return;
+        if (!fro) {
+            if (typeof W.ResizeObserver !== 'function')
+                return;
+            fro = new W.ResizeObserver(framesSoon);
+        }
+        var els = [];
+        core.COMPONENTS.forEach(function (c) {
+            if (!usable(c.id))
+                return;
+            var el = D.querySelector(c.sel);
+            if (el)
+                els.push(el);
+            if (c.extra) {
+                var xs = D.querySelectorAll(c.extra);
+                for (var i = 0; i < xs.length && i < 40; i++)
+                    els.push(xs[i]);
+            }
+        });
+        for (var i = 0; i < froEls.length; i++)
+            if (els.indexOf(froEls[i]) < 0)
+                fro.unobserve(froEls[i]);
+        for (var j = 0; j < els.length; j++)
+            if (froEls.indexOf(els[j]) < 0)
+                fro.observe(els[j]);
+        froEls = els;
+    }
+    function unwatchFrames() {
+        if (fro)
+            fro.disconnect();
+        fro = null;
+        froEls = [];
+        if (froRaf) {
+            W.cancelAnimationFrame(froRaf);
+            froRaf = 0;
+        }
     }
     /* the frame names apart from each other and from the resize handles (core.labelSpots) */
     function placeLabels() {
@@ -546,6 +598,11 @@
         });
         heUiNeed(layoutSel).value = curName && HE.get(curName) ? heUiNeed(HE.get(curName)).name : '';
         heUiNeed(delBtn).disabled = !heUiNeed(layoutSel).value;
+        /* #276 A4-HUD-12: the list drawn again (a save, another layout, a language change) asks a new Delete confirmation:
+         * a confirmation armed for one layout never deletes another, nor one behind a plain Delete label */
+        delArm = 0;
+        delFor = '';
+        heUiNeed(delBtn).textContent = t('del');
     }
     function renderList() {
         if (!listEl)
@@ -717,8 +774,9 @@
         delBtn = btn(t('del'), t('del'), function () {
             if (!heUiNeed(layoutSel).value)
                 return;
-            if (Date.now() - delArm > 4000) {
+            if (Date.now() - delArm > 4000 || delFor !== heUiNeed(layoutSel).value) {
                 delArm = Date.now();
+                delFor = heUiNeed(layoutSel).value;
                 heUiNeed(delBtn).textContent = t('delSure');
                 return;
             }
@@ -984,6 +1042,7 @@
             escCtl.closed();
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
+        unwatchFrames();
         /* open: root is in the page */
         if (heUiNeed(root).parentNode) /** @type {Node} */
             (heUiNeed(root).parentNode).removeChild(/** @type {HeRoot} */ (root));
