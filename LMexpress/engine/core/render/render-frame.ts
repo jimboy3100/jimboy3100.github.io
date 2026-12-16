@@ -793,8 +793,9 @@
              * (_lmFrameClock), not the callback's start, which drifts with the work before it */
             var _lmViewAt = this._lmFrameClock(this._lmRafTs, _now, this.renderStarted);
             /* the GL canvas (base + 3): cleared to transparent with the frame blend, or hidden while
-             * WebGL acceleration is off (_lmGlFrameStart) */
-            this._lmGlFrameStart(_now);
+             * WebGL acceleration is off (_lmGlFrameStart); its recovery and retry deadlines run on
+             * the monotonic clock, so a wall-clock change cannot stall them (#276 A2-GFX-04) */
+            this._lmGlFrameStart(this.renderStarted);
             /* skin LRU stamps use the frame time (cleared again after the frame in render()) */
             if (typeof application !== 'undefined' && application) application._lmTouchNow = _now;
             /* Per-frame caches — avoids per-cell string scans and Date allocations */

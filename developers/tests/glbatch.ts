@@ -6871,12 +6871,17 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         vm.runInContext(srcs[f]!, sb, { filename: f });
     }
     const R = dr as unknown as L3R;
-    /* the GLSL: classic unchanged (sha1 of the sources of master 1607f9a916), the variants composed from it */
+    /* the GLSL: classic unchanged (sha1 of the sources of master 1607f9a916; the classic body since e5d83d818,
+     * the reviewed #275 Simple fill ring, #276 TEST-A2-01), the variants composed from it */
     const sha = (s: string): string => crypto.createHash('sha1').update(s).digest('hex');
     const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
     const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
+    check('#275 classic body GLSL: the Simple fill ring is a disc of the share packed below the virus sentinel (-2, a Dying Light virus below -3 - its layer), in the stroke colour at 0.45 of the body coverage, composed once; the 3D variant keeps it',
+        /float lmFillE =\s*-v_skinLayer -\s*2\.0;\s*float lmFillR =\s*\(lmFillE < 0\.75 \? lmFillE : fract\(lmFillE\)\) \/\s*0\.49 \*\s*v_radius;/.test(C0.fs) &&
+        /float lmFillA =\s*0\.45 \*[\s\S]*?bodyCoverage;\s*premultiplied =\s*strokeRgb \*\s*lmFillA \+/.test(C0.fs) &&
+        C0.fs.split('float lmFillR =').length === 2 && C3.fs.split('float lmFillR =').length === 2);
     check('#222 3D GLSL: the classic body, jelly, label and food programs are byte for byte those of before (OFF draws the same programs)',
-        sha(C0.vs + '\n' + C0.fs) === '0cd8e90db022ee0a8c798031d56e5dda69a52f7a' &&
+        sha(C0.vs + '\n' + C0.fs) === '8f07ec43e100631a42cf1f053f1878ceb9129ed4' &&
         sha(J0.fillVs + '\n' + J0.fillFs + '\n' + J0.strokeVs + '\n' + J0.strokeFs) === '3ecb847c0bc94bd097a7d10133f769c19eadb370' &&
         sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563' && sha(F0.vs + '\n' + F0.fs) === '40f2a9bfc5ce50200d090829f071772949fdb53c');
     const cnt = (src: string, s: string): number => src.split(s).length - 1;
@@ -8981,6 +8986,10 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     sb['window'] = sb;
     vm.createContext(sb);
     for (const f of fs.readdirSync(dir).filter((n) => /^render-.*\.js$/.test(n))) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sb, { filename: f });
+    /* the shared virus class and fill owner the packers call (lmVirusMother, lmVirusMassMode, lmVirusFill:
+     * cell-labels.js, #275), loaded as it is; its label methods go onto an inert prototype (#276 TEST-A2-02) */
+    sb['ogarbasicassembly'] = function (): void { };
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8'), sb, { filename: 'cell-labels.js' });
     /* the world owner's jelly view test, which the packer's _lmJellyInView asks (#253 RP-03) */
     const wsJ = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8').replace(/\r\n/g, '\n'), 'world-state.js').symbol('jellyInView');
     vm.runInContext('Object.assign(legendmod, {' + wsJ + '});', sb);
@@ -9147,6 +9156,90 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
         check('#256 PERF256-R02: the jelly count\'s candidates are emptied (same arrays) on an abort before the truncation and after the count, a sustained gate fallback, a failed scene and a Classic frame after Jelly; Jelly again packs the same bodies',
             abortBeforeTrunc && abortAfterCount && sustained && sceneAbort && toClassic && backOk,
             JSON.stringify({ r0, n0, abortBeforeTrunc, abortAfterCount, refusals, sustained, sceneAbort, classicRet, classicPacks, nJ, toClassic, rBack, backOk }));
+    }
+    /* #276 A2-GFX-02: Virus mass display Simple fill ring in the jelly pack: each fed virus the pack accepts
+     * gets one more band, a disc from its centre to the shared lmVirusFill radius in the stroke colour at 0.45
+     * (Off, then Simple, then Off again: no band left over); an unfed one none */
+    {
+        const pack = (fid: number, mode: number): { r: number; bands: Map<number, number>; disc: Map<number, string> } => {
+            ms['virMassType'] = mode;
+            setFrame(fid, 100);
+            const r = call('_lmJellyPack', cells) as number;
+            const bands = new Map<number, number>(), disc = new Map<number, string>();
+            const db = R['glJellyDrawBands'] as ArrayLike<number>, ss = R['glJellyDrawStrokeStarts'] as ArrayLike<number>;
+            const sd = R['glJellyStrokeVertexData'] as Float32Array;
+            for (const c of cells) {
+                if (!c.isVirus || !c._webglRendered) continue;
+                const k = (c as unknown as { _lmJellyI: number })._lmJellyI, n = c.points.length, b = db[k]!;
+                bands.set(c.id, b);
+                const o = (ss[k]! + (b - 1) * n * 2) * 7;
+                disc.set(c.id, [Math.hypot(sd[o]! - c.x, sd[o + 1]! - c.y), Math.hypot(sd[o + 7]! - c.x, sd[o + 8]! - c.y), sd[o + 5]!, sd[o + 12]!].map((v) => v.toFixed(2)).join());
+            }
+            return { r, bands, disc };
+        };
+        const off = pack(20, 0), simple = pack(21, 3), back = pack(22, 0);
+        delete ms['virMassType'];
+        let fed = 0, unfed = 0, discOk = true;
+        for (const [id, b] of simple.bands) {
+            const c = cells.find((x) => x.id === id)!;
+            const fr = (sb['lmVirusFill'] as (s: number, m: number, mo: boolean) => number)(c.size, ~~(c.size * c.size / 100), (c as unknown as { _lmMotherVirus?: boolean })._lmMotherVirus === true);
+            if (fr > 0) {
+                fed++;
+                if (b !== off.bands.get(id)! + 1 || simple.disc.get(id) !== ['0.00', fr.toFixed(2), '0.45', '0.45'].join()) discOk = false;
+            } else {
+                unfed++;
+                if (b !== off.bands.get(id)) discOk = false;
+            }
+        }
+        check('#276 A2-GFX-02: the jelly pack draws the Simple fill ring of each fed virus (one band from its centre to the lmVirusFill radius at 0.45), none for an unfed one, and no band left over after Simple is turned off',
+            off.r === 1 && simple.r === 1 && back.r === 1 && fed > 0 && discOk && [...back.bands].every(([id, b]) => off.bands.get(id) === b),
+            JSON.stringify({ fed, unfed, discOk, off: off.r, simple: simple.r, back: back.r }));
+    }
+    /* #276 A2-GFX-04 (colour): inside the 201-220 hysteresis band the class stays, the colours follow the theme */
+    {
+        const vm1 = sb['lmVirusMother'] as (c: Record<string, unknown>, m: number) => boolean;
+        const keep = { ...ds };
+        Object.assign(ds, { virusColor: '#00ff00', virusStrokeColor: '#006600', mVirusColor: '#ff0000', mVirusStrokeColor: '#660000' });
+        const nv: Record<string, unknown> = {}, mv: Record<string, unknown> = {}, first: Record<string, unknown> = {};
+        const cls0 = [vm1(nv, 190), vm1(mv, 230)];
+        Object.assign(ds, { virusColor: '#00aaff', virusStrokeColor: '#005577', mVirusColor: '#ff8800', mVirusStrokeColor: '#884400' });
+        const cls1 = [vm1(nv, 210), vm1(mv, 210), vm1(first, 210)];
+        const got = [nv['virusColor'], nv['virusStroke'], mv['virusColor'], mv['virusStroke'], first['virusColor']].join();
+        for (const k of Object.keys(ds)) delete ds[k];
+        Object.assign(ds, keep);
+        check('#276 A2-GFX-04: a virus in the 201-220 band keeps its normal / mother class but takes a theme colour change at once (a first seen one is normal)',
+            cls0.join() === 'false,true' && cls1.join() === 'false,true,false' && got === '#00aaff,#005577,#ff8800,#884400,#00aaff', got);
+    }
+    /* #276 A2-GFX-03: a Custom Map Logo alone (no scene, Custom Background hidden) lets a shown Dying Light scene go,
+     * as the background layer does without the logo, so the scene is never drawn again later */
+    {
+        const bgs = R['_lmMapBg'] as Record<string, unknown>;
+        const scene = { _src: 'scene', complete: true, naturalWidth: 4 };
+        Object.assign(bgs, { cur: scene, dl: true, next: null, theme: null });
+        const had = { dl: sb['_lmDl'], img: sb['Image'] };
+        sb['_lmDl'] = false;
+        sb['Image'] = function (this: Record<string, unknown>): void { this['complete'] = false; this['naturalWidth'] = 0; };
+        Object.assign(ds, { customMapLogo: 'logo.png', customBackground: 'theme.png' });
+        ms['showCustomMapBg'] = false;
+        let threw = '';
+        try { call('drawCustomBackgrounds', { globalAlpha: 1, save(): void { }, restore(): void { }, drawImage(): void { } }); } catch (e: unknown) { threw = e instanceof Error ? e.message : String(e); }
+        const gone = !threw && bgs['dl'] === false && bgs['cur'] === null;
+        delete ds['customMapLogo']; delete ds['customBackground']; delete ms['showCustomMapBg'];
+        sb['_lmDl'] = had.dl; sb['Image'] = had.img;
+        check('#276 A2-GFX-03: a logo-only background frame lets the retired Dying Light scene go (no old scene drawn when Custom Background comes back)', gone, threw || JSON.stringify({ dl: bgs['dl'], cur: !!bgs['cur'] }));
+    }
+    /* #276 A2-GFX-04 (clock), A2-GFX-05, A2-GFX-06: the frame start gives the PixiJS recovery the monotonic frame
+     * time; unthrottled mass labels forget the last shown text; the Canvas Simple fill takes the visible stroke */
+    {
+        const rf = fs.readFileSync(path.join(dir, 'render-frame.js'), 'utf8');
+        const la = fs.readFileSync(path.join(dir, 'render-pixi-label-atlas.js'), 'utf8');
+        const cm = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-model.js'), 'utf8');
+        check('#276 A2-GFX-04 (clock): the frame start passes renderStarted (performance.now), not the wall clock, to the PixiJS loss wait and retry',
+            /this\._lmGlFrameStart\(this\.renderStarted\)/.test(rf) && !/this\._lmGlFrameStart\(_now\)/.test(rf));
+        check('#276 A2-GFX-05: mass update interval 0 drops the last shown text of the cell, so a positive interval again never rolls back to it',
+            /if \(massMu > 0\) \{[\s\S]{0,900}?\}\s*else if \(this\._lmMassShown\) \{[\s\S]{0,300}?this\._lmMassShown\.delete\(cell\);/.test(la));
+        check('#276 A2-GFX-06: the Canvas Simple fill ring is drawn in the virus\'s visible stroke colour (dynamic Virus Colors included), as the GPU shader',
+            /var _lmVirStroke = style\.strokeStyle;/.test(cm) && /style\.fillStyle = _lmVirStroke;/.test(cm) && !/style\.fillStyle = this\.virusStroke \|\| defaultSettings\.virusStrokeColor;/.test(cm));
     }
     /* #253 A4-R04: the texture estimate counts the canvas bridges the renderer owns (#canvas's, an extra
      * 2D canvas, the overlay, its fade, the pie), a source two bridges share once, a freed bridge not at

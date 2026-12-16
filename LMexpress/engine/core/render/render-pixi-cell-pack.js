@@ -1198,6 +1198,8 @@ ${add(`                    if (lm3dVir) {
             var glowRGB = _jLook.glowRGB;
             /* Cell contours: half the Canvas2D line width (0: off) */
             var jellyContour = _jLook.contour;
+            /* #275 Virus mass display Simple fill ring: a virus's fill disc is one more band (#276 A2-GFX-02) */
+            var _jSimpleFill = lmVirusMassMode(defaultmapsettings.virMassShots) === 3;
             /* Expanding Land deformation: the cull pad of the Canvas pass (see _lmDeformCullPad) */
             var _jellyCullPad = this._lmDeformCullPad();
             /* The screen cull of the Canvas2D cell pass (_lmCellOffScreen: the body, rings and
@@ -1292,7 +1294,7 @@ ${add(`                    if (lm3dVir) {
                  * per point. Preserve the existing conservative skin
                  * estimate even if a skin is not ready to draw. */
                 var bandsNeeded = jellyCountCell.isVirus
-                    ? (virusStroke > 0 ? 1 : 0) + (virusGlow > 0 ? 1 : 0)
+                    ? (virusStroke > 0 ? 1 : 0) + (virusGlow > 0 ? 1 : 0) + (_jSimpleFill ? 1 : 0)
                     : (showSkins && !jellyCountCell.isEjected &&
                         (jellyCountCell.targetNick || jellyCountCell.skin) ? 1 : 0);
                 needStroke += n * 2 * bandsNeeded;
@@ -1700,6 +1702,37 @@ ${add(`                    if (lm3dVir) {
                             .writeWebGLJellyStrokeBand(cell, points, -virusStroke *
                             0.5, virusStroke *
                             0.5, strokeRGB[0], strokeRGB[1], strokeRGB[2], 1.0, 1.0, z, false, jellyBands > 0, 0.35);
+                    }
+                    /*
+                     * #275 Simple fill ring (#276 A2-GFX-02): the fill disc of the shared
+                     * lmVirusFill radius in the stroke colour at 0.45, over the border, as
+                     * Cell.draw and the classic body shader draw it. A band of a circle of half
+                     * that radius (centred, in the direction of each perimeter point: the same
+                     * point count, so the band indices hold) from its centre to its edge.
+                     */
+                    if (_jSimpleFill) {
+                        var _jFillR = lmVirusFill(cell.size, ~~(cell.size * cell.size / 100), cell._lmMotherVirus === true);
+                        if (_jFillR > 0) {
+                            var _jHalf = _jFillR * 0.5;
+                            var _jDisc = this._lmJellyDiscXY;
+                            if (!_jDisc || _jDisc.length < pointCount * 3)
+                                _jDisc = this._lmJellyDiscXY = new Float64Array(Math.max(pointCount * 3, 384));
+                            for (var _jdi = 0; _jdi < pointCount; _jdi++) {
+                                var _jdx = points[_jdi * 3] - cell.x, _jdy = points[_jdi * 3 + 1] - cell.y;
+                                var _jdl = Math.sqrt(_jdx * _jdx + _jdy * _jdy);
+                                var _jda = _jdl > 0 ? _jHalf / _jdl : 0;
+                                if (!_jda) {
+                                    _jdx = Math.cos(_jdi / pointCount * Math.PI * 2);
+                                    _jdy = Math.sin(_jdi / pointCount * Math.PI * 2);
+                                    _jda = _jHalf;
+                                }
+                                _jDisc[_jdi * 3] = cell.x + _jdx * _jda;
+                                _jDisc[_jdi * 3 + 1] = cell.y + _jdy * _jda;
+                                _jDisc[_jdi * 3 + 2] = _jHalf;
+                            }
+                            jellyBands += this
+                                .writeWebGLJellyStrokeBand(cell, _jDisc, -_jHalf, _jHalf, strokeRGB[0], strokeRGB[1], strokeRGB[2], 0.45, 0.45, z, false, false, 0);
+                        }
                     }
                 }
                 /*
