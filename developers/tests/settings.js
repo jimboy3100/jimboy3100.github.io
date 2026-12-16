@@ -8780,7 +8780,7 @@ if (groups.on()) {
         /* the right-click team menus: the window look over the vendor's white menu, one icon per item */
         contextMenu: /\nmenu\.context-menu-default\{width:auto;[^}]*background:var\(--lm-w-bg,var\(--lm-pc,#00243e\)\)/.test(fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8')) &&
             fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/gui-context-chat.ts'), 'utf8').indexOf("get name() { return lmT(key).replace(/^[\\u2190-\\u21FF\\u2600-\\u27BF]\\s*/, ''); },") > 0,
-        gameOverIcons: ['fa-clipboard', 'fa-link', 'fa-camera'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
+        gameOverIcons: ['fa-share-alt'].every(c => go.indexOf('<i class="fa ' + c + '" aria-hidden="true"></i>') >= 0) && !/>(?:📋|📸|\\ud83d\\udd17)<\/div>/.test(go)
     };
     check('#200 the windows #198 left out follow the main menu theme (room, game over, ban notice, skins shop, payment warning, promo, Settings History) and title bars use --lm-w-head; game over buttons are Font Awesome icons', !ownBad.length && !headBad.length && Object.values(fixedLook).every(Boolean), J({ ownBad, headBad, fixedLook }));
     /* #200 review 7644341383 */
@@ -8876,33 +8876,77 @@ if (groups.on()) {
         };
         /* UI200-R06: icon-only controls have a name: the voice to text anchor (a toggle), the game over buttons (native buttons) */
         const vc = rdJs('LMexpress/modules/voice/voice-chat.ts');
-        const goHeader = go.slice(go.indexOf('<div class="lm-go-head"'), go.indexOf('/* Share actions stay'));
-        const goActions = go.slice(go.indexOf('<div id="lm-go-share-actions"'), go.indexOf('/* Stats */'));
-        const shareBinding = go.slice(go.indexOf("var shareToggle = document.getElementById('lm-go-share-toggle')"), go.indexOf("var copyBtn = document.getElementById('lm-go-copy')"));
-        const sharePanel = { hidden: true };
-        let expanded = 'false', current = true, stopped = 0;
-        const shareClick = [];
-        const shareToggle = {
-            addEventListener(_type, fn) { shareClick.push(fn); },
-            setAttribute(key, value) { if (key === 'aria-expanded')
-                expanded = value; }
+        const goHeader = go.slice(go.indexOf('<div class="lm-go-head"'), go.indexOf('/* Stats */'));
+        const shareJs = rdJs('LMexpress/engine/core/ui/match-results.js');
+        const binding = shareJs.slice(shareJs.indexOf("var shareBtn = document.getElementById('lm-go-share')"), shareJs.indexOf('/* ═══ MATCH CARD RENDERER'));
+        const scenario = (mode, image) => {
+            let current = true, saves = 0, copies = 0, shares = 0, renders = 0;
+            let payload;
+            const clicks = [];
+            const waiting = [];
+            const btn = { isConnected: true, _lmBusy: false, style: { opacity: '' },
+                addEventListener(_type, fn) { clicks.push(fn); } };
+            const native = mode === 'desktop' ? {} : {
+                canShare: () => mode !== 'no-file',
+                share: (data) => {
+                    shares++;
+                    payload = data;
+                    return { then: (ok, no) => {
+                            if (mode === 'cancel')
+                                no({ name: 'AbortError' });
+                            else if (mode === 'reject')
+                                no({ name: 'NotAllowedError' });
+                            else
+                                ok();
+                        } };
+                }
+            };
+            const doc = { getElementById: () => btn, body: { appendChild() { } },
+                createElement: () => ({ click() { saves++; }, remove() { } }) };
+            const fakeFile = function (_parts, name) { this.name = name; };
+            const win = { LM: { utils: { copyText: (_text, done) => { copies++; done(true); } } } };
+            new Function('document', 'window', 'navigator', 'File', 'URL', 'setTimeout', 'goControl', 'goUnits', 'modal', 'lmT', '_lmTH', '_lmRenderMatchCard', binding)(doc, win, native, fakeFile, { createObjectURL: () => 'blob:card', revokeObjectURL() { } }, () => 1, { interact: () => current, isCurrent: () => current }, false, { querySelectorAll: () => [] }, String, String, (cb) => { renders++; waiting.push(cb); });
+            const tap = () => clicks[0]?.({ stopPropagation() { } });
+            const finish = () => waiting.shift()?.(image ? { type: 'image/png' } : null);
+            const retire = () => { current = false; };
+            const result = () => ({ saves, copies, shares, renders, busy: btn._lmBusy, payload });
+            return { tap, finish, retire, result };
         };
-        new Function('document', 'goControl', shareBinding)({ getElementById: (id) => id === 'lm-go-share-toggle' ? shareToggle : id === 'lm-go-share-actions' ? sharePanel : null }, { interact: () => current });
-        const tapShare = () => shareClick[0]?.({ stopPropagation: () => { stopped++; } });
-        tapShare();
-        const opened = !sharePanel.hidden && String(expanded) === 'true';
-        tapShare();
-        const closed = sharePanel.hidden && String(expanded) === 'false';
-        current = false;
-        tapShare();
-        check('Game Over: one header share control, hidden action panel, accessible toggle and no stale-card interaction', (goHeader.match(/<button type="button"/g) || []).length === 2 &&
-            goHeader.includes('id="lm-go-share-toggle"') && goHeader.includes('aria-expanded="false"') &&
-            goActions.includes('class="lm-go-share-actions" hidden') &&
-            ['lm-go-share', 'lm-go-copy', 'lm-go-dlcard'].every(id => goActions.includes('id="' + id + '"')) &&
-            shareClick.length === 1 && opened && closed && sharePanel.hidden && String(expanded) === 'false' && stopped === 3);
+        const mobile = scenario('native', true);
+        mobile.tap();
+        mobile.tap();
+        mobile.finish();
+        const desktop = scenario('desktop', true);
+        desktop.tap();
+        desktop.finish();
+        const unsupported = scenario('no-file', true);
+        unsupported.tap();
+        unsupported.finish();
+        const cancelled = scenario('cancel', true);
+        cancelled.tap();
+        cancelled.finish();
+        const rejected = scenario('reject', true);
+        rejected.tap();
+        rejected.finish();
+        rejected.tap();
+        const missing = scenario('desktop', false);
+        missing.tap();
+        missing.finish();
+        const retired = scenario('desktop', true);
+        retired.tap();
+        retired.retire();
+        retired.finish();
+        const m = mobile.result(), d = desktop.result(), n = unsupported.result(), c = cancelled.result(), r = rejected.result(), f = missing.result(), x = retired.result();
+        check('Game Over: one direct Share button, native image share, desktop save, no side effects on cancel or retirement, text fallback', (goHeader.match(/<button type="button"/g) || []).length === 2 && goHeader.includes('id="lm-go-share"') &&
+            !/lm-go-(?:share-toggle|share-actions|copy|dlcard)/.test(go) &&
+            m.shares === 1 && m.renders === 1 && m.saves === 0 && !m.busy && Array.isArray(m.payload?.['files']) &&
+            d.saves === 1 && d.shares === 0 && !d.busy && n.saves === 1 && n.shares === 0 &&
+            c.shares === 1 && c.saves === 0 && c.copies === 0 && !c.busy &&
+            r.shares === 1 && r.saves === 1 && r.renders === 1 && !r.busy &&
+            f.copies === 1 && f.saves === 0 && !f.busy && x.saves === 0 && x.shares === 0 && x.copies === 0 && !x.busy, J({ m, d, n, c, r, f, x }));
         const r06 = {
             voice: /class="voice-start icon-mic"[^>]*role="button"[^>]*aria-pressed="false"[^>]*aria-label="' \+ _lmvoE\('settings\.hk-voiceChat'\) \+ '" data-i18n-aria-label="settings\.hk-voiceChat"/.test(vc),
-            goButtons: ['lm-go-close', 'lm-go-share-toggle', 'lm-go-copy', 'lm-go-share', 'lm-go-dlcard'].every((id) => new RegExp('<button type="button" id="' + id + '" class="lm-go-btn"[^>]*data-i18n-aria-label="[^"]+" aria-label="').test(go)) &&
+            goButtons: ['lm-go-close', 'lm-go-share'].every((id) => new RegExp('<button type="button" id="' + id + '" class="lm-go-btn"[^>]*data-i18n-aria-label="[^"]+" aria-label="').test(go)) &&
                 !/<div id="lm-go-(?:close|copy|share|dlcard)"/.test(go) && !/onmouseover="this\.style\.color/.test(go)
         };
         check('#200 review UI200-R01/R03/R04/R06: live theme variables in the game over card, the skins shop restyles on a theme change (one themeChange per settled change), team menus in the language of now, Settings History dialog / Esc / keys / focus / language / touch size, named icon controls', Object.values(r01).every(Boolean) && Object.values(r03).every(Boolean) && Object.values(r04).every(Boolean) && Object.values(r06).every(Boolean), J({ r01, goSnap: goSnap.slice(0, 3), r03, r04, r06 }));
