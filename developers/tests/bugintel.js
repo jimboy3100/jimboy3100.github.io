@@ -3077,6 +3077,27 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(2165, false);
             return fz.summarizeInterval(2000, 2165);
         })()`, fzCtx);
+        const fzCellSubStages = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 2500;
+            fzApi.rafIn(2500, true);
+            var hCell = fz.enterScope(5, 0);
+            var hPack = fz.enterScope(28, 0);
+            window._advance = 2535;
+            fz.leaveScope(hPack);
+            var hTxt = fz.enterScope(29, 0);
+            window._advance = 2690;
+            fz.leaveScope(hTxt);
+            var h2d = fz.enterScope(30, 0);
+            window._advance = 2740;
+            fz.leaveScope(h2d);
+            var hOv = fz.enterScope(31, 0);
+            window._advance = 2765;
+            fz.leaveScope(hOv);
+            fz.leaveScope(hCell);
+            fzApi.rafOut(2765, false);
+            return fz.summarizeInterval(2500, 2765);
+        })()`, fzCtx);
         const protoSubSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8'), 'proto-arena.js').symbol('handleSubmessage');
         vm.runInContext(`(function () {
             var holder = {};
@@ -3209,6 +3230,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:pack' && sc.exclusiveMs === 35) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:textPass' && sc.exclusiveMs === 155) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:cellDraw2d' && sc.exclusiveMs === 50) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:overCells' && sc.exclusiveMs === 25) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&

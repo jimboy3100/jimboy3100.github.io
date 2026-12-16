@@ -931,7 +931,9 @@ window._lmProfilerNet = (function () {
         'world-init.ts:inputTick', 'render-2d-overlays.ts:minimap',
         'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
         'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket',
-        'render-frame.ts:background', 'render-frame.ts:mapLines'
+        'render-frame.ts:background', 'render-frame.ts:mapLines',
+        'render-pixi-cells.ts:pack', 'render-pixi-cells.ts:textPass',
+        'render-frame.ts:cellDraw2d', 'render-frame.ts:overCells'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;
