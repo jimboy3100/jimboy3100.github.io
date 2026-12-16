@@ -1082,6 +1082,42 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             finding: 'Media capture failed at ' + String(last.ev['stage'] || 'getUserMedia') + ' (mediaKind=' + String(last.ev['mediaKind'] || last.ev['obj'] || 'audio') + ', errName=' + String(last.ev['errName'] || 'unknown') + ', errReason=' + String(last.ev['errReason'] || 'unknown') + ').',
             next: 'Separate expected user permission denial (NotAllowedError) from hardware/device-in-use/constraint errors.'
         };
+    if (src === 'deltio.captcha')
+        return {
+            status: 'observed-boundary',
+            finding: 'The delt.io server requested an unsupported interactive captcha challenge (type=' + String(last.ev['code'] ?? '?') + ', stage=' + String(last.ev['stage'] || 'handshake') + ', state=' + String(last.ev['state'] || 'menu') + '). Spawning stays intentionally locked.',
+            next: 'Expected anti-bot server gate (type ' + String(last.ev['code'] ?? '?') + '); verify protocol type code rather than bypassing.'
+        };
+    if (src === 'deltio.refused')
+        return {
+            status: 'observed-boundary',
+            finding: 'The delt.io server rejected the protocol handshake (outcome=' + String(last.ev['outcome'] || 'unknown') + (last.ev['code'] !== undefined ? ', code=' + String(last.ev['code']) : '') + ', stage=' + String(last.ev['stage'] || 'handshake') + ').',
+            next: 'Check delt.io server version/handshake expectations against Delt.io client changes.'
+        };
+    if (src === 'shop.purchase-failed')
+        return {
+            status: 'observed-boundary',
+            finding: 'Soft purchase refused by server (result code=' + String(last.ev['code'] ?? '?') + ', stage=' + String(last.ev['stage'] || 'purchase') + ', outcome=' + String(last.ev['outcome'] || 'server-refused') + ').',
+            next: 'Inspect official shop protobuf result codes and pending purchase state for code=' + String(last.ev['code'] ?? '?') + '.'
+        };
+    if (/^(settings\.save-failed|storage\.(flush-failed|merge-conflict))$/.test(src))
+        return {
+            status: 'observed-boundary',
+            finding: 'Storage persistence boundary failed (' + src + ': stage=' + String(last.ev['stage'] || 'unknown') + ', outcome=' + String(last.ev['outcome'] || 'unknown') + (last.ev['errName'] ? ', errName=' + String(last.ev['errName']) : '') + (last.ev['errReason'] ? ', reason=' + String(last.ev['errReason']) : '') + ').',
+            next: 'Inspect IndexedDB/localStorage quota/locks and merge-conflict handling at ' + String(last.ev['stage'] || 'write') + '.'
+        };
+    if (/^(world|multibox|fullmap)\.illegal-step$/.test(src))
+        return {
+            status: 'observed-boundary',
+            finding: 'State machine transition rejected (' + src + ': obj=' + String(last.ev['obj'] || 'unknown') + ', applied=' + String(last.ev['applied'] || 'no') + ').',
+            next: 'Inspect the caller transition pair (by context) against the state table in lib-guard/ws-lifecycle/mb-players/spect.'
+        };
+    if (/^replay\.clip-(failed|empty)$/.test(src))
+        return {
+            status: 'observed-boundary',
+            finding: 'Replay video recorder boundary (' + src + ': stage=' + String(last.ev['stage'] || 'stop') + ', outcome=' + String(last.ev['outcome'] || 'unknown') + (last.ev['errName'] ? ', errName=' + String(last.ev['errName']) : '') + ').',
+            next: 'Verify MediaRecorder mimeType/timeslice chunks and canvas capture stream lifetime during clip finalization.'
+        };
     if (/^caught\./.test(src))
         return {
             status: 'observed-boundary',

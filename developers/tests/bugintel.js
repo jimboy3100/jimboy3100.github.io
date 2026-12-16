@@ -3860,6 +3860,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         agCtx.run('lmDiagCode("world.packet-rejected", "truncated", undefined, { cause: "truncated", op: 16, opPrev: 255, opPrev2: 64, bytes: 12, compressed: "no", errName: "RangeError", role: "main", server: "agario", state: "playing" })');
         agCtx.run('lmDiagCode("login.failed", "google", undefined, { stage: "login", outcome: "google", obj: "account", provider: "google", errReason: "popup-blocked", vis: "visible" })');
         agCtx.run('lmDiagCode("voice.media-failed", undefined, undefined, { stage: "getUserMedia", outcome: "error", obj: "audio", provider: "webrtc", mediaKind: "audio", errName: "NotReadableError", errReason: "device-busy" })');
+        agCtx.run('lmDiagCode("deltio.captcha", undefined, undefined, { stage: "handshake", outcome: "captcha", obj: "deltio", code: 6, state: "menu" })');
+        agCtx.run('lmDiagCode("shop.purchase-failed", "server", undefined, { stage: "purchase", outcome: "server-refused", obj: "shop", code: 7 })');
+        agCtx.run('lmDiagCode("world.illegal-step", "bad-pair", { stage: "idle-to-open" }, { stage: "step", outcome: "forbidden", obj: "main", applied: "no" })');
         agCtx.run('lmNoteErrorGroup("resource", "", "https://i.imgur.com/SyntheticSecret99.png", 0, "", "IMG", Date.now())');
         const agWire = JSON.parse(agCtx.run('lmDiagBuild()').body);
         const agDb = new DatabaseSync(':memory:');
@@ -3870,6 +3873,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const wpView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.packet-rejected', fn: 'truncated', text: '' }));
         const lgView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'login.failed', fn: 'google', text: '' }));
         const vcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'voice.media-failed', fn: '', text: '' }));
+        const dcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'deltio.captcha', fn: '', text: '' }));
+        const spView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'shop.purchase-failed', fn: 'server', text: '' }));
+        const ilView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.illegal-step', fn: 'bad-pair', text: '' }));
         const resImg = agWire.incidents.find((x) => x['kind'] === 'resource' && x['src'] === 'img');
         check('Agile cross-instance diagnostics: perf.long-task attribution, loader assetClass/hostClass, packet prev opcodes, login/voice leads, and external resource host class survive cleanly without leaking URLs', agPost.status === 202 &&
             ltView?.evidence?.[0]?.ev['ltAttr'] === 'cross-origin' && ltView?.evidence?.[0]?.ev['ltContainer'] === 'iframe' && ltView?.evidence?.[0]?.ev['ltSource'] === 'external' &&
@@ -3878,6 +3884,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             wpView?.evidence?.[0]?.ev['opPrev'] === 255 && wpView?.evidence?.[0]?.ev['opPrev2'] === 64 && /prev=255/.test(wpView?.lead?.finding || '') &&
             /provider=google, reason=popup-blocked/.test(lgView?.lead?.finding || '') &&
             /errName=NotReadableError, errReason=device-busy/.test(vcView?.lead?.finding || '') &&
+            /type=6/.test(dcView?.lead?.finding || '') &&
+            /result code=7/.test(spView?.lead?.finding || '') &&
+            /applied=no/.test(ilView?.lead?.finding || '') &&
             String(resImg?.['ctx'] || '').includes('by=host-imgur') && !JSON.stringify(agWire).includes('SyntheticSecret99'), { status: agPost.status, ltEv: ltView?.evidence?.[0]?.ev, ltLead: ltView?.lead, lfLead: lfView?.lead, wpLead: wpView?.lead, lgLead: lgView?.lead, vcLead: vcView?.lead, resCtx: resImg?.['ctx'] });
     }
     catch (errA) {
