@@ -16,11 +16,11 @@
         const tag = tags[i], src = tag.src || '', file = /\/bundle\/([^/?#]+)(?:[?#]|$)/.exec(src);
         if (!file)
             return;
-        const base = src.slice(0, file.index) + '/core/', query = /\?[^#]*/.exec(src), urls = [];
+        const base = src.slice(0, file.index) + '/core/', urls = [];
         for (const item of (tag.getAttribute('data-lm-core') || '').split(/\s+/)) {
             const path = item.slice(item.indexOf(':') + 1);
             if (/^[a-z0-9_-]+\/[a-z0-9_.-]+\.js$/i.test(path))
-                urls.push(base + path + (query ? query[0] : ''));
+                urls.push(base + path);
         }
         files.push({ started: ran[file[1]] === true, urls });
     }

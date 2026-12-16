@@ -36,7 +36,7 @@
         /* the one feature loader (engine/core/loader/feature-loaders.js): one <script>, a failed one is
          * loaded again on the next call */
         var L = window._lmLoader;
-        dlScript = (L && L.load ? L.load('dyingLight', 'https://www.legendmod.ml/LMexpress/utils/dyinglight.js?v=' + (window.OgVer || '')) :
+        dlScript = (L && L.load ? L.load('dyingLight', 'https://www.legendmod.ml/LMexpress/utils/dyinglight.js') :
             Promise.reject(new Error('LMexpress/utils/dyinglight.js: no feature loader'))).then(function () {
             if (window.LMDyingLight && window.LMDyingLight._lm === 1)
                 return /** @type {LmDlSwitchApi} */ (window.LMDyingLight);

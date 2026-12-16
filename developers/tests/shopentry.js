@@ -7381,7 +7381,7 @@ async function runRest() {
         }
         /* SHOP-F06: the definitions of the free animated effects (animated-skins.js) are a blocking script of
          * play.html, run before any Shop can open: the category is complete when it is built */
-        const f06 = /<script src="[^"]*\/LMexpress\/modules\/skins\/animated-skins\.js\?v=[^"]*"><\/script>/.test(rd('play.html'));
+        const f06 = /<script src="[^"?]*\/LMexpress\/modules\/skins\/animated-skins\.js"><\/script>/.test(rd('play.html'));
         check('#209 review 7650841371 SHOP-F06: animated-skins.js is a blocking script of play.html (no async or defer), so the Shop never opens before the definitions', f06);
     }
     /* The Shop button (BeforeLegendmodShop, shop-loader.js) runs shop.js again on every click, one request at
@@ -7426,7 +7426,7 @@ async function runRest() {
         open(); /* while the first request loads: nothing more */
         const r = {
             jqueryEvaluatesItself: /_evalUrl\(\w+\.src/.test(jq),
-            byDom: added.length === 1 && jqAppended.length === 0 && /\/LMexpress\/shop\/shop\.js\?v=3\.5$/.test(added[0]?.src || ''),
+            byDom: added.length === 1 && jqAppended.length === 0 && /\/LMexpress\/shop\/shop\.js$/.test(added[0]?.src || ''),
             oneAtATime: added.length === 1,
             /* review 7650841371 SHOP-F01: the request's tag carries its mark (shop.js checks it when it runs) */
             reqMark: added[0]?.getAttribute('data-lm-req') === '1' && added[0]?.getAttribute('data-lm-loading') === '1'

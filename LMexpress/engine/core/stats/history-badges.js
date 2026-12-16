@@ -5,15 +5,16 @@
  */
 window.OgVer = 3.710;
 /* A page of an older release running this release's scripts (owner report 2026-12-16): the loaders on agar.io run
- * their saved play.html when the download takes longer than 400 ms, and its ?v= addresses get this release's files
+ * their saved play.html when the download takes longer than 400 ms, and its addresses get this release's files
  * from the server, so the menu was the old page's markup with the new styles (one Play As Guest button, no Login And
  * Play, the Google / Facebook panel always shown). Such a page is loaded again once, past the saved copy
  * (lmx-boot-retry, the loaders' bypass); once per release and tab, so a page that stays old does not loop. */
 (function () {
     try {
-        /* the page's release: the ?v= of its core script tags (play.html's bundle files, data-lm-core) */
-        var cs = document.querySelector('script[data-lm-core][src*="?v="]');
-        var m = /[?&]v=(\d+(?:\.\d+)?)(?:&|$)/.exec(cs && cs.src || '');
+        /* the page's release: data-lm-release of its core script tags (play.html's bundle files, written by build-core-bundle) */
+        var cs = document.querySelector('script[data-lm-core]');
+        /* a page saved before 3.711 has no data-lm-release: its release is the version query of that tag's address */
+        var m = /^(\d+(?:\.\d+)?)$/.exec(cs && cs.getAttribute('data-lm-release') || '') || /[?&]v=(\d+(?:\.\d+)?)(?:&|$)/.exec(cs && cs.src || '');
         var ver = Number(window.OgVer);
         if (!m || !(Number(m[1]) < ver))
             return;
@@ -838,7 +839,7 @@ function _lmDcGame() {
         return Promise.resolve(G);
     if (!L || !L.load)
         return Promise.reject(new Error('Loader missing'));
-    return L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + (window.OgVer || '')).then(function () {
+    return L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js').then(function () {
         var g = window.LMLiveGame;
         if (!g)
             throw new Error('Runtime missing');

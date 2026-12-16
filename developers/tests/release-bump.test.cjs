@@ -3,14 +3,14 @@
  * (its tracked text files; images, audio and archives are left out; developers/node_modules is linked), with the
  * real build tools:
  *   - --bump below the current OgVer exits 1 and writes nothing, before and after the bump;
- *   - --dry prints the plan (the ref count and the commit title) and writes nothing (no file of the copy
- *     changes its size, time, id or, for the four files a bump writes, its bytes);
- *   - --bump 3.710 rewrites exactly the play.html refs at the old ?v= and the one OgVer literal, the build
- *     regenerates history-badges.js and the hash ledger, nothing else changes, and release-identity.js and
- *     build-typescript.js --check then pass in the copy;
- *   - a second --bump 3.710 is a no-op;
- *   - planBump refuses a play.html ref at a third version and a malformed version, and finishes a bump whose
- *     build did not run.
+ *   - --dry prints the plan (the literal and the commit title, no ?v=) and writes nothing (no file of the copy
+ *     changes its size, time, id or, for the four files the test watches, its bytes);
+ *   - --bump <next> rewrites the one OgVer literal and never play.html (no URL carries a ?v= version query:
+ *     owner rule 2026-12-16), the build regenerates history-badges.js and the hash ledger, nothing else changes,
+ *     and release-identity.js and build-typescript.js --check then pass in the copy;
+ *   - a second --bump <next> is a no-op;
+ *   - planBump refuses a first-party ?v= in play.html and a malformed version, and finishes a bump whose build
+ *     did not run.
  * About 80 s: build-typescript.js --write type-checks the whole browser project. */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -121,9 +121,6 @@ function node(root, script, args) {
 }
 const bump = (args) => node(copy, 'developers/tools/release.js', args);
 const read = (rel) => fs.readFileSync(path.join(copy, rel), 'utf8');
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/* the release ?v= of play.html at a version, counted here without release.js */
-const refsAt = (v) => new RegExp('(legendmod\\.ml/[^"\'\\s?#<>()]+)\\?v=' + escape(v) + '(?![0-9A-Za-z.])', 'g');
 function literal(text) {
     const all = [...text.matchAll(/window\.OgVer\s*=\s*(\d+(?:\.\d+)?)\s*;/g)];
     assert.equal(all.length, 1, 'one OgVer literal');
@@ -131,50 +128,49 @@ function literal(text) {
 }
 nodeTest.before(() => { copy = makeCopy(); });
 nodeTest.after(() => { removeCopy(); });
-/* a version above any OgVer of the history; the bump below starts from the checkout's OgVer */
-const NEXT = '3.710';
+/* the checkout's OgVer and the version one step above it (above any OgVer of the history) */
+const CURRENT = literal(fs.readFileSync(path.join(ROOT, BADGES), 'utf8'));
+const NEXT = (Number(CURRENT) + 0.001).toFixed(3);
+const BELOW = (Number(CURRENT) - 0.001).toFixed(3);
 let start = '';
 nodeTest.test('--bump below the current OgVer exits 1 and writes nothing', () => {
     start = literal(read(BADGES));
     assert.ok(Number(start) < Number(NEXT), 'the checkout OgVer ' + start + ' is below ' + NEXT);
     const before = snapshot(copy);
-    const r = bump(['--bump', '3.709']);
+    const r = bump(['--bump', BELOW]);
     assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /refused: 3\.709 is below the current OgVer/);
+    assert.ok(r.out.includes('refused: ' + BELOW + ' is below the current OgVer'), r.out);
     assert.deepEqual(changed(before, snapshot(copy)), []);
 });
 nodeTest.test('--bump ' + NEXT + ' --dry prints the plan and writes nothing', () => {
     const before = snapshot(copy);
-    const want = (read('play.html').match(refsAt(String(Number(start)))) || []).length;
     const r = bump(['--bump', NEXT, '--dry']);
     assert.equal(r.status, 0, r.out);
-    assert.ok(r.out.includes('play.html: ' + want + ' refs ?v=' + String(Number(start)) + ' -> ?v=3.71'), r.out);
+    assert.ok(r.out.includes('play.html: not written'), r.out);
     assert.ok(r.out.includes(BADGES + ': 1 literal'), r.out);
     assert.ok(r.out.includes('commit title: Version ' + NEXT), r.out);
+    assert.doesNotMatch(r.out, /\?v=/);
     assert.doesNotMatch(r.out, /== release bump/);
     assert.deepEqual(changed(before, snapshot(copy)), []);
 });
-nodeTest.test('--bump ' + NEXT + ' changes the release refs and the one literal; release-identity and build-typescript --check pass', () => {
+nodeTest.test('--bump ' + NEXT + ' changes the one literal and never play.html; release-identity and build-typescript --check pass', () => {
     const before = snapshot(copy);
-    const oldQuery = String(Number(start));
     const play = read('play.html'), badges = read(BADGES);
-    const refs = (play.match(refsAt(oldQuery)) || []).length;
-    assert.ok(refs > 0, 'play.html has release refs at ?v=' + oldQuery);
     const r = bump(['--bump', NEXT]);
     assert.equal(r.status, 0, r.out);
-    assert.ok(r.out.includes('release bump done: OgVer ' + NEXT + ', 1 literal, ' + refs + ' play.html refs'), r.out);
+    assert.ok(r.out.includes('release bump done: OgVer ' + NEXT + ', 1 literal;'), r.out);
     assert.ok(r.out.includes('commit title: Version ' + NEXT), r.out);
-    /* exactly the release refs and the literal; the content-hash refs and every other byte stay */
-    assert.equal(read('play.html'), play.replace(refsAt(oldQuery), '$1?v=3.71'));
-    assert.equal((read('play.html').match(refsAt('3.71')) || []).length, refs);
+    /* the literal only; play.html and every other byte stay */
+    assert.equal(read('play.html'), play);
+    assert.doesNotMatch(read('play.html'), /legendmod\.ml\/[^"'\s]*\?v=/);
     assert.equal(read(BADGES), badges.replace(/(window\.OgVer\s*=\s*)\d+(?:\.\d+)?(\s*;)/, '$1' + NEXT + '$2'));
     const lines = (t) => t.split('\n');
     assert.equal(lines(read(BADGES)).filter((l, i) => l !== lines(badges)[i]).length, 1, 'one line of ' + BADGES);
     assert.equal(literal(read(BADGES_JS)), NEXT);
-    assert.deepEqual(changed(before, snapshot(copy)), [LEDGER, BADGES_JS, BADGES, 'play.html'].flatMap(f => [f, f + ' sha256']).sort());
+    assert.deepEqual(changed(before, snapshot(copy)), [LEDGER, BADGES_JS, BADGES].flatMap(f => [f, f + ' sha256']).sort());
     const identity = node(copy, 'developers/tests/release-identity.js', []);
     assert.equal(identity.status, 0, identity.out);
-    assert.ok(identity.out.includes('OgVer 3.71: ' + refs + ' play.html refs'), identity.out);
+    assert.ok(identity.out.includes('OgVer ' + String(Number(NEXT)) + '; no first-party ?v='), identity.out);
     const check = node(copy, 'developers/tools/build-typescript.js', ['--check']);
     assert.equal(check.status, 0, check.out);
 });
@@ -186,29 +182,26 @@ nodeTest.test('a second --bump ' + NEXT + ' is a no-op', () => {
     assert.doesNotMatch(r.out, /== release bump/);
     assert.deepEqual(changed(before, snapshot(copy)), []);
 });
-nodeTest.test('--bump 3.709 after the bump exits 1 and writes nothing', () => {
+nodeTest.test('--bump ' + CURRENT + ' after the bump exits 1 and writes nothing', () => {
     const before = snapshot(copy);
-    const r = bump(['--bump', '3.709']);
+    const r = bump(['--bump', CURRENT]);
     assert.equal(r.status, 1, r.out);
-    assert.match(r.out, /refused: 3\.709 is below the current OgVer 3\.710/);
+    assert.ok(r.out.includes('refused: ' + CURRENT + ' is below the current OgVer ' + NEXT), r.out);
     assert.deepEqual(changed(before, snapshot(copy)), []);
 });
-nodeTest.test('planBump: a third ?v=, a malformed version, a bump whose build did not run', () => {
+nodeTest.test('planBump: a first-party ?v= in play.html, a malformed version, a bump whose build did not run', () => {
     const ts = 'x;\nwindow.OgVer = 3.7091;\n', js = '// GENERATED\nwindow.OgVer = 3.7091;\n';
-    const page = '<script src="https://www.legendmod.ml/a.js?v=3.7091"></script>\n' +
-        '<script src="https://www.legendmod.ml/vendor/b.min.js?v=20ec795c1e65"></script>\n';
+    const page = '<script src="https://www.legendmod.ml/a.js"></script>\n<a href="https://www.youtube.com/watch?v=abc">v</a>\n';
     const ok = release.planBump({ badgesTs: ts, badgesJs: js, play: page }, '3.710');
     assert.deepEqual(ok.errors, []);
-    assert.equal(ok.refs, 1);
-    assert.equal(ok.play, page.replace('a.js?v=3.7091', 'a.js?v=3.71'));
     assert.equal(ok.badgesTs, 'x;\nwindow.OgVer = 3.710;\n');
-    const third = release.planBump({ badgesTs: ts, badgesJs: js, play: page + '<link href="//legendmod.ml/c.css?v=3.708">\n' }, '3.710');
-    assert.match(third.errors.join('\n'), /play\.html:3: c\.css\?v=3\.708 is neither the current \?v=3\.7091 nor the new \?v=3\.71/);
+    const queried = release.planBump({ badgesTs: ts, badgesJs: js, play: page + '<link href="//legendmod.ml/c.css?v=3.708">\n' }, '3.710');
+    assert.match(queried.errors.join('\n'), /play\.html:3: c\.css\?v=3\.708: no URL carries a \?v= version query/);
     assert.match(release.planBump({ badgesTs: ts, badgesJs: js, play: page }, '3.7x').errors.join('\n'), /needs a version number/);
-    /* the literal and play.html were written, the build stopped: the same version runs the build only */
-    const half = release.planBump({ badgesTs: ok.badgesTs, badgesJs: js, play: ok.play }, '3.710');
+    /* the literal was written, the build stopped: the same version runs the build only */
+    const half = release.planBump({ badgesTs: ok.badgesTs, badgesJs: js, play: page }, '3.710');
     assert.deepEqual(half.errors, []);
-    assert.deepEqual([half.literalChanged, half.refs, half.already, half.buildNeeded, half.noop], [false, 0, 1, true, false]);
-    const done = release.planBump({ badgesTs: ok.badgesTs, badgesJs: js.replace('3.7091', '3.710'), play: ok.play }, '3.710');
+    assert.deepEqual([half.literalChanged, half.buildNeeded, half.noop], [false, true, false]);
+    const done = release.planBump({ badgesTs: ok.badgesTs, badgesJs: js.replace('3.7091', '3.710'), play: page }, '3.710');
     assert.equal(done.noop, true);
 });

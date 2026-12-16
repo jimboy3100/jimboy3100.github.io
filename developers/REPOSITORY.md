@@ -93,7 +93,7 @@ table is only their index (no second list).
 | Window facades | `window.core`, `legendmod`, `application`, `drawRender`, `Settings`, `spects`, the `window.LM` namespace and the old global names a module keeps for older scripts | ARCHITECTURE.md (Compatibility layer, State ownership), their declarations on `Window` in `developers/types/*.d.ts` | `typecheck.js`; the area tests |
 | Script events | `window.LMEvents` names, payloads and the emit-while-listened rule | [LMEvents.md](LMEvents.md) | the area tests |
 | Saved data | every storage key and family, its owner, export and sync policy | `developers/audit/storage.json` | `settings.js` (S10) |
-| Release identity | `window.OgVer`, the `?v=` of the pages, content-hash vendor refs, `VERSION.txt`, the extension version | [RELEASE.md](RELEASE.md) | `release-identity.js` |
+| Release identity | `window.OgVer`, `VERSION.txt`, the extension version; no first-party URL with `?v=` | [RELEASE.md](RELEASE.md) | `release-identity.js` |
 | Third-party scripts | pinned CDN scripts with `integrity`, the vendored files | `developers/audit/vendor.json`, `lib/README.md` | `thirdparty.js`, `repo-integrity.js` |
 | Protocols | the LegendWorld protocol (changed only backward compatibly: Delta and Agar2 use it), the separate Legend Mod and Delta relay formats | `LMexpress/protocols/` | the world and multibox tests |
 
@@ -343,7 +343,7 @@ code unchanged first, in its own commit, and keep the order in which it runs.
      `developers/tests/fixtures/generated.json`;
    - two `text eol=lf` lines (the `.ts` and the `.js`) in `.gitattributes`, and a `<dir>/<name>.js merge=ours` line in its
      generated-outputs block at the end (`generated.js` checks both);
-   - its `<script>` tag (with the `?v=` of its neighbours) in `play.html`, right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
+   - its `<script>` tag (a plain URL, no `?v=`, like its neighbours) in `play.html`, right where the moved code ran; for `engine/core`, its `['_lmCore_<flag>', '<dir>/<name>.js']` row
      in the `lm-core-modules` list of `LMexpress/engine/ogario.v4.ts`, in the same order as the page
      (`developers/loader/build.js` refuses another order; `feature-loaders.js` stays last), and the
      `window._lmCore_<flag> = true;` line at the end of the file. `node developers/tools/build-typescript.js

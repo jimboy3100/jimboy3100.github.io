@@ -59,7 +59,8 @@ module lists and the lazy features. Overview and load order: [ARCHITECTURE.md](.
 - One load path: a feature script is loaded with `L.load`, never with its own `<script>` injector
   (the window parts too: `engine/gamepad.js` loads `modules/gamepad-ui.js` as `gamepadUI` and
   `modules/hudeditor.js` loads `modules/hudeditor-ui.js` as `hudEditorUI` with `_lmLoader.load`).
-- Every URL gets `?v=` + `window.OgVer`, so an update never runs a stale cached copy.
+- Every URL is plain, without a `?v=` query (owner rule 2026-12-16; GitHub Pages serves every file with
+  `max-age=600`, so an update reaches players within about 10 minutes).
 - A feature started at boot stays idle while its option is off or its window closed (the comment at
   each `L.load` says what runs; analytics records every game, the gamepad reads only connected pads).
 - The bootstrap copies stay identical (`loader-contract.js`); change all of them in one commit.

@@ -13,10 +13,7 @@
         return typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0;
     };
     var load = function () {
-        /* the page's own ?v= (as ogario.v4.js above), so a release never pairs new files with an old LMmobile.js from the cache */
-        var _lmv = document.querySelector('script[src*="/LMexpress/engine/ogario.v4.js"]');
-        var _lmmSrc = 'https://www.legendmod.ml/LMmobile/LMmobile.js' +
-            (_lmv ? (/\?v=[^&#]+/.exec(_lmv.src) || [''])[0] : '');
+        var _lmmSrc = 'https://www.legendmod.ml/LMmobile/LMmobile.js';
         /* a failed download is tried once more, then the player is told (touch players had no controls
          * and no message); through the one feature loader (feature-loaders.js, loaded above) */
         var _lmmFailed = function () {

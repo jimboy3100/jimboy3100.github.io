@@ -195,13 +195,13 @@ var openhelper = (function () {
         if (loading) return;
         /* the one feature loader (feature-loaders.js): each address once, a failed one is loaded again on
          * the next click; legendmod.ml may be blocked or slow: then the GitHub mirror */
-        var L = window._lmLoader, v = window.OgVer || '';
+        var L = window._lmLoader;
         if (!L || !L.load) return;
         var load = L.load;
         loading = true;
-        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js?v=' + v).catch(function (error: unknown) {
+        load('legendHelper', 'https://www.legendmod.ml/LMexpress/utils/legendhelper.js').catch(function (error: unknown) {
             if (error && typeof error === 'object' && (error as { name?: unknown }).name === 'LmFeatureLoadTimeout') throw error;
-            return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js?v=' + v);
+            return load('legendHelperMirror', 'https://jimboy3100.github.io/LMexpress/utils/legendhelper.js');
         }).then(function () {
             loading = false;
             var loaded = window.LMLegendHelper;
@@ -224,7 +224,7 @@ function opennamechars() {
     }
     /* L.script, not L.load: after a close removed the window the file must run again */
     var L = window._lmLoader;
-    if (L && L.script) L.script('https://www.legendmod.ml/nicks/nicknamechars.js?v=' + (window.OgVer || ''), false);
+    if (L && L.script) L.script('https://www.legendmod.ml/nicks/nicknamechars.js', false);
 }
 
 /* legendformIframe() removed: it loaded /legendformIframe.js, which does not exist, and its only caller is commented out */

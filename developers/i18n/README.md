@@ -211,13 +211,8 @@ reason on the line (or on a comment line just above), or an entry in `scan-confi
 
 ## Public-page caching
 
-After generating language files, run
-`node developers/website/build-public-versions.cjs` (with `--help-root <checkout>`
-when synchronizing Expanding Land Help). Managed pages use the same content
-revision for the website runtime and an independent revision for each required
-translation area, recorded in `data-bundle-versions`. The area revision covers
-all 16 language files for that area. Unchanged areas therefore retain the same
-request URL across pages and deployments; modifying one area invalidates only
-that area's files. The runtime still accepts the old page-wide `?v=` convention
-for pages that do not supply this attribute. Script order, English fallback,
-CDN fallback and the game/extension language runtimes are unchanged.
+The runtime and the language files are loaded by their plain URLs: no `?v=` version query (owner rule
+2026-12-16; GitHub Pages serves every file with `max-age=600`, so a change reaches players within about 10
+minutes). `node developers/website/build-public-versions.cjs` (with `--help-root <checkout>` when
+synchronizing Expanding Land Help) keeps the pages' `lib/lm-i18n.js` tags plain. Script order, English
+fallback, CDN fallback and the game/extension language runtimes are unchanged.

@@ -9,10 +9,10 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
    (`cd developers && npm ci` once when it names a missing package).
 2. **Version.** `node developers/tools/release.js --bump <version> --dry` prints the plan, then
    `node developers/tools/release.js --bump <version>` sets `window.OgVer` in
-   `LMexpress/engine/core/stats/history-badges.ts` and every non-hash `www.legendmod.ml` `?v=` of `play.html`
-   to the new version (the `?v=` as the runtime writes it: `3.710` gives `?v=3.71`), runs
-   `node developers/tools/build-typescript.js --write` and `node developers/website/build-public-versions.cjs`,
-   and prints the ref count and the commit title. It refuses a version below the current one and never commits;
+   `LMexpress/engine/core/stats/history-badges.ts`, runs `node developers/tools/build-typescript.js --write` and
+   prints the commit title. No URL carries a `?v=` version query (owner rule 2026-12-16: GitHub Pages serves
+   every file with `max-age=600`, so a plain URL refreshes within about 10 minutes); a `?v=` in `play.html`
+   refuses the bump. It refuses a version below the current one and never commits;
    the same version again finishes a bump whose build stopped and is otherwise a no-op. Then run
    `node developers/tests/release-identity.js` (what it compares: [tests/README.md](tests/README.md)) and commit
    with the title exactly `Version <OgVer>` (the opt-in `commit-msg` hook of [tools/README.md](tools/README.md)

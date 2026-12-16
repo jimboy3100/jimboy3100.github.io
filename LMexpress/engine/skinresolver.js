@@ -504,11 +504,8 @@
     else {
         /* pages that load this file without the registry: fetch it once, without blocking */
         try {
-            var cs = /** @type {HTMLScriptElement} */ (document.currentScript);
-            var me = cs && cs.src || '';
-            var v = (/[?&]v=([^&#]*)/.exec(me) || [])[1] || '';
             var s = document.createElement('script');
-            s.src = L + 'LMexpress/engine/skinregistry.js' + (v ? '?v=' + v : '');
+            s.src = L + 'LMexpress/engine/skinregistry.js';
             s.charset = 'utf-8';
             s.async = true;
             (document.head || document.documentElement).appendChild(s);

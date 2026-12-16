@@ -965,7 +965,7 @@
         if (L) { try { L.lives(list, who); } catch (e) { } return; }
         var loader = window._lmLoader;
         if (!loader || typeof loader.load !== 'function') return;
-        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
+        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js').then(function () {
             var M = window.LMLegendLegacy;
             if (M) { try { M.lives(list, who); } catch (e) { } }
         }, function () { /* a failed load changes nothing here */ });

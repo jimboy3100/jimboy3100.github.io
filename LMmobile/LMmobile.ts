@@ -95,7 +95,7 @@
         var hook: { loaded: (() => void) | null } = { loaded: null }, L = window._lmLoader;
         if (L && L.load) {
             L.load('mobileMb', /\/LMmobile\.js(\?|$)/.test(_lmmSrc) ? _lmmSrc.replace(/\/LMmobile\.js/, '/LMmobile-mb.js')
-                : 'https://www.legendmod.ml/LMmobile/LMmobile-mb.js?v=' + (window.OgVer || ''))
+                : 'https://www.legendmod.ml/LMmobile/LMmobile-mb.js')
                 .catch(function () { return L && L.retry ? L.retry('mobileMb') : undefined; })
                 .then(function () { if (hook.loaded) hook.loaded(); }, function () { });
         }
@@ -2275,7 +2275,7 @@
         var feedMacroOn = false;
         /* The game's own macro feed: it follows the player's feed-speed setting, pauses in a
          * hidden tab, and is the real feed command even if W was rebound. No simulated W key
-         * loop: play.html loads this file with the core's own ?v=, so macroFeed is always there. */
+         * loop: play.html loads this file after the core, so macroFeed is always there. */
         function feedStart() {
             feedWatch(true);
             if (typeof application !== 'undefined' && application.macroFeed) {
@@ -4059,7 +4059,7 @@
             if (edLoading) { bound(); return; }
             edLoading = true;
             var url = /\/LMmobile\.js(\?|$)/.test(_lmmSrc) ? _lmmSrc.replace(/\/LMmobile\.js/, '/LMmobile-editor.js')
-                : 'https://www.legendmod.ml/LMmobile/LMmobile-editor.js?v=' + (window.OgVer || '');
+                : 'https://www.legendmod.ml/LMmobile/LMmobile-editor.js';
             var L = window._lmLoader;
             if (L && L.load) {
                 L.load('mobileEditor', url).then(function () { edLoading = false; settle(true); }, function () { edLoading = false; settle(false); });

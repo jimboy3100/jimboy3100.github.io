@@ -605,11 +605,15 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     /* the old code has no such check: nothing to run (the test fails below, not with an error) */
     const head = cut.indexOf('lm-stale-page-reload') >= 0 ? cut : '';
     const ogVer = Number((/window\.OgVer = ([\d.]+);/.exec(hbSrc) || ['', '0'])[1]);
-    const run = (pageV, ss) => {
+    /* the page's release: data-lm-release of its first core tag (3.711 on, no URL query), or the version query of
+     * that tag's address on a page saved before (old: true) */
+    const run = (pageV, ss, old) => {
         let reloads = 0;
         const w = {};
+        const url = 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js';
+        const tag = { src: old && pageV ? url + '?v=' + pageV : url, getAttribute: (k) => (k === 'data-lm-release' && !old && pageV ? pageV : null) };
         Reflect.apply(new Function('window', 'document', 'sessionStorage', 'location', 'console', head), undefined, [w,
-            { querySelector: (q) => (q === 'script[data-lm-core][src*="?v="]' && pageV ? { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js?v=' + pageV } : null) },
+            { querySelector: (q) => (q === 'script[data-lm-core]' ? tag : null) },
             { getItem: (k) => ss.get(k) ?? null, setItem: (k, v) => { ss.set(k, String(v)); } },
             { reload: () => { reloads++; } }, { warn() { } }]);
         return reloads;
@@ -617,7 +621,8 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const older = (ogVer - 0.0007).toFixed(4), ss = new Map();
     const r1 = run(older, ss), retry = ss.get('lmx-boot-retry'), r2 = run(older, ss);
     const same = run(String(ogVer), new Map()), newer = run((ogVer + 0.01).toFixed(3), new Map()), none = run('', new Map());
-    check('9c. a saved page of an older release running this release\'s scripts: loaded again once past the saved copy; not twice, not for this release, a newer page or no ?v=', !!head && r1 === 1 && retry === '1' && r2 === 0 && same === 0 && newer === 0 && none === 0, JSON.stringify({ head: !!head, ogVer, older, r1, retry, r2, same, newer, none }));
+    const oldSaved = run(older, new Map(), true), oldSame = run(String(ogVer), new Map(), true);
+    check('9c. a saved page of an older release running this release\'s scripts: loaded again once past the saved copy; not twice, not for this release, a newer page or no release; a page saved before 3.711 (release in its version query) the same', !!head && r1 === 1 && retry === '1' && r2 === 0 && same === 0 && newer === 0 && none === 0 && oldSaved === 1 && oldSame === 0, JSON.stringify({ head: !!head, ogVer, older, r1, retry, r2, same, newer, none, oldSaved, oldSame }));
 }
 /* 9d. (owner 2026-12-16) On agar.io the menu showed the saved Google login (no login buttons) while P1's badge read
  * "Guest" and the game played as a guest: gapi.auth2 loaded but its silent sign-in never gave a token (Chrome's

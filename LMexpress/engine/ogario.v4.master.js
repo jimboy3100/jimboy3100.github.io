@@ -11,17 +11,11 @@
  */
 (function () {
     var base = 'https://www.legendmod.ml/LMexpress/engine/master/';
-    var ver = window.OgVer ? '?v=' + window.OgVer : '';
     try {
         /* the page loads this file with an HTML <script>, never an SVG one */
         var cur = document.currentScript && (document.currentScript).src;
         if (cur && /\/ogario\.v4\.master\.js(\?|$)/.test(cur)) {
             base = cur.replace(/\/ogario\.v4\.master\.js(\?.*)?$/, '/master/');
-            if (!ver) {
-                var q = cur.match(/\?.*$/);
-                if (q)
-                    ver = q[0];
-            }
         }
     }
     catch (e) { }
@@ -108,7 +102,7 @@
     var head = document.head || document.documentElement;
     function enqueue(flag, path) {
         var s = document.createElement('script');
-        s.src = base + path + ver;
+        s.src = base + path;
         s.charset = 'utf-8';
         s.async = false;
         s.setAttribute('data-lm-master-pending', '');

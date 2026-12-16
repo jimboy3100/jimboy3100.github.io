@@ -14,7 +14,7 @@
     var ogario = window.ogario;
     var adapters = window.lmProtocolAdapters = window.lmProtocolAdapters || /** @type {LmProtocolAdapters} */ ({});
     /* The Senpa WASM module (a third-party file, developers/audit/vendor.json) through the feature
-     * loader, versioned with the release (?v=OgVer): resolved once _SenpaModule.create exists (the
+     * loader (a plain URL, no version query): resolved once _SenpaModule.create exists (the
      * module initialises after its script ran: 100 ms polls, 10 s at most). A failed load or init
      * rejects and clears window._senpaModuleLoad, so the next connect() tries again (the loader loads
      * a failed script again). null without the loader: no script is injected by hand. */
@@ -24,7 +24,7 @@
         if (!loader || typeof loader.load !== 'function')
             return null;
         console.log('%c[Senpa]%c Loading WASM module...', 'color:#fa3', 'color:inherit');
-        var p = loader.load('senpaModule', 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js?v=' + encodeURIComponent(String(window.OgVer || ''))).then(function () {
+        var p = loader.load('senpaModule', 'https://www.legendmod.ml/LMexpress/engine/senpa_module.js').then(function () {
             return new Promise(function (resolve, reject) {
                 // WASM module needs time to initialize (onRuntimeInitialized)
                 var _waitStart = Date.now();

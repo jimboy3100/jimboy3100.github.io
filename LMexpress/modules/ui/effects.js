@@ -17,13 +17,13 @@
     function openbleedmod() {
         var L = window._lmLoader;
         if (L && L.load)
-            L.load('bleedMod', 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js?v=' + (window.OgVer || ''));
+            L.load('bleedMod', 'https://www.legendmod.ml/LMexpress/utils/BleedingMod.js');
     }
     /** Load rotating500images easter egg once per session. */
     function openrotatingmod() {
         var L = window._lmLoader;
         if (L && L.load)
-            L.load('rotatingMod', 'https://www.legendmod.ml/LMexpress/utils/rotating500images.js?v=' + (window.OgVer || ''));
+            L.load('rotatingMod', 'https://www.legendmod.ml/LMexpress/utils/rotating500images.js');
     }
     /** @type {number[]} */
     var effectTimers = [];

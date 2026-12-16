@@ -5,7 +5,6 @@ Run from any directory; --check validates existing assets without encoding.
 """
 from pathlib import Path
 import argparse
-import hashlib
 import io
 import re
 from PIL import Image
@@ -64,7 +63,7 @@ def variant(name):
     original_bytes += original.stat().st_size
     variant_bytes += len(data)
     print(f"{name}: {original.stat().st_size:,} -> {len(data):,} bytes")
-    variant_urls[name] = URL + "public-webp/" + target.name + "?v=" + hashlib.sha256(data).hexdigest()[:12]
+    variant_urls[name] = URL + "public-webp/" + target.name
     return variant_urls[name]
 
 for page, names in FILES.items():

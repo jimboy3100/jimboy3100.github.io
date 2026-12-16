@@ -1125,7 +1125,7 @@
     function load(id: string, path: string): Promise<void> {
         const L = W._lmLoader;
         if (!L || !L.load) return Promise.reject(new Error('Loader missing'));
-        return L.load(id, BASE + path + '?v=' + String(W.OgVer || ''));
+        return L.load(id, BASE + path);
     }
     /* the SDK core and browser services, and for tracking the adapter (each loaded once by the loader) */
     async function loadSdk(adapter: boolean): Promise<void> {

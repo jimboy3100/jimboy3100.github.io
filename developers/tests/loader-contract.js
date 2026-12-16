@@ -72,7 +72,7 @@ function verify(html, name) {
     assert(pixiUrl && scriptFn && !/crossOrigin|integrity|referrerPolicy/i.test(scriptFn[0]), 'render-pixi-init.ts _lmPixiUrl, feature-loaders.ts script() without crossOrigin or integrity');
     /* the other preloads are the modules LMexpress.js adds (#233, the lm-core-bundle region: verifyCoreBundle), also without crossorigin or integrity */
     const preloadLinks = [...html.matchAll(/<link\b[^>]*\bpreload\b[^>]*>/gi)].map(m => m[0]);
-    const modulePreload = (l) => /^<link rel="preload" as="script" href="https:\/\/www\.legendmod\.ml\/LMexpress\/modules\/[\w/-]+\.js\?v=[^"]+">$/.test(l);
+    const modulePreload = (l) => /^<link rel="preload" as="script" href="https:\/\/www\.legendmod\.ml\/LMexpress\/modules\/[\w/-]+\.js">$/.test(l);
     assert.deepEqual(preloadLinks.filter(l => !modulePreload(l)), ['<link rel="preload" as="script" href="' + pixiUrl[1] + '">'], name + ': one PixiJS preload, equal to _lmPixiUrl, without crossorigin or integrity');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
@@ -208,8 +208,8 @@ function verifyLoaders() {
     };
     vm.runInNewContext('(function(){' + first + 'window.me = L.self(/\\/lm_extended_ui\\.js(?:[?#]|$)/i, "https://www.legendmod.ml/LMexpress/lm_extended_ui.js"); window.skip = 1; L.add(me.dir + "modules/", [["a.js", "skip"], "b.js"], me.ver);})()', win);
     assert.equal(win.me.dir, 'https://mirror.test/LMexpress/');
-    assert.equal(win.me.ver, '?v=9.1');
-    assert.deepEqual(added.map(s => s.src + ':' + s.async), ['https://mirror.test/LMexpress/modules/b.js?v=9.1:false'], 'flagged module skipped, ordered');
+    assert.equal(win.me.ver, '', 'no ?v= version query (owner rule 2026-12-16), also with window.OgVer set');
+    assert.deepEqual(added.map(s => s.src + ':' + s.async), ['https://mirror.test/LMexpress/modules/b.js:false'], 'flagged module skipped, ordered, plain URL');
     const api = /\n {4}if \(!L\.load\)[\s\S]*?\n {4,8}\}\)\(\);\n/.exec(read('engine/core/loader/feature-loaders.js'));
     assert(api, 'feature loader API found');
     added.length = 0;
@@ -361,12 +361,12 @@ function verifyLoaderSources() {
         assert.deepEqual(Object.keys(loader.buildCoreSources(edited(file, from, to))), [file], 'hand edit of ' + file + ' is detected');
     console.log('ok loader sources: ' + loader.CORE_SOURCE_TARGETS.length + ' bootstrap and ' + loader.CORE_FAILURE_SOURCES.length + ' failure .ts copies equal feature-loaders.ts; hand edits fail');
 }
-/* play.html loads LMmobile.js on phones with the page's own ?v= (it stayed at 3.697 while the page was
- * at 3.702: a phone could keep an old LMmobile.js from its cache next to new files). Was mobileprefs.js. */
+/* play.html loads LMmobile.js on phones by its plain URL (no ?v= version query: owner rule 2026-12-16).
+ * Was mobileprefs.js. */
 function verifyPhoneLoader() {
     const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     const loader = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', page), 'lm-startup-mobile-loader');
-    const core = /src="([^"]*\/LMexpress\/engine\/ogario\.v4\.js\?v=[^"]+)"/.exec(page);
+    const core = /src="([^"]*\/LMexpress\/engine\/ogario\.v4\.js)"/.exec(page);
     assert(core, 'play.html: the ogario.v4.js tag found');
     const added = [];
     const doc = {
@@ -378,12 +378,12 @@ function verifyPhoneLoader() {
     const toasts = [];
     const w0 = { matchMedia: mm, toastr: { error: (m) => toasts.push(m) } };
     vm.runInNewContext(loader.code, { document: doc, window: w0, matchMedia: mm, toastr: w0.toastr, lmT: (k) => k });
-    const v = /\?v=[^&#"]+/.exec(core[1])[0];
-    assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js' + v, 'play.html: a phone loads LMmobile.js with the page\'s version ' + v);
+    const v = '';
+    assert(added.length === 1 && added[0].src === 'https://www.legendmod.ml/LMmobile/LMmobile.js', 'play.html: a phone loads LMmobile.js by its plain URL');
     /* no feature loader (an older page world): the tag says so when it fails */
     added[0].onerror();
     assert(toasts.join() === 'misc.mobile.loadFailed', 'play.html: LMmobile.js failing (no feature loader): the player is told');
-    console.log('ok play.html: a phone loads LMmobile.js with the page\'s version (' + v + ')');
+    console.log('ok play.html: a phone loads LMmobile.js by its plain URL (no ?v=)');
     /* through the one feature loader: a failed download is tried once more, then the player is told */
     return (async () => {
         for (const fails of [0, 1, 2]) {
@@ -1127,7 +1127,7 @@ function verifyScriptPolicy() {
     const mods = loaderModules(loaderSrc), differ = [];
     let optional = 0;
     for (const m of mods) {
-        const url = 'https://www.legendmod.ml/LMexpress/modules/' + m + '?v=1';
+        const url = 'https://www.legendmod.ml/LMexpress/modules/' + m;
         const opt = policy('www.legendmod.ml', '/LMexpress/modules/' + m) === 'optional';
         if (opt)
             optional++;
@@ -1169,7 +1169,7 @@ function verifyBootBarrier() {
         location: { href: 'https://www.legendmod.ml/play.html' },
         URL,
         document: {
-            currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=3.709' },
+            currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js' },
             scripts: [],
             head: { appendChild(el) { tags[el.src] = el; } },
             createElement() { return makeTag(''); }
@@ -1177,24 +1177,24 @@ function verifyBootBarrier() {
     };
     lctx.window = lctx;
     vm.runInNewContext(loaderSrc, lctx);
-    const reqTag = tags['https://www.legendmod.ml/LMexpress/modules/utils/html-escape.js?v=3.709'];
-    const optTag = tags['https://www.legendmod.ml/LMexpress/modules/ui/promo.js?v=3.709'];
+    const reqTag = tags['https://www.legendmod.ml/LMexpress/modules/utils/html-escape.js'];
+    const optTag = tags['https://www.legendmod.ml/LMexpress/modules/ui/promo.js'];
     assert(reqTag && optTag, 'LMexpress.js scheduled required and optional modules');
     optTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'optional module failure does not block boot');
     /* LM-R01: Legend Voice is optional and LMexpress.js MODULES is its one load path (play.html had a second,
      * static and required, tag for it): its failed download does not fail the boot */
-    const voiceTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.709'];
+    const voiceTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js'];
     assert(voiceTag, 'LMexpress.js schedules voice/voice-room.js');
     voiceTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-room.js failure does not block boot');
     /* #246: the shared voice core (voice-core.js) is optional the same way */
-    const voiceCoreTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-core.js?v=3.709'];
+    const voiceCoreTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-core.js'];
     assert(voiceCoreTag, 'LMexpress.js schedules voice/voice-core.js');
     voiceCoreTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-core.js failure does not block boot');
     /* #245 CAM-R12: camera skins (camera-skins.js) are optional the same way */
-    const camTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/camera-skins.js?v=3.709'];
+    const camTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/camera-skins.js'];
     assert(camTag, 'LMexpress.js schedules voice/camera-skins.js');
     camTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a camera-skins.js failure does not block boot');
@@ -1202,7 +1202,7 @@ function verifyBootBarrier() {
      * optional for lmScriptPolicy: a failed download of each does not fail the boot */
     const loaderPolicy = scriptPolicyOf(loaderSrc, 'LMexpress.js');
     for (const opt of OPTIONAL_EXTRA_MODULES) {
-        const optModTag = tags['https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.709'];
+        const optModTag = tags['https://www.legendmod.ml/LMexpress/modules/' + opt];
         assert(optModTag, 'LMexpress.js schedules ' + opt);
         assert.equal((loaderSrc.match(new RegExp("'" + opt.replace(/[./]/g, '\\$&') + "'", 'g')) || []).length, 1, opt + ' is in MODULES once');
         assert.equal(loaderPolicy('', '/LMexpress/modules/' + opt), 'optional', opt + ' is optional for the script policy');
@@ -1223,7 +1223,7 @@ function verifyBootBarrier() {
     /* LM-R01: the optional static tags of play.html carry data-optional (the boot screen and the loaders' ordered
      * runner, lmxIsOptionalScriptUrl, read it); the gameplay scripts around them stay required */
     const staticTag = (file) => {
-        const found = html.match(new RegExp('<script\\b[^>]*/LMexpress/' + file.replace(/[./]/g, '\\$&') + '\\?[^>]*>', 'gi')) || [];
+        const found = html.match(new RegExp('<script\\b[^>]*/LMexpress/' + file.replace(/[./]/g, '\\$&') + '"[^>]*>', 'gi')) || [];
         assert.equal(found.length, 1, 'play.html has one static ' + file + ' tag');
         return found[0];
     };
@@ -1231,7 +1231,7 @@ function verifyBootBarrier() {
         assert(/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html marks ' + file + ' data-optional');
     /* the core modules before feature-loaders.js come from the optional core bundle files (#233; core-init.js among them):
      * feature-loaders.js stays a required tag and fails the boot for any module flag missing (verifyCoreBundle) */
-    assert(/<script\b[^>]*\/LMexpress\/engine\/bundle\/core-\d\d\.js\?[^>]*data-lm-core="[^"]*:boot\/core-init\.js[ "]/.test(html), 'play.html loads core-init.js from a core bundle file');
+    assert(/<script\b[^>]*\/LMexpress\/engine\/bundle\/core-\d\d\.js"[^>]*data-lm-core="[^"]*:boot\/core-init\.js[ "]/.test(html), 'play.html loads core-init.js from a core bundle file');
     for (const file of ['LMexpress.js', 'engine/ogario.v4.js', 'engine/core/loader/feature-loaders.js', 'vendor/context-menu.min.js']) {
         assert(!/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html keeps ' + file + ' required');
     }
@@ -1427,20 +1427,20 @@ function verifyBootBarrier() {
     }
     const optErr = runPlayBoot({ mainMenu: true });
     optErr.fire('error', 'https://delt.io/v7/js/P2PWebSocket.js', false);
-    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=3.709', true);
-    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false, true);
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/notifications.js', true);
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js', false, true);
     for (const optEng of ['skinregistry.js', 'skinresolver.js', 'quadtree.js', 'wasm_quadtree.js', 'mergetimer.js']) {
-        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
+        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng, false);
     }
-    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.7091', false);
+    optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js', false);
     /* #245 CAM-R12 / #253 A3-02: every module LMexpress.js takes as optional (its MODULES the script policy names
      * optional, camera-skins.js among them) is optional for the boot screen too: its failure counts no required failure */
     const optKeys = loaderModules(loaderSrc).filter((m) => loaderPolicy('', '/LMexpress/modules/' + m) === 'optional');
     assert(optKeys.indexOf('voice/camera-skins.js') >= 0 && optKeys.length >= 10, 'the optional MODULES of LMexpress.js read (' + optKeys.length + ')');
     for (const opt of optKeys)
-        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
+        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt, false);
     for (const opt of OPTIONAL_EXTRA_MODULES)
-        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
+        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt, false);
     /* the static optional tags as play.html writes them (data-optional read from the page) */
     for (const file of OPTIONAL_STATIC_SCRIPTS) {
         const tagText = staticTag(file);
@@ -1451,7 +1451,7 @@ function verifyBootBarrier() {
     assert(!('requiredFailed' in optErr.pctx.LM.boot), 'an optional outage sets no requiredFailed');
     assert.equal(optErr.bootEl.style['opacity'], '0', 'optional outage does not block boot hide when main-menu exists');
     const lookalikeErr = runPlayBoot({ mainMenu: true });
-    lookalikeErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fake/skinresolver.js?v=3.7091', false);
+    lookalikeErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fake/skinresolver.js', false);
     lookalikeErr.tickTimeout();
     assert.equal(lookalikeErr.fileEl.textContent, 'skinresolver.js', 'lookalike sub-path remains blocking');
     const noMenu = runPlayBoot({ mainMenu: false });
@@ -1468,16 +1468,16 @@ function verifyBootBarrier() {
     assert.equal(stopped, 2);
     assert.equal(noMenu.session['lmx-boot-retry'], '1');
     const errors = runPlayBoot();
-    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=3.709', false);
-    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=3.709', false);
-    errors.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js?v=3.709', false);
+    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/init.js', false);
+    errors.fire('error', 'https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js', false);
+    errors.fire('load', 'https://www.legendmod.ml/LMexpress/modules/profile/profile-sync.js', false);
     errors.tickTimeout();
     assert.equal(errors.fileEl.textContent, 'init.js, dom-setup.js');
     const progress = runPlayBoot({ mainMenu: true });
     progress.pctx.LM.boot.initState = 'running';
     assert.equal(progress.barEl.style['width'], '0%', 'startup begins at zero without an indeterminate sweep');
-    const first = progress.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
-    const second = progress.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
+    const first = progress.add('https://www.legendmod.ml/LMexpress/engine/a.js');
+    const second = progress.add('https://www.legendmod.ml/LMexpress/engine/b.js');
     progress.fire('load', first);
     progress.fire('load', first);
     assert.equal(progress.pctx._lmBootStatus.loaded, 1, 'same tag event counted once');
@@ -1535,7 +1535,7 @@ function verifyBootBarrier() {
     orderedProgress.fire('load', orderedB);
     assert.equal(orderedProgress.barEl.style['width'], '66%', 'all known resources are not yet full readiness');
     const slow = runPlayBoot();
-    const a = slow.add('https://www.legendmod.ml/LMexpress/engine/slow.js?v=1');
+    const a = slow.add('https://www.legendmod.ml/LMexpress/engine/slow.js');
     slow.dcl();
     slow.tickInterval(20000);
     assert.equal(slow.appended(), 0, 'not stalled while inside inactivity budget');
@@ -1551,7 +1551,7 @@ function verifyBootBarrier() {
     assert.equal(timed.pctx._lmBootStatus.pending, 1);
     assert(!timed.session['lmx-boot-resources'].includes('secret=hidden'));
     const runtime = runPlayBoot({ mainMenu: true });
-    const broken = runtime.add('https://www.legendmod.ml/LMexpress/engine/broken.js?v=1');
+    const broken = runtime.add('https://www.legendmod.ml/LMexpress/engine/broken.js');
     runtime.executionError(broken.src);
     runtime.fire('load', broken);
     runtime.dcl();
@@ -1562,7 +1562,7 @@ function verifyBootBarrier() {
     assert.equal(runtime.pctx._lmBootStatus.reason, 'required-script-execution-failed');
     assert.equal(runtime.fileEl.textContent, 'JS: broken.js');
     const unrelated = runPlayBoot({ mainMenu: true });
-    const loaded = unrelated.add('https://www.legendmod.ml/LMexpress/engine/ok.js?v=1');
+    const loaded = unrelated.add('https://www.legendmod.ml/LMexpress/engine/ok.js');
     unrelated.fire('load', loaded);
     unrelated.executionError(loaded.src);
     unrelated.executionError('');
@@ -1575,7 +1575,7 @@ function verifyBootBarrier() {
     /* a recovered required language file counts once, an execution failure is never recovered,
      * an error of an ambiguous duplicate URL is not attributed */
     const recovery = runPlayBoot();
-    const lang = recovery.add('https://www.legendmod.ml/languages/lm-en.js?v=fixture');
+    const lang = recovery.add('https://www.legendmod.ml/languages/lm-en.js');
     recovery.fire('error', lang);
     assert.equal(recovery.pctx._lmBootStatus.failed, 1);
     assert.equal(recovery.pctx._lmBootRecover('/languages/lm-en.js'), true, 'recovered language file acknowledged');
@@ -1592,11 +1592,11 @@ function verifyBootBarrier() {
     assert.equal(stored.recovered, 1);
     assert.equal(stored.recoveries[0].originalFailure, 'error', 'stored diagnostics keep the original failure');
     const pendingRecovery = runPlayBoot();
-    pendingRecovery.add('https://www.legendmod.ml/languages/lm-i18n.js?v=fixture');
+    pendingRecovery.add('https://www.legendmod.ml/languages/lm-i18n.js');
     assert.equal(pendingRecovery.pctx._lmBootRecover('/languages/lm-i18n.js'), true);
     assert.equal(pendingRecovery.pctx._lmBootStatus.recoveries[0].originalFailure, 'pending', 'a recovered file that never reported keeps pending');
     const execution = runPlayBoot();
-    const bad = execution.add('https://www.legendmod.ml/languages/lm-en.js?v=fixture');
+    const bad = execution.add('https://www.legendmod.ml/languages/lm-en.js');
     execution.executionError(bad.src);
     assert.equal(execution.pctx._lmBootRecover('/languages/lm-en.js'), false, 'execution failure is not recovered');
     assert.equal(execution.pctx._lmBootStatus.executionFailed, 1);
@@ -1624,7 +1624,7 @@ function verifyBootBarrier() {
     /* the page with one vendor file's tag failed, lib-guard.js run after it with that file missing */
     function vendorBoot(file) {
         const boot = runPlayBoot({ mainMenu: true });
-        const original = boot.add('https://www.legendmod.ml/LMexpress/vendor/' + file + '?v=fixture');
+        const original = boot.add('https://www.legendmod.ml/LMexpress/vendor/' + file);
         boot.fire('error', original);
         const replayed = [];
         const coll = { toggleClass() { return coll; }, addClass() { return coll; }, removeClass() { return coll; } };
@@ -1726,7 +1726,7 @@ function verifyBootBarrier() {
     assert.equal(partial.boot.pctx._lmBootStatus.stage, 'failed', 'a download without the plugin fails the boot');
     /* another vendor file (no second download) fails at once, as before */
     const plain = runPlayBoot({ mainMenu: true });
-    plain.fire('error', 'https://www.legendmod.ml/LMexpress/vendor/protobuf.min.js?v=fixture');
+    plain.fire('error', 'https://www.legendmod.ml/LMexpress/vendor/protobuf.min.js');
     assert.equal(plain.pctx._lmBootStatus.failed, 1, 'a vendor file lib-guard.js does not download again fails at once');
     /* (3) the download never settles: failed by the stall bound (30 s without progress), a late success changes nothing */
     const hung = vendorBoot('bootstrap-3.4.1.min.js');
@@ -1745,7 +1745,7 @@ function verifyBootBarrier() {
      * DOMContentLoaded: no 'initializing' stage; queued work is included in the startup progress */
     const queued = runPlayBoot({ mainMenu: true });
     queued.pctx.LM.boot.initState = 'running';
-    const firstBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const firstBatch = queued.add('https://www.legendmod.ml/LMexpress/engine/a.js');
     const placeholder = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k) => k === 'data-lmx-script' };
     queued.pctx.document.scripts.push(placeholder);
     queued.fire('load', firstBatch);
@@ -1771,13 +1771,13 @@ function verifyBootBarrier() {
     // Required later batch transition: initializing after all required batches load, then ready
     const queuedBatch = runPlayBoot({ mainMenu: true });
     queuedBatch.pctx.LM.boot.initState = 'running';
-    const firstB = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const firstB = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/a.js');
     const reqPlaceholder = { tagName: 'SCRIPT', src: '', async: false, type: 'application/x-lmx-pending', hasAttribute: (k) => k === 'data-lmx-script' };
     queuedBatch.pctx.document.scripts.push(reqPlaceholder);
     queuedBatch.fire('load', firstB);
     queuedBatch.dcl();
     queuedBatch.pctx.document.scripts.splice(queuedBatch.pctx.document.scripts.indexOf(reqPlaceholder), 1);
-    const secondBatch = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/b.js?v=1');
+    const secondBatch = queuedBatch.add('https://www.legendmod.ml/LMexpress/engine/b.js');
     queuedBatch.tickInterval();
     assert.equal(queuedBatch.pctx._lmBootStatus.queued, 0);
     assert.equal(queuedBatch.pctx._lmBootStatus.pending, 1, 'the inserted batch is discovered');
@@ -1790,7 +1790,7 @@ function verifyBootBarrier() {
     assert.equal(queuedBatch.pctx._lmBootStatus.stage, 'ready');
     // WEB-031: late safe terminal readiness recovers from non-fatal stall, whereas fatal failure stays latched
     const lateRecover = runPlayBoot({ mainMenu: false });
-    const slowMod = lateRecover.add('https://www.legendmod.ml/LMexpress/engine/a.js?v=1');
+    const slowMod = lateRecover.add('https://www.legendmod.ml/LMexpress/engine/a.js');
     lateRecover.dcl();
     lateRecover.tickTimeout();
     assert.equal(lateRecover.pctx._lmBootStatus.stage, 'stalled', 'WEB-031: initially stalled without menu/loaded module');
@@ -1803,7 +1803,7 @@ function verifyBootBarrier() {
     assert.equal(lateRecover.bootEl.style['opacity'], '0');
     // WEB-031: non-fatal stall that turns fatal later updates UI text and stays latched
     const stallToFatal = runPlayBoot({ mainMenu: false });
-    const slowThenFail = stallToFatal.add('https://www.legendmod.ml/LMexpress/engine/latefail.js?v=1');
+    const slowThenFail = stallToFatal.add('https://www.legendmod.ml/LMexpress/engine/latefail.js');
     stallToFatal.dcl();
     stallToFatal.tickTimeout();
     assert.equal(stallToFatal.textEl.textContent, 'Startup did not finish. Reload the page or check browser extensions.');
@@ -1817,7 +1817,7 @@ function verifyBootBarrier() {
     assert.notEqual(stallToFatal.bootEl.style['opacity'], '0');
     // R02 (execution error during non-fatal stall escalates immediately to stage=failed)
     const stallToExecFail = runPlayBoot({ mainMenu: false });
-    const slowThenExecErr = stallToExecFail.add('https://www.legendmod.ml/LMexpress/engine/lateexec.js?v=1');
+    const slowThenExecErr = stallToExecFail.add('https://www.legendmod.ml/LMexpress/engine/lateexec.js');
     stallToExecFail.dcl();
     stallToExecFail.tickTimeout();
     assert.equal(stallToExecFail.pctx._lmBootStatus.stage, 'stalled');
@@ -1825,7 +1825,7 @@ function verifyBootBarrier() {
     assert.equal(stallToExecFail.pctx._lmBootStatus.stage, 'failed', 'R02: execution error during stall transitions stage to failed immediately');
     assert.equal(stallToExecFail.pctx._lmBootStatus.executionFailed, 1);
     const fatalStuck = runPlayBoot({ mainMenu: false });
-    fatalStuck.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fail.js?v=1', false);
+    fatalStuck.fire('error', 'https://www.legendmod.ml/LMexpress/engine/fail.js', false);
     fatalStuck.dcl();
     fatalStuck.tickTimeout();
     assert.equal(fatalStuck.pctx._lmBootStatus.stage, 'failed');
@@ -2544,7 +2544,7 @@ async function verifyBootHardening() {
             location: { href: 'https://www.legendmod.ml/play.html' },
             LM: { boot: { requiredFailed: 'earlier.js', initState: 'failed' } },
             document: {
-                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js' },
                 scripts: [],
                 head: { appendChild(el) { preTags.push(el); } },
                 createElement: makeTagFactory(preTags)
@@ -2560,7 +2560,7 @@ async function verifyBootHardening() {
             location: { href: 'https://www.legendmod.ml/play.html' },
             console: { error(...a) { errLogs.push(a.join(' ')); } },
             document: {
-                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js' },
                 scripts: [],
                 head: { appendChild(el) { if (errTags.length >= 2)
                         throw new Error('app append boom'); errTags.push(el); } },
@@ -2581,7 +2581,7 @@ async function verifyBootHardening() {
                 URL,
                 location: { href: 'https://www.legendmod.ml/play.html' },
                 document: {
-                    currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js?v=1' },
+                    currentScript: { src: 'https://www.legendmod.ml/LMexpress/LMexpress.js' },
                     scripts: [],
                     head: { appendChild(el) { tags[el.src] = el; } },
                     createElement: makeTagFactory([])
@@ -2593,36 +2593,36 @@ async function verifyBootHardening() {
             return ctx;
         };
         const missDom = runExportCheck((_ctx, tags) => {
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js'].fire('load');
         });
         assert.equal(missDom.LM.boot.requiredFailed, 'boot/dom-setup.js', 'AV1: missing boot.buildDom on load fails');
         const missBind = runExportCheck((ctx, tags) => {
             ctx.LM = { boot: { buildDom() { } } };
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js'].fire('load');
         });
         assert.equal(missBind.LM.boot.requiredFailed, 'boot/event-bindings.js', 'AV1: missing boot.bindEvents on load fails');
         const badInitIdentity = runExportCheck((ctx, tags) => {
             const realInit = () => { };
             ctx.LM = { boot: { buildDom() { }, bindEvents() { }, init: realInit, runImmediateStartup() { } } };
             ctx.init = () => { }; /* mismatch with boot.init */
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js'].fire('load');
         });
         assert.equal(badInitIdentity.LM.boot.requiredFailed, 'boot/init.js', 'AV1: mismatched window.init vs boot.init fails');
         const missRunImmed = runExportCheck((ctx, tags) => {
             const realInit = () => { };
             ctx.LM = { boot: { buildDom() { }, bindEvents() { }, init: realInit } };
             ctx.init = realInit;
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js'].fire('load');
         });
         assert.equal(missRunImmed.LM.boot.requiredFailed, 'boot/init.js', 'AV1: missing boot.runImmediateStartup fails');
         const allValid = runExportCheck((ctx, tags) => {
             const realInit = () => { };
             ctx.LM = { boot: { buildDom() { }, bindEvents() { }, init: realInit, runImmediateStartup() { } } };
             ctx.init = realInit;
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js?v=1'].fire('load');
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js?v=1'].fire('load');
-            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js?v=1'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/dom-setup.js'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/event-bindings.js'].fire('load');
+            tags['https://www.legendmod.ml/LMexpress/modules/boot/init.js'].fire('load');
         });
         assert.equal(allValid.LM.boot.requiredFailed, undefined, 'AV1: valid mandatory exports pass load check');
     }
@@ -3126,7 +3126,7 @@ async function verifyBootHardening() {
 }
 /* The served language fallback region of the game page (play.html, data-lm-startup="current") fails boot
  * closed when the runtime or the English texts cannot be had; each synchronous request only for a missing
- * file, with the page's ?v=; a recovered file is acknowledged. Run in any other mode (the old LMexpress.html
+ * file, by its plain URL (no ?v=); a recovered file is acknowledged. Run in any other mode (the old LMexpress.html
  * had "legacy"; it is a redirect since 2026-12-08) or without one, it does nothing. */
 function verifyStartupLanguageRegions() {
     let combinations = 0;
@@ -3174,7 +3174,7 @@ function verifyStartupLanguageRegions() {
                 }
                 const doc = {
                     currentScript: { getAttribute: attr },
-                    querySelector: () => ({ src: 'https://www.legendmod.ml/languages/lm-en.js?v=fixture' }),
+                    querySelector: () => ({ src: 'https://www.legendmod.ml/languages/lm-en.js' }),
                     createElement: () => ({ text: '' }),
                     head: {
                         appendChild: (node) => {
@@ -3193,7 +3193,7 @@ function verifyStartupLanguageRegions() {
                 }
                 const expected = initial === 'none' ? (succeeds ? ['lm-i18n.js', 'lm-en.js'] : ['lm-i18n.js'])
                     : initial === 'runtime' ? ['lm-en.js'] : [];
-                assert.deepEqual(requests, expected.map(n => 'https://www.legendmod.ml/languages/' + n + '?v=fixture'), label + ': requests');
+                assert.deepEqual(requests, expected.map(n => 'https://www.legendmod.ml/languages/' + n), label + ': requests');
                 if (!succeeds && initial !== 'english') {
                     assert.equal(w.LM?.boot?.initState, 'failed', label + ': boot failed');
                     assert.equal(w.init._lmStubFailed, true, label + ': init stub failed');
@@ -6987,7 +6987,7 @@ function verifyModAnniversary() {
     let loads = [], scripts = [];
     at(athens('2027-02-19T12:00:00'), fakeLoader(loads, scripts));
     assert.deepEqual(loads.map(l => l.id), ['modAnniversary'], 'on the day: one load through the shared loader');
-    assert.equal(loads[0].url, 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js?v=4242', 'the banner URL with ?v=OgVer');
+    assert.equal(loads[0].url, 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js', 'the banner URL, plain (no ?v=)');
     loads = [];
     const eve = at(athens('2027-02-18T12:00:00'), fakeLoader(loads, scripts));
     assert.equal(loads.length, 0, '18 February: nothing loaded');
@@ -7032,7 +7032,7 @@ function verifyModAnniversary() {
     const lc = make(fakeLoader(loads, scripts));
     lc.run('PreLcCelebration()');
     assert.equal(lc.run('window.celebrationDay'), 'LcDay', '12 November: the Legend Clan celebration');
-    assert.ok(scripts.length === 1 && /LcHistory\/LcHistoryBanner\.js\?v=4242$/.test(scripts[0]), '12 November: the LC script URL is unchanged');
+    assert.ok(scripts.length === 1 && /LcHistory\/LcHistoryBanner\.js$/.test(scripts[0]), '12 November: the LC script URL is unchanged');
     assert.equal(loads.length + lc.timers.length, 0, '12 November: no anniversary load or timer');
     /* the LC banner hides the menu panels through their owner (team-panels.js lmMenuPanelsHide) and its Close
      * gives back only the ones that were shown (lmMenuPanelsRestore); it showed all four */
@@ -7654,11 +7654,12 @@ function verifyCoreBundle() {
     const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     const region = page.slice(page.indexOf('<!-- lm-core-bundle:start -->'), page.indexOf('<!-- lm-core-bundle:end -->'));
     const tags = [...region.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)];
-    assert(tags.length > 1 && tags.every(t => /\/LMexpress\/engine\/bundle\/core-\d\d\.js\?v=/.test(t[1] || '') && /\sdata-optional\b/.test(t[2] || '') && /\sdata-lm-core="/.test(t[2] || '')), 'play.html core bundle tags');
+    assert(tags.length > 1 && tags.every(t => /\/LMexpress\/engine\/bundle\/core-\d\d\.js$/.test(t[1] || '') && /\sdata-optional\b/.test(t[2] || '') && /\sdata-lm-core="/.test(t[2] || '')), 'play.html core bundle tags');
     const after = page.slice(page.indexOf('<!-- lm-core-bundle:end -->'));
-    assert(after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') >= 0 && after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') < after.indexOf('/LMexpress/engine/core/loader/feature-loaders.js?v='), 'the fallback runs before feature-loaders.js');
-    /* every preload is a module LMexpress.js adds, with the URL L.add makes (its folder + modules/ + path + its ?v=) */
-    const ver = (/\/LMexpress\/LMexpress\.js(\?v=[^"]*)"/.exec(page) || [])[1] || '';
+    assert(after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') >= 0 && after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') < after.indexOf('/LMexpress/engine/core/loader/feature-loaders.js"'), 'the fallback runs before feature-loaders.js');
+    /* every preload is a module LMexpress.js adds, with the URL L.add makes (its folder + modules/ + path, no query) */
+    assert(!/\?v=/.test(region), 'play.html core bundle region: no ?v= (owner rule 2026-12-16)');
+    const ver = '';
     const lmx = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.ts'), 'utf8');
     const listed = new Set([...((/var MODULES[^=]*=\s*\[([\s\S]*?)\];/.exec(lmx) || [])[1] || '').matchAll(/'([a-z0-9_/-]+\.js)'/g)].map(m => 'https://www.legendmod.ml/LMexpress/modules/' + m[1] + ver));
     const preloads = [...region.matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map(m => m[1] || '');
@@ -7668,8 +7669,8 @@ function verifyCoreBundle() {
     const run = (set, readyState) => {
         let written = '';
         const scripts = [
-            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js?v=9.1', getAttribute: () => 'f_a:x/a.js f_b:x/b.js' },
-            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-02.js?v=9.1', getAttribute: () => 'f_c:y/c.js' }
+            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js', getAttribute: () => 'f_a:x/a.js f_b:x/b.js' },
+            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-02.js', getAttribute: () => 'f_c:y/c.js' }
         ];
         const ran = {};
         for (const f of set)
@@ -7679,7 +7680,7 @@ function verifyCoreBundle() {
         vm.runInContext(fallback, ctx);
         return written;
     };
-    const tag = (p) => '<script src="https://www.legendmod.ml/LMexpress/engine/core/' + p + '?v=9.1" charset="utf-8"></script>';
+    const tag = (p) => '<script src="https://www.legendmod.ml/LMexpress/engine/core/' + p + '" charset="utf-8"></script>';
     assert.equal(run(['core-01.js', 'core-02.js'], 'loading'), '', 'every file started: nothing written (a module that failed inside one is not run twice)');
     assert.equal(run([], 'loading'), tag('x/a.js') + tag('x/b.js') + tag('y/c.js'), 'no bundle file started: every module written in order');
     assert.equal(run(['core-01.js'], 'loading'), tag('y/c.js'), 'the last file never started: only its modules');
@@ -7687,7 +7688,7 @@ function verifyCoreBundle() {
     assert.equal(run([], 'interactive'), '', 'the page is no longer parsed (the ordered runner): nothing written');
     /* each bundle file starts by marking itself started */
     for (const t of tags) {
-        const name = (/\/bundle\/(core-\d\d\.js)\?/.exec(t[1] || '') || [])[1] || '';
+        const name = (/\/bundle\/(core-\d\d\.js)$/.exec(t[1] || '') || [])[1] || '';
         const first = fs.readFileSync(path.join(root, 'LMexpress/engine/bundle', name), 'utf8').split('\n')[1] || '';
         assert(first.startsWith('window._lmCoreBundleRan=window._lmCoreBundleRan||{};window._lmCoreBundleRan["' + name + '"]=true;') || first.startsWith('window._lmCoreBundleRan = window._lmCoreBundleRan || {}; window._lmCoreBundleRan["' + name + '"] = true;'), name + ' marks itself started first: ' + first.slice(0, 120));
     }

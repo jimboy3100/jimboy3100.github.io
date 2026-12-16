@@ -2696,7 +2696,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const ep1OnlySnap = JSON.parse(c29Ctx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false, undefined, undefined, undefined, 1))') as string) as { ops?: string[]; decision?: Record<string, unknown> };
         c29Ctx.run('lmDiagOp("ws-lifecycle", "connecting", "refused", undefined, 10); lmDiagCode("world.refused", "connecting");');
         c29Ctx.run('var _ep11 = lmDiagBeginEp(); lmDiagOp("ws-lifecycle", "pre-241", "refused", undefined, _ep11); lmDiagCode("world.refused", "pre-241", undefined, undefined, _ep11);');
-        const spFile = 'https://www.legendmod.ml/LMexpress/engine/core/world/ws-spawn.js?v=3999';
+        const spFile = 'https://www.legendmod.ml/LMexpress/engine/core/world/ws-spawn.js';
         c29Ctx.run('lmNoteErrorGroup("error", "Cannot read properties of null", ' + JSON.stringify(spFile) + ', 44, "TypeError: x\\n    at spawn (' + spFile + ':44:2)", "", Date.now());');
         c29Ctx.advance(60000);
         const c29Body = JSON.parse(c29Ctx.fetches[c29Ctx.fetches.length - 1]!.body) as { incidents: Array<{ src: string; why?: string; ops?: string[]; decision?: unknown }> };

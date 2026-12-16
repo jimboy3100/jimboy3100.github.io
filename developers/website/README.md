@@ -16,7 +16,7 @@ node developers/website/build-public-icons.cjs --check
 
 The generator scans homepage icon classes and the website translation areas
 that the homepage loads. It generates `css/website/public-icons.css` with
-local SVG masks, sets the homepage stylesheet's content-derived cache version,
+local SVG masks, keeps the homepage stylesheet link plain (no `?v=`),
 and maintains the Clan page's existing inline SVG sprite and symbol IDs.
 The generated files are committed because GitHub Pages serves static files.
 
@@ -60,13 +60,13 @@ parameter. A valid hash takes precedence over the query parameter. Keep
 `.skins-wrapper` visibility and `aria-current` synchronized: News and the
 media lifecycle observe panel visibility. Do not add a second tab handler.
 
-## Public-site image variants and direct asset versions
+## Public-site image variants and plain asset references
 
 The original image files remain canonical and retain all existing URLs.
 `build-public-images.py` produces lossless WebP copies only for the
 explicitly selected homepage, Clan and tutorial images, verifies every decoded RGBA
 byte and dimension, preserves ICC profiles when present, and generates
-`picture` markup with content-versioned sources and the original IMG fallback.
+`picture` markup with plain WebP sources and the original IMG fallback.
 Gallery links still open the original files. The scoped picture styles
 preserve the existing image layout, including flex gaps.
 
@@ -82,12 +82,11 @@ node developers/website/build-public-versions.cjs --check
 node developers/website/build-public-icons.cjs --check
 ```
 
-The direct asset version generator owns the allowlisted public-site CSS/JS links. Icon CSS and WebP URLs remain owned by their generators.
-Translation versions now include the generated website runtime, the shared
-site bundle and every declared area in all 16 languages. All 50 allowlisted public document and utility pages and 13 companion Help pages are versioned independently. The existing
-runtime propagates that version to its requested language files. This is a
-page-level invalidation policy; shared translation bundles may be cached
-under different versions across pages. After updating translations, run:
+No URL carries a `?v=` version query (owner rule 2026-12-16): GitHub Pages serves every file with
+`max-age=600`, so a plain URL refreshes within about 10 minutes. `build-public-versions` owns the allowlisted
+public-site CSS/JS links and the `lib/lm-i18n.js` tags of the 50 public pages and 13 companion Help pages and
+keeps them plain; its `--check` fails on a query. Icon CSS and WebP URLs remain owned by their generators, also
+plain. After updating translations, run:
 
 ```sh
 node developers/i18n/build.js
@@ -173,7 +172,7 @@ variants with lossless encoding of the Lanczos-resized pixels and preserves
 embedded ICC profiles. The original PNG URLs remain in each image fallback
 and preview link. The dialog continues to load the full-resolution original.
 Use `--check` to verify every thumbnail against its resized source and
-validate the content-versioned picture markup. Stage the generated assets
+validate the picture markup. Stage the generated assets
 before running the static public-page consistency checker.
 
 ## Generated setting knowledge
