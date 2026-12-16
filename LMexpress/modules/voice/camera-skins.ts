@@ -886,15 +886,31 @@
         var row = document.getElementById('lm-cam-row');
         if (!row) return;
         var nicks: string[] = [];
+        var seenNick = new Set<string>();
         // only teammates who send: a connected teammate without a camera has a muted track (no picture, no control)
         remoteTracks.forEach(function (t, peer) {
             var n = peerNick(peer);
-            if (n && !t.muted && t.readyState === 'live' && (byNick.has(n) || hidden.has(n))) nicks.push(n);
+            if (n && !t.muted && t.readyState === 'live' && (byNick.has(n) || hidden.has(n)) && !seenNick.has(n)) {
+                seenNick.add(n);
+                nicks.push(n);
+            }
         });
+        // Keep blocked peers present on the active roster visible in the camera bar so the user can unblock them via UI.
+        var rPeers = mesh.roster ? mesh.roster.peers : null;
+        var me = joinedRoom ? joinedRoom.nick : '';
+        if (rPeers) {
+            for (var ri = 0; ri < rPeers.length; ri++) {
+                var rp = rPeers[ri]!;
+                if (rp.id !== mesh.roster!.self && rp.nick && rp.nick !== me && blocked.has(rp.nick) && !seenNick.has(rp.nick)) {
+                    seenNick.add(rp.nick);
+                    nicks.push(rp.nick);
+                }
+            }
+        }
         nicks.sort();
         var show = live || (receiveWanted() && nicks.length > 0);
         var sig = (show ? '1' : '0') + '|' + (own ? 'o' : '') + (starting ? 's' : '') + (multiCam ? 'm' : '') + '|' +
-            nicks.map(function (n) { return n + (hidden.has(n) ? '-' : '+'); }).join('\u0001');
+            nicks.map(function (n) { return n + (blocked.has(n) ? 'B' : hidden.has(n) ? '-' : '+'); }).join('\u0001');
         if (sig === rowSig) return;
         rowSig = sig;
         row.style.display = show ? '' : 'none';
@@ -911,15 +927,30 @@
         }
         for (var i = 0; i < nicks.length; i++) {
             (function (nick: string) {
+                var blk = blocked.has(nick);
                 var off = hidden.has(nick);
-                var nb = button('', off ? 'fa-eye-slash' : 'fa-eye', tr(off ? 'lmx.cam.show' : 'lmx.cam.hide', [nick]), function () {
-                    setHide(nick, !hidden.has(nick));
+                if (!blk) {
+                    var nb = button('', off ? 'fa-eye-slash' : 'fa-eye', tr(off ? 'lmx.cam.show' : 'lmx.cam.hide', [nick]), function () {
+                        setHide(nick, !hidden.has(nick));
+                    });
+                    var label = document.createElement('span');
+                    label.textContent = ' ' + nick;
+                    nb.appendChild(label);
+                    if (off) nb.style.opacity = '.5';
+                    row.appendChild(nb);
+                }
+                var bb = button('', 'fa-ban', tr(blk ? 'lmx.cam.unblockPeer' : 'lmx.cam.blockPeer', [nick]), function () {
+                    setBlocked(nick, !blocked.has(nick));
                 });
-                var label = document.createElement('span');
-                label.textContent = ' ' + nick;
-                nb.appendChild(label);
-                if (off) nb.style.opacity = '.5';
-                row.appendChild(nb);
+                bb.setAttribute('aria-pressed', String(blk));
+                if (blk) {
+                    var bLabel = document.createElement('span');
+                    bLabel.textContent = ' ' + nick;
+                    bb.appendChild(bLabel);
+                    bb.style.color = LIVE_COLOR;
+                    bb.style.opacity = '.75';
+                }
+                row.appendChild(bb);
             })(nicks[i]!);
         }
     }

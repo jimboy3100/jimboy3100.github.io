@@ -27,6 +27,7 @@ const release = require('../tools/release.js');
 const BADGES = 'LMexpress/engine/core/stats/history-badges.ts';
 const BADGES_JS = 'LMexpress/engine/core/stats/history-badges.js';
 const LEDGER = 'developers/tests/fixtures/generated-hashes.json';
+const TS_MAPS = 'knowledge/ts-source-maps.json';
 /* binary files no step reads */
 const SKIP = /\.(png|jpe?g|gif|webp|avif|bmp|ico|mp4|webm|mp3|wav|ogg|apk|zip|xpi|crx|psd|ttf|otf|eot)$/i;
 let copy = '';
@@ -98,7 +99,7 @@ function snapshot(root) {
         }
     };
     walk('');
-    for (const rel of [BADGES, BADGES_JS, LEDGER, 'play.html']) {
+    for (const rel of [BADGES, BADGES_JS, LEDGER, TS_MAPS, 'play.html']) {
         out.set(rel + ' sha256', crypto.createHash('sha256').update(fs.readFileSync(path.join(root, rel))).digest('hex'));
     }
     return out;
@@ -167,7 +168,9 @@ nodeTest.test('--bump ' + NEXT + ' changes the one literal and never play.html; 
     const lines = (t) => t.split('\n');
     assert.equal(lines(read(BADGES)).filter((l, i) => l !== lines(badges)[i]).length, 1, 'one line of ' + BADGES);
     assert.equal(literal(read(BADGES_JS)), NEXT);
-    assert.deepEqual(changed(before, snapshot(copy)), [LEDGER, BADGES_JS, BADGES].flatMap(f => [f, f + ' sha256']).sort());
+    assert.deepEqual(changed(before, snapshot(copy)), [LEDGER, BADGES_JS, BADGES, TS_MAPS].flatMap(f => [f, f + ' sha256']).sort());
+    const nextMaps = JSON.parse(read(TS_MAPS));
+    assert.equal(nextMaps.files?.[BADGES_JS]?.outputSha256, crypto.createHash('sha256').update(read(BADGES_JS).replace(/\r\n/g, '\n')).digest('hex'));
     const identity = node(copy, 'developers/tests/release-identity.js', []);
     assert.equal(identity.status, 0, identity.out);
     assert.ok(identity.out.includes('OgVer ' + String(Number(NEXT)) + '; no first-party ?v='), identity.out);

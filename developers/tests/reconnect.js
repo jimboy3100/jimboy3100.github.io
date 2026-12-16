@@ -17117,9 +17117,36 @@ groups.on() && (function teamRelayTransports() {
         cam.setBlocked('Bob', false);
         await flush();
         const unblockedPeer = cam.state().peers === 1 && FakePc.all.length === pcsAtBlk + 1;
-        cam.setBlocked('Bob', true);
-        cam.setBlocked('Bob', false);
-        check('#245 camera skins (A01-1): setBlocked tears down the peer RTCPeerConnection, clears track listeners/keys, blocks roster/signal rebuilds while active, and restores cleanly on unblock', hadKeyBeforeBlk && blockedClosed && stayedBlocked && unblockedPeer, JSON.stringify({ hadKeyBeforeBlk, blockedClosed, stayedBlocked, unblockedPeer, st: cam.state() }));
+        const camRowUi = byId.get('lm-cam-row');
+        const findCamBtn = (iconClass) => {
+            if (!camRowUi)
+                return null;
+            for (const ch of camRowUi.children) {
+                const ic = ch.children[0];
+                if (ic && String(ic.className || '').indexOf(iconClass) >= 0)
+                    return ch;
+            }
+            return null;
+        };
+        const clickEl = (el) => {
+            if (!el)
+                return;
+            for (const fn of (el.listeners.get('click') || []))
+                fn({ preventDefault() { }, stopPropagation() { } });
+        };
+        const pcBeforeUiBlk = FakePc.all[FakePc.all.length - 1];
+        const rBeforeUiBlk = mkTr('video');
+        if (pcBeforeUiBlk && pcBeforeUiBlk.ontrack)
+            pcBeforeUiBlk.ontrack({ track: rBeforeUiBlk });
+        const uiBlkBtn = findCamBtn('fa-ban');
+        clickEl(uiBlkBtn);
+        const uiBlockedState = !!uiBlkBtn && !!pcBeforeUiBlk && pcBeforeUiBlk.closed && cam.state().peers === 0 &&
+            (cam.state().blocked || []).indexOf('Bob') >= 0 && !!camRowUi && camRowUi.style['display'] !== 'none';
+        const uiUnblkBtn = findCamBtn('fa-ban');
+        clickEl(uiUnblkBtn);
+        await flush();
+        const uiUnblockedState = !!uiUnblkBtn && cam.state().peers === 1 && (cam.state().blocked || []).length === 0;
+        check('#245 camera skins (A01-1): setBlocked and camera-row Block/Unblock UI toggle tear down the peer RTCPeerConnection, clear track listeners/keys, block rebuilds while active, and restore cleanly on unblock', hadKeyBeforeBlk && blockedClosed && stayedBlocked && unblockedPeer && uiBlockedState && uiUnblockedState, JSON.stringify({ hadKeyBeforeBlk, blockedClosed, stayedBlocked, unblockedPeer, uiBlockedState, uiUnblockedState, st: cam.state() }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
