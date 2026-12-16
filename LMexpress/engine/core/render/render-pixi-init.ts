@@ -134,7 +134,8 @@
          * failed when its context was lost and not restored within 5 s of frames (frames stop while a
          * phone app or tab is in the background: that time is not counted); else its frame start.
          * Waiting: loaded, adopted at the start of the first frame after its init (or at once). now:
-         * Date.now() of the frame. */
+         * performance.now() of the frame (monotonic: a wall-clock change never stalls the 5 s loss
+         * wait or the retry). */
         _lmPixiTick(now) {
             var P = this._lmPixi as LmPixiInitState | null | undefined;
             var W = this._lmPixiWait as LmPixiInitState | null | undefined;

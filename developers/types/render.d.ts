@@ -2688,6 +2688,8 @@ interface DrawRender {
     _lmPackLk?: LmPackLook;
     _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
+    /* the Simple fill ring disc of a jelly virus (#276 A2-GFX-02): its perimeter packed as _lmJellyPacked */
+    _lmJellyDiscXY: Float64Array;
     glJellyDrawBands: Int32Array;
     glJellyDrawCapacity: number;
     glJellyDrawCounts: Int32Array;
