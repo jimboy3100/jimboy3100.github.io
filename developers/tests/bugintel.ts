@@ -3406,17 +3406,17 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             }
         });
         const det24 = await srv24.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + stallId3, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
-        const view24 = (det24.body as { incident?: DiagView & { freezeScopePlaces?: Array<{ frame: string; ts: string; artifactVerified?: boolean; commit?: string }>; quality?: { sourceMap?: string } } }).incident;
+        const view24 = (det24.body as { incident?: DiagView & { metaReleaseCommit?: string; metaSourceMapping?: string; freezeScopePlaces?: Array<{ frame: string; ts: string; artifactVerified?: boolean; commit?: string }>; quality?: { sourceMap?: string } } }).incident;
         const detMis = await srv24.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + closeId3, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
-        const viewMis = (detMis.body as { incident?: DiagView & { releaseCommit?: string; places?: unknown[] } }).incident;
+        const viewMis = (detMis.body as { incident?: DiagView & { releaseCommit?: string; metaReleaseCommit?: string; metaSourceMapping?: string; places?: unknown[] } }).incident;
         await srv24.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + stallId3 + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
         const issue24Body = gh24.issues[0]?.body || '';
         check('#264 DCE-24 artifact verification & exact TS mapping: content-addressed revision.json verifies bundle maps and measurementFrame TS lines, mismatched revision never falls back',
             b24Body.revision === revDoc.revision && partialUnverified &&
             post24.status === 202 && mismatchPost.status === 202 &&
-            !!view24 && view24.quality?.sourceMap === 'artifact-verified' &&
+            !!view24 && view24.quality?.sourceMap === 'artifact-verified' && view24.metaSourceMapping === 'artifact-verified' && view24.metaReleaseCommit === revSha &&
             (view24.freezeScopePlaces || []).some((p) => !!p.artifactVerified && p.commit === revSha && /:\d+:\d+$/.test(p.ts)) &&
-            !!viewMis && viewMis.releaseCommit === '' && (viewMis.places || []).length === 0 &&
+            !!viewMis && viewMis.releaseCommit === '' && viewMis.metaSourceMapping === 'unverified' && (viewMis.places || []).length === 0 &&
             issue24Body.includes('Measured slow-operation boundaries') &&
             /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body),
             { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 600) });

@@ -3302,9 +3302,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const issue24Body = gh24.issues[0]?.body || '';
         check('#264 DCE-24 artifact verification & exact TS mapping: content-addressed revision.json verifies bundle maps and measurementFrame TS lines, mismatched revision never falls back', b24Body.revision === revDoc.revision && partialUnverified &&
             post24.status === 202 && mismatchPost.status === 202 &&
-            !!view24 && view24.quality?.sourceMap === 'artifact-verified' &&
+            !!view24 && view24.quality?.sourceMap === 'artifact-verified' && view24.metaSourceMapping === 'artifact-verified' && view24.metaReleaseCommit === revSha &&
             (view24.freezeScopePlaces || []).some((p) => !!p.artifactVerified && p.commit === revSha && /:\d+:\d+$/.test(p.ts)) &&
-            !!viewMis && viewMis.releaseCommit === '' && (viewMis.places || []).length === 0 &&
+            !!viewMis && viewMis.releaseCommit === '' && viewMis.metaSourceMapping === 'unverified' && (viewMis.places || []).length === 0 &&
             issue24Body.includes('Measured slow-operation boundaries') &&
             /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body), { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 600) });
         /* 7) renderFrame/overlays diagnosticOnly sub-scopes, world openMs/visAgeMs/lastRxOp/lastTxOp, and server rejectedReasons */
