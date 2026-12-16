@@ -236,7 +236,7 @@ async function serverChecks() {
         /```\nCannot read properties of undefined \(reading 'mass'\)/.test(issue.body), issue && issue.body);
     check('BGI-R04 the issue evidence: acceptance by a targeted reproduction or regression test, no new reports only an observation (never "no longer appears"), the build of the first sample named, source mapping not available without the release commit, counts are opt-in reports and not affected players', !!issue && /targeted reproduction or regression test/.test(issue.body) && /only an observation/.test(issue.body) && !/no longer appears/.test(issue.body) &&
         /\| Build of the first sample \| 3\.500 \|/.test(issue.body) && /\| Source mapping \| not available \(the release commit was not resolved/.test(issue.body) && /not a count of affected players/.test(issue.body) &&
-        /Cause and reproduction: not known/.test(issue.body), issue && issue.body);
+        /Cause and reproduction: .*no reproduction was run\./i.test(issue.body) && /not proof of an upstream cause/.test(issue.body), issue && issue.body);
     /* budget and pause */
     const many = [];
     for (let i = 0; i < 12; i++) {
@@ -343,7 +343,7 @@ function senderContext() {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src = [];
     for (const n of names) {
         try {
@@ -1478,6 +1478,8 @@ async function senderChecks(mod, DatabaseSync) {
             Array.isArray(dce18Json.audit) && dce18Json.audit.length === 1 &&
             dce18Labels.includes('Schema & service provenance') &&
             dce18Labels.includes('Detection-site call chain') &&
+            dce18Labels.includes('Exact TypeScript location') &&
+            dce18Labels.includes('Root-cause evidence') &&
             dce18Labels.includes('Player settings JSON') &&
             copiedText === byId('lm-bugs-json').textContent &&
             byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.', JSON.stringify({ dce18Json, copiedLen: copiedText.length, act: byId('lm-bugs-act-status').textContent }));
@@ -2885,6 +2887,60 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             bodySafe: body3.indexOf('SecretNick') < 0 && body3.indexOf('"hud"') < 0
         };
         check('#264 DCE-22 / DCE-21 end-to-end: caught+cause+detector stacks split, asyncOrigin ep/gen isolated, sparse/10k stack cap enforced, freeze scopes attributed, full config JSON immutable & stripped of free strings, TS source map resolved', Object.keys(d22Checks).every((k) => d22Checks[k]), J2({ failed: Object.keys(d22Checks).filter((k) => !d22Checks[k]), fzSummary, builtV3V: builtV3.v, cfgExtras: cfgPair1.config.extras }));
+        /* 6) DCE-24 artifact-verified provenance, exact TS location & freeze measurementFrame mapping */
+        const revFile = path.join(root, 'LMexpress/engine/bundle/revision.json');
+        const revDoc = JSON.parse(fs.readFileSync(revFile, 'utf8'));
+        const revRaw = fs.readFileSync(revFile, 'utf8');
+        const bundle0 = revDoc.bundles[0] || 'LMexpress/engine/bundle/core-01.js';
+        const map0Raw = fs.readFileSync(path.join(root, bundle0 + '.map'), 'utf8');
+        const map0Parsed = JSON.parse(map0Raw);
+        const bundle0Lines = fs.readFileSync(path.join(root, bundle0), 'utf8').split('\n');
+        let bundle0Hit = bundle0 + ':3:11';
+        findHit: for (let bl = 1; bl <= Math.min(20, bundle0Lines.length); bl++) {
+            for (let bc = 1; bc <= Math.min(400, (bundle0Lines[bl - 1] || '').length); bc += 10) {
+                const bh = mod.mapBundleFrame(map0Raw, bundle0, bl, bc);
+                if (bh && /:\d+:\d+$/.test(mod.tsMapOf(tsMapsText, bh.path, bh.line, bh.column))) {
+                    bundle0Hit = bundle0 + ':' + bl + ':' + bc;
+                    break findHit;
+                }
+            }
+        }
+        const revSha = 'd'.repeat(40);
+        const srv24 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c5.clock });
+        const b24Ctx = senderContext();
+        b24Ctx.run('OgVer = ' + JSON.stringify(revDoc.build) + '; lmDiagSetEnabled(true);');
+        b24Ctx.run('_lmCoreBundleRan = { ' + JSON.stringify(path.basename(bundle0)) + ': true }; _lmDiagBundleRevision = { ' + JSON.stringify(path.basename(bundle0)) + ': ' + JSON.stringify(revDoc.revision) + ' };');
+        b24Ctx.run('lmDiagCode("world.stall", "playing", undefined, { ms: 320, state: "playing", vis: "visible", ren: "webgl2" }, undefined, undefined, { freeze: { stallMs: 320, measuredMs: 280, unattributedMs: 40, confidence: "high", contributors: { frame: 280 }, topScopes: [{ stage: "ws-packet-guard.ts:handlePacket", stageId: 25, role: "main", inclusiveMs: 280, exclusiveMs: 280, overlapMs: 280, measurementFrame: ' + JSON.stringify(bundle0Hit) + ' }], cpuProfiler: "unavailable" } });');
+        const b24Body = JSON.parse(b24Ctx.run('lmDiagBuild()').body);
+        const post24 = srv24.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd24', body: JSON.stringify({ ...b24Body, batchId: 'd24artverify000001' }) });
+        const mismatchPost = srv24.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd24m', body: JSON.stringify({ v: 3, batchId: 'd24artmism00000001', session: 'sessiond24mism01', build: revDoc.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, revision: '0'.repeat(64), incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', why: 'dropped', at: [bundle0 + ':1:10 onClose'], n: 1 }] }) });
+        const gh24 = Object.assign(fakeGithub(), {
+            findRevisionCommit: async (rev) => rev === revDoc.revision ? revSha : null,
+            readFileAt: async (sha, fp) => {
+                if (sha !== revSha)
+                    return null;
+                if (fp === 'LMexpress/engine/bundle/revision.json')
+                    return revRaw;
+                if (fp === 'knowledge/ts-source-maps.json')
+                    return tsMapsText;
+                if (fp === bundle0 + '.map')
+                    return map0Raw;
+                return null;
+            }
+        });
+        const det24 = await srv24.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + stallId3, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
+        const view24 = det24.body.incident;
+        const detMis = await srv24.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + closeId3, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
+        const viewMis = detMis.body.incident;
+        await srv24.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + stallId3 + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh24);
+        const issue24Body = gh24.issues[0]?.body || '';
+        check('#264 DCE-24 artifact verification & exact TS mapping: content-addressed revision.json verifies bundle maps and measurementFrame TS lines, mismatched revision never falls back', b24Body.revision === revDoc.revision &&
+            post24.status === 202 && mismatchPost.status === 202 &&
+            !!view24 && view24.quality?.sourceMap === 'artifact-verified' &&
+            (view24.freezeScopePlaces || []).some((p) => !!p.artifactVerified && p.commit === revSha && /:\d+:\d+$/.test(p.ts)) &&
+            !!viewMis && viewMis.releaseCommit === '' && (viewMis.places || []).length === 0 &&
+            issue24Body.includes('Measured slow-operation boundaries') &&
+            /https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/d{40}\/.*\.ts#L\d+/.test(issue24Body), { rev: b24Body.revision, post24: post24.status, sourceMap: view24?.quality?.sourceMap, fsp: view24?.freezeScopePlaces, misCommit: viewMis?.releaseCommit, sourcesCount: map0Parsed.sources?.length, issue24Body: issue24Body.slice(0, 600) });
     }
     catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && err.stack || err));

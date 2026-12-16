@@ -575,6 +575,13 @@
             }
             /* Always schedule the next frame (the finally below): one exception in renderFrame()
              * used to stop rendering permanently (frozen game). */
+            var _lmFzDiag = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFzOuter = 0;
+            try {
+                if (_lmFzDiag && _lmFzDiag.diagnosticOnly && _lmFzDiag.enterScope)
+                    _lmFzOuter = _lmFzDiag.enterScope(2, 0);
+            }
+            catch (e) { }
             try {
                 /* phones (LMmobile.js): their fainter grid and smaller food only while the frame is
                  * drawn, so the theme keeps the player's values; undone in the finally below */
@@ -586,11 +593,22 @@
                 var _lmAf = window._lmAfterFrame;
                 var _lmPrepared = false;
                 drawRender._lmOuterTiming = true;
+                var _lmFzFrame = 0;
+                try {
+                    if (_lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope)
+                        _lmFzFrame = _lmFzDiag.enterScope(3, 0);
+                }
+                catch (e) { }
                 try {
                     drawRender.renderFrame();
                     _lmPrepared = true;
                 }
                 finally {
+                    try {
+                        if (_lmFzDiag && _lmFzDiag.leaveScope)
+                            _lmFzDiag.leaveScope(_lmFzFrame, !_lmPrepared);
+                    }
+                    catch (e) { }
                     drawRender._lmOuterTiming = false;
                     try {
                         /* the Practice and Replay Studio overlays of this frame, before the present
@@ -610,8 +628,23 @@
                             if (_lmPrepared) {
                                 _lmP.prepareErr = 0;
                                 try {
-                                    if (drawRender._lmPixiPresent() === false)
-                                        _lmPrepared = false;
+                                    var _lmFzSubmit = 0;
+                                    try {
+                                        if (_lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope)
+                                            _lmFzSubmit = _lmFzDiag.enterScope(7, 0);
+                                    }
+                                    catch (e) { }
+                                    try {
+                                        if (drawRender._lmPixiPresent() === false)
+                                            _lmPrepared = false;
+                                    }
+                                    finally {
+                                        try {
+                                            if (_lmFzDiag && _lmFzDiag.leaveScope)
+                                                _lmFzDiag.leaveScope(_lmFzSubmit);
+                                        }
+                                        catch (e) { }
+                                    }
                                     if (_lmN && _lmTa >= 0) {
                                         _lmTb = performance.now();
                                         _lmN.span(1, _lmTa, _lmTb);
@@ -739,6 +772,11 @@
                     }
                     catch (_lmPvE) { }
                 }
+                try {
+                    if (_lmFzDiag && _lmFzDiag.leaveScope)
+                        _lmFzDiag.leaveScope(_lmFzOuter);
+                }
+                catch (e) { }
                 /* Freeze detector: connected and visible, but no world update for >1 s.
                  * Also detects short stalls (200–3000 ms) the old 3 s threshold missed. */
                 try {
@@ -762,16 +800,20 @@
                                     ren: _stRen === 'webgpu' ? 'webgpu' : _stRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _stPx ? 'webgl2' : 'other',
                                     pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
-                                    fz: _stFz && _stFz.on ? 'on' : 'off'
+                                    fz: _stFz && (_stFz.on || _stFz.diagnosticOnly) ? 'on' : 'off'
                                 };
+                                if ((_fl.lastPacketReceived || 0) > 0)
+                                    _stEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
+                                if ((_fl.lastValidPacket || 0) > 0)
+                                    _stEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
                                 var _stFzSum = null;
                                 try {
-                                    if (_stFz && _stFz.on) {
+                                    if (_stFz && (_stFz.on || _stFz.diagnosticOnly)) {
                                         if (typeof _stFz.summarizeInterval === 'function') {
                                             var _pfStNow = performance.now();
                                             _stFzSum = _stFz.summarizeInterval(_pfStNow - _gap, _pfStNow);
                                         }
-                                        if (typeof _stFz.report === 'function') {
+                                        if (_stFz.on && typeof _stFz.report === 'function') {
                                             var _sRep = _stFz.report();
                                             if (_sRep && Array.isArray(_sRep.incidents)) {
                                                 _stEv['fzStalls'] = Math.max(0, Math.min(99, _sRep.incidents.length));
@@ -825,16 +867,20 @@
                                     ren: _mjRen === 'webgpu' ? 'webgpu' : _mjRen === 'canvas' || drawRender._lmPixiOff ? 'canvas' : _mjPx ? 'webgl2' : 'other',
                                     pps: Math.max(0, Math.min(500, Math.round(Number(_fl.pps) || 0))),
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
-                                    fz: _mjFz && _mjFz.on ? 'on' : 'off'
+                                    fz: _mjFz && (_mjFz.on || _mjFz.diagnosticOnly) ? 'on' : 'off'
                                 };
+                                if ((_fl.lastPacketReceived || 0) > 0)
+                                    _mjEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
+                                if ((_fl.lastValidPacket || 0) > 0)
+                                    _mjEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
                                 var _mjFzSum = null;
                                 try {
-                                    if (_mjFz && _mjFz.on) {
+                                    if (_mjFz && (_mjFz.on || _mjFz.diagnosticOnly)) {
                                         if (typeof _mjFz.summarizeInterval === 'function') {
                                             var _pfMjNow = performance.now();
                                             _mjFzSum = _mjFz.summarizeInterval(_pfMjNow - _gap, _pfMjNow);
                                         }
-                                        if (typeof _mjFz.report === 'function') {
+                                        if (_mjFz.on && typeof _mjFz.report === 'function') {
                                             var _mRep = _mjFz.report();
                                             if (_mRep && Array.isArray(_mRep.incidents)) {
                                                 _mjEv['fzStalls'] = Math.max(0, Math.min(99, _mRep.incidents.length));

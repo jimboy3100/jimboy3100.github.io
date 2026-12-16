@@ -365,6 +365,13 @@
              * quarantines its own) */
             let dispatched = false;
             const sock = this.socket, gen = this.connectionGeneration;
+            const fz = window.clientProfiler && window.clientProfiler.freeze;
+            let scope = 0;
+            try {
+                if (fz && fz.diagnosticOnly && fz.enterScope)
+                    scope = fz.enterScope(9, this.player === true ? 2 : this._lmPassiveView() ? 4 : 3);
+            }
+            catch (e) { }
             try {
                 /* delt.io: Delta's message as the agar.io packets this unit reads (protocols/deltio.js); its
                  * replies (241, pong) go out on the socket */
@@ -397,6 +404,13 @@
                 if (!dispatched && this.socket === sock && this.connectionGeneration === gen)
                     this._lmQuarantineTileDelta('unreadable transport payload');
                 this._lmDecodeError(e);
+            }
+            finally {
+                try {
+                    if (fz && fz.leaveScope)
+                        fz.leaveScope(scope);
+                }
+                catch (e) { }
             }
             /* its bytes; a payload that was no binary buffer (message still the event): timed with none */
             if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */
