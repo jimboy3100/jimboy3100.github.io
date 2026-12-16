@@ -49,7 +49,7 @@
         stackSamplePlaces?: { exception?: StackPlace[]; detector?: StackPlace[]; asyncOrigin?: StackPlace[]; cause?: StackPlace[][] } | null;
         freezeSummary?: FreezeSummary | null;
         freezeScopePlaces?: StackPlace[];
-        sampleRevision?: string; metaRevision?: string; metaReleaseCommit?: string;
+        sampleRevision?: string; metaRevision?: string; metaReleaseCommit?: string; metaSourceMapping?: string;
         stateDto?: Record<string, string>; decision?: Record<string, string | boolean>;
         metaBuild?: string; metaContext?: string; metaAt?: string[];
         settings?: DiagnosticConfig['settings'] | null;
@@ -479,6 +479,7 @@
         else if (incSchema < 2) provParts.push('Historical/v1 client report (v2/v3 snapshot/stack fields absent)');
         line(dl, t('d.schemaProvenance', 'Schema & service provenance'), provParts.join(' | '));
         const pin = /^[0-9a-f]{40}$/.test(i.releaseCommit || '') ? String(i.releaseCommit) : '';
+        const metaPin = /^[0-9a-f]{40}$/.test(i.metaReleaseCommit || '') ? String(i.metaReleaseCommit) : '';
         const places = Array.isArray(i.places) ? i.places : [];
         const place0 = places[0] && places[0].frame === (frames[0] || '') ? places[0] : null;
         const top = frames.length ? /^([^:]+):(\d+)(?::(\d+))?(?: (.+))?$/.exec(frames[0] || '') : null;
@@ -598,19 +599,29 @@
         }
         if ((first || isCode) && other.children.length) line(dl, t('d.variants', 'Other caller chains'), other);
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
+        const relBox = make('div');
         if (pin && i.sampleBuild) {
-            const a = make('a', i.sampleBuild + ' (' + pin.slice(0, 8) + ')' + (place0?.artifactVerified ? ' [artifact verified]' : ' [version-only / unverified]'));
+            const a = make('a', 'first sample ' + i.sampleBuild + ' (' + pin.slice(0, 8) + ')' + (place0?.artifactVerified ? ' [artifact verified]' : ' [version-only / unverified]'));
             a.setAttribute('href', REPO + 'commit/' + pin);
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener noreferrer');
-            line(dl, t('d.release', 'Source at that release'), a);
+            relBox.appendChild(a);
         } else if (i.sampleBuild && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(i.sampleBuild)) {
             const a = make('a', t('d.releaseLink', 'Find the release commit "Version {0}"').replace('{0}', i.sampleBuild));
             a.setAttribute('href', REPO + 'search?q=%22Version+' + encodeURIComponent(i.sampleBuild) + '%22&type=commits');
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener noreferrer');
-            line(dl, t('d.release', 'Source at that release'), a);
+            relBox.appendChild(a);
         }
+        if (metaPin && metaPin !== pin) {
+            if (relBox.children.length) relBox.appendChild(make('span', ' | '));
+            const ma = make('a', 'snapshot ' + (i.metaBuild || i.sampleBuild || '') + ' (' + metaPin.slice(0, 8) + ')' + (i.metaSourceMapping ? ' [' + i.metaSourceMapping + ']' : ''));
+            ma.setAttribute('href', REPO + 'commit/' + metaPin);
+            ma.setAttribute('target', '_blank');
+            ma.setAttribute('rel', 'noopener noreferrer');
+            relBox.appendChild(ma);
+        }
+        if (relBox.children.length) line(dl, t('d.release', 'Source at that release'), relBox);
         /* a code's reason or stage and the expectation of its boundary (the service's fixed text) */
         line(dl, t('d.reason', 'Reason or stage'), isCode || i.kind === 'resource' ? (i.fn || NA) : NA);
         line(dl, t('d.expected', 'Expected / observed'), i.expected ? i.expected + ' / ' + (i.observed || NA) : NA);
@@ -640,7 +651,7 @@
         /* #264 DCE-13 / DCE-14 / DCE-18: registered code site, causal op chain, blocking guard, state/settings DTO & episode evidence (never silently hidden) */
         if (i.producer) {
             const prodPath = i.producer.split(' ')[0] || '';
-            const prodLink = pin && prodPath ? blobLink(pin, prodPath, i.producer) : null;
+            const prodLink = (pin || metaPin) && prodPath ? blobLink(pin || metaPin, prodPath, i.producer) : null;
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), prodLink || i.producer);
         } else if (isCode) {
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), NA + ' (no producer site registered)');
@@ -785,7 +796,7 @@
                 releaseCommit: pin || '',
                 sourceMapping: i.sourceMapping || '',
                 metaBuild: i.metaBuild || '',
-                sampleRevision: i.sampleRevision || '', metaRevision: i.metaRevision || '', metaReleaseCommit: i.metaReleaseCommit || '',
+                sampleRevision: i.sampleRevision || '', metaRevision: i.metaRevision || '', metaReleaseCommit: i.metaReleaseCommit || '', metaSourceMapping: i.metaSourceMapping || '',
                 metaContext: i.metaContext || '',
                 sampleContext: i.sampleContext || '',
                 contexts: i.contexts || {},

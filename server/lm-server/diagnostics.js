@@ -2824,6 +2824,11 @@ function createDiagnostics(db, opts) {
                 : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
                     : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint;
         const lead = r.cls === 'resource' ? { status: 'observed-boundary', finding: resourceFinding, next: resourceAsset ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.' : 'Reproduce with a current collector and check the resource category and loader evidence.' } : actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
+        const metaPin = (metaCached && metaCached.sha) || '';
+        const metaSourceMapping = r.cls === 'resource' ? 'not-applicable'
+            : !metaPin ? 'unverified'
+                : (freezeScopePlaces.some(p => p.artifactVerified) || !!stackSamplePlaces?.exception.some(p => p.artifactVerified) || !!stackSamplePlaces?.detector.some(p => p.artifactVerified))
+                    ? 'artifact-verified' : 'version-only-unverified';
         const quality = {
             message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
             stack: qualityStack,
@@ -2836,7 +2841,7 @@ function createDiagnostics(db, opts) {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
             sampleBuild: r.sample_build, releaseCommit, places, sourceMapping,
             sampleRevision: metaInfo.sampleRevision, metaRevision: metaInfo.metaRevision,
-            metaReleaseCommit: metaCached && metaCached.sha || '', freezeScopePlaces,
+            metaReleaseCommit: metaPin, metaSourceMapping, freezeScopePlaces,
             sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
             errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, stackSample, stackSamplePlaces,
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
@@ -3078,7 +3083,7 @@ function createDiagnostics(db, opts) {
         const dossierRows = [
             field('Diagnostic evidence status', codeSafe(v.lead.status)),
             field('What the evidence establishes', codeSafe(v.lead.finding)),
-            ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
+            ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?') + ' [first sample map: ' + codeSafe(v.sourceMapping || 'unverified') + ', snapshot map: ' + codeSafe(v.metaSourceMapping || 'unverified') + ']')] : []),
             ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
             ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
