@@ -12829,6 +12829,52 @@ if (groups.on()) {
     check('#254 BGI-R22/R23: a damaged visible or hidden profile list keeps its raw text in <key>.lmBroken before it is replaced (it was overwritten with no copy); good, empty and absent lists keep none',
         vis.list.length === 0 && hid.list.length === 0 && kept.vis === '[{"nick":"Kept","clanTag":"T"},' && kept.hid === '{"nick":"Hidden"}' && good && noCopies,
         J({ kept, good, noCopies, keys: Object.keys(ls) }));
+
+    /* #240 PACC-R21: when backup of a damaged partition is refused or truncated (> 65536 chars), defer partition overwrite
+     * rather than destroying the only recoverable original, while keeping untouched healthy partitions writable. */
+    const dLs: Record<string, string> = {};
+    let blockBrokenWrite = true;
+    const dCtx: Record<string, unknown> = {
+        console,
+        defaultSettings: { mainColor: '#ffffff' },
+        localStorage: {
+            getItem: (k: string) => (k in dLs ? dLs[k] : null),
+            setItem: (k: string, v: string) => {
+                if (blockBrokenWrite && /\.lmBroken$/.test(k)) throw new Error('quota');
+                dLs[k] = String(v);
+            },
+            removeItem: (k: string) => { delete dLs[k]; }
+        }
+    };
+    dCtx['window'] = dCtx;
+    vm.createContext(dCtx);
+    vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), dCtx);
+    const commitTarget = vm.runInContext('({' + pSyms.symbol('_lmReadProfileList') + ',' + pSyms.symbol('_lmCommitProfilePartition') + ',' + pSyms.symbol('_lmProfileStorageFailed') + ',_lmProfilesStale: function () { return false; }})', dCtx) as {
+        _lmProfileWriteBlocked?: boolean;
+        _lmProfileDamaged?: Record<string, boolean>;
+        _lmReadProfileList(k: string): { raw: string | null; list: unknown[] };
+        _lmCommitProfilePartition(next: unknown[], extra: unknown[], vRaw: string | null, eRaw: string | null, extraChanged: boolean, hiddenFirst: boolean): boolean;
+    };
+    const dStore = dCtx['lmStore'] as { getItem(k: string): string | null; setItem(k: string, v: string): void };
+    const hugeBroken = '{"broken":"' + 'x'.repeat(70000) + '"';
+    dLs['ogarioPlayerProfiles'] = '{"refused":"keep"';
+    dLs['ogarioPlayerProfilesExtra'] = hugeBroken;
+    commitTarget._lmReadProfileList('ogarioPlayerProfiles');
+    const refusedKept = !commitTarget._lmCommitProfilePartition([{ nick: 'New' }], [], dStore.getItem('ogarioPlayerProfiles'), null, false, false) &&
+        dStore.getItem('ogarioPlayerProfiles') === '{"refused":"keep"';
+    delete commitTarget._lmProfileWriteBlocked;
+    blockBrokenWrite = false;
+    dStore.setItem('ogarioPlayerProfiles', '[{"nick":"Healthy"}]');
+    commitTarget._lmReadProfileList('ogarioPlayerProfiles');
+    commitTarget._lmReadProfileList('ogarioPlayerProfilesExtra');
+    const healthyAllowed = commitTarget._lmCommitProfilePartition([{ nick: 'Healthy2' }], [], dStore.getItem('ogarioPlayerProfiles'), hugeBroken, false, false) &&
+        JSON.parse(dStore.getItem('ogarioPlayerProfiles') || '[]')[0]?.nick === 'Healthy2' &&
+        dStore.getItem('ogarioPlayerProfilesExtra') === hugeBroken;
+    const truncatedExtraProtected = !commitTarget._lmCommitProfilePartition([{ nick: 'Healthy3' }], [{ nick: 'Cut' }], dStore.getItem('ogarioPlayerProfiles'), hugeBroken, true, true) &&
+        dStore.getItem('ogarioPlayerProfilesExtra') === hugeBroken;
+    check('#240 PACC-R21: unbacked or truncated (>65536) damaged profile partition refuses overwrite while healthy partitions stay writable',
+        refusedKept && healthyAllowed && truncatedExtraProtected,
+        J({ refusedKept, healthyAllowed, truncatedExtraProtected, extraLen: dStore.getItem('ogarioPlayerProfilesExtra')?.length, damaged: commitTarget._lmProfileDamaged }));
 }
 if (groups.on()) {
     /* #254 BGI-R10: the real application.setSettings with the real lmDiagSetting / lmDiagOwnSwitch (rooms/private-rooms.js):

@@ -107,6 +107,8 @@ interface LmApplication {
     _lmReadProfileList(key: string): { raw: string | null; list: LmPlayerProfile[] };
     _lmProfileStorageFailed(): void;
     _lmProfileWriteBlocked?: boolean;
+    /* #240 PACC-R21: partitions whose damaged stored list could not be backed up intact in <key>.lmBroken */
+    _lmProfileDamaged?: Record<string, boolean>;
     /* #265 CRIT-PROFILE-PERSIST: the stored list changed since this tab read or wrote it (raw: the store now), so a
      * write of this tab's list is refused and the stored profiles are loaded again; the reload's timer */
     _lmProfilesStale(raw: string | null, list: LmPlayerProfile[]): boolean;

@@ -163,15 +163,41 @@
                 }
                 catch (e) { }
             }
-            /* #254 BGI-R22/R23: a stored list that is no list (damaged JSON, another shape) reads as empty and the next
-             * write replaces it: one raw copy first, '<key>.lmBroken' (lmUtil.lsKeepBroken, #212), as every other
-             * store does with a value it cannot use (the visible and the hidden profiles alike) */
+            /* #254 BGI-R22/R23 + #240 PACC-R21: a stored list that is no list (damaged JSON, another shape) reads as
+             * empty and the next write would replace it: one raw copy first, '<key>.lmBroken' (lmUtil.lsKeepBroken, #212).
+             * If storage refuses the backup or the damaged copy exceeds lsKeepBroken's cap (truncated), defer partition
+             * overwrites for that key rather than silently destroying the only recoverable original. */
             if (raw !== null && !Array.isArray(list)) {
+                var kept = false, complete = !raw;
                 try {
                     if (window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function')
-                        window.lmUtil.lsKeepBroken(key, raw);
+                        kept = !!window.lmUtil.lsKeepBroken(key, raw);
                 }
                 catch (eKeep) { }
+                if (!complete && kept) {
+                    try {
+                        var bkText = window.localStorage.getItem(key + '.lmBroken');
+                        var bk = bkText ? JSON.parse(bkText) : null;
+                        complete = !!bk && typeof bk === 'object' &&
+                            bk.n === raw.length &&
+                            typeof bk.raw === 'string' &&
+                            bk.raw.length === raw.length;
+                    }
+                    catch (eBk) {
+                        complete = false;
+                    }
+                }
+                if (!complete) {
+                    if (!this._lmProfileDamaged)
+                        this._lmProfileDamaged = {};
+                    this._lmProfileDamaged[key] = true;
+                }
+                else if (this._lmProfileDamaged) {
+                    delete this._lmProfileDamaged[key];
+                }
+            }
+            else if (this._lmProfileDamaged) {
+                delete this._lmProfileDamaged[key];
             }
             return { raw: raw, list: Array.isArray(list) ? /** @type {LmPlayerProfile[]} */ (list) : [] };
         },
@@ -375,6 +401,15 @@
                     plan.push({ key: secondKey, raw: secondKey === extraKey ? extraRaw : visibleRaw, text: secondKey === extraKey ? extraText : visibleText });
                 if (tail)
                     plan.push(...tail);
+                if (this._lmProfileDamaged) {
+                    for (var dIdx = 0; dIdx < plan.length; dIdx++) {
+                        var dEntry = plan[dIdx];
+                        if (this._lmProfileDamaged[dEntry.key] && dEntry.text !== dEntry.raw) {
+                            this._lmProfileStorageFailed();
+                            return false;
+                        }
+                    }
+                }
                 plan.forEach(function (entry) {
                     if (tail && entry.raw === entry.text)
                         return;
