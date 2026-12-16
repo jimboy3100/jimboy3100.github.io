@@ -186,6 +186,7 @@ window._lmProfilerNet = (function () {
     var BHZ = [60, 120, 144, 165, 240], NB2 = BHZ.length + 2, STH = [50, 100, 250, 500];
     var ivOver = new Uint32Array(NB2), ivN = new Uint32Array(NB2), cpuOver = new Uint32Array(NB2), cpuN = new Uint32Array(NB2), stN = new Uint32Array(STH.length);
     var fgTs = 0, fgSubTs = 0, fgMs = 0, fgWorst = 0, nSub = 0, nCanvas = 0;
+    var capBudgetAt = 0, refreshBudgetAt = 0;
     /* the refresh estimate: the steady RAF intervals (rafGap's) from 2 to 50 ms in 0.05 ms bins; their median is the
      * dominant cadence, a few late frames do not move it (the mean did) */
     var RH = new Uint32Array(960), rhN = 0;
@@ -522,17 +523,20 @@ window._lmProfilerNet = (function () {
     /* the budget of class i (BHZ, then the FPS cap, then the configured refresh; 0: none now) */
     function budget(i) { return i < BHZ.length ? 1000 / BHZ[i] : i === BHZ.length ? lastIv : expHz > 0 ? 1000 / expHz : 0; }
     /* a submission interval iv and (cb >= 0) a callback's CPU against every class's budget */
-    function overBudget(iv, cb) {
+    /* The dynamic budget rows describe the current setting epoch only; fixed refresh-class rows retain the entire capture. */
+    function budgetReset(i) { ivN[i] = 0; ivOver[i] = 0; cpuN[i] = 0; cpuOver[i] = 0; }
+    function overBudget(iv, cb, cbAt = 0) {
         for (var i = 0; i < NB2; i++) {
             var b = budget(i);
             if (!(b > 0))
                 continue;
-            if (iv >= 0) {
+            var sinceBudget = i === BHZ.length ? capBudgetAt : i === BHZ.length + 1 ? refreshBudgetAt : 0;
+            if (iv >= 0 && fgSubTs >= sinceBudget) {
                 ivN[i]++;
                 if (iv > b + Math.min(1, 0.15 * b))
                     ivOver[i]++;
             }
-            if (cb >= 0) {
+            if (cb >= 0 && cbAt >= sinceBudget) {
                 cpuN[i]++;
                 if (cb > b)
                     cpuOver[i]++;
@@ -865,6 +869,59 @@ window._lmProfilerNet = (function () {
     /* the open incident: its stall [pS0, pS1], window [pFrom, pUntil], stalls in it, by hand */
     var pOn = false, pS0 = 0, pS1 = 0, pFrom = 0, pUntil = 0, pN = 0, pMan = false;
     var incs = [], ltObs = null, ltSup = false;
+    /* Long Tasks are observable without a CPU sampler. Keep a bounded history for
+     * automatic world-stall summaries as well as manual recordings. */
+    var LT_MAX = 128, ltHead = 0, ltCount = 0, ltSince = 0, ltDroppedUntil = 0;
+    var ltTimes = new Float64Array(LT_MAX), ltDurations = new Float64Array(LT_MAX);
+    function ltRemember(entries) {
+        if (!fzOn && !diagScopeOn)
+            return;
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            if (!Number.isFinite(e.startTime) || !Number.isFinite(e.duration) || e.duration < 50 || e.startTime < ltSince)
+                continue;
+            if (ltCount === LT_MAX)
+                ltDroppedUntil = Math.max(ltDroppedUntil, ltTimes[ltHead] + ltDurations[ltHead]);
+            ltTimes[ltHead] = e.startTime;
+            ltDurations[ltHead] = e.duration;
+            ltHead = (ltHead + 1) % LT_MAX;
+            ltCount = Math.min(LT_MAX, ltCount + 1);
+            if (fzOn && e.startTime >= fzSince)
+                ev(14, e.startTime, e.duration, 0);
+        }
+    }
+    function ltDrain() {
+        if (!ltObs)
+            return;
+        try {
+            ltRemember(ltObs.takeRecords());
+        }
+        catch (e) { }
+    }
+    function ltIntervals(a, b, out) {
+        for (var j = 0; j < ltCount; j++) {
+            var i = (ltHead - ltCount + j + LT_MAX) % LT_MAX;
+            var t = ltTimes[i], end = t + ltDurations[i];
+            if (ov(t, end, a, b) > 0)
+                out.push([Math.max(t, a), Math.min(end, b)]);
+        }
+    }
+    function intervalUnion(iv) {
+        iv.sort(function (p, q) { return p[0] - q[0]; });
+        var measured = 0, ce = -Infinity;
+        for (var i = 0; i < iv.length; i++) {
+            var p0 = iv[i][0], p1 = iv[i][1];
+            if (p0 > ce) {
+                measured += p1 - p0;
+                ce = p1;
+            }
+            else if (p1 > ce) {
+                measured += p1 - ce;
+                ce = p1;
+            }
+        }
+        return measured;
+    }
     /* #264 DCE-22: opt-in bounded synchronous slow-scope ring (zero allocation when freeze recorder is off) */
     var FZ_STAGES = [
         'ws-receive.ts:onMessage', 'ws-receive.ts:worldApply', 'render-2d-overlays.ts:rafCallback',
@@ -878,8 +935,8 @@ window._lmProfilerNet = (function () {
     var SC_MAX = 4096, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;
     var scId = null, scPar = null, scRole = null, scFail = null;
-    var scH = 0, scW = 0, scDepth = 0;
-    var diagScopeOn = false;
+    var scH = 0, scW = 0, scDepth = 0, scDroppedUntil = 0;
+    var diagScopeOn = false, diagSince = 0, fzSince = 0;
     var scFrames = new Array(SC_MAX);
     var scFrameAt = new Float64Array(64 * ROLES.length);
     function scEnsure() {
@@ -893,63 +950,79 @@ window._lmProfilerNet = (function () {
             scFail = new Uint8Array(SC_MAX);
         }
     }
-    function scReset() { scH = 0; scW = 0; scDepth = 0; scFrames.fill(undefined); scFrameAt.fill(0); }
-    var scIdxStk = new Int32Array(SC_STK), scChildMs = new Float64Array(SC_STK);
-    var jsProf = null, jsProfState = 'unavailable';
+    function scReset() { scH = 0; scW = 0; scDepth = 0; scDroppedUntil = 0; scFrames.fill(undefined); scFrameAt.fill(0); scLastExplicitStart.fill(0); scLastExplicitEnd.fill(0); }
+    /* Active scopes are not ring slots: a long parent can outlive a full ring of children. Tokens are opaque across resets. */
+    var scTokens = new Float64Array(SC_STK), scStarts = new Float64Array(SC_STK), scStages = new Uint16Array(SC_STK), scRoles = new Uint8Array(SC_STK), scChildMs = new Float64Array(SC_STK), scTokenSeq = 0;
+    /* Legacy durations overlap explicit scopes in manual mode. Remember only the most recent explicit interval per stage/role, without scanning on the hot path. */
+    var scLastExplicitStart = new Float64Array(FZ_STAGES.length * ROLES.length), scLastExplicitEnd = new Float64Array(FZ_STAGES.length * ROLES.length);
+    function scAdvance(idx) {
+        scH = idx + 1 === SC_MAX ? 0 : idx + 1;
+        scW++;
+    }
+    function scBeforeWrite(idx) {
+        if (scW >= SC_MAX && scT1)
+            scDroppedUntil = Math.max(scDroppedUntil, scT1[idx]);
+    }
     function scRecDur(stageId, t0, t1, roleId, parentStageId, failed) {
         if (!fzOn || !scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail)
             return;
         if (!(stageId >= 0 && stageId < FZ_STAGES.length) || !(t1 >= t0))
             return;
+        var r = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
+        /* An active explicit measurement already owns this stage. Its final interval will be recorded on leave. */
+        for (var d = scDepth - 1; d >= 0; d--)
+            if (scStages[d] === stageId && scRoles[d] === r && scStarts[d] <= t1)
+                return;
+        var key = stageId * ROLES.length + r;
+        if (ov(t0, t1, scLastExplicitStart[key], scLastExplicitEnd[key]) > 0)
+            return;
         var idx = scH;
+        scBeforeWrite(idx);
         scFrames[idx] = undefined;
+        /* Legacy inclusive duration does not establish exclusive execution. Retain occupancy, not invented exclusivity. */
         scT0[idx] = t0;
         scT1[idx] = t1;
-        scEx[idx] = t1 - t0;
+        scEx[idx] = 0;
         scId[idx] = stageId;
         scPar[idx] = parentStageId !== undefined ? parentStageId : -1;
         scRole[idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
         scFail[idx] = failed ? 1 : 0;
-        scH = idx + 1 === SC_MAX ? 0 : idx + 1;
-        scW++;
+        scAdvance(idx);
     }
     function scEnter(stageId, roleId) {
         if ((!fzOn && (!diagScopeOn || hidden())) || !scT0 || scDepth >= SC_STK || !(stageId >= 0 && stageId < FZ_STAGES.length))
             return 0;
-        var now = performance.now();
-        var parStage = scDepth > 0 ? scId[scIdxStk[scDepth - 1]] : -1;
-        var idx = scH;
-        scFrames[idx] = undefined;
-        scT0[idx] = now;
-        scT1[idx] = now;
-        scEx[idx] = 0;
-        scId[idx] = stageId;
-        scPar[idx] = parStage;
-        scRole[idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
-        scFail[idx] = 0;
-        scIdxStk[scDepth] = idx;
-        scChildMs[scDepth] = 0;
-        scDepth++;
-        scH = idx + 1 === SC_MAX ? 0 : idx + 1;
-        scW++;
-        return scDepth;
+        var depth = scDepth++;
+        scStarts[depth] = performance.now();
+        scStages[depth] = stageId;
+        scRoles[depth] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
+        scChildMs[depth] = 0;
+        return scTokens[depth] = ++scTokenSeq;
     }
     function scLeave(tok, failed) {
-        if (!tok || !scT0 || !scT1 || !scEx || !scFail || tok !== scDepth)
+        if (!tok || !scDepth || tok !== scTokens[scDepth - 1] || !scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail)
             return;
-        var now = performance.now();
-        scDepth--;
-        var idx = scIdxStk[scDepth];
-        var dur = Math.max(0, now - scT0[idx]);
+        var now = performance.now(), depth = --scDepth, idx = scH, start = scStarts[depth], stage = scStages[depth], role = scRoles[depth];
+        var dur = Math.max(0, now - start);
+        scBeforeWrite(idx);
+        var key = stage * ROLES.length + role;
+        if (fzOn) {
+            scLastExplicitStart[key] = start;
+            scLastExplicitEnd[key] = now;
+        }
+        scFrames[idx] = undefined;
+        scT0[idx] = start;
         scT1[idx] = now;
-        scEx[idx] = Math.max(0, dur - scChildMs[scDepth]);
-        if (failed)
-            scFail[idx] = 1;
-        if (scDepth > 0)
-            scChildMs[scDepth - 1] += dur;
+        scEx[idx] = Math.max(0, dur - scChildMs[depth]);
+        scId[idx] = stage;
+        scPar[idx] = depth > 0 ? scStages[depth - 1] : -1;
+        scRole[idx] = role;
+        scFail[idx] = failed ? 1 : 0;
+        if (depth > 0)
+            scChildMs[depth - 1] += dur;
+        scAdvance(idx);
         /* Capture a measurement-site frame only for slow completed scopes. */
-        if (diagScopeOn && dur >= 50 && scId && scRole) {
-            var key = scId[idx] * ROLES.length + scRole[idx];
+        if (diagScopeOn && start >= diagSince && dur >= 50) {
             if (!scFrameAt[key] || now - scFrameAt[key] >= 1000) {
                 scFrameAt[key] = now;
                 try {
@@ -961,37 +1034,46 @@ window._lmProfilerNet = (function () {
             }
         }
     }
-    function scAnalyzeRange(a, b, outCat, outIv) {
-        if (!scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail || !(scW > 0))
+    var sealedScopes = new WeakMap();
+    function scSeal(inc) {
+        if (!scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail)
+            return;
+        sealedScopes.set(inc, { t0: scT0.slice(), t1: scT1.slice(), ex: scEx.slice(), id: scId.slice(), par: scPar.slice(), role: scRole.slice(), fail: scFail.slice(), frames: scFrames.slice(), h: scH, w: scW, droppedUntil: scDroppedUntil, ltSupported: ltSup });
+    }
+    function scAnalyzeRange(a, b, outCat, outIv, snap) {
+        var t0s = snap ? snap.t0 : scT0, t1s = snap ? snap.t1 : scT1, exs = snap ? snap.ex : scEx, ids = snap ? snap.id : scId, pars = snap ? snap.par : scPar, roles = snap ? snap.role : scRole, fails = snap ? snap.fail : scFail, frames = snap ? snap.frames : scFrames;
+        var w = snap ? snap.w : scW, h = snap ? snap.h : scH;
+        if (!t0s || !t1s || !exs || !ids || !pars || !roles || !fails || !(w > 0))
             return [];
-        var m = scW < SC_MAX ? scW : SC_MAX, i = scW < SC_MAX ? 0 : scH;
+        var m = w < SC_MAX ? w : SC_MAX, i = w < SC_MAX ? 0 : h;
         var byStage = {};
         for (var k = 0; k < m; k++, i = i + 1 === SC_MAX ? 0 : i + 1) {
-            var t0 = scT0[i], t1 = scT1[i];
+            var t0 = t0s[i], t1 = t1s[i];
             if (t1 < a || t0 > b)
                 continue;
             var overlap = ov(t0, t1, a, b);
             if (!(overlap > 0))
                 continue;
-            var sid = scId[i], dur = Math.max(0.001, t1 - t0), share = overlap / dur;
-            var exOverlap = (scEx[i] || 0) * share;
-            outIv.push([Math.max(t0, a), Math.min(t1, b)]);
-            var nm = FZ_STAGES[sid] || ('stage-' + sid);
-            outCat['scope.' + nm] = (outCat['scope.' + nm] || 0) + exOverlap;
-            var stageRole = sid * ROLES.length + scRole[i];
+            var sid = ids[i], dur = t1 - t0;
+            /* Child placement outside the requested interval is unknown. Use a conservative lower bound, not a proportional guess. */
+            var exOverlap = Math.min(overlap, Math.max(0, (exs[i] || 0) - (dur - overlap)));
+            var interval = [Math.max(t0, a), Math.min(t1, b)];
+            outIv.push(interval);
+            var stageRole = sid * ROLES.length + roles[i];
             var agg = byStage[stageRole];
             if (!agg) {
-                agg = byStage[stageRole] = { stageId: sid, roleId: scRole[i], inc: 0, ex: 0, ov: 0, par: scPar[i], fail: false };
+                agg = byStage[stageRole] = { stageId: sid, roleId: roles[i], spans: [], ex: 0, par: pars[i], fail: false };
             }
-            var measurementFrame = scFrames[i];
+            else if (agg.par !== pars[i])
+                agg.par = -1;
+            var measurementFrame = frames[i];
             if (measurementFrame && overlap > (agg.frameMs || 0)) {
                 agg.frame = measurementFrame;
                 agg.frameMs = overlap;
             }
-            agg.inc += dur;
+            agg.spans.push(interval);
             agg.ex += exOverlap;
-            agg.ov += overlap;
-            if (scFail[i])
+            if (fails[i])
                 agg.fail = true;
         }
         var list = [];
@@ -999,15 +1081,19 @@ window._lmProfilerNet = (function () {
             if (!Object.prototype.hasOwnProperty.call(byStage, sk))
                 continue;
             var g = byStage[sk];
+            /* Reentrant/nested samples of the same stage and role share elapsed time. Count the union, not the sum of inclusive durations. */
+            var covered = intervalUnion(g.spans), exclusive = Math.min(covered, g.ex);
+            var name = FZ_STAGES[g.stageId] || ('stage-' + g.stageId);
+            outCat['scope.' + name] = (outCat['scope.' + name] || 0) + exclusive;
             var item = {
                 stage: FZ_STAGES[g.stageId] || ('stage-' + g.stageId),
                 stageId: g.stageId,
                 role: ROLES[g.roleId] || 'main',
-                inclusiveMs: r3(g.inc),
-                exclusiveMs: r3(g.ex),
-                overlapMs: r3(g.ov)
+                inclusiveMs: r3(covered),
+                exclusiveMs: r3(exclusive),
+                overlapMs: r3(covered)
             };
-            if (g.par >= 0 && FZ_STAGES[g.par])
+            if (g.par >= 0 && g.par !== g.stageId && FZ_STAGES[g.par])
                 item.parentStage = FZ_STAGES[g.par];
             if (g.fail)
                 item.failed = true;
@@ -1101,6 +1187,7 @@ window._lmProfilerNet = (function () {
     function fzSeal(partial) {
         if (!pOn)
             return;
+        ltDrain();
         pOn = false;
         fzDisarm();
         if (!frT || !frIn || !frD || !evT || !evV || !evW || !evK)
@@ -1133,6 +1220,7 @@ window._lmProfilerNet = (function () {
         var inc = { run: fzRuns, manual: pMan, s0: pS0, s1: pS1, from: pFrom, until: pUntil, stalls: pN, partial: partial, truncFrames: trF, truncEvents: trE,
             context: cx, fT: fT, fIn: fIn, fD: fD, eT: eT, eV: eV, eW: eW, eK: eK, analysis: null };
         if (incs.length < fzMax) {
+            scSeal(inc);
             incs.push(inc);
             return;
         }
@@ -1141,8 +1229,10 @@ window._lmProfilerNet = (function () {
         for (j = 1; j < incs.length; j++)
             if (incs[j].s1 - incs[j].s0 < incs[lo].s1 - incs[lo].s0)
                 lo = j;
-        if (inc.s1 - inc.s0 > incs[lo].s1 - incs[lo].s0)
+        if (inc.s1 - inc.s0 > incs[lo].s1 - incs[lo].s0) {
+            scSeal(inc);
             incs[lo] = inc;
+        }
         fzDrop++;
     }
     function ov(a, b, s0, s1) { var x = Math.max(a, s0), y = Math.min(b, s1); return y > x ? y - x : 0; }
@@ -1179,9 +1269,9 @@ window._lmProfilerNet = (function () {
                 continue;
             fr.textureUploadsInStall += inc.fD[o + 3];
             iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
-            /* the scopes' places inside the callback are not recorded: a callback partly in the stall gives each its share */
+            /* Aggregate phase durations have no exact position within a callback. Only their guaranteed overlap is attributable. */
             for (k = 0; k < EXN; k++)
-                add('frame.' + EXC[k], inc.fD[o + 4 + k] * (cpu > 0 ? x / cpu : 0));
+                add('frame.' + EXC[k], Math.min(x, Math.max(0, inc.fD[o + 4 + k] - (cpu - x))));
         }
         var sock = {}, lt = { count: 0, inStall: 0, ms: 0 }, cm = { count: 0, maxGapMs: 0, ageAtStallEndMs: null };
         var tq = { slices: 0, maxDepth: 0, maxMs: 0 }, inp = { n: 0, maxDispatchMs: null, maxHandlerMs: 0 }, obMax = null, vis = 0, lastCm = 0, prevCm = 0;
@@ -1239,21 +1329,19 @@ window._lmProfilerNet = (function () {
         }
         if (lastCm)
             cm.ageAtStallEndMs = b - lastCm;
-        var topScopes = scAnalyzeRange(a, b, cat, iv);
-        /* the measured spans merged (never counted twice), the rest of the stall unattributed */
-        iv.sort(function (p, q) { return p[0] - q[0]; });
-        var measured = 0, ce = -Infinity;
-        for (j = 0; j < iv.length; j++) {
-            var p0 = iv[j][0], p1 = iv[j][1];
-            if (p0 > ce) {
-                measured += p1 - p0;
-                ce = p1;
-            }
-            else if (p1 > ce) {
-                measured += p1 - ce;
-                ce = p1;
-            }
+        var scopeSnapshot = sealedScopes.get(inc);
+        var topScopes = scopeSnapshot ? scAnalyzeRange(a, b, cat, iv, scopeSnapshot) : [];
+        /* Union named spans with retained anonymous browser tasks; do not attribute anonymous time to a caller. */
+        var namedMs = intervalUnion(iv);
+        for (j = 0; j < inc.eT.length; j++) {
+            if (inc.eK[j] !== 14)
+                continue;
+            var lt0 = inc.eT[j], lt1 = lt0 + inc.eV[j];
+            if (ov(lt0, lt1, a, b) > 0)
+                iv.push([Math.max(lt0, a), Math.min(lt1, b)]);
         }
+        var measured = intervalUnion(iv);
+        var anonymousMs = Math.max(0, measured - namedMs);
         var top = '', topMs = 0, n2;
         for (n2 in cat)
             if (cat[n2] > topMs) {
@@ -1261,10 +1349,12 @@ window._lmProfilerNet = (function () {
                 top = n2;
             }
         var share = D > 0 ? topMs / D : 0, inFrameRest = top === 'frame.renderOther' || top === 'frame.callbackOther';
-        var conf = !topMs ? 'none' : inc.truncFrames || inc.truncEvents ? 'low' : share >= 0.5 && !inFrameRest ? 'high' : share >= 0.25 ? 'medium' : 'low';
+        var conf = !topMs ? 'none' : inc.truncFrames || inc.truncEvents || (scopeSnapshot && scopeSnapshot.droppedUntil > a) ? 'low' : share >= 0.5 && !inFrameRest ? 'high' : share >= 0.25 ? 'medium' : 'low';
         var contrib = {};
         for (n2 in cat)
             contrib[n2] = r3(cat[n2]);
+        if (anonymousMs > 0)
+            contrib['browser.longtask'] = r3(anonymousMs);
         fr.maxGapMs = r3(fr.maxGapMs);
         fr.maxCpuMs = r3(fr.maxCpuMs);
         for (n2 in sock)
@@ -1275,9 +1365,9 @@ window._lmProfilerNet = (function () {
             frames: fr, sockets: sock, commits: { count: cm.count, maxGapMs: r3(cm.maxGapMs), ageAtStallEndMs: cm.ageAtStallEndMs === null ? null : r3(cm.ageAtStallEndMs) },
             tileQueue: { slices: tq.slices, maxDepth: tq.maxDepth, maxMs: r3(tq.maxMs) }, input: { n: inp.n, maxDispatchMs: inp.maxDispatchMs === null ? null : r3(inp.maxDispatchMs), maxHandlerMs: r3(inp.maxHandlerMs) },
             outBufferedMaxKiB: obMax === null ? null : r3(obMax), visibilityChanges: vis,
-            longTasks: { supported: ltSup, count: lt.count, inStall: lt.inStall, ms: r3(lt.ms) },
+            longTasks: { supported: scopeSnapshot ? scopeSnapshot.ltSupported : false, count: lt.count, inStall: lt.inStall, ms: r3(lt.ms) },
             topScopes: topScopes,
-            cpuProfiler: jsProfState
+            cpuProfiler: 'unavailable'
         };
     }
     function fzIncReport(inc) {
@@ -1292,13 +1382,15 @@ window._lmProfilerNet = (function () {
             ltSup = !!sup && sup.indexOf('longtask') >= 0;
             if (!PO || !ltSup)
                 return;
-            ltObs = new PO(function (l) { if (!fzOn)
-                return; var es = l.getEntries(); for (var i = 0; i < es.length; i++)
-                ev(14, es[i].startTime, es[i].duration, 0); });
-            ltObs.observe({ type: 'longtask' });
+            var observer = new PO(function (l) { if (ltObs === observer)
+                ltRemember(l.getEntries()); });
+            ltObs = observer;
+            ltSince = performance.now();
+            observer.observe({ type: 'longtask' });
         }
         catch (e) {
             ltObs = null;
+            ltSup = false;
         }
     }
     function ltStop() { if (ltObs) {
@@ -1307,7 +1399,7 @@ window._lmProfilerNet = (function () {
         }
         catch (e) { }
         ltObs = null;
-    } }
+    } ltHead = 0; ltCount = 0; ltDroppedUntil = 0; }
     function clampN(v, d, lo, hi) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
     /* #225 PROF-R16: the incidents kept within maxIncidents now (the smallest stalls give way, counted as dropped).
      * Incidents stay across runs (each with its run and context) until reset() */
@@ -1325,15 +1417,9 @@ window._lmProfilerNet = (function () {
     function fzStop() {
         if (!fzOn)
             return;
+        ltDrain();
         fzOn = false;
         scDepth = 0;
-        if (jsProf && typeof jsProf.stop === 'function') {
-            try {
-                jsProf.stop().catch(function () { });
-            }
-            catch (e) { }
-        }
-        jsProf = null;
         if (pOn) {
             if (performance.now() >= pUntil)
                 fzSeal(false);
@@ -1341,7 +1427,8 @@ window._lmProfilerNet = (function () {
                 fzSeal(true);
         }
         fzDisarm();
-        ltStop();
+        if (!diagScopeOn)
+            ltStop();
         if (diagScopeOn)
             scReset();
     }
@@ -1353,7 +1440,13 @@ window._lmProfilerNet = (function () {
                 return;
             diagScopeOn = on;
             if (on)
+                diagSince = performance.now();
+            if (on) {
                 scEnsure();
+                ltStart();
+            }
+            else if (!fzOn)
+                ltStop();
             if (!fzOn)
                 scReset();
             else if (!on) {
@@ -1379,6 +1472,7 @@ window._lmProfilerNet = (function () {
             scEnsure();
             if (fzOn)
                 return;
+            fzSince = performance.now();
             frH = 0;
             frW = 0;
             evH = 0;
@@ -1386,20 +1480,7 @@ window._lmProfilerNet = (function () {
             scReset();
             cuTex = -1;
             fzRuns++;
-            jsProfState = 'unavailable';
-            if (o && o.jsProfiler) {
-                try {
-                    var ProfCtor = window.Profiler;
-                    if (typeof ProfCtor === 'function') {
-                        jsProf = new ProfCtor({ sampleInterval: 10, maxBufferSize: 1024 });
-                        jsProfState = 'sampled';
-                    }
-                }
-                catch (eProf) {
-                    jsProf = null;
-                    jsProfState = 'unavailable';
-                }
-            }
+            /* jsProfiler is retained as a compatible option, but no sampler is started until its trace can be used. */
             /* the hooks run only while a capture is on: one by hand when none runs (stopped with the recorder) */
             fzOwn = !isOn();
             if (fzOwn) {
@@ -1419,7 +1500,10 @@ window._lmProfilerNet = (function () {
         summarizeInterval: function (s0, s1) {
             if ((!fzOn && !diagScopeOn) || !(s1 > s0))
                 return null;
-            var a = s0, b = s1, D = b - a, cat = {}, iv = [];
+            /* Automatic reports may not include time from a preceding local-only capture. Preserve the requested duration, clip observed evidence to current consent. */
+            var a = diagScopeOn ? Math.max(s0, diagSince) : s0, b = s1, D = s1 - s0, cat = {}, iv = [];
+            if (a >= b)
+                return { stallMs: r3(D), measuredMs: 0, unattributedMs: r3(D), confidence: 'none', contributors: {}, topScopes: [], cpuProfiler: 'unavailable' };
             if (fzOn && frT && frIn && frD) {
                 var fi = [];
                 slice(frT, null, FR, frH, frW, a - 1000, b, fi);
@@ -1432,7 +1516,7 @@ window._lmProfilerNet = (function () {
                         continue;
                     iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
                     for (var k = 0; k < EXN; k++) {
-                        var sv = frD[o + 4 + k] * (cpu > 0 ? ovMs / cpu : 0);
+                        var sv = Math.min(ovMs, Math.max(0, frD[o + 4 + k] - (cpu - ovMs)));
                         if (sv > 0)
                             cat['frame.' + EXC[k]] = (cat['frame.' + EXC[k]] || 0) + sv;
                     }
@@ -1453,19 +1537,12 @@ window._lmProfilerNet = (function () {
                 }
             }
             var topScopes = scAnalyzeRange(a, b, cat, iv);
-            iv.sort(function (p, q) { return p[0] - q[0]; });
-            var measured = 0, ce = -Infinity;
-            for (var ii = 0; ii < iv.length; ii++) {
-                var p0 = iv[ii][0], p1 = iv[ii][1];
-                if (p0 > ce) {
-                    measured += p1 - p0;
-                    ce = p1;
-                }
-                else if (p1 > ce) {
-                    measured += p1 - ce;
-                    ce = p1;
-                }
-            }
+            var scopedMs = intervalUnion(iv);
+            /* Consume entries already queued, even if the observer callback has not run yet. */
+            ltDrain();
+            ltIntervals(a, b, iv);
+            var measured = intervalUnion(iv);
+            var anonymousTaskMs = Math.max(0, measured - scopedMs);
             var topMs = 0, contrib = {};
             var keys = Object.keys(cat).filter(function (k) { return /^[a-zA-Z0-9._:-]{1,48}$/.test(k); });
             keys.sort(function (x, y) { return cat[y] - cat[x]; });
@@ -1474,8 +1551,18 @@ window._lmProfilerNet = (function () {
                 if (cat[n2] > topMs)
                     topMs = Math.min(D, cat[n2]);
             }
-            var share = D > 0 ? topMs / D : 0;
-            var conf = !topMs ? 'none' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
+            /* A browser long task establishes main-thread occupancy, not its JS caller.
+             * Report only coverage outside named spans, without increasing causal confidence. */
+            if (anonymousTaskMs > 0) {
+                if (Object.keys(contrib).length >= 24)
+                    delete contrib[keys[23]];
+                contrib['browser.longtask'] = r3(Math.min(D, anonymousTaskMs));
+            }
+            var exactTopMs = 0;
+            for (var ti = 0; ti < topScopes.length; ti++)
+                exactTopMs = Math.max(exactTopMs, topScopes[ti].exclusiveMs);
+            var share = D > 0 ? exactTopMs / D : 0;
+            var conf = !exactTopMs ? 'none' : scDroppedUntil > a || ltDroppedUntil > a ? 'low' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
             return {
                 stallMs: r3(D),
                 measuredMs: r3(Math.min(measured, D)),
@@ -1483,7 +1570,8 @@ window._lmProfilerNet = (function () {
                 confidence: conf,
                 contributors: contrib,
                 topScopes: topScopes,
-                cpuProfiler: fzOn ? jsProfState : 'unavailable'
+                /* No sampled CPU trace is consumed by this interval summary. */
+                cpuProfiler: 'unavailable'
             };
         },
         stop: function () {
@@ -1547,7 +1635,8 @@ window._lmProfilerNet = (function () {
                 notes: 'times in ms from each stall start; kind 0 drawn, 1 FPS-limit skip, 2 Replay hold, 3 failed; contributors are observed overlaps, not root causes; the unattributed interval includes the idle wait for the next refresh' // i18n-ok: developer report JSON
             });
         },
-        reset: function () { pOn = false; fzDisarm(); incs = []; fzDrop = 0; frH = 0; frW = 0; evH = 0; evW2 = 0; }
+        reset: function () { pOn = false; fzDisarm(); incs = []; fzDrop = 0; frH = 0; frW = 0; evH = 0; evW2 = 0; scReset(); fzSince = performance.now(); if (diagScopeOn)
+            diagSince = fzSince; ltHead = 0; ltCount = 0; ltDroppedUntil = 0; ltSince = fzSince; }
     };
     /** @type {LmClientNet} */
     var api = {
@@ -1954,7 +2043,12 @@ window._lmProfilerNet = (function () {
             fgTs = ts;
             if (ts <= now)
                 put(RLAG, now - ts);
-            lastIv = cap > 0 ? 1000 / cap : 0;
+            var nextIv = cap > 0 ? 1000 / cap : 0;
+            if (nextIv !== lastIv) {
+                lastIv = nextIv;
+                capBudgetAt = ts;
+                budgetReset(BHZ.length);
+            }
             if (lastTs > 0) {
                 var g = ts - lastTs;
                 /* PROF-09: a break by its kind; a visible forward gap past the cadence is a stall (its interval
@@ -1978,7 +2072,7 @@ window._lmProfilerNet = (function () {
                         RH[((g - 2) * 20) | 0]++;
                         rhN++;
                     }
-                    if (expHz > 0) {
+                    if (expHz > 0 && lastTs >= refreshBudgetAt) {
                         /* diagnostic only (D-01): a whole number of expected periods, within min(1 ms, 15 %) */
                         var p = 1000 / expHz, k = Math.max(1, Math.round(g / p));
                         if (Math.abs(g - k * p) <= Math.min(1, 0.15 * p))
@@ -2041,6 +2135,7 @@ window._lmProfilerNet = (function () {
                 else if (skipped === 2) {
                     rafHold++;
                     fgSubTs = 0;
+                    lastSubTs = 0;
                 }
                 if (fzOn)
                     frRec(t0, -1, skipped === 2 ? 2 : 1);
@@ -2048,7 +2143,7 @@ window._lmProfilerNet = (function () {
             else {
                 var cb = performance.now() - t0;
                 put(RCPU, cb);
-                overBudget(-1, cb);
+                overBudget(-1, cb, t0);
                 excEnd(cb);
                 if (fzOn) {
                     frRec(t0, cb, 0);
@@ -2097,13 +2192,16 @@ window._lmProfilerNet = (function () {
                 stallsPerMinute: fgMs >= 1000 ? r3(stN[1] / (fgMs / 60000)) : null, worldAge: wa ? wa.p95 : null };
         },
         setExpectedRafHz: function (hz) {
-            if (hz === null) {
-                expHz = 0;
-                return true;
-            }
-            if (typeof hz !== 'number' || !isFinite(hz) || hz < 1 || hz > 1000)
+            if (hz !== null && (typeof hz !== 'number' || !isFinite(hz) || hz < 1 || hz > 1000))
                 return false;
-            expHz = hz;
+            var nextHz = hz === null ? 0 : hz;
+            if (nextHz !== expHz) {
+                expHz = nextHz;
+                refreshBudgetAt = performance.now();
+                budgetReset(BHZ.length + 1);
+                rafAl = 0;
+                rafUn = 0;
+            }
             return true;
         },
         /* a tile queue message's wait (ms) at the start of its handling; at: when it was queued
@@ -2427,6 +2525,8 @@ window._lmProfilerNet = (function () {
             lastSubTs = 0;
             lastIv = 0;
             expHz = 0;
+            capBudgetAt = 0;
+            refreshBudgetAt = 0;
             rafDisc = 0;
             rafSkip = 0;
             rafAl = 0;
@@ -2489,9 +2589,7 @@ window._lmProfilerNet = (function () {
             i2sDisc = 0;
             prDisc = 0;
             inFocus = 0;
-            scH = 0;
-            scW = 0;
-            scDepth = 0;
+            scReset();
         }
     };
     return api;
