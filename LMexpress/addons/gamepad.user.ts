@@ -351,6 +351,9 @@ function keyDown(this: string | number | null): void {
 function keyUp(this: string | number | null): void {
   var code = ~~(this as unknown as number), cmd = LM_BUTTON_CMDS[code];
   if (cmd && activeCmds[cmd]) { sendCommand(cmd, 'up'); return; }
+  /* #272 HK-272-R04: a release whose press this add-on no longer holds (a late or second touchend / touchcancel after
+   * blur, a hidden tab or pagehide released it) sends nothing: it would end another hold of that key */
+  if (!activeKeys[code]) return;
   dispatchKey('keyup', code);
 }
 

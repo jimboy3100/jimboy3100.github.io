@@ -5201,11 +5201,16 @@ if (groups.on()) {
                  * the level, also beside a known row of that nick; a real mass 1 stays proportional */
                 extUnknown: gain([{ nick: 'Owner', mass: 1, _lmMassUnknown: true }], 'Owner', true),
                 extUnknownSame: gain([{ nick: 'Owner', mass: 100 }, { nick: 'Owner', mass: 1, _lmMassUnknown: true }], 'Owner', true),
-                realOne: gain([{ nick: 'Owner', mass: 1 }], 'Owner', true)
+                realOne: gain([{ nick: 'Owner', mass: 1 }], 'Owner', true),
+                /* #255 R45 (review 7754735203): a Multibox owner's row whose blocks were all lost (R44: his record's player
+                 * alone, _lmAggExact false) is heard at the level, beside a named known player too; a plain row stays proportional */
+                lostBlocks: gain([{ nick: 'Owner', mass: 100, _lmAggExact: false }], 'Owner', true),
+                lostNamed: gain([{ nick: 'Owner', mass: 100, _lmAggExact: false }, { nick: 'Two', mass: 100 }], 'Two', true)
             };
             const near42 = (a, b) => Math.abs(a - b) < 1e-6;
             check('video skins (#255 R42): an unnamed first player\'s mass is never the row nick\'s (same-nick units in either focus and a dead P1: the level, proportional on or off); a named or single player\'s known mass stays proportional', near42(g42.p1Head, LEVEL) && near42(g42.p2Head, LEVEL) && near42(g42.deadP1, LEVEL) && near42(g42.plain, LEVEL) && near42(g42.named, KNOWN) && near42(g42.single, KNOWN), JSON.stringify(g42));
             check('video skins (#255 R43): an external row of unknown mass (_lmMassUnknown, placeholder mass 1) is heard at the level, alone or beside a known row of that nick; a real mass 1 stays proportional', near42(g42.extUnknown, LEVEL) && near42(g42.extUnknownSame, LEVEL) && near42(g42.realOne, LEVEL * Math.sqrt(1 / 2.4) * 0.01), JSON.stringify(g42));
+            check('video skins (#255 R45): a Multibox owner\'s row whose blocks were all lost (not exact) is heard at the level, not by his record player\'s mass; another named known player and a plain row stay proportional', near42(g42.lostBlocks, LEVEL) && near42(g42.lostNamed, KNOWN) && near42(g42.single, KNOWN), JSON.stringify(g42));
         }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
          * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a
