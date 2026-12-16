@@ -61,6 +61,8 @@ interface LmErrorGroup { key: string; kind: string; cls: string; src: string; te
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
 interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
+type LmDiagSettingPrimitive = boolean | number | string;
+interface LmDiagSettingsSnapshot { effective: Record<string, LmDiagSettingPrimitive>; savedDiff?: Record<string, LmDiagSettingPrimitive>; nonDefault?: Record<string, LmDiagSettingPrimitive> }
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number }
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;

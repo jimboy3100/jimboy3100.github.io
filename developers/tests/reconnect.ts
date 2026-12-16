@@ -14330,6 +14330,20 @@ groups.on() && (function teamRelayTransports(): void {
             !!pageApi && FakeWs.all.length === 0 && gum === 0 && els.get('vp-server')!.value === 'tok1' && els.get('vp-tag')!.value === 'TAG' &&
             els.get('vp-party')!.value === 'P1' && els.get('vp-pass')!.value === '' && historyCalls.length === 1,
             JSON.stringify({ api: !!pageApi, ws: FakeWs.all.length, gum, history: historyCalls.length }));
+        {
+            /* #246 Legend Voice userscript (legend-voice.user.js): agar.io only, nothing on a Legend Mod page; it loads this
+             * page's own adapter and core by URL (no second voice), listens on join (data-listen-on-join), picks the room from
+             * the party address, and never touches the game's socket */
+            const usSrc = rdv('LMexpress/addons/legend-voice.user.js');
+            const us = require(path.join(root, 'LMexpress/addons/legend-voice.user.js')) as { HOST: string; SCRIPTS: string[]; DEFAULT_ROOM: string; partyFromHash(h: string): string; roomServer(s: string): string };
+            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the page adapter and shared core by URL, the party of the address as the room, no game socket',
+                /\/\/ @match\s+https:\/\/agar\.io\/\*\n/.test(usSrc) && /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/legend-voice\.user\.js\n/.test(usSrc) &&
+                /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/WebSocket|\?v=/.test(usSrc) && /data-listen-on-join/.test(usSrc) &&
+                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,lib/lm-voice-page.js' &&
+                us.partyFromHash('#ab12cd') === 'AB12CD' && us.partyFromHash('#join=xyz') === '' && us.partyFromHash('') === '' &&
+                us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ') === '6aav8jr',
+                JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
+        }
 
         const ops = (w: FakeWs): number[] => w.sent.map((b) => b[0]!);
         const is48 = (b: Uint8Array, sub: number): boolean => b[0] === 48 && b[1] === sub;
@@ -14365,6 +14379,17 @@ groups.on() && (function teamRelayTransports(): void {
             FakePc.all.length === 2 && kinds(pcB) === 'audio,video' && kinds(pcC) === 'audio' && stun(pcB) &&
             JSON.stringify(pcB!.tr[1]!.prefs) === JSON.stringify([{ mimeType: 'video/VP8' }]) && w1.sent.filter((b) => is48(b, 4)).length === 2,
             JSON.stringify({ pcs: FakePc.all.length, b: kinds(pcB), c: kinds(pcC) }));
+        {
+            /* #246 userscript: the speaker volume of everyone scales each person's own volume (the shared core) */
+            const vm2 = pageApi!.mesh as unknown as { setOutputVolume(v: number): void; setPeerVolume(id: string, v: number): void; peers: Map<string, { audio: { volume: number } }> };
+            vm2.setPeerVolume('b1', 0.5);
+            vm2.setOutputVolume(0.5);
+            const vb = vm2.peers.get('b1')!.audio.volume, vc = vm2.peers.get('c2')!.audio.volume;
+            vm2.setOutputVolume(1);
+            vm2.setPeerVolume('b1', 1);
+            check('#246 Legend Voice: the speaker volume scales every person\'s volume and goes back', vb === 0.25 && vc === 0.5 && vm2.peers.get('b1')!.audio.volume === 1,
+                JSON.stringify({ vb, vc }));
+        }
 
         click('vp-cam');
         await tick3();
@@ -15489,9 +15514,12 @@ groups.on() && (function teamRelayTransports(): void {
         const live = (ms: number): number => timers.filter((t) => !t.done && t.ms === ms).length;
         class FakeWs {
             static all: FakeWs[] = [];
+            /* #245 CAM-R17: set, the constructor throws (a page that may not open the socket); tries counts every attempt */
+            static refuse = false;
+            static tries = 0;
             url: string; readyState = 0; binaryType = ''; bufferedAmount = 0; sent: Uint8Array[] = [];
             onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null; onerror: (() => void) | null = null;
-            constructor(url: string) { this.url = url; FakeWs.all.push(this); }
+            constructor(url: string) { FakeWs.tries++; if (FakeWs.refuse) throw new Error('SecurityError'); this.url = url; FakeWs.all.push(this); }
             send(b: ArrayBuffer) { this.sent.push(new Uint8Array(b.slice(0))); }
             close() { this.readyState = 3; }
             open() { this.readyState = 1; if (this.onopen) this.onopen(); }
@@ -16238,6 +16266,20 @@ groups.on() && (function teamRelayTransports(): void {
         const gum9 = gumCalls.length;
         check('#245 camera skins: the relay\'s TURN credentials are renewed before they expire in the camera scope (the core\'s bounded renewal), with no camera started',
             !!renewT && asks() === ask0 + 1 && gumCalls.length === gum9 && !cam!.state().sending, JSON.stringify({ renew: renewT && renewT.ms, asks: asks() - ask0 }));
+        /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
+         * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
+         * ticks start no attempt of their own, before or after */
+        setting('cameraSkinsReceive', false);
+        FakeWs.refuse = true;
+        const tries17 = FakeWs.tries;
+        setting('cameraSkinsReceive', true);
+        const r17: number[] = [];
+        for (const ms of [2000, 4000, 8000, 16000, 32000]) { fire(1000); fire(1000); fire(ms); r17.push(FakeWs.tries - tries17); }
+        for (let i = 0; i < 10; i++) fire(1000);
+        r17.push(FakeWs.tries - tries17);
+        FakeWs.refuse = false;
+        check('#245 camera skins (CAM-R17): a socket that cannot be made on a first receive-only join is retried by the bounded backoff only (6 attempts in all, then given up); the 1 s ticks add none',
+            r17.join() === '2,3,4,5,6,6' && !cam!.state().connected, JSON.stringify({ r17, st: cam!.state() }));
         setting('cameraSkinsReceive', false);
     })());
     {
@@ -19317,6 +19359,30 @@ groups.on() && (function teamboardIdentity(): void {
         }
         check('#255 R41 (review 7747996565, real displayTop5, skinned style): the mass bars share the known remote mass: known 1,000 and unknown 100%/0%, unknown alone 0%, a known 1 and unknown 100%/0%, the unknown row known again (500) 66.67%/33.33%',
             bars.join(';') === '100.00,0.00;0.00;100.00,0.00;66.67,33.33', bars.join(';'));
+        /* #255 R44 (review 7753628430): every block of a living owner expired with none ending it: his row keeps his
+         * record's 600 shown approximate ([~600], team total approximate); a version ended by an empty block or an owner
+         * whose blocks never came (or whose death reset them) shows the plain 600, in both styles */
+        const r44: string[] = [];
+        let last44 = 'none';
+        a['_lmTop5Write'] = (html: string, _m: number, _c: number, ap?: boolean) => {
+            last44 = (html.replace(/<[^>]*>/g, ' ').match(/\[~?\d+\]/g) || []).join('') + '/' + !!ap;
+        };
+        const expired = () => Object.assign(snap(), { v1: Object.assign(snap().v1, { at: now - 4000 }) });
+        const ended = () => Object.assign(snap(), { v1: null, e1: { gen: 2, sure: true, head: 600, key: '1,1,600', at: now, slots: [] } });
+        const never = () => Object.assign(snap(), { v1: null });
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            for (const mk of [expired, ended, never]) {
+                a.teamPlayers = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 600, alive: true, lbgpi: 0, updateTime: Date.now(), _lmTeamSnap: mk() } as unknown as Row];
+                a['_lmTeamUnits'] = [];
+                a.top5 = [];
+                last44 = 'none';
+                a.updateTeamPlayers();
+                r44.push(last44);
+            }
+        }
+        check('#255 R44 (review 7753628430, real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): all blocks of a living owner expired unresolved shows his record\'s mass approximate [~600]; a version ended by an empty block or no blocks ever shows the plain [600]',
+            r44.join(';') === '[~600]/true;[600]/false;[600]/false;[~600]/true;[600]/false;[600]/false', r44.join(';'));
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];

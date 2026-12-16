@@ -667,6 +667,13 @@
       "note": "userscript for Delta, its own page: the key that opens the player search (#272)"
     },
     {
+      "key": "lmVoicePageNick",
+      "owner": "LMexpress/addons/legend-voice.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "Legend Voice userscript on plain agar.io and the /voice/ page (#246), outside the game and its one store: the voice nickname"
+    },
+    {
       "key": "mystery-skin-maker-lang",
       "owner": "tools/mystery-skin-maker/skin-maker.ts",
       "domain": "addon",
@@ -2744,6 +2751,7 @@
       "LM_Server_History": "a public add-on userscript reads and writes it by name",
       "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
       "lmDeltaSearchKey": "a public add-on userscript reads and writes it by name",
+      "lmVoicePageNick": "a userscript on plain agar.io and a standalone page, where no Legend Mod store runs: the voice nickname",
       "mystery-skin-maker-lang": "a standalone tool page outside the game (no one store there): its EN / FR choice",
       "lm-stale-page-reload": "read before the one store exists (first core file): the reload-once guard of an old saved page",
       "lmBadges": "retired: only removed by the cleanup, never written",

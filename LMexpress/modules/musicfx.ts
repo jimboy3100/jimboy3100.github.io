@@ -1050,12 +1050,17 @@
             document.head.appendChild(st);
         }
         renderPanel();
-        /* the switch itself (a click, never an import or a profile) starts or stops the radio */
-        var sw = document.getElementById('musicFx');
-        if (sw && !(sw as HTMLElement & { _lmMfx?: boolean })._lmMfx) {
-            (sw as HTMLElement & { _lmMfx?: boolean })._lmMfx = true;
-            sw.addEventListener('change', function () {
-                root.setTimeout(function () { if (enabled()) start(); else stop(); renderPanel(); }, 0);
+        /* the switch itself (a click, never an import or a profile) starts or stops the radio. #243 MFX-R25: a value
+         * only shown on the switch (app-menu.js _lmOptionUi marks its change _lmShown) starts nothing, and a
+         * toggle starts the radio only when it turned the switch on and Music FX is still on when it runs (a later
+         * toggle off is not undone by an older queued one); any change with Music FX off stops it */
+        var sw = document.getElementById('musicFx') as (HTMLInputElement & { _lmMfx?: boolean; _lmShown?: boolean }) | null;
+        if (sw && !sw._lmMfx) {
+            var box = sw;
+            box._lmMfx = true;
+            box.addEventListener('change', function () {
+                var byPlayer = !box._lmShown && !!box.checked;
+                root.setTimeout(function () { if (!enabled()) stop(); else if (byPlayer) start(); renderPanel(); }, 0);
             });
         }
     }

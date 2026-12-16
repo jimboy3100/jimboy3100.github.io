@@ -443,10 +443,13 @@
         }
         /* LL-R34: the pass's cursor moves to next (kept in the queue record); null: the pass reached the ledger's end on
          * this page (the next page load walks it again) */
-        function passTo(mk: string, next: string | null): void {
+        /* LL-R41: false when the cursor could not be stored; the pass is then not counted as moved on this page either */
+        function passTo(mk: string, next: string | null): boolean {
             const x = readQueue(env.read(KEY_QUEUE));
-            if (next === null) { passed.set(mk, passStart.has(mk) ? passStart.get(mk) as number : -1); passStart.delete(mk); delete x.pass[mk]; } else x.pass[mk] = next;
-            env.write(KEY_QUEUE, x);
+            if (next === null) delete x.pass[mk]; else x.pass[mk] = next;
+            if (!env.write(KEY_QUEUE, x)) return false;
+            if (next === null) { passed.set(mk, passStart.has(mk) ? passStart.get(mk) as number : -1); passStart.delete(mk); }
+            return true;
         }
         function ledgerEpoch(): number {
             const D = env.daily();
@@ -501,13 +504,14 @@
             else if (!passStart.has(mk)) passStart.set(mk, -1);
             if (cursor === null && h.awards.length) return { scope, ...h, next: head.next };
             let before: string | null = cursor;
-            if (cursor === null) { passTo(mk, head.next); before = head.next; }
+            /* LL-R41: a cursor that cannot be stored ends the slice (nothing more: the same pages are not read again and again) */
+            if (cursor === null) { if (!passTo(mk, head.next)) return none; before = head.next; }
             for (let reads = 1; reads < AWARD_PASS_PAGES && before !== null; reads++) {
                 const pg = await D.history(before, AWARD_PAGE);
                 if (pg.scope !== scope || !valid()) return none;
                 const x = unsent(pg);
                 if (x.awards.length) return { scope, ...x, next: pg.next };
-                passTo(mk, pg.next);
+                if (!passTo(mk, pg.next)) return none;
                 before = pg.next;
             }
             /* LL-R37: the budget ran out before the ledger's end: not done, only nothing to send in this slice.
@@ -528,19 +532,25 @@
             return { u, ns, batch, lives: lv, awards: aw ? aw.awards : [], ids: aw ? aw.ids : [], scope: aw && aw.awards.length ? aw.scope : '', enrol };
         }
         /* the profile is published under the game nick once per page and nick (records first: no empty career) */
-        async function publish(login: LmLegacyLogin, ep: number): Promise<void> {
+        /* LL-R42: false when the publication was sent, is still wanted and failed for a reason worth a retry (no
+         * answer, 408, 429, 5xx): the caller retries it by the bounded backoff */
+        async function publish(login: LmLegacyLogin, ep: number): Promise<boolean> {
             const u = hash(login.user), nick = env.nick().trim().slice(0, 24);
-            if (!nick || published.get(u) === nick) return;
+            if (!nick || published.get(u) === nick) return true;
             /* LL-R07: sent only in its turn, and only while still wanted (no withdrawal of this login waits, also
              * one of another tab: the shared record) */
+            let asked = false;
             const r = await visibly(function (): Promise<Answer> {
                 if (ep !== epoch || !same(login, env.login()) || !since(login, false) || enrolment().hide[u]) return Promise.resolve(null);
+                asked = true;
                 return env.request('POST', 'profile', JSON.stringify({ public: true, nick, ranked: true }), login);
             });
-            if (ep !== epoch || !same(login, env.login())) return;
+            if (ep !== epoch || !same(login, env.login())) return true;
             if (r && r.status === 200) published.set(u, nick);
             else if (r && r.status === 410) fence(login);
             else if (withdrawnAnswer(r)) withdrawnElsewhere(login);
+            else if (asked && retryable(r)) return false;
+            return true;
         }
         async function sync(): Promise<string> {
             if (busy) { again = true; return 'busy'; }
@@ -574,7 +584,8 @@
                      * or the ledger's end) */
                     if (!p) {
                         state = 'idle';
-                        if (!enrolment().enrol[u]) await publish(login, ep);
+                        /* LL-R42: a publication that failed (still wanted) is tried again by the bounded backoff */
+                        if (!enrolment().enrol[u] && !(await publish(login, ep)) && valid()) return (end = later());
                         if (out.more && valid()) { soon(SYNC_DELAY_MS); return (end = 'more'); }
                         return (end = 'idle');
                     }
@@ -593,26 +604,34 @@
                  * was dropped with the switch; the answer changes nothing here */
                 if (!valid()) return (end = ep === epoch ? 'moved' : 'cancelled');
                 q = readQueue(env.read(KEY_QUEUE));
-                const drop = function (): void {
+                /* LL-R41: true once the acknowledgement is stored */
+                const drop = function (): boolean {
                     const lifeIds = new Set(sent.lives.map(l => l[0]));
                     q.items = q.items.filter(x => !(x.u === u && lifeIds.has(x.l[0])));
                     if (sent.ids.length) { const mk = u + '|' + sent.scope; q.acked[mk] = (q.acked[mk] || []).concat(sent.ids).slice(-ACKED_MAX); }
                     if (q.pending && q.pending.batch === sent.batch) q.pending = null;
-                    env.write(KEY_QUEUE, q);
+                    return env.write(KEY_QUEUE, q);
                 };
                 if (r && r.status === 200) {
-                    drop();
+                    /* LL-R41: an acknowledgement that cannot be stored is not settled: the batch stays pending (the same
+                     * batch id goes again, the server takes it once), the pass does not move, and the bounded backoff
+                     * retries it, not the cadence of a successful sync */
+                    if (!drop()) return (end = later());
                     /* the pass moves on only now, after the acknowledgement */
-                    if (passNext !== undefined) { passTo(u + '|' + sent.scope, passNext); passAfter.delete(sent.batch); }
+                    if (passNext !== undefined) { if (!passTo(u + '|' + sent.scope, passNext)) return (end = later()); passAfter.delete(sent.batch); }
                     if (sent.enrol) { const e = enrolment(); delete e.enrol[u]; env.write(KEY_CONSENT, e); }
                     failures = 0; lastOk = env.now(); state = 'idle';
-                    await publish(login, ep);
+                    const shown = await publish(login, ep);
                     if (!valid()) return (end = 'done');
                     /* lives still queued, or an award pass still going (LL-R34: one batch a delay, never a burst; LL-R40:
                      * also after a batch without awards, so a life never takes the pass's continuation) */
-                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || passOpen(u)) soon(SYNC_DELAY_MS);
+                    const more = readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || passOpen(u);
+                    if (more) soon(SYNC_DELAY_MS);
                     /* LL-R30: an open Legend tab shows the accepted batch (one read, no polling) */
                     if (env.synced) env.synced();
+                    /* LL-R42: a failed publication with nothing else to send is retried by the bounded backoff (the next
+                     * batch's sync publishes it otherwise) */
+                    if (!shown && !more) return (end = later());
                     return (end = 'done');
                 }
                 if (r && r.status === 410) { fence(login); return (end = 'deleted'); }

@@ -732,6 +732,8 @@ var LmVoiceCoreLib = (function () {
         private videoRebuilt = new Map<string, string>();
         private videoRecheckTimers = new Map<string, ReturnType<typeof setTimeout>>();
         playbackBlocked = false;
+        // the speaker volume of every person together (0-1), times each person's own volume (#246 userscript)
+        outputVolume = 1;
         private videoFn: () => boolean;
         private confirmTimer: ReturnType<typeof setTimeout> | null = null;
         private offRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1155,6 +1157,14 @@ var LmVoiceCoreLib = (function () {
             this.onUpdateFn();
         }
 
+        setOutputVolume(value: number): void {
+            if (!isFinite(value)) return;
+            this.outputVolume = Math.max(0, Math.min(1, value));
+            var self = this;
+            this.peers.forEach(function (p) { self.syncAudioOutput(p); });
+            this.onUpdateFn();
+        }
+
         setPeerMuted(id: string, muted: boolean): void {
             var pref = this.peerPrefs.get(id) || { volume: 1, muted: false };
             pref.muted = muted;
@@ -1541,7 +1551,7 @@ var LmVoiceCoreLib = (function () {
         }
 
         private syncAudioOutput(p: MeshPeer): void {
-            p.audio.volume = p.volume;
+            p.audio.volume = p.volume * this.outputVolume;
             p.audio.muted = this.deafened || p.localMuted || this.isBlockedNickFn(p.nick);
         }
 

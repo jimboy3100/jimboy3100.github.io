@@ -26,6 +26,7 @@
         errType?: string; stackTotal?: number; cause?: string[]; ops?: string[];
         stateDto?: Record<string, string>; decision?: Record<string, string | boolean>;
         metaBuild?: string; metaContext?: string; metaAt?: string[];
+        settings?: { effective: Record<string, boolean | number | string>; savedDiff?: Record<string, boolean | number | string>; nonDefault?: Record<string, boolean | number | string> } | null;
         reportSchema?: number; serverSchemaVersion?: number;
         quality?: Record<string, string>; differential?: string;
         places?: Array<{ frame: string; module: string; ts: string }>;
@@ -285,7 +286,7 @@
             boxCell.appendChild(box);
             tr.appendChild(boxCell);
             const cells: Array<[string, string]> = [[statusWord(i), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
-                [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
+            [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells) tr.appendChild(make('td', text, cls));
             /* a click or Enter/Space toggles details; fetch full release-mapped incident on selection */
             const pick = (): void => {
@@ -424,8 +425,8 @@
         const top = frames.length ? /^([^:]+):(\d+)(?::(\d+))?(?: (.+))?$/.exec(frames[0] || '') : null;
         line(dl, t('d.file', 'File / function / line:column'), top ? top[1] + ' / ' + (top[4] || NA) + ' / ' + top[2] + ':' + (top[3] || '?')
             : first ? i.src + ' / ' + NA
-            : i.producer ? i.producer + ' (registered site; no stack frame captured)'
-            : NA);
+                : i.producer ? i.producer + ' (registered site; no stack frame captured)'
+                    : NA);
         const stack = make('div');
         for (const f of frames.slice(0, 10)) {
             const pl = places.find((p) => p.frame === f);
@@ -540,15 +541,31 @@
         } else {
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (historical v1 report)');
         }
+        if (i.settings && i.settings.effective) {
+            const setBox = make('details');
+            setBox.setAttribute('open', '');
+            const effKeys = Object.keys(i.settings.effective);
+            const ndMap = i.settings.nonDefault || {};
+            const ndKeys = Object.keys(ndMap);
+            const sdMap = i.settings.savedDiff || {};
+            const sdKeys = Object.keys(sdMap);
+            setBox.appendChild(make('summary', fmt(effKeys.length) + ' safe settings captured (' + fmt(ndKeys.length) + ' customized' + (sdKeys.length ? ', ' + fmt(sdKeys.length) + ' overridden' : '') + ')' + metaTag));
+            if (ndKeys.length) setBox.appendChild(make('div', 'Customized: ' + ndKeys.map((k) => k + '=' + String(ndMap[k])).join(', ')));
+            if (sdKeys.length) setBox.appendChild(make('div', 'Saved != effective: ' + sdKeys.map((k) => k + '=' + String(sdMap[k])).join(', ')));
+            setBox.appendChild(make('div', 'All effective JSON: ' + JSON.stringify(i.settings.effective)));
+            line(dl, t('d.settingsSnapshot', 'Player settings JSON'), setBox);
+        } else {
+            line(dl, t('d.settingsSnapshot', 'Player settings JSON'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (not included in this batch)');
+        }
         if (i.evidenceState) {
             const evBox = make('div');
             const partialReason = [i.evidenceMissing ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing)) : '',
-                i.evidenceIncomplete ? t('d.evIncomplete', '{0} missing required fields').replace('{0}', fmt(i.evidenceIncomplete)) : ''].filter(Boolean).join('; ');
+            i.evidenceIncomplete ? t('d.evIncomplete', '{0} missing required fields').replace('{0}', fmt(i.evidenceIncomplete)) : ''].filter(Boolean).join('; ');
             const summaryTxt = i.evidenceState === 'complete' ? t('d.evComplete', 'Complete')
                 : i.evidenceState === 'truncated' ? t('d.evTruncated', 'Truncated (bounded overflow shapes omitted)')
-                : i.evidenceState === 'partial'
-                    ? (partialReason || t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0)))
-                    : t('d.evNone', 'Symptom only: these versions sent no evidence');
+                    : i.evidenceState === 'partial'
+                        ? (partialReason || t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0)))
+                        : t('d.evNone', 'Symptom only: these versions sent no evidence');
             evBox.appendChild(make('div', summaryTxt + (i.evidenceOther ? ' (+' + fmt(i.evidenceOther) + ' overflow shapes)' : '')));
             const samples = (i.evidence || []).slice(0, 6);
             if (samples.length) {
@@ -570,10 +587,10 @@
         line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential || NA);
         const unknowns = i.src === 'perf.long-task' ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
             : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
-            : first && !pin ? t('d.unkBuild', 'Release commit unverified; classic build emits built .js line numbers only (no TS line map).')
-            : first ? t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).')
-            : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
-            : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
+                : first && !pin ? t('d.unkBuild', 'Release commit unverified; classic build emits built .js line numbers only (no TS line map).')
+                    : first ? t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).')
+                        : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
+                            : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
         line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
         /* #264 DCE-18: collapsible complete sanitized diagnostic JSON dossier */
         const stateSettings: Record<string, string> = {};
@@ -623,7 +640,7 @@
                 missingReason: frames.length ? '' : missingStackReason
             },
             state: Object.keys(stateRuntime).length ? stateRuntime : null,
-            settings: Object.keys(stateSettings).length ? stateSettings : null,
+            settings: i.settings || (Object.keys(stateSettings).length ? { effective: stateSettings } : null),
             blockingDecision: i.decision || null,
             operationChain: i.ops || [],
             episodeEvidence: {

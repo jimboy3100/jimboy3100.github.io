@@ -26,6 +26,8 @@
     }
     interface Measured {
         ok: boolean; range: { from: string; to: string }; sessions: number;
+        /* the counters of the period the intake could not keep (its daily key cap, web-events.ts) */
+        overflow?: number;
         engagement: { sessions: number; visible: Array<{ seconds: number; sessions: number }> };
     }
     /* the channels of "Who sends people", in this order; own pages are not a source */
@@ -127,10 +129,11 @@
      * or above an earlier mark), and when no mark was seen at all (unfinished or missing marks look like short
      * visits), the cards show "—" (never clamped into a plausible number). Even nested daily totals are not one matched
      * cohort, so both cards are an aggregate estimate ("≈", sessions past the last mark at its edge, "30 min+"), never
-     * a bound, and the line under them says so (review 7748073096) */
+     * a bound, and the line under them says so (review 7748073096). WA-R13: a period with counters the intake could
+     * not keep (overflow) may miss marks, so its time is not known either: "—" */
     function timeOnSite(m: Measured): { average: string; median: string } | null {
         const total = m.engagement.sessions;
-        if (!(total >= MIN_TIME_SAMPLE)) return null;
+        if (!(total >= MIN_TIME_SAMPLE) || (m.overflow || 0) > 0) return null;
         const marks = m.engagement.visible.slice().sort((a, b) => a.seconds - b.seconds);
         const atLeast = [total];
         for (const v of marks) {
