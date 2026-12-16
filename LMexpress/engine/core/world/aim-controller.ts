@@ -250,8 +250,21 @@
              * Calculate the ordinary cursor every time so key release can
              * return to normal movement immediately.
              */
-            var pick = lmCoords.screenToDisplay(this, this.clientX as ScreenPx, this.clientY as ScreenPx,
-                this._lmCursorPick || (this._lmCursorPick = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, dx: 0, dy: 0 }));
+            var pick = this._lmCursorPick || (this._lmCursorPick = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, dx: 0, dy: 0 });
+            if (typeof lmCoords !== 'undefined' && lmCoords && typeof lmCoords.screenToDisplay === 'function') {
+                lmCoords.screenToDisplay(this, this.clientX as ScreenPx, this.clientY as ScreenPx, pick);
+            } else {
+                var cDr = typeof drawRender !== 'undefined' ? drawRender : null;
+                var cScale = Number.isFinite(this.viewScale) && Math.abs(this.viewScale) > 0.000001 ? this.viewScale : 1;
+                var cX = cDr && Number.isFinite(cDr.camX) ? cDr.camX : Number.isFinite(this.viewX) ? this.viewX : 0;
+                var cY = cDr && Number.isFinite(cDr.camY) ? cDr.camY : Number.isFinite(this.viewY) ? this.viewY : 0;
+                var hw = (Number.isFinite(this.canvasWidth) ? this.canvasWidth : window.innerWidth || 0) * 0.5;
+                var hh = (Number.isFinite(this.canvasHeight) ? this.canvasHeight : window.innerHeight || 0) * 0.5;
+                pick.dx = (Number.isFinite(this.clientX) ? this.clientX : hw) - hw;
+                pick.dy = (Number.isFinite(this.clientY) ? this.clientY : hh) - hh;
+                pick.x = (cX + pick.dx / cScale) as DisplayCoord;
+                pick.y = (cY + pick.dy / cScale) as DisplayCoord;
+            }
 
             var screenDX =
                 pick.dx;
