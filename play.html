@@ -201,7 +201,11 @@ var _lmBootMessages = {
     boot.style.backgroundColor = panel;
     boot.style.color = ink;
     // Same quoted URL policy as _lmCssUrl: use CSSOM, never inject a saved URL into HTML.
-    const bg = typeof th['menuBg'] === 'string' ? th['menuBg'].trim() : 'https://i.imgur.com/oNKOdq4.png';
+    /* the default menu picture from Legend Mod's own server: Imgur refuses it on agar.io (403), so a saved theme
+     * that names its Imgur address gets the same picture from here too */
+    const bootImage = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/menu-bg.webp';
+    const savedBg = typeof th['menuBg'] === 'string' ? th['menuBg'].trim() : bootImage;
+    const bg = /^https:\/\/i\.imgur\.com\/oNKOdq4\.png$/i.test(savedBg) ? bootImage : savedBg;
     if (bg && !/[\u0000-\u001f\u007f\\]/.test(bg) &&
         (!/^[a-z][a-z0-9+.-]*:/i.test(bg) || /^(?:https?:|blob:|data:image\/)/i.test(bg))) {
         boot.style.backgroundImage = 'url("' + bg.replace(/"/g, '\\"') + '")';
