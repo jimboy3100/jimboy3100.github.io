@@ -60,7 +60,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
   retry; before the server's border it hides that Private list entry for the session (`_lmDeltioListHide`).
   Every refusal or failure is logged with `[delt.io]`.
   `LM.delta` (same file, one owner) is the player's Delta account and P1's Delta items, for the Delta HUD panel:
-  `account.signIn(email, password)`, `signUp(email, password, name)`, `signInGoogle()`, `signOut()`, `refresh()`,
+  `account.signInGoogle()` (Google is Delta's only sign-in), `signOut()`, `refresh()`,
   `signedIn`, `name`, `pending` call Delta's better-auth at `api.delt.io/api/auth` as Delta's client does
   (credentials included, bearer token, `set-auth-token`); the token is kept only in `lmDeltaAuth` (sensitive, never
   exported or synced) and sent as Delta's [100][token\0] after the hello of every delt.io player socket.

@@ -1019,9 +1019,10 @@ var LM_DELTIO_PING_MS = 3000;
     /* ---- LM.delta: the player's Delta account and items (one owner, #267) ----
      * The account is Delta's own: its better-auth at api.delt.io, called as Delta's client calls it
      * (DeltaClient/js/Providers/Delta/DeltaApi.ts): credentials included, the bearer token in Authorization, a
-     * new token from the set-auth-token header. Email and password go only to that API and are never kept.
-     * Google: Delta's own popup (GoogleAuthApi.loginWithGoogle, Delta's client id), then its ID token to the
-     * same API; Google accepts that only on the origins Delta registered for its client.
+     * new token from the set-auth-token header. Sign-in is Google only, as at i.delt.io/login: Delta's own popup
+     * (GoogleAuthApi.loginWithGoogle, Delta's client id), then its ID token to the same API's /sign-in/social
+     * (DeltaApi.loginIdToken), so the account is the one Delta's client and shop use; Google accepts the popup
+     * only on the origins Delta registered for its client.
      * The token is a secret: kept only in lmDeltaAuth (never exported or synced: settings-io.ts
      * SYNC_SECRET_RE), sent only to api.delt.io and to delt.io game sockets (opcode 100 above).
      * The items are what the delt.io server sends P1's connection (71-73, 76); the player uses them by hand.
@@ -1164,7 +1165,7 @@ var LM_DELTIO_PING_MS = 3000;
             keep(r);
         }
         begin() { this.busy = true; return ++this.gen; }
-        /* the answer of a sign-in or sign-up: the token (header first, as Delta's onSuccess, then the body's) */
+        /* the answer of the Google sign-in: the token (header first, as Delta's onSuccess, then the body's) */
         signedWith(g, h) {
             if (g !== this.gen)
                 return result(false, 'cancelled');
@@ -1195,29 +1196,6 @@ var LM_DELTIO_PING_MS = 3000;
                     sendToken(x.sock, x.l);
             }
             return result(true, 'ok');
-        }
-        signIn(email, password) {
-            if (this.busy)
-                return Promise.resolve(result(false, 'busy'));
-            email = String(email || '').trim();
-            if (!email || !password)
-                return Promise.resolve(result(false, 'invalid'));
-            var g = this.begin(), self = this;
-            this.changed();
-            return api('/sign-in/email', 'POST', { email: email, password: String(password), rememberMe: true }, this.token())
-                .then(function (h) { return self.signedWith(g, h); });
-        }
-        signUp(email, password, name) {
-            if (this.busy)
-                return Promise.resolve(result(false, 'busy'));
-            email = String(email || '').trim();
-            var nm = String(name || '').trim().slice(0, 64) || email.split('@')[0] || '';
-            if (!email || !password)
-                return Promise.resolve(result(false, 'invalid'));
-            var g = this.begin(), self = this;
-            this.changed();
-            return api('/sign-up/email', 'POST', { email: email, password: String(password), name: nm }, '')
-                .then(function (h) { return self.signedWith(g, h); });
         }
         /* Delta's Google popup; call it from the click (a popup opened later is blocked) */
         signInGoogle() {
