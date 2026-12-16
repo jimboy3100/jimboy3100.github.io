@@ -1795,7 +1795,8 @@
                 }
                 /* Mass update interval (massUpdateInterval, as Cell.setMass for Canvas2D): a new
                  * text is shown only once the last one was shown that long */
-                var massMu = lmMassDisplayInterval(+defaultmapsettings.massUpdateInterval || 0, !!cell.isVirus);
+                var massMuCfg = +defaultmapsettings.massUpdateInterval || 0;
+                var massMu = typeof lmMassDisplayInterval === 'function' ? lmMassDisplayInterval(massMuCfg, !!cell.isVirus) : (massMuCfg > 0 ? massMuCfg : (cell.isVirus ? 0 : 150));
                 if (massMu > 0) {
                     var shownMap = this._lmMassShown || (this._lmMassShown = new WeakMap<LmCell, { txt: string; at: number }>());
                     var shown = shownMap.get(cell);

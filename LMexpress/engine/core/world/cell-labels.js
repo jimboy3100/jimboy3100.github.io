@@ -358,7 +358,8 @@ function lmVirusFill(size, mass, mother) {
                 this.chatCanvas = new irenderfromagario();
             }
             this.mass = ~~(mass * mass / 100);
-            var _lmMuMs = lmMassDisplayInterval(+defaultmapsettings.massUpdateInterval || 0, !!this.isVirus);
+            var _lmMuCfg = +defaultmapsettings.massUpdateInterval || 0;
+            var _lmMuMs = typeof lmMassDisplayInterval === 'function' ? lmMassDisplayInterval(_lmMuCfg, !!this.isVirus) : (_lmMuCfg > 0 ? _lmMuCfg : (this.isVirus ? 0 : 150));
             /* a mass drawn before a wall clock set back (a negative time since) is due: it froze until the clock caught up */
             var _lmMuAge = Date.now() - this._lmMassAt;
             var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && _lmMuAge >= 0 && _lmMuAge < _lmMuMs);

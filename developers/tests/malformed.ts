@@ -3786,6 +3786,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     /* the virus mass display helpers of cell-labels.js (#275), before the cell class in the rebuild */
     const vFrom = src.indexOf('var LM_VIRUS_SPLIT_MASS'), vFill = src.indexOf('function lmVirusFill(');
     if (vFrom >= 0 && vFill > vFrom) vm.runInContext(src.slice(vFrom, src.indexOf('\n}\n', vFill) + 3), g);
+    vm.runInContext(sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-helpers.js'), 'app-helpers.js').symbol('lmMassDisplayInterval'), g);
     g['_DEATH_SLOWMO_ANIM'] = 600;
     g['lmTimeAlive'] = () => 0;
     const code = sourceAst.symbols(src, 'ogario.v4.js');
