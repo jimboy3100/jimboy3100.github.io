@@ -3435,7 +3435,20 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         ovPerf = 5120;
         vm.runInContext('drawRender.render(5120)', ovCtx);
         const ovStallEv = stallLeadCalls.find((x) => x.code === 'world.stall')?.ev;
+        const evPeakStore = mod.addEvidence(mod.addEvidence(undefined, { kind: 'stall', ms: 1014, state: 'playing', vis: 'visible', ren: 'webgl2' }, '3.709', 1, 100, 'mode=agario,state=playing,vis=visible', 'a'.repeat(64)), { kind: 'stall', ms: 212, state: 'playing', vis: 'visible', ren: 'webgl2' }, '3.710', 2, 200, 'mode=expandingland,state=playing,vis=visible', 'b'.repeat(64));
+        const evPeakParsed = JSON.parse(evPeakStore).samples[0];
         check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp preserved in onClose), storage.merge-conflict, actionableLead, and server rejectedReasons', subScopesWired &&
+            evPeakParsed?.n === 3 &&
+            evPeakParsed?.build === '3.710' &&
+            evPeakParsed?.revision === 'b'.repeat(64) &&
+            evPeakParsed?.ctx === 'mode=expandingland,state=playing,vis=visible' &&
+            evPeakParsed?.msMin === 212 &&
+            evPeakParsed?.msMax === 1014 &&
+            evPeakParsed?.msBuckets?.['1000-2999'] === 1 &&
+            evPeakParsed?.msBuckets?.['200-499'] === 2 &&
+            evPeakParsed?.peak?.ev?.ms === 1014 &&
+            evPeakParsed?.peak?.build === '3.709' &&
+            evPeakParsed?.peak?.revision === 'a'.repeat(64) &&
             telPost.status === 202 &&
             mergePost.status === 202 &&
             closeOpCall?.ev?.['lastRxOp'] === 241 && closeOpCall?.ev?.['lastTxOp'] === 255 &&

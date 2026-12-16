@@ -828,14 +828,13 @@ export function cleanEvidence(src: string, raw: unknown): Evidence | null {
   return out;
 }
 const evidenceShape = (ev: Evidence): string => EVIDENCE_SHAPE.filter(k => ev[k] !== undefined).map(k => k + '=' + String(ev[k])).join(',');
+export interface EvidencePeak { ev: Evidence; build: string; revision?: string; ctx?: string; at: number }
 /** #264 DCE-13: the distinct evidence samples of an incident (at most EVIDENCE_MAX shapes, each with its own count,
- *  representative latest values, observed ms distribution/range, peak sample provenance, and context/revision;
- *  more shapes are counted in `other`) */
+ *  latest coherent values/provenance, and bounded duration statistics + peak provenance; overflow shapes count in `other`) */
 export interface EvidenceSample {
   ev: Evidence; n: number; build: string; first: number; last: number;
-  ctx?: string; revision?: string; msMin?: number; msMax?: number;
-  msBuckets?: Record<string, number>;
-  peak?: { ev: Evidence; build: string; revision?: string; ctx?: string; at: number };
+  ctx?: string; revision?: string;
+  msMin?: number; msMax?: number; msBuckets?: Record<string, number>; peak?: EvidencePeak;
 }
 /** A bounded, evidence-derived investigation lead, not an asserted upstream root cause.
  * Computed after server validation and shared by the Monitor and manual GitHub report. */
@@ -1054,48 +1053,55 @@ function parseEvidence(json: string | undefined): EvidenceStore {
   } catch (e) { return { samples: [], other: 0 }; }
 }
 function msBucketOf(ms: number): string {
-  if (ms < 200) return 'under-200';
-  if (ms < 500) return '200-499';
-  if (ms < 1000) return '500-999';
-  if (ms < 3000) return '1000-2999';
-  return '3000+';
+  return ms < 50 ? '0-49' : ms < 100 ? '50-99' : ms < 200 ? '100-199' : ms < 500 ? '200-499' : ms < 1000 ? '500-999' : ms < 3000 ? '1000-2999' : '3000+';
+}
+function mergeSampleStats(dst: EvidenceSample, src: Pick<EvidenceSample, 'msMin' | 'msMax' | 'msBuckets' | 'peak'>): void {
+  if (typeof src.msMin === 'number') dst.msMin = dst.msMin === undefined ? src.msMin : Math.min(dst.msMin, src.msMin);
+  if (typeof src.msMax === 'number') dst.msMax = dst.msMax === undefined ? src.msMax : Math.max(dst.msMax, src.msMax);
+  if (src.msBuckets) {
+    const out = dst.msBuckets ? { ...dst.msBuckets } : {};
+    for (const bk of Object.keys(src.msBuckets)) out[bk] = (out[bk] || 0) + (src.msBuckets[bk] || 0);
+    dst.msBuckets = out;
+  }
+  if (src.peak && typeof src.peak.ev?.['ms'] === 'number') {
+    if (!dst.peak || Number(src.peak.ev['ms']) >= Number(dst.peak.ev?.['ms'] || 0)) {
+      dst.peak = {
+        ev: src.peak.ev, build: src.peak.build, at: src.peak.at,
+        ...(src.peak.revision ? { revision: src.peak.revision } : {}),
+        ...(src.peak.ctx ? { ctx: src.peak.ctx } : {})
+      };
+    }
+  }
+}
+function cloneSample(s: EvidenceSample): EvidenceSample {
+  const out: EvidenceSample = { ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last };
+  if (s.ctx) out.ctx = s.ctx;
+  if (s.revision) out.revision = s.revision;
+  mergeSampleStats(out, s);
+  return out;
 }
 /** The evidence store after a report of n occurrences with this evidence. */
-export function addEvidence(json: string | undefined, ev: Evidence, build: string, n: number, t: number, ctx?: string, revision?: string): string {
+export function addEvidence(json: string | undefined, ev: Evidence, build: string, n: number, t: number, ctx = '', revision = ''): string {
   const st = parseEvidence(json), shape = evidenceShape(ev);
-  const same = st.samples.find(s => evidenceShape(s.ev) === shape);
-  const msVal = typeof ev['ms'] === 'number' && Number.isFinite(ev['ms']) ? ev['ms'] : undefined;
-  if (same) {
-    if (msVal !== undefined) {
-      const prevMs = typeof same.ev['ms'] === 'number' && Number.isFinite(same.ev['ms']) ? same.ev['ms'] : undefined;
-      if (same.msMin === undefined && prevMs !== undefined) same.msMin = prevMs;
-      if (same.msMax === undefined && prevMs !== undefined) same.msMax = prevMs;
-      if (!same.msBuckets && prevMs !== undefined) same.msBuckets = { [msBucketOf(prevMs)]: Math.max(1, same.n) };
-      if (!same.peak && prevMs !== undefined) same.peak = { ev: same.ev, build: same.build, ...(same.revision ? { revision: same.revision } : {}), ...(same.ctx ? { ctx: same.ctx } : {}), at: same.last };
-      same.msMin = same.msMin !== undefined ? Math.min(same.msMin, msVal) : msVal;
-      same.msMax = same.msMax !== undefined ? Math.max(same.msMax, msVal) : msVal;
-      same.msBuckets = same.msBuckets || {};
-      const bk = msBucketOf(msVal);
-      same.msBuckets[bk] = (same.msBuckets[bk] || 0) + n;
-      const peakMs = same.peak && typeof same.peak.ev['ms'] === 'number' ? same.peak.ev['ms'] : -1;
-      if (!same.peak || msVal >= peakMs) {
-        same.peak = { ev, build, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}), at: t };
-      }
+  const msVal = typeof ev['ms'] === 'number' && Number.isFinite(ev['ms']) ? Math.round(ev['ms']) : null;
+  const deltaStats: Pick<EvidenceSample, 'msMin' | 'msMax' | 'msBuckets' | 'peak'> = msVal !== null
+    ? {
+      msMin: msVal, msMax: msVal, msBuckets: { [msBucketOf(msVal)]: n },
+      peak: { ev, build, at: t, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}) }
     }
+    : {};
+  const same = st.samples.find(s => evidenceShape(s.ev) === shape);
+  if (same) {
     same.n += n; same.ev = ev; same.build = build; same.last = t;
     if (ctx) same.ctx = ctx; else delete same.ctx;
     if (revision) same.revision = revision; else delete same.revision;
+    mergeSampleStats(same, deltaStats);
   } else if (st.samples.length < EVIDENCE_MAX) {
-    const sample: EvidenceSample = { ev, n, build, first: t, last: t };
-    if (ctx) sample.ctx = ctx;
-    if (revision) sample.revision = revision;
-    if (msVal !== undefined) {
-      sample.msMin = msVal;
-      sample.msMax = msVal;
-      sample.msBuckets = { [msBucketOf(msVal)]: n };
-      sample.peak = { ev, build, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}), at: t };
-    }
-    st.samples.push(sample);
+    const entry: EvidenceSample = { ev, n, build, first: t, last: t };
+    if (ctx) entry.ctx = ctx;
+    if (revision) entry.revision = revision;
+    mergeSampleStats(entry, deltaStats);
+    st.samples.push(entry);
   } else st.other += n;
   return JSON.stringify(st);
 }
@@ -2441,19 +2447,6 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const allRows = [r, ...fam];
     const mergedSamples: EvidenceSample[] = [];
     let other = 0, totalOccurrences = 0;
-    const mergeMsBuckets = (dst: EvidenceSample, srcSample: EvidenceSample): void => {
-      if (srcSample.msMin !== undefined) dst.msMin = dst.msMin !== undefined ? Math.min(dst.msMin, srcSample.msMin) : srcSample.msMin;
-      if (srcSample.msMax !== undefined) dst.msMax = dst.msMax !== undefined ? Math.max(dst.msMax, srcSample.msMax) : srcSample.msMax;
-      if (srcSample.msBuckets) {
-        dst.msBuckets = dst.msBuckets || {};
-        for (const bk of Object.keys(srcSample.msBuckets)) dst.msBuckets[bk] = (dst.msBuckets[bk] || 0) + (srcSample.msBuckets[bk] || 0);
-      }
-      if (srcSample.peak) {
-        const curPeak = dst.peak && typeof dst.peak.ev['ms'] === 'number' ? dst.peak.ev['ms'] : -1;
-        const candPeak = typeof srcSample.peak.ev['ms'] === 'number' ? srcSample.peak.ev['ms'] : -1;
-        if (!dst.peak || candPeak >= curPeak) dst.peak = { ...srcSample.peak };
-      }
-    };
     for (const item of allRows) {
       totalOccurrences += item.occurrences;
       const st = parseEvidence(item.evidence);
@@ -2469,16 +2462,9 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
             if (s.revision) existing.revision = s.revision; else delete existing.revision;
           }
           existing.first = Math.min(existing.first, s.first);
-          mergeMsBuckets(existing, s);
+          mergeSampleStats(existing, s);
         } else if (mergedSamples.length < EVIDENCE_MAX) {
-          const clone: EvidenceSample = { ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last };
-          if (s.ctx) clone.ctx = s.ctx;
-          if (s.revision) clone.revision = s.revision;
-          if (s.msBuckets) clone.msBuckets = { ...s.msBuckets };
-          if (s.msMin !== undefined) clone.msMin = s.msMin;
-          if (s.msMax !== undefined) clone.msMax = s.msMax;
-          if (s.peak) clone.peak = { ...s.peak };
-          mergedSamples.push(clone);
+          mergedSamples.push(cloneSample(s));
         } else {
           other += s.n;
         }
@@ -2839,7 +2825,12 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
         : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
       '```',
-      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + (s.revision ? ' @ ' + codeSafe(s.revision.slice(0, 8)) : '') + (s.ctx ? ' (' + codeSafe(s.ctx) + ')' : '') + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values): ' + codeSafe(evidenceText(r.src, s.ev, s))),
+      ...v.evidence.map(s => {
+        const rangeTxt = typeof s.msMin === 'number' && typeof s.msMax === 'number' ? '; range ' + s.msMin + '..' + s.msMax + ' ms' : '';
+        const bucketTxt = s.msBuckets ? '; buckets ' + Object.keys(s.msBuckets).map(bk => bk + ':' + String(s.msBuckets![bk])).join(' ') : '';
+        const peakTxt = s.peak && typeof s.peak.ev?.['ms'] === 'number' ? '; peak ' + String(s.peak.ev['ms']) + ' ms (' + codeSafe(s.peak.build) + (s.peak.revision ? ' @ ' + s.peak.revision.slice(0, 12) : '') + ')' : '';
+        return s.n + 'x, build ' + codeSafe(s.build) + (s.ctx ? ' (' + codeSafe(s.ctx) + ')' : '') + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values' + (s.revision ? ', rev ' + s.revision.slice(0, 12) : '') + '): ' + codeSafe(evidenceText(r.src, s.ev)) + rangeTxt + bucketTxt + peakTxt;
+      }),
       ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
       '```'
     ] : [];

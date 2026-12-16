@@ -63,11 +63,7 @@
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
         /* #264 DCE-13 / DCE-R14: a code's registered call site and family-aggregated evidence */
         producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceIncomplete?: number; evidenceOther?: number;
-        evidence?: Array<{
-            ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number;
-            ctx?: string; revision?: string; msMin?: number; msMax?: number; msBuckets?: Record<string, number>;
-            peak?: { ev: Record<string, string | number | string[]>; build: string; revision?: string; ctx?: string; at: number };
-        }>;
+        evidence?: Array<{ ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number; ctx?: string; revision?: string; msMin?: number; msMax?: number; msBuckets?: Record<string, number>; peak?: { ev: Record<string, string | number | string[]>; build: string; revision?: string; ctx?: string; at: number } }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
     interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number; schemaVersion?: number; minSchemaVersion?: number; diagnosticsRevision?: string } }
@@ -748,15 +744,19 @@
                 const det = make('details');
                 det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s) (latest representative values)'));
                 for (const s of samples) {
-                    const revTag = s.revision ? ' @ ' + s.revision.slice(0, 8) : '';
-                    const ctxTag = s.ctx ? ' [' + s.ctx + ']' : '';
-                    const distParts: string[] = [];
-                    if (s.msMin !== undefined && s.msMax !== undefined) distParts.push('range=' + fmt(s.msMin) + '..' + fmt(s.msMax) + ' ms');
-                    if (s.msBuckets) distParts.push('buckets=' + Object.keys(s.msBuckets).map((bk) => bk + ':' + fmt(s.msBuckets![bk] || 0)).join(', '));
-                    if (s.peak && typeof s.peak.ev['ms'] === 'number') distParts.push('peak=' + fmt(s.peak.ev['ms']) + ' ms (' + s.peak.build + (s.peak.revision ? ' @ ' + s.peak.revision.slice(0, 8) : '') + (s.peak.ctx ? ', ' + s.peak.ctx : '') + ')');
-                    const distSuffix = distParts.length ? ' — ' + distParts.join('; ') : '';
-                    det.appendChild(make('div', fmt(s.n) + '× ' + s.build + revTag + ctxTag + ' (' + when(s.last) + '): ' +
-                        Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ') + distSuffix));
+                    const provParts = [s.build, ...(s.ctx ? [s.ctx] : []), ...(s.revision ? ['rev ' + s.revision.slice(0, 12)] : []), 'latest sample @ ' + when(s.last)];
+                    const statParts: string[] = [];
+                    if (typeof s.msMin === 'number' && typeof s.msMax === 'number') statParts.push('range ' + fmt(s.msMin) + '..' + fmt(s.msMax) + ' ms');
+                    if (s.msBuckets) {
+                        const bKeys = Object.keys(s.msBuckets);
+                        if (bKeys.length) statParts.push('buckets: ' + bKeys.map((bk) => bk + '=' + fmt(s.msBuckets![bk] || 0)).join(', '));
+                    }
+                    if (s.peak && typeof s.peak.ev?.['ms'] === 'number') {
+                        statParts.push('peak ' + fmt(Number(s.peak.ev['ms'])) + ' ms (' + s.peak.build + (s.peak.revision ? ' @ ' + s.peak.revision.slice(0, 12) : '') + ')');
+                    }
+                    det.appendChild(make('div', fmt(s.n) + '× (' + provParts.join(', ') + '): ' +
+                        Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ') +
+                        (statParts.length ? ' [' + statParts.join('; ') + ']' : '')));
                 }
                 evBox.appendChild(det);
             }
