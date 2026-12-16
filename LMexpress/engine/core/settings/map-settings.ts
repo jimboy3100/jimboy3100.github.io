@@ -555,7 +555,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mouseCommand5: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
     disableChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'packet-dispatcher', 'frame-step'] },
     coloredNicks: { owner: 'chat', consumers: ['app-chat-upload'] },
-    hideChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'hotkeysCommand'] },
+    hideChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'hotkeysCommand', 'replaystudio-cine'] },
     chatSounds: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu', 'app-ui-bindings', 'app-audio', 'map-settings', 'auto-join'] },
     voiceMicrophone: { owner: 'team voice', consumers: ['voice-room'] },
     voiceSpeaker: { owner: 'team voice', consumers: ['voice-room'] },
