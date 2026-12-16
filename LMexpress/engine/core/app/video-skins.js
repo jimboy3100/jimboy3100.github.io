@@ -525,6 +525,11 @@ function lmVideoSkinRegistry(env) {
     function free(url, st) {
         stopFrameClock(st);
         urls.delete(url);
+        /* #276 SKIN-R06: a slot's draw of this URL was the retired element's: a new element (Video skins on
+         * again) gets the own sound only after the slot draws it again, not from that earlier draw */
+        for (var s = 1; s < slotUrl.length; s++)
+            if (slotUrl[s] === url)
+                slotUrl[s] = '';
         release(url, st);
     }
     /* the element of a URL could not be made or registered: nothing stays, the next try waits */
@@ -1007,7 +1012,7 @@ function lmVideoSkinOwn() {
                         continue;
                     if (c._lmProfileSkin && !c.skin)
                         return '';
-                    return app.customSkinKey(c.targetNick, c.color, c.skin, false, true) || '';
+                    return app.customSkinKey(c.targetNick, c.color, c.skin, false, true, c._lmProfileSkin ? c._lmSrvSkin : null) || '';
                 }
             }
             k = prof ? (prof.skinURL || '') : (fallback || '');

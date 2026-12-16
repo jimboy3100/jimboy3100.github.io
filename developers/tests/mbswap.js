@@ -3332,7 +3332,7 @@ if (groups.on()) {
     const ih = () => {
         const on = {}, log = [], later = [];
         const add = (p) => (t, f) => { (on[p + t] = on[p + t] || []).push(f); };
-        const names = { 69: 'E', 9: 'TAB', 16: 'SHIFT', 91: 'META' };
+        const names = { 69: 'E', 9: 'TAB', 16: 'SHIFT', 17: 'CTRL', 91: 'META' };
         const cmd = (n, hold) => ({ keyDown() { log.push(n + ':down'); }, keyUp: hold ? () => { log.push(n + ':up'); } : null });
         const c = {
             console, Object, Number, String, Math, isFinite, parseFloat, log, performance: { now: () => 1000 },
@@ -3344,9 +3344,12 @@ if (groups.on()) {
             hotkeysSetup: {
                 inputClassName: 'custom-key-in',
                 getPressedKey: (e) => { const n = names[e.keyCode || 0] || ''; return !n || (e.metaKey && n !== 'META') ? '' : (e.shiftKey && n !== 'SHIFT' ? 'SHIFT+' : '') + n; },
-                mouseKey: (w) => (w === 4 ? 'MOUSE 4' : '')
+                mouseKey: (w) => (w === 4 ? 'MOUSE 4' : w === 1 ? 'MOUSE 1' : ''),
+                setHotkey: (k) => { log.push('bind:' + k); }
             },
-            legendmod: { play: true }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
+            /* touch controls on, the classifier of LMmobile.js (lmIsEmulatedMouse) stood in by the event's emu flag */
+            lmIsEmulatedMouse: (e) => !!e.emu,
+            legendmod: { play: true, _lmSpecClickAt() { } }, application: { protocolMode: true, showMenu() { } }, drawRender: { resizeCanvas() { } },
             $: () => ({ is: () => false, hide() { }, length: 0 }), defaultmapsettings: {}, defaultSettings: {}, ogario: {}
         };
         c.window = c;
@@ -3385,7 +3388,17 @@ if (groups.on()) {
         /* #272 HK-272-R01: an add-on button (lm-command) holds through the same press owner: let go in either order with E,
          * the keyUp runs at the last release; a replay start ends its hold with the keys, its late up runs nothing */
         ['E and an add-on button on one hold command, E let go first: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.down(69); h.fire('doc:lm-command', { detail: 'hk-other:down' }); h.up(69); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-other:up' }); }, 'other:down,other:down,|,other:up'],
-        ['an add-on button on macro feed held (a second down ignored), a replay starts: one feed up; the late up none', (h) => { h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('ev:replayStart'); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-macroFeed:up' }); }, 'feed:down,feed:up,|']
+        ['an add-on button on macro feed held (a second down ignored), a replay starts: one feed up; the late up none', (h) => { h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('ev:replayStart'); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-macroFeed:up' }); }, 'feed:down,feed:up,|'],
+        /* #276 A6-IN-01: a key pressed unbound runs nothing, so its release (keyup or focus lost) releases nothing either when a
+         * hold command is bound to it meanwhile */
+        ['E unbound, pressed, bound to a hold command while held, let go: no release of the new command', (h) => { delete h.c.hotkeys['E']; h.down(69); h.c.hotkeys['E'] = 'hk-other'; h.up(69); }, ''],
+        ['E unbound, pressed, bound to a hold command while held, the window loses focus: no release', (h) => { delete h.c.hotkeys['E']; h.down(69); h.c.hotkeys['E'] = 'hk-other'; h.fire('win:blur'); h.up(69); }, ''],
+        /* #276 A6-IN-07: both Ctrl keys (one keyCode, one binding): the hold ends at the release of the last one */
+        ['left Ctrl on a hold command held, right Ctrl pressed and let go: the hold stays until left Ctrl goes', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); const rUp = { keyCode: 17, code: 'ControlRight', ctrlKey: true, target: { tagName: 'CANVAS', className: '' }, preventDefault() { } }; h.fire('win:keyup', rUp); h.c.document.onkeyup(rUp); h.flush(); h.log.push('|'); h.up(17, { code: 'ControlLeft' }); }, 'other:down,|,other:up'],
+        /* #276 A6-IN-12: a tap's emulated mousedown / mouseup (touch controls on) keeps a real held mouse button's press */
+        ['MOUSE 1 on a hold command held by the real mouse, a tap\'s emulated mousedown and mouseup, the real mouseup: one release at the real one', (h) => { h.c['LM_TOUCH_CONTROLS'] = true; h.c.hotkeys['MOUSE 1'] = 'hk-other'; const m = (down, emu) => (down ? h.c.onmousedown : h.c.onmouseup)({ which: 1, emu, target: { tagName: 'CANVAS' }, preventDefault() { } }); m(true, false); m(true, true); m(false, true); h.log.push('|'); m(false, false); }, 'other:down,|,other:up'],
+        /* #276 A6-IN-16: a bare Ctrl on a hotkey field is bound when it is let go alone: Alt pressed meanwhile ends that */
+        ['Ctrl then Alt on a hotkey field, Alt let go first, then Ctrl: nothing bound; Ctrl alone: CTRL bound', (h) => { const fld = { tagName: 'INPUT', className: 'custom-key-in', id: 'hk-other' }; h.down(17, { target: fld, code: 'ControlLeft' }); h.down(18, { target: fld, ctrlKey: true, altKey: true, code: 'AltLeft' }); h.up(18, { target: fld, ctrlKey: true, code: 'AltLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); h.log.push('|'); h.down(17, { target: fld, code: 'ControlLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); }, '|,bind:CTRL']
     ];
     const bad = [];
     for (const [name, run, want] of cases) {
@@ -6735,6 +6748,40 @@ if (groups.on()) {
     g.frame(); /* let go, pressed again */
     const fresh = g.log.join();
     check('#146 B61: a pad hold cut by the menu does not start again on the player the focus moved to; a new press does', noRearm === 'feed:down:P1,feed:up:P1' && fresh === 'feed:down:P1,feed:up:P1,feed:down:P2', noRearm + ' | ' + fresh);
+    /* #276 A6-IN-03: the HUD editor open (LMHudEditor.isEditing) blocks the pad as the menu does; a button held across it
+     * starts nothing when it closes, a new press does. A6-IN-13: a button pressed while the Gamepad window suspended the pad
+     * and no sample ran before it closed starts nothing either (the first sample after it only reads the buttons). */
+    {
+        const t = build({ 2: 'hk-dance' });
+        let editing = false;
+        t.ctx['LMHudEditor'] = { isEditing: () => editing };
+        t.frame();
+        editing = true;
+        t.btn(2, true);
+        t.frame();
+        const inEditor = t.st.dance;
+        editing = false;
+        t.frame();
+        const across = t.st.dance;
+        t.btn(2, false);
+        t.frame();
+        t.btn(2, true);
+        t.frame();
+        const freshE = t.st.dance;
+        const u = build({ 2: 'hk-dance' });
+        const gp = u.ctx['LMGamepad'];
+        u.frame();
+        gp.setSuspended(true);
+        u.btn(2, true);
+        gp.setSuspended(false);
+        u.frame();
+        const unsampled = u.st.dance;
+        u.btn(2, false);
+        u.frame();
+        u.btn(2, true);
+        u.frame();
+        check('#276 A6-IN-03 / -13: no pad hold in the HUD editor or from a press made while the Gamepad window had the pad; a new press holds', !inEditor && !across && freshE && !unsampled && u.st.dance, JSON.stringify({ inEditor, across, freshE, unsampled, after: u.st.dance }));
+    }
     /* #229 gamepad audit: a command that throws (here the menu Start opens) ended the pad loop for the page
      * (no next animation frame, a later gamepadconnected found it still running) and left Feed held */
     {
@@ -8419,7 +8466,7 @@ if (groups.on()) {
     const t5 = {
         style: { setProperty(k, v) { t5Props[k] = v; }, removeProperty(k) { delete t5Props[k]; } },
         getClientRects: () => [1],
-        getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'); return { left: 10, right: 230, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
+        getBoundingClientRect() { const m = parseFloat(t5Props['margin-top'] || '0'), ml = parseFloat(t5Props['margin-left'] || '0'); return { left: 10 + ml, right: 230 + ml, top: 55 + m, bottom: 155 + m, width: 220, height: 100 }; }
     };
     const tfCtx = { window: null, document: { getElementById: (id) => id === 'top5-hud' ? t5 : null } };
     tfCtx['window'] = tfCtx;
@@ -8437,6 +8484,17 @@ if (groups.on()) {
     tf._lmMbTeamFit(rosterEl);
     const fitPlaced = !('margin-top' in t5Props);
     check('team board: moved below the multibox roster only while it shows and covers it, back without it, never when a HUD layout places it', fitShift === '19px' && fitStable === '19px' && fitCleared && fitPlaced, JSON.stringify({ fitShift, fitStable, fitCleared, fitPlaced }));
+    /* #276 A4-HUD-14: a roster as high as a 640x360 screen (a layout's, scale 2): the board goes beside it (margin-left), not
+     * 334 px down off the screen; a roster as wide too leaves the board as low as it stays on the screen */
+    delete tfCtx.LMHudEditor;
+    Object.assign(tfCtx, { innerWidth: 640, innerHeight: 360 });
+    tf._lmMbTeamFit({ getBoundingClientRect: () => ({ left: 4, right: 344, top: 40, bottom: 360, width: 340, height: 320 }) });
+    const beside = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    tf._lmMbTeamFit({ getBoundingClientRect: () => ({ left: 4, right: 600, top: 40, bottom: 360, width: 596, height: 320 }) });
+    const capped = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    tf._lmMbTeamFit(null);
+    const restored = [t5Props['margin-top'] || '-', t5Props['margin-left'] || '-'].join(' ');
+    check('#276 A4-HUD-14: team board beside a screen-high roster (margin-left 338px), as low as the screen lets it when there is no side room (205px), back without the roster (' + [beside, capped, restored].join(' | ') + ')', beside === '- 338px' && capped === '205px -' && restored === '- -', [beside, capped, restored].join(' | '));
     /* Owner 2026-12-11: the session line is on the Game Over card, no longer under the menu footer */
     const sessFn = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/stats/history-badges.js', 'utf8'), 'history-badges.js').symbol('_lmSessionStats');
     const sessStore = {};

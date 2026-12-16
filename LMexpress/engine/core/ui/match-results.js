@@ -188,9 +188,10 @@
                 goSelf._lmEmitGameStats(u);
             /* no card for a death that respawns by itself (auto-respawn: app-respawn.ts _lmAutoRespawnDue) nor for the
              * life a Quick Respawn ends (_lmQuickReq): the player plays on (owner 2026-12-15); the gameStats event
-             * above still goes out */
+             * above still goes out. #276 A4-HUD-08: a death whose auto-respawn found no Play to press (_lmAutoRespRefused)
+             * respawns by hand: its card shows */
             var goApp = window.application;
-            if (goApp && ((typeof goApp._lmAutoRespawnDue === 'function' && goApp._lmAutoRespawnDue()) || goApp._lmQuickReq))
+            if (goApp && ((typeof goApp._lmAutoRespawnDue === 'function' && goApp._lmAutoRespawnDue() && !goApp._lmAutoRespRefused) || goApp._lmQuickReq))
                 return;
             var previous = goSelf._lmGameOverCard;
             if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {

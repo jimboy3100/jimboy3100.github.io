@@ -746,7 +746,8 @@
             var restore = function () {
                 var failed = false;
                 removed.slice().reverse().forEach(function (k) {
-                    try { (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((backup[k]) as string)); }
+                    /* #276 A5-PERSIST-12: only a key still removed comes back: one another tab wrote meanwhile is newer */
+                    try { if ((window.lmStore || window.localStorage).getItem(k) === null) (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((backup[k]) as string)); }
                     catch (eR) { failed = true; }
                 });
                 if (failed) console.error('[LM] Settings reset rollback incomplete.');
@@ -888,7 +889,13 @@
                         break;
                     case 'showQuickMenu':
                     case 'showQuickBots':
-                        if (!_lmSame) this.applyQuickPanels();
+                        /* #276 A7-LIFE-08: Show Quick Menu turned on (the switch, a profile, an import) while the Battle Royale or
+                         * Delta HUD is open is the player's choice, as its button is: the Quick Menu opens in their place (the
+                         * HUD before Battle Royale is not brought back over it). applyQuickPanels wrote it off again. */
+                        if (!_lmSame && id === 'showQuickMenu' && checked === true && (this._lmQuickBR || this._lmQuickDelta)) {
+                            if (this._lmQuickInBR) this._lmQuickBefore(null);
+                            this.setQuickPanel('menu');
+                        } else if (!_lmSame) this.applyQuickPanels();
                         break;
                     case 'hideSkinUrl':
                         if (!_lmSame) this.setHideSkinUrl();

@@ -1004,7 +1004,8 @@ interface LmSettingsModule {
     /* base (#212 review): the stored object a merged save was put over, compared with in place of this tab's last copy */
     recordHistory?: (bag: LmSettingsHistoryBag, current: object, coalesce?: boolean, base?: object) => void;
     getHistory?: () => LmSettingsHistoryEntry[];
-    rollbackHistory?: (id: string) => boolean;
+    /* confirmed (#276 A5-PERSIST-07): the changes the player confirmed (previewRollback); refused when the restore would now change others */
+    rollbackHistory?: (id: string, confirmed?: LmSettingsRollbackChange[] | null) => boolean;
     /* what rollbackHistory(id) would change, written nowhere (null: the entry is gone) */
     previewRollback?: (id: string) => LmSettingsRollbackChange[] | null;
     /* false: the storage refused the removal (the history stays) */
@@ -1014,6 +1015,8 @@ interface LmSettingsModule {
     /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out
      * while it is off (#210 SET-R06); false: the storage refused it (SET-R15) */
     syncNoteReset?: () => boolean;
+    /* Restore theme (#276 A5-PERSIST-13): with sync on, an empty theme stored and the reset stamped; false: refused */
+    syncNoteThemeReset?: () => boolean;
     _syncHelpers?: {
         isAllowedSyncOrigin: (origin: unknown) => boolean;
         stripSecretsFromSyncBag: (raw: Record<string, string>) => Record<string, string>;

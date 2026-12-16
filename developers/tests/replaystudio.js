@@ -1646,6 +1646,30 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + '); #270 RP-02: the config skins are refreshed once after the restore (' + cfgRefreshes + ')', during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after) && cfgRefreshes === 1);
         }
         {
+            /* #276 SKIN-R03: a recorded skin the skin aliases' reconcile only respelled (canonical URL) is still the
+             * replay's and goes back at its end; SKIN-R07: a recorded official skin id (the configuration's URL for
+             * it) is an agar.io skin while the replay shows it, and that mark goes with it */
+            const e = driverEnv();
+            const raw = 'https://www.legendmod.ml/vanillaskins/Doge.png', canon = 'https://jimboy3000.github.io/vanillaskins/Doge.png';
+            const g = e.g;
+            g['VanillaSkinUrlMap'] = { '%Doge': canon };
+            const app = e.g.application;
+            app.customSkinsMap['R'] = 'https://own.example/original.png';
+            app._lmRefreshConfigSkins = () => { };
+            const k = e.add('wss://e.example/skins276', small, { R: raw, Only: raw, '%Doge': canon });
+            e.start(k, 0, true);
+            e.advance(200);
+            const marked = !!app.vanillaSkinKeys && app.vanillaSkinKeys['%Doge'] === canon && app.vanillaSkinKeys['R'] === undefined;
+            /* the reconcile (_lmReconcileSkinAliases) rewrites the values and records the alias */
+            app.customSkinsMap['R'] = canon;
+            app.customSkinsMap['Only'] = canon;
+            app._skinUrlAlias = { [raw]: canon };
+            e.RS.close();
+            e.advance(2000);
+            const m = app.customSkinsMap, vk = app.vanillaSkinKeys || {};
+            check('#276 SKIN-R03/R07: a replay skin respelled to its canonical URL is restored at the end (R ' + m['R'] + ', Only ' + m['Only'] + '); a recorded official id is marked an agar.io skin during the replay and unmarked after (' + marked + ', ' + vk['%Doge'] + ')', marked && m['R'] === 'https://own.example/original.png' && !('Only' in m) && !('%Doge' in m) && vk['%Doge'] === undefined);
+        }
+        {
             /* #142: Replay cursor & split overlay routes via PixiJS FX layer 3 without allocating lm-rs-overlay DOM canvas,
              * removes any stale DOM overlay once PixiJS takes over, and falls back to DOM canvas when _lmPixiCtxFor returns null */
             const e = driverEnv();

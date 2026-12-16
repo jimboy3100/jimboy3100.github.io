@@ -226,19 +226,23 @@ interface LmApplication {
             return c[url + '_cached2'] || c[url + '_cached'] || c[url] || null;
         },
         /* cacheCustomSkin ignores an empty URL, so the own nick kept its previous custom
-         * skin (and blocked the owned vanilla skin) after the skin field was cleared. */
-        clearOwnCustomSkin(nick, color) {
+         * skin (and blocked the owned vanilla skin) after the skin field was cleared.
+         * url (#276 SKIN-R08): the own skin that goes, when known; an entry holding another URL (another
+         * player's skin under the same name or clean name, written after ours) stays */
+        clearOwnCustomSkin(nick, color, url) {
             if (!nick) return;
             _RE_CLAN_TAG.lastIndex = 0;
             var cleanNick = nick.replace(_RE_CLAN_TAG, '').trim();
             var keys = [nick, nick + "#000000", cleanNick, cleanNick + "#000000"];
             if (color) keys.push(nick + color);
             var pm = _lmSkinCfgProv.get(this.customSkinsMap);
+            var ownUrl = url ? this.checkSkinURL(url) : '';
             for (var k = 0; k < keys.length; k++) {
                 if (!keys[k]) continue;
                 /* keep the owned vanilla/flag skin that setPlayerSettings mapped for the own nick */
                 var mapped = String(this.customSkinsMap[keys[k]] || '');
                 if (window.UserVanillaSkin && mapped && mapped.indexOf(window.UserVanillaSkin) === 0) continue;
+                if (ownUrl && mapped !== ownUrl) continue;
                 delete this.customSkinsMap[keys[k]];
                 if (pm) pm.delete(keys[k]);
             }
@@ -559,6 +563,24 @@ interface LmApplication {
             this._lmLkPassed = true;
             return null;
         },
+        /* #276 SKIN-R01/R04: the skin last seen with a name (nickSkinSeen, name-only places: ghost cells,
+         * portraits), judged by the map entry it came from (the cell's skin id, or the name for a name skin):
+         * a Legend Mod skin only with Custom skins on (custom), as that entry is now (a configuration refresh
+         * reaches it). It was taken as an agar.io skin whatever it was. An entry that is gone is passed over
+         * (the name's own agar.io skin may then show); a name seen without its source (another writer): as before */
+        _lmSeenSkin(nick, hexColor, custom) {
+            var seen = this.nickSkinSeen;
+            if (!seen) return null;
+            var k = seen[nick] ? nick : (seen[nick + hexColor] ? nick + hexColor : '');
+            if (!k) return null;
+            var src = this._lmNickSkinSrcOf === seen && this._lmNickSkinSrc ? this._lmNickSkinSrc[k] : undefined;
+            if (src === undefined) return this._lmLkOk(seen[k]);
+            if (!this.customSkinsMap[src]) {
+                this._lmLkPassed = true;
+                return null;
+            }
+            return this._lmSkinAt(src, custom, true);
+        },
         /* a Legend Mod skin candidate of customSkinKey's pass (a cell's URL, team list, party, name
          * map): itself, or null when it is a video and Video skins are off (never loaded or played
          * then); a candidate passed over (_lmLkPassed) makes the name's own agar.io skin the last one
@@ -619,7 +641,7 @@ interface LmApplication {
          * asked on www.legendmod.ml, mirror fallbacks) nor a cell's own skin URL, so such skins
          * (often the ones teammates send over the chat socket) were drawn only in the frames
          * that fell back to Canvas, e.g. while two cells overlap. */
-        customSkinKey(nick, color, skinKey, nameOnly, own) {
+        customSkinKey(nick, color, skinKey, nameOnly, own, srvSkin, still) {
             /* A player without a name shows no skin at all (custom, vanilla or server skin). */
             if (!nick || !String(nick).trim()) return null;
             /* "Custom skins": Legend Mod skins (own, teammates', a skin URL sent with the cell).
@@ -632,8 +654,9 @@ interface LmApplication {
             var useV = !ms || !!(ms.vanillaSkins || (own && ms.ownVanillaSkin));
             if (!useC && !useV) return null;
             /* "Video skins": a video is a candidate only while they are on; one not shown is passed
-             * over like a Legend Mod skin with Custom skins off, so the next candidate shows (#270) */
-            this._lmLkVid = !ms || !!ms.videoSkins;
+             * over like a Legend Mod skin with Custom skins off, so the next candidate shows (#270); a
+             * portrait (still) shows no video at all, so its next picture shows (#276 SKIN-R09) */
+            this._lmLkVid = !still && (!ms || !!ms.videoSkins);
             this._lmLkPassed = false;
             var curMapRef = this.customSkinsMap;
             var curMode = (typeof LM !== 'undefined' && LM ? LM.gameMode : '') || '';
@@ -704,11 +727,17 @@ interface LmApplication {
                 ) : null) ||
                 (useC ? this._lmLkOk(this.teamSkinUrl(nick, true)) : null) ||
                 serverSkinUrl ||
-                /* the last skin seen with the name (ghost cells): agar.io skins */
-                (useV && nameOnly && this.nickSkinSeen ? this._lmLkOk(this.nickSkinSeen[nick] || this.nickSkinSeen[nick + hexColor]) : null);
+                /* the last skin seen with the name (ghost cells): agar.io skins; a Legend Mod skin seen
+                 * there only with Custom skins on too (#276 SKIN-R01) */
+                (useV && nameOnly && this.nickSkinSeen ? this._lmSeenSkin(nick, hexColor, useC) : null);
 
             if (!skinUrl && useC && isUrlKey) {
                 skinUrl = this._lmLkOk(skinKey);
+            }
+            /* #276 SKIN-R05: a profile skin URL that may not show (Custom skins off, a video with Video skins
+             * off) leaves the skin the server gave the cell, before any name skin, as without a profile */
+            if (!skinUrl && srvSkin && srvSkin !== skinKey && this._lmLkPassed) {
+                return this.customSkinKey(nick, color, srvSkin, nameOnly, own, null, still);
             }
             /* A Legend Mod skin set for the name was passed over (Custom skins off, a video with Video
              * skins off): the name's own agar.io skin (a flag, a free name skin), which that skin had

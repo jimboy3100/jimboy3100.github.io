@@ -554,7 +554,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mouseCommand5: { owner: 'hotkeys (old mouse switches, read once)', consumers: ['hotkeys-setup'] },
     disableChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'packet-dispatcher', 'frame-step'] },
     coloredNicks: { owner: 'chat', consumers: ['app-chat-upload'] },
-    hideChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'hotkeysCommand'] },
+    hideChat: { owner: 'chat', consumers: ['app-chat-upload', 'app-chat-state', 'app-menu', 'hotkeysCommand', 'replaystudio-cine'] },
     chatSounds: { owner: 'chat', consumers: ['app-chat-upload', 'app-menu', 'app-ui-bindings', 'app-audio', 'map-settings', 'auto-join'] },
     voiceMicrophone: { owner: 'team voice', consumers: ['voice-room'] },
     voiceSpeaker: { owner: 'team voice', consumers: ['voice-room'] },
@@ -1514,6 +1514,12 @@ function lmBagTouch(name, keys) {
 /* #212: the row is this tab's: changed since it last read or wrote the store, or written by an explicit action */
 function lmBagMine(seen, rows, k) {
     return rows[k] !== seen.rows[k] || seen.touch === true || (!!seen.touch && seen.touch[k] === true);
+}
+/* #276 A5-PERSIST-14: the row was written by an explicit action (lmBagTouch) not saved yet; for a key an owner keeps
+ * beside the store (settings-theme.js _lmHudKeep, the HUD pictures' own keys) */
+function lmBagTouched(name, k) {
+    var seen = _lmBagSeen[name];
+    return !!seen && (seen.touch === true || (!!seen.touch && seen.touch[k] === true));
 }
 /** The text a save writes (null: nothing to write). raw: the store as just read; view: this tab's object and
  * rows its rows; merge: the owner's own (the hotkeys), else the flat one: a row this tab changed is its own,

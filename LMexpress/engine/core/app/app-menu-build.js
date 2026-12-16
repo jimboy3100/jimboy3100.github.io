@@ -475,8 +475,12 @@
                 var undoKey = 'lmPresetUndo';
                 /** @type {Record<string, unknown> | null} */
                 var undoSnap = null;
+                /* #276 A5-PERSIST-10: the stored text this copy was read from or written as (undefined: unread): another
+                 * tab's newer copy is read before this one is extended or consumed, never put over or removed unseen */
+                var undoText;
                 try {
-                    undoSnap = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null');
+                    undoText = (window.lmStore || window.localStorage).getItem(undoKey);
+                    undoSnap = JSON.parse(undoText || 'null');
                 }
                 catch (e) { }
                 if (!undoSnap || typeof undoSnap !== 'object')
@@ -485,13 +489,34 @@
                  * could not be read (_lmSettingsReadBlocked; their saves are refused too): Undo
                  * then works from this session's copy and the stored one stays as it was */
                 /** @param {Record<string, unknown>} s */
+                /* #276 A5-PERSIST-22: false when the store refused the copy (written and kept: lmStore.flush) */
                 var writeUndo = function (s) {
                     if (application._lmSettingsReadBlocked)
-                        return;
+                        return true;
                     try {
-                        (window.lmStore || window.localStorage).setItem(undoKey, JSON.stringify(s));
+                        var t = JSON.stringify(s);
+                        (window.lmStore || window.localStorage).setItem(undoKey, t);
+                        undoText = t;
+                        return !window.lmStore || window.lmStore.flush() === true;
                     }
-                    catch (e) { }
+                    catch (e) {
+                        return false;
+                    }
+                };
+                /* true: the stored copy changed since this one (it is taken now, as after an import) */
+                var undoStale = function () {
+                    var now;
+                    try {
+                        now = (window.lmStore || window.localStorage).getItem(undoKey);
+                    }
+                    catch (e) {
+                        return false;
+                    }
+                    if (undoText === undefined || now === undoText || application._lmSettingsReadBlocked)
+                        return false;
+                    if (application._lmPresetUndoSync)
+                        application._lmPresetUndoSync();
+                    return true;
                 };
                 var row = $('<div class="lm-presets-row"></div>');
                 /* data-i18n: the row follows a language change */
@@ -508,7 +533,9 @@
                 application._lmPresetUndoSync = function () {
                     var s = null;
                     try {
-                        s = JSON.parse((window.lmStore || window.localStorage).getItem(undoKey) || 'null');
+                        var t = (window.lmStore || window.localStorage).getItem(undoKey);
+                        undoText = t;
+                        s = JSON.parse(t || 'null');
                     }
                     catch (e) { }
                     undoSnap = s && typeof s === 'object' && !Array.isArray(s) ? s : null;
@@ -537,14 +564,30 @@
                         }
                         catch (eTw) { }
                     }
-                    /* a second preset keeps the values from before the first one */
-                    var snap = undoSnap || {};
+                    /* a second preset keeps the values from before the first one (another tab's newer copy: that one) */
+                    undoStale();
+                    var snap = Object.assign({}, undoSnap || {});
                     /* the player's values (lmSettingsUserView), not a session override's (STATE-10) */
                     var userNow = lmSettingsUserView();
                     keys.forEach(function (k) { if (!snap.hasOwnProperty(k))
                         snap[k] = userNow[k]; });
+                    /* #276 A5-PERSIST-22: the confirmation promises Undo: without its stored copy the preset is not applied */
+                    var undoBefore = undoText;
+                    if (!writeUndo(snap)) {
+                        try {
+                            var us = window.lmStore || window.localStorage;
+                            if (undoBefore === null || undoBefore === undefined)
+                                us.removeItem(undoKey);
+                            else
+                                us.setItem(undoKey, undoBefore);
+                            undoText = undoBefore;
+                        }
+                        catch (eU) { }
+                        if (window.toastr)
+                            toastr.warning(lmT('modules.smalltools.storageFull'));
+                        return false;
+                    }
                     undoSnap = snap;
-                    writeUndo(snap);
                     /* every setting as it was: a preset key can change another one (the merge rings
                      * turn the seconds merge timer off), which Undo puts back too */
                     /** @type {Record<string, unknown>} */
@@ -574,8 +617,9 @@
                             snap[k] = pBefore[k];
                             pMore = true;
                         });
-                        if (pMore)
-                            writeUndo(snap);
+                        /* the settings the preset changed on the side: a refused copy of them is told (the preset is applied) */
+                        if (pMore && !writeUndo(snap) && window.toastr)
+                            toastr.warning(lmT('modules.smalltools.storageFull'));
                         application._lmBatchSave = wasB;
                         undoBtn.show();
                         /* #212 review: the preset sets each of its values, also one this tab had already (another tab's newer one goes) */
@@ -597,6 +641,9 @@
                         }
                         catch (eTw) { }
                     }
+                    /* #276 A5-PERSIST-10: another tab stored a newer copy: this one is not put back; the button follows it */
+                    if (undoStale())
+                        return false;
                     var snap = undoSnap;
                     /* the copy goes only once every value is back and saved: what failed stays for
                      * another Undo (the button stays) */
@@ -642,12 +689,32 @@
                             toastr.warning(lmT('pkg.hor9w.notApplied', [lmSettingNames(Object.keys(failed))]));
                         return false;
                     }
-                    undoSnap = null;
-                    try {
-                        (window.lmStore || window.localStorage).removeItem(undoKey);
+                    /* #276 A5-PERSIST-11: the copy is gone only once the store removed it: a refused removal keeps it and
+                     * the button (a reload showed the used copy's Undo again), and the player is told */
+                    var removedOk = application._lmSettingsReadBlocked === true;
+                    if (!removedOk) {
+                        try {
+                            var store = window.lmStore || window.localStorage;
+                            if (store.getItem(undoKey) === undoText)
+                                store.removeItem(undoKey);
+                            var flushed = !window.lmStore || window.lmStore.flush() === true, left = store.getItem(undoKey);
+                            /* gone, or another tab's newer copy (left as it is) */
+                            removedOk = flushed && (left === null || left !== undoText);
+                        }
+                        catch (e) {
+                            removedOk = false;
+                        }
                     }
-                    catch (e) { }
+                    if (!removedOk) {
+                        if (window.toastr)
+                            toastr.warning(lmT('modules.smalltools.storageFull'));
+                        return false;
+                    }
+                    undoSnap = null;
                     undoBtn.hide();
+                    /* what is stored now (none, or that newer copy, whose Undo the button offers) */
+                    if (!application._lmSettingsReadBlocked && application._lmPresetUndoSync)
+                        application._lmPresetUndoSync();
                     return false;
                 });
                 /* the NEW badges and their "Show new options" toggle are gone: drop their stored flag */

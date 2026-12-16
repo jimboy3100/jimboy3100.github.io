@@ -1081,7 +1081,8 @@
              * player that took P1's profile (often the same nick): P1's cells, which look their skin
              * up by nick, showed it until they died. The owned vanilla skin stays (clearOwnCustomSkin). */
             if (!_url && typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.skinURL && typeof this.clearOwnCustomSkin === 'function') {
-                this.clearOwnCustomSkin(ogarcopythelb.nick, typeof ogario !== 'undefined' && ogario ? ogario.playerColor : null);
+                /* #276 SKIN-R08: only the entries that still hold P1's skin (another player's skin under the name stays) */
+                this.clearOwnCustomSkin(ogarcopythelb.nick, typeof ogario !== 'undefined' && ogario ? ogario.playerColor : null, ogarcopythelb.skinURL);
             }
             for (var ci = 0; ci < _p1cells.length; ci++) {
                 var _c = _p1cells[ci];

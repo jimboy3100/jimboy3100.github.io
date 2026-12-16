@@ -1996,6 +1996,29 @@
     var skinBackup: Record<string, string | undefined> | null = null;
     /* #253 ROOT-A14-01: the URL the replay wrote per name; a name the live owners changed since keeps their value */
     var skinWritten: Record<string, string> = Object.create(null);
+    /* #276 SKIN-R07: the agar.io-skin marks (vanillaSkinKeys) the replay set, with the mark each key had before */
+    var skinVkBackup: Record<string, string | undefined> = Object.create(null);
+    /* #276 SKIN-R03: the value the replay wrote under k, or its canonical spelling (the skin aliases' reconcile,
+     * _lmReconcileSkinAliases, rewrites the map to it and records old -> canonical in _skinUrlAlias) */
+    function replaySkinStill(app: LmApplication, cur: string | undefined, w: string | undefined): boolean {
+        if (cur === w) return true;
+        var al = app._skinUrlAlias;
+        for (var h = 0; al && w && h < 5 && al[w]; h++) {
+            w = al[w];
+            if (w === cur) return true;
+        }
+        return false;
+    }
+    /* #276 SKIN-R07: a recorded skin id whose URL is the configuration's own for that id is an agar.io skin
+     * (the recording keeps URLs only: without this it showed as a custom skin with Vanilla skins off) */
+    function replayOfficialSkin(app: LmApplication, k: string, u: string): boolean {
+        var vm = window.VanillaSkinUrlMap;
+        if (!vm || !k) return false;
+        var cfg = vm[k] || vm[k.toLowerCase()];
+        if (!cfg) return false;
+        var chk = typeof app.checkSkinURL === 'function' ? function (s: string) { return app.checkSkinURL(s) || s; } : function (s: string) { return s; };
+        return chk(cfg) === chk(u);
+    }
     function applySkins(spec: RsSpec) {
         var app = window.application;
         if (!app || !app.customSkinsMap || typeof spec[4] !== 'string') return;
@@ -2003,6 +2026,7 @@
             var o: Record<string, unknown> = JSON.parse(spec[4]);
             if (!o || typeof o !== 'object') return;
             skinBackup = skinBackup || {};
+            var vk = app.vanillaSkinKeys || (app.vanillaSkinKeys = Object.create(null) as Record<string, string>);
             Object.keys(o).forEach(function (k) {
                 var u = o[k];
                 if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
@@ -2011,6 +2035,10 @@
                 /* skinBackup: set just above */
                 if (!Object.prototype.hasOwnProperty.call(skinBackup, k)) rsNeed(skinBackup)[k] = app.customSkinsMap[k];
                 app.customSkinsMap[k] = skinWritten[k] = u;
+                if (vk[k] !== u && replayOfficialSkin(app, k, u)) {
+                    if (!Object.prototype.hasOwnProperty.call(skinVkBackup, k)) skinVkBackup[k] = vk[k];
+                    vk[k] = u;
+                }
             });
         } catch (e) { }
     }
@@ -2018,17 +2046,25 @@
         if (!skinBackup) return;
         var app = window.application;
         if (app && app.customSkinsMap) {
+            var vk = app.vanillaSkinKeys;
             /* skinBackup: checked at the top */
             Object.keys(skinBackup).forEach(function (k) {
-                if (app.customSkinsMap[k] !== skinWritten[k]) return;
+                var cur = app.customSkinsMap[k];
+                if (!replaySkinStill(app, cur, skinWritten[k])) return;
                 if (rsNeed(skinBackup)[k] === undefined) delete app.customSkinsMap[k];
                 else app.customSkinsMap[k] = /** @type {Record<string, string>} */ ((skinBackup) as Record<string, string>)[k]; /* undefined: checked just above */
+                /* the replay's agar.io-skin mark goes with its value (a mark another owner set since stays) */
+                if (vk && Object.prototype.hasOwnProperty.call(skinVkBackup, k) && vk[k] === cur) {
+                    var pv = skinVkBackup[k];
+                    if (pv === undefined) delete vk[k]; else vk[k] = pv;
+                }
             });
             /* #270 RP-02: a configuration rebuilt during the replay updates the config skins it covered (their owner) */
             try { if (typeof app._lmRefreshConfigSkins === 'function') app._lmRefreshConfigSkins(); } catch (e) { }
         }
         skinBackup = null;
         skinWritten = Object.create(null);
+        skinVkBackup = Object.create(null);
     }
 
     /* ------------------------------------------------------------------ */

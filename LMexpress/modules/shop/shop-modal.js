@@ -598,12 +598,15 @@
         if (!window._lmShopSubEsc && lmUi && typeof lmUi.windowControl === 'function') {
             window._lmShopSubEsc = true;
             var subOf = function () { return $('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last()[0] || null; };
-            lmUi.windowControl({ root: subOf, shown: function () { return true; }, close: function () { $(subOf()).remove(); }, stack: false }).listen();
+            /* #276 A6-IN-04: the payment risk confirmation (shop-payment.js, opened over the shop later, its own controller
+             * after these on the route) takes the press first: Esc closed the shop under it and left it open */
+            var noRisk = function () { return !document.getElementById('iap-beta-risk-modal'); };
+            lmUi.windowControl({ root: subOf, shown: function () { return true; }, close: function () { $(subOf()).remove(); }, accept: noRisk, stack: false }).listen();
             lmUi.windowControl({
                 root: function () { return document.getElementById('specialShopModal'); },
                 shown: function () { return $('#specialShopModal').is(':visible'); },
                 close: function () { closeSpecialShopModal(); },
-                stack: false, passOn: true
+                accept: noRisk, stack: false, passOn: true
             }).listen();
         }
         $('#FAQSpecialDeals').off('click').on('click', /** @param {Event} [e] */ function (e) {

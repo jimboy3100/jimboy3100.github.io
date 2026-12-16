@@ -2722,7 +2722,12 @@
                 return;
             feedStop();
         }, { passive: true });
-        bFeed.addEventListener('touchcancel', function () { feedStop(); }, { passive: true });
+        /* #276 A6-IN-17: a cancelled finger is let go as an ended one: another finger still on the button keeps feeding */
+        bFeed.addEventListener('touchcancel', function (e) {
+            if (e && e.targetTouches && e.targetTouches.length > 0)
+                return;
+            feedStop();
+        }, { passive: true });
         /* also stop when the tab is hidden (touchend may never arrive) */
         /* Every input the phone controls hold (a held Feed, the joystick, a pinch, a flick, the ping
          * choice) is let go from this one place whenever something takes the screen or the game away:
@@ -2869,6 +2874,15 @@
                  * keyboards, on others the Enter itself ends the composition) */
                 if (ev.isComposing || ev.keyCode === 229)
                     return;
+                /* #276 A6-IN-09: another key the game's chat owns (Escape cancels, a chat key that types no character sends)
+                 * closed its box: the phone's chat ends too (it stayed on, and the next touch only dismissed it) */
+                if (!(ev.keyCode === 13 || ev.key === 'Enter')) {
+                    setTimeout(function () {
+                        if (chatOn && gen === _chatGen && chatEnterFn === onEnter && !chatShown())
+                            chatClose(false);
+                    }, 50);
+                    return;
+                }
                 if (ev.keyCode === 13 || ev.key === 'Enter') {
                     disarmChatEnter();
                     var enterArm = _chatArmGen;
@@ -2906,8 +2920,17 @@
             /* send: the game's chat command sends the text and closes its box (an empty box just
              * closes); when the Enter key already did that, the box is gone and nothing is sent twice.
              * Dismiss keeps the box and its text. */
-            if (send && hasGameChat() && chatShown())
+            if (send && hasGameChat() && chatShown()) {
                 application.enterChatMessage();
+                /* #276 A6-IN-09: the game refused the line (too soon, not connected) and kept its box with the text: the
+                 * chat stays open with the focus and Enter armed, as after a refused Enter */
+                if (inp && inp.value.trim() && chatShown() && document.getElementById('message') === inp) {
+                    var keepGen = ++_chatGen;
+                    inp.focus();
+                    chatArmEnter(inp, keepGen);
+                    return;
+                }
+            }
             if (!send && inp)
                 _chatDraft = inp.value;
             if (inp)
@@ -3126,6 +3149,13 @@
                 mbStopT = null;
             }
         }
+        /* #276 A6-IN-14: a real mouse moved after the flick (a hybrid device): its aim is newer than the pending Stop on
+         * Release, which pointed the cell back at itself. The joystick's own mouseAt events (untrusted) and a tap's
+         * emulated ones are no such move. */
+        window.addEventListener('mousemove', function (e) {
+            if (mbStopT !== null && e.isTrusted && !(window.lmIsEmulatedMouse && window.lmIsEmulatedMouse(e)))
+                mbStopClear();
+        }, { capture: true, passive: true });
         function mbClearAim() {
             mbAim = null;
             mbJoySeq++;
@@ -3491,7 +3521,8 @@
                                 var blocked = typeof mbDeferredBlocked === 'function'
                                     ? mbDeferredBlocked()
                                     : (typeof isMenuVisible === 'function' && isMenuVisible()) || document.hidden || (typeof mbEditorOpen === 'function' && mbEditorOpen());
-                                if (jId === null && mbInputValid(stopStamp) && !blocked) {
+                                /* #276 A6-IN-14: Stop on Release turned off meanwhile: nothing */
+                                if (jId === null && prefs.stopOnRelease && mbInputValid(stopStamp) && !blocked) {
                                     mouseAtCell();
                                 }
                             }, 120);
@@ -3503,7 +3534,16 @@
                 }
             }
         }, { passive: true });
-        canvas.addEventListener('touchcancel', function () {
+        canvas.addEventListener('touchcancel', function (e) {
+            /* #276 A6-IN-11: a cancelled resting finger (no pinch) ends only itself: the steering thumb, still down, steers on */
+            var ct = e && e.changedTouches;
+            if (ct && ct.length && !pOn && jId !== null && !tById(ct, jId) && e.targetTouches && tById(e.targetTouches, jId)) {
+                for (var ci = 0; ci < ct.length; ci++) {
+                    delete downAt[ct[ci].identifier];
+                    delete restIds[ct[ci].identifier];
+                }
+                return;
+            }
             jId = null;
             jHide();
             mbClearAim();
@@ -4199,6 +4239,7 @@
                  * data refresh — cheap because DOM writes are skipped when the
                  * value hasn't changed. */
                 var _prevTop = '';
+                var _prevLeft = '';
                 var _prevVis = '';
                 function positionStats() {
                     /* desktop "Show game stats" toggle */
@@ -4211,7 +4252,7 @@
                     if (statsOff)
                         return;
                     var t5 = document.getElementById('top5-hud');
-                    var newTop = '4px';
+                    var newTop = '4px', newLeft = '';
                     /* #146 LM-C06: the teamboard is position:fixed, whose offsetParent is always null, so
                      * this never ran and a teamboard placed at the top (a HUD layout) lay under the stats
                      * line. Its drawn box (any scale: 0.75, the tablet 0.9, a HUD layout's) is measured;
@@ -4222,13 +4263,33 @@
                         if (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) {
                             var q = t5.getBoundingClientRect();
                             var sh = Math.max(12, mStats.offsetHeight), sw = Math.max(12, mStats.offsetWidth);
-                            if (q.width >= 1 && q.height >= 1 && q.top < 4 + sh && q.bottom > 4 && q.left < 4 + sw && q.right > 4)
+                            if (q.width >= 1 && q.height >= 1 && q.top < 4 + sh && q.bottom > 4 && q.left < 4 + sw && q.right > 4) {
                                 newTop = Math.round(q.bottom + 4) + 'px';
+                                /* #276 A4-HUD-05: no room below a tall teamboard (a HUD layout's, scaled up): beside it at the
+                                 * top, on its right, else its left; else as low as the screen lets it (it stays tappable) */
+                                var vw5 = window.innerWidth, vh5 = window.innerHeight;
+                                if (q.bottom + 4 + sh > vh5) {
+                                    if (q.right + 4 + sw <= vw5) {
+                                        newTop = '4px';
+                                        newLeft = Math.round(q.right + 4) + 'px';
+                                    }
+                                    else if (q.left - 4 - sw >= 0) {
+                                        newTop = '4px';
+                                        newLeft = Math.round(q.left - 4 - sw) + 'px';
+                                    }
+                                    else
+                                        newTop = Math.max(4, Math.round(vh5 - sh - 4)) + 'px';
+                                }
+                            }
                         }
                     }
                     if (_prevTop !== newTop) {
                         mStats.style.top = newTop;
                         _prevTop = newTop;
+                    }
+                    if (_prevLeft !== newLeft) {
+                        mStats.style.left = newLeft;
+                        _prevLeft = newLeft;
                     }
                 }
                 setInterval(function () {
@@ -4476,6 +4537,18 @@
                 if (rq0 && sq0 && sq0.left < rq0.right && sq0.right > rq0.left && sq0.bottom > rq0.top) {
                     smallR.style.bottom = Math.max(smBottom, Math.round(smBottom + sq0.bottom - rq0.top + 6)) + 'px';
                 }
+                /* #276 A4-HUD-02: a minimap as high as the screen (a HUD layout's, scaled up) leaves no room above it: the
+                 * row goes above the Split / Feed column (as without a minimap), else beside that column at the bottom */
+                var sq1 = drawnBox(smallR), rq1 = drawnBox(rootR);
+                if (sq1 && rq1 && sq1.top < 0) {
+                    smallR.style.right = rRight + 'px';
+                    smallR.style.bottom = Math.round(vh - rq1.top + 6) + 'px';
+                    sq1 = drawnBox(smallR);
+                    if (sq1 && sq1.top < 0) {
+                        smallR.style.right = Math.round(vw - rq1.left + GAP) + 'px';
+                        smallR.style.bottom = '4px';
+                    }
+                }
             }
             else {
                 // Fallback: no minimap, or a hidden one
@@ -4604,8 +4677,14 @@
                 /** @type {HTMLElement[]} */
                 var els = [];
                 var mm = document.getElementById('minimap-hud');
-                if (mm)
+                if (mm) {
                     els.push(mm);
+                    /* #276 A4-HUD-06: and its button rows and picture-in-picture button drawn above it (the open toolbar),
+                     * as the buttons around it count them (repositionButtons) */
+                    for (var mi = 0, mk2 = mm.children; mk2 && mi < mk2.length; mi++)
+                        if ((mk2[mi].classList && mk2[mi].classList.contains('hud')) || mk2[mi].id === 'lm-pip-btn')
+                            els.push(mk2[mi]);
+                }
                 for (var k in c) {
                     var ctlK = c[k];
                     if (ctlK && !(k === 'multibox' && (ctlK.parentNode === document.body || (typeof drawer !== 'undefined' && ctlK.parentNode === drawer))))

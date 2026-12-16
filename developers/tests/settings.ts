@@ -895,11 +895,37 @@ if (groups.on()) {
     pwin['LMHudEditor'] = { owns: (id: string) => id === 'minimap' };
     const other = place(rect(1000, 10, 200, 550), 530);
     delete pwin['LMHudEditor'];
+    /* #276 A4-HUD-01: a layout that moves the minimap to the left column leaves the clock below the leaderboard (it went
+     * to top 0, behind the leaderboard); a layout that then places the clock takes it from behind (its z-index -1 stayed) */
+    const mmAt = mmEl.getBoundingClientRect;
+    mmEl.getBoundingClientRect = () => rect(10, 12, 240, 264);
+    const movedMm = place(rect(1000, 10, 200, 550), 530) + (clockEl.style as Record<string, string>)['zIndex'];
+    mmEl.getBoundingClientRect = mmAt;
+    (clockEl.style as Record<string, string>)['zIndex'] = '-1';
+    pwin['LMHudEditor'] = { owns: (id: string) => id === 'time' };
+    place(rect(1000, 10, 200, 550), 530);
+    const ownedZ = (clockEl.style as Record<string, string>)['zIndex'];
+    delete pwin['LMHudEditor'];
+    check('#276 A4-HUD-01 clock: a minimap moved to another column is no limit (below the leaderboard, not behind it); a layout Time place clears the fit\'s z-index -1 (' + movedMm + ' ' + JSON.stringify(ownedZ) + ')',
+        movedMm === '564px|' && ownedZ === '', movedMm + ' ' + ownedZ);
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
     const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
     check('clock place: below the leaderboard, else just above the minimap rows (never beside the minimap, owner 2026-12-15), its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
         J(places3) === J(['564px|', '576px|', '530px|', '576px|', '530px|', '552px|', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
+}
+/* #276 A4-HUD-12: the HUD editor's layout list drawn again (Save As, a language change) disarms Delete (the real fillLayouts):
+ * an armed confirmation for layout A deleted the newly saved B, or A behind a plain Delete label */
+{
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const fc: Record<string, unknown> = {};
+    vm.createContext(fc);
+    vm.runInContext('var delArm = 9000, delFor = "A", curName = "B";\n' +
+        'function el() { return { value: "", children: [], textContent: "delSure", disabled: false, get firstChild() { return this.children[0] || null; }, appendChild(c) { this.children.push(c); }, removeChild(c) { this.children.splice(this.children.indexOf(c), 1); } }; }\n' +
+        'var layoutSel = el(), delBtn = el(); function heUiNeed(v) { return v; } function mk(_t, _c, x) { var o = el(); o.textContent = x; return o; } function heT(k) { return k; } function t(k) { return k; }\n' +
+        'var HE = { list() { return ["A", "B"]; }, get(n) { return { name: n }; } };\n' + hs.symbol('fillLayouts') + '\nfillLayouts();', fc);
+    const disarmed = vm.runInContext('[delArm, delFor, delBtn.textContent, layoutSel.value].join("|")', fc) as string;
+    check('#276 A4-HUD-12: the HUD editor layout list drawn again disarms Delete and shows its plain label (' + disarmed + ')', disarmed === '0||del|B', disarmed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();
@@ -1732,6 +1758,40 @@ if (groups.on()) {
         app2['_lmSettingsReadBlocked'] = false; ctx.lmT = oldLmT;
         check('preset with unreadable stored settings: applied for the session, no stored Undo copy created or overwritten (also by a refused Undo)',
             created === null && applied && afterUndo === null && undoLive && overwritten === kept, { created, afterUndo, overwritten });
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+    }
+    /* #276 A5-PERSIST-10: another tab's newer stored Undo copy is neither put back from this menu's old copy nor removed
+     * (the button follows the newer one); A5-PERSIST-11: a refused removal of the used copy keeps it and the button and
+     * is told, the next Undo removes it */
+    {
+        const oldT = ctx.toastr, oldLmT = ctx.lmT, warned: string[] = [];
+        ctx.toastr = { warning: (t: string) => warned.push(t), info() { }, success() { } };
+        ctx.lmT = (k: string) => k;
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 't' });
+        const peer = J({ macroFeeding: 4 }), gMid = S.showGrid;
+        ctx.localStorage.setItem('lmPresetUndo', peer);
+        undo.handlers[0].call({});
+        const stale = { kept: ctx.localStorage.getItem('lmPresetUndo') === peer, untouched: S.showGrid === gMid, shown: undo.shown };
+        S.showGrid = g0; S.macroFeeding = m0;
+        ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
+        row.handlers[0].call({ _preset: 't' });
+        const copy = ctx.localStorage.getItem('lmPresetUndo'), ls = ctx.localStorage as { removeItem(k: string): void }, rm0 = ls.removeItem;
+        ls.removeItem = (k: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); rm0.call(ls, k); };
+        try { undo.handlers[0].call({}); } finally { ls.removeItem = rm0; }
+        const refused = { back: S.showGrid === g0, kept: ctx.localStorage.getItem('lmPresetUndo') === copy && copy !== null, shown: undo.shown, told: warned.length === 1 };
+        undo.handlers[0].call({});
+        const retried = { gone: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false };
+        /* #276 A5-PERSIST-22: a refused Undo copy: the preset is not applied (its confirmation promised Undo), told */
+        warned.length = 0;
+        const ls2 = ctx.localStorage as { setItem(k: string, v: string): void }, set0 = ls2.setItem;
+        ls2.setItem = (k: string, v: string) => { if (k === 'lmPresetUndo') throw new Error('refused'); set0.call(ls2, k, v); };
+        try { row.handlers[0].call({ _preset: 't' }); } finally { ls2.setItem = set0; }
+        const noCopy = { notApplied: S.showGrid === g0 && S.macroFeeding === m0, none: ctx.localStorage.getItem('lmPresetUndo') === null, hidden: undo.shown === false, told: warned.length === 1 };
+        ctx.toastr = oldT; ctx.lmT = oldLmT;
+        check('#276 A5-PERSIST-10/11: Undo preset leaves another tab\'s newer copy (not put back, not removed); a refused removal keeps the copy and the button and is told, the next Undo removes it; A5-PERSIST-22: a refused Undo copy keeps the preset from applying (told)',
+            stale.kept && stale.untouched && stale.shown === true && refused.back && refused.kept && refused.shown === true && refused.told && retried.gone && retried.hidden && Object.values(noCopy).every(Boolean), J({ stale, refused, retried, noCopy, warned }));
         ctx.localStorage.removeItem('lmPresetUndo'); app2._lmPresetUndoSync();
     }
     S.showGrid = g0; S.macroFeeding = m0; app2.saveSettings = realSave; realSave.call(app2, S, 'ogarioSettings');
@@ -4736,7 +4796,7 @@ if (groups.on()) {
     if (!g['lmStoreRules']) g['lmStoreRules'] = testHelpers.realStoreRules();
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), ctx, { filename: 'settings-io.js' });
     interface IoApi {
-        rollbackHistory(id: string): boolean;
+        rollbackHistory(id: string, confirmed?: unknown): boolean;
         previewRollback(id: string): { bag: string; key: string; from: unknown; to: unknown }[] | null;
         _syncHelpers: { applyPulledSync(p: Record<string, string>, at: number, o: string): void };
         importSet(key: string, value: unknown): void;
@@ -4780,6 +4840,49 @@ if (groups.on()) {
         check('history: a damaged change (no [before, after] pair) is left out; Restore of an older entry previews and restores',
             !dErr && J(dPv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: null, to: 'hk-split' }]) && dRb === true &&
             ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' }), J([dErr, dPv, dRb, ctx.localStorage.getItem('ogarioHotkeys')]));
+    }
+    /* #276 A5-PERSIST-15: a change that is an array of another length ([] read as "before: none") is left out too, it
+     * took the setting back to its default; A5-PERSIST-07: Restore with the confirmed changes is refused when the entry
+     * now changes more (another tab's change coalesced into it), applied when the plan is the confirmed one;
+     * A5-PERSIST-06: a refused read of the history records nothing and keeps the stored entries */
+    {
+        ctx.localStorage.setItem('ogarioHotkeys', J({ W: 'hk-feed', Q: 'hk-split' })); ctx.hotkeys = { W: 'hk-feed', Q: 'hk-split' };
+        ctx.localStorage.setItem('lmSettingsHistory', J([
+            { id: 'p0', t: now, bag: 'ogarioHotkeys', diff: { W: [], Q: ['a', 'b', 'c'] } },
+            { id: 'p1', t: now - 1000, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } }
+        ]));
+        const shapePv = io.previewRollback('p1');
+        const shape = J(shapePv) === J([{ bag: 'ogarioHotkeys', key: 'Q', from: 'hk-split', to: 'hk-feed' }]);
+        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'c1', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'] } }]));
+        const seen = io.previewRollback('c1');
+        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'c1', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-feed', 'hk-split'], W: [null, 'hk-feed'] } }]));
+        const stale = io.rollbackHistory('c1', seen), staleKept = ctx.localStorage.getItem('ogarioHotkeys') === J({ W: 'hk-feed', Q: 'hk-split' });
+        const fresh = io.rollbackHistory('c1', io.previewRollback('c1'));
+        const confirm = { stale, staleKept, fresh, after: ctx.localStorage.getItem('ogarioHotkeys') };
+        const rh = (g['LM'] as { settings: { recordHistory(b: string, c: object, co?: boolean, base?: object): void } }).settings.recordHistory;
+        const prior = J([{ id: 'prior', t: now - 9000, bag: 'ogarioThemeSettings', diff: { mainColor: ['#111111', '#222222'] } }]);
+        ctx.localStorage.setItem('lmSettingsHistory', prior);
+        const ls0 = ctx.localStorage, getItem0 = ls0.getItem.bind(ls0);
+        ls0.getItem = (k: string) => { if (k === 'lmSettingsHistory') throw new Error('SecurityError'); return getItem0(k); };
+        try { rh('ogarioThemeSettings', { mainColor: '#333333' }, false, { mainColor: '#222222' }); } finally { ls0.getItem = getItem0; }
+        const readKept = ctx.localStorage.getItem('lmSettingsHistory') === prior;
+        /* #276 A5-PERSIST-25: an id two entries share names no restore; A5-PERSIST-24: a restore or a clear the store
+         * does not write (flush false) is refused and nothing stays changed */
+        ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'x', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } }, { id: 'x', t: now - 5, bag: 'ogarioHotkeys', diff: { W: [null, 'hk-feed'] } }]));
+        const dupRefused = io.previewRollback('x') === null && io.rollbackHistory('x') === false;
+        const hk0 = ctx.localStorage.getItem('ogarioHotkeys'), h1 = J([{ id: 'y', t: now, bag: 'ogarioHotkeys', diff: { Q: ['hk-split', 'hk-feed'] } }]);
+        ctx.localStorage.setItem('lmSettingsHistory', h1);
+        const lsF = ctx.localStorage;
+        g['lmStore'] = { getItem: (k: string) => lsF.getItem(k), setItem: (k: string, v: string) => lsF.setItem(k, v), removeItem: (k: string) => lsF.removeItem(k), flush: () => false };
+        let unflushed: Record<string, boolean>;
+        try {
+            const rbF = io.rollbackHistory('y');
+            const clF = (g['LM'] as { settings: { clearHistory(): boolean } }).settings.clearHistory();
+            unflushed = { rbF: rbF === false, hkSame: ctx.localStorage.getItem('ogarioHotkeys') === hk0, clF: clF === false, histSame: ctx.localStorage.getItem('lmSettingsHistory') === h1 };
+        } finally { delete g['lmStore']; }
+        const durable = dupRefused && Object.values(unflushed).every(Boolean);
+        check('#276 A5-PERSIST-15/07/06: a history change of another length is left out; Restore of a confirmed plan that changed since is refused (nothing written), the current one applies; a refused history read keeps the stored entries',
+            shape && stale === false && staleKept && fresh === true && confirm.after === J({ Q: 'hk-feed' }) && readKept && durable, J({ shapePv, confirm, readKept, dupRefused, unflushed, hist: ctx.localStorage.getItem('lmSettingsHistory') }));
     }
     /* #212 review (finding 5): a save that merged another tab's rows (map-settings.js lmBagHistory) gives the stored copy it
      * went over: the entry's "before" is the stored value and the other tab's rows are no change; the next save without
@@ -6022,14 +6125,14 @@ if (groups.on()) {
         '  toastr: { clear() { cleared++; } }, LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } };\n' +
         'var window = W, document = { activeElement: null, body: null }, D = { body: el(), head: el() };\n' +
         'var root = null, panel = null, frames = {}, guideX = null, guideY = null, hintT = 0, selected = "", drag = null, pdrag = null;\n' +
-        'var menuWasOpen = false, hint = null, escAt = 0, escSig = "", userMoved = false, listEl = null, escCtl = null, HINT_OPTS = {};\n' +
+        'var fro = null, froEls = [], froRaf = 0, menuWasOpen = false, hint = null, escAt = 0, escSig = "", userMoved = false, listEl = null, escCtl = null, HINT_OPTS = {};\n' +
         'var HE = { active() { return ""; }, setPreview() { }, refreshNow() { } };\n' +
         'function mk() { return el(); } function buildPanel() { return el(); } function heUiNeed(v) { return v; } function injectStyle() { } function menuOpen() { return false; }\n' +
         'function showGrid() { } function loadLayout() { } function dockPanel() { } function placeFrames() { } function renderList() { } function clampPanel() { }\n' +
         'function endDrag() { } function moveDrag() { } function select() { } function inFront() { return false; } function dirty() { return false; } function sig() { return ""; }\n' +
         'function t(k) { return k; } function toast() { return {}; }\n' +
         ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mc.symbol(n)).join('\n') + '\n' +
-        ['/isOpen', '/stopGame', '/escKey', '/onKey', '/onResize', '/open', '/close'].map((n) => hs.symbol(n)).join('\n'), lc, { filename: 'hudeditor-ui.js#open' });
+        ['/isOpen', '/stopGame', '/escKey', '/onKey', '/onResize', '/open', '/close', '/unwatchFrames'].map((n) => hs.symbol(n)).join('\n'), lc, { filename: 'hudeditor-ui.js#open' });
     const at = (): string => vm.runInContext('wl.map(function (x) { return x[0]; }).join() + "|" + Object.keys(live).length + "|" + closeRoute.list.length + "|" + D.body.children.length + "|" + isOpen()', lc) as string;
     const base = at(), seen: string[] = [];
     for (let i = 0; i < 3; i++) {
@@ -6703,6 +6806,8 @@ if (groups.on()) {
         const realStore = (hadStore || twCtx['localStorage']) as Storage;
         twCtx['lmStore'] = { getItem: (k: string) => realStore.getItem(k), setItem: (k: string, v: string) => realStore.setItem(k, v), removeItem: (k: string) => realStore.removeItem(k), flush() { flushes++; return flushOk; } };
         twApi.preview({ theme: { mainColor: '#555555' } }, 'PvFlush', 15000); twApi.keep();
+        /* #276 A5-PERSIST-19: the refused Keep leaves the preview running (Keep again or Revert) */
+        const stillPv = twApi.previewing() && tLive['mainColor'] === '#555555';
         const refused = said.join(' | ');
         said.length = 0; flushOk = true;
         twApi.preview({ theme: { mainColor: '#565656' } }, 'PvFlush', 15000); twApi.keep();
@@ -6710,7 +6815,35 @@ if (groups.on()) {
         if (hadStore === undefined) delete twCtx['lmStore']; else twCtx['lmStore'] = hadStore;
         delete twCtx['toastr']; delete twCtx['lmT'];
         check('#270 THEME-01: Theme Workshop Keep with a store that refuses the write warns (not "kept"); a written one says kept',
-            /^w:/.test(refused) && !/s:/.test(refused) && /^s:/.test(written) && flushes >= 2, J({ refused, written, flushes }));
+            /^w:/.test(refused) && !/s:/.test(refused) && /^s:/.test(written) && flushes >= 2 && stillPv, J({ refused, written, flushes, stillPv }));
+    }
+    /* #276 A1-THEME-01 / A5-PERSIST-01: a shipped preset applied while a preview runs saves only the keys it names (the
+     * preview's values are neither kept nor saved with it) and marks only those as this tab's (lmBagTouch); Keep of a
+     * theme that leaves the cursor out does not mark the cursor (another tab's newer one stays) */
+    {
+        const defs = twCtx['LM_THEME_DEFAULTS'] as Record<string, unknown>, rules = twCtx['LM_THEME_SCHEMA'] as Record<string, unknown>;
+        defs['menuPanelColor'] = '#000001'; rules['menuPanelColor'] = { color: true };
+        defs['customCursor'] = ''; rules['customCursor'] = {};
+        const was = [tLive['mainColor'], tLive['menuPanelColor'], tLive['customCursor']];
+        tLive['mainColor'] = '#111111'; tLive['menuPanelColor'] = '#000001'; tLive['customCursor'] = 'https://example.com/old.cur';
+        (twCtx['Settings'] as { saveThemeSettings(): void }).saveThemeSettings();
+        const touched: string[][] = [];
+        twCtx['lmBagTouch'] = (_n: string, k: string[]) => { touched.push(k.slice().sort()); };
+        twCtx['themeMenus'] = { t276: { name: 'T276', menuPanelColor: '#abcdef' } };
+        twApi.preview({ theme: { mainColor: '#999999' } }, 'Pv276', 15000);
+        const applied = (twApi as typeof twApi & { applyBuiltin(bid: string): boolean }).applyBuiltin('menu-t276');
+        const st276 = JSON.parse(st.getItem('ogarioThemeSettings')!) as Record<string, unknown>;
+        const preset = { applied, ended: !twApi.previewing(), live: tLive['mainColor'], stored: [st276['mainColor'], st276['menuPanelColor']], touched: J(touched) };
+        touched.length = 0;
+        twApi.preview({ theme: { mainColor: '#888888' } }, 'Pv276b', 15000); twApi.keep();
+        const keepTouched = touched.slice();
+        delete twCtx['lmBagTouch']; delete twCtx['themeMenus'];
+        delete defs['menuPanelColor']; delete rules['menuPanelColor']; delete defs['customCursor']; delete rules['customCursor'];
+        tLive['mainColor'] = was[0]; tLive['menuPanelColor'] = was[1]; tLive['customCursor'] = was[2];
+        ['menuPanelColor', 'customCursor'].forEach((k, i) => { if (was[i + 1] === undefined) delete tLive[k]; });
+        check('#276 A1-THEME-01 / A5-PERSIST-01: a shipped preset during a preview saves only its own keys (not the preview\'s) and marks only them; Keep of a theme without a cursor leaves the cursor unmarked',
+            preset.applied === true && preset.ended && preset.live === '#111111' && J(preset.stored) === J(['#111111', '#abcdef']) && preset.touched === J([['menuPanelColor']]) &&
+            keepTouched.length === 1 && keepTouched[0]!.indexOf('mainColor') >= 0 && keepTouched[0]!.indexOf('customCursor') < 0, J({ preset, keepTouched }));
     }
 
     /* a theme's hudLayout goes through the real HUD layout owner (hudeditor.js over the same storage). #211 TH-R05:
@@ -9202,6 +9335,17 @@ if (groups.on()) {
         const stampRefused = e.io.syncNoteReset() === false && e.rev() === 50;
         failSet.clear();
         rv210['r15io'] = optOutRefused && optOutOk && stampRefused;
+        /* #276 A5-PERSIST-13: Restore theme with sync on stores an empty theme and stamps it (a removed theme was sent as
+         * nothing and the peer's old copy came back); sync off changes nothing; a refused stamp removes it again */
+        const t = freshIo({ settingsAutoSync: false }, 'complete'), tio = t.io as unknown as { syncNoteThemeReset(): boolean };
+        t.st.removeItem('ogarioThemeSettings');
+        const tOff = tio.syncNoteThemeReset() === true && t.st.getItem('ogarioThemeSettings') === null && t.rev() === 50;
+        (t.c['defaultmapsettings'] as Record<string, unknown>)['settingsAutoSync'] = true;
+        failSet.add('_lmSyncMeta');
+        const tRefused = tio.syncNoteThemeReset() === false && t.st.getItem('ogarioThemeSettings') === null && t.rev() === 50;
+        failSet.clear();
+        const tOn = tio.syncNoteThemeReset() === true && t.st.getItem('ogarioThemeSettings') === '{}' && t.rev() > 50;
+        rv210['t13io'] = tOff && tRefused && tOn;
     }
     /* review 7657327246: SET-R16 a copy without the settings a reset needs is never sent (a push, the copy a pull sends an
      * older peer) and goes once they can be stored; a refused stamp sends nothing. SET-R17 an ack below the revision sent
@@ -9310,6 +9454,18 @@ if (groups.on()) {
         check('#210 SET-R15 a reset whose sync stamp or opt-out the storage refused is taken back: the removed settings return, a warning, no reload (sync never switched on by it); restoreSettings passes syncNoteReset\'s answer',
             refused === false && back && thrown === false && back2 && warned.length === 2 && rc['reloaded'] === false && wired && rv210['r15io'] === true,
             J({ refused, back, thrown, back2, warned: warned.length, reloaded: rc['reloaded'], wired, r15io: rv210['r15io'] }));
+        /* #276 A5-PERSIST-12: another tab's write between the removal and the refused hook stays (only a key still
+         * removed comes back); A5-PERSIST-13: Restore theme passes the theme reset's sync answer */
+        rc.localStorage.setItem('ogarioSettings', J({ showGrid: true }));
+        rc.localStorage.setItem('lmPresetUndo', 'original');
+        const peerRes = rs._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo'], () => {
+            rc.localStorage.setItem('ogarioSettings', J({ showGrid: false })); return false;
+        });
+        const peerKept = rc.localStorage.getItem('ogarioSettings') === J({ showGrid: false }) && rc.localStorage.getItem('lmPresetUndo') === 'original';
+        const themeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8');
+        const themeWired = /_lmResetStoredSettings\(\['ogarioThemeSettings', 'MAINBTBtn'\], function \(\) \{\s*var ls = [^;]+;\s*return ls && typeof ls\.syncNoteThemeReset === 'function' \? ls\.syncNoteThemeReset\(\) : true;/.test(themeSrc);
+        check('#276 A5-PERSIST-12/13: a refused reset leaves a key another tab wrote meanwhile (only a still removed key comes back); Restore theme passes syncNoteThemeReset\'s answer',
+            peerRes === false && peerKept && themeWired && rv210['t13io'] === true, J({ peerRes, peerKept, themeWired, t13io: rv210['t13io'] }));
     }
 }
 
@@ -10074,7 +10230,15 @@ if (groups.on()) {
             const cleared = heading;
             ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', 'Theme');
             ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', '');
-            results['hudTitleCleared'] = { custom: custom === 'Custom', cleared: cleared === 'Leaderboard', theme: heading === 'Leaderboard' };
+            /* #276 A1-THEME-02: a language change while a custom title shows gives the heading's own text in the new
+             * language (LanguagePackHandler.js sets it also then), which a cleared title puts back */
+            const themeCleared = heading === 'Leaderboard';
+            ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', 'Custom');
+            const lph = fs.readFileSync(path.join(root, 'LMexpress/utils/LanguagePackHandler.js'), 'utf8');
+            const lang = /\n\s*\$\("#leaderboard-hud > h5"\)\.attr\('data-lm-title', Languageletter299\);\s*\n\s*if\s*\(\$\('#leadbtext'\)\.val\(\)\s*==\s*""\)/.test(lph);
+            if (lang) hAttr['data-lm-title'] = 'Classement';
+            ((c2['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme).hudApply('leadbtext', '');
+            results['hudTitleCleared'] = { custom: custom === 'Custom', cleared: cleared === 'Leaderboard', theme: themeCleared, lang, langCleared: heading === 'Classement' };
         }
         results['chatPicData'] = field('pic1data', 'pic1dataimg', 'setpic1data', '');
         results['chatYtData'] = field('yt2data', 'yt2dataimg', 'setyt2data', 'Song');
@@ -10795,7 +10959,7 @@ if (groups.on()) {
             const twS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), 'themeworkshop.js');
             const twCode = '(function (W) {\nvar own = Object.prototype.hasOwnProperty, KEY_STORE = \'lmThemeWorkshop\', MAX_STORE_CHARS = 1e6, MAX_THEMES = 30, storeUnread = false;\n' +
                 'function cleanStore(raw) { var l = raw && Array.isArray(raw.themes) ? raw.themes : []; return { v: 1, themes: l.filter(function (e) { return e && typeof e.id === "string"; }) }; }\nfunction fitStore() { return true; }\n' +
-                'function store() { return W.localStorage; }\nfunction writeText(k, t) { try { W.localStorage.setItem(k, t); return true; } catch (e) { return false; } }\n' +
+                'function store() { return W.localStorage; }\nfunction stored() { var s = W.lmStore; return !s || s.flush() === true; }\nfunction writeText(k, t) { try { W.localStorage.setItem(k, t); return true; } catch (e) { return false; } }\n' +
                 twS.through('/loadStore', 'saveStore') + '\nreturn { load: loadStore, save: saveStore };\n})';
             type TwSt = { v: number; themes: Bag[] };
             type TwT = { load(): TwSt; save(st: TwSt): string };
@@ -10814,7 +10978,17 @@ if (groups.on()) {
             stA2.themes = stA2.themes.filter((e) => e['id'] !== 't2'); A.save(stA2);
             const deleted = ids() === 't4:Four,t3:Three,t1:One!';
             const st = A.load(); st.themes.unshift(E('t5', 'Five')); A.save(st);
-            rv['themeWorkshop'] = { kept, deleted, oneTab: mem.get('lmThemeWorkshop') === J(st) };
+            const oneTab = mem.get('lmThemeWorkshop') === J(st);
+            /* #276 A5-PERSIST-16: 29 themes, each tab adds one: the second save is refused (list full), no saved theme
+             * is cut off the end */
+            const many = Array.from({ length: 29 }, (_x, n) => E('m' + n, 'M' + n));
+            mem.set('lmThemeWorkshop', J({ v: 1, themes: many }));
+            const cA = twTab(), cB = twTab(), sA = cA.load(), sB = cB.load();
+            sB.themes.unshift(E('tb', 'B')); const rB = cB.save(sB);
+            sA.themes.unshift(E('ta', 'A')); const rA = cA.save(sA);
+            const cap = (got('lmThemeWorkshop') as unknown as TwSt).themes.map((e) => String(e['id']));
+            const capacity = rB === '' && rA === 'tooMany' && cap.length === 30 && cap[0] === 'tb' && cap.indexOf('m28') >= 0 && cap.indexOf('ta') < 0;
+            rv['themeWorkshop'] = { kept, deleted, oneTab, capacity };
             /* the Practice records: a finished run is recorded over the store read again (finished: loadStore(true)) */
             const prS2 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/practice.js'), 'utf8'), 'practice.js');
             const prJs = fs.readFileSync(path.join(root, 'LMexpress/modules/practice.js'), 'utf8');
@@ -11098,7 +11272,7 @@ if (groups.on()) {
         const St = vm.runInContext('({\n' + ['loadThemeSettings', 'saveThemeSettings', '_lmHudFold', '_lmHudKeep', '_lmHudSet', 'setHudPictures'].map((n) => mainAst.symbol(n)).join(',\n') +
             ',\n_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null, _lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void; _lmHudSet(k: string, v: string): void; setHudPictures(): void };
         St.loadThemeSettings();
-        return { St, ds: t.defaultSettings };
+        return { St, ds: t.defaultSettings, ctx: t };
     };
     const stored = (): Bag => JSON.parse(mem.get('ogarioThemeSettings') || '{}') as Bag;
     const LEAD = 'https://i.imgur.com/lead.png', SCREEN = 'data:image/png;base64,iVBORw0KGgo=';
@@ -11208,7 +11382,23 @@ if (groups.on()) {
     f4.ds['hudLeaderboardTitle'] = '';
     f4.St.saveThemeSettings();
     const f05clear = mem.get('leadbtext') === '' && stored()['hudLeaderboardTitle'] === '' && tab().ds['hudLeaderboardTitle'] === '';
-    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear };
+    /* #276 A5-PERSIST-14: a value an explicit action set (an import: lmBagTouch) that equals this tab's old one still
+     * reaches the own key another tab changed meanwhile (the next load showed the other tab's) */
+    const OLD = 'https://i.imgur.com/old.png', NEW = 'https://i.imgur.com/new.png';
+    mem.set('minimapbckimg', OLD);
+    const ia = tab(), ib = tab();
+    ib.ds['hudMinimapImage'] = NEW; ib.St.saveThemeSettings();
+    const peerSaved = mem.get('minimapbckimg') === NEW;
+    ia.ds['hudMinimapImage'] = OLD;
+    vm.runInContext('lmBagTouch("ogarioThemeSettings", ["hudMinimapImage"])', ia.ctx);
+    ia.St.saveThemeSettings();
+    const importSame = peerSaved && mem.get('minimapbckimg') === OLD && stored()['hudMinimapImage'] === OLD && tab().ds['hudMinimapImage'] === OLD;
+    /* untouched, the other tab's newer one stays */
+    const ic = tab(), id2 = tab();
+    id2.ds['hudMinimapImage'] = NEW; id2.St.saveThemeSettings();
+    ic.ds['mainColor'] = '#0a0b0c'; ic.St.saveThemeSettings();
+    const untouchedStays = mem.get('minimapbckimg') === NEW && tab().ds['hudMinimapImage'] === NEW;
+    const cases = { folded, reloadSame, preview, preset, exported, olderWins, field, big, f05alias, f05theme, f05retry, f05combined, f05unread, f05unreadGone, f05clear, importSame, untouchedStays };
     check('#212 HUD pictures and titles in the theme: an older user\'s own keys are folded in unchanged (own keys kept), a reload writes nothing, a preview writes nothing, a preset shows them and writes the own keys, the export carries them, an older version\'s later change wins, a field edit follows, a picture the theme does not take stays in its own key; F05: the theme and the own keys are committed together (a refused own-key or theme write leaves neither, a reload shows no mix; an unread own key is not written over; an explicit clear reaches the own key)',
         Object.values(cases).every(Boolean), J({ cases, st1, shownCalls }));
     /* the same stored 'undefined' in the fields and the HUD pictures: the picture fields (pic1url... and the HUD
@@ -11809,7 +11999,9 @@ if (groups.on()) {
         setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', String(v)) && !sheetHas('menuMainColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
         setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', String(v)) && !sheetHas('menuPanelColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
         setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', String(v)) && !sheetHas('menuTextColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
-        setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)),
+        /* #276 A1-THEME-03: the button text colour also in the hover / focus / active / open states of the four themed buttons */
+        setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)) &&
+            (k !== 'menuBtnTextColor' || ['primary', 'success', 'warning', 'danger'].every((n) => sheetHas('menuButtonsCSS', '.btn.btn-' + n + ':hover,.open>.btn.btn-' + n + '.dropdown-toggle{color:' + String(v) + '}'))),
         setMenuBg: (_k, v) => sheetHas('menuBgVarCSS', '--lm-menu-bg:url("' + String(v) + '")') && sheetHas('menuBgCSS', 'background-image:url("' + String(v) + '")'),
         setHudColors: (k, v) => (VARS[k] ? sheetHas('hudCSS', VARS[k] + ':' + String(v)) : sheetHas('hudCSS', HUD_RULE[k] + String(v))) && (k !== 'hudMainColor' || logged('.top5-mass-bar', 'background-color', v)),
         setHudFont: () => logged('#overlays-hud', 'font-family', 'Oswald') && sheetHas('hudFontVarCSS', '--lm-hud-font:Oswald'),
@@ -13268,6 +13460,50 @@ if (groups.on()) {
         lines[0]!.indexOf('<b>Bot') < 0 && lines[1]!.indexOf('lmx.ex.noBotsFound') > 0;
     check('menu helpers: the menu opens on its main tab and closes (#253 UI5-07: through application.showMenu / hideMenu when the application is there); bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu',
         menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
+}
+
+/* #276 A2-GFX-01: the Screen Image (canvasbimg) is a rule of hud-bg.js's own stylesheet on the background canvas
+ * (#legendmod-render-background, made by render-scene-gate.js initOverlayCanvas), which every renderer shows; not
+ * on #canvas, which PixiJS hides (filter opacity(0)) and whose background initOverlayCanvas resets */
+{
+    const jqCalls: string[] = [];
+    const heads: Array<{ id: string; textContent: string }> = [];
+    const doc = {
+        head: { appendChild: (e: { id: string; textContent: string }) => { heads.push(e); return e; } },
+        getElementById: (id: string) => heads.find((e) => e.id === id) || null,
+        createElement: () => ({ id: '', textContent: '' })
+    };
+    const jq = (sel: string) => {
+        const o = { length: 1, val: () => '', attr: () => undefined, removeAttr() { }, text() { }, css() { jqCalls.push(sel); return o; } };
+        return o;
+    };
+    const cssUrl = (u: unknown) => {
+        const s = typeof u === 'string' ? u.trim() : '';
+        return !s || /^[a-z][a-z0-9+.-]*:/i.test(s) && !/^https?:/i.test(s) ? 'none' : 'url("' + s.replace(/"/g, '\\"') + '")';
+    };
+    const c: Record<string, unknown> = { console, JSON, String, Object, RegExp, document: doc, _lmCssUrl: cssUrl, lmT: (k: string) => k,
+        lmUtil: { lsGet: () => null, lsSet: () => true, lsWritable: () => true } };
+    c['window'] = c; c['$'] = c['jQuery'] = jq;
+    c['lmWinGet'] = (k: string) => c['_w_' + k]; c['lmWinSet'] = (k: string, v: unknown) => { c['_w_' + k] = v; };
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c);
+    const hudApply = (c['LM'] as { theme: { hudApply(k: string, v: string): void } }).theme.hudApply;
+    const sheet = () => (doc.getElementById('lm-screen-image-css') || { textContent: '' }).textContent;
+    hudApply('canvasbimg', 'https://img.example/screen.png');
+    const on = sheet() === '#legendmod-render-background{background-image:url("https://img.example/screen.png") !important;background-size:cover !important;background-position:center !important}' &&
+        c['_w_canvasbimg'] === 'https://img.example/screen.png';
+    const notCanvas = jqCalls.every((s) => s !== '#canvas');
+    hudApply('canvasbimg', 'javascript:alert(1)');
+    const invalidCleared = sheet() === '';
+    hudApply('canvasbimg', 'https://img.example/b.png');
+    hudApply('canvasbimg', '');
+    const cleared = sheet() === '' && heads.length === 1;
+    /* the canvas the rule names is the background canvas initOverlayCanvas makes; PixiJS hides #canvas only */
+    const gate = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-scene-gate.js'), 'utf8');
+    const layer = /backgroundCanvas\.id =\s*'legendmod-render-background'/.test(gate) && /parent\.insertBefore\(\s*backgroundCanvas,\s*this\.canvas\s*\)/.test(gate);
+    const res = { on, notCanvas, invalidCleared, cleared, layer };
+    check('#276 A2-GFX-01: the Screen Image is a stylesheet rule on the background canvas every renderer shows (#legendmod-render-background, cover), not on the #canvas PixiJS hides; an empty or refused address removes it, one stylesheet',
+        Object.values(res).every(Boolean), J({ res, sheet: sheet(), jqCalls }));
 }
 
 groups.done();

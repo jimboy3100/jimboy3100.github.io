@@ -763,20 +763,38 @@
             var t5 = typeof document !== 'undefined' && document.getElementById ? document.getElementById('top5-hud') : null;
             if (!t5)
                 return;
-            var cur = this._lmMbTeamDy || 0, dy = 0, ed = window.LMHudEditor;
+            var cur = this._lmMbTeamDy || 0, curX = this._lmMbTeamDx || 0, dy = 0, dx = 0, ed = window.LMHudEditor;
             var placed = !!(ed && ((typeof ed.owns === 'function' && ed.owns('team')) || (typeof ed.isEditing === 'function' && ed.isEditing())));
             if (el && !placed && t5.getClientRects && t5.getClientRects().length) {
-                var r = el.getBoundingClientRect(), b = t5.getBoundingClientRect(), top = b.top - cur, bottom = b.bottom - cur;
-                if (r.width > 0 && r.height > 0 && r.left < b.right && b.left < r.right && r.top < bottom && top < r.bottom + 4)
+                var r = el.getBoundingClientRect(), b = t5.getBoundingClientRect(), top = b.top - cur, bottom = b.bottom - cur, left = b.left - curX, right = b.right - curX;
+                if (r.width > 0 && r.height > 0 && r.left < right && left < r.right && r.top < bottom && top < r.bottom + 4) {
                     dy = Math.ceil(r.bottom + 4 - top);
+                    /* #276 A4-HUD-14: no room below a tall roster (a layout's, scaled up): beside it on its right, else as low
+                     * as the screen lets the board stay on it (never pushed off the screen) */
+                    var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+                    if (vh > 0 && bottom + dy > vh) {
+                        var bx = Math.ceil(r.right + 4 - left);
+                        if (vw > 0 && right + bx <= vw) {
+                            dx = bx;
+                            dy = 0;
+                        }
+                        else
+                            dy = Math.max(0, Math.floor(vh - bottom));
+                    }
+                }
             }
-            if (dy === cur)
+            if (dy === cur && dx === curX)
                 return;
             this._lmMbTeamDy = dy;
+            this._lmMbTeamDx = dx;
             if (dy)
                 t5.style.setProperty('margin-top', dy + 'px');
             else
                 t5.style.removeProperty('margin-top');
+            if (dx)
+                t5.style.setProperty('margin-left', dx + 'px');
+            else
+                t5.style.removeProperty('margin-left');
         },
         /* The handle moves the roster box: it follows the pointer, kept on the screen, and on release
          * its place goes into the active HUD layout (LMHudEditor.place: the editor's store and
@@ -808,6 +826,9 @@
             /** @type {LmMbRosterHeld} */
             var d = this._lmMbRosterHeld = { id: e.pointerId, mouse: e.pointerType !== 'touch', x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height,
                 s: en && en.s !== undefined && en.s > 0 ? en.s : 1, left: r.left, top: r.top, moved: false, was: null, end: null };
+            /* #276 A4-HUD-15: the box moves at the size it is drawn at (a layout's scale made smaller to fit this screen), the
+             * size its w / h were measured at; the layout keeps its own scale (d.s) on release */
+            var ow = el.offsetWidth, ds = ow > 0 && r.width > 0 ? Math.round(r.width / ow * 1000) / 1000 : d.s;
             /* el: checked above (the closures below do not keep that) */
             /** @param {string} k @param {string} v */
             var put = function (k, v) { /** @type {HTMLElement} */ (el).style.setProperty(k, v, 'important'); };
@@ -886,7 +907,7 @@
                     put('bottom', 'auto');
                     put('margin', '0');
                     put('transform-origin', 'left top');
-                    put('transform', 'scale(' + d.s + ')');
+                    put('transform', 'scale(' + ds + ')');
                 }
                 var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
                 d.left = Math.round(Math.max(0, Math.min(/** @type {PointerEvent} */ (ev).clientX - d.dx, vw - d.w)));

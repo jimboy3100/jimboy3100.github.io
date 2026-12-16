@@ -3476,6 +3476,60 @@ async function runRest() {
                 const pic = at(true, false, true, 'NoVanillaNickname', '#aabbcc', 'HTTPS://i.example/pic.png');
                 check('#270 VIS-R08: an upper-case HTTPS skin URL is the cell\'s own URL like the lower-case one (videos with Video skins on, none with them off and no name skin; a picture still shows)', urlOn.join() === lower.join() && urlLow.join() === lower.join() && urlOff.every((u) => u === null) &&
                     pic === 'https://i.example/pic.png', { urlOn, urlLow, urlOff, pic });
+                /* #276 SKIN-R01/R04/R05/R08/R09 on the real world update and lookup */
+                {
+                    const a6 = app;
+                    const nameAt = (c, n, nick) => {
+                        ms['customSkins'] = c;
+                        ms['vanillaSkins'] = n;
+                        ms['videoSkins'] = true;
+                        return a6.customSkinKey(nick, '#000000', null, true, false);
+                    };
+                    /* R01: a direct custom URL seen on a cell is no agar.io skin for a name-only lookup (ghost cell,
+                     * portrait): none with Custom skins off, and a flag name's own flag shows instead */
+                    const cust = 'https://img.example/custom276.png';
+                    world.vanillaskins('Remote276', cust, '#112233');
+                    world.vanillaskins('greece', 'https://img.example/flag276.png', '#fa0000');
+                    const grFlag = world._lmNameVanillaSkin('greece');
+                    const r01 = [nameAt(false, true, 'Remote276'), nameAt(true, true, 'Remote276'), nameAt(false, true, 'greece'), nameAt(true, false, 'Remote276')];
+                    /* R04: an official skin id seen with a name follows the configuration refresh of that id */
+                    world.vanillaskins('Observer276', '%doge', '#123123');
+                    const oldDoge = a6.customSkinsMap['%doge'], newer = 'https://jimboy3000.github.io/vanillaskins/Doge276.png';
+                    a6.customSkinsMap['%doge'] = a6.vanillaSkinKeys['%doge'] = newer;
+                    const r04 = nameAt(false, true, 'Observer276');
+                    a6.customSkinsMap['%doge'] = a6.vanillaSkinKeys['%doge'] = oldDoge;
+                    /* R13: a removed skin retires only the observation its own id gave */
+                    const retire = world._lmSeenRetire;
+                    retire('Observer276', '#123123', '%other');
+                    const r13 = [nameAt(false, true, 'Observer276')];
+                    retire('Observer276', '#123123', '%doge');
+                    r13.push(nameAt(false, true, 'Observer276'));
+                    /* R05: a profile skin that may not show leaves the server's skin id (own cell) */
+                    const prof = 'https://i.imgur.com/prof276.png', profV = 'https://v.example/prof276.mp4';
+                    const own = (c, v, url, srv) => {
+                        ms['customSkins'] = c;
+                        ms['vanillaSkins'] = true;
+                        ms['videoSkins'] = v;
+                        return a6.customSkinKey('Me276', '#123456', url, false, true, srv);
+                    };
+                    const r05 = [own(false, true, prof, '%doge'), own(true, true, prof, '%doge'), own(true, false, profV, '%doge'), own(true, true, profV, '%doge'), own(false, true, prof, null)];
+                    /* R09: with Video skins on, a portrait passes the nick's video over for the name's own skin */
+                    ms['customSkins'] = true;
+                    ms['vanillaSkins'] = true;
+                    ms['videoSkins'] = true;
+                    const r09 = [tb._lmTeamboardSkinUrl(rowN), tb._lmTeamboardSkinUrl(rowV)];
+                    /* R08: P1's profile skin going takes only the entries that still hold it */
+                    const ownP = 'https://i.imgur.com/own276.png', remote = 'https://i.imgur.com/remote276.png';
+                    wApp.cacheCustomSkin('[A] Name276', '#abcdef', ownP);
+                    wApp.cacheCustomSkin('Name276', '#123456', remote);
+                    a6.clearOwnCustomSkin('[A] Name276', '#abcdef', ownP);
+                    const r08 = [a6.customSkinsMap['[A] Name276'], a6.customSkinsMap['Name276'], a6.customSkinsMap['Name276#000000']];
+                    check('#276 SKIN-R01/R04/R05/R08/R09/R13: name-only lookups judge a seen skin by its source (custom only with Custom skins on, the flag otherwise; a refreshed id; a removed skin\'s own observation retired),a profile skin not shown leaves the server skin, portraits pass a video over with Video skins on, a cleared own profile keeps another player\'s skin', !!grFlag && r01.join() === [null, cust, grFlag.key, null].join() && r04 === newer &&
+                        r13.join() === [oldDoge, null].join() &&
+                        r05.join() === [dogeUrl, prof, dogeUrl, profV, null].join() &&
+                        r09.join() === [dogeUrl, dogeUrl].join() &&
+                        r08[0] === undefined && r08[1] === remote && r08[2] === remote, { r01, grFlag, r04, r13, r05, r09, r08 });
+                }
                 ms['customSkins'] = true;
                 ms['vanillaSkins'] = true;
                 ms['videoSkins'] = false;

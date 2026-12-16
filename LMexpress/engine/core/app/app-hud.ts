@@ -357,7 +357,12 @@
         _lmClockClear() {
             var t = this.timeHUD, mm = document.getElementById('minimap-hud');
             if (!t || !mm || t.style.display === 'none') return;
-            if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) return;
+            if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) {
+                /* #276 A4-HUD-01: a layout that places the clock takes it from behind the leaderboard (this fit's own
+                 * z-index, which the layout's rules do not set) */
+                if (t.style.zIndex === '-1') t.style.zIndex = '';
+                return;
+            }
             /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
             /* an old browser may have no matchMedia */
             if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
@@ -375,7 +380,9 @@
             }
             if (lbBottom) top = lbBottom + 4;
             if (m.height && mm.getClientRects().length) {
-                var rowsTop = this._lmMmRowsTop(mm, m);
+                /* #276 A4-HUD-01: only the minimap and rows under the clock's column (a layout may move the minimap to
+                 * another column: the clock then stays below the leaderboard) */
+                var rowsTop = this._lmMmRowsTop(mm, m, t.getBoundingClientRect());
                 /* always just above the minimap's button rows (the shortcut row), never beside the minimap
                  * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
                 if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
@@ -391,14 +398,16 @@
             this._lmClockTopW = t.style.top;
             this._lmClockRightW = t.style.right;
         },
-        /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...) */
-        _lmMmRowsTop(mm, m) {
-            var rowsTop = m.top;
+        /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...); with col, only
+         * what is under that column (Infinity: nothing) */
+        _lmMmRowsTop(mm, m, col) {
+            var across = function (q: { left: number, right: number }) { return !col || (q.left < col.right && q.right > col.left); };
+            var rowsTop = across(m) ? m.top : Infinity;
             for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
                 /* the minimap's rows are HTML elements */
                 if (/** @type {HTMLElement} */ ((c) as HTMLElement).offsetTop >= 0 || !c.getClientRects().length) continue;
                 var r = c.getBoundingClientRect();
-                if (r.height && r.top < rowsTop) rowsTop = r.top;
+                if (r.height && r.top < rowsTop && across(r)) rowsTop = r.top;
             }
             return rowsTop;
         },
@@ -731,7 +740,8 @@
                 if (u && !this._lmSkinIsVideo(u)) return u;
             }
             if (!p.nick) return '';
-            var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true);
+            /* still (#276 SKIN-R09): a video is passed over for the next picture with Video skins on too */
+            var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true, false, null, true);
             var url = key ? this._lmTeamSkinUrl(key) : '';
             return url && !this._lmSkinIsVideo(url) ? url : '';
         },

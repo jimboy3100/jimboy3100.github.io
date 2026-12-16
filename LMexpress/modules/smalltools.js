@@ -233,6 +233,9 @@
     } }
     /* press a hotkey command briefly (hold commands get their release after 250 ms). The input that
      * holds a hold command owns its release: then this neither presses it again nor releases it */
+    /* #276 A6-IN-06: the release timer of a command's tap: a second tap within the 250 ms moves the one release to its
+     * own end (the first tap's timer ended the second tap's hold early, and the command was released twice) */
+    var tapUp = {};
     /** @param {string} id */
     function runHotkey(id) {
         const hc = W.hotkeysCommand, c = hc && hc[id];
@@ -249,8 +252,11 @@
         }
         /* the release through the input owner (#266 FX-INPUT-02: no keyUp while an input holds it); a keyUp gone by
          * then threw into the empty catch; the test skips it (the same no-op) */
+        if (hold && own(tapUp, id))
+            clearTimeout(tapUp[id]);
         if (hold)
-            setTimeout(function () {
+            tapUp[id] = setTimeout(function () {
+                delete tapUp[id];
                 try {
                     if (typeof W._lmCommandUp === 'function')
                         W._lmCommandUp(id);
@@ -364,7 +370,7 @@
         var foot = el('div', 'flex:none;display:flex;flex-wrap:wrap;gap:var(--lm-w-gap,6px);justify-content:flex-end;padding:6px 12px;border-top:1px solid ' + c.pc2 + ';');
         root.appendChild(foot);
         /* clicks inside must not reach the game (mouse split / feed) */
-        ['mousedown', 'pointerdown', 'touchstart', 'wheel'].forEach(function (ev) {
+        ['mousedown', 'pointerdown', 'touchstart', 'wheel', 'mousewheel', 'DOMMouseScroll'].forEach(function (ev) {
             root.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
         });
         D.body.appendChild(backdrop);
@@ -471,7 +477,11 @@
     }
     /** @param {boolean} hold */
     function ringOpen(hold) {
+        /* #276 A6-IN-05: a second input holding the radial menu's command (E, then mouse 4) keeps the held ring open;
+         * a press closes only a ring a short tap left open (or one opened another way) */
         if (ring) {
+            if (hold && ring.hold)
+                return;
             ringClose(false);
             return;
         }
@@ -519,9 +529,11 @@
             if (!(ring).hold)
                 ringClose(true);
         });
-        ['mousedown', 'mouseup', 'click', 'contextmenu', 'touchstart', 'wheel'].forEach(function (ev) {
-            root.addEventListener(ev, function (e) { e.stopPropagation(); if (ev !== 'wheel' && ev !== 'touchstart')
-                e.preventDefault(); }, ev === 'touchstart' || ev === 'wheel' ? { passive: true } : false);
+        /* #276 A6-IN-08: the old wheel events too (mousewheel, Firefox's DOMMouseScroll): the game's zoom listens to them */
+        ['mousedown', 'mouseup', 'click', 'contextmenu', 'touchstart', 'wheel', 'mousewheel', 'DOMMouseScroll'].forEach(function (ev) {
+            var passive = ev === 'touchstart' || ev === 'wheel' || ev === 'mousewheel' || ev === 'DOMMouseScroll';
+            root.addEventListener(ev, function (e) { e.stopPropagation(); if (!passive)
+                e.preventDefault(); }, passive ? { passive: true } : false);
         });
         D.body.appendChild(root);
         W.addEventListener('keydown', ringKey, true);

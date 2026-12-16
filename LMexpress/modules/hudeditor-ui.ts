@@ -116,7 +116,7 @@
     /* hint: the toastr element of the hint (jQuery, untyped: only handed back to toastr.clear) */
     /* escAt/escSig: the time and the draft of the last unsaved-changes warning on Esc (a second
      * Esc within 3 s discards only that same draft) */
-    var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, escSig = '', delArm = 0, userMoved = false;
+    var menuWasOpen = false, /** @type {unknown} */ hint: unknown = null, escAt = 0, escSig = '', delArm = 0, delFor = '', userMoved = false;
     var listEl: HTMLDivElement | null = null, layoutSel: HTMLSelectElement | null = null, nameIn: HTMLInputElement | null = null, snapCb: HTMLInputElement | null = null, gridSel: HTMLSelectElement | null = null, delBtn: HTMLButtonElement | null = null;
 
     function isOpen() { return !!(root && root.parentNode); }
@@ -326,6 +326,34 @@
         var z = core.frameLayers(ms);
         core.COMPONENTS.forEach(function (c, i) { if (frames[c.id]) frames[c.id].style.zIndex = z[i] ? String(z[i]) : ''; });
         placeLabels();
+        watchFrames();
+    }
+    /* #276 A4-HUD-04: a box whose size changes while the editor is open (leaderboard rows, a player added, a box made)
+     * gets its frame drawn again, once in the next frame; observed only while the editor is open (close lets them go).
+     * A box drag keeps its start: its end draws every frame (endDrag) */
+    var fro: ResizeObserver | null = null, froEls: Element[] = [], froRaf = 0;
+    function framesSoon() {
+        if (froRaf || !isOpen()) return;
+        froRaf = W.requestAnimationFrame(function () { froRaf = 0; if (isOpen() && !drag) { placeFrames(); dockPanel(); } });
+    }
+    function watchFrames() {
+        if (!isOpen()) return;
+        if (!fro) { if (typeof W.ResizeObserver !== 'function') return; fro = new W.ResizeObserver(framesSoon); }
+        var els: Element[] = [];
+        core.COMPONENTS.forEach(function (c) {
+            if (!usable(c.id)) return;
+            var el = D.querySelector(c.sel);
+            if (el) els.push(el);
+            if (c.extra) { var xs = D.querySelectorAll(c.extra); for (var i = 0; i < xs.length && i < 40; i++) els.push(xs[i]); }
+        });
+        for (var i = 0; i < froEls.length; i++) if (els.indexOf(froEls[i]) < 0) fro.unobserve(froEls[i]);
+        for (var j = 0; j < els.length; j++) if (froEls.indexOf(els[j]) < 0) fro.observe(els[j]);
+        froEls = els;
+    }
+    function unwatchFrames() {
+        if (fro) fro.disconnect();
+        fro = null; froEls = [];
+        if (froRaf) { W.cancelAnimationFrame(froRaf); froRaf = 0; }
     }
     /* the frame names apart from each other and from the resize handles (core.labelSpots) */
     function placeLabels() {
@@ -478,6 +506,10 @@
         });
         heUiNeed(layoutSel).value = curName && HE.get(curName) ? heUiNeed(HE.get(curName)).name : '';
         heUiNeed(delBtn).disabled = !heUiNeed(layoutSel).value;
+        /* #276 A4-HUD-12: the list drawn again (a save, another layout, a language change) asks a new Delete confirmation:
+         * a confirmation armed for one layout never deletes another, nor one behind a plain Delete label */
+        delArm = 0; delFor = '';
+        heUiNeed(delBtn).textContent = t('del');
     }
     function renderList() {
         if (!listEl) return;
@@ -606,7 +638,7 @@
         r1.appendChild(layoutSel);
         delBtn = btn(t('del'), t('del'), function () {
             if (!heUiNeed(layoutSel).value) return;
-            if (Date.now() - delArm > 4000) { delArm = Date.now(); heUiNeed(delBtn).textContent = t('delSure'); return; }
+            if (Date.now() - delArm > 4000 || delFor !== heUiNeed(layoutSel).value) { delArm = Date.now(); delFor = heUiNeed(layoutSel).value; heUiNeed(delBtn).textContent = t('delSure'); return; }
             if (!HE.deleteLayout(heUiNeed(layoutSel).value)) { toast('warning', t('saveFail')); return; }
             loadLayout('');
         }, 'warn lm-he-del');
@@ -714,7 +746,11 @@
         e.stopPropagation();
         /* the close key is the close route's (escKey below) */
         if ((e as KeyboardEvent & { _lmEscTaken?: boolean })._lmEscTaken) return;
-        if (typing) return;
+        var tgt = e.target as HTMLElement | null;
+        if (typing || (tgt && tgt.isContentEditable === true)) return;
+        /* #276 A6-IN-02: Enter on a focused control (Cancel, Reset, a checkbox, a link) is that control's: it saved the
+         * layout and closed the editor instead */
+        if (e.key === 'Enter' && tgt && root && root.contains(tgt) && typeof tgt.closest === 'function' && tgt.closest('button, a[href], input, select, summary, [role="button"]')) return;
         if (e.key === 'Enter') { e.preventDefault(); done(); return; }
         var step = e.shiftKey ? 10 : 1;
         var mv = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] })[e.key];
@@ -768,9 +804,10 @@
         root.appendChild(guideY);
         root.appendChild(buildPanel());
         frames = {};
-        ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
+        /* #276 A6-IN-08: the old wheel events too (mousewheel, Firefox's DOMMouseScroll): the game's zoom listens to them */
+        ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'mousewheel', 'DOMMouseScroll', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
             /* n is a string (any event): pointermove / pointerup give pointer events */
-            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
+            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ ((e) as PointerEvent)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' || n === 'mousewheel' || n === 'DOMMouseScroll' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
         /* #270 LAYOUT-05: a box whose frame lost the pointer's capture (the browser took it) ends its drag */
@@ -806,6 +843,7 @@
         if (escCtl) escCtl.closed();
         W.removeEventListener('resize', onResize);
         W.removeEventListener('orientationchange', onResize);
+        unwatchFrames();
         /* open: root is in the page */
         if (heUiNeed(root).parentNode) /** @type {Node} */ ((heUiNeed(root).parentNode) as Node).removeChild(/** @type {HeRoot} */ ((root) as HeRoot));
         root = null; panel = null; frames = {}; listEl = null;
