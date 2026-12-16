@@ -30,11 +30,6 @@ function _lmMiRelease(): number {
     var n = Math.floor(Number(window.OgVer) * 1000 + 1e-6);
     return isFinite(n) && n > 0 ? n : 0;
 }
-/* the version as the menu shows it (dom-setup.js) */
-function _lmMiVersion(): string {
-    var v: unknown = window.OgVer;
-    return typeof v === 'number' ? v.toFixed(3) : v != null ? String(v) : '';
-}
 /* one open of the window: a continuation of an earlier open (a load, a release page) does nothing */
 var _lmMiSession = 0;
 var _lmMiEscOff: (() => void) | null = null;
@@ -202,7 +197,7 @@ function _lmMiStyle() {
         '.lm-mi-head{display:flex;align-items:center;gap:10px;margin:0 0 8px}' +
         '.lm-mi-head img{width:48px;height:48px;flex:0 0 auto;border-radius:var(--lm-radius-s,4px)}' +
         '.lm-mi-name{font-size:16px;font-weight:700;color:var(--lm-mc,#01d9cc);line-height:1.2}' +
-        '.lm-mi-ver{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,#8096a7);margin-left:6px;font-weight:400}' +
+        
         '.lm-mi-intro{margin:2px 0 0;color:var(--lm-tc2,#8096a7);line-height:1.35}' +
         '.lm-mi-sec{margin:0 0 8px;padding:6px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.12));border-radius:var(--lm-radius,6px);background:rgba(0,0,0,.12)}' +
         '.lm-mi-sec h5{margin:0 0 4px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--lm-mc,#01d9cc)}' +
@@ -246,7 +241,7 @@ function openLegendHelper() {
             '</div>' +
             '<div id="lm-mi-body">' +
             '<div class="lm-mi-head"><img src="https://www.legendmod.ml/LMexpress/assets/icons/CropedImage128.gif" alt="">' +
-            '<div><div class="lm-mi-name">Legend Mod<span class="lm-mi-ver" dir="ltr">v' + _lmMiVersion().replace(/[<>&"]/g, '') + '</span></div>' + /* i18n-ok: the product name */
+            '<div><div class="lm-mi-name">Legend Mod</div>' + /* i18n-ok: the product name */
             '<p class="lm-mi-intro">' + _lmHTx('misc.modInfo.intro') + '</p></div></div>' +
             '<div class="lm-mi-sec"><h5>' + _lmHTx('misc.modInfo.whatsNew') + '</h5><div id="lm-mi-news-body"></div></div>' +
             '<div class="lm-mi-acts">' + _lmMiActionsHtml() + '</div>' +
