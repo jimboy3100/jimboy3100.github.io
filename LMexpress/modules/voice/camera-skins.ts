@@ -464,6 +464,9 @@
         if (!url) return;
         var gen = ++wsGen;
         var s: WebSocket;
+        /* #245 CAM-R17: the attempt's room first, so a socket that cannot even be made counts as a reconnect of this
+         * room (bounded backoff, then given up) and is not tried again from zero by every tick */
+        joinedRoom = room;
         try {
             s = new WebSocket(url);
         } catch (_) {
@@ -472,7 +475,6 @@
         }
         ws = s;
         connected = false;
-        joinedRoom = room;
         s.binaryType = 'arraybuffer';
         connectTimer = setTimeout(function () {
             if (gen === wsGen && !connected) { try { s.close(); } catch (_) { } onSocketGone(gen); }

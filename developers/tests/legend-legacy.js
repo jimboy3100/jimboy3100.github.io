@@ -1010,6 +1010,38 @@ async function clientChecks() {
     };
     const r40 = [await run40('r40a', 'agario:u41', 'ffa', false), await run40('r40b', 'agario:u42', 'el', false), await run40('r40c', 'agario:u43', 'ffa', true)];
     check('LL-R40 a batch with one life and no awards (agar.io with the pass\'s slice all acknowledged, Expanding Land, a stored batch sent after a reload) keeps the award pass going: the timers alone send the older 150 awards, each once, 3 reads and 50 awards at most a sync, and stop at the ledger\'s end', r40.every(x => x.lives === 1 && x.trials === 150 && x.sent === 150 && x.fires < 40 && x.maxReads <= 3 && x.max <= 50), r40);
+    /* LL-R41 (review 7753577245): an accepted batch whose acknowledgement cannot be stored is not settled: the sync says
+     * retry, the batch stays pending; the backoff's timer sends the same batch id
+     * again, which then settles */
+    const W41 = { user: 'w41', auth: 'google:tokW41', session: '1:0' };
+    const w41 = device('https://career.test/', null, W41);
+    w41.s.lives([game(clock + 60)]);
+    w41.reply = (m, p, b, w) => { if (p === 'sync')
+        w41.failKey = 'lmLegacyQueue'; return ask(m, p, b, w); };
+    const first41 = await w41.s.sync();
+    const kept41 = JSON.parse(w41.ls.get('lmLegacyQueue'));
+    const st41 = w41.s.status();
+    w41.failKey = '';
+    w41.reply = null;
+    await w41.fire();
+    const after41 = JSON.parse(w41.ls.get('lmLegacyQueue'));
+    const batches41 = w41.syncs().map(x => String(x.body.batch));
+    const r41 = { first41, state: st41.state, kept: !!kept41.pending && kept41.items.length === 1, batches41, settled: after41.pending === null && after41.items.length === 0, end: w41.s.status().state };
+    check('LL-R41 an accepted batch whose acknowledgement cannot be stored: retry (not idle), the batch stays pending; the backoff sends the same batch again and it settles', first41 === 'retry' && r41.state === 'retry' && r41.kept && batches41.length === 2 && batches41[0] === batches41[1] && r41.settled && r41.end === 'idle', r41);
+    /* LL-R42: the profile publication after an accepted batch fails (503) with nothing else to send: retry, and the
+     * backoff's timer publishes it */
+    const W42 = { user: 'w42', auth: 'google:tokW42', session: '1:0' };
+    const w42 = device('https://career.test/', null, W42);
+    w42.s.lives([game(clock + 70)]);
+    w42.reply = (m, p, b, w) => (p === 'profile' ? { status: 503, body: null } : ask(m, p, b, w));
+    const first42 = await w42.s.sync();
+    const st42 = w42.s.status().state;
+    const prof0 = w42.sent.filter(x => x.path === 'profile').length;
+    w42.reply = null;
+    await w42.fire();
+    const prof1 = w42.sent.filter(x => x.path === 'profile').length;
+    const r42 = { first42, st42, prof0, prof1, end: w42.s.status().state };
+    check('LL-R42 a profile publication that fails (503) after an accepted batch with nothing else to send is not reported as synced: retry, and the backoff publishes it', first42 === 'retry' && st42 === 'retry' && prof0 === 1 && prof1 === 2 && r42.end === 'idle', r42);
     /* LL-R38: an enrolment the server refuses (another game account is bound to the career) leaves the withdrawal and the
      * deletion as they were (both ended before the scope check, and the refusal committed that) */
     const X38 = { user: 'x38', auth: 'google:tokX', session: '1:0' };

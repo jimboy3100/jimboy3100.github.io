@@ -2513,6 +2513,15 @@
                 if (!s1 && !s2) {
                     S.agg = -1;
                     S.aggSlots = null;
+                    /* #255 R44 (review 7753628430): every block expired with none ending it (S.lost: not an empty block,
+                     * not his death, never a peer without blocks): his row keeps the mass of his record, marked approximate
+                     * (_lmAggExact false: ~) until a block or his death settles it */
+                    if (S.lost)
+                        for (i = 0; i < this.top5.length; i++)
+                            if (this.top5[i] && this.top5[i].id === owner.id) {
+                                this.top5[i]._lmAggExact = false;
+                                break;
+                            }
                     continue;
                 }
                 var total = 0, slots = [], from = [], exact = false;

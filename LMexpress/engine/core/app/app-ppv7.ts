@@ -2430,7 +2430,14 @@
                 if (S.v1 && (now - S.v1.at >= 3000 || now < S.v1.at)) { S.v1 = null; S.lost |= 1; }
                 if (S.v2 && (now - S.v2.at >= 3000 || now < S.v2.at)) { S.v2 = null; S.lost |= 2; }
                 var s1 = S.v1, s2 = S.v2;
-                if (!s1 && !s2) { S.agg = -1; S.aggSlots = null; continue; }
+                if (!s1 && !s2) {
+                    S.agg = -1; S.aggSlots = null;
+                    /* #255 R44 (review 7753628430): every block expired with none ending it (S.lost: not an empty block,
+                     * not his death, never a peer without blocks): his row keeps the mass of his record, marked approximate
+                     * (_lmAggExact false: ~) until a block or his death settles it */
+                    if (S.lost) for (i = 0; i < this.top5.length; i++) if (this.top5[i] && this.top5[i].id === owner.id) { this.top5[i]._lmAggExact = false; break; }
+                    continue;
+                }
                 var total = 0, slots: Array<{ nick: string; mass: number }> = [], from: LmTeamSnapBlock[] = [], exact = false;
                 /* #255 R11 (review 7720683191): the send is the newest gen of either version's newest block, an empty one
                  * included (e1 / e2: an empty block is "none in that send", not "nothing known"). A version whose newest

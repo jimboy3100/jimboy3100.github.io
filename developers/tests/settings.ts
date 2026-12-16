@@ -4406,6 +4406,54 @@ if (groups.on()) {
     check('mfx: at the end of a track the next one is asked once and plays, with its credit (MFX-R11 rollover)', M.state() === 'playing' && fetches === fxC + 1 && infos.length === infosC + 1 &&
         elR.src.indexOf('track' + fetches + '.m4a') >= 0 && M._test.timers().sampler, J({ st: M.state(), src: elR.src }));
     M.stop();
+    /* #243 review 7753614747 MFX-R25: the Music FX switch mounted on a fake box, with the real app-menu.js _lmOptionUi.
+     * A value only shown on the switch (an import, a profile, a sync: _lmOptionUi's change) asks the station nothing;
+     * the player's toggle on starts the radio once; on then off before the queued change runs starts nothing; a value
+     * set off from code stops it. The counters of the fixture above are restored after. */
+    {
+        type Box = { type: string; checked: boolean; ls: Array<(e: unknown) => void>; addEventListener(k: string, fn: (e: unknown) => void): void; dispatchEvent(e: unknown): boolean };
+        const box: Box = { type: 'checkbox', checked: false, ls: [], addEventListener(k, fn) { if (k === 'change') box.ls.push(fn); }, dispatchEvent(e) { for (const fn of box.ls) fn(e); return true; } };
+        const S25: Record<string, unknown> = Object.assign({}, S0);
+        const doc0 = g['document'] as Record<string, unknown>;
+        const g25: Record<string, unknown> = Object.assign({}, g, {
+            defaultmapsettings: S25, LMEvents: { on() { } },
+            Event: function (this: { type: string; bubbles: boolean }, t: string, o?: { bubbles?: boolean }) { this.type = t; this.bubbles = !!(o && o.bubbles); },
+            document: Object.assign({}, doc0, { getElementById: (id: string) => id === 'musicFx' ? box : null })
+        });
+        g25['window'] = g25;
+        /* a module of its own (the page loads it once: a second load keeps the first) */
+        delete g25['LMMusicFx'];
+        delete g25['_lmMusicFxLoaded'];
+        const c25 = vm.createContext(g25);
+        testHelpers.loadNamespace(c25);
+        const keep = { audios, sources, els: els.length, infos: infos.length };
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), c25, { filename: 'musicfx.js' });
+        const M25 = g25['LMMusicFx'] as MfxApi;
+        const ui = vm.runInContext('({' + mainAst.symbol('_lmOptionUi') + '})', c25) as { _lmOptionUi(k: string): void };
+        const userToggle = (on: boolean): void => { S25['musicFx'] = on; box.checked = on; box.dispatchEvent({ type: 'change', bubbles: true }); };
+        const f0 = fetches;
+        S25['musicFx'] = true;
+        ui._lmOptionUi('musicFx');
+        run(10);
+        const shownOnly = box.checked && fetches === f0 && M25.state() === 'off';
+        userToggle(false);
+        userToggle(true);
+        userToggle(false);
+        run(10);
+        const staleNone = fetches === f0 && M25.state() === 'off';
+        userToggle(true);
+        run(10);
+        const onAt = { f: fetches - f0, st: M25.state() };
+        const userOn = fetches === f0 + 1 && M25.state() === 'playing';
+        S25['musicFx'] = false;
+        ui._lmOptionUi('musicFx');
+        run(10);
+        const codeOff = !box.checked && M25.state() === 'off' && !M25._test.timers().sampler;
+        M25.stop();
+        audios = keep.audios; sources = keep.sources; els.length = keep.els; infos.length = keep.infos;
+        check('mfx: Music FX turned on from code (import, profile, sync: _lmOptionUi) shows the switch on and asks the station nothing; the player\'s toggle on starts it once, on then off before it runs starts nothing, off from code stops it (MFX-R25)',
+            shownOnly && staleNone && userOn && codeOff, J({ shownOnly, staleNone, userOn, codeOff, onAt, fetches: fetches - f0 }));
+    }
 
     /* teammates: validated, interpolated, faded, capped, cleared */
     const f2 = new Uint8Array(18);

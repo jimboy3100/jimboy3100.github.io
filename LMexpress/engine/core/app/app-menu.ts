@@ -1147,7 +1147,12 @@
             if (el && el.type === 'checkbox') {
                 if (el.checked === !!v) return;
                 el.checked = !!v;
-                try { el.dispatchEvent(new Event('change', { bubbles: false })); } catch (e) { }
+                /* #243 MFX-R25: while this change runs the box is marked as only showing a value set elsewhere (an
+                 * import, a profile, a sync, an Undo); a listener that acts on the player's own toggle (the Music FX
+                 * switch starts the radio) leaves it alone */
+                var shown = el as HTMLInputElement & { _lmShown?: boolean };
+                shown._lmShown = true;
+                try { el.dispatchEvent(new Event('change', { bubbles: false })); } catch (e) { } finally { shown._lmShown = false; }
                 /* the "Needs: ..." notes follow settingApplied (app-menu-build.js, #266 FX-UI-37) */
             } else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);

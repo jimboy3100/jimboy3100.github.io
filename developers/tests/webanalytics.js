@@ -896,6 +896,18 @@ async function monitorChecks() {
     const carry = await timeFor(20, [20, 18, 17, 1, 0, 0]);
     const floored = await timeFor(20, [13, 11, 10, 1, 1, 1]);
     check('monitor (#260 reviews 7742527403, 7748073096): durations carry seconds into minutes (119.75 s is "≈ 2 min", not "1 min 60 s"); sessions past the last mark are an estimate at its edge, never a ≥ bound', carry.indexOf('≈ 2 min |') === 0 && floored === '≈ 2 min 30 s | 30 s – 1 min | estimate from daily totals (20 opted-in entries)' && !/≥/.test(carry + floored), { carry, floored });
+    /* WA-R13 (review 7753585453): the same nested counts with counters the intake could not keep (overflow 30) may miss
+     * marks: "—", not an estimate; with overflow 0 the estimate as before; the Cloudflare panels are not touched */
+    const timeOver = async (overflow) => {
+        change();
+        await answer('/history/website', cf(100));
+        const rows = waRows(100, [80, 60, 50, 0, 0, 0]);
+        rows.json['overflow'] = overflow;
+        await answer('/wa/v1/admin/report', rows);
+        return node('lm-web-avg').textContent + ' | ' + node('lm-web-median').textContent + ' | ' + node('lm-web-avg-sub').textContent + ' | ' + node('lm-web-visits').textContent;
+    };
+    const over0 = await timeOver(0), over30 = await timeOver(30);
+    check('monitor (WA-R13, review 7753585453): a period whose intake overflowed (counters not kept) shows "—" for the time on site, not the estimate the same counts give without overflow; visits still load', over0 === '≈ 1 min 10 s | 30 s – 1 min | estimate from daily totals (100 opted-in entries) | 100' && over30 === '— | — |  | 100', { over0, over30 });
     /* WA-R07: a sampled answer is marked ≈, visits past the top source list are a row that counts in the shares, a cut page list says so */
     const cfPartial = cf(160);
     cfPartial.json['overview']['notInTopSources'] = 20;

@@ -16058,6 +16058,9 @@ groups.on() && (function teamRelayTransports() {
                 this.onclose = null;
                 this.onmessage = null;
                 this.onerror = null;
+                FakeWs.tries++;
+                if (FakeWs.refuse)
+                    throw new Error('SecurityError');
                 this.url = url;
                 FakeWs.all.push(this);
             }
@@ -16069,6 +16072,9 @@ groups.on() && (function teamRelayTransports() {
                 this.onmessage({ data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }); }
         }
         FakeWs.all = [];
+        /* #245 CAM-R17: set, the constructor throws (a page that may not open the socket); tries counts every attempt */
+        FakeWs.refuse = false;
+        FakeWs.tries = 0;
         const stopped = [];
         const gumCalls = [];
         const gumTracks = [];
@@ -16805,6 +16811,25 @@ groups.on() && (function teamRelayTransports() {
         }
         const gum9 = gumCalls.length;
         check('#245 camera skins: the relay\'s TURN credentials are renewed before they expire in the camera scope (the core\'s bounded renewal), with no camera started', !!renewT && asks() === ask0 + 1 && gumCalls.length === gum9 && !cam.state().sending, JSON.stringify({ renew: renewT && renewT.ms, asks: asks() - ask0 }));
+        /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
+         * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
+         * ticks start no attempt of their own, before or after */
+        setting('cameraSkinsReceive', false);
+        FakeWs.refuse = true;
+        const tries17 = FakeWs.tries;
+        setting('cameraSkinsReceive', true);
+        const r17 = [];
+        for (const ms of [2000, 4000, 8000, 16000, 32000]) {
+            fire(1000);
+            fire(1000);
+            fire(ms);
+            r17.push(FakeWs.tries - tries17);
+        }
+        for (let i = 0; i < 10; i++)
+            fire(1000);
+        r17.push(FakeWs.tries - tries17);
+        FakeWs.refuse = false;
+        check('#245 camera skins (CAM-R17): a socket that cannot be made on a first receive-only join is retried by the bounded backoff only (6 attempts in all, then given up); the 1 s ticks add none', r17.join() === '2,3,4,5,6,6' && !cam.state().connected, JSON.stringify({ r17, st: cam.state() }));
         setting('cameraSkinsReceive', false);
     })());
     {
@@ -19907,6 +19932,29 @@ groups.on() && (function teamboardIdentity() {
             app.displayTop5();
         }
         check('#255 R41 (review 7747996565, real displayTop5, skinned style): the mass bars share the known remote mass: known 1,000 and unknown 100%/0%, unknown alone 0%, a known 1 and unknown 100%/0%, the unknown row known again (500) 66.67%/33.33%', bars.join(';') === '100.00,0.00;0.00;100.00,0.00;66.67,33.33', bars.join(';'));
+        /* #255 R44 (review 7753628430): every block of a living owner expired with none ending it: his row keeps his
+         * record's 600 shown approximate ([~600], team total approximate); a version ended by an empty block or an owner
+         * whose blocks never came (or whose death reset them) shows the plain 600, in both styles */
+        const r44 = [];
+        let last44 = 'none';
+        a['_lmTop5Write'] = (html, _m, _c, ap) => {
+            last44 = (html.replace(/<[^>]*>/g, ' ').match(/\[~?\d+\]/g) || []).join('') + '/' + !!ap;
+        };
+        const expired = () => Object.assign(snap(), { v1: Object.assign(snap().v1, { at: now - 4000 }) });
+        const ended = () => Object.assign(snap(), { v1: null, e1: { gen: 2, sure: true, head: 600, key: '1,1,600', at: now, slots: [] } });
+        const never = () => Object.assign(snap(), { v1: null });
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            for (const mk of [expired, ended, never]) {
+                a.teamPlayers = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 600, alive: true, lbgpi: 0, updateTime: Date.now(), _lmTeamSnap: mk() }];
+                a['_lmTeamUnits'] = [];
+                a.top5 = [];
+                last44 = 'none';
+                a.updateTeamPlayers();
+                r44.push(last44);
+            }
+        }
+        check('#255 R44 (review 7753628430, real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): all blocks of a living owner expired unresolved shows his record\'s mass approximate [~600]; a version ended by an empty block or no blocks ever shows the plain [600]', r44.join(';') === '[~600]/true;[600]/false;[600]/false;[~600]/true;[600]/false;[600]/false', r44.join(';'));
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];

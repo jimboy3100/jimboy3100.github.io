@@ -4643,7 +4643,7 @@ if (groups.on()) {
         tick(): void; state(url: string): { closing: boolean; ramp: { from: number; to: number; at: number; vis?: boolean } | null } | undefined;
         size(): number; RAMP: number }
     /* a top 5 row; #255: a teammate's row with his players (_lmSlots: each by its own nick and mass) */
-    type VsRow = { nick: string; mass: number; _lmSlots?: Array<{ nick: string; mass: number }> };
+    type VsRow = { nick: string; mass: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmMassUnknown?: boolean };
     const fakeVideo = (url: string, now: () => number): VsVideo => {
         let vol = 0;
         const v: VsVideo = {
@@ -5258,11 +5258,19 @@ if (groups.on()) {
                 deadP1: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', true),
                 plain: gain([{ nick: 'Owner', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Three', mass: 500 }] }], 'Owner', false),
                 named: gain([{ nick: 'Owner', mass: 24100, _lmSlots: [{ nick: '', mass: 24000 }, { nick: 'Two', mass: 100 }] }], 'Two', true),
-                single: gain([{ nick: 'Owner', mass: 100 }], 'Owner', true)
+                single: gain([{ nick: 'Owner', mass: 100 }], 'Owner', true),
+                /* #255 R43 (review 7753628430): an external row of unknown mass (placeholder 1, _lmMassUnknown) is heard at
+                 * the level, also beside a known row of that nick; a real mass 1 stays proportional */
+                extUnknown: gain([{ nick: 'Owner', mass: 1, _lmMassUnknown: true }], 'Owner', true),
+                extUnknownSame: gain([{ nick: 'Owner', mass: 100 }, { nick: 'Owner', mass: 1, _lmMassUnknown: true }], 'Owner', true),
+                realOne: gain([{ nick: 'Owner', mass: 1 }], 'Owner', true)
             };
             const near42 = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
             check('video skins (#255 R42): an unnamed first player\'s mass is never the row nick\'s (same-nick units in either focus and a dead P1: the level, proportional on or off); a named or single player\'s known mass stays proportional',
                 near42(g42.p1Head, LEVEL) && near42(g42.p2Head, LEVEL) && near42(g42.deadP1, LEVEL) && near42(g42.plain, LEVEL) && near42(g42.named, KNOWN) && near42(g42.single, KNOWN),
+                JSON.stringify(g42));
+            check('video skins (#255 R43): an external row of unknown mass (_lmMassUnknown, placeholder mass 1) is heard at the level, alone or beside a known row of that nick; a real mass 1 stays proportional',
+                near42(g42.extUnknown, LEVEL) && near42(g42.extUnknownSame, LEVEL) && near42(g42.realOne, LEVEL * Math.sqrt(1 / 2.4) * 0.01),
                 JSON.stringify(g42));
         }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
