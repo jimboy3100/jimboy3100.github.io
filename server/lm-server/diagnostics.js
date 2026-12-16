@@ -440,6 +440,8 @@ const WORLD_EVIDENCE = Object.freeze({
     world: ['yes', 'no'],
     tries: EV_COUNT, max: EV_COUNT,
     openS: EV_SECONDS, worldAgeS: EV_SECONDS,
+    openMs: EV_MS, visAgeMs: EV_MS,
+    lastRxOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
     net: EV_NET, vis: EV_VIS, ren: EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
     trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
@@ -486,7 +488,8 @@ const PERF_EVIDENCE = Object.freeze({
     fzStalls: EV_COUNT,
     fzMaxMs: EV_MS,
     packetHandledAgeMs: EV_MS,
-    validPacketAgeMs: EV_MS
+    validPacketAgeMs: EV_MS,
+    visAgeMs: EV_MS
 });
 const PACKET_EVIDENCE = Object.freeze({
     cause: ['handler', 'truncated', 'other'],
@@ -953,11 +956,16 @@ function cleanSettingsMap(raw, maxKeys) {
         if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(k))
             return null;
         const v = raw[k];
-        if (typeof v === 'boolean')
+        if (k === 'timeHudTemplate') {
+            if (typeof v !== 'string' || TIME_HUD_TEMPLATES.indexOf(v) < 0)
+                return null;
+            out[k] = v;
+        }
+        else if (typeof v === 'boolean')
             out[k] = v;
         else if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7)
             out[k] = v;
-        else if (typeof v === 'string' && (/^[A-Za-z0-9_.-]{1,24}$/.test(v) || (k === 'timeHudTemplate' && TIME_HUD_TEMPLATES.indexOf(v) >= 0)))
+        else if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(v))
             out[k] = v;
         else
             return null;
@@ -2476,8 +2484,12 @@ function createDiagnostics(db, opts) {
     }
     function summary() {
         const n = (sql, ...p) => Number(db.prepare(sql).get(...p).n);
+        const rejectedReasons = {};
+        for (const row of db.prepare("SELECT name, value FROM diag_meta WHERE name LIKE 'rejectedReason.%' AND value > 0 ORDER BY value DESC LIMIT 30").all()) {
+            rejectedReasons[row.name.slice('rejectedReason.'.length)] = Number(row.value) || 0;
+        }
         return {
-            events: meta('events'), batches: meta('batches'), duplicateBatches: meta('duplicateBatches'), rejected: meta('rejected'),
+            events: meta('events'), batches: meta('batches'), duplicateBatches: meta('duplicateBatches'), rejected: meta('rejected'), rejectedReasons,
             rateLimited: meta('rateLimited'), clientDropped: meta('clientDropped'), overflowIncidents: meta('overflowIncidents'),
             oldBuildAfterFix: meta('oldBuildAfterFix'), fixedBuildAfterFix: meta('fixedBuildAfterFix'), incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'),
             /* #254 BGI-R13/R17: the incidents with a GitHub issue (the Bugs page's counts are the whole store's, not its
@@ -3090,6 +3102,20 @@ function createDiagnostics(db, opts) {
             return { batches, sessions, incidents };
         });
     }
+    /** Bounded allowlisted rejection counter bucket (never echoes raw client strings). */
+    function rejectionReasonBucket(route, clean) {
+        if (clean === 'too large')
+            return route + '.too-large';
+        if (clean === 'not JSON')
+            return route + '.not-json';
+        if (clean === 'schema version')
+            return route + '.schema';
+        if (clean === 'settings' || clean === 'configuration' || clean === 'configHash' || clean === 'revision' ||
+            clean === 'ops' || clean === 'state' || clean === 'decision' || clean === 'ev' || clean === 'evOther' ||
+            clean === 'stackSample' || clean === 'freezeSummary')
+            return route + '.' + clean;
+        return route + '.validation';
+    }
     /** The HTTP routes: the public intake and the admin API (its own key, x-lm-diag-admin). */
     function handle(req) {
         if (req.method === 'POST' && req.path === '/diag/v1/report') {
@@ -3107,6 +3133,7 @@ function createDiagnostics(db, opts) {
             const clean = validateBatch(req.body);
             if (typeof clean === 'string') {
                 addMeta('rejected', 1);
+                addMeta('rejectedReason.' + rejectionReasonBucket('report', clean), 1);
                 return { status: 400, body: clean === 'schema version'
                         ? { error: 'unsupported schema', supportedSchema: exports.SCHEMA_VERSION }
                         : { error: 'invalid report', reason: clean === 'configuration' || clean === 'settings' ? clean : 'validation' } };
@@ -3130,6 +3157,7 @@ function createDiagnostics(db, opts) {
             const clean = validateConfigAttachment(req.body);
             if (typeof clean === 'string') {
                 addMeta('rejected', 1);
+                addMeta('rejectedReason.' + rejectionReasonBucket('config', clean), 1);
                 return { status: 400, body: { error: 'invalid config' } };
             }
             storeConfigRecord(clean.configHash, clean.configuration, clean.build, t);

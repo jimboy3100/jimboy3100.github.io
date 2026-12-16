@@ -40,8 +40,9 @@ interface Window {
     /* the part timers of the bench (developers/tests/lib/bench-scene.js; the page leaves it unset):
      * renderFrame times its grid, jelly and rings/HUD parts with b(name) -> id (-1: not timed), e(id) */
     _lmScope?: LmRenderScope | null;
-    /* render-2d-overlays.js: Date.now() when the tab was last hidden (the cell snap on return) */
+    /* render-2d-overlays.js: Date.now() when the tab was last hidden or shown */
     _tabHiddenAt?: number;
+    _tabShownAt?: number;
     /* modules/replaystudio.js: performance.now() until which drawRender.render keeps the last frame
      * (a seek rebuilds the world in slices); 0 when no rebuild runs */
     _lmReplayHoldUntil?: number;
