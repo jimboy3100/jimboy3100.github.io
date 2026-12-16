@@ -5703,10 +5703,36 @@ let deltaPass = async () => { };
         const TOKEN = 'a'.repeat(32) + '.' + 'b'.repeat(43);
         const store = new Map();
         g['localStorage'] = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
-        if (typeof g['setTimeout'] !== 'function') {
+        if (typeof g['clearTimeout'] !== 'function') {
             g['setTimeout'] = setTimeout;
             g['clearTimeout'] = clearTimeout;
         }
+        g['setInterval'] = setInterval;
+        g['clearInterval'] = clearInterval;
+        g['URLSearchParams'] = URLSearchParams;
+        const winTarget = g['window'] || g;
+        winTarget['location'] = g['location'] = { hostname: 'legendmod.ml', origin: 'https://legendmod.ml' };
+        const msgListeners = new Set();
+        winTarget['addEventListener'] = g['addEventListener'] = (t, fn) => { if (t === 'message')
+            msgListeners.add(fn); };
+        winTarget['removeEventListener'] = g['removeEventListener'] = (t, fn) => { if (t === 'message')
+            msgListeners.delete(fn); };
+        let popupMode = 'ok';
+        const popupObj = { closed: false };
+        winTarget['open'] = g['open'] = () => {
+            if (popupMode === 'blocked')
+                return null;
+            popupObj.closed = false;
+            setTimeout(() => {
+                if (popupMode === 'close') {
+                    popupObj.closed = true;
+                    return;
+                }
+                const ev = { source: popupObj, data: JSON.stringify({ params: { authResult: { id_token: 'gid-token' } } }) };
+                msgListeners.forEach((fn) => fn(ev));
+            }, 0);
+            return popupObj;
+        };
         const calls = [];
         let answer = () => ({ status: 200, token: TOKEN, body: { token: 'raw', user: { id: 'u1', name: 'Bob', email: 'bob@example.com' } } });
         g['fetch'] = (url, init) => {
@@ -5738,15 +5764,16 @@ let deltaPass = async () => { };
         const z = (s) => [...Buffer.from(s, 'utf8'), 0];
         const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
         const tokBytes = [100, ...z(TOKEN)];
-        /* the sign-in: Delta's better-auth call, the token kept as a secret and sent to the open delt.io socket */
-        const res = await DL.account.signIn(' bob@example.com ', 'pw-secret');
+        /* the sign-in: Delta's Google OAuth + better-auth call, the token kept as a secret and sent to the open delt.io socket */
+        const res = await DL.account.signInGoogle();
         const c0 = calls[0];
         const body0 = c0 && c0.init.body ? JSON.parse(c0.init.body) : {};
         const sent = wire.splice(0).map(dec);
         const kept = store.get('lmDeltaAuth') || '';
-        check('Delta sign-in: POST https://api.delt.io/api/auth/sign-in/email with credentials and JSON as Delta\'s client; the set-auth-token kept (lmDeltaAuth), never the password; sent once to the open delt.io socket as [100][token\\0]', res.ok && calls.length === 1 && !!c0 && c0.url === 'https://api.delt.io/api/auth/sign-in/email' && c0.init.method === 'POST' && c0.init.credentials === 'include' &&
-            c0.init.headers['Content-Type'] === 'application/json' && body0['email'] === 'bob@example.com' && body0['password'] === 'pw-secret' && body0['rememberMe'] === true &&
-            JSON.parse(kept).t === TOKEN && kept.indexOf('pw-secret') < 0 && DL.account.signedIn && DL.account.name === 'Bob' &&
+        check('Delta sign-in: POST https://api.delt.io/api/auth/sign-in/social with Google idToken and JSON as Delta\'s client; the set-auth-token kept (lmDeltaAuth); sent once to the open delt.io socket as [100][token\\0]', res.ok && calls.length === 1 && !!c0 && c0.url === 'https://api.delt.io/api/auth/sign-in/social' && c0.init.method === 'POST' && c0.init.credentials === 'include' &&
+            c0.init.headers['Content-Type'] === 'application/json' && body0['provider'] === 'google' &&
+            !!body0['idToken'] && body0['idToken']['token'] === 'gid-token' &&
+            JSON.parse(kept).t === TOKEN && DL.account.signedIn && DL.account.name === 'Bob' &&
             same(sent, [tokBytes]) && lk.tokenSent === true && events.indexOf('account') >= 0);
         /* a new delt.io socket: hello, then the token (Delta's onOpen); once per link; tokens the server refuses are not sent */
         const ln = DX.link('wss://party.delt.io', DT.fp);
@@ -5790,11 +5817,13 @@ let deltaPass = async () => { };
             !!out && out.url === 'https://api.delt.io/api/auth/sign-out' && out.init.headers['Authorization'] === 'Bearer ' + TOKEN);
         /* no answer (offline or refused by the browser) and a refusal: not signed in, nothing kept; every request to api.delt.io only */
         answer = () => null;
-        const rNet = await DL.account.signIn('bob@example.com', 'x');
+        const rNet = await DL.account.signInGoogle();
         answer = () => ({ status: 401, token: '', body: { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' } });
-        const rBad = await DL.account.signIn('bob@example.com', 'x');
-        const rEmpty = await DL.account.signIn('', '');
-        check('Delta sign-in failures: no answer is "network", a refusal carries the server\'s message, empty fields send nothing; nothing kept; every call went to api.delt.io only', rNet.code === 'network' && rBad.code === 'refused' && rBad.message === 'Invalid email or password' && rEmpty.code === 'invalid' && !DL.account.signedIn && !store.has('lmDeltaAuth') &&
+        const rBad = await DL.account.signInGoogle();
+        popupMode = 'blocked';
+        const rPopup = await DL.account.signInGoogle();
+        popupMode = 'ok';
+        check('Delta sign-in failures: no answer is "network", a refusal carries the server\'s message, blocked popup returns "popup"; nothing kept; every call went to api.delt.io only', rNet.code === 'network' && rBad.code === 'refused' && rBad.message === 'Invalid email or password' && rPopup.code === 'popup' && !DL.account.signedIn && !store.has('lmDeltaAuth') &&
             calls.every((c) => c.url.indexOf('https://api.delt.io/api/auth/') === 0));
         g['legendmod'] = lmBefore;
     };

@@ -2733,7 +2733,7 @@ function pageLib() {
             var r = cfg.sizes![k];
             var cell: GlPageCell = { id: k + 1, x: 13, y: -7, size: r, isVirus: !!cfg.virus, isFood: false, isEjected: false, invisible: false, removed: false, points: [], maxPointRad: r,
                 color: cfg.cellColor || '#000000', targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0,
-                _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; }, lmChatLine: function () { return null; } };
+                _webglRendered: true, _webglZ: 0.5, isInView: function () { return true; }, lmChatLine: function () { return null; }, lmTeamNickHidden: function () { return false; } };
             env.LM.cells = [cell];
             R._glSkinFrame = (R._glSkinFrame || 0) + 1;
             var g: Uint8Array, ownN = 0, sceneOk = true, presentOk = true;
