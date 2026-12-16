@@ -131,6 +131,8 @@
     var clipStopping = [];
     var HIGHLIGHT_KINDS = { kill: true, virus: true, split: true, top1: true };
     var CLIP_MAX_MS = 15000;
+    var CLIP_STOP_MS = 5000;
+    var CLIP_PENDING_MAX = 2;
     /** @param {RsMark[]} marks @param {number} curMs */
     function pickNextHighlight(marks, curMs) {
         if (!marks || !marks.length)
@@ -172,56 +174,73 @@
         }
         return '';
     }
+    /* DCE-25-A6-01: each recorder owns its terminal event and deadline. A stopped
+     * recorder may finish asynchronously while a newer recording is active. */
+    function takeClipStop(rec) {
+        var i = clipStopping.findIndex(function (p) { return p.rec === rec; });
+        if (i < 0)
+            return false;
+        var pending = clipStopping.splice(i, 1)[0];
+        clearTimeout(pending.timer);
+        return true;
+    }
+    function clearActiveClip(rec) {
+        var cap = clipCap;
+        if (!cap || cap.rec !== rec)
+            return false;
+        clipCap = null;
+        clearTimeout(cap.timer);
+        clearInterval(cap.tickTimer);
+        return true;
+    }
+    function disposeClipRecorder(rec, stream) {
+        try {
+            rec.ondataavailable = null;
+            rec.onstop = null;
+            rec.onerror = null;
+        }
+        catch (e) { }
+        try {
+            if (rec.state !== 'inactive')
+                rec.stop();
+        }
+        catch (e) { }
+        stream.getTracks().forEach(function (tr) { try {
+            tr.stop();
+        }
+        catch (e) { } });
+    }
+    function failClip(why, error) {
+        toast('warning', T('recFailed'));
+        if (typeof window.lmDiagCode === 'function')
+            window.lmDiagCode('replay.clip-failed', why, undefined, { stage: why === 'save' ? 'save' : 'stop', outcome: 'error', obj: 'clip' }, undefined, undefined, error === undefined ? undefined : { error: error });
+    }
     function stopVideoClip(discard) {
         var cap = clipCap;
         if (cap) {
-            clipCap = null;
-            if (cap.timer)
-                clearTimeout(cap.timer);
-            if (cap.tickTimer)
-                clearInterval(cap.tickTimer);
-            if (discard || cap.rec.state === 'inactive') {
-                if (discard) {
-                    try {
-                        cap.rec.ondataavailable = null;
-                        cap.rec.onstop = null;
-                        cap.rec.onerror = null;
-                    }
-                    catch (e) { }
-                }
-                cap.stream.getTracks().forEach(function (tr) { try {
-                    tr.stop();
-                }
-                catch (e) { } });
+            clearActiveClip(cap.rec);
+            if (discard) {
+                disposeClipRecorder(cap.rec, cap.stream);
             }
             else {
-                clipStopping.push({ rec: cap.rec, stream: cap.stream });
-            }
-            try {
-                if (cap.rec.state !== 'inactive')
-                    cap.rec.stop();
-            }
-            catch (e) {
-                /* no stop event will come: release this recorder's tracks and handlers here (#146 LM-MED-CLIP-END) */
+                var rec = cap.rec, stream = cap.stream;
+                /* Even an already inactive recorder can still have a queued stop event. */
+                var pending = { rec: rec, stream: stream, timer: window.setTimeout(function () {
+                        if (!takeClipStop(rec))
+                            return;
+                        disposeClipRecorder(rec, stream);
+                        failClip('stop-timeout');
+                    }, CLIP_STOP_MS) };
+                clipStopping.push(pending);
                 try {
-                    cap.rec.ondataavailable = null;
-                    cap.rec.onstop = null;
-                    cap.rec.onerror = null;
+                    if (rec.state !== 'inactive')
+                        rec.stop();
                 }
-                catch (er) { }
-                cap.stream.getTracks().forEach(function (tr) { try {
-                    tr.stop();
-                }
-                catch (er) { } });
-                for (var si = clipStopping.length - 1; si >= 0; si--) {
-                    if (clipStopping[si].rec === cap.rec)
-                        clipStopping.splice(si, 1);
-                }
-                /* #264 DCE-09c: a save was asked for and nothing will be saved: say so (a discard stays silent) */
-                if (!discard) {
-                    toast('warning', T('recFailed'));
-                    if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('replay.clip-failed', 'stop', undefined, { stage: 'stop', outcome: 'error', obj: 'clip' });
+                catch (e) {
+                    if (takeClipStop(rec)) {
+                        disposeClipRecorder(rec, stream);
+                        failClip('stop', e);
+                    }
                 }
             }
             if (W && W.recClipB)
@@ -230,16 +249,8 @@
         if (discard && clipStopping.length) {
             var stale = clipStopping.splice(0, clipStopping.length);
             for (var sj = 0; sj < stale.length; sj++) {
-                try {
-                    stale[sj].rec.ondataavailable = null;
-                    stale[sj].rec.onstop = null;
-                    stale[sj].rec.onerror = null;
-                }
-                catch (er2) { }
-                stale[sj].stream.getTracks().forEach(function (tr) { try {
-                    tr.stop();
-                }
-                catch (er3) { } });
+                clearTimeout(stale[sj].timer);
+                disposeClipRecorder(stale[sj].rec, stale[sj].stream);
             }
         }
     }
@@ -258,6 +269,11 @@
     function toggleVideoClip() {
         if (clipCap) {
             stopVideoClip(false);
+            return;
+        }
+        /* Bound outstanding asynchronous saves, even if a browser never calls onstop. */
+        if (clipStopping.length >= CLIP_PENDING_MAX) {
+            toast('warning', T('recFailed'));
             return;
         }
         var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
@@ -301,41 +317,22 @@
         /* the callbacks act on their own recorder only: a late event of a stopped clip leaves a newer
          * recording alone (#146 LM-MED-CLIP-OWNER) */
         var owns = function () { return !!clipCap && clipCap.rec === rec; };
-        rec.onerror = function () {
-            for (var si = clipStopping.length - 1; si >= 0; si--) {
-                if (clipStopping[si].rec === rec)
-                    clipStopping.splice(si, 1);
-            }
-            if (owns()) {
-                stopVideoClip(true);
-                toast('warning', T('recNoSup'));
-                return;
-            }
-            try {
-                rec.ondataavailable = null;
-                rec.onstop = null;
-            }
-            catch (er) { }
-            stream.getTracks().forEach(function (tr) { try {
-                tr.stop();
-            }
-            catch (er) { } });
+        rec.onerror = function (ev) {
+            var active = clearActiveClip(rec), pending = takeClipStop(rec);
+            if (!active && !pending)
+                return; /* already terminal or explicitly discarded */
+            disposeClipRecorder(rec, stream);
+            if (active && W && W.recClipB)
+                ui();
+            failClip('recorder-error', ev && ev.error);
         };
         rec.onstop = function () {
-            /* stopped by the browser (its tracks ended), not by stopVideoClip: release the clip (timers,
-             * busy flag, button) as a normal stop does (#146 LM-MED-CLIP-END) */
-            for (var si = clipStopping.length - 1; si >= 0; si--) {
-                if (clipStopping[si].rec === rec)
-                    clipStopping.splice(si, 1);
-            }
-            if (owns())
-                stopVideoClip(false);
-            stream.getTracks().forEach(function (tr) { try {
-                tr.stop();
-            }
-            catch (er) { } });
-            /* #264 DCE-09b: a stop that saves (a discard clears this handler first) but the recorder gave no data: the
-             * player is told nothing was saved, instead of no file and no word */
+            var active = clearActiveClip(rec), pending = takeClipStop(rec);
+            if (!active && !pending)
+                return;
+            disposeClipRecorder(rec, stream);
+            if (active && W && W.recClipB)
+                ui();
             if (!chunks.length) {
                 toast('warning', T('recEmpty'));
                 if (typeof window.lmDiagCode === 'function')
@@ -343,20 +340,29 @@
                 return;
             }
             var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
-            var blob = new Blob(chunks, { type: mime }), url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.download = 'LegendMod-clip-' + Date.now() + '.' + ext; // i18n-ok: filename
-            a.href = url;
-            a.style.display = 'none';
+            var url = '';
             try {
-                document.body.appendChild(a);
-                a.click();
+                url = URL.createObjectURL(new Blob(chunks, { type: mime }));
+                var a = document.createElement('a');
+                a.download = 'LegendMod-clip-' + Date.now() + '.' + ext; // i18n-ok: filename
+                a.href = url;
+                a.style.display = 'none';
+                try {
+                    document.body.appendChild(a);
+                    a.click();
+                }
+                finally {
+                    a.remove();
+                }
+                toast('success', T('recSaved'));
+            }
+            catch (e) {
+                failClip('save', e);
             }
             finally {
-                a.remove();
-                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+                if (url)
+                    setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
             }
-            toast('success', T('recSaved'));
         };
         clipCap = {
             rec: rec,
@@ -381,7 +387,10 @@
             rec.start(250);
         }
         catch (e) {
-            stopVideoClip(true);
+            clearActiveClip(rec);
+            disposeClipRecorder(rec, stream);
+            if (W && W.recClipB)
+                ui();
             toast('warning', T('recNoSup'));
             return;
         }

@@ -516,7 +516,7 @@
             var _lmHold = window._lmReplayHoldUntil;
             if (_lmHold && performance.now() < _lmHold) {
                 drawRender._lmNextDrawAt = null; /* the FPS limit starts again from the next drawn frame */
-                if (_lmN) _lmN.rafOut(_lmT0, 2); /* a Replay Studio hold (#225 PROF-09) */
+                if (_lmN) { try { _lmN.rafOut(_lmT0, 2); } catch (e) { } } /* a Replay Studio hold (#225 PROF-09) */
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -525,7 +525,7 @@
              * refresh when it is not due yet. Camera and zoom use the real frame time, so movement
              * speed does not change. */
             if (!drawRender._lmFrameDue(drawRender._lmRafTs)) {
-                if (_lmN) _lmN.rafOut(_lmT0, 1); /* an FPS-limit skip (#225 PROF-09) */
+                if (_lmN) { try { _lmN.rafOut(_lmT0, 1); } catch (e) { } } /* an FPS-limit skip (#225 PROF-09) */
                 drawRender._lmRendering = false;
                 drawRender._lmScheduleFrame();
                 return;
@@ -534,6 +534,7 @@
              * used to stop rendering permanently (frozen game). */
             var _lmFzDiag = window.clientProfiler && window.clientProfiler.freeze;
             var _lmFzOuter = 0, _lmPrepared = false, _lmOuterFailed = false;
+            var _lmPrepEvidence: LmDiagEvidenceMap | null = null;
             try { if (_lmFzDiag && _lmFzDiag.diagnosticOnly && _lmFzDiag.enterScope) _lmFzOuter = _lmFzDiag.enterScope(2, 0); } catch (e) { }
             try {
                 /* phones (LMmobile.js): their fainter grid and smaller food only while the frame is
@@ -565,7 +566,7 @@
                         var _lmOv = 0;
                         try { _lmOv = _lmPrepared ? drawRender._lmPaintFrameOverlays() : 0; }
                         finally { try { if (_lmFzDiag && _lmFzDiag.leaveScope) _lmFzDiag.leaveScope(_lmFzOv); } catch (e) { } }
-                        if (_lmN && _lmTo >= 0) { _lmTa = performance.now(); if (_lmOv > 0) _lmN.span(0, _lmTo, _lmTa); }
+                        if (_lmN && _lmTo >= 0) { _lmTa = performance.now(); if (_lmOv > 0) { try { _lmN.span(0, _lmTo, _lmTa); } catch (e) { } } }
                         /* the PixiJS stage, once per frame (render-pixi-init.js); its frame count
                          * (P.frames) is the only witness that a frame was submitted */
                         var _lmP = drawRender._lmPixi, _lmF0 = _lmP ? (_lmP.frames || 0) : 0;
@@ -578,7 +579,7 @@
                                     var _lmSubmitFailed = true;
                                     try { if (drawRender._lmPixiPresent() === false) _lmPrepared = false; _lmSubmitFailed = !_lmPrepared; }
                                     finally { try { if (_lmFzDiag && _lmFzDiag.leaveScope) _lmFzDiag.leaveScope(_lmFzSubmit, _lmSubmitFailed); } catch (e) { } }
-                                    if (_lmN && _lmTa >= 0) { _lmTb = performance.now(); _lmN.span(1, _lmTa, _lmTb); }
+                                    if (_lmN && _lmTa >= 0) { _lmTb = performance.now(); try { _lmN.span(1, _lmTa, _lmTb); } catch (e) { } }
                                 } catch (_lmPxE) {
                                     _lmPrepared = false;
                                     if (drawRender._lmPixi === _lmP && typeof drawRender._lmPixiFail === 'function') {
@@ -591,6 +592,15 @@
                             } else {
                                 _lmP.prepareErr = (_lmP.prepareErr || 0) + 1;
                                 if (_lmP.prepareErr >= 3 && !_lmP.lost && typeof drawRender._lmPixiFail === 'function') {
+                                    /* Recovery can retire P before the outer catch runs. Capture its
+                                     * actual backend and count, not the replacement's state. */
+                                    var failedKind = typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_lmP) : 'canvas2d';
+                                    _lmPrepEvidence = {
+                                        from: failedKind === 'webgl' || failedKind === 'webgpu' || failedKind === 'canvas' ? failedKind : 'canvas2d',
+                                        to: 'none', cause: 'frame-error',
+                                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                                        frameErr: Math.max(0, Math.min(999, _lmP.prepareErr))
+                                    };
                                     drawRender._lmPixiFail(new Error('three incomplete frame preparations'));
                                 }
                             }
@@ -614,7 +624,7 @@
                             var _lmTf = _lmN ? performance.now() : -1;
                             var _lmFzAf = 0;
                             try { if (_lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope) _lmFzAf = _lmFzDiag.enterScope(8, 0); } catch (e) { }
-                            try { _lmAf(); if (_lmN) _lmN.span(2, _lmTf, performance.now()); }
+                            try { _lmAf(); if (_lmN) { try { _lmN.span(2, _lmTf, performance.now()); } catch (e) { } } }
                             catch (_lmAfE) {
                                 _lmOuterFailed = true;
                                 if (typeof window.lmDiagCode === 'function') {
@@ -642,7 +652,7 @@
                     var rPx = drawRender._lmPixi;
                     var rFrom = rPx && !rPx.lost && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(rPx) : 'canvas2d';
                     var rErrN = rPx && typeof rPx.prepareErr === 'number' ? Math.max(0, Math.min(999, rPx.prepareErr)) : 1;
-                    window.lmDiagCode('caught.render', 'frame', undefined, {
+                    window.lmDiagCode('caught.render', 'frame', undefined, _lmPrepEvidence || {
                         from: rFrom === 'webgl' || rFrom === 'webgpu' || rFrom === 'canvas' ? rFrom : 'canvas2d',
                         to: 'none',
                         cause: 'frame-error',

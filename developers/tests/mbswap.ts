@@ -3980,6 +3980,42 @@ if (groups.on()) {
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once',
             !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* DCE-25-A6-03: exercise the manual recovery entry point using the real
+         * passive retry owner. Failure must replace, not remove, its slow timer. */
+        {
+            const tile = mkN({ number: 16, player: false, tile: 6, socket: null });
+            const oldTimer = st(() => { throw new Error('retired retry'); }, 180000);
+            tile.reconnectTimer = oldTimer;
+            Object.assign(tile, {
+                _lmTileState: 'failed',
+                connect() { throw new Error('synthetic socket failure'); },
+                _lmDropSocket() {
+                    ct(tile.reconnectTimer);
+                    tile.reconnectTimer = null;
+                    tile.connectionGeneration++;
+                    return null;
+                }
+            });
+            const w = {
+                lmSpecMode: 'full', spects: [tile, healthy],
+                legendmod: {
+                    _lmSpecLocal: () => false, isSocketOpen: () => true,
+                    _lmConnIs: () => true, _lmFullMapModeOff: () => false, integrity: true,
+                    _lmLbSeq: 1, _connectSeq: 1, _lmFullMapCrowd: false,
+                    mapOffsetFixed: true, _lmFullMapMissing: () => false
+                }
+            };
+            const fc = vm.createContext({ window: w });
+            vm.runInContext(read('LMexpress/engine/spect/fullmap-health.js'), fc);
+            const restarted = (w as unknown as { lmFullMapRetry(): number }).lmFullMapRetry();
+            const t = timers.find((x) => x.id === tile.reconnectTimer);
+            check('DCE-25-A6-03: failed manual Full Map retry retains one slow retry, leaves healthy player alone',
+                restarted === 0 && !!t && t.ms === 180000 && t.id !== oldTimer &&
+                !timers.some((x) => x.id === oldTimer) && tile.log.join() === 'failed' && healthy.socket === healthySock,
+                JSON.stringify({ restarted, timer: tile.reconnectTimer, log: tile.log }));
+            ct(tile.reconnectTimer);
+            tile.reconnectTimer = null;
+        }
         /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
          * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
          * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
@@ -4654,7 +4690,7 @@ if (groups.on()) {
     interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number, gpu?: boolean): void; frame(route: number): void;
         eligible(nick: string): boolean; eligibleCount?(): number; streamed?(url: string): boolean;
         tick(): void; state(url: string): { closing: boolean; ramp: { from: number; to: number; at: number; vis?: boolean } | null } | undefined;
-        size(): number; RAMP: number }
+        size(): number; RAMP: number; retire(url: string): boolean; running(): boolean }
     /* a top 5 row; #255: a teammate's row with his players (_lmSlots: each by its own nick and mass) */
     type VsRow = { nick: string; mass: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmMassUnknown?: boolean; _lmAggExact?: boolean };
     const fakeVideo = (url: string, now: () => number): VsVideo => {
@@ -4751,6 +4787,20 @@ if (groups.on()) {
     /* one frame's share of a full ramp, and a little: a larger step is a jump */
     const STEP = LEVEL * 17 / 300 + 1e-6;
 
+    /* DCE-25-A6-09: explicit retirement of the last camera removes
+     * the registry and its sweep immediately, without unloading its stream. */
+    {
+        let retired = false;
+        const r = vsRig({ stream: u => u === 'cam', retired: u => u === 'cam' && retired });
+        r.own = ownOf(1, 'cam', '');
+        r.reg.draw('cam', 'A', 1);
+        const camera = r.videos.get('cam')!;
+        const running = r.reg.running();
+        retired = true;
+        const removed = r.reg.retire('cam');
+        check('DCE-25-A6-09: last camera retirement stops sweeper immediately, stream remains owner-managed',
+            running && removed && !r.reg.running() && r.reg.size() === 0 && camera.src === 'cam' && camera.loads === 0);
+    }
     /* the switch P1 -> P2: a cross-fade over RAMP, each frame a small step, ending at the level and 0 */
     {
         const r = vsRig({});
@@ -8412,6 +8462,48 @@ if (groups.on()) {
             check('DCE-25-A4: pre-scene exceptions unwind both Canvas save entries even without native reset; next frame draws with balanced state',
                 balanced && depth === 0 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1,
                 JSON.stringify({ balanced, depth, restores, outcomes }));
+            // The third failed preparation retires P before the outer catch runs.
+            P.prepareErr = 2;
+            r['_lmPixiFail'] = () => { fails++; P.prepareErr = 0; r['_lmPixi'] = null; };
+            mode = 'throw';
+            raf.shift()!(12);
+            const last = out.filter(x => x[0] === 'caught.render' && x[1] === 'frame').pop();
+            const ev = last?.[3] as { from?: string; frameErr?: number } | undefined;
+            check('DCE-25-A4: third preparation failure reports original backend/count before renderer retirement', ev?.from === 'webgl' && ev.frameErr === 3 && (last?.[6] as { error?: unknown })?.error === sceneErr && r['_lmPixi'] === null,
+                JSON.stringify({ ev, retired: r['_lmPixi'] === null }));
+            r['_lmPixi'] = P;
+            mode = 'ok';
+            const prof = sc['clientProfiler'] as Record<string, unknown>;
+            let spanCalls = 0, afterCalls = 0, holdExit = 0;
+            prof['netOn'] = true;
+            prof['net'] = { rafIn: () => 1, rafOut(_token: number, kind: number | boolean) { if (kind === 2) holdExit++; throw sceneErr; }, rafSubmit() {}, rafFail() {}, prob() {}, span() { spanCalls++; throw sceneErr; } };
+            r['_lmPaintFrameOverlays'] = () => 1;
+            sc['_lmAfterFrame'] = () => { afterCalls++; };
+            const oldSubmits = submits, oldFps = fps, oldFails = fails, oldIncidents = out.length;
+            raf.shift()!(13);
+            check('DCE-25-A4: throwing optional profiler spans cannot suppress a valid presentation or accuse the renderer',
+                submits === oldSubmits + 1 && fps === oldFps + 1 && fails === oldFails && out.length === oldIncidents && afterCalls === 1 && spanCalls === 3 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1,
+                JSON.stringify({ submits, oldSubmits, fps, oldFps, fails, oldFails, afterCalls, spanCalls, addedIncidents: out.length - oldIncidents }));
+            prof['recordGrid'] = () => { throw sceneErr; };
+            (prof['net'] as Record<string, unknown>)['prob'] = () => { throw new Error('test counter failure'); };
+            const beforeGrid = submits;
+            raf.shift()!(14);
+            const gridOK = submits === beforeGrid + 1 && outcomes[outcomes.length - 1] === 'submitted';
+            const keepCtx = r['ctx'];
+            r['ctx'] = null;
+            const beforeMissing = out.length;
+            raf.shift()!(15);
+            const missingOK = out.length === beforeMissing && outcomes[outcomes.length - 1] === 'failed';
+            r['ctx'] = keepCtx;
+            mode = 'throw';
+            raf.shift()!(16);
+            const lastScene = out.filter(x => x[0] === 'caught.render' && x[1] === 'frame').pop();
+            const causeOK = (lastScene?.[6] as { error?: unknown })?.error === sceneErr && outcomes[outcomes.length - 1] === 'failed';
+            check('DCE-25-A4: throwing grid and problem counters cannot fail a valid frame, turn missing context into an exception or replace original scene error', gridOK && missingOK && causeOK, JSON.stringify({ gridOK, missingOK, causeOK }));
+            sc['_lmReplayHoldUntil'] = 200;
+            let holdThrew = false;
+            try { raf.shift()!(17); } catch (e) { holdThrew = true; }
+            check('DCE-25-A4: throwing optional profiler exit on intentional replay hold is contained with one RAF pending', holdExit === 1 && !holdThrew && !r['_lmRendering'] && raf.length === 1, JSON.stringify({ holdExit, holdThrew, rendering: r['_lmRendering'], raf: raf.length }));
         }
         // DCE-25-A4 frame preparation end
         // DCE-25-A4 skin queue: bounded admission and allocation retirement with late native completion.
@@ -10201,6 +10293,64 @@ if (groups.on()) {
     check('#266 FX-MB-10-R01: one set of death-menu release listeners per page (a second run of mb-players.js adds none); a press in the menu ends the current latch',
         reg1 === reg2 && first === 5 && added.length === 5 && fns.size === 1 && types === 'focusin,input,keydown,mousedown,touchstart' && gctx['_lmMbDeathMenuAt'] === 0,
         JSON.stringify({ same: reg1 === reg2, first, total: added.length, fns: fns.size, latch: gctx['_lmMbDeathMenuAt'] }));
+}
+{
+    /* #240 skin-box account badges: Facebook and Google keep only their left icon (no duplicate F / G letter next to it) */
+    type El = { tagName: string; className: string; innerHTML: string; title: string; attrs: Record<string, string>; children: El[]; setAttribute(k: string, v: string): void; appendChild(c: El): void };
+    const mkEl = (tag: string): El => ({
+        tagName: tag.toUpperCase(), className: '', innerHTML: '', title: '', attrs: {}, children: [],
+        setAttribute(k: string, v: string) { this.attrs[k] = v; },
+        appendChild(c: El) { this.children.push(c); }
+    });
+    const badges: El[] = [mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div')];
+    const views = [
+        { policy: 'acc', wantProvider: 'facebook', provider: 'facebook', state: 'signedIn', slot: 2, pending: false, anon: false, want: null, acc: null },
+        { policy: 'acc', wantProvider: 'google', provider: 'google', state: 'reauth', slot: 3, pending: false, anon: false, want: null, acc: null },
+        { policy: 'acc', wantProvider: 'discord', provider: 'discord', state: 'signedIn', slot: 4, pending: false, anon: false, want: null, acc: null },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 5, pending: false, anon: false, want: null, acc: null }
+    ];
+    const jq = (sel: unknown) => {
+        if (sel === '#skins') return { length: 1 };
+        const m = typeof sel === 'string' && /^#profile-(\d+)$/.exec(sel);
+        if (m) {
+            const b = badges[Number(m[1])];
+            return {
+                length: b ? 1 : 0,
+                closest: () => b ? {
+                    length: 1,
+                    0: b,
+                    find: (c: string) => c === '.lm-pacc' ? [b.children.find((x) => x.className.indexOf('lm-pacc') >= 0)] : []
+                } : { length: 0 }
+            };
+        }
+        return { length: 0, closest: () => ({ length: 0 }) };
+    };
+    const app: Record<string, unknown> = {};
+    const pCtx: Record<string, unknown> = {
+        console, Math, Number, String, Object, Array,
+        document: {
+            getElementById: () => ({ id: 'lm-pacc-css' }),
+            createElement: (t: string) => mkEl(t)
+        },
+        $: jq, ogario: {}, application: app, profiles: [{}, {}, {}, {}],
+        _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s),
+        lmT: (k: string) => k === 'game2.pacc.guestShort' ? 'Guest' : k,
+        _lmG1e: (s: string) => String(s),
+        lmMbPaccView: (i: number) => views[i],
+        lmMbPaccName: (_a: unknown, p: string) => p,
+        lmMbPaccStateText: (st: string) => st
+    };
+    pCtx['window'] = pCtx;
+    vm.createContext(pCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8'), pCtx);
+    (app['_lmProfileAccBadges'] as () => void)();
+    const htmls = badges.map((b) => (b.children[0] ? b.children[0].innerHTML : ''));
+    const fbOk = htmls[0]!.includes('fa-facebook') && !htmls[0]!.includes('<span>F</span>');
+    const ggOk = htmls[1]!.includes('fa-google') && !htmls[1]!.includes('<span>G</span>');
+    const dcOk = htmls[2]!.includes('<span>D</span>') && !htmls[2]!.includes('fa-');
+    const guOk = htmls[3]!.includes('<span>Guest</span>') && !htmls[3]!.includes('fa-');
+    check('skin-box account badges render only the single left icon for Facebook (f) and Google (G) without duplicate F/G letters',
+        fbOk && ggOk && dcOk && guOk, JSON.stringify({ htmls }));
 }
 
 groups.done();

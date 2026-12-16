@@ -200,6 +200,8 @@ if (!(window as LmStandbyWindow).recovery) {
             for (var i = 0; this.sockets.length > i; i++) fn(this.sockets[i], i);
         }.bind(this);
         var _lmClosed = false;
+        /* A native constructor can fail before there is a socket to own onclose. */
+        var constructorRetries = new Map<number, ReturnType<typeof setTimeout>>();
         this._lmClosed = false;
         var relayGen = ++_lmRelayWrapperSeq;
         var maxInnerGen = relayGen;
@@ -1049,7 +1051,7 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (mode === 'full' && cur.readyState === 1 && cur._lmOpened) {
                         if (!cur._lmAltFullActive) activateAltFull(cur);
                         return cur;
-                    } else if (mode === 'full' && cur.readyState === 3 && cur._lmRetryTimer === null) {
+                    } else if (mode === 'full' && cur.readyState === 3 && cur._lmRetryTimer === null && !constructorRetries.has(altIdx)) {
                         altIdx = -1;
                     } else {
                         return cur;
@@ -1095,6 +1097,8 @@ if (!(window as LmStandbyWindow).recovery) {
             self._lmClosed = true;
             self.readyState = 3;
             self.cached = {};
+            constructorRetries.forEach(function (timer) { clearTimeout(timer); });
+            constructorRetries.clear();
             socketsEach(function (entry) {
                 if (typeof entry === 'string') return;
                 var s = entry;
@@ -1957,14 +1961,44 @@ if (!(window as LmStandbyWindow).recovery) {
             return text;
         };
         var socketInit = function (s: string | LmInnerSocket, i: number): void {
-            var relayUrl = typeof s === 'string' ? s : s.url;
+            /* Initial primary failure may create the alternative while socketsEach
+             * is walking the array. Do not initialize that slot a second time. */
+            if (typeof s !== 'string' || constructorRetries.has(i)) return;
+            var relayUrl = s;
             var _lmRetryDelay = 0; /* per relay socket, survives reconnects */
+            var constructorFailed = false;
             var isAlt = altIdx >= 0 && i === altIdx;
             var socketCloseListener = function (): void {
                 if (_lmClosed) return;
-                var so = (self.sockets[i] = new self.WebSocket(
-                    relayUrl, weirdoitem ? weirdoitem : undefined
-                ) as unknown as LmInnerSocket);
+                var previous = self.sockets[i];
+                var so: LmInnerSocket;
+                try {
+                    so = new self.WebSocket(relayUrl, weirdoitem ? weirdoitem : undefined) as unknown as LmInnerSocket;
+                } catch (e) {
+                    /* DCE-25-A6-08: no native socket exists to deliver onclose.
+                     * Keep this slot's ownership and reuse the per-role backoff.
+                     * A local constructor exception is not a server refusal. */
+                    if (_lmClosed || self.sockets[i] !== previous || (isAlt && altIdx !== i)) return;
+                    _lmRetryDelay = Math.min(60000, (_lmRetryDelay || 2500) * 2);
+                    var delay = !isAlt && primaryRefusedRun >= 5 ? Math.max(_lmRetryDelay, 300000) : _lmRetryDelay;
+                    var retry = setTimeout(function () {
+                        if (constructorRetries.get(i) !== retry) return;
+                        constructorRetries.delete(i);
+                        if (_lmClosed || self.sockets[i] !== previous || (isAlt && altIdx !== i)) return;
+                        socketCloseListener();
+                    }, delay);
+                    constructorRetries.set(i, retry);
+                    /* One local warning per failed creation episode; no address,
+                     * subprotocol, exception message or per-retry logging. */
+                    if (!constructorFailed) {
+                        constructorFailed = true;
+                        try { console.warn('[LM relay] ' + (isAlt ? 'alternative' : 'primary') + ' socket creation failed; retry scheduled'); } catch (_) { }
+                    }
+                    if (!isAlt && i === masterid && altUrl && !self._lmAltFullMode) triggerPrimaryFailover();
+                    return;
+                }
+                constructorFailed = false;
+                self.sockets[i] = so;
                 so._lmOpened = false;
                 so._lmAltFullActive = false;
                 so._lmProtoReady = false;

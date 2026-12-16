@@ -637,6 +637,28 @@ function createAudioEnv(opts?: {
         cTracked && cStopped && sHeld && sReleased, JSON.stringify({ cTracked, cStopped, sHeld, sReleased }));
 }
 
+/* DCE-25-A6-04: synchronous media failure must retire only its own playback. */
+{
+    for (const profile of ['classic', 'spatial']) {
+        const e = createAudioEnv({ profile });
+        const el = new e.MockAudio();
+        el.src = 'data:audio/wav;base64,AA==';
+        el.play = () => { throw new Error('synthetic media failure'); };
+        let escaped = false;
+        try { e.app['playSound'](el, 0, 0, { channel: 'chat' }); } catch (_) { escaped = true; }
+        const st = e.app['_lmAudioState']();
+        const clean = st.classicMedia.length === 0 && e.app['_lmAudioStats']().active === 0 &&
+            Object.values(el._listeners).every((a) => a.length === 0) && e.duckCalls.length === 0;
+        el.play = e.MockAudio.prototype.play;
+        e.app['playSound'](el, 0, 0, { channel: 'chat' });
+        const restarted = !el.paused && e.duckCalls.length === 1;
+        el.emitEnded();
+        check('DCE-25-A6-04: ' + profile + ' synchronous play failure releases its playback and permits a later cue',
+            !escaped && clean && restarted && st.classicMedia.length === 0 && e.app['_lmAudioStats']().active === 0,
+            JSON.stringify({ escaped, clean, restarted }));
+    }
+}
+
 /* #265 MED-AUDIO-CLOCK-03: a wall clock set back does not hold a cue in its cooldown or ordinary sounds in a
  * burst until the clock catches up (before: refused for the whole 100 s); a real cooldown and burst still refuse */
 {

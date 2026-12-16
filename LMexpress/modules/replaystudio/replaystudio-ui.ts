@@ -118,9 +118,11 @@
     var smartRamp = false, rampSavedSpeed = 1;
     /** @type {{ rec: MediaRecorder, stream: MediaStream, timer: number, tickTimer: number, deadline: number, mime: string } | null} */
     var clipCap: { rec: MediaRecorder, stream: MediaStream, timer: number, tickTimer: number, deadline: number, mime: string } | null = null;
-    var clipStopping: Array<{ rec: MediaRecorder, stream: MediaStream }> = [];
+    var clipStopping: Array<{ rec: MediaRecorder, stream: MediaStream, timer: number }> = [];
     var HIGHLIGHT_KINDS: Record<string, boolean> = { kill: true, virus: true, split: true, top1: true };
     var CLIP_MAX_MS = 15000;
+    var CLIP_STOP_MS = 5000;
+    var CLIP_PENDING_MAX = 2;
     /** @param {RsMark[]} marks @param {number} curMs */
     function pickNextHighlight(marks: RsMark[], curMs: number): RsMark | null {
         if (!marks || !marks.length) return null;
@@ -151,31 +153,54 @@
         }
         return '';
     }
+    /* DCE-25-A6-01: each recorder owns its terminal event and deadline. A stopped
+     * recorder may finish asynchronously while a newer recording is active. */
+    function takeClipStop(rec: MediaRecorder): boolean {
+        var i = clipStopping.findIndex(function (p) { return p.rec === rec; });
+        if (i < 0) return false;
+        var pending = clipStopping.splice(i, 1)[0]!;
+        clearTimeout(pending.timer);
+        return true;
+    }
+    function clearActiveClip(rec: MediaRecorder): boolean {
+        var cap = clipCap;
+        if (!cap || cap.rec !== rec) return false;
+        clipCap = null;
+        clearTimeout(cap.timer);
+        clearInterval(cap.tickTimer);
+        return true;
+    }
+    function disposeClipRecorder(rec: MediaRecorder, stream: MediaStream) {
+        try { rec.ondataavailable = null; rec.onstop = null; rec.onerror = null; } catch (e) { }
+        try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { }
+        stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
+    }
+    function failClip(why: 'stop' | 'stop-timeout' | 'recorder-error' | 'save', error?: unknown) {
+        toast('warning', T('recFailed'));
+        if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-failed', why, undefined,
+            { stage: why === 'save' ? 'save' : 'stop', outcome: 'error', obj: 'clip' }, undefined, undefined,
+            error === undefined ? undefined : { error: error });
+    }
     function stopVideoClip(discard?: boolean) {
         var cap = clipCap;
         if (cap) {
-            clipCap = null;
-            if (cap.timer) clearTimeout(cap.timer);
-            if (cap.tickTimer) clearInterval(cap.tickTimer);
-            if (discard || cap.rec.state === 'inactive') {
-                if (discard) {
-                    try { cap.rec.ondataavailable = null; cap.rec.onstop = null; cap.rec.onerror = null; } catch (e) { }
-                }
-                cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (e) { } });
+            clearActiveClip(cap.rec);
+            if (discard) {
+                disposeClipRecorder(cap.rec, cap.stream);
             } else {
-                clipStopping.push({ rec: cap.rec, stream: cap.stream });
-            }
-            try { if (cap.rec.state !== 'inactive') cap.rec.stop(); } catch (e) {
-                /* no stop event will come: release this recorder's tracks and handlers here (#146 LM-MED-CLIP-END) */
-                try { cap.rec.ondataavailable = null; cap.rec.onstop = null; cap.rec.onerror = null; } catch (er) { }
-                cap.stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
-                for (var si = clipStopping.length - 1; si >= 0; si--) {
-                    if (clipStopping[si].rec === cap.rec) clipStopping.splice(si, 1);
-                }
-                /* #264 DCE-09c: a save was asked for and nothing will be saved: say so (a discard stays silent) */
-                if (!discard) {
-                    toast('warning', T('recFailed'));
-                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-failed', 'stop', undefined, { stage: 'stop', outcome: 'error', obj: 'clip' });
+                var rec = cap.rec, stream = cap.stream;
+                /* Even an already inactive recorder can still have a queued stop event. */
+                var pending = { rec: rec, stream: stream, timer: window.setTimeout(function () {
+                    if (!takeClipStop(rec)) return;
+                    disposeClipRecorder(rec, stream);
+                    failClip('stop-timeout');
+                }, CLIP_STOP_MS) };
+                clipStopping.push(pending);
+                try { if (rec.state !== 'inactive') rec.stop(); } catch (e) {
+                    if (takeClipStop(rec)) {
+                        disposeClipRecorder(rec, stream);
+                        failClip('stop', e);
+                    }
                 }
             }
             if (W && W.recClipB) ui();
@@ -183,8 +208,8 @@
         if (discard && clipStopping.length) {
             var stale = clipStopping.splice(0, clipStopping.length);
             for (var sj = 0; sj < stale.length; sj++) {
-                try { stale[sj].rec.ondataavailable = null; stale[sj].rec.onstop = null; stale[sj].rec.onerror = null; } catch (er2) { }
-                stale[sj].stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er3) { } });
+                clearTimeout(stale[sj]!.timer);
+                disposeClipRecorder(stale[sj]!.rec, stale[sj]!.stream);
             }
         }
     }
@@ -202,6 +227,8 @@
     }
     function toggleVideoClip() {
         if (clipCap) { stopVideoClip(false); return; }
+        /* Bound outstanding asynchronous saves, even if a browser never calls onstop. */
+        if (clipStopping.length >= CLIP_PENDING_MAX) { toast('warning', T('recFailed')); return; }
         var rsP = typeof window !== 'undefined' ? window.LMReplayStudio : null;
         if (rsP && rsP.cine && rsP.cine.isBusy()) { toast('warning', T('recNoSup')); return; }
         var cv = presentedClipCanvas();
@@ -224,44 +251,38 @@
         /* the callbacks act on their own recorder only: a late event of a stopped clip leaves a newer
          * recording alone (#146 LM-MED-CLIP-OWNER) */
         var owns = function () { return !!clipCap && clipCap.rec === rec; };
-        rec.onerror = function () {
-            for (var si = clipStopping.length - 1; si >= 0; si--) {
-                if (clipStopping[si].rec === rec) clipStopping.splice(si, 1);
-            }
-            if (owns()) {
-                stopVideoClip(true);
-                toast('warning', T('recNoSup'));
-                return;
-            }
-            try { rec.ondataavailable = null; rec.onstop = null; } catch (er) { }
-            stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
+        rec.onerror = function (ev) {
+            var active = clearActiveClip(rec), pending = takeClipStop(rec);
+            if (!active && !pending) return; /* already terminal or explicitly discarded */
+            disposeClipRecorder(rec, stream);
+            if (active && W && W.recClipB) ui();
+            failClip('recorder-error', ev && (ev as Event & { error?: unknown }).error);
         };
         rec.onstop = function () {
-            /* stopped by the browser (its tracks ended), not by stopVideoClip: release the clip (timers,
-             * busy flag, button) as a normal stop does (#146 LM-MED-CLIP-END) */
-            for (var si = clipStopping.length - 1; si >= 0; si--) {
-                if (clipStopping[si].rec === rec) clipStopping.splice(si, 1);
-            }
-            if (owns()) stopVideoClip(false);
-            stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
-            /* #264 DCE-09b: a stop that saves (a discard clears this handler first) but the recorder gave no data: the
-             * player is told nothing was saved, instead of no file and no word */
+            var active = clearActiveClip(rec), pending = takeClipStop(rec);
+            if (!active && !pending) return;
+            disposeClipRecorder(rec, stream);
+            if (active && W && W.recClipB) ui();
             if (!chunks.length) {
                 toast('warning', T('recEmpty'));
                 if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-empty', 'no-data', undefined, { stage: 'stop', outcome: 'empty', obj: 'clip' });
                 return;
             }
             var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
-            var blob = new Blob(chunks, { type: mime }), url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.download = 'LegendMod-clip-' + Date.now() + '.' + ext; // i18n-ok: filename
-            a.href = url;
-            a.style.display = 'none';
-            try { document.body.appendChild(a); a.click(); } finally {
-                a.remove();
-                setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+            var url = '';
+            try {
+                url = URL.createObjectURL(new Blob(chunks, { type: mime }));
+                var a = document.createElement('a');
+                a.download = 'LegendMod-clip-' + Date.now() + '.' + ext; // i18n-ok: filename
+                a.href = url;
+                a.style.display = 'none';
+                try { document.body.appendChild(a); a.click(); } finally { a.remove(); }
+                toast('success', T('recSaved'));
+            } catch (e) {
+                failClip('save', e);
+            } finally {
+                if (url) setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
             }
-            toast('success', T('recSaved'));
         };
         clipCap = {
             rec: rec,
@@ -280,7 +301,9 @@
             }, 500)
         };
         try { rec.start(250); } catch (e) {
-            stopVideoClip(true);
+            clearActiveClip(rec);
+            disposeClipRecorder(rec, stream);
+            if (W && W.recClipB) ui();
             toast('warning', T('recNoSup'));
             return;
         }

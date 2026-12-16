@@ -834,7 +834,7 @@
             _ds['massStroke'] = defaultmapsettings.massStroke;
             /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
              * before (render() caught and logged it) */
-            if (!this.ctx) { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(1); return false; }
+            if (!this.ctx) { try { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(1); } catch (e) { } return false; }
             /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
             var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
             if (typeof this._lmPixiInkClear === 'function') this._lmPixiInkClear(_lmClrW, _lmClrH);
@@ -889,7 +889,7 @@
                      * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
                     var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
                     this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
-                    if (window.clientProfiler) window.clientProfiler.recordGrid(performance.now() - _tGrid);
+                    try { if (window.clientProfiler) window.clientProfiler.recordGrid(performance.now() - _tGrid); } catch (e) { }
                 } finally {
                     if (_lmScGrid >= 0 && window._lmScope) window._lmScope.e(_lmScGrid);
                     try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzGrid); } catch (e) { }
@@ -924,7 +924,7 @@
                 /* The scene is incomplete. Keep the existing problem counter, but let the RAF owner
                  * reject this frame and record the original exception. Its finally still schedules
                  * the next frame, and the 2D restores below run before the owner resets state. */
-                if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(0);
+                try { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(0); } catch (e) { }
                 throw eRenderScene;
             } finally {
                 while (_lmSaveDepth > 0) { _lmSaveDepth--; _lmSavedCtx.restore(); }
