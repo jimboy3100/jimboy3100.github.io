@@ -9730,6 +9730,38 @@ function gpuPassChecks(check) {
         check('#276 A2-GFX-04 (clock): the frame start passes renderStarted (performance.now), not the wall clock, to the PixiJS loss wait and retry', /this\._lmGlFrameStart\(this\.renderStarted\)/.test(rf) && !/this\._lmGlFrameStart\(_now\)/.test(rf));
         check('#276 A2-GFX-05: mass update interval 0 drops the last shown text of the cell, so a positive interval again never rolls back to it', /if \(massMu > 0\) \{[\s\S]{0,900}?\}\s*else if \(this\._lmMassShown\) \{[\s\S]{0,300}?this\._lmMassShown\.delete\(cell\);/.test(la));
         check('#276 A2-GFX-06: the Canvas Simple fill ring is drawn in the virus\'s visible stroke colour (dynamic Virus Colors included), as the GPU shader', /var _lmVirStroke = style\.strokeStyle;/.test(cm) && /style\.fillStyle = _lmVirStroke;/.test(cm) && !/style\.fillStyle = this\.virusStroke \|\| defaultSettings\.virusStrokeColor;/.test(cm));
+        const lp = fs.readFileSync(path.join(dir, 'render-pixi-land-pack.js'), 'utf8');
+        check('#276 A2-GFX-08: the Expanding Land deformed border emits its glow only for a positive glow size (_lmBorderGlowBlur, size 0 is the plain border as with the glow off)', /var glowSize = defaultmapsettings\.borderGlow \? this\._lmBorderGlowBlur\(\) : 0;\s*if \(glowSize > 0\) \{\s*var glowRGBA =/.test(lp));
+    }
+    /* #276 A2-GFX-09: deformed GPU food: a pellet the deformation moves onto the screen is packed, one it moves
+     * off the screen is not (the raw box padded by the shared _lmDeformCullPad, the moved point by the screen) */
+    {
+        const keys = ['isLegendWorldMapDeformationVisible', 'ensureLegendWorldMapMaterialWebGL', '_ensureLegendWorldMapFoodCapacity', 'getLegendWorldMapRenderPoint',
+            'getLegendWorldLandMaterialAlpha', '_drawLegendWorldMapFoodInstances', '_elMapScratch', 'camX', 'camY', 'scale', 'canvasWidth', 'canvasHeight'];
+        const had = {};
+        for (const k of keys)
+            had[k] = R[k];
+        let packed = [];
+        const buf = new Float32Array(64);
+        Object.assign(R, {
+            isLegendWorldMapDeformationVisible: () => true, ensureLegendWorldMapMaterialWebGL: () => true,
+            _ensureLegendWorldMapFoodCapacity: () => buf, _elMapScratch: { x: 0, y: 0, localScale: 1 },
+            getLegendWorldMapRenderPoint: (x, y, p) => { p.x = x - 400; p.y = y; p.localScale = 1; },
+            getLegendWorldLandMaterialAlpha: () => 1,
+            _drawLegendWorldMapFoodInstances: (n) => { packed = Array.from(buf.subarray(0, n * 7)).filter((_, i) => i % 7 === 0); return true; },
+            camX: 19080, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600
+        });
+        const food = [19300, 19800, 25000].map((x, i) => ({ id: i + 1, x, y: 0, size: 10, color: '#ff0000', invisible: false }));
+        let threw = '';
+        try {
+            call('drawPixiLegendWorldMapFood', food);
+        }
+        catch (e) {
+            threw = e instanceof Error ? e.message : String(e);
+        }
+        for (const k of keys)
+            R[k] = had[k];
+        check('#276 A2-GFX-09: deformed GPU food packs a pellet moved onto the screen (raw 19800, shown 19400, screen edge 19480) and leaves out one moved off it', !threw && packed.join() === '18900,19400', threw || packed.join());
     }
     /* #253 A4-R04: the texture estimate counts the canvas bridges the renderer owns (#canvas's, an extra
      * 2D canvas, the overlay, its fade, the pie), a source two bridges share once, a freed bridge not at

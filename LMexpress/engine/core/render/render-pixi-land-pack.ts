@@ -1509,24 +1509,12 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
                  * PHASE-REACTIVE GLOW
                  * ========================================================
                  */
+                /* the glow size as the Canvas2D border reads it (_lmBorderGlowBlur); 0 is the plain
+                 * border, as with the glow off (TH-R01, #276 A2-GFX-08) */
+                var glowSize = defaultmapsettings.borderGlow ? this._lmBorderGlowBlur() : 0;
                 if (
-                    defaultmapsettings.borderGlow
+                    glowSize > 0
                 ) {
-                    var glowSize =
-                        Number(
-                            defaultSettings
-                                .borderGlowSize
-                        );
-                    if (
-                        !Number.isFinite(
-                            glowSize
-                        ) ||
-                        glowSize <
-                            0
-                    ) {
-                        glowSize =
-                            15;
-                    }
                     var glowRGBA =
                         this._legendWorldMapParseRGBA(
                             defaultSettings
@@ -2027,6 +2015,14 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
                 0.5 /
                 viewScale +
                 250;
+            /* #276 A2-GFX-09: the deformation moves a pellet before it is drawn, so its raw position
+             * is culled with the shared deformation pad (_lmDeformCullPad, as drawCachedFood and the
+             * cell passes) and the moved one with the screen box (dMinX..dMaxY) */
+            var _fdPad = this._lmDeformCullPad();
+            var dMinX = (this.camX || 0) - halfW, dMaxX = (this.camX || 0) + halfW;
+            var dMinY = (this.camY || 0) - halfH, dMaxY = (this.camY || 0) + halfH;
+            halfW += _fdPad;
+            halfH += _fdPad;
             var minX =
                 (
                     this.camX ||
@@ -2149,6 +2145,7 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
                     rawY,
                     point
                 );
+                if (point.x < dMinX || point.x > dMaxX || point.y < dMinY || point.y > dMaxY) continue;
                 var baseRadius =
                     Number(
                         food.size
