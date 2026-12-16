@@ -199,6 +199,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
         let queue: LmLiveEvidenceV2[] = [], head = 0, seq = 0, recSeq = 0, status: LmLiveStatus = 'loading', reason = '';
         let cancelDrain: (() => void) | null = null, cancelSave: (() => void) | null = null, dirty = false;
         let saving: Promise<void> | null = null, saveAgain = false, failures = 0, stopping: Promise<void> | null = null;
+        let retired = false, lastWriteError: unknown;
         const awards: LmLiveAward[] = [];
         /* the grouped (API 3) checkpoint of the same record: kept as it is in every write */
         let group: TrophyStoredGroup | undefined;
@@ -296,7 +297,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
             });
         }
         function save(): Promise<void> {
-            if (status === 'loading' || status === 'failed' || status === 'conflict' || (status === 'stopped' && !stopping)) return Promise.resolve();
+            if (retired || status === 'loading' || status === 'failed' || status === 'conflict') return Promise.resolve();
             if (saving) { saveAgain = true; return saving; }
             if (cancelSave) { cancelSave(); cancelSave = null; }
             const record = snapshot(), batch = awards.slice();
@@ -308,6 +309,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                     recSeq = record.seq;
                     slots.forEach((s, i) => { s.stored = record.slots[i] || s.stored; });
                     failures = 0;
+                    lastWriteError = undefined;
                     if (status === 'saveFailed') { status = 'tracking'; reason = ''; }
                     batch.forEach(a => {
                         const at = awards.indexOf(a);
@@ -317,6 +319,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                     changed();
                 } catch (e) {
                     dirty = true;
+                    lastWriteError = e;
                     failures++;
                     if (status === 'tracking') { status = 'saveFailed'; reason = 'storage'; }
                     changed();
@@ -324,7 +327,11 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                     if (!stopping && failures < 8 && !cancelSave) cancelSave = o.schedule(function () { cancelSave = null; void save(); }, Math.min(60000, 1000 * Math.pow(2, failures)));
                 } finally {
                     saving = null;
-                    if (saveAgain && status !== 'conflict') { saveAgain = false; void save(); }
+                    if (saveAgain) {
+                        saveAgain = false;
+                        /* stop owns the final write; don't launch an unawaited successor. */
+                        if (!stopping && status !== 'conflict') void save();
+                    }
                 }
             })();
             return saving;
@@ -379,7 +386,19 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                     await save();
                 }
                 if (cancelSave) { cancelSave(); cancelSave = null; }
-                if (status !== 'failed' && status !== 'conflict') status = 'stopped';
+                retired = true;
+                /* DCE-25-A6-05: do not advertise a clean retirement when the final
+                 * write rejected. The host can release this lease; no more writes
+                 * from its retired tracker, no award reported without a commit. */
+                if (status === 'saveFailed' && (dirty || awards.length)) {
+                    reason = 'storage';
+                    if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function') window.lmDiagCode(
+                        'challenges.ledger-failed', 'final-write', undefined,
+                        { stage: 'write', outcome: 'error', obj: 'ledger' }, undefined, undefined,
+                        lastWriteError === undefined ? undefined : { error: lastWriteError }
+                    );
+                } else if (status !== 'failed' && status !== 'conflict') status = 'stopped';
+                lastWriteError = undefined;
                 changed();
             })();
             return stopping;
