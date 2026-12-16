@@ -4620,7 +4620,7 @@ unnamedLeaderboard();
     /* #146 B15-R1: focused interactive chat join link keeps Tab/Space/Enter ownership across input-handlers.js + chat-embeds.js in both dispatch orders */
     const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
     const fnUiIdx = ihSrc.indexOf('function _lmKeyTake');
-    const fnUpIdx = ihSrc.indexOf('document.onkeyup', fnUiIdx);
+    const fnUpIdx = ihSrc.indexOf('document.onkeyup = function', fnUiIdx);
     const keySlice = ihSrc.slice(fnUiIdx, fnUpIdx);
     const cmdsFired: string[] = [];
     const ihCtx: Record<string, unknown> = {

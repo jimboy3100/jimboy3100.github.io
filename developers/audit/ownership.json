@@ -629,7 +629,7 @@
       "owner": { "layer": "UI", "cite": "skinresolver.js", "doc": "LMexpress/engine/core/app/README.md" },
       "why": "written by developers/skins/build-registry.js from the skin file hashes (generated.json skin-registry); read by skinresolver.js",
       "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:skin-registry"] } } },
-    { "glob": "LMexpress/engine/bundle/**", "profiles": { "js": "generated-script", "map": "generated-script" },
+    { "glob": "LMexpress/engine/bundle/**", "profiles": { "js": "generated-script", "map": "generated-script", "json": "generated-script" },
       "owner": { "layer": "Platform and boot", "cite": "core/loader/", "doc": "LMexpress/engine/core/loader/README.md" },
       "why": "the comment-free core bundle files of play.html and their source maps: written by developers/tools/build-core-bundle.js from the built core modules in the ogario.v4.ts lm-core-modules order (generated.json core-bundle); the individual core/*.js files stay public and are the fallback (core-bundle-fallback.ts)",
       "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:core-bundle"] } } },
