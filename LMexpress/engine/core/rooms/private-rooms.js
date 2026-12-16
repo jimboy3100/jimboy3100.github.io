@@ -2591,12 +2591,13 @@ function lmErrorWireOf(entries, v1Only) {
         var first = g.cls === 'first' && lmErrorWirePath(g.src);
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
         var src = cls === 'unknown' ? '-' : g.src;
-        /* #264 DCE-R21b: older c9abc9403 v1 endpoint does not recognize storage.flush-failed or expanded v2 evidence/evOther */
+        /* #264 DCE-R21b: older c9abc9403 v1 endpoint does not recognize storage.flush-failed / storage.merge-conflict or expanded v2 evidence/evOther */
         var rawWhy = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
-        if (isV1 && cls === 'code' && src === 'storage.flush-failed') {
+        if (isV1 && cls === 'code' && (src === 'storage.flush-failed' || src === 'storage.merge-conflict')) {
+            var v1StorageWhy = src === 'storage.merge-conflict' ? 'merge-conflict' : 'flush';
             src = 'settings.save-failed';
             if (!rawWhy)
-                rawWhy = 'flush';
+                rawWhy = v1StorageWhy;
         }
         /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20 / DCE-22: sample's own coherent frames, evidence, stackSample, freezeSummary, state, decision & ops */
         var sampleAt = e.alt ? e.alt.at : g.at;
@@ -2739,7 +2740,7 @@ var LM_DIAG_CODES = {
      * spectator; why: the step's word, stage: from-to-to) */
     'loader.boot-failed': 'errors', 'loader.boot-degraded': 'errors',
     'world.illegal-step': 'errors', 'multibox.illegal-step': 'errors', 'fullmap.illegal-step': 'errors',
-    'storage.flush-failed': 'errors'
+    'storage.flush-failed': 'errors', 'storage.merge-conflict': 'errors'
 };
 /* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
 var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
@@ -2863,6 +2864,7 @@ var LM_DIAG_EVIDENCE = {
     'caught.settings': LM_DIAG_OP_EVIDENCE,
     'settings.save-failed': LM_DIAG_OP_EVIDENCE,
     'storage.flush-failed': LM_DIAG_OP_EVIDENCE,
+    'storage.merge-conflict': LM_DIAG_OP_EVIDENCE,
     'challenges.ledger-failed': LM_DIAG_OP_EVIDENCE,
     'challenges.ledger-corrupt': LM_DIAG_OP_EVIDENCE,
     'replay.library-failed': LM_DIAG_OP_EVIDENCE,

@@ -6056,6 +6056,34 @@ if (groups.on()) {
         !first && !duplicate && recovered && !second && recoveredAgain && !readRefused && finalRecovery &&
         codes.filter(c => c === 'storage.flush-failed').length === 3 && warnings.length === 3 &&
         episode.disk()['ogarioSettings']?.['macroFeeding'] === 7, J({ codes, warnings, first, duplicate, recovered, second, recoveredAgain, readRefused, finalRecovery }));
+
+    const histFault = make();
+    const hs = histFault.store as typeof histFault.store & { flush(): boolean };
+    const history = J([{ id: 'theme-fault', t: Date.now(), bag: 'ogarioThemeSettings', diff: { mainColor: ['#222222', '#111111'] } }]);
+    hs.setItem('ogarioThemeSettings', J({ mainColor: '#111111' }));
+    hs.setItem('lmSettingsHistory', history);
+    const seeded = hs.flush();
+    let visible = '#111111', applyCount = 0;
+    const historyReports: string[] = [];
+    histFault.c['lmDiagCode'] = (code: string, why: string) => historyReports.push(code + ':' + why);
+    Object.assign(histFault.c, { defaultSettings: { mainColor: '#111111' }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
+        lmThemeValue: (_k: string, v: unknown) => v, hotkeys: {},
+        Settings: { lmThemeApply(vals: Record<string, string>) {
+            visible = vals['mainColor']!; applyCount++;
+            if (visible === '#222222') throw new Error('controlled theme apply failure');
+        } } });
+    const hsrc = sourceAst.symbols(_lmReadSource('LMexpress/modules/settings/settings-io.js'), 'settings-io.js');
+    const functions = ['isPlainRecord', 'isSafeHistKey', 'cloneHistVal', 'sameHistVal', 'snapshotHistBag', 'readStoredBag', 'readHistory',
+        'rollbackTargets', 'historyIndex', 'writeHistoryExact', 'syncThemeLiveAndUi', 'refreshHotkeysLive', 'rollbackHistory'];
+    vm.runInContext("var HISTORY_KEY='lmSettingsHistory', HISTORY_MAX=30, HISTORY_BAGS=['ogarioSettings','ogarioThemeSettings','ogarioHotkeys'], _histBaseline={}, _histPaused=false; function flushPendingEdits(){} function syncPushNow(){}\n" +
+        functions.map(k => hsrc.symbol(k)).join('\n'), histFault.c);
+    const refused = (histFault.c['rollbackHistory'] as (id: string) => boolean)('theme-fault');
+    const liveColor = (histFault.c['defaultSettings'] as Record<string, unknown>)['mainColor'];
+    check('#264 DCE-25-A5-08: failed live theme restore rolls back the durable history, theme and visible effect',
+        seeded && refused === false && applyCount === 2 && visible === '#111111' && liveColor === '#111111' &&
+        J(historyReports) === J(['caught.settings:history-apply']) &&
+        histFault.disk()['ogarioThemeSettings']?.['mainColor'] === '#111111' && J(histFault.disk()['lmSettingsHistory']) === history,
+        J({ refused, applyCount, visible, liveColor, stored: histFault.disk()['ogarioThemeSettings'], historyKept: J(histFault.disk()['lmSettingsHistory']) === history }));
 }
 
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
@@ -13226,7 +13254,7 @@ if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
      * again from its start (the suggestion mixed both), no pad left ends it with "no pad" (a suggestion came from none) */
     const gs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
-    let pads: Array<{ index: number; axes: number[]; buttons: unknown[] }> = [{ index: 0, axes: [0.02, 0, 0, 0], buttons: [] }];
+    let pads: Array<{ index: number; id: string; axes: number[]; buttons: unknown[] }> = [{ index: 0, id: 'a', axes: [0.02, 0, 0, 0], buttons: [] }];
     let now = 1000;
     const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
     const live = { chips: names.map(() => ({ textContent: '', className: '', _on: false })), info: {}, ls: {}, rs: {}, res: { textContent: '' },
@@ -13235,29 +13263,35 @@ if (groups.on()) {
         G: () => ({ pads: () => pads, buttonDown: () => false, getOpts: () => ({ gamepadDeadzone: 0.1 }), BUTTON_NAMES: names, suggestDeadzone: (d: number) => Math.round((d + 0.05) * 100) / 100 }),
         colors: () => ({}), padsInfo() { }, drawStick() { }, t: (k: string) => k, round2: (x: number) => x, requestAnimationFrame: () => 0, Date: { now: () => now } };
     vm.createContext(gc);
-    let mixed = true, gone = false, single = false;
+    let mixed = true, gone = false, single = false, replacement = false;
     try {
         vm.runInContext(gs.symbol('tick'), gc);
         const tick = gc['tick'] as () => void;
-        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0 };
+        gc['measure'] = { until: 3000, left: 0, right: 0, pad: 0, padId: 'a' };
         tick();
-        pads = [{ index: 1, axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
+        pads = [{ index: 1, id: 'b', axes: [0.38, 0, 0, 0], buttons: [] }]; gc['testPad'] = 1; now = 2000; tick();
         now = 3100; tick();
         mixed = live.use.style.display !== 'none';
         now = 4100; tick();
         single = live.use.style.display === '' && /^use/.test(live.use.textContent) && gc['measure'] === null;
         live.use.style.display = 'none';
-        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1 }; pads = []; tick();
+        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1, padId: 'b' }; pads = []; tick();
         gone = gc['measure'] === null && live.res.textContent === 'noPad' && live.use.style.display === 'none';
+        pads = [{ index: 1, id: 'b', axes: [0.8, 0, 0, 0], buttons: [] }];
+        gc['measure'] = { until: now + 2000, left: 0, right: 0, pad: 1, padId: 'b' }; tick();
+        pads = [{ index: 1, id: 'c', axes: [0.02, 0, 0, 0], buttons: [] }]; now += 1000; tick(); now += 1100; tick();
+        const m = gc['measure'] as { left: number; padId: string } | null;
+        replacement = !!m && m.left === 0.02 && m.padId === 'c' && live.use.style.display === 'none';
     } catch (eG) { mixed = true; }
     check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"',
         !mixed && single && gone, J({ mixed, single, gone }));
+    check('#264 DCE-25-A5-07: replacement controller in the same slot restarts drift measurement', replacement);
 }
 if (groups.on()) {
     /* DCE-12b: the real Test Vibration button (gamepad-ui.js buildTuning, note) on the real rumble (engine/gamepad.js):
      * only a pad that played the rumble counts. Every pad's effect rejected said nothing (a rejection counted as
      * played); a pad that lists no 'dual-rumble' effect is not asked; no pad or no vibration API says it at once */
-    type GpEl = { id: string; textContent: string; style: { display: string }; children: GpEl[]; _ls: Record<string, Array<() => void>>; appendChild(c: GpEl): GpEl; addEventListener(t: string, f: () => void): void };
+    type GpEl = { id: string; isConnected?: boolean; textContent: string; style: { display: string }; children: GpEl[]; _ls: Record<string, Array<() => void>>; appendChild(c: GpEl): GpEl; addEventListener(t: string, f: () => void): void };
     const mkEl = (_t?: string, _css?: string, text?: string): GpEl => {
         const n: GpEl = { id: '', textContent: text || '', style: { display: 'none' }, children: [], _ls: {},
             appendChild(c) { n.children.push(c); return c; }, addEventListener(t, f) { (n._ls[t] = n._ls[t] || []).push(f); } };
@@ -13301,10 +13335,23 @@ if (groups.on()) {
         res['notListed'] = press([act(true, ['trigger-rumble'])]);
         res['notListedPlayed'] = played - before;
         res['listed'] = press([act(true, ['dual-rumble', 'trigger-rumble'])]);
+        const delayed: Array<(ok: boolean) => void> = [];
+        pads = [{ vibrationActuator: { playEffect: () => ({ then(y: (v: unknown) => void, n: (e: unknown) => void) { delayed.push(ok => ok ? y('complete') : n(new Error('NotSupportedError'))); } }) } }];
+        const msg = mkEl(); vc['msgEl'] = msg;
+        const w = (vc['buildTuning'] as (c: unknown) => GpEl)({ mc: '#fff' });
+        const b = find(w, 'lm-gp-vibrate')!;
+        const click = () => (b._ls['click'] || []).forEach(f => f());
+        click(); delayed.shift()!(false);
+        click(); delayed.shift()!(true); res['retryCleared'] = msg.textContent === '';
+        click(); click(); const old = delayed.shift()!, newer = delayed.shift()!; newer(true); old(false);
+        res['noStale'] = msg.textContent === '';
+        click(); b.isConnected = false; delayed.shift()!(false); res['noDetached'] = msg.textContent === '';
     } catch (eV) { res = { error: String(eV) }; }
     check('#264 DCE-12b: Test Vibration counts only a pad that played the rumble: every effect rejected (or a pulse answering false) says noVibration (it said nothing); one that played says nothing; a pad that lists no dual-rumble effect is not asked; no pad or no vibration API says it as before ' + J(res),
         res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
         res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
+    check('#264 DCE-25-A5-06: retry clears stale vibration feedback; obsolete and detached button callbacks cannot overwrite it',
+        res['retryCleared'] === true && res['noStale'] === true && res['noDetached'] === true, J(res));
     /* #270 INPUT-06: the real buildTuning slider and settlePreview: a value dragged (input) with no release (change) is saved
      * once when the window closes or the page goes; a released value is not saved twice; Reset tuning drops the preview */
     let r6: Record<string, unknown> = {};

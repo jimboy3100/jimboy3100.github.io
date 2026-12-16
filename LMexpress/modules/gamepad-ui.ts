@@ -67,7 +67,7 @@
     var live: LmGpLive | null = null;       // elements the live loop updates on the current tab
     var testPad = -1;      // pad index shown on the Test tab
     /** @type {{ until: number, left: number, right: number } | null} */
-    var measure: { until: number, left: number, right: number, pad: number } | null = null;    // { until, left, right, pad } while measuring drift
+    var measure: { until: number, left: number, right: number, pad: number, padId: string } | null = null;    // { until, left, right, pad } while measuring drift
 
     /** @returns {LmGamepad | null} */
     function G(): LmGamepad | null {
@@ -214,13 +214,16 @@
         var foot = el('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;');
         var vib = btn(t('testVibration'), 'btn-primary');
         vib.id = 'lm-gp-vibrate';
+        var vibAttempt = 0;
         vib.addEventListener('click', function () {
+            var attempt = ++vibAttempt, message = msgEl;
+            note('');
             /* only a pad that played the rumble counts: one whose effect the browser rejected did not vibrate */
             var list = g.pads(), left = list.length, any = false;
             /** @param {boolean} ok */
             var settled = function (ok: boolean) {
                 if (ok) any = true;
-                if (--left === 0 && !any) note(t('noVibration'));
+                if (--left === 0 && !any && attempt === vibAttempt && msgEl === message && vib.isConnected !== false) note(t('noVibration'));
             };
             if (!left) note(t('noVibration'));
             list.forEach(function (p) { if (!g.testRumble(p, settled)) settled(false); });
@@ -302,8 +305,11 @@
         use.id = 'lm-gp-use-deadzone';
         use.style.display = 'none';
         mb.addEventListener('click', function () {
-            if (!g.pads().length) { res.textContent = t('noPad'); return; }
-            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: testPad };
+            var pads = g.pads();
+            var selected = pads.find(function (p) { return p.index === testPad; }) || pads[0];
+            if (!selected) { measure = null; use.style.display = 'none'; res.textContent = t('noPad'); return; }
+            testPad = selected.index;
+            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: testPad, padId: selected.id };
             use.style.display = 'none';
             res.textContent = t('measuring');
         });
@@ -399,8 +405,9 @@
             if (measure && !pad) {
                 measure = null;
                 lv.res.textContent = t('noPad');
-            } else if (measure && pad && pad.index !== measure.pad) {
-                measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: pad.index };
+            } else if (measure && pad && (pad.index !== measure.pad || pad.id !== measure.padId)) {
+                /* A new device can reuse the same browser gamepad slot. Never mix its drift with the old one. */
+                measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: pad.index, padId: pad.id };
             }
             if (measure) {
                 if (pad) {

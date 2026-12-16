@@ -425,7 +425,7 @@
             var told = this.adopt(back, false);
             merged.forEach(function (m) { if (told.indexOf(m) < 0) told.push(m); });
             told.forEach((c) => this.emit(c));
-            if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict'); } catch (e) { } }
+            if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict', undefined, undefined, { stage: 'write', outcome: 'refused', obj: 'storage' }); } catch (e) { } }
             /* A verified commit ends the failure episode; a later outage deserves its own report. */
             if (!held.length) this.warned = false;
             return !held.length;

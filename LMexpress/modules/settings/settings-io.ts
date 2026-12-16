@@ -840,6 +840,7 @@
         var prevHeld = typeof lmSettingsHeldSnapshot === 'function' ? lmSettingsHeldSnapshot() : null;
         /** @type {Record<string, string | null>} */
         var writtenLs: Record<string, string | null> = Object.create(null);
+        var themeAttempted: string[] = [];
         function rollbackTx() {
             for (var ri = backupKeys.length - 1; ri >= 0; ri--) {
                 var rk = backupKeys[ri];
@@ -852,6 +853,9 @@
                     else (window.lmStore || window.localStorage).setItem(rk, oldV);
                 } catch (eRb) { }
             }
+            /* #264: a restore can fail after its physical commit. Undo the physical write too,
+             * not merely its staged copy (the page might leave before another flush). */
+            try { if (window.lmStore) window.lmStore.flush(); } catch (eFlushBack) { }
             if (prevHeld && typeof lmSettingsHeldRestore === 'function') lmSettingsHeldRestore(prevHeld);
             for (var bbi = 0; bbi < HISTORY_BAGS.length; bbi++) {
                 var bbb = HISTORY_BAGS[bbi];
@@ -873,6 +877,14 @@
                 Object.keys(prevLiveT).forEach(function (k) {
                     if (Object.prototype.hasOwnProperty.call(liveT!, k)) liveT![k] = prevLiveT![k];
                 });
+            }
+            /* A theme setter can throw after changing controls or CSS. Restore the actual theme
+             * through its owner, using only the keys this transaction attempted to apply. */
+            if (liveT && prevLiveT && themeAttempted.length) {
+                try { syncThemeLiveAndUi(themeAttempted, liveT); }
+                catch (eThemeBack) {
+                    try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'history-rollback', undefined, { stage: 'other', outcome: 'error', obj: 'settings' }, undefined, undefined, { error: eThemeBack }); } catch (eDiag) { }
+                }
             }
             if (liveHk && prevLiveHk) {
                 Object.keys(liveHk).forEach(function (k) { delete liveHk![k]; });
@@ -981,7 +993,12 @@
                             tApplied.push(tdk);
                         }
                     }
-                    syncThemeLiveAndUi(tApplied, liveT);
+                    themeAttempted = tApplied;
+                    try { syncThemeLiveAndUi(tApplied, liveT); }
+                    catch (eThemeApply) {
+                        try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'history-apply', undefined, { stage: 'other', outcome: 'error', obj: 'settings' }, undefined, undefined, { error: eThemeApply }); } catch (eDiag) { }
+                        throw eThemeApply;
+                    }
                     /* #276 A5-PERSIST-04: the restored store is what the next theme save compares with (lmBagText): from
                      * the old note, every restored value counted as this tab's change and went over another tab's newer one */
                     if (typeof lmBagNote === 'function' && typeof lmBagRows === 'function') lmBagNote('ogarioThemeSettings', tStr!, lmBagRows(liveT));
@@ -1002,7 +1019,8 @@
             syncPushNow(false);
             return true;
         } catch (e) {
-            if (hudUndo) hudUndo();
+            /* An auxiliary HUD undo must not prevent the main transaction from rolling back. */
+            if (hudUndo) { try { hudUndo(); } catch (eHudBack) { } }
             rollbackTx();
             return false;
         } finally {
