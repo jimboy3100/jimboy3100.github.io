@@ -349,7 +349,7 @@ async function serverChecks(): Promise<void> {
 /* #254 stage 2 (2026-12-14): the sender (the setting errorReports, on by default), the typed codes and the Monitor's access, on fake timers, a fake
  * fetch and an in-memory store (no network) */
 interface SenderCtx {
-    clock: number; fetches: Array<{ url: string; body: string; resolve: (status: number) => void; aborted: boolean }>;
+    clock: number; fetches: Array<{ url: string; body: string; resolve: (status: number, response?: Record<string, unknown>) => void; aborted: boolean }>;
     advance(ms: number): void; run(code: string): unknown; storage: Record<string, string>
 }
 function senderContext(): SenderCtx {
@@ -382,7 +382,7 @@ function senderContext(): SenderCtx {
         clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
         AbortController: class { signal = { aborted: false }; abort(): void { this.signal.aborted = true; } },
         fetch: (url: string, init: { body: string; signal?: { aborted: boolean } }) => new Promise((resolve, reject) => {
-            const f = { url, body: init.body, aborted: false, resolve: (status: number) => { if (init.signal && init.signal.aborted) reject(new Error('aborted')); else resolve({ status }); } };
+            const f = { url, body: init.body, aborted: false, resolve: (status: number, response?: Record<string, unknown>) => { if (init.signal && init.signal.aborted) reject(new Error('aborted')); else resolve({ status, json: () => Promise.resolve(response || {}) }); } };
             s.fetches.push(f);
             Object.defineProperty(f, 'aborted', { get: () => !!(init.signal && init.signal.aborted) });
         }),
@@ -397,7 +397,7 @@ function senderContext(): SenderCtx {
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
-        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
+        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src: string[] = [];
     for (const n of names) { try { src.push(pr.symbol(n)); } catch (e) { /* missing before stage 2: the checks that use it fail */ } }
@@ -2463,11 +2463,11 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         wCtx.advance(60000);
         const f0 = wCtx.fetches[wCtx.fetches.length - 1]!;
         const afterWithdrawInc = JSON.parse(f0.body).incidents.find((x: { src: string }) => x.src === 'world.closed-abnormal') as { ops?: string[]; decision?: unknown; state?: Record<string, string> };
-        /* Simulate older v1 VPS refusing v3 then v2 batch (400), triggering automatic step-by-step v1 downgrade retry */
-        f0.resolve(400);
+        /* Explicit older schema negotiation, never a generic validation refusal. */
+        f0.resolve(400, { error: 'unsupported schema', supportedSchema: 2 });
         await tick();
         const fMid = wCtx.fetches[wCtx.fetches.length - 1]!;
-        fMid.resolve(400);
+        fMid.resolve(400, { error: 'unsupported schema', supportedSchema: 1 });
         await tick();
         const fDown = wCtx.fetches[wCtx.fetches.length - 1]!;
         const downParsed = JSON.parse(fDown.body) as { v: number; incidents: Array<Record<string, unknown>> };
@@ -2541,10 +2541,10 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         dCtx21.run('lmNoteErrorGroup("error", "Cannot read properties of null", "https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999", 10, "TypeError: x\\n' + f8.replace(/\n/g, '\\n') + '\\nCaused by: RangeError: inner", "", Date.now());');
         dCtx21.advance(5000);
         const fV2 = dCtx21.fetches[dCtx21.fetches.length - 1]!;
-        fV2.resolve(400);
+        fV2.resolve(400, { error: 'unsupported schema', supportedSchema: 2 });
         await tick();
         const fV2Mid = dCtx21.fetches[dCtx21.fetches.length - 1]!;
-        fV2Mid.resolve(400);
+        fV2Mid.resolve(400, { error: 'unsupported schema', supportedSchema: 1 });
         await tick();
         const fV1 = dCtx21.fetches[dCtx21.fetches.length - 1]!;
         const v1Parsed = JSON.parse(fV1.body) as { v: number; incidents: Array<Record<string, unknown>> };
@@ -2923,6 +2923,45 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const cfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: cfgPair1.config }) });
         const badCfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: Object.assign({}, cfgPair1.config, { extras: { url: 'https://evil.invalid/leak' } }) }) });
         const badTimeTpl = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 2, batchId: 'd22badtpl000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 }], settings: { effective: { timeHudTemplate: 'https://evil.invalid' } } }) });
+        const badSchemaRes = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 9, batchId: 'd22badv90000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 }] }) });
+
+        /* #264: real defaults (including empty & override clock templates) pass validation; ordinary 400 never downgrades; split /config precedes /report */
+        const actual = senderContext();
+        const actualSource = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), 'map-settings.js');
+        actual.run(actualSource.symbol('defaultmapsettings') + '\n' + actualSource.symbol('LM_SETTINGS_DEFAULTS') + '\n' + actualSource.symbol('LM_SETTINGS_SCHEMA'));
+        const clockChoices = actual.run('LM_SETTINGS_SCHEMA.timeHudTemplate.choices') as string[];
+        const acceptedClockChoices = clockChoices.every((choice, idx) => {
+            actual.run('defaultmapsettings.timeHudTemplate = ' + JSON.stringify(choice) + '; lmSettingsHeldSnapshot = function () { return { timeHudTemplate: { owner: "hud", forced: ' + JSON.stringify(choice) + ', user: "", lock: true } }; };');
+            const pair = actual.run('lmBuildDiagnosticConfiguration()') as { hash: string; config: Record<string, unknown> };
+            const res = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'clock-' + idx, body: JSON.stringify({ v: 3, session: 'sessionclock001', build: '3.999', configHash: pair.hash, configuration: pair.config }) });
+            return res.status === 202;
+        });
+        actual.run('lmDiagSetEnabled(true); lmDiagCode("world.stall", "playing");');
+        actual.advance(60000);
+        const rejected = actual.fetches[actual.fetches.length - 1]!;
+        rejected.resolve(400, { error: 'invalid report', reason: 'configuration' });
+        await new Promise<void>((r) => setImmediate(r));
+        const splitCtx = senderContext();
+        splitCtx.run('OgVer = 3.720; hotkeys = {}; lmDiagSetEnabled(true);');
+        splitCtx.run('LM_SETTINGS_DEFAULTS = {}; defaultmapsettings = {}; LM_SETTINGS_SCHEMA = {};');
+        for (let si = 0; si < 200; si++) splitCtx.run('LM_SETTINGS_DEFAULTS["set_' + si + '_' + 's'.repeat(28) + '"] = 0; defaultmapsettings["set_' + si + '_' + 's'.repeat(28) + '"] = ' + (si + 1) + ';');
+        splitCtx.run('localStorage.setItem("lmHudLayouts", JSON.stringify({ activeId: "custom", layouts: { custom: { boxes: { ' + Array.from({ length: 48 }, (_, bi) => '"box' + bi + '":{"x":' + bi + ',"y":' + bi + ',"w":200,"h":120,"v":true}').join(',') + ' } } } }));');
+        for (let hi = 0; hi < 120; hi++) splitCtx.run('hotkeys["hk_' + hi + '_' + 'x'.repeat(24) + '"] = { default: "F1", keys: ["F2"] };');
+        const splitFrames = Array.from({ length: 10 }, (_, fi) => '    at f_' + fi + ' (https://www.legendmod.ml/LMexpress/engine/core/render/render_a' + 'a'.repeat(25) + '.js:' + (10 + fi) + ':5)').join('\\n');
+        splitCtx.run('lmNoteErrorGroup("error", "Err ' + 'm'.repeat(60) + '", "https://www.legendmod.ml/LMexpress/engine/core/render/render_a' + 'a'.repeat(25) + '.js?v=3999", 10, "TypeError: x\\n' + splitFrames + '", "", Date.now());');
+        splitCtx.advance(5000);
+        const cfgReqBeforeAck = splitCtx.fetches.length === 1 && /\/diag\/v1\/config$/.test(splitCtx.fetches[0]!.url);
+        if (splitCtx.fetches[0]) splitCtx.fetches[0].resolve(202, { ok: true });
+        await new Promise<void>((r) => setImmediate(r));
+        const repReqAfterAck = splitCtx.fetches.length === 2 && /\/diag\/v1\/report$/.test(splitCtx.fetches[1]!.url) && splitCtx.fetches[1]!.body.indexOf('"configuration":') < 0 && splitCtx.fetches[1]!.body.indexOf('"configHash":') >= 0;
+        check('#264 real clock choices pass configuration validation; ordinary 400 cannot downgrade; split config ACK before report',
+            acceptedClockChoices &&
+            actual.run('lmDiagState.schemaCap') === 3 &&
+            actual.fetches.length === 1 &&
+            badTimeTpl.status === 400 && (badTimeTpl.body as { error?: string; reason?: string }).error === 'invalid report' && (badTimeTpl.body as { reason?: string }).reason === 'settings' &&
+            badSchemaRes.status === 400 && (badSchemaRes.body as { error?: string; supportedSchema?: number }).error === 'unsupported schema' && (badSchemaRes.body as { supportedSchema?: number }).supportedSchema === 3 &&
+            cfgReqBeforeAck && repReqAfterAck,
+            { clockChoices, acceptedClockChoices, schema: actual.run('lmDiagState.schemaCap'), requests: actual.fetches.length, badTimeTpl: badTimeTpl.body, badSchemaRes: badSchemaRes.body, splitUrls: splitCtx.fetches.map((f) => f.url) });
         const repSplit = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, configHash: cfgPair1.hash, incidents: builtV3.incidents }) });
         const repInline = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000002', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', why: 'dropped', at: [firstMappedJs + ':' + wsCodeLine + ':' + wsCodeCol + ' onClose'], n: 1 }], configuration: cfgPair1.config }) });
         const stallId3 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' });
