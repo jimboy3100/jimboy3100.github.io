@@ -10009,6 +10009,71 @@ if (groups.on()) {
         helperOk && allOk, J({ helperOk, results }));
 }
 
+/* #276 THEME-R01: a HUD picture (leaderboard, Team list, minimap) leaves the panel's opacity to HUD Transparency
+ * (setHudTransparency's stylesheet rule): both picture paths, the owner (history-badges.js lmHudBg: picture on, a
+ * failed fetch and its retry, off) and the fallback of hud-bg.js (jQuery, no lmHudBg), set background-image only. */
+{
+    const cssUrl = (u: unknown) => (typeof u === 'string' && u.trim() ? 'url("' + u.trim() + '")' : 'none');
+    const SELS = ['#leaderboard-hud', '#top5-hud', '#minimap-hud'];
+    /* the owner: its own block of the generated history-badges.js, with inert elements and pictures */
+    const hbSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
+    const block = (/^window\.lmHudBg = \(function \(\) \{[\s\S]*?^\}\)\(\);$/m.exec(hbSrc) || [''])[0];
+    type St = { backgroundImage: string; opacity: string };
+    const els: Record<string, { style: St }> = {};
+    SELS.forEach((s) => { els[s] = { style: { backgroundImage: '', opacity: '0.3' } }; });
+    const imgs: Array<{ onload: (() => void) | null; onerror: (() => void) | null; src: string }> = [];
+    const timers: Array<() => void> = [];
+    const c: Record<string, unknown> = {
+        Object, Math, _lmCssUrl: cssUrl, getComputedStyle: (e: { style: St }) => e.style,
+        document: { querySelector: (s: string) => els[s] || null },
+        Image: function (this: { onload: null; onerror: null; src: string }) { this.onload = null; this.onerror = null; this.src = ''; imgs.push(this); },
+        setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { },
+        localStorage: { getItem: () => null }
+    };
+    c['window'] = c; c['addEventListener'] = () => { };
+    vm.createContext(c);
+    vm.runInContext(block, c);
+    const hud = c['lmHudBg'] as { apply(sel: string, url: string): void } | undefined;
+    const ops = () => SELS.map((s) => els[s]!.style.opacity).join();
+    const owner: Record<string, boolean> = { block: !!block && !!hud };
+    if (hud) {
+        SELS.forEach((s) => hud.apply(s, 'https://img.example/' + s.slice(1) + '.png'));
+        owner['on'] = SELS.every((s) => els[s]!.style.backgroundImage === 'url("https://img.example/' + s.slice(1) + '.png")') && ops() === '0.3,0.3,0.3';
+        imgs.forEach((i) => i.onerror && i.onerror()); timers.splice(0).forEach((f) => f());
+        imgs.forEach((i) => i.onload && i.onload());
+        owner['failedRetried'] = imgs.length === 6 && ops() === '0.3,0.3,0.3' && !!els['#minimap-hud']!.style.backgroundImage;
+        SELS.forEach((s) => hud.apply(s, ''));
+        owner['off'] = SELS.every((s) => els[s]!.style.backgroundImage === '') && ops() === '0.3,0.3,0.3';
+    }
+    /* the fallback: hud-bg.js with no lmHudBg (its jQuery path) */
+    const calls: Array<[string, unknown]> = [];
+    const jq = (sel: string) => {
+        const o = { length: 1, css(a: unknown, b?: unknown) { calls.push([sel, b === undefined ? a : { [String(a)]: b }]); return o; } };
+        return o;
+    };
+    const c2: Record<string, unknown> = { console, JSON, String, Object, RegExp, _lmCssUrl: cssUrl, lmT: (k: string) => k, lmUtil: { lsGet: () => null, lsSet: () => true, lsWritable: () => true } };
+    c2['window'] = c2; c2['$'] = c2['jQuery'] = jq;
+    c2['lmWinGet'] = (k: string) => c2['_w_' + k]; c2['lmWinSet'] = (k: string, v: unknown) => { c2['_w_' + k] = v; };
+    vm.createContext(c2);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c2);
+    const hudBgImage = (c2['LM'] as { theme: { hudBgImage(sel: string, url: string): void } }).theme.hudBgImage;
+    const noOpacity = () => calls.every((x) => !/opacity/.test(JSON.stringify(x[1])));
+    hudBgImage('#minimap-hud', 'https://img.example/m.png');
+    const fbOn = calls.some((x) => x[0] === '#minimap-hud' && JSON.stringify(x[1]) === J({ 'background-image': 'url("https://img.example/m.png")' })) && noOpacity();
+    calls.length = 0;
+    hudBgImage('#minimap-hud', '');
+    const fbOff = calls.some((x) => x[0] === '#minimap-hud' && JSON.stringify(x[1]) === J({ 'background-image': '' })) && noOpacity();
+    /* with the owner present the fallback hands over to it */
+    let delegated = '';
+    c2['lmHudBg'] = { apply: (s: string, u: string) => { delegated = s + ' ' + u; } };
+    calls.length = 0;
+    hudBgImage('#top5-hud', 'https://img.example/t.png');
+    const fbDelegates = delegated === '#top5-hud https://img.example/t.png' && calls.length === 0;
+    const fallback = { on: fbOn, off: fbOff, delegates: fbDelegates };
+    check('#276 THEME-R01: HUD pictures leave the panel opacity to HUD Transparency: lmHudBg (history-badges.js) and the hud-bg.js fallback set background-image only (picture on, failed fetch and retry, off)',
+        Object.values(owner).every(Boolean) && Object.keys(owner).length === 4 && Object.values(fallback).every(Boolean), J({ owner, fallback, ops: ops() }));
+}
+
 /* #212 two tabs of the site: the real loadSettings / saveSettings, loadThemeSettings / saveThemeSettings and
  * loadHotkeys / _lmCommitBindings of two tabs (two contexts) over one storage. A tab writes only what it
  * changed since it last read or wrote the store: changes of different keys both stay, the same key changed in
