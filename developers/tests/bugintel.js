@@ -3977,9 +3977,20 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const ptSrv = mod.createDiagnostics(ptDb, { adminKey: 'k', now: () => patchedCtx.clock });
         const ptPost = ptSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'lf1', body: JSON.stringify({ v: 3, batchId: 'loaf000000000001', session: 'sessionloaf01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: ptWire.incidents }) });
         const ptView = ptSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' }));
+        const minorLoafLead = mod.actionableLead('perf.long-task', 'complete', [{ ev: { ms: 1030, state: 'menu' }, n: 1, build: '3.710', first: 1, last: 2 }], null, {
+            stallMs: 1030, measuredMs: 1030, unattributedMs: 0, confidence: 'low', contributors: { 'browser.longtask': 1019 },
+            loafScripts: [{ src: 'LMexpress/engine/bundle/core-13.js', hostClass: 'first-party', fn: '_lmRafTick', invokerType: 'user-callback', ms: 18.2 }]
+        });
+        obsCbs['long-animation-frame']?.({
+            getEntries: () => [{
+                    startTime: 1400, duration: 500, styleAndLayoutStart: 1420,
+                    scripts: [{ startTime: 1402, duration: 15, invokerType: 'user-callback', sourceURL: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-13.js', sourceFunctionName: '_lmRafTick' }]
+                }]
+        });
+        const renderPhaseSum = cp.freeze.summarizeInterval(1390, 1910);
         const chLead = mod.actionableLead('challenges.ledger-corrupt', 'complete', [{ ev: { stage: 'load', outcome: 'corrupt', obj: 'ledger', provider: 'indexeddb', errName: 'Error', errReason: 'corrupt-json' }, n: 1, build: '3.710', first: 1, last: 2 }]);
         const rpLead = mod.actionableLead('replay.storage-full', 'complete', [{ ev: { stage: 'open', outcome: 'quota', obj: 'library', provider: 'indexeddb', errName: 'QuotaExceededError', errReason: 'quota' }, n: 1, build: '3.710', first: 1, last: 2 }]);
-        check('LoAF attribution & remaining storage/ledger leads: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, and Monitor actionableLead covers LoAF, challenges ledger, and replay library', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
+        check('LoAF attribution & remaining storage/ledger leads: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, minor LoAF scripts do not steal attribution, and Monitor actionableLead covers LoAF, render phase, challenges ledger, and replay library', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
             lSum.loafScripts[0]?.src === 'LMexpress/engine/bundle/core-10.js' && lSum.loafScripts[0]?.fn === 'applyThemePanel' && lSum.loafScripts[0]?.styleMs === 44 &&
             lSum.loafScripts[1]?.src === 'external' && lSum.loafScripts[1]?.hostClass === 'external' && !lSum.loafScripts[1]?.fn &&
             !JSON.stringify(lSum).includes('secretUser123') && !JSON.stringify(lSum).includes('SecretToken') &&
@@ -3988,8 +3999,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             ptView?.freezeSummary?.loafScripts?.[0]?.src === 'LMexpress/engine/bundle/core-10.js' &&
             ptView?.lead?.status === 'measured-operation' &&
             /LMexpress\/engine\/bundle\/core-10\.js#applyThemePanel/.test(ptView?.lead?.finding || '') && /layout=44 ms/.test(ptView?.lead?.finding || '') &&
+            minorLoafLead.status === 'observed-boundary' && /1019 ms of anonymous occupancy/.test(minorLoafLead.finding) && /largest LoAF script was 18 ms/.test(minorLoafLead.finding) &&
+            renderPhaseSum?.loafScripts?.[0]?.src === 'browser-render' && renderPhaseSum?.loafScripts?.[0]?.invokerType === 'layout-only' && Math.round(renderPhaseSum?.loafScripts?.[0]?.ms || 0) === 480 &&
             /Persistent ledger boundary failed/.test(chLead.finding) && /reason=corrupt-json/.test(chLead.finding) &&
-            /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, chLead, rpLead });
+            /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, minorLoafLead, renderPhaseSum, chLead, rpLead });
     }
     catch (errL) {
         check('LoAF attribution checks ran', false, String(errL && errL.stack || errL));

@@ -927,12 +927,23 @@ export function actionableLead(src: string, evidenceState: string, samples: read
       if (topLoaf) {
         const fnPart = topLoaf.fn ? '#' + topLoaf.fn : '';
         const layPart = topLoaf.styleMs && topLoaf.styleMs > 0 ? ', layout=' + Math.round(topLoaf.styleMs) + ' ms' : '';
+        const dominates = topLoaf.ms >= Math.max(50, anonymousTaskMs * 0.25);
+        if (dominates) {
+          const isRenderPhase = topLoaf.invokerType === 'layout-only' && topLoaf.src === 'browser-render';
+          return {
+            status: topLoaf.hostClass === 'first-party' ? 'measured-operation' : 'observed-boundary',
+            finding: 'Browser Long Animation Frame timing measured ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + ' (invoker=' + topLoaf.invokerType + layPart + '; browser.longtask=' + Math.round(anonymousTaskMs) + ' ms).',
+            next: isRenderPhase
+              ? 'Browser style/layout/paint/compositing work blocked the frame outside JavaScript execution; check DOM layout invalidations or GPU surface flush waits.'
+              : topLoaf.hostClass === 'first-party'
+                ? 'Inspect ' + topLoaf.src + fnPart + ' for synchronous DOM/layout thrash or unbounded work outside renderFrame.'
+                : 'External or extension script (' + topLoaf.hostClass + ') blocked the main thread during the frame.'
+          };
+        }
         return {
-          status: topLoaf.hostClass === 'first-party' ? 'measured-operation' : 'observed-boundary',
-          finding: 'Browser Long Animation Frame timing measured ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + ' (invoker=' + topLoaf.invokerType + layPart + '; browser.longtask=' + Math.round(anonymousTaskMs) + ' ms).',
-          next: topLoaf.hostClass === 'first-party'
-            ? 'Inspect ' + topLoaf.src + fnPart + ' for synchronous DOM/layout thrash or unbounded work outside renderFrame.'
-            : 'External or extension script (' + topLoaf.hostClass + ') blocked the main thread during the frame.'
+          status: 'observed-boundary',
+          finding: 'Browser Long Tasks timing accounts for ' + Math.round(anonymousTaskMs) + ' ms of anonymous occupancy (largest LoAF script was ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + '); the remaining wait occurred outside attributed scripts (GPU compositing, GC, or browser IPC).',
+          next: 'Check LoAF render/paint phase duration, GPU stalls, and overlapping named profiler scopes in an offline reproduction.'
         };
       }
       const ltAttr = last ? String(last.ev['ltAttr'] || 'na') : 'na';

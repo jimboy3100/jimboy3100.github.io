@@ -735,11 +735,13 @@ window._lmProfilerNet = (function () {
                 if (sLay > 0) item.styleMs = r3(Math.min(300000, sLay));
                 cleanScripts.push(item);
             }
-            if (!cleanScripts.length) {
-                var layoutEnd = st + dur;
-                var layStart = typeof e.styleAndLayoutStart === 'number' && e.styleAndLayoutStart > 0 ? e.styleAndLayoutStart : (typeof e.renderStart === 'number' && e.renderStart > 0 ? e.renderStart : 0);
-                var layMs = layStart > 0 && layoutEnd > layStart ? layoutEnd - layStart : 0;
-                if (layMs >= 20) cleanScripts.push({ src: 'browser-render', hostClass: 'unknown', invokerType: 'layout-only', ms: r3(Math.min(300000, layMs)), styleMs: r3(Math.min(300000, layMs)) });
+            var layoutEnd = st + dur;
+            var layStart = typeof e.styleAndLayoutStart === 'number' && e.styleAndLayoutStart > 0 ? e.styleAndLayoutStart : (typeof e.renderStart === 'number' && e.renderStart > 0 ? e.renderStart : 0);
+            var layMs = layStart > 0 && layoutEnd > layStart ? layoutEnd - layStart : 0;
+            if (layMs >= 20) {
+                cleanScripts.push({ src: 'browser-render', hostClass: 'unknown', invokerType: 'layout-only', ms: r3(Math.min(300000, layMs)), styleMs: r3(Math.min(300000, layMs)) });
+                cleanScripts.sort(function (a, b) { return b.ms - a.ms; });
+                if (cleanScripts.length > 3) cleanScripts.length = 3;
             }
             if (!cleanScripts.length) continue;
             var rec: LoafRec = { t0: st, t1: st + dur, scripts: cleanScripts };
