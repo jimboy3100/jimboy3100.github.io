@@ -898,9 +898,15 @@
                     if (_lmScGrid >= 0 && window._lmScope) window._lmScope.e(_lmScGrid);
                     try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzGrid); } catch (e) { }
                 }
-                this._lmFrameUnderCells(_pxU);
-                this._lmFrameRemoved();
-                this._lmFrameCompact();
+                var _lmFzUnder = 0;
+                try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzUnder = _lmFz.enterScope(55, 0); } catch (e) { }
+                try { this._lmFrameUnderCells(_pxU); } finally { try { if (_lmFzUnder && _lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzUnder); } catch (e) { } }
+                var _lmFzRem = 0;
+                try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzRem = _lmFz.enterScope(56, 0); } catch (e) { }
+                try {
+                    this._lmFrameRemoved();
+                    this._lmFrameCompact();
+                } finally { try { if (_lmFzRem && _lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzRem); } catch (e) { } }
                 this._lmFrameJelly();
                 try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzPrep); } catch (e) { }
                 _lmFzPrep = 0;

@@ -1064,7 +1064,8 @@ window._lmProfilerNet = (function () {
         'render-pixi-init.ts:pixiTick', 'render-pixi-fx.ts:ghostMask',
         'render-pixi-text.ts:textMesh', 'render-pixi-cells.ts:ordSlot',
         'render-pixi-gl.ts:textRawReset', 'render-pixi-cell-pack.ts:packSkin',
-        'render-pixi-cell-pack.ts:packGeom'
+        'render-pixi-cell-pack.ts:packGeom',
+        'render-frame.ts:underCells', 'render-frame.ts:removedCompact'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;
