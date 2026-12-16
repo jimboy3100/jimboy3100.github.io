@@ -2163,10 +2163,11 @@ const msgText = (html) => {
     {
         let t5r = rect(4, 30, 150, 90);
         const t5 = { style: { display: '' }, offsetParent: null, offsetTop: 30, offsetHeight: 120, dataset: {}, getBoundingClientRect: () => t5r };
-        const mStats = { style: { display: '', top: '' }, offsetHeight: 14, offsetWidth: 90 };
-        const ctx = { defaultmapsettings: { showStats: true }, mStats, document: { getElementById: (id) => (id === 'top5-hud' ? t5 : null) } };
+        const mStats = { style: { display: '', top: '', left: '' }, offsetHeight: 14, offsetWidth: 90 };
+        const ctx = { defaultmapsettings: { showStats: true }, mStats, innerWidth: 640, innerHeight: 360, document: { getElementById: (id) => (id === 'top5-hud' ? t5 : null) } };
+        ctx['window'] = ctx;
         vm.createContext(ctx);
-        vm.runInContext('var _prevTop = "", _prevVis = "";\n' + fnFrom(mob, 'function positionStats('), ctx);
+        vm.runInContext('var _prevTop = "", _prevLeft = "", _prevVis = "";\n' + fnFrom(mob, 'function positionStats('), ctx);
         vm.runInContext('positionStats()', ctx);
         const usual = mStats.style.top;
         t5r = rect(4, 4, 150, 90);
@@ -2180,6 +2181,31 @@ const msgText = (html) => {
         vm.runInContext('positionStats()', ctx);
         const compHidden = mStats.style.top;
         check('#146 LM-C06 / RA-19-02: the phone stats line stays at 4px over the usual teamboard (top 30px), goes below a visible covering teamboard (98px), and stays at 4px when visibility:hidden', usual === '4px' && covered === '98px' && visHidden === '4px' && compHidden === '4px', [usual, covered, visHidden, compHidden].join(', '));
+        /* #276 A4-HUD-05: a HUD layout's teamboard as high as the 640x360 screen: the line goes beside it at the top (it went to
+         * 364px, below the screen); a teamboard wide and high leaves it at the screen's bottom; the usual one puts it back */
+        delete ctx['getComputedStyle'];
+        t5r = rect(0, 0, 440, 360);
+        vm.runInContext('positionStats()', ctx);
+        const beside = mStats.style.top + ' ' + mStats.style.left;
+        t5r = rect(0, 0, 640, 360);
+        vm.runInContext('positionStats()', ctx);
+        const low = mStats.style.top + ' ' + mStats.style.left;
+        t5r = rect(4, 30, 150, 90);
+        vm.runInContext('positionStats()', ctx);
+        const back = mStats.style.top + ' ' + mStats.style.left;
+        check('#276 A4-HUD-05: the phone stats line beside a screen-high teamboard (4px 444px), at the bottom when there is no side room (342px), back at 4px after', beside === '4px 444px' && low === '342px ' && back === '4px ', [beside, low, back].join(' | '));
+    }
+    /* #276 A4-HUD-06: the phone leaderboard fit counts the minimap's open toolbar (a row drawn above the minimap), not the
+     * minimap alone: the leaderboard (drawn 150x180 at 0.75) ended 34 px over the toolbar */
+    {
+        const tb = { id: '', classList: { contains: (c) => c === 'hud' }, getBoundingClientRect: () => rect(435, 150, 201, 60) };
+        const mm = { children: [tb], getBoundingClientRect: () => rect(516, 224, 120, 132) };
+        const lb = { dataset: {}, classList: { add() { }, remove() { } }, style: mkStyle(), offsetWidth: 200, offsetHeight: 240, getBoundingClientRect: () => rect(486, 4, 150, 180) };
+        const ctx = { _lmmTouchOnly: true, prefs: {}, Math, isFinite, parseFloat, document: { getElementById: (id) => (id === 'leaderboard-hud' ? lb : id === 'minimap-hud' ? mm : null) } };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(helpers + ['function uiRel(', 'function fitLeaderboard(', 'function lbRows('].map((h) => fnFrom(mob, h)).join('\n') + '\nfitLeaderboard();', ctx);
+        check('#276 A4-HUD-06: the phone leaderboard fit ends above the minimap\'s open toolbar (scale 0.583; it stayed 0.75)', lb.style.getPropertyValue('transform') === 'scale(0.583)', lb.style.getPropertyValue('transform'));
     }
     /* C07: the tablet sizes follow a change of screen class (1024x768 -> 640x360 -> 1024x768) */
     {
@@ -2266,6 +2292,21 @@ const msgText = (html) => {
         };
         const r = { phone: end(true), tablet: end(false) };
         check('HUD layout ended after a tablet became phone-sized: the tablet scale(0.9) it put back is taken off (it stayed); on a tablet it stays', r.phone === '- -' && r.tablet === 'scale(0.9) 1', JSON.stringify(r));
+        /* #276 A4-HUD-07: the last layout ends (Default HUD) after it drew the phone minimap elsewhere by CSS alone (no inline
+         * transform to put back): the phone controls are placed again (the real render of hudeditor.js); none drawn: no refit */
+        const release = (css) => {
+            let refits = 0;
+            const style = { textContent: css, parentNode: { removeChild() { style.parentNode = null; } } };
+            const ctx = {
+                D: { createElement() { } }, styleEl: style, timer: 0, eff: {},
+                comps: () => null, hasWork: () => false, watch() { }, restoreAll: () => false, lbRefit() { }, phoneRefit: () => { refits++; }
+            };
+            vm.createContext(ctx);
+            vm.runInContext(fnFrom(heJs, 'function render(') + '\nrender();', ctx);
+            return refits;
+        };
+        const rel = [release('html body #minimap-hud{left:40px!important}'), release('')];
+        check('#276 A4-HUD-07: Default HUD after a layout that moved the phone minimap by CSS: the phone controls are placed again (1 refit; it was 0), an empty layout none (' + rel.join('/') + ')', rel.join('/') === '1/0', rel.join('/'));
     }
     /* releaseHeld (blur, a hidden tab, pagehide): the left and right buttons lose their press look (class p), whose
      * touchend may never come; it stayed lit */
@@ -5779,6 +5820,14 @@ unnamedLeaderboard();
         ui.showPanel('icon');
         const mmc = fire('pointerdown', mkEv('pointerdown', mmCanvas));
         const minimapNotSwallowed = tc['seticon'] === 'YES' && !mmc.stopped;
+        /* #276 A4-HUD-10: an open row a HUD layout hides (its minimap display:none, no client rects) closes on the next game
+         * press without taking it (the press was swallowed with nothing on screen) */
+        ui.showPanel('icon');
+        const qsWas = doc.querySelector, hidRow = { getClientRects: () => [], contains: (_x) => false };
+        doc.querySelector = (sel) => sel === '#images-hud' ? hidRow : qsWas(sel);
+        const hidPress = fire('pointerdown', mkEv('pointerdown', canvas));
+        doc.querySelector = qsWas;
+        check('#276 A4-HUD-10: a row whose minimap a HUD layout hides closes on a game press that reaches the game (not swallowed)', tc['seticon'] === 'YES' && !hidPress.stopped && !hidPress.prevented, JSON.stringify({ flag: tc['seticon'], stopped: hidPress.stopped }));
         /* Escape: closes and is taken (no menu toggle); not from a text field; not while the menu is open; the
          * Mini Scripts panel closes first (its own Escape) */
         ui.showPanel('yt');
