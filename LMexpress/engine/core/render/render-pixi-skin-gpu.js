@@ -171,11 +171,11 @@
         },
         /* stale queued skins: bitmap closed at once, no layer taken; a draw that asks for one
          * again queues it again */
-        _lmSkinPurge(q) {
+        _lmSkinPurge(q, all) {
             var k = 0;
             for (var i = 0; i < q.length; i++) {
                 var job = q[i];
-                if (!this._lmSkinStale(job) && (job.video ? job.gen === this._lmGlGen && !!job.e && job.e.pending === job && this._lmVideoJobCurrent(job) :
+                if (!all && !this._lmSkinStale(job) && (job.video ? job.gen === this._lmGlGen && !!job.e && job.e.pending === job && this._lmVideoJobCurrent(job) :
                     this._lmStaticSkinJobCurrent(job))) {
                     q[k++] = job;
                     continue;
@@ -189,6 +189,18 @@
                 job.bmp = null;
             }
             q.length = k;
+        },
+        /* A retired texture allocation owns no ready work. Native decodes cannot be cancelled;
+         * remove their JS lookup identities now but preserve their actual reservations until settlement. */
+        _lmSkinRetireJobs() {
+            this._lmSkinQuietFree();
+            if (this._lmSkinReady)
+                this._lmSkinPurge(this._lmSkinReady, true);
+            var pend = this._lmSkinPend;
+            if (pend) {
+                pend.keys = {};
+                pend.nodes = new WeakMap();
+            }
         },
         /* 4 ms per frame, shared with the skin canvases (lmSkinJobsRun, lmSkinSlack): the next
          * upload starts only when it is expected to fit (running average of the last ones);
@@ -561,6 +573,9 @@
         /* both skin texture arrays freed (PixiJS let go, _lmPixiDrop): the skins are uploaded again
          * once a PixiJS GPU backend draws them (_lmPixiSkinsMake) */
         _lmGlSkinRelease() {
+            /* This fence belongs to the released skin arrays, not a future upload RAF.
+             * Free it even if no upload frame will run again (backend switch / hidden tab). */
+            this._lmSkinRetireJobs();
             var ps = this._lmSkinSrc;
             this._lmSkinSrc = null;
             this.glSkinArray = null;
@@ -1114,6 +1129,8 @@
                 return this._lmVidShownMark(cell, url, usable ? e.layer : -1);
             var j = e.pending;
             if (!j) {
+                if (!this._lmSkinQueueRoom(!!(cell.isPlayerCell || cell.isPlayerCellMulti), true))
+                    return this._lmVidShownMark(cell, url, usable ? e.layer : -1);
                 j = e.pending = {
                     video: true, node: v, keys: [], gen: gen, arr: arr,
                     url: url, e: e, P: P, seen: 0, wall: 0,

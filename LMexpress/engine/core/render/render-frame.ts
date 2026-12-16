@@ -780,7 +780,7 @@
             this._lmMoveAt = t;
             return rafTs;
         },
-        renderFrame() {
+        renderFrame(): false | void {
             /* Frame id: lets cell.draw() tell whether jelly points were updated this frame. */
             this._jellyFrameId = (this._jellyFrameId || 0) + 1;
             //await this.sleep(4); //Sonia5
@@ -831,7 +831,7 @@
             _ds['massStroke'] = defaultmapsettings.massStroke;
             /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
              * before (render() caught and logged it) */
-            if (!this.ctx) { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(1); return; }
+            if (!this.ctx) { if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(1); return false; }
             /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
             var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
             if (typeof this._lmPixiInkClear === 'function') this._lmPixiInkClear(_lmClrW, _lmClrH);
@@ -912,11 +912,13 @@
                     try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzCell); } catch (e) { }
                 }
             } catch (eRenderScene) {
-                console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
                 /* #244: the video skins shown in a failed frame count for no frame */
                 try { this._lmVidShownFlush(false, false); } catch (eVidFlush) { }
-                /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
+                /* The scene is incomplete. Keep the existing problem counter, but let the RAF owner
+                 * reject this frame and record the original exception. Its finally still schedules
+                 * the next frame, and the 2D restores below run before the owner resets state. */
                 if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(0);
+                throw eRenderScene;
             } finally {
                 this.ctx.restore();
                 this.ctx.restore(); // restore DPR scale

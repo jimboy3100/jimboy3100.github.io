@@ -5011,6 +5011,8 @@ if (groups.on()) {
             .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js'))
             .concat([testHelpers.needBlock(packJs, '_lmAbortCellBatch(cellsArray, prefix) {', 'render-pixi-cell-pack.js')]).join(',\n');
         const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
+        const skinUploadJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+        const skinQueueRoom = testHelpers.needBlock(skinUploadJs, '_lmSkinQueueRoom(own, video) {', 'render-pixi-skin-upload.js');
         type Rnd = { _jellyFrameId: number; camX: number; camY: number; scale: number; pad: number; P: { videoLayers?: WeakMap<object, Record<string, unknown>> };
             glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean, done?: boolean): void; _lmVidFrameDone(o: string): void;
             _lmVidShownMark(cell: unknown, url: string, layer: number): number; _lmVidCand?: { cells: unknown[] };
@@ -5029,7 +5031,7 @@ if (groups.on()) {
                     eligibleCount: () => (r && r.reg.eligibleCount ? r.reg.eligibleCount() : 0), streamed: (u: string) => !!(r && r.reg.streamed && r.reg.streamed(u)) },
                 lmMultiboxRingPlayer: (c: { slot?: number }) => c.slot || 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
             });
-            return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
+            return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' + skinQueueRoom + ',\n' +
                 '_lmDeformCullPad() { return this.pad; }, _lmPixiVideoCan() { return true; }, get _lmPixi() { return this.P; }, P: {}, pad: 0,' +
                 '_lmGpuListDrop() { }, _lmJCandDrop() { }, _glJellyIdxCells: 0,' +
                 '_lmSkinLayerOwned() { return true; }, _lmSkinLayerUsed() { }, _lmPixiVideoQuality() { return null; }, _lmScheduleSkinUploads() { },' +
@@ -5466,8 +5468,9 @@ if (groups.on()) {
                 _lmPixiBackendOf: () => 'webgl', _lmPixiBridgeSync() { }, _lmPixiExtras() { }, _lmPixiAbortCellScene() { },
                 _lmPixiFail: (e: unknown) => { fails.push(String(e)); },
                 /* the scene as renderFrame runs it (its try: the cells, then the flush; its catch: the flush of a failed scene) */
-                renderFrame() {
+                renderFrame(): false | void {
                     dr._jellyFrameId++;
+                    if (mode === 'missing') return false;
                     const gpu = mode !== 'canvas' && mode !== 'lostCanvas';
                     dr['_lmFrameGL'] = gpu;
                     r.reg.draw('dl', 'T', 0);
@@ -5478,6 +5481,7 @@ if (groups.on()) {
                         dr._lmVidShownFlush(gpu);
                     } catch (eScene) {
                         dr._lmVidShownFlush(false, false);
+                        throw eScene;
                     }
                 }
             });
@@ -5500,7 +5504,7 @@ if (groups.on()) {
             return { r, v, frames, fails };
         };
         const r06: Record<string, { max: number; last: number; outcomes: string[] }> = {};
-        for (const m of ['present', 'loss', 'slot', 'throw', 'canvas', 'lostCanvas', 'ok']) {
+        for (const m of ['present', 'loss', 'slot', 'throw', 'missing', 'canvas', 'lostCanvas', 'ok']) {
             const L = loop();
             let max = 0;
             const outcomes = L.frames(m, 3000, () => { max = Math.max(max, L.v.volume); });
@@ -5532,10 +5536,10 @@ if (groups.on()) {
         const srcOk = loopSrc.length > 0 && outAt > 0 && renderB.indexOf('drawRender._lmVidFrameDone(drawRender._lmFrameOutcome)') > outAt &&
             /this\._lmVidShownFlush\(unifiedWebGLWorldOK\)/.test(rfr) && /this\._lmVidShownFlush\(false, false\)/.test(rfr) &&
             !/_lmVideoSkins\.frame\(/.test(flushB) && /_lmVideoSkins\.frame\(route\)/.test(doneB) && (rfJs.match(/_lmVideoSkins\.frame\(/g) || []).length === 1;
-        const failRoutes = ['present', 'loss', 'slot', 'throw'];
+        const failRoutes = ['present', 'loss', 'slot', 'throw', 'missing'];
         const r06ok = failRoutes.every((m) => (r06[m] as { max: number }).max === 0) &&
             (r06['present'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['loss'] as { outcomes: string[] }).outcomes.join() === 'failed' &&
-            (r06['slot'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['throw'] as { outcomes: string[] }).outcomes.join() === 'submitted' &&
+            (r06['slot'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['throw'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['missing'] as { outcomes: string[] }).outcomes.join() === 'failed' &&
             ['canvas', 'lostCanvas', 'ok'].every((m) => Math.abs((r06[m] as { last: number }).last - LEVEL) < EPS) &&
             (r06['canvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' && (r06['lostCanvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' &&
             (r06['ok'] as { outcomes: string[] }).outcomes.join() === 'submitted' && recovered && fadeOk && cvOk && srcOk;
@@ -8253,6 +8257,186 @@ if (groups.on()) {
         const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
         check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page',
             chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+        // DCE-25-A4: real renderer methods with controlled native init and submit boundaries.
+        {
+            const out: unknown[][] = [];
+            const scope: Record<string, unknown> = {
+                drawRender: {}, lmRenderBackendPref: () => 'webgpu',
+                setTimeout: () => 1, clearTimeout: () => {}, console: { warn() {} },
+                lmDiagCode: (...args: unknown[]) => out.push(args),
+                _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+            };
+            scope['window'] = scope;
+            vm.createContext(scope);
+            vm.runInContext(piSrc, scope);
+            type Fixture = Record<string, unknown>;
+            const r = scope['drawRender'] as Fixture & {
+                _lmPixiInitBegin(p: Fixture, renderer: object | null): void;
+                _lmPixiWaitEnd(p: Fixture): void;
+                _lmPixiFlightBlocks(p: Fixture | null, kind: string): boolean;
+                _lmPixiFailStep(p: Fixture): string;
+                _lmPixiTick(now: number): void;
+                _lmPixiKind(): string;
+                _lmPixiPresent(): boolean;
+                _lmPixiFail(e: unknown, reason?: string): void;
+            };
+            r['_lmGl2Has'] = true;
+            const gpu: Fixture = { state: 'loading', kind: 'webgpu', libOk: true, canvas: {} };
+            r['_lmPixiWait'] = gpu;
+            r._lmPixiInitBegin(gpu, null);
+            const probeReserved = r['_lmPixiInitFlight'] === gpu;
+            r._lmPixiInitBegin(gpu, {});
+            gpu['timedOut'] = true;
+            const timedOutNext = r._lmPixiFailStep(gpu) === 'next' && r._lmPixiKind() === 'canvas';
+            delete gpu['timedOut'];
+            r._lmPixiWaitEnd(gpu);
+            const releasedOther = !r._lmPixiFlightBlocks(null, 'canvas') && r._lmPixiFlightBlocks(null, 'webgl');
+            r['_lmPixiStep'] = 0;
+            r['_lmPixiSetCanvas'] = () => { r['_lmPixiWait'] = { state: 'idle', kind: r._lmPixiKind() }; return true; };
+            r['_lmPixiStart'] = () => r._lmPixiInitBegin(r['_lmPixiWait'] as Fixture, {});
+            r._lmPixiTick(10);
+            const canvas = r['_lmPixiWait'] as Fixture | null;
+            const independent = !!canvas && canvas['kind'] === 'canvas' && r['_lmPixiInitFlight'] === gpu &&
+                r['_lmPixiCanvasFlight'] === canvas && r._lmPixiFlightBlocks(null, 'webgl') && r._lmPixiFlightBlocks(null, 'canvas');
+            check('DCE-25-A4: hung probe/init retains its native reservation; cancelled or timed-out GPU cannot strand Canvas or start another GPU', probeReserved && timedOutNext && releasedOther && independent,
+                JSON.stringify({ probeReserved, timedOutNext, releasedOther, independent }));
+            const parent = {};
+            const surface = { parentNode: parent, style: { filter: '' } };
+            const pixiCanvas = { parentNode: parent as object | null, style: { display: '' } };
+            let submits = 0, drops = 0;
+            const err = new Error('test submit failure');
+            const P: Fixture = { state: 'ready', kind: 'webgl', libOk: true, frameN: 1, frames: 4, canvas: pixiCanvas,
+                bridge: { sprite: {} }, stage: {}, renderer: { render() { submits++; throw err; } } };
+            Object.assign(r, { canvas: surface, _lmPixi: P, _lmPixiWait: null, _lmPixiStep: 1, _lmPixiRebuilt: true,
+                _lmPixiPollLost: () => false, _lmPixiActive: () => true, _lmPxSettle: () => {}, _lmPixiExtras: () => {},
+                _lmPixiDrop: () => { drops++; r['_lmPixi'] = null; }, _lmPixiNotice: () => {} });
+            const caught = !r._lmPixiPresent() && submits === 1 && P['frames'] === 4 &&
+                out.some(a => a[0] === 'caught.render' && a[1] === 'present' && (a[6] as Fixture)['error'] === err) &&
+                out.some(a => a[0] === 'render.fallback' && a[1] === 'webgl-frame-error' && (a[3] as Fixture)['rebuilt'] === 'yes');
+            check('DCE-25-A4: submission exception keeps original error and runtime fallback reason, not initialization', caught);
+            out.length = 0;
+            Object.assign(P, { state: 'ready', renderer: { render() { submits++; } } });
+            pixiCanvas.parentNode = null;
+            Object.assign(r, { _lmPixi: P, _lmPixiStep: 1, _lmPixiRebuilt: false });
+            const detached = !r._lmPixiPresent() && submits === 1 && P['frames'] === 4 && surface.style.filter === '' &&
+                drops === 2 && out.some(a => a[0] === 'render.fallback' && a[1] === 'webgl-canvas-detached' && (a[3] as Fixture)['cause'] === 'frame-error') &&
+                !out.some(a => a[0] === 'caught.render');
+            check('DCE-25-A4: detached Pixi canvas is a silent submission failure, leaves Canvas visible and triggers one recovery', detached);
+            out.length = 0;
+            pixiCanvas.parentNode = parent;
+            const replacement = { state: 'ready', frames: 10 };
+            Object.assign(P, { state: 'ready', renderer: { render() { submits++; r['_lmPixi'] = replacement; } } });
+            Object.assign(r, { _lmPixi: P, _lmPixiStep: 1, _lmPixiRebuilt: false });
+            const stale = !r._lmPixiPresent() && r['_lmPixi'] === replacement && replacement.frames === 10 &&
+                P['frames'] === 4 && surface.style.filter === '' && drops === 2 && out.length === 0;
+            check('DCE-25-A4: obsolete submission cannot count a frame or hide Canvas after synchronous renderer replacement', stale);
+        }
+        // DCE-25-A4 frame preparation: actual renderFrame + RAF owner, no native GPU or network.
+        {
+            const out: unknown[][] = [], marks: string[] = [], raf: Array<(ts: number) => void> = [];
+            const world = { _lmND: { worldApplied: true, worldShown: false } };
+            const sc: Record<string, unknown> = {
+                drawRender: {}, legendmod: world, application: {}, defaultmapsettings: { fpsLimit: 0 },
+                console: { warn() {}, error() {} },
+                performance: { now: () => 100, mark: (x: string) => marks.push(x) },
+                document: { getElementById: () => null, hidden: false },
+                lmWorldFrameStep() {}, requestAnimationFrame: (cb: (ts: number) => void) => raf.push(cb),
+                lmDiagCode: (...args: unknown[]) => out.push(args),
+                _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+            };
+            sc['window'] = sc;
+            vm.createContext(sc);
+            for (const f of ['render-frame', 'render-2d-overlays']) {
+                vm.runInContext(fs.readFileSync('LMexpress/engine/core/render/' + f + '.js', 'utf8'), sc);
+            }
+            const r = sc['drawRender'] as Record<string, unknown> & { render(ts?: number): void };
+            const P = { frames: 0, prepareErr: 0 };
+            const sceneErr = new Error('test scene preparation');
+            let mode = 'missing', fps = 0, submits = 0, fails = 0, restores = 0, resets = 0;
+            const outcomes: string[] = [];
+            const ctx = { clearRect() {}, save() {}, restore() { restores++; }, scale() {}, translate() {}, reset() { resets++; } };
+            Object.assign(r, {
+                _lmPixi: P, _lmGlFrameStart() {}, _lmFrameHours() {}, _lmSkinSheetClock() {},
+                _lmFrameShake: () => '', _lmFrameEntrance: () => false, _elEntranceAlpha: 1, _lmFrameLayerCss() {},
+                _lmFrameGrid() { if (mode === 'throw') throw sceneErr; return false; },
+                _lmFrameBackground() {}, _lmPixiCtxFor: () => null, _lmFrameMapLines() {},
+                _lmFrameUnderCells() {}, _lmFrameRemoved() {}, _lmFrameCompact() {}, _lmFrameJelly() {},
+                _lmFrameCellScene: () => false, _lmFrameFgPrep: () => false, _lmFrameCells() {},
+                _lmVidShownFlush() {}, _lmFrameOverCells() {}, _lmFrameDebug() {}, _lmFramePie: () => null,
+                _lmFrameTopOverlay() {}, _lmFrameOverlayOut() {}, _lmFinishRenderTiming() {},
+                _lmPaintFrameOverlays: () => 0, _lmPixiBackendOf: () => 'webgl',
+                _lmPixiPresent() { submits++; P.frames++; return true; }, _lmPixiFail() { fails++; },
+                _lmVidFrameDone: (o: string) => outcomes.push(o), countFps() { fps++; },
+                canvasWidth: 100, canvasHeight: 100, dpr: 1, camX: 0, camY: 0, scale: 1
+            });
+            r.render(1);
+            for (let i = 0; i < 3; i++) raf.shift()!(i + 2);
+            const missing = submits === 0 && fps === 0 && fails === 0 && !world._lmND.worldShown &&
+                outcomes.join() === 'failed,failed,failed,failed' && raf.length === 1;
+            check('DCE-25-A4: missing Canvas2D input cannot count as a submitted or first world frame, or rebuild the unrelated GPU backend', missing,
+                JSON.stringify({ submits, fps, fails, shown: world._lmND.worldShown, outcomes }));
+            r['ctx'] = ctx;
+            mode = 'throw';
+            raf.shift()!(5);
+            const caught = submits === 0 && fps === 0 && !world._lmND.worldShown && outcomes[outcomes.length - 1] === 'failed' &&
+                out.some(a => a[0] === 'caught.render' && a[1] === 'frame' && (a[6] as { error?: unknown })?.error === sceneErr) &&
+                restores === 2 && resets === 1 && raf.length === 1;
+            mode = 'ok';
+            raf.shift()!(6);
+            const healthy = Number(submits) === 1 && Number(fps) === 1 && world._lmND.worldShown &&
+                marks.filter(x => x === 'lm:first-world-frame').length === 1 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1;
+            check('DCE-25-A4: a thrown scene is not presented, original exception is retained, context restored, next valid frame succeeds', caught && healthy,
+                JSON.stringify({ caught, healthy, submits, fps, restores, resets, outcomes, marks }));
+        }
+        // DCE-25-A4 frame preparation end
+        // DCE-25-A4 skin queue: bounded admission and allocation retirement with late native completion.
+        {
+            class FakeCanvas { width = 256; height = 256; }
+            class FakeImage { width = 256; height = 256; naturalWidth = 256; naturalHeight = 256; complete = true; }
+            const rig = () => {
+                let finish: ((b: { close(): void }) => void) | undefined, closed = 0;
+                const c: Record<string, unknown> = {
+                    drawRender: {}, legendmod: {}, HTMLImageElement: FakeImage, HTMLCanvasElement: FakeCanvas,
+                    createImageBitmap: () => ({ then(ok: (b: { close(): void }) => void) { finish = ok; } }),
+                    requestAnimationFrame: () => 1,
+                    _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+                };
+                c['window'] = c;
+                vm.createContext(c);
+                for (const f of ['render-pixi-skin-gpu', 'render-pixi-skin-upload']) vm.runInContext(fs.readFileSync('LMexpress/engine/core/render/' + f + '.js', 'utf8'), c);
+                const r = c['drawRender'] as Record<string, unknown> & {
+                    _lmQueueSkinUpload(n: object, key: string, own: boolean): boolean;
+                    _lmSkinQueueRoom?(own: boolean, video: boolean): boolean;
+                    _lmGlSkinRelease(): void;
+                    _lmSkinReady: unknown[]; _lmSkinPend: { keys: Record<string, unknown> };
+                    _lmSkinBmpN: number; _lmSkinQBytes: number;
+                };
+                Object.assign(r, { glSkinTexSize: 256, glSkinArray: {}, _lmGlGen: 1, _lmGlAge: 1, _lmSkinGl: () => ({}), _lmScheduleSkinUploads() {} });
+                return { r, settle: () => finish!({ close() { closed++; } }), closed: () => closed };
+            };
+            const cap = rig().r;
+            for (let i = 0; i < 1000; i++) cap._lmQueueSkinUpload(new FakeCanvas(), 'test-' + i, false);
+            const ordinary = cap._lmSkinReady.length;
+            const videoRoom = cap._lmSkinQueueRoom?.(false, true) === true;
+            for (let i = 0; i < 100; i++) cap._lmQueueSkinUpload(new FakeCanvas(), 'own-' + i, true);
+            const bounded = ordinary === 224 && videoRoom && cap._lmSkinReady.length === 256 &&
+                Object.keys(cap._lmSkinPend.keys).length === 256 && cap._lmSkinQueueRoom?.(false, true) === false;
+            check('DCE-25-A4: zero-bitmap CPU skin jobs also have a bounded ready queue, with reserved capacity for video and own demand', bounded,
+                JSON.stringify({ ordinary, total: cap._lmSkinReady.length, videoRoom }));
+            const late = rig(), d = late.r;
+            d._lmQueueSkinUpload(new FakeCanvas(), 'ready', false);
+            d._lmQueueSkinUpload(new FakeImage(), 'decode', false);
+            const before = d._lmSkinBmpN === 1 && d._lmSkinQBytes === 256 * 256 * 4;
+            d._lmGlSkinRelease();
+            const released = d._lmSkinReady.length === 0 && Object.keys(d._lmSkinPend.keys).length === 0 &&
+                d._lmSkinBmpN === 1 && d._lmSkinQBytes === 256 * 256 * 4;
+            late.settle();
+            const retired = d._lmSkinReady.length === 0 && d._lmSkinBmpN === 0 && d._lmSkinQBytes === 0 && late.closed() === 1;
+            check('DCE-25-A4: retiring a skin allocation drops ready and pending identities immediately, keeps native reservations, closes obsolete late decode exactly once',
+                before && released && retired, JSON.stringify({ before, released, retired, ready: d._lmSkinReady.length, native: d._lmSkinBmpN, bytes: d._lmSkinQBytes, closed: late.closed() }));
+        }
+        // DCE-25-A4 skin queue end
+        // DCE-25-A4 end
         /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
          * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */
         {
