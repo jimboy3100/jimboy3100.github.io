@@ -322,7 +322,7 @@ interface GlPixiState {
     frames?: number;
     ordFrames?: number;
     /* #233: the depth tested shadow and glow pass (render-pixi-cells.js _lmPixiShadowPass) */
-    shPass?: { n: number; qn: number } | null;
+    shPass?: { n: number; qn: number; links?: unknown[] | null } | null;
     gridRTFrames?: number;
     msaa?: boolean;
     ringPx: number;
@@ -1040,6 +1040,8 @@ function labelFontsAsNow(ref: RendererBundle, now: RendererBundle): RendererBund
  * texture key in both (the atlas bank check finds each nick under its key). */
 function labelsAsNow(ref: RendererBundle, now: RendererBundle): RendererBundle {
     ref = labelFontsAsNow(ref, now);
+    const landed = landCullAsNow(ref.factory, now.factory);
+    if (landed !== ref.factory) ref = { defaults: ref.defaults, factory: landed };
     if (ref.factory.indexOf('_lmLabelBase(') >= 0) return ref;
     const f = now.factory;
     const stmt = (start: string): string => { const i = f.indexOf(start); if (i < 0) throw new Error(start); return f.slice(i, f.indexOf(';', i) + 1); };
@@ -1068,7 +1070,15 @@ function labelsAsNow(ref: RendererBundle, now: RendererBundle): RendererBundle {
         console.log('     reference labels left as they were (anchor not found: ' + msg + ')');
         return ref;
     }
-    return { defaults: ref.defaults, factory: s };
+    return { defaults: ref.defaults, factory: landCullAsNow(s, now.factory) };
+}
+
+/* #276 A2-GFX-09 grid: deformed grid/sector raw bounds in the working copy include _lmDeformCullPad();
+ * align the frozen reference's viewMargin in the same test cases so pixiLandCompare compares equivalent geometry. */
+function landCullAsNow(refFactory: string, nowFactory: string): string {
+    if (!/var viewMargin =\s*300 \/\s*Math\.max\(\s*viewScale,\s*0\.001\s*\)\s*\+\s*this\._lmDeformCullPad\(\)/.test(nowFactory)) return refFactory;
+    return refFactory.replace(/var viewMargin = 300 \/\s*Math\.max\(viewScale,\s*0\.001\);/,
+        'var viewMargin = 300 / Math.max(viewScale, 0.001) + (this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible() ? 1000 : 0);');
 }
 
 /* --pixi: the frozen reference of the PixiJS pictures (V1-1). The working copy's own WebGL batch, gridGl
@@ -2959,9 +2969,10 @@ function pageLib() {
                 var slotC: GlPageCell[] | null = null;
                 var sx = function (c: GlPageCell): number { return Math.round(W / 2 + (c.x - R.camX) * cfg.scale); };
                 var sy = function (c: GlPageCell): number { return Math.round(H / 2 - (c.y - R.camY) * cfg.scale); };
-                var draw = function (ord: boolean, strict: boolean): { ok: boolean; px: Uint8Array; runs: number } {
+                var draw = async function (ord: boolean, strict: boolean): Promise<{ ok: boolean; px: Uint8Array; runs: number }> {
                     var px = new Uint8Array(W * H * 4), ok = false;
-                    for (var k = 0; k < 2; k++) {
+                    for (var k = 0; k < 2 || (!ord && cfg.normal && P!.shPass && P!.shPass.links && k < 40); k++) {
+                        if (k >= 2) await new Promise<void>(function (doneWait) { setTimeout(doneWait, 10); });
                         R._glSkinFrame = (R._glSkinFrame || 0) + 1;
                         R._lmPixiFrameStart();
                         R._lmPxOrd = ord;
@@ -3016,7 +3027,7 @@ function pageLib() {
                     ((0, eval)('(' + window.__glbC2d + ')') as (e: GlEnv) => (cell: Record<string, unknown>) => unknown)(env)(slotC[0] as unknown as Record<string, unknown>);
                     slotC[0].lmChatLine = function () { return { message: 'a new chat line, not measured yet', time: 1 }; };
                 }
-                var a: { ok: boolean; px: Uint8Array; runs: number }, b = draw(!cfg.normal, false), mask: Uint8Array | null = null;
+                var a: { ok: boolean; px: Uint8Array; runs: number }, b = await draw(!cfg.normal, false), mask: Uint8Array | null = null;
                 if (slotC) {
                     var pxAt = function (px: Uint8Array, c: GlPageCell): number[] { var i = (sy(c) * W + sx(c)) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
                     var red = function (p: number[]): boolean { return p[0] > 200 && p[1] < 40 && p[2] < 40; };
@@ -3031,11 +3042,11 @@ function pageLib() {
                     try { P.renderer.destroy(); } catch (_e) { }
                     return { slot: true, okB: b.ok, lastRed: red(pl), hidRed: red(ph), pl: pl, ph: ph, slots: R._lmPxO ? R._lmPxO.slotN : 0, ordFrames: P.ordFrames || 0, pixiGlError: ge, chatFull: chatFull, slotSizes: sizes, presentOk: presentOk };
                 }
-                if (cfg.kind === 'depth') a = draw(false, false);
-                else if (cfg.kind === 'strict') a = draw(true, true);
+                if (cfg.kind === 'depth') a = await draw(false, false);
+                else if (cfg.kind === 'strict') a = await draw(true, true);
                 else if (cfg.kind === 'replay') {
                     env.LM._isReplay = false;
-                    a = draw(true, false);
+                    a = await draw(true, false);
                     if (cfg.replayFx) {
                         /* V1-13: the plain picture through Canvas2D's own filter (unpremultiplied, rows as on
                          * screen, drawn with ctx.filter, premultiplied back in readPixels' rows) */
@@ -3284,9 +3295,9 @@ function pageLib() {
                 };
                 var mkSceneCells = function (env: GlEnv): GlPageCell[] {
                     env.LM.cells = [
-                        { id: 1, x: -70, y: -25, size: 115, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(-70, -25, 115, false) : [], color: '#2266cc', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } },
-                        { id: 2, x: 0, y: 0, size: 95, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(0, 0, 82, true) : [], color: '#ff5522', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } },
-                        { id: 3, x: 80, y: 12, size: 75, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(80, 12, 75, false) : [], color: '#33aa55', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } }
+                        { id: 1, x: -70, y: -25, size: 115, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(-70, -25, 115, false) : [], color: '#2266cc', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; }, lmTeamNickHidden: function () { return false; } },
+                        { id: 2, x: 0, y: 0, size: 95, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(0, 0, 82, true) : [], color: '#ff5522', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; }, lmTeamNickHidden: function () { return false; } },
+                        { id: 3, x: 80, y: 12, size: 75, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: cfg.jelly ? mkPts(80, 12, 75, false) : [], color: '#33aa55', targetNick: '', skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; }, lmTeamNickHidden: function () { return false; } }
                     ];
                     return env.LM.cells;
                 };
@@ -3840,7 +3851,7 @@ function pageLib() {
                 var COL = ['#ff4040', '#40a0ff', '#50dc78', '#ffc828', '#be5aff', '#ff8228'];
                 var cell = function (id: number, x: number, y: number, size: number, nick: string): GlPageCell {
                     return { id: id, x: x, y: y, size: size, isVirus: false, isFood: false, isEjected: false, invisible: false, removed: false, points: [], color: COL[id % 6],
-                        targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; } };
+                        targetNick: nick, skin: '', alpha: 1, isPlayerCell: false, isPlayerCellMulti: false, spectator: 0, mass: 0, isInView: function () { return true; }, lmChatLine: function () { return null; }, lmTeamNickHidden: function () { return false; } };
                 };
                 var own: GlPageCell[] = [];
                 for (i = 0; i < 30; i++) own.push(cell(i + 1, (i % 6) * 150 - 400, Math.floor(i / 6) * 150 - 300, 60 + i * 3, 'own' + (i % 20)));
