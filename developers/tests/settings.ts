@@ -8371,9 +8371,35 @@ if (groups.on()) {
         };
         /* UI200-R06: icon-only controls have a name: the voice to text anchor (a toggle), the game over buttons (native buttons) */
         const vc = rdJs('LMexpress/modules/voice/voice-chat.ts');
+        const goHeader = go.slice(go.indexOf('<div class="lm-go-head"'), go.indexOf('/* Share actions stay'));
+        const goActions = go.slice(go.indexOf('<div id="lm-go-share-actions"'), go.indexOf('/* Stats */'));
+        const shareBinding = go.slice(go.indexOf("var shareToggle = document.getElementById('lm-go-share-toggle')"), go.indexOf("var copyBtn = document.getElementById('lm-go-copy')"));
+        const sharePanel = { hidden: true };
+        let expanded = 'false', current = true, stopped = 0;
+        const shareClick: Array<(e: { stopPropagation(): void }) => void> = [];
+        const shareToggle = {
+            addEventListener(_type: string, fn: (e: { stopPropagation(): void }) => void) { shareClick.push(fn); },
+            setAttribute(key: string, value: string) { if (key === 'aria-expanded') expanded = value; }
+        };
+        (new Function('document', 'goControl', shareBinding) as (d: unknown, c: unknown) => void)(
+            { getElementById: (id: string) => id === 'lm-go-share-toggle' ? shareToggle : id === 'lm-go-share-actions' ? sharePanel : null },
+            { interact: () => current });
+        const tapShare = () => shareClick[0]?.({ stopPropagation: () => { stopped++; } });
+        tapShare();
+        const opened = !sharePanel.hidden && String(expanded) === 'true';
+        tapShare();
+        const closed = sharePanel.hidden && String(expanded) === 'false';
+        current = false;
+        tapShare();
+        check('Game Over: one header share control, hidden action panel, accessible toggle and no stale-card interaction',
+            (goHeader.match(/<button type="button"/g) || []).length === 2 &&
+            goHeader.includes('id="lm-go-share-toggle"') && goHeader.includes('aria-expanded="false"') &&
+            goActions.includes('class="lm-go-share-actions" hidden') &&
+            ['lm-go-share', 'lm-go-copy', 'lm-go-dlcard'].every(id => goActions.includes('id="' + id + '"')) &&
+            shareClick.length === 1 && opened && closed && sharePanel.hidden && String(expanded) === 'false' && stopped === 3);
         const r06 = {
             voice: /class="voice-start icon-mic"[^>]*role="button"[^>]*aria-pressed="false"[^>]*aria-label="' \+ _lmvoE\('settings\.hk-voiceChat'\) \+ '" data-i18n-aria-label="settings\.hk-voiceChat"/.test(vc),
-            goButtons: ['lm-go-close', 'lm-go-copy', 'lm-go-share', 'lm-go-dlcard'].every((id) => new RegExp('<button type="button" id="' + id + '" class="lm-go-btn"[^>]*data-i18n-aria-label="[^"]+" aria-label="').test(go)) &&
+            goButtons: ['lm-go-close', 'lm-go-share-toggle', 'lm-go-copy', 'lm-go-share', 'lm-go-dlcard'].every((id) => new RegExp('<button type="button" id="' + id + '" class="lm-go-btn"[^>]*data-i18n-aria-label="[^"]+" aria-label="').test(go)) &&
                 !/<div id="lm-go-(?:close|copy|share|dlcard)"/.test(go) && !/onmouseover="this\.style\.color/.test(go)
         };
         check('#200 review UI200-R01/R03/R04/R06: live theme variables in the game over card, the skins shop restyles on a theme change (one themeChange per settled change), team menus in the language of now, Settings History dialog / Esc / keys / focus / language / touch size, named icon controls',
