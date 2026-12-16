@@ -366,6 +366,7 @@ function lmMbAccRemove(id: string) {
     for (var i = 0; i < list.length; i++) if (list[i].id === id) {
         var tok = list[i].token;
         list.splice(i, 1);
+        if (typeof window.lmMbPaccMainRemoved === 'function') window.lmMbPaccMainRemoved(id);
         if (tok && typeof master !== 'undefined' && master) {
             if (master.accessTokenGPlus === tok) master.accessTokenGPlus = null;
             if (master.accessTokenFB === tok) master.accessTokenFB = null;

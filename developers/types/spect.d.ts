@@ -166,6 +166,7 @@ interface Window {
     lmMbPaccMainChanging?: () => boolean;
     lmMbPaccMainRefused?: () => boolean;
     lmMbPaccMainRetiringId?: () => string;
+    lmMbPaccMainRemoved?: (id: string) => void;
 }
 /* #240 review 7707592464 PACC-R08 / R12: the bindings for this device's own rewrite of its profile list
  * (lmMbPaccLocalStep): the places bound (left as they are), the write committed with the profile lists

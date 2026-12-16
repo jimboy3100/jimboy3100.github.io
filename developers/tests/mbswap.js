@@ -9683,7 +9683,11 @@ if (groups.on()) {
         const allowed = s.fn('lmMbAccMainAllowed');
         const owner = s.fn('lmMbAccSecondaryUser');
         const reserved = !allowed('google', 'jwt.a');
+        const removed = [];
+        s.ctx['window']['lmMbPaccMainRemoved'] = (id) => { removed.push(id); };
         s.fn('lmMbAccRemove')('g:a');
+        s.fn('lmMbAccRemove')('g:missing');
+        check('Profile login queue: explicit removal notifies the main Auto owner once, nonexistent account does not', removed.join() === 'g:a');
         const removedStillOwned = owner('g:a') === 'P2' && !allowed('google', 'jwt.a');
         s.fn('lmMbAccSave')('google', 'jwt.a');
         const readdedStillOwned = owner('g:a') === 'P2';

@@ -224,6 +224,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     let binding = { k: 'acc', id: 'g:b' };
     let otherOwns = true, carry = 'keep', resets = 0;
     const account = { id: 'g:b', provider: 'google', name: 'B', token: 'jwt.b', exp: 4.6e6, rev: 1 };
+    let baseBank = null;
     const actualId = () => m.context === 'facebook' && m.accessToken ? 'f:42' : m.context === 'google' && m.accessToken ? 'g:b' : '';
     Object.assign(lm, { ws, socket: sockets[0], _connectSeq: 1, _lmConnState: 'live', clientKey: 1, play: false,
         loginConfirmed: true, accessTokenSent: true, _lmAuthAccountId: 'f:42',
@@ -233,7 +234,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         lmMbAccMainId: actualId,
         lmMbAccMainSentId: () => lm['isSocketOpen'] instanceof Function && lm['isSocketOpen']() ? lm['_lmAuthAccountId'] || '' : '',
         lmMbAccJwt: () => ({ sub: 'b', exp: 4600, picture: '' }),
-        lmMbAccById: (id) => id === account.id ? account : null,
+        lmMbAccById: (id) => id === account.id ? account : baseBank && id === baseBank.id ? baseBank : null,
         lmMbAccValid: (a, now) => a.exp - 120000 > now,
         lmMbAccSecondaryUser: (id) => id === account.id && otherOwns ? 'P2' : '',
         lmMbProfileIdx: () => 0,
@@ -380,6 +381,29 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     ready();
     app._lmQuickWake(lm);
     check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
+    // Auto's original snapshot must not override a newer bank invalidation.
+    baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 0, rev: 2 };
+    binding = null;
+    const invalidGuest = apply() && m.accessToken === null;
+    ready();
+    check('Profile P1 Auto: an invalidated bank account cannot be restored from an older retained credential', invalidGuest && m.accessToken === null && hello(p) === '0');
+    // A real renewed bank record is usable. Explicit removal invalidates only the
+    // future Auto choice, not a live socket or an unrelated assigned account.
+    baseBank.exp = 4.6e6;
+    const renewed = apply() && m.accessToken === 'base-fb';
+    ready();
+    binding = { k: 'acc', id: 'g:b' };
+    const temporary = apply() && m.accessToken === 'jwt.b';
+    ready();
+    const beforeRemove = connections.length;
+    baseBank = null;
+    if (typeof p.s['lmMbPaccMainRemoved'] === 'function')
+        call(p, 'lmMbPaccMainRemoved', 'f:42');
+    const untouched = connections.length === beforeRemove && m.accessToken === 'jwt.b' && lm['loginConfirmed'] === true;
+    binding = null;
+    const removedGuest = apply() && m.accessToken === null;
+    ready();
+    check('Profile P1 Auto: removal does not disconnect the current account and cannot revive the removed saved login', renewed && temporary && untouched && removedGuest && m.accessToken === null);
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */

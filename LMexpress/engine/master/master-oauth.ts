@@ -877,7 +877,7 @@
     /* Profile selection uses the existing main login owner. Keep its manually selected
      * account in memory while an explicit profile is in effect; never persist another token
      * or replace the saved Auto login intent in storeObjectInfo. */
-    type PaccMainCredential = { id: string; provider: 'google' | 'facebook'; token: string; exp: number; picture: string; name: string };
+    type PaccMainCredential = { id: string; provider: 'google' | 'facebook'; token: string; exp: number; picture: string; name: string; banked?: boolean };
     var paccMainBase: PaccMainCredential | null | undefined;
     var paccMainChanging = false;
     var paccMainSeq = -1;
@@ -898,12 +898,17 @@
         paccMainActiveRev = undefined;
         paccMainBlockedPlay = false;
     }
+    // Removing a saved account must not resurrect its earlier Auto snapshot. The current
+    // connection still owns its login; this only changes the future Auto choice.
+    self.lmMbPaccMainRemoved = function (id: string): void {
+        if (paccMainBase && paccMainBase.id === id) paccMainBase = null;
+    };
     function paccMainCredential(): PaccMainCredential | null {
         var id = lmMbAccMainId(), token = master.accessToken;
         if (!id || !token || (master.context !== 'google' && master.context !== 'facebook')) return null;
         var provider: 'google' | 'facebook' = master.context === 'google' ? 'google' : 'facebook', p = provider === 'google' ? lmMbAccJwt(token) : null;
         var exp = p && typeof p.exp === 'number' ? p.exp * 1000 : master._lmFbExpiresAt || (master._tokenTime || 0) + LM_MB_ACC_OLD_AGE;
-        return { id: id, provider: provider, token: token, exp: exp,
+        return { id: id, provider: provider, token: token, exp: exp, banked: !!lmMbAccById(id),
             picture: options.userInfo && options.userInfo.picture || '', name: options.userInfo && typeof options.userInfo['name'] === 'string' ? options.userInfo['name'] : '' };
     }
     function paccMainBank(id: string): PaccMainCredential | null {
@@ -986,7 +991,9 @@
         if (b && b.k === 'acc') {
             next = current && current.id === b.id ? current : paccMainBank(b.id);
         } else if (!b && base) {
-            next = paccMainBank(base.id) || (base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
+            // An existing bank record is authoritative, including its invalidation.
+            // Only a genuinely unbanked main login may use the retained snapshot.
+            next = paccMainBank(base.id) || (!base.banked && !lmMbAccById(base.id) && base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
         }
         // The saved assignment survives a Guest fallback. Do not displace any live owner.
         if (next && lmMbAccSecondaryUser(next.id)) next = null;

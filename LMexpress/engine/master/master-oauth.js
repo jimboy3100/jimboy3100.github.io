@@ -986,13 +986,19 @@
         paccMainActiveRev = undefined;
         paccMainBlockedPlay = false;
     }
+    // Removing a saved account must not resurrect its earlier Auto snapshot. The current
+    // connection still owns its login; this only changes the future Auto choice.
+    self.lmMbPaccMainRemoved = function (id) {
+        if (paccMainBase && paccMainBase.id === id)
+            paccMainBase = null;
+    };
     function paccMainCredential() {
         var id = lmMbAccMainId(), token = master.accessToken;
         if (!id || !token || (master.context !== 'google' && master.context !== 'facebook'))
             return null;
         var provider = master.context === 'google' ? 'google' : 'facebook', p = provider === 'google' ? lmMbAccJwt(token) : null;
         var exp = p && typeof p.exp === 'number' ? p.exp * 1000 : master._lmFbExpiresAt || (master._tokenTime || 0) + LM_MB_ACC_OLD_AGE;
-        return { id: id, provider: provider, token: token, exp: exp,
+        return { id: id, provider: provider, token: token, exp: exp, banked: !!lmMbAccById(id),
             picture: options.userInfo && options.userInfo.picture || '', name: options.userInfo && typeof options.userInfo['name'] === 'string' ? options.userInfo['name'] : '' };
     }
     function paccMainBank(id) {
@@ -1089,7 +1095,9 @@
             next = current && current.id === b.id ? current : paccMainBank(b.id);
         }
         else if (!b && base) {
-            next = paccMainBank(base.id) || (base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
+            // An existing bank record is authoritative, including its invalidation.
+            // Only a genuinely unbanked main login may use the retained snapshot.
+            next = paccMainBank(base.id) || (!base.banked && !lmMbAccById(base.id) && base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
         }
         // The saved assignment survives a Guest fallback. Do not displace any live owner.
         if (next && lmMbAccSecondaryUser(next.id))
