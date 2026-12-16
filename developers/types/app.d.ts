@@ -389,7 +389,7 @@ interface LmApplication {
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
     /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
-    _lmTgSeen(tp: LmTeamMate): boolean;
+    _lmTgSeen(tp: { positionInitialized?: boolean; _lmNoDot?: boolean }): boolean;
     /* #257 TT-R12: the kept position is there, fresh and (with his entry on the team list) of a verified place */
     _lmTgUsable(): boolean;
     /* #257 TT-R04: the kept position in the drawn world frame (Expanding Land's raw coordinates kept), the one conversion; the target point from it; the distance shown (NaN: none), measured at most every 250 ms */
@@ -776,7 +776,7 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
  * whether that sum is of one proven send (false: a held total, the newest block alone, an inferred pair, a send that
  * may still get a block or one whose other version is of an older send; #255 R12 the team list and the Team Target
  * show such a total with a leading ~) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean; _lmFrameVerified?: boolean; _lmMassUnknown?: boolean; _elRawCoords?: boolean }
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean; positionInitialized?: boolean; _lmMassUnknown?: boolean; _elRawCoords?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;
