@@ -895,11 +895,37 @@ if (groups.on()) {
     pwin['LMHudEditor'] = { owns: (id: string) => id === 'minimap' };
     const other = place(rect(1000, 10, 200, 550), 530);
     delete pwin['LMHudEditor'];
+    /* #276 A4-HUD-01: a layout that moves the minimap to the left column leaves the clock below the leaderboard (it went
+     * to top 0, behind the leaderboard); a layout that then places the clock takes it from behind (its z-index -1 stayed) */
+    const mmAt = mmEl.getBoundingClientRect;
+    mmEl.getBoundingClientRect = () => rect(10, 12, 240, 264);
+    const movedMm = place(rect(1000, 10, 200, 550), 530) + (clockEl.style as Record<string, string>)['zIndex'];
+    mmEl.getBoundingClientRect = mmAt;
+    (clockEl.style as Record<string, string>)['zIndex'] = '-1';
+    pwin['LMHudEditor'] = { owns: (id: string) => id === 'time' };
+    place(rect(1000, 10, 200, 550), 530);
+    const ownedZ = (clockEl.style as Record<string, string>)['zIndex'];
+    delete pwin['LMHudEditor'];
+    check('#276 A4-HUD-01 clock: a minimap moved to another column is no limit (below the leaderboard, not behind it); a layout Time place clears the fit\'s z-index -1 (' + movedMm + ' ' + JSON.stringify(ownedZ) + ')',
+        movedMm === '564px|' && ownedZ === '', movedMm + ' ' + ownedZ);
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
     const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
     check('clock place: below the leaderboard, else just above the minimap rows (never beside the minimap, owner 2026-12-15), its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
         J(places3) === J(['564px|', '576px|', '530px|', '576px|', '530px|', '552px|', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
+}
+/* #276 A4-HUD-12: the HUD editor's layout list drawn again (Save As, a language change) disarms Delete (the real fillLayouts):
+ * an armed confirmation for layout A deleted the newly saved B, or A behind a plain Delete label */
+{
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const fc: Record<string, unknown> = {};
+    vm.createContext(fc);
+    vm.runInContext('var delArm = 9000, delFor = "A", curName = "B";\n' +
+        'function el() { return { value: "", children: [], textContent: "delSure", disabled: false, get firstChild() { return this.children[0] || null; }, appendChild(c) { this.children.push(c); }, removeChild(c) { this.children.splice(this.children.indexOf(c), 1); } }; }\n' +
+        'var layoutSel = el(), delBtn = el(); function heUiNeed(v) { return v; } function mk(_t, _c, x) { var o = el(); o.textContent = x; return o; } function heT(k) { return k; } function t(k) { return k; }\n' +
+        'var HE = { list() { return ["A", "B"]; }, get(n) { return { name: n }; } };\n' + hs.symbol('fillLayouts') + '\nfillLayouts();', fc);
+    const disarmed = vm.runInContext('[delArm, delFor, delBtn.textContent, layoutSel.value].join("|")', fc) as string;
+    check('#276 A4-HUD-12: the HUD editor layout list drawn again disarms Delete and shows its plain label (' + disarmed + ')', disarmed === '0||del|B', disarmed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();
@@ -6022,14 +6048,14 @@ if (groups.on()) {
         '  toastr: { clear() { cleared++; } }, LM: { ui: { windowControl: function (o) { return new LmWindowControl(o); } } } };\n' +
         'var window = W, document = { activeElement: null, body: null }, D = { body: el(), head: el() };\n' +
         'var root = null, panel = null, frames = {}, guideX = null, guideY = null, hintT = 0, selected = "", drag = null, pdrag = null;\n' +
-        'var menuWasOpen = false, hint = null, escAt = 0, escSig = "", userMoved = false, listEl = null, escCtl = null, HINT_OPTS = {};\n' +
+        'var fro = null, froEls = [], froRaf = 0, menuWasOpen = false, hint = null, escAt = 0, escSig = "", userMoved = false, listEl = null, escCtl = null, HINT_OPTS = {};\n' +
         'var HE = { active() { return ""; }, setPreview() { }, refreshNow() { } };\n' +
         'function mk() { return el(); } function buildPanel() { return el(); } function heUiNeed(v) { return v; } function injectStyle() { } function menuOpen() { return false; }\n' +
         'function showGrid() { } function loadLayout() { } function dockPanel() { } function placeFrames() { } function renderList() { } function clampPanel() { }\n' +
         'function endDrag() { } function moveDrag() { } function select() { } function inFront() { return false; } function dirty() { return false; } function sig() { return ""; }\n' +
         'function t(k) { return k; } function toast() { return {}; }\n' +
         ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mc.symbol(n)).join('\n') + '\n' +
-        ['/isOpen', '/stopGame', '/escKey', '/onKey', '/onResize', '/open', '/close'].map((n) => hs.symbol(n)).join('\n'), lc, { filename: 'hudeditor-ui.js#open' });
+        ['/isOpen', '/stopGame', '/escKey', '/onKey', '/onResize', '/open', '/close', '/unwatchFrames'].map((n) => hs.symbol(n)).join('\n'), lc, { filename: 'hudeditor-ui.js#open' });
     const at = (): string => vm.runInContext('wl.map(function (x) { return x[0]; }).join() + "|" + Object.keys(live).length + "|" + closeRoute.list.length + "|" + D.body.children.length + "|" + isOpen()', lc) as string;
     const base = at(), seen: string[] = [];
     for (let i = 0; i < 3; i++) {

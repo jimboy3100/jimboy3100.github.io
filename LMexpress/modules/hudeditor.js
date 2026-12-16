@@ -711,6 +711,9 @@
             return;
         var c = comps();
         if (!c || !hasWork(c)) {
+            /* #276 A4-HUD-07: a layout that drew boxes elsewhere ends: the phone controls placed around them follow
+             * (a box placed by CSS alone has no transform to put back, and no ResizeObserver sees a place change) */
+            var drew = !!(styleEl && styleEl.parentNode && styleEl.textContent);
             if (styleEl && styleEl.parentNode)
                 styleEl.parentNode.removeChild(styleEl);
             styleEl = null;
@@ -720,7 +723,7 @@
             }
             watch([]);
             eff = {};
-            if (restoreAll(null))
+            if (restoreAll(null) || drew)
                 phoneRefit();
             lbRefit(null);
             return;
@@ -1107,7 +1110,15 @@
         selEl = D.createElement('select');
         selEl.className = 'form-control';
         selEl.style.cssText = 'width:auto;min-width:120px;max-width:180px;display:inline-block;height:30px;padding:2px 6px';
-        selEl.addEventListener('change', function () { api.applyLayout(heNeed(selEl).value); });
+        /* #276 A4-HUD-11: a choice that cannot be saved changes nothing: the picker shows the active layout again */
+        selEl.addEventListener('change', function () {
+            if (api.applyLayout(heNeed(selEl).value))
+                return;
+            syncSelect();
+            var u = W.LM && W.LM.ui;
+            if (u && typeof u.toast === 'function')
+                u.toast('warning', typeof W.lmT === 'function' ? W.lmT('modules.hudeditorui.saveFail') : 'saveFail');
+        });
         var btn = D.createElement('button');
         btn.type = 'button';
         btn.id = 'lm-he-open';

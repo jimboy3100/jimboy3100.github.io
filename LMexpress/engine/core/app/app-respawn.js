@@ -573,6 +573,7 @@
         autoResp() {
             if (!this._lmAutoRespawnDue())
                 return;
+            this._lmAutoRespRefused = false;
             /* a Quick Respawn on the way owns this respawn: no second Play beside it (#270 RESP-06); the death
              * menu waits for it as for auto-respawn's own Play (no fade over the respawn) */
             if (this._lmQuickReq) {
@@ -594,9 +595,11 @@
             }
             /* #270 RESP-10: only a Play really pressed puts the death menu off (the death callers run showMenu right
              * after this: the menu owner waits for the respawn); none pressed (no enabled Play button): the manual
-             * death menu comes at once */
-            if (!pressed)
+             * death menu comes at once; #276 A4-HUD-08: and this death's Game Over card (match-results.js) */
+            if (!pressed) {
+                this._lmAutoRespRefused = true;
                 return;
+            }
             this._lmMenuAwaitRespawn(!bg);
             /* the card of the life it replaces goes (#270 RESP-02) */
             var goLm = window.legendmod;
@@ -665,8 +668,11 @@
             a._lmQuickWake(d.conn); });
         H.on('connectionCloseEnd', function (d) { var a = window.application; if (a)
             a._lmQuickWake(d.conn); });
-        H.on('spawnAcked', function (d) { var a = window.application; if (a)
-            a._lmQuickNotifySpawn(d.conn); });
+        /* #276 A4-HUD-08: a new life ends a refused auto-respawn's note */
+        H.on('spawnAcked', function (d) { var a = window.application; if (a) {
+            a._lmAutoRespRefused = false;
+            a._lmQuickNotifySpawn(d.conn);
+        } });
         H.on('playCancelled', function (d) { var a = window.application; if (a)
             a._lmQuickCancel(d.why); });
         H.on('captchaPending', function (d) { var a = window.application; if (a)

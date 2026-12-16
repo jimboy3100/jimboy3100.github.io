@@ -259,6 +259,14 @@
         }
         if (ty === 'click' || ty === 'contextmenu')
             return;
+        /* #276 A4-HUD-10: an open row not drawn (a HUD layout hides the minimap it stands on) closes without taking
+         * the press: nothing on screen to dismiss */
+        var shownName = openName(), shownRow = shownName ? document.querySelector(PANELS[shownName].sel) : null;
+        if (shownRow && typeof shownRow.getClientRects === 'function' && !shownRow.getClientRects().length) {
+            closeAll();
+            if (!anyOpen())
+                return;
+        }
         /* each open disclosure by its own inside: a press in a row closes the Team Target actions, and back */
         var outRow = !!openName() && !(t && t.closest(INSIDE));
         var outTarget = targetOpen() && !(t && t.closest(TARGET_INSIDE));
@@ -425,7 +433,8 @@
     var WRAP_SLACK = 0.5;
     /* #228: the Team Target box's lines too (the teammate and its distance, shown only with a selected teammate), not its open
      * actions: those keep off the toolbar themselves (app-targeting.js), and with them the box left the toolbar no place */
-    var OBSTACLES = '#leaderboard-hud, #top5-hud, #stats-hud, #time-hud, #target-panel-hud, #target-player, #target-summary';
+    /* #276 A4-HUD-09: the phone's compact stats line (#lm-stats) too */
+    var OBSTACLES = '#leaderboard-hud, #top5-hud, #stats-hud, #lm-stats, #time-hud, #target-panel-hud, #target-player, #target-summary';
     var fitTimer = 0;
     /** @param {Element | null} el */
     function shownRect(el) {

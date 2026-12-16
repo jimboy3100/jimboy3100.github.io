@@ -1132,6 +1132,22 @@
             if (boxes)
                 CATEGORIES.forEach(function (c) { if (ntNeed(boxes)[c])
                     ntNeed(boxes)[c].checked = !!ntNeed(prefs).muted[c]; });
+            /* #276 A4-HUD-13: and the category / type filters another tab chose (saveNow adopts them): the selects show the
+             * filter the list uses, the list follows once when one changed */
+            var pn = this.panel, changed = false;
+            if (pn && typeof pn.querySelector === 'function') {
+                var cs = pn.querySelector('.lmn-cat'), ts = pn.querySelector('.lmn-type');
+                if (cs && cs.value !== ntNeed(prefs).cat) {
+                    cs.value = ntNeed(prefs).cat;
+                    changed = true;
+                }
+                if (ts && ts.value !== ntNeed(prefs).type) {
+                    ts.value = ntNeed(prefs).type;
+                    changed = true;
+                }
+            }
+            if (changed && pn && pn.style.display !== 'none')
+                this.renderList();
         },
         /* another language: the panel is built again (open again if it was open), the bell retitled */
         relabel: function () {
@@ -1325,6 +1341,19 @@
                 var big = r.width * r.height > area * 0.3 || tag === 'CANVAS' && r.width >= w * 0.9;
                 if (r.width >= 1 && r.height >= 1 && onScreen && !big) {
                     out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+                    /* #276 A4-HUD-03: its children drawn outside it count too (the minimap's open button rows and its
+                     * picture-in-picture button stand above it); the first 16, inside the same budget */
+                    var ks = c.children;
+                    for (var j = 0; j < ks.length && j < 16 && budget > 0; j++) {
+                        budget--;
+                        var q = ks[j].getBoundingClientRect();
+                        if (!(q.width >= 1 && q.height >= 1) || (q.left >= r.left && q.top >= r.top && q.right <= r.right && q.bottom <= r.bottom))
+                            continue;
+                        var qs = root.getComputedStyle(ks[j]);
+                        if (qs.visibility === 'hidden' || Number(qs.opacity) === 0)
+                            continue;
+                        out.push({ left: q.left, top: q.top, right: q.right, bottom: q.bottom });
+                    }
                     continue;
                 }
                 if (depth < 4 && tag !== 'CANVAS' && tag !== 'VIDEO' && tag !== 'IFRAME')

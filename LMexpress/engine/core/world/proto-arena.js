@@ -392,7 +392,8 @@
                             return;
                         }
                         /* the effective auto-respawn policy (#270 RESP-03), as the card's own (showSessionStats) */
-                        var _lmAutoDue = window.application && typeof window.application._lmAutoRespawnDue === 'function' ? window.application._lmAutoRespawnDue() : !!defaultmapsettings.autoResp;
+                        /* #276 A4-HUD-08: not when its Play found no button (_lmAutoRespRefused): the death menu comes */
+                        var _lmAutoDue = window.application && typeof window.application._lmAutoRespawnDue === 'function' ? window.application._lmAutoRespawnDue() && !window.application._lmAutoRespRefused : !!defaultmapsettings.autoResp;
                         if (!_lmAutoDue && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
                             if (!owns())
                                 return;
