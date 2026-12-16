@@ -447,7 +447,7 @@ interface LmFreezeIncident {
  * and long tasks (where the browser reports them) */
 interface LmFreezeScopeStat {
     stage: string; stageId: number; role: string; inclusiveMs: number; exclusiveMs: number; overlapMs: number;
-    parentStage?: string; failed?: boolean;
+    parentStage?: string; failed?: boolean; measurementFrame?: string;
 }
 interface LmFreezeAnalysis {
     stallMs: number; stalls: number; measuredMs: number; unattributedMs: number;
@@ -474,6 +474,8 @@ interface LmFreezeReport {
 }
 interface LmFreezeRecorder {
     readonly on: boolean;
+    readonly diagnosticOnly?: boolean;
+    setDiagnosticEnabled?(on: boolean): void;
     /* triggerMs 50..5000 (250), maxIncidents 1..8 (4), preMs 1000..5000 (5000), postMs 500..2000 (2000) */
     start(o?: { triggerMs?: number; maxIncidents?: number; preMs?: number; postMs?: number; jsProfiler?: boolean }): void;
     stop(): void;

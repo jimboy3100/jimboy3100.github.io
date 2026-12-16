@@ -1239,23 +1239,24 @@
         const renderFrameList = (list, mapped, totalCount) => {
             const boxEl = make('div');
             for (const f of list.slice(0, 10)) {
-                const pl = mapped.find((p) => p.frame === f) || places.find((p) => p.frame === f);
+                const pl = mapped.find((p) => p.frame === f);
+                const framePin = pl && /^[0-9a-f]{40}$/.test(pl.commit || '') ? pl.commit : '';
                 const rowEl = make('div');
-                const lnk = pin ? blobLink(pin, f.split(' ')[0] || '', f) : null;
+                const lnk = framePin ? blobLink(framePin, f.split(' ')[0] || '', f) : null;
                 if (lnk)
                     rowEl.appendChild(lnk);
                 else
                     rowEl.appendChild(make('span', f));
                 if (pl && pl.module) {
                     rowEl.appendChild(make('span', ' -> '));
-                    const ml = pin ? blobLink(pin, pl.module, pl.module) : null;
+                    const ml = framePin ? blobLink(framePin, pl.module, pl.module) : null;
                     rowEl.appendChild(ml || make('span', pl.module));
                 }
                 if (pl && pl.ts) {
                     rowEl.appendChild(make('span', ' (TS: '));
-                    const tl = pin ? blobLink(pin, pl.ts, pl.ts) : null;
+                    const tl = framePin ? blobLink(framePin, pl.ts, pl.ts) : null;
                     rowEl.appendChild(tl || make('span', pl.ts));
-                    rowEl.appendChild(make('span', ')'));
+                    rowEl.appendChild(make('span', pl.artifactVerified ? '; artifact verified)' : '; version-only / unverified)'));
                 }
                 boxEl.appendChild(rowEl);
             }
@@ -1278,39 +1279,64 @@
                         ? NA + ' (no first-party detection frames in this sample)'
                         : first ? NA + ' (browser reported no first-party frames)' : NA + ' (' + i.cls + ' class omits stacks)';
         if (hasExc && ss) {
-            const excEl = renderFrameList(ss.exceptionFrames, (ssPlaces && ssPlaces.exception) || places, ss.exceptionTotal);
+            const excEl = renderFrameList(ss.exceptionFrames, (ssPlaces && ssPlaces.exception) || [], ss.exceptionTotal);
             line(dl, t('d.stackOriginal', 'Original caught/uncaught stack'), excEl);
             if (ss.causeFrames && ss.causeFrames.length) {
                 const causeWrap = make('div');
                 ss.causeFrames.forEach((cf, idx) => {
-                    const mappedC = (ssPlaces && ssPlaces.cause && ssPlaces.cause[idx]) || places;
+                    const mappedC = (ssPlaces && ssPlaces.cause && ssPlaces.cause[idx]) || [];
                     causeWrap.appendChild(make('div', 'Cause #' + fmt(idx + 1) + ':'));
                     causeWrap.appendChild(renderFrameList(cf, mappedC));
                 });
                 line(dl, t('d.stackCause', 'Cause stack frames'), causeWrap);
             }
             if (hasDet) {
-                line(dl, t('d.stackCode', 'Detection-site call chain'), renderFrameList(ss.detectorFrames, (ssPlaces && ssPlaces.detector) || places));
+                line(dl, t('d.stackCode', 'Detection-site call chain'), renderFrameList(ss.detectorFrames, (ssPlaces && ssPlaces.detector) || []));
             }
         }
         else {
             const primaryFrames = hasDet && ss ? ss.detectorFrames : frames;
-            const primaryPlaces = hasDet && ssPlaces && ssPlaces.detector ? ssPlaces.detector : places;
+            const primaryPlaces = hasDet ? (ssPlaces && ssPlaces.detector) || [] : places;
             const stack = renderFrameList(primaryFrames, primaryPlaces, first ? i.stackTotal : undefined);
             const stackLabel = isCode && primaryFrames.length ? t('d.stackCode', 'Detection-site call chain') : t('d.stack', 'First-party stack');
             line(dl, stackLabel, stack.children.length ? stack : missingStackReason);
         }
         if (ss && ss.asyncOriginFrames && ss.asyncOriginFrames.length) {
-            line(dl, t('d.stackAsync', 'Async initiation stack'), renderFrameList(ss.asyncOriginFrames, (ssPlaces && ssPlaces.asyncOrigin) || places));
+            line(dl, t('d.stackAsync', 'Async initiation stack'), renderFrameList(ss.asyncOriginFrames, (ssPlaces && ssPlaces.asyncOrigin) || []));
         }
         const excTypeShown = (ss && ss.exceptionType) || i.errType;
         line(dl, t('d.errType', 'Exception class'), excTypeShown ? excTypeShown + (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : '')
             : (first ? NA : 'not applicable (boundary event / no thrown Error)'));
-        if (place0 && (place0.module || place0.ts)) {
+        if (place0 && (place0.module || place0.ts) && !place0.artifactVerified) {
             const tsResolved = place0.ts && /:\d+(?::\d+)?$/.test(place0.ts);
             const mapSummary = (place0.module ? place0.module + ' ' : '') + (place0.ts ? '(' + place0.ts + (tsResolved ? '' : '; TS line ' + NA) + ')' : '');
             line(dl, t('d.mapping', 'Mapped module & TS location'), mapSummary.trim());
         }
+        const exact = hasExc && ss && ssPlaces ? (ssPlaces.exception || []).find(p => p.frame === ss.exceptionFrames[0] && p.artifactVerified)
+            : first && !ss ? places.find(p => p.frame === frames[0] && p.artifactVerified) : undefined;
+        const measured = (i.freezeSummary?.topScopes || []).slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
+        const detected = (ssPlaces?.detector || places).find(p => p.artifactVerified);
+        const exactPlace = exact || (measured && measured.measurementFrame ? (i.freezeScopePlaces || []).find(p => p.frame === measured.measurementFrame && p.artifactVerified) : undefined) || detected;
+        const locBox = make('div');
+        if (exactPlace && exactPlace.commit) {
+            const kind = exact ? 'Observed throwing location: ' : measured && exactPlace.frame === measured.measurementFrame ? 'Measured operation boundary: ' : 'Detection location: ';
+            locBox.appendChild(make('span', kind));
+            locBox.appendChild(blobLink(exactPlace.commit, exactPlace.ts, exactPlace.ts) || make('span', exactPlace.ts));
+        }
+        else
+            locBox.appendChild(make('span', 'Unavailable: matching artifact and TypeScript map not established.'));
+        line(dl, 'Exact TypeScript location', locBox);
+        const causeBox = make('div');
+        if (hasExc || (first && frames.length))
+            causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
+        else if (measured && measured.exclusiveMs > 0) {
+            causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is an observed operation, not proof of the underlying cause.'));
+            if (measured.measurementFrame)
+                causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
+        }
+        else
+            causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
+        line(dl, 'Root-cause evidence', causeBox);
         const other = make('div');
         const varList = (i.variants || []).slice(0, 3);
         if (varList.length) {
@@ -1327,7 +1353,7 @@
             line(dl, t('d.variants', 'Other caller chains'), other.children.length ? other : 'none');
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
         if (pin && i.sampleBuild) {
-            const a = make('a', i.sampleBuild + ' (' + pin.slice(0, 8) + ')');
+            const a = make('a', i.sampleBuild + ' (' + pin.slice(0, 8) + ')' + (place0?.artifactVerified ? ' [artifact verified]' : ' [version-only / unverified]'));
             a.setAttribute('href', REPO + 'commit/' + pin);
             a.setAttribute('target', '_blank');
             a.setAttribute('rel', 'noopener noreferrer');
@@ -1533,6 +1559,7 @@
                 releaseCommit: pin || '',
                 sourceMapping: i.sourceMapping || '',
                 metaBuild: i.metaBuild || '',
+                sampleRevision: i.sampleRevision || '', metaRevision: i.metaRevision || '', metaReleaseCommit: i.metaReleaseCommit || '',
                 metaContext: i.metaContext || '',
                 sampleContext: i.sampleContext || '',
                 contexts: i.contexts || {},
@@ -1558,6 +1585,7 @@
                 missingReason: frames.length || hasExc || hasDet ? '' : missingStackReason
             },
             freezeSummary: i.freezeSummary || null,
+            freezeScopePlaces: i.freezeScopePlaces || [],
             state: Object.keys(stateRuntime).length ? stateRuntime : null,
             settings: setSnap,
             coarseStateSettings: Object.keys(stateSettings).length ? stateSettings : null,

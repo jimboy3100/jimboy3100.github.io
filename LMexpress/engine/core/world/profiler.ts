@@ -1382,4 +1382,6 @@ function pickPlayerCellBySize(players: ArrayLike<LmCell | null | undefined> | nu
 
 window._lmG2Tag = _lmG2Tag;
 window.pickPlayerCellBySize = pickPlayerCellBySize;
+/* Diagnostics may have been enabled before this owner finished loading. */
+try { if (window.lmDiag && window.lmDiag.enabled() && window.clientProfiler.freeze.setDiagnosticEnabled) window.clientProfiler.freeze.setDiagnosticEnabled(true); } catch (e) { }
 window._lmCore_profiler = true;

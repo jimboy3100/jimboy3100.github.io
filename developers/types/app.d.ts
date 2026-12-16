@@ -89,6 +89,7 @@ interface LmDiagFreezeScope {
     overlapMs: number;
     parentStage?: string;
     failed?: boolean;
+    measurementFrame?: string;
 }
 interface LmDiagFreezeSummary {
     stallMs: number;
@@ -165,6 +166,7 @@ interface LmDiagApi {
     asyncOrigin?(owner: string, operation: string, ep?: number): LmDiagAsyncOrigin | null;
     /* #264 DCE-21: privacy-projected complete player configuration snapshot */
     buildConfig?(): LmDiagConfiguration;
+    scopeFrame?(): string;
     /* #264 DCE-16C / DCE-17A: local reviewed debug dossier export (optional UI preview) */
     exportReport?(directCopy?: boolean): void;
     /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */

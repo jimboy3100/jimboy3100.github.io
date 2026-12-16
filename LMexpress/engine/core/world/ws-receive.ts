@@ -21,6 +21,9 @@
             /* the main connection's receive and cb in the role timing (core/world/profiler-net.js; off:
              * this one check); the finally reports it also when the family's reading throws */
             var _lmNp = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null, _lmRxT = _lmNp ? _lmNp.receive(this) : -1;
+            var _lmFz = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFs = 0;
+            try { if (_lmFz && _lmFz.diagnosticOnly && _lmFz.enterScope) _lmFs = _lmFz.enterScope(0, 0); } catch (e) { }
             try {
                 /* when the page handled the last message (the play gate, lmPlayBlockReason) */
                 var _lmNd = this._lmND;
@@ -44,6 +47,7 @@
                     if (this._lmConnState === 'handshaking') this._lmConnRx();
                 }
             } finally {
+                try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFs); } catch (e) { }
                 if (_lmPhysicsTrace) {
                     try { _lmPhysicsTrace.afterReceive(this); }
                     catch (e) { if (window.LMPhysicsCapture === _lmPhysicsTrace) window.LMPhysicsCapture = undefined; }
