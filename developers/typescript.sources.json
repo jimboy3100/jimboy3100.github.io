@@ -1687,6 +1687,10 @@
       "output": "LMexpress/addons/Voicechat.user.js"
     },
     {
+      "source": "LMexpress/addons/legend-voice.user.ts",
+      "output": "LMexpress/addons/legend-voice.user.js"
+    },
+    {
       "source": "LMexpress/addons/expanding-land.user.ts",
       "output": "LMexpress/addons/expanding-land.user.js"
     },

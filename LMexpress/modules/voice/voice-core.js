@@ -605,6 +605,8 @@ var LmVoiceCoreLib = (function () {
             this.videoRebuilt = new Map();
             this.videoRecheckTimers = new Map();
             this.playbackBlocked = false;
+            // the speaker volume of every person together (0-1), times each person's own volume (#246 userscript)
+            this.outputVolume = 1;
             this.confirmTimer = null;
             this.offRetryTimer = null;
             // Show who is speaking (received audio level only): the nicks published last, the poll timer,
@@ -1047,6 +1049,14 @@ var LmVoiceCoreLib = (function () {
                 p.volume = vol;
                 this.syncAudioOutput(p);
             }
+            this.onUpdateFn();
+        }
+        setOutputVolume(value) {
+            if (!isFinite(value))
+                return;
+            this.outputVolume = Math.max(0, Math.min(1, value));
+            var self = this;
+            this.peers.forEach(function (p) { self.syncAudioOutput(p); });
             this.onUpdateFn();
         }
         setPeerMuted(id, muted) {
@@ -1495,7 +1505,7 @@ var LmVoiceCoreLib = (function () {
             this.onUpdateFn();
         }
         syncAudioOutput(p) {
-            p.audio.volume = p.volume;
+            p.audio.volume = p.volume * this.outputVolume;
             p.audio.muted = this.deafened || p.localMuted || this.isBlockedNickFn(p.nick);
         }
         updateTracks() {
