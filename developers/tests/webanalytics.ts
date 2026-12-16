@@ -75,7 +75,7 @@ function beaconRun(opts: { host: string; path?: string; protocol?: string; gpc?:
     const pages = ['index.html', 'play.html', 'privacy.html', 'skins/index.html', 'nicks/index.html', 'changelog.html', 'LMmobile/index.html', 'tools/delta-legendmod-converter/index.html', 'releases/v3709.html'];
     const counts = pages.map((p) => (read(p).match(/lib\/lm-web-analytics\.js/g) || []).length);
     check('pages: each public entry page loads lib/lm-web-analytics.js once', counts.every((n) => n === 1), Object.fromEntries(pages.map((p, i) => [p, counts[i]])));
-    const excluded = ['monitor/index.html', 'monitor/history.html', 'monitor/website.html', 'voice/index.html', 'faq.html', 'Lc/auth/discord/relay.html', 'LMexpress/engine/captcha.html'];
+    const excluded = ['monitor/index.html', 'monitor/history.html', 'monitor/website.html', 'faq.html', 'Lc/auth/discord/relay.html', 'LMexpress/engine/captcha.html'];
     check('pages: Monitor, voice rooms, redirects, OAuth relay and captcha frames do not load it', excluded.every((p) => !/lm-web-analytics|cloudflareinsights/.test(read(p))));
     check('play.html: the loader is deferred and optional (the agar.io loaders never wait for it)',
         /<script src="https:\/\/www\.legendmod\.ml\/lib\/lm-web-analytics\.js" defer data-optional><\/script>/.test(read('play.html')));

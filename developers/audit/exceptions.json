@@ -55,6 +55,7 @@
     ],
     "historicalRoots": [],
     "missingAllowed": [
+        { "from": "LMexpress/addons/legend-voice.user.*", "paths": ["voice/"], "why": "the userscript's @namespace (with @name it identifies the installed script, so updates keep reaching installed copies); not a link: the Legend Voice page voice/ was deleted on the owner's order of 2026-12-16" },
         { "from": "agarscripts/goodoldlegendmod.user.js", "paths": ["legendmod.js", "legend.sniff.js", "legend.sniff2.js", "legend.sniff3.js"], "why": "the v3.1 userscript, kept for history; those files moved long ago" },
         { "from": "agarscripts/legendmod.user.js", "paths": ["old/oldskins.js", "AjaxData/accesstoken.html"], "why": "old userscript, kept for history" },
         { "from": "ogario/protocols/MultiOgar.md", "paths": ["ogario/ogario.test.v4.js"], "why": "protocol notes linking a test build that was removed" },
