@@ -54,15 +54,26 @@ async function publicGithubJson(route: string): Promise<unknown> {
 }
 async function publicFindVersionCommit(build: string): Promise<string | null> {
   if (!/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build)) return null;
-  const title = 'Version ' + build;
-  if (GITHUB_TOKEN) {
-    const found = await githubCall('GET', '/search/commits?q=' + encodeURIComponent('"' + title + '" repo:' + REPO)) as { items?: Array<{ sha: string; commit?: { message?: string } }> };
-    const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
-    return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
+  const titles = ['Version ' + build];
+  if (/^\d{1,2}\.\d{1,2}$/.test(build)) {
+    const padded = 'Version ' + Number(build).toFixed(3);
+    if (titles.indexOf(padded) < 0) titles.push(padded);
   }
-  const commits = await publicGithubJson('/repos/' + REPO + '/commits?per_page=100') as Array<{ sha: string; commit?: { message?: string } }>;
-  const hit = (Array.isArray(commits) ? commits : []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
-  return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
+  if (GITHUB_TOKEN) {
+    for (const title of titles) {
+      const found = await githubCall('GET', '/search/commits?q=' + encodeURIComponent('"' + title + '" repo:' + REPO)) as { items?: Array<{ sha: string; commit?: { message?: string } }> };
+      const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
+      if (hit && /^[0-9a-f]{40}$/.test(hit.sha)) return hit.sha;
+    }
+    return null;
+  }
+  for (let page = 1; page <= 3; page++) {
+    const commits = await publicGithubJson('/repos/' + REPO + '/commits?per_page=100&page=' + page) as Array<{ sha: string; commit?: { message?: string } }>;
+    if (!Array.isArray(commits) || !commits.length) break;
+    const hit = commits.find(i => titles.indexOf(String((i.commit && i.commit.message) || '').split('\n')[0] || '') >= 0);
+    if (hit && /^[0-9a-f]{40}$/.test(hit.sha)) return hit.sha;
+  }
+  return null;
 }
 async function publicReadFileAt(sha: string, file: string): Promise<string | null> {
   if (!/^[0-9a-f]{40}$/.test(sha) || !/^[A-Za-z0-9._/-]{1,200}$/.test(file) || file.split('/').some(s => s === '' || s === '.' || s === '..')) return null;
