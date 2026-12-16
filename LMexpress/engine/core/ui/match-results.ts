@@ -577,18 +577,12 @@
                 ctx.fillStyle = accent;
                 ctx.fillRect(0, 0, W, 5);
 
-                /* "LEGEND MOD" header */
-                ctx.fillStyle = mc;
-                ctx.font = 'bold 18px "Segoe UI", Arial, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.letterSpacing = '4px';
-                ctx.fillText('☠ LEGEND MOD', W / 2, 50);
-
                 /* "MATCH COMPLETE" title */
                 ctx.fillStyle = '#ffffff';
                 ctx.font = 'bold 42px "Segoe UI", Arial, sans-serif';
+                ctx.textAlign = 'center';
                 ctx.letterSpacing = '2px';
-                ctx.fillText(lmT('game2.matchComplete'), W / 2, 100);
+                ctx.fillText(lmT('game2.matchComplete'), W / 2, 66);
 
                 /* Divider line */
                 var divGrad = ctx.createLinearGradient(200, 0, W - 200, 0);
@@ -596,7 +590,7 @@
                 divGrad.addColorStop(0.5, mc);
                 divGrad.addColorStop(1, 'rgba(1,217,204,0)');
                 ctx.fillStyle = divGrad;
-                ctx.fillRect(200, 118, W - 400, 2);
+                ctx.fillRect(200, 88, W - 400, 2);
 
                 /* Stat cards — 2×2 grid */
                 var cardStats = [
@@ -606,9 +600,9 @@
                     { label: lmT('game2.eliminations'), value: String((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).playersEaten || 0), icon: '⚔️' }
                 ];
 
-                var cardW = 240, cardH = 150, gapX = 40, gapY = 30;
+                var cardW = 240, cardH = 150, gapX = 40, gapY = 26;
                 var startX = (W - (cardW * 2 + gapX)) / 2;
-                var startY = 150;
+                var startY = 116;
 
                 for (var ci = 0; ci < 4; ci++) {
                     var col = ci % 2, row = Math.floor(ci / 2);
@@ -648,12 +642,13 @@
                     { label: window.lmT('massConsumed'), value: fmtMass((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).massConsumed || 0) },
                     { label: window.lmT('virusesEaten'), value: String((/** @type {LmSessionStats} */ (((u)) as LmSessionStats)).virusesEaten || 0) }
                 ];
-                var extraY = startY + 2 * (cardH + gapY) + 10;
+                var extraY = startY + 2 * cardH + gapY + 20;
+                var extraH = 50;
                 var extraW = (cardW * 2 + gapX) / 3 - 10;
                 for (var ei = 0; ei < 3; ei++) {
                     var ex = startX + ei * (extraW + 15);
                     ctx.fillStyle = 'rgba(0,36,62,0.5)';
-                    _lmRoundRect(ctx, ex, extraY, extraW, 50, 6);
+                    _lmRoundRect(ctx, ex, extraY, extraW, extraH, 6);
                     ctx.fill();
                     ctx.fillStyle = '#8096a7';
                     ctx.font = '11px "Segoe UI", Arial, sans-serif';
@@ -668,7 +663,7 @@
                 ctx.fillStyle = '#ffffff';
                 ctx.font = 'italic 22px "Segoe UI", Arial, sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText(lmT('game2.beatMyScore'), W / 2, H - 70);
+                ctx.fillText(lmT('game2.beatMyScore'), W / 2, extraY + extraH + 36, W - 80);
 
                 /* Bottom bar with URL */
                 ctx.fillStyle = 'rgba(0,0,0,0.3)';

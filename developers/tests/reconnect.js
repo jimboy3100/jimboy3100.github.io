@@ -18986,7 +18986,8 @@ groups.on() && (function matchCardFailure() {
         .map((h) => testHelpers.codeBlock(mr, h) || '').join('\n');
     const noop = () => { };
     const gradient = { addColorStop: noop };
-    const goodCtx = new Proxy({}, {
+    const textRuns = [];
+    const goodCtx = new Proxy({ fillText: (text, _x, y) => { textRuns.push({ text, y }); } }, {
         get: (t, k) => k in t ? t[k] : (k === 'createLinearGradient' ? () => gradient : noop),
         set: (t, k, v) => { t[k] = v; return true; }
     });
@@ -19004,6 +19005,14 @@ groups.on() && (function matchCardFailure() {
     };
     const refused = run({ getContext: () => null });
     const drawn = run({ getContext: () => goodCtx, toBlob: (f) => f('png') });
+    const challenge = textRuns.find((t) => t.text === 'game2.beatMyScore');
+    const footer = textRuns.find((t) => t.text === 'www.legendmod.ml');
+    const extraValues = ['foodEaten', 'massConsumed', 'virusesEaten'].map((key) => {
+        const i = textRuns.findIndex((t) => t.text === key);
+        return i >= 0 ? textRuns[i + 1] : undefined;
+    });
+    check('Match card: no redundant top brand; challenge has its own row below all extra values and above the footer', textRuns.some((t) => t.text === 'game2.matchComplete') && !textRuns.some((t) => t.text.includes('LEGEND MOD')) &&
+        !!challenge && !!footer && extraValues.every((t) => !!t && challenge.y - t.y >= 36) && footer.y - challenge.y >= 45, JSON.stringify({ challenge, footer, extraValues }));
     const blobFails = run({ getContext: () => goodCtx, toBlob: () => { throw new Error('tainted'); } });
     check('_lmRenderMatchCard: a canvas the browser refuses answers once with no card (Share and the camera button come back); a drawn card answers once with its image; toBlob throwing answers null once', !refused.threw && refused.calls.length === 1 && refused.calls[0] === null && !drawn.threw && drawn.calls.join() === 'png' &&
         !blobFails.threw && blobFails.calls.length === 1 && blobFails.calls[0] === null, JSON.stringify({ refused, drawn, blobFails }));
