@@ -4144,6 +4144,10 @@ let fmInflateProbe = () => Promise.resolve();
     const src = _lmReadSource(srcFile).replace(/\r\n/g, '\n'), END = '    }).call(ogarbasicassembly.prototype);\n';
     const P = client(src), g = P.g;
     vm.runInContext('var _lmMbFrame = 0;\n' + src.slice(src.indexOf('    function quickSwapDelete('), src.indexOf(END) + END.length), g);
+    /* the virus mass display helpers of cell-labels.js (#275), before the cell class in the rebuild */
+    const vFrom = src.indexOf('var LM_VIRUS_SPLIT_MASS'), vFill = src.indexOf('function lmVirusFill(');
+    if (vFrom >= 0 && vFill > vFrom)
+        vm.runInContext(src.slice(vFrom, src.indexOf('\n}\n', vFill) + 3), g);
     g['_DEATH_SLOWMO_ANIM'] = 600;
     g['lmTimeAlive'] = () => 0;
     const code = sourceAst.symbols(src, 'ogario.v4.js');
@@ -4246,6 +4250,48 @@ let fmInflateProbe = () => Promise.resolve();
         dRes = String(e);
     }
     check('#119 F3 d / #266 FX-RENDER-19: a virus\'s setMass keeps the raw mass in cell.mass and shows the shots left as its text (' + dRes + ')', dRes === '100:7|100:7');
+    /* e: #275 one Virus mass display policy (cell-labels.js lmVirusLabel / lmVirusMother / lmVirusFill):
+     * normal viruses count down to their split, mothercells count their feeds up from 222 (14 a feed),
+     * Full mass is the raw mass for both, Off and Simple fill ring show no number; both label owners
+     * (Cell.setMass and the Pixi label pass) use it and no copy of the old formula is left */
+    let eRes = 'no lmVirusLabel';
+    try {
+        if (vFrom < 0 || !(vFill > vFrom))
+            throw new Error('the #275 helpers are not in the source');
+        const label = g['lmVirusLabel'];
+        const vfill = g['lmVirusFill'];
+        const dms = g['defaultmapsettings'], keepVmt = dms['virMassType'];
+        const vir = new g['ogarbasicassembly'](98, 0, 0, 100, '#33ff33', false, true, false, false, true);
+        const row = (mode) => {
+            dms['virMassType'] = mode;
+            const out = [];
+            for (const m of [100, 114, 184, 198, 200, 222, 225, 250]) {
+                vir.setMass(Math.sqrt(m * 100 + 0.5));
+                out.push(vir.mass + (vir._lmMotherVirus ? 'M' : '') + '=' + label(mode, vir.mass, vir._lmMotherVirus));
+            }
+            return out.join(',');
+        };
+        const rows = [0, 1, 2, 3].map(row);
+        dms['virMassType'] = 2;
+        /* setMass shows the label; the 201-220 band keeps the class it had (a fed mothercell shrinking
+         * to 210 stays a mothercell, never a negative count) */
+        vir.setMass(Math.sqrt(250 * 100 + 0.5));
+        const fedTxt = vir.massTxt;
+        vir.setMass(Math.sqrt(210 * 100 + 0.5));
+        const band = vir._lmMotherVirus + ':' + vir.massTxt;
+        dms['virMassType'] = keepVmt;
+        const fills = [vfill(120, 144, false), vfill(141, 198, false), vfill(149, 222, true) === 0, vfill(155, 250, true) > 0 && vfill(155, 250, true) < 153, vfill(400, 1600, true) < 398].join();
+        const uses = (src.match(/lmVirusLabel\(lmVirusMassMode\(this\.virMassShots\)/g) || []).length + '/' +
+            (src.match(/lmVirusLabel\(lmVirusMassMode\(defaultmapsettings\.virMassShots\)/g) || []).length + '/' +
+            (/\(\s*200\s*-\s*rawVirusMass\s*\)|cellSize < 148|this\.size < 148/.test(src) ? 'copy' : 'none');
+        eRes = rows.join(' | ') + ' | ' + fedTxt + ' ' + band + ' | ' + fills + ' | ' + uses;
+    }
+    catch (e) {
+        eRes = String(e);
+    }
+    const M = '100=7,114=6,184=1,198=0,200=0,222M=0,225M=0,250M=2';
+    check('#275 one virus mass policy: Off none, Full mass raw, Shots normal down / mothercell feeds up, Simple fill ring none; bounded fills; both renderers use it (' + eRes + ')', eRes === M.replace(/=\d+/g, '=-1') + ' | ' + '100=100,114=114,184=184,198=198,200=200,222M=222,225M=225,250M=250' + ' | ' + M + ' | ' + M.replace(/=\d+/g, '=-1') +
+        ' | 2 true:0 | 60,123,true,true,true | 1/1/none');
 }
 /* ---- 14. #134 Batch 1 (LM-B08, LM-B09, LM-B11, LM-B12, LM-B15, LM-B16) ---- */
 {

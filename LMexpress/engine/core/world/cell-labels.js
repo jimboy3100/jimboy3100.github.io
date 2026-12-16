@@ -266,6 +266,71 @@ function irenderfromagario() {
             return cv;
         };
 }
+/* #275 Virus mass display (virMassType: 0 Off, 1 Full mass, 2 Virus shots / Mothercell feeds,
+ * 3 Simple fill ring): the one policy both label owners (Cell.setMass here, the Pixi label pass of
+ * render-pixi-label-atlas) and the Canvas fill ring of cell-model use. Primitive in, primitive out:
+ * nothing is made per cell or frame. cell.mass keeps the raw mass; only the text shown changes.
+ *
+ * Ordinary virus (unchanged since the original Virus Shots): base 100 mass, it splits at 200, one
+ * ejected blob adds 14 (practice-sim EJECT_MASS; 100 + 7 x 14 = 198, the 7 shots of a fresh virus), so
+ * it shows the shots left, trunc((200 - mass) / 14), and 0 from 200 on (never its raw mass).
+ * Mothercell: it grows when fed and never splits, so it counts UP: round((mass - 222) / 14), never below
+ * 0. 222 (radius 149) is the smallest heavy spiked mass seen on official Experimental (#275 report:
+ * 222, 223, 225) and the first whole mass above the 220 colour threshold; 14 is the mass of one ejected
+ * blob as above. The repository has no measured Experimental mothercell base or per-feed gain, so this
+ * is a feed-EQUIVALENT estimate of the mass it holds above its base: food it spawns, growth seen before
+ * the cell came into view or another server's rules move it, and it is not a lifetime count. */
+var LM_VIRUS_SPLIT_MASS = 200, LM_VIRUS_FEED_MASS = 14;
+var LM_MOTHER_BASE_MASS = 222, LM_MOTHER_FEED_MASS = 14;
+/* the setting's mode: virMassType, or for a settings object from before it the old switch virMassShots
+ * (true: the shots, false: the mass) */
+function lmVirusMassMode(legacyShots) {
+    var t = defaultmapsettings.virMassType;
+    return typeof t === 'number' ? t : (legacyShots ? 2 : 1);
+}
+/* a virus shows a number in this mode (Full mass, shots / feeds); Off and Simple fill ring show none */
+function lmVirusTextShown(mode) {
+    return mode === 1 || mode === 2;
+}
+/* the existing normal / mother split by mass with its 201-220 hysteresis (a visual estimate, not a
+ * species the protocol reports): at most 200 normal, above 220 mother, in between as it was (a
+ * virus first seen in between is normal). Sets the virus's colours as before and returns the class. */
+function lmVirusMother(cell, mass) {
+    if (mass <= LM_VIRUS_SPLIT_MASS) {
+        cell._lmMotherVirus = false;
+        cell.virusColor = defaultSettings.virusColor;
+        cell.virusStroke = defaultSettings.virusStrokeColor;
+    }
+    else if (mass > 220) {
+        cell._lmMotherVirus = true;
+        cell.virusColor = defaultSettings.mVirusColor;
+        cell.virusStroke = defaultSettings.mVirusStrokeColor;
+    }
+    return cell._lmMotherVirus === true;
+}
+/* the number a virus of this raw mass and class shows in this mode; -1: none */
+function lmVirusLabel(mode, mass, mother) {
+    if (mode === 1)
+        return mass;
+    if (mode !== 2)
+        return -1;
+    if (mother)
+        return Math.max(0, Math.round((mass - LM_MOTHER_BASE_MASS) / LM_MOTHER_FEED_MASS));
+    return mass < LM_VIRUS_SPLIT_MASS ? ~~((LM_VIRUS_SPLIT_MASS - mass) / LM_VIRUS_FEED_MASS) : 0;
+}
+/* Simple fill ring: the radius of the fill inside a virus of this drawn size (0: none). A normal virus
+ * fills as before, 3 x (size - 100) (from 100 mass to about 200-220), at most its body; a mothercell's
+ * fill is f / (f + 3) of its body for f feed equivalents (one feed a quarter, three half): it grows with
+ * every feed and never reaches the body, as there is no split target to fill up to. */
+function lmVirusFill(size, mass, mother) {
+    if (!(size > 2))
+        return 0;
+    if (mother) {
+        var feeds = (mass - LM_MOTHER_BASE_MASS) / LM_MOTHER_FEED_MASS;
+        return feeds > 0 ? (size - 2) * feeds / (feeds + 3) : 0;
+    }
+    return size > 100 ? Math.min(size - 2, 3 * (size - 100)) : 0;
+}
 (function () {
     var LM = window.legendmod;
     var application = window.application;
@@ -302,20 +367,11 @@ function irenderfromagario() {
             /* the number shown: the mass, or a virus's shots left (Virus Shots) */
             var shownMass = this.mass;
             if (this.isVirus) {
-                if (this.mass <= 200) {
-                    this.virusColor = defaultSettings.virusColor;
-                    this.virusStroke = defaultSettings.virusStrokeColor;
-                }
-                else if (this.mass > 220) {
-                    this.virusColor = defaultSettings.mVirusColor;
-                    this.virusStroke = defaultSettings.mVirusStrokeColor;
-                }
-                /* this.mass stays the raw mass (#266 FX-RENDER-19): Virus Shots ("shots left") is
-                 * only the text shown (massTxt below), so no reader converts it twice */
+                /* this.mass stays the raw mass (#266 FX-RENDER-19): the shots / feeds counter is
+                 * only the text shown (massTxt below), so no reader converts it twice (#275 lmVirusLabel) */
                 var rawVirusMass = this.mass;
-                var _vmt = defaultmapsettings.virMassType;
-                var virusShown = (_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200
-                    ? ~~((200 - rawVirusMass) / 14) : rawVirusMass;
+                var virusLabel = lmVirusLabel(lmVirusMassMode(this.virMassShots), rawVirusMass, lmVirusMother(this, rawVirusMass));
+                var virusShown = virusLabel < 0 ? rawVirusMass : virusLabel;
                 // setMass runs every frame with the
                 // interpolated size, so play at most once per 300 ms per virus.
                 if (defaultmapsettings.virusSound && this._virusSoundMass && rawVirusMass < this._virusSoundMass) {

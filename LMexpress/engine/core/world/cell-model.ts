@@ -147,6 +147,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     pi2: number;
     virusColor: string | null;
     virusStroke: string | null;
+    _lmMotherVirus: boolean;
     _deathSlowMo: boolean;
     _eatPulseTime: number;
     _webglRendered: boolean;
@@ -1590,6 +1591,11 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                         if (
                             this.isVirus
                         ) {
+                            /* its normal / mother class and colours in every mode (#275): setMass
+                             * does not run when no virus text is shown (Off, Simple fill ring) */
+                            var _lmVirMass = ~~(this.size * this.size / 100);
+                            var _lmVirMother = lmVirusMother(this, _lmVirMass);
+                            var _lmVirMode = lmVirusMassMode(this.virMassShots);
                             if (
                                 defaultmapsettings
                                     .transparentViruses &&
@@ -1763,8 +1769,8 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                             }
 
 
-                            if (defaultmapsettings.virMassType === 3 && this.size > 100 && this.size < 148) {
-                                var _lmFillR = Math.min(this.size - 2, 3 * (this.size - 100));
+                            if (_lmVirMode === 3) {
+                                var _lmFillR = lmVirusFill(this.size, _lmVirMass, _lmVirMother);
                                 if (_lmFillR > 0) {
                                     if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') {
                                         drawRender._lmPixiSuffixBarrier(this);
@@ -1782,8 +1788,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                             if (
                                 defaultmapsettings
                                     .showMass &&
-                                defaultmapsettings.virMassType !== 0 &&
-                                !(defaultmapsettings.virMassType === 3 && this.size < 148)
+                                lmVirusTextShown(_lmVirMode)
                             ) {
                                 this.setDrawing();
 
@@ -2377,7 +2382,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                         _nickDone = true;
                                     }
                                 }
-                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && this.size < 148))))) {
+                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && !lmVirusTextShown(lmVirusMassMode(this.virMassShots))))) {
                                     if (this.setMass(this.size)) {
 
                                         this.drawMass(_tc);

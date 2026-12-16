@@ -1232,14 +1232,8 @@ ${add(`                    if (lm3dVir) {
                 }
             }
             cell._virusSoundMass = rawVirusMass;
-            /* normal-virus / mother-virus thresholds */
-            if (rawVirusMass <= 200) {
-                cell.virusColor = defaultSettings.virusColor;
-                cell.virusStroke = defaultSettings.virusStrokeColor;
-            } else if (rawVirusMass > 220) {
-                cell.virusColor = defaultSettings.mVirusColor;
-                cell.virusStroke = defaultSettings.mVirusStrokeColor;
-            }
+            /* normal-virus / mother-virus class and colours (cell-labels.js, #275) */
+            lmVirusMother(cell, rawVirusMass);
             if (defaultmapsettings.virColors && (LM.play || LM._lmUnitPlaying)) {
                 out[0] = application.setVirusColor(cell.size);
                 out[1] = application.setVirusStrokeColor(cell.size);

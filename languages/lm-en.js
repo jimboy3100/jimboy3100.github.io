@@ -4377,7 +4377,7 @@
 "settings.virMassType": "Virus mass display",
 "settings.virMassOff": "Off",
 "settings.virMassFull": "Full mass",
-"settings.virMassShort": "Shots left",
+"settings.virMassShort": "Virus shots / Mothercell feeds",
 "settings.virMassSimple": "Simple fill ring",
 "settings.showStatsPING": "Show PING",
 "settings.showStatsScore": "Show Score",
