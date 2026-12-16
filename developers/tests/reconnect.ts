@@ -14351,16 +14351,17 @@ groups.on() && (function teamRelayTransports(): void {
              * bottom right, styled when mounted and put back by a bounded watch; no panel, form or room field; the adapter is
              * driven through window._lmVoicePage (join, setMic, setDeafened, watch) and starts without a form for
              * data-vp-embedded; the camera is Legend Mod's camera-skins.js with this script's host (LmCameraSkinsHost), drawn
-             * on agar.io's cells through registerSkin placeholders and the game canvas's drawImage (as VidMod.user.js); the
-             * manager's menu toggles the microphone; Legend Mod retires the adapter (R25) and gives drawImage back */
+             * on agar.io's cells found by their nick on the game canvas (3.2: also without a skin), clipped to the last arc;
+             * the buttons sit inside the game view and #adsBottom is hidden; the manager's menu toggles the microphone;
+             * Legend Mod retires the adapter (R25) and gives the canvas methods back */
             const mountSrc = usSrc.slice(usSrc.indexOf('function mount()'), usSrc.indexOf('function retire()'));
             const pageSrc = rdv('lib/lm-voice-page.js');
-            check('#246 Legend Voice userscript 3.1: three buttons (speaker on, microphone and camera off) put back when taken out, no panel, the adapter driven without a form, camera skins by host, dispose',
-                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+3\.1\n/.test(usSrc) &&
-                /pageWin\.LmCameraSkinsHost = camHost;/.test(mountSrc) && /core\.registerSkin\(name, '%lmcam' \+ n, src, 3,/.test(usSrc) &&
-                /drawProto\.drawImage = drawOrig/.test(usSrc) && /if \(host\)\s*return host\.connection\(\) !== '';/.test(rdv('LMexpress/modules/voice/camera-skins.js')) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
+            check('#246 Legend Voice userscript 3.2: three buttons (speaker on, microphone and camera off) put back when taken out, no panel, the adapter driven without a form, camera skins by host, dispose',
+                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+3\.2\n/.test(usSrc) &&
+                /pageWin\.LmCameraSkinsHost = camHost;/.test(mountSrc) && /hook\(proto, 'fillText', onText\)/.test(usSrc) && /hook\(proto, 'arc',/.test(usSrc) && /#adsBottom\{display:none!important\}/.test(usSrc) &&
+                /h\.proto\[h\.name\] = h\.orig/.test(usSrc) && /if \(host\)\s*return host\.connection\(\) !== '';/.test(rdv('LMexpress/modules/voice/camera-skins.js')) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
                 /\/\/ @homepage\s+https:\/\/www\.legendmod\.ml\/\n/.test(usSrc) && /var speakerOn = true;/.test(usSrc) && /var micOn = false;/.test(usSrc) &&
-                /right:10px!important;bottom:10px!important/.test(usSrc) && !/id="vp-|<form|<input/.test(usSrc) &&
+                /right:12px!important;bottom:12px!important/.test(usSrc) && !/id="vp-|<form|<input/.test(usSrc) &&
                 /a\.join\(server, party, nickName\(\)\)/.test(usSrc) && /a\.setMic\(micOn\)/.test(usSrc) && /a\.setDeafened\(!speakerOn\)/.test(usSrc) &&
                 /a\.dispose\(\)/.test(usSrc) && /querySelector\('\[data-vp-embedded\]'\)/.test(pageSrc) &&
                 /getAttribute\('data-embedded'\) === null\)\s*readInvite\(\)/.test(pageSrc) &&
@@ -14381,6 +14382,22 @@ groups.on() && (function teamRelayTransports(): void {
                 us.gameSocketUrl(arena) && us.gameSocketUrl('wss://live-arena-abc.agar.io:443') && !us.gameSocketUrl('wss://api.legendmod.ml/team-ws') &&
                 !us.gameSocketUrl('wss://agar.io.evil.example/') && us.codecSource('', '') === '' && us.makeDerive('') === null,
                 JSON.stringify({ lmTok, usTok }));
+            /* owner 2026-12-16 (a Legend Mod tab did not show a userscript player's camera): the camera room of both sides
+             * is the relay's (server token, clan tag, party, CAMERA_SCOPE): Legend Mod's application.createServerToken (its
+             * codec and the party_id of the socket address, no tag) and the userscript's host room (its copy of the codec,
+             * partyFromSocket, no tag) give the same key for the same game socket */
+            const lmRoomOf = (ws: string): string => {
+                const tok = ((lmCtx as Record<string, unknown>)['d'] as (w: string, r: undefined) => { text: string }).call(null, ws, undefined).text;
+                const m = ws.match(/party_id=([A-Z0-9]{6})/);
+                return JSON.stringify([tok, '', m ? m[1] : '']);
+            };
+            const usRoomOf = (ws: string): string => JSON.stringify([us.roomServer('', derive ? String(derive(ws, undefined).text || '') : ''), '', us.partyFromSocket(ws)]);
+            const sockets = [arena, 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/1-2-3-4', 'wss://live-arena-mf817eq.agar.io:443', 'wss://live-arena-mf817eq.agar.io:443/?party_id=QW12ER'];
+            const camSrc = rdv('LMexpress/modules/voice/camera-skins.js');
+            check('#245/#246 camera room: Legend Mod and the Legend Voice userscript derive the same (server token, no tag, party) for the same game socket, both in the CAMERA_SCOPE room',
+                sockets.every((ws) => lmRoomOf(ws) === usRoomOf(ws)) && /server: String\(h\.server\)\.substring\(0, 255\), tag: '', nick: String\(h\.nick\)/.test(camSrc) &&
+                /var CAMERA_SCOPE = 'lm-camera-skins\/1';/.test(camSrc) && /mesh\.passphrase = CAMERA_SCOPE;/.test(camSrc),
+                JSON.stringify(sockets.map((ws) => [lmRoomOf(ws), usRoomOf(ws)])));
             /* the WebSocket wrap only reads the URL: the same arguments to the real constructor, instanceof, constants and
              * prototype unchanged, the socket itself untouched */
             const made: unknown[][] = [];
@@ -15620,7 +15637,8 @@ groups.on() && (function teamRelayTransports(): void {
         const winLs = new Map<string, Array<(e: unknown) => void>>();
         const hookLs = new Map<string, Array<(d: unknown) => void>>();
         let relayVoice = 0;
-        const settings: Record<string, unknown> = { cameraSkinsReceive: false, videoSkins: true };
+        /* owner 2026-12-16: no receive opt-in (cameras always shown); No skins on is the checks' receive switch (off: receiving) */
+        const settings: Record<string, unknown> = { noSkins: true, videoSkins: true };
         const muted = new Set<string>();
         const app = {
             serverToken: 'tok1', region: 'EU', gameMode: ':ffa', partyToken: '', teamPlayers: [{ nick: 'Bob' }, { nick: 'Cat' }] as Array<{ nick: string }>,
@@ -15697,7 +15715,8 @@ groups.on() && (function teamRelayTransports(): void {
             !!camIcon && camIcon.className === 'fa fa-video-camera' && !!camSlash && camSlash.style['display'] !== 'none' && btn.style['opacity'] === '.45' && btn.title === 'lmx.cam.start' &&
             btn.getAttribute('aria-label') === 'lmx.cam.start' && btn.getAttribute('aria-pressed') === 'false' && !/input-group\.skin/.test(rdc('LMexpress/modules/voice/camera-skins.js')) &&
             !!byId.get('lm-cam-row') && byId.get('lm-cam-row')!.style['display'] === 'none' && cam!.keyFor(bob) === null &&
-            /\bcameraSkinsReceive: false,/.test(rdc('LMexpress/engine/core/settings/map-settings.js')),
+            !/\bcameraSkinsReceive:/.test(rdc('LMexpress/engine/core/settings/map-settings.js')) && /delete s\['cameraSkinsReceive'\]/.test(rdc('LMexpress/engine/core/settings/map-settings.js')) && !/cameraSkinsReceive/.test(rdc('LMexpress/modules/voice/camera-skins.js')) &&
+            !/cameraSkinsReceive/.test(rdc('LMexpress/engine/core/app/app-menu-build.js')),
             JSON.stringify({ api: !!cam, ws: FakeWs.all.length, gum: gumCalls.length, cls: btn && btn.className }));
 
         /* owner 2026-12-14 "make it no need tag to work": no clan tag, the server's untagged room, relay-only even
@@ -15706,7 +15725,7 @@ groups.on() && (function teamRelayTransports(): void {
         const codec9 = win['lmPpv7Codec'] as { write9(s: string, t: string, r: string, m: string, p: string): Bytes };
         const writeRoom = (s: string, t: string, r: string, m: string, p: string): Bytes => codec9.write9(s, t, r, m, p);
         const bytesOf = (u: Bytes): string => JSON.stringify(Array.from(new Uint8Array(u.buffer, u.byteOffset, u.byteLength)));
-        setting('cameraSkinsReceive', true);
+        setting('noSkins', false);
         const w0 = FakeWs.all[0];
         w0!.open();
         const untaggedRoom = !!w0 && w0.sent[1] !== undefined && bytesOf(w0.sent[1]) === bytesOf(writeRoom('tok1', '', 'EU', ':ffa', ''));
@@ -15863,9 +15882,9 @@ groups.on() && (function teamRelayTransports(): void {
             JSON.stringify({ sending2, w2: w2 && w2.readyState, w3: !!w3, gum: gumCalls.length }));
 
         w3!.open();
-        setting('cameraSkinsReceive', false);
+        setting('noSkins', true);
         const offClosed = w3!.readyState === 3 && live(1000) === 0 && cam!.keyFor(bob) === null && !cam!.live;
-        setting('cameraSkinsReceive', true);
+        setting('noSkins', false);
         fire(1000);
         const w4 = FakeWs.all[FakeWs.all.length - 1];
         w4!.open();
@@ -16006,7 +16025,7 @@ groups.on() && (function teamRelayTransports(): void {
 
         /* CAM-R05: a lost relay connection ends the publication explicitly (no stale LIVE, no own key, no restart);
          * only receiving reconnects, and a pending start is retired */
-        setting('cameraSkinsReceive', false);
+        setting('noSkins', true);
         cam!.toggle();
         await flush();
         const wS = await openJoin([['p1_20', 'Me2']]);
@@ -16018,7 +16037,7 @@ groups.on() && (function teamRelayTransports(): void {
             ownKeys().length === 0 && toasts[toasts.length - 1] === 'lmx.cam.stopped' && camBtnOff();
         fire(1000);
         const noRestart = FakeWs.all.length === socks5 && gumCalls.length === gum5 && !cam!.state().sending;
-        setting('cameraSkinsReceive', true);
+        setting('noSkins', false);
         await openJoin([['p1_21', 'Me2']]);
         cam!.toggle();
         await flush();
@@ -16047,7 +16066,7 @@ groups.on() && (function teamRelayTransports(): void {
         /* CAM-R06: the main game connection's lifecycle: its close or a new connection ends a live or pending camera at
          * once (hooks, not the tick); another connection (a Multibox unit) changes nothing; no start while it is not
          * live; a grant that arrives when the game connection is no longer live never reaches a connection */
-        setting('cameraSkinsReceive', true);
+        setting('noSkins', false);
         await openJoin([['p1_30', 'Me2'], ['p2_31', 'Bob']]);
         const conn = win['legendmod'] as { _connectSeq: number; _lmConnState?: string };
         const emitHook = (k: string, d: unknown): void => { for (const fn of hookLs.get(k) || []) fn(d); };
@@ -16244,7 +16263,7 @@ groups.on() && (function teamRelayTransports(): void {
          * on, no camera starts; No skins off resumes them */
         const wN = FakeWs.all[FakeWs.all.length - 1]!;
         setting('noSkins', true);
-        const nsOff = wN.readyState === 3 && !cam!.state().connected && !cam!.state().sending && settings['cameraSkinsReceive'] === true && live(1000) === 0;
+        const nsOff = wN.readyState === 3 && !cam!.state().connected && !cam!.state().sending && live(1000) === 0;
         const socksN = FakeWs.all.length;
         setting('noSkins', false);
         const nsOn = FakeWs.all.length === socksN + 1;
@@ -16322,10 +16341,10 @@ groups.on() && (function teamRelayTransports(): void {
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
-        setting('cameraSkinsReceive', false);
+        setting('noSkins', true);
         FakeWs.refuse = true;
         const tries17 = FakeWs.tries;
-        setting('cameraSkinsReceive', true);
+        setting('noSkins', false);
         const r17: number[] = [];
         for (const ms of [2000, 4000, 8000, 16000, 32000]) { fire(1000); fire(1000); fire(ms); r17.push(FakeWs.tries - tries17); }
         for (let i = 0; i < 10; i++) fire(1000);
@@ -16333,7 +16352,7 @@ groups.on() && (function teamRelayTransports(): void {
         FakeWs.refuse = false;
         check('#245 camera skins (CAM-R17): a socket that cannot be made on a first receive-only join is retried by the bounded backoff only (6 attempts in all, then given up); the 1 s ticks add none',
             r17.join() === '2,3,4,5,6,6' && !cam!.state().connected, JSON.stringify({ r17, st: cam!.state() }));
-        setting('cameraSkinsReceive', false);
+        setting('noSkins', true);
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),

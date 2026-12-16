@@ -73,7 +73,6 @@ interface LmSettingsValues {
     videoDestorted: boolean; /* owner skins */
     videoSkinsMusic2: boolean; /* owner skins */
     videoOthersSkinSoundLevelproportion: boolean; /* owner skins */
-    cameraSkinsReceive: boolean; /* owner skins */
     imgurProxy: boolean; /* owner skins */
     myTransparentSkin: boolean; /* owner cells */
     myCustomColor: boolean; /* owner cells */
