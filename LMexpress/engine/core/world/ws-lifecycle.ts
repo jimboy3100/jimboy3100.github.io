@@ -11,6 +11,9 @@
     window._lmMergeDescriptors(LM, {
         onError(_t) {
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
+            if (this === window.legendmod && this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
+                this._lmND.hadErr = true;
+            }
             /* #137 gap 1: the multibox units keep their sockets (world-session.js _lmMbCarryFor) */
             var carry = this === window.legendmod && typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor() : '';
             if (carry) this._lmFlushConnection(carry);
@@ -28,6 +31,12 @@
                 drawRender._lmFreezeLogged = 0;
                 drawRender._lmWorldWatchSince = 0;
                 drawRender._lmWorldWatchSock = null;
+                drawRender._lmStallBaseWorldAt = 0;
+                drawRender._lmStallBaseWatch = 0;
+                drawRender._lmStallBaseBad = 0;
+                drawRender._lmStallBaseIgn = 0;
+                drawRender._lmStallBaseAbr = 0;
+                drawRender._lmStallBaseWu = 0;
             }
         },
         /* Connection timing (Date.now(), 0 before the first one of this connection):
@@ -51,8 +60,8 @@
                 /* hidden: the tab's visibility as its page owner last told it (_lmNetDiagVis) */
                 d = this._lmND = {
                     live: false, t0: 0, hidden: !!this._lmNDHidden, visAt: 0, msgAt: 0, wMsgAt: 0,
-                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false,
-                    worldShown: false, playMarked: false, hadError: false, errorAt: 0
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, hadErr: false, errorAt: 0, worldApplied: false,
+                    worldShown: false, playMarked: false
                 };
             }
             d.msgAt = 0;
@@ -63,7 +72,7 @@
             d.rx241 = false;
             d.keyFailed = false;
             d.keyReady = false;
-            d.hadError = false;
+            d.hadErr = false;
             d.errorAt = 0;
             (this as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
             d.worldApplied = false;
@@ -164,7 +173,7 @@
             var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
             var _lmCloseOpenAt = this._connOpenTime || 0;
             var _lmCloseND = _closeD && (!_closeD.seq || _closeD.seq === _closeSeqNow) ? _closeD : null;
-            var _lmCloseHadErr = !!(_lmCloseND && _lmCloseND.hadError);
+            var _lmCloseHadErr = !!(_lmCloseND && _lmCloseND.hadErr);
             var _lmCloseErrAt = (_lmCloseND && _lmCloseND.errorAt) || 0;
             var _lmCloseHist = Array.isArray((this as unknown as { _lmAttemptHist?: string[] })._lmAttemptHist)
                 ? (this as unknown as { _lmAttemptHist: string[] })._lmAttemptHist.slice(-16) : null;
@@ -330,13 +339,9 @@
                 var _lmNowMs = _lmCloseAt;
                 var _lmM = !_isPrivateServer && window.master ? window.master : null;
                 var _lmMasterTries = _lmM ? (Number(_lmM._unexpectedFails) || Number(_lmM._lmFindAttempts) || Number(_lmM._lmRealmTries) || 0) : 0;
-                var _lmMasterMax = _lmM && (_lmM._lmFindAttempts || 0) > 0 && !(_lmM._unexpectedFails || 0) ? 3 : 8;
-                var _lmSockTries = Math.max(0, Math.min(99, Number(this._reconnAttempts) || Number(_lmM && _lmM._unexpectedFails) || 0));
-                var _lmProtoV = Number(this.protocolVersion || (!this.connectionIntegrity && typeof window.customProtol === 'number' ? window.customProtol : 0)) || 0;
+                var _lmMasterSockFails = _lmM ? (Number(_lmM._unexpectedFails) || 0) : 0;
+                var _lmSockMax = this.serverType === 'deltio' ? 10 : 8;
                 var _lmClientV = Number(this.clientVersion || (!this.connectionIntegrity && typeof window.customClient === 'number' ? window.customClient : 0)) || 0;
-                var _lmKeySt = !this.connectionIntegrity ? 'na'
-                    : (_lmCloseND && _lmCloseND.keyFailed) ? 'failed'
-                    : ((_lmCloseND && _lmCloseND.keyReady) || !!this.clientKey) ? 'ready' : 'none';
                 var _lmGameMode = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.gameMode === 'function' ? window.lmDiag.gameMode(this) : 'custom';
                 var _lmEndpoint = _lmRoomWs ? 'el-room' : _isPrivateServer ? 'custom-ws' : 'agar-ws';
                 var _lmTokenSt = !this.connectionIntegrity ? 'na' : (this.accessTokenSent || (_lmM && _lmM.accessToken)) ? 'present' : 'none';
@@ -350,42 +355,50 @@
                     endpointKind: _lmEndpoint,
                     tokenState: _lmTokenSt,
                     world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
-                    tx254: _lmCloseND ? (_lmCloseND.sent254 ? 'yes' : 'no') : 'na',
-                    tx255: _lmCloseND ? (_lmCloseND.sent255 ? 'yes' : 'no') : 'na',
-                    rx241: this.connectionIntegrity ? (_lmCloseND ? (_lmCloseND.rx241 ? 'yes' : 'no') : (this.clientKey ? 'yes' : 'no')) : 'na',
-                    keyState: _lmKeySt,
-                    hadError: _lmCloseHadErr ? 'yes' : 'no',
-                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterTries || 0)),
-                    max: this.serverType === 'deltio' ? 10 : _lmMasterMax,
-                    socketTries: _lmSockTries,
+                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterSockFails || _lmMasterTries || 0)),
+                    max: _lmSockMax,
                     openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                     ren: _lmRen
                 };
                 if (_lmCc >= 0 && _lmCc <= 9999) _lmConnEv['closeCode'] = Math.floor(_lmCc);
-                if (_lmProtoV >= 0 && _lmProtoV <= 999999999) _lmConnEv['protoVer'] = Math.floor(_lmProtoV);
+                if (_lmOutdated) { _lmConnEv['next'] = 'outdated'; _lmConnEv['stop'] = 'outdated'; }
+                else if (_lmPrivateRecovery) {
+                    _lmConnEv['next'] = _lmRetryAllowed ? 'retry' : 'stop';
+                    if (!_lmRetryAllowed) _lmConnEv['stop'] = 'private-budget';
+                } else if (!_lmMasterPending) {
+                    _lmConnEv['next'] = 'none';
+                    _lmConnEv['stop'] = 'no-reconnect';
+                }
+                if (_lmM) {
+                    if ((_lmM._lmFindAttempts || 0) > 0) {
+                        _lmConnEv['discTries'] = Math.min(99, Number(_lmM._lmFindAttempts) || 0);
+                        _lmConnEv['discMax'] = 3;
+                    } else if ((_lmM._lmRealmTries || 0) > 0) {
+                        _lmConnEv['discTries'] = Math.min(99, Number(_lmM._lmRealmTries) || 0);
+                        _lmConnEv['discMax'] = 1;
+                    }
+                }
+                var _hsFlags: string[] = [];
+                if (_closeD && _closeD.seq === _closeSeqNow) {
+                    if (_closeD.sent254) _hsFlags.push('tx254');
+                    if (_closeD.sent255) _hsFlags.push('tx255');
+                    if (_closeD.rx241) _hsFlags.push('rx241');
+                    if (_closeD.keyReady) _hsFlags.push('key-ok');
+                    else if (_closeD.keyFailed) _hsFlags.push('key-fail');
+                    if (_closeD.worldApplied) _hsFlags.push('world');
+                }
+                if (_hsFlags.length) _lmConnEv['hs'] = _hsFlags;
+                if (_lmCloseND) _lmConnEv['hadErr'] = _lmCloseHadErr ? 'yes' : 'no';
+                var _lmPv = Number(this.protocolVersion || (!this.connectionIntegrity && typeof window.customProtol === 'number' ? window.customProtol : 0));
+                if (Number.isFinite(_lmPv) && _lmPv >= 0 && _lmPv <= 999) _lmConnEv['pver'] = Math.floor(_lmPv);
                 if (_lmClientV >= 0 && _lmClientV <= 999999999) _lmConnEv['clientVer'] = Math.floor(_lmClientV);
                 if (_lmCloseErrAt > 0 && _lmCloseOpenAt > 0 && _lmCloseErrAt >= _lmCloseOpenAt) {
                     _lmConnEv['errorMs'] = Math.max(0, Math.min(300000, Math.round(_lmCloseErrAt - _lmCloseOpenAt)));
                 }
-                if (_lmM && (_lmM._lmFindAttempts || 0) > 0) {
-                    _lmConnEv['discTries'] = Math.max(0, Math.min(99, Number(_lmM._lmFindAttempts) || 0));
-                    _lmConnEv['discMax'] = 3;
-                }
-                if (_lmOutdated) {
-                    _lmConnEv['next'] = 'outdated';
-                    _lmConnEv['budgetKind'] = 'none';
-                    _lmConnEv['stopBy'] = 'outdated';
-                } else if (_lmPrivateRecovery) {
-                    _lmConnEv['next'] = _lmRetryAllowed ? 'retry' : 'stop';
-                    _lmConnEv['budgetKind'] = 'private-retry';
-                    _lmConnEv['stopBy'] = _lmRetryTimedOut ? 'timeout' : (!_lmRetryAllowed ? 'socket-budget' : 'none');
-                } else if (!_lmMasterPending) {
-                    _lmConnEv['next'] = 'none';
-                    _lmConnEv['budgetKind'] = 'none';
-                    _lmConnEv['stopBy'] = 'none';
-                }
+                /* The master decides its own recovery below. Omit an unknown outcome rather than
+                 * report "none" for a master reconnect. Its actual give-up transition reports stop. */
                 if (_lmCloseOpenAt) _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
                 if (_lmCloseVisAt) _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - _lmCloseVisAt));
                 if (typeof _lmCloseRx === 'number' && _lmCloseRx >= 0 && _lmCloseRx <= 255) _lmConnEv['lastRxOp'] = Math.floor(_lmCloseRx);
@@ -426,51 +439,39 @@
                     socket: (t && (t.currentTarget || t.target)) || this.socket || null,
                     clientOutdated: _lmOutdated
                 });
-                /* Keep close & give-up evidence in sync with master's real retry/budget decision. */
-                if (this === window.legendmod && _lmConnEv) {
+                /* Keep discovery budgets (findServer max=3, realm max=1) distinct from the game-socket
+                 * retry budget (tries/max=8) while reporting stop cleanly (#264). */
+                var _lmGaveEv = (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]> })._lmLastConnDiagEv;
+                if (this === window.legendmod && _lmGaveEv) {
                     var _mNow = window.master;
                     if (_lmMasterRecovery === 'gave-up') {
-                        _lmConnEv['next'] = 'stop';
+                        _lmGaveEv['next'] = 'stop';
                         if ((_mNow._lmFindAttempts || 0) >= 3) {
-                            _lmConnEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
-                            _lmConnEv['max'] = 3;
-                            _lmConnEv['discTries'] = _lmConnEv['tries'];
-                            _lmConnEv['discMax'] = 3;
-                            _lmConnEv['budgetKind'] = 'discovery';
-                            _lmConnEv['stopBy'] = 'discovery-budget';
+                            _lmGaveEv['stop'] = 'find-budget';
+                            _lmGaveEv['discTries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
+                            _lmGaveEv['discMax'] = 3;
                         } else if ((_mNow._lmRealmTries || 0) >= 1) {
-                            _lmConnEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmRealmTries) || 1));
-                            _lmConnEv['max'] = 1;
-                            _lmConnEv['budgetKind'] = 'realm';
-                            _lmConnEv['stopBy'] = 'realm-budget';
+                            _lmGaveEv['stop'] = 'realm-budget';
+                            _lmGaveEv['discTries'] = Math.max(1, Math.min(99, Number(_mNow._lmRealmTries) || 1));
+                            _lmGaveEv['discMax'] = 1;
+                        } else if ((Number(_lmGaveEv['tries']) || 0) >= 8 || !(_mNow._unexpectedFails || 0)) {
+                            _lmGaveEv['stop'] = 'socket-budget';
+                            _lmGaveEv['tries'] = Math.max(Number(_lmGaveEv['tries']) || 0, 8);
+                            _lmGaveEv['max'] = 8;
                         } else {
-                            _lmConnEv['tries'] = 8;
-                            _lmConnEv['max'] = 8;
-                            _lmConnEv['socketTries'] = 8;
-                            _lmConnEv['budgetKind'] = 'game-socket';
-                            _lmConnEv['stopBy'] = 'socket-budget';
+                            _lmGaveEv['stop'] = 'master-stopped';
                         }
                     } else if (_lmMasterRecovery === 'reconnect') {
-                        _lmConnEv['next'] = 'retry';
-                        _lmConnEv['stopBy'] = 'none';
-                        var _mTries = Number(_mNow._unexpectedFails) || Number(_mNow._lmFindAttempts) || Number(_mNow._lmRealmTries) || 0;
-                        if (_mTries > 0) _lmConnEv['tries'] = Math.min(99, _mTries);
-                        if ((_mNow._unexpectedFails || 0) > 0) _lmConnEv['socketTries'] = Math.min(99, Number(_mNow._unexpectedFails) || 0);
-                        if ((_mNow._lmFindAttempts || 0) > 0 && !(_mNow._unexpectedFails || 0)) {
-                            _lmConnEv['max'] = 3;
-                            _lmConnEv['discTries'] = Math.min(99, Number(_mNow._lmFindAttempts) || 0);
-                            _lmConnEv['discMax'] = 3;
-                            _lmConnEv['budgetKind'] = 'discovery';
-                        } else if ((_mNow._lmRealmTries || 0) > 0 && !(_mNow._unexpectedFails || 0)) {
-                            _lmConnEv['max'] = 1;
-                            _lmConnEv['budgetKind'] = 'realm';
-                        } else {
-                            _lmConnEv['budgetKind'] = 'game-socket';
+                        _lmGaveEv['next'] = 'retry';
+                        var _mTries = Number(_mNow._unexpectedFails) || 0;
+                        if (_mTries > 0) _lmGaveEv['tries'] = Math.min(99, _mTries);
+                        if ((_mNow._lmFindAttempts || 0) > 0) {
+                            _lmGaveEv['discTries'] = Math.min(99, Number(_mNow._lmFindAttempts) || 0);
+                            _lmGaveEv['discMax'] = 3;
+                        } else if ((_mNow._lmRealmTries || 0) > 0) {
+                            _lmGaveEv['discTries'] = Math.min(99, Number(_mNow._lmRealmTries) || 0);
+                            _lmGaveEv['discMax'] = 1;
                         }
-                    } else if (!_lmConnEv['next']) {
-                        _lmConnEv['next'] = _lmOutdated ? 'outdated' : 'none';
-                        _lmConnEv['budgetKind'] = 'none';
-                        _lmConnEv['stopBy'] = _lmOutdated ? 'outdated' : 'server-reason';
                     }
                 }
             }

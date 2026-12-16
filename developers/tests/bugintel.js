@@ -1707,15 +1707,23 @@ async function senderChecks(mod, DatabaseSync) {
         const local = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-watchdog'));
         const overflow = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-overflow'));
         const remote = mod.actionableLead('world.closed-abnormal', 'complete', evidence('remote-or-net'));
+        const mixedLateWatchdog = mod.actionableLead('world.reconnect-gave-up', 'complete', [
+            { ev: { origin: 'remote-or-net', close: 'abnormal', server: 'agario', phase: 'pre-241', tries: 8, max: 8, next: 'stop' }, n: 44, build: '3.710', first: 1, last: 10 },
+            { ev: { origin: 'local-watchdog', close: 'abnormal', server: 'agario', phase: 'connecting', tries: 8, max: 8, next: 'stop' }, n: 1, build: '3.710', first: 11, last: 99 }
+        ]);
         const throwSite = mod.actionableLead('caught.render', '', [], { kind: 'caught-exception', exceptionFrames: ['LMexpress/engine/core/render/render-frame.js:10:2 render'] });
         const stall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 300, measuredMs: 210, unattributedMs: 90, confidence: 'medium', contributors: { render: 210 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 210, exclusiveMs: 210, overlapMs: 210 }] });
+        const unattributedStall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 204, measuredMs: 28.9, unattributedMs: 175.1, confidence: 'low', contributors: { 'scope.render-frame.ts:cellScene': 12.4, 'scope.render-2d-overlays.ts:pixiSubmit': 5.1 }, topScopes: [{ stage: 'render-frame.ts:cellScene', stageId: 5, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }] });
         const anonymous = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 250, measuredMs: 200, unattributedMs: 50, confidence: 'low', contributors: { 'browser.longtask': 190, render: 10 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 10, exclusiveMs: 10, overlapMs: 10 }] });
         check('#264 actionable: validated source fields produce specific investigation paths; historical and remote-network evidence never assert an unobserved root cause', old.status === 'insufficient' && /current v3/.test(old.next) &&
             local.status === 'observed-local' && /watchdog initiated/.test(local.finding) &&
             overflow.status === 'observed-local' && /overflow/.test(overflow.finding) &&
             remote.status === 'observed-boundary' && /cannot identify server versus network/.test(remote.finding) &&
+            mixedLateWatchdog.status === 'observed-boundary' && /44 of 45/.test(mixedLateWatchdog.finding) && /local-watchdog/.test(mixedLateWatchdog.finding) &&
             throwSite.status === 'captured-exception' && stall.status === 'measured-operation' &&
-            /not proof/.test(stall.finding) && anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding), { old, local, overflow, remote, throwSite, stall, anonymous });
+            /not proof/.test(stall.finding) &&
+            unattributedStall.status === 'observed-boundary' && !/slow operation/i.test(unattributedStall.finding) && /175 ms unattributed/i.test(unattributedStall.finding) &&
+            anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding), { old, local, overflow, remote, mixedLateWatchdog, throwSite, stall, unattributedStall, anonymous });
     }
     await closingAuditChecks(mod, DatabaseSync);
 }
@@ -3072,6 +3080,27 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(2165, false);
             return fz.summarizeInterval(2000, 2165);
         })()`, fzCtx);
+        const fzCellSubStages = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 2500;
+            fzApi.rafIn(2500, true);
+            var hCell = fz.enterScope(5, 0);
+            var hPack = fz.enterScope(28, 0);
+            window._advance = 2535;
+            fz.leaveScope(hPack);
+            var hTxt = fz.enterScope(29, 0);
+            window._advance = 2690;
+            fz.leaveScope(hTxt);
+            var h2d = fz.enterScope(30, 0);
+            window._advance = 2740;
+            fz.leaveScope(h2d);
+            var hOv = fz.enterScope(31, 0);
+            window._advance = 2765;
+            fz.leaveScope(hOv);
+            fz.leaveScope(hCell);
+            fzApi.rafOut(2765, false);
+            return fz.summarizeInterval(2500, 2765);
+        })()`, fzCtx);
         const protoSubSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8'), 'proto-arena.js').symbol('handleSubmessage');
         vm.runInContext(`(function () {
             var holder = {};
@@ -3204,6 +3233,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:pack' && sc.exclusiveMs === 35) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:textPass' && sc.exclusiveMs === 155) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:cellDraw2d' && sc.exclusiveMs === 50) &&
+                (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:overCells' && sc.exclusiveMs === 25) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
@@ -3340,6 +3373,47 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const closeOpCall = wsCalls.find((x) => x.code === 'world.refused');
         const ltLead = mod.actionableLead('perf.long-task', 'complete', [{ ev: { ms: 644, state: 'playing' }, n: 1, build: '3.710', first: 1, last: 2 }]);
         const loginLead = mod.actionableLead('login.failed', 'complete', [{ ev: { stage: 'login', outcome: 'server-refused' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        const stallLeadCalls = [];
+        const ovRtSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8');
+        const ovSym = sourceAst.symbols(ovRtSrc, 'render-2d-overlays.js');
+        let ovWall = 10000, ovPerf = 5000;
+        const ovLm = {
+            play: true, cells: [], playerCells: [], ws: 'wss://live-arena.agar.io:443', pps: 25, ppsLastRequest: 9900,
+            socket: { bufferedAmount: 0 },
+            isSocketOpen: () => true,
+            _lmLastWorldUpdate: 9950,
+            lastPacketReceived: 9950,
+            lastValidPacket: 9690,
+            _lmBadPktN: 1, _lmIgnPktN: 2, _lmAbortedPktN: 0, _lmWuBadN: 3,
+            _lmND: { msgAt: 4910 }
+        };
+        const ovCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            Math, Date: { now: () => ovWall }, performance: { now: () => ovPerf },
+            document: { hidden: false },
+            lmDiagBucketCount: (n) => String(n),
+            lmDiagBucketMs: (ms) => String(ms),
+            lmDiagCode: (code, reason, _c, ev) => { stallLeadCalls.push({ code, reason, ev }); },
+            legendmod: ovLm
+        };
+        ovCtx['window'] = ovCtx;
+        vm.createContext(ovCtx);
+        const ovDr = vm.runInContext('var _lmDr = ({ ' + ovSym.symbol('render') + ' }); _lmDr;', ovCtx);
+        ovDr['countFps'] = () => { };
+        ovDr['_lmFrameDue'] = () => true;
+        ovDr['renderFrame'] = () => true;
+        ovDr['_lmScheduleFrame'] = () => { };
+        ovDr['_lmFinishRenderTiming'] = () => { };
+        ovDr['_lmPixi'] = {};
+        ovDr['_lmPixiBackendOf'] = () => 'webgl2';
+        ovCtx['drawRender'] = ovDr;
+        vm.runInContext('drawRender.render(5000)', ovCtx);
+        ovLm['_lmBadPktN'] = 4;
+        ovLm['_lmWuBadN'] = 5;
+        ovWall = 10250;
+        ovPerf = 5120;
+        vm.runInContext('drawRender.render(5120)', ovCtx);
+        const ovStallEv = stallLeadCalls.find((x) => x.code === 'world.stall')?.ev;
         check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp preserved in onClose), storage.merge-conflict, actionableLead, and server rejectedReasons', subScopesWired &&
             telPost.status === 202 &&
             mergePost.status === 202 &&
@@ -3347,13 +3421,18 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             lmObj['_lmLastRxOp'] === undefined && lmObj['_lmLastTxOp'] === undefined &&
             ltLead.status === 'observed-boundary' && /between frames|compositor|GC/i.test(ltLead.next) &&
             loginLead.status === 'observed-boundary' && /server-refused/.test(loginLead.finding) &&
+            ovStallEv?.['callbackAgeMs'] === 210 &&
+            ovStallEv?.['packetRejectedDelta'] === 3 &&
+            ovStallEv?.['packetIgnoredDelta'] === 0 &&
+            ovStallEv?.['packetAbortedDelta'] === 0 &&
+            ovStallEv?.['worldRejectedDelta'] === 2 &&
             mergeInc?.ev?.['stage'] === 'write' && mergeInc?.ev?.['outcome'] === 'refused' && mergeInc?.ev?.['obj'] === 'storage' &&
             refInc?.ev?.['openMs'] === 42 && refInc?.ev?.['visAgeMs'] === 1250 && refInc?.ev?.['lastRxOp'] === 241 && refInc?.ev?.['lastTxOp'] === 255 &&
             stallTelInc?.ev?.['visAgeMs'] === 900 && stallTelInc?.ev?.['callbackAgeMs'] === 123 && stallTelInc?.ev?.['packetRejectedDelta'] === 2 && stallTelInc?.ev?.['packetIgnoredDelta'] === 3 && stallTelInc?.ev?.['packetAbortedDelta'] === 4 && stallTelInc?.ev?.['worldRejectedDelta'] === 1 &&
             telAdmin.summary?.rejected === 3 &&
             telAdmin.summary?.rejectedReasons?.['report.schema'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['report.settings'] === 1 &&
-            telAdmin.summary?.rejectedReasons?.['config.schema'] === 1, { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
+            telAdmin.summary?.rejectedReasons?.['config.schema'] === 1, { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, ovStallEv, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     }
     catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && err.stack || err));
@@ -3403,26 +3482,49 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         gCtx['lmDiagBucketCount'] = (n) => String(n);
         gCtx['lmDiagBucketMs'] = (ms) => String(ms);
         vm.runInNewContext(guardJs + '\n' + lcJs, gCtx);
-        // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8.
+        // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8, stop='socket-budget', hs=['tx254','tx255'].
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        // Case 2: 3 findServer attempts exhausted -> tries=3, max=3.
+        const wr1 = gCalls.filter((x) => x.code === 'world.refused').pop();
+        // Case 2: 3 findServer attempts exhausted after 2 socket failures -> socket tries=2, max=8 stays distinct from discTries=3, discMax=3, stop='find-budget'; onError + pver exported safely.
+        gLm['protocolVersion'] = 23;
         gLm['_lmConnState'] = 'connecting';
         gLm['_lmConnLog'] = ['connecting'];
-        gCtx['master']['_unexpectedFails'] = 0;
+        gCtx['master']['_unexpectedFails'] = 2;
         gCtx['master']['_lmFindAttempts'] = 3;
+        gLm['onError']({});
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu2 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        // Case 3: 1 realm refusal exhausted -> tries=1, max=1.
+        // Case 3: 1 realm refusal exhausted -> socket max=8 stays distinct from discTries=1, discMax=1, stop='realm-budget'.
         gLm['_lmConnState'] = 'connecting';
         gLm['_lmConnLog'] = ['connecting'];
+        gCtx['master']['_unexpectedFails'] = 1;
         gCtx['master']['_lmFindAttempts'] = 0;
         gCtx['master']['_lmRealmTries'] = 1;
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu3 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        check('#264 world.reconnect-gave-up reports real master attempt counts (8 fails, 3 findServer, 1 realm) instead of tries=0', gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 &&
-            gu2?.ev?.['tries'] === 3 && gu2?.ev?.['max'] === 3 &&
-            gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 1, { gu1: gu1?.ev, gu2: gu2?.ev, gu3: gu3?.ev });
+        // Server contract check: real world.refused & world.reconnect-gave-up events satisfy REQUIRED_EVIDENCE cleanly ('complete', incomplete=0).
+        const srvWorld = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => 1797400000000 });
+        const postW = srvWorld.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'world-contract',
+            body: JSON.stringify({
+                v: 3, batchId: 'worldcontract0000001', session: 'sessionworldc001', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [
+                    { kind: 'code', cls: 'code', src: 'world.refused', why: 'pre-241', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: wr1?.ev, n: 1 },
+                    { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: gu2?.ev, n: 1 }
+                ]
+            })
+        });
+        const wrView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.refused', fn: 'pre-241', text: '' }));
+        const guView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' }));
+        check('#264 world.reconnect-gave-up keeps socket vs discovery budgets separate, exports bounded hs/pver/hadErr flags, and satisfies REQUIRED_EVIDENCE cleanly', gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 && gu1?.ev?.['stop'] === 'socket-budget' &&
+            gu1?.ev?.['hadErr'] === 'no' && J(gu1?.ev?.['hs']) === J(['tx254', 'tx255']) &&
+            gu2?.ev?.['tries'] === 2 && gu2?.ev?.['max'] === 8 && gu2?.ev?.['discTries'] === 3 && gu2?.ev?.['discMax'] === 3 && gu2?.ev?.['stop'] === 'find-budget' &&
+            gu2?.ev?.['hadErr'] === 'yes' && gu2?.ev?.['pver'] === 23 &&
+            gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 8 && gu3?.ev?.['discTries'] === 1 && gu3?.ev?.['discMax'] === 1 && gu3?.ev?.['stop'] === 'realm-budget' &&
+            postW.status === 202 && wrView?.evidenceState === 'complete' && wrView?.evidenceIncomplete === 0 &&
+            guView?.evidenceState === 'complete' && guView?.evidenceIncomplete === 0, { gu1: gu1?.ev, gu2: gu2?.ev, gu3: gu3?.ev, postW, wrView, guView });
     }
     catch (errG) {
         check('#264 world.reconnect-gave-up master attempt counts check ran', false, String(errG && errG.stack || errG));
@@ -3524,7 +3626,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             _lmConnState: 'handshaking', _lmConnLog: ['connecting', 'handshaking'],
             _lmAttemptHist: ['sock-open', 'sock-err', 'sock-close', 'find-req', 'find-fail'],
             _lmLastRxOp: 0, _lmLastTxOp: 255, protocolVersion: 23, clientVersion: 31129, clientKey: 0, play: false, cells: [], playerCells: [],
-            _lmND: { seq: 7, sent254: true, sent255: true, rx241: false, keyFailed: false, keyReady: false, worldApplied: false, hadError: true, errorAt: Date.now() - 10 },
+            _lmND: { seq: 7, sent254: true, sent255: true, rx241: false, keyFailed: false, keyReady: false, worldApplied: false, hadErr: true, errorAt: Date.now() - 10 },
             _clearKeepalives: () => { }, flushCellsData: () => { }, _lmClearServerCounts: () => { }, _lmMbMainLost: () => false
         };
         hCtx['legendmod'] = hLm;
@@ -3556,7 +3658,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const fgStart = mcSrc.indexOf('        _lmFindGiveUp(generation)');
         const fgEnd = mcSrc.indexOf('        setRequestMsg(', fgStart);
         const fgBody = mcSrc.slice(fgStart, fgEnd);
-        const staleEv = { tries: 8, max: 8, budgetKind: 'game-socket', stopBy: 'socket-budget' };
+        const staleEv = { tries: 8, max: 8, stop: 'socket-budget' };
         const fgCtx = {
             clearTimeout: () => { }, console: { warn() { } },
             _lmFindGen: 1, _lmFindAttempts: 3, connectionGeneration: 2, findServerTimer: null, backoffPeriod: 500, _lmFindGaveUp: false,
@@ -3567,7 +3669,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const fgObj = vm.runInNewContext('({' + fgBody + '})', fgCtx);
         Object.assign(fgObj, fgCtx);
         fgObj._lmFindGiveUp(1);
-        const staleGuardOk = staleEv.tries === 8 && staleEv.budgetKind === 'game-socket' && staleEv.stopBy === 'socket-budget';
+        const staleGuardOk = staleEv.tries === 8 && staleEv.stop === 'socket-budget';
         // 2. actionableLead: mixed origin/phase separates minority watchdog from dominant remote-or-net; 204/28.9/175.1 stall never blames 12.4ms cellScene
         const mixedWorldLead = mod.actionableLead('world.reconnect-gave-up', 'complete', [
             { ev: { origin: 'remote-or-net', phase: 'pre-241' }, n: 44, build: '3.710', first: 1, last: 10 },
@@ -3677,9 +3779,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         check('#264 handoff (#7774703417 & #7775267313): world.* schema completeness, handshake/budget evidence, stale-gen guard, minority watchdog & non-culprit stall leads, distribution/provenance separation, and stallKind classification', hPost.status === 202 &&
             hRefView?.evidenceState === 'complete' && hRefView?.evidenceIncomplete === 0 &&
             hGaveView?.evidenceState === 'complete' && hGaveView?.evidenceIncomplete === 0 &&
-            refH?.ev?.['tx254'] === 'yes' && refH?.ev?.['tx255'] === 'yes' && refH?.ev?.['rx241'] === 'no' && refH?.ev?.['keyState'] === 'none' &&
-            refH?.ev?.['protoVer'] === 23 && refH?.ev?.['clientVer'] === 31129 && refH?.ev?.['hadError'] === 'yes' &&
-            gaveH?.ev?.['budgetKind'] === 'discovery' && gaveH?.ev?.['stopBy'] === 'discovery-budget' && gaveH?.ev?.['socketTries'] === 2 && gaveH?.ev?.['discTries'] === 3 &&
+            refH?.ev?.['closeCode'] === 1006 && Array.isArray(refH?.ev?.['hs']) && (refH?.ev?.['hs']).join(',') === 'tx254,tx255' &&
+            refH?.ev?.['pver'] === 23 && refH?.ev?.['clientVer'] === 31129 && refH?.ev?.['hadErr'] === 'yes' &&
+            gaveH?.ev?.['stop'] === 'find-budget' && gaveH?.ev?.['tries'] === 2 && gaveH?.ev?.['discTries'] === 3 && gaveH?.ev?.['discMax'] === 3 &&
             staleGuardOk &&
             mixedWorldLead.status === 'observed-boundary' && /local-watchdog \(1x\)/.test(mixedWorldLead.finding) && /remote-or-net\/pre-241 \(44x\)/.test(mixedWorldLead.finding) &&
             unattrStallLead.status === 'observed-boundary' && !/slow operation was measured at cellScene/.test(unattrStallLead.finding) && /unexplained elapsed interval/.test(unattrStallLead.finding) &&

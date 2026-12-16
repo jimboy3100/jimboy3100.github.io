@@ -76,7 +76,7 @@
                 if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255)
                     pev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
                 if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999)
-                    pev['protoVer'] = Math.floor(this.protocolVersion);
+                    pev['pver'] = Math.floor(this.protocolVersion);
                 if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999)
                     pev['clientVer'] = Math.floor(this.clientVersion);
                 window.lmDiagCode('world.packet-rejected', 'handler', undefined, pev);
@@ -112,7 +112,7 @@
                 if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255)
                     bev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
                 if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999)
-                    bev['protoVer'] = Math.floor(this.protocolVersion);
+                    bev['pver'] = Math.floor(this.protocolVersion);
                 if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999)
                     bev['clientVer'] = Math.floor(this.clientVersion);
                 window.lmDiagCode('world.packet-rejected', 'truncated', undefined, bev, undefined, undefined, { error: e });

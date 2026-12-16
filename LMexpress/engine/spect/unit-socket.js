@@ -448,7 +448,7 @@
             if (this.socketErrorTimer)
                 clearTimeout(this.socketErrorTimer);
             if (this._lmRcEp) {
-                this._lmRcEp.hadError = true;
+                this._lmRcEp.hadErr = true;
                 this._lmRcEp.errorAt = Date.now();
             }
             /* #253 ROOT-A03: each timer callback of a unit first checks that it still owns its slot (a
@@ -485,12 +485,12 @@
                 this._lmRcEp.openedAt = openedAt || 0;
                 this._lmRcEp.lastRxOp = this._lmLastRxOp;
                 this._lmRcEp.lastTxOp = this._lmLastTxOp;
-                this._lmRcEp.protoVer = typeof this.protocolVersion === 'number' ? this.protocolVersion : undefined;
+                this._lmRcEp.pver = typeof this.protocolVersion === 'number' ? this.protocolVersion : undefined;
                 this._lmRcEp.clientVer = typeof this.clientVersion === 'number' ? this.clientVersion : undefined;
                 this._lmRcEp.tx254 = !!openedAt;
                 this._lmRcEp.tx255 = !!openedAt;
                 this._lmRcEp.rx241 = !!(this.protocolKey || this.clientKey);
-                this._lmRcEp.keyState = !this.integrity ? 'na' : (this.protocolKey || this.clientKey) ? 'ready' : 'none';
+                this._lmRcEp.keyReady = !!(this.protocolKey || this.clientKey);
                 const uSrv = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.serverFamily === 'function' ? window.lmDiag.serverFamily(typeof legendmod !== 'undefined' ? legendmod : this) : 'other';
                 this._lmRcEp.server = uSrv;
                 this._lmRcEp.gameMode = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.gameMode === 'function' ? window.lmDiag.gameMode(typeof legendmod !== 'undefined' ? legendmod : this) : 'custom';
@@ -719,8 +719,7 @@
             const ev = {
                 obj: this.player ? 'player' : this.tile != null ? 'tile' : this._lmFollow !== undefined ? 'follow' : 'spectator',
                 tries: cap(Number(this._reconnectAttempts) || 0, 99), max: 8,
-                budgetKind: this.player ? 'game-socket' : 'private-retry',
-                stopBy: 'socket-budget',
+                stop: 'socket-budget',
                 net: Spect._lmOffline() ? 'offline' : 'online',
                 vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                 next: this.player ? 'stop' : 'slow-retry'
@@ -737,18 +736,23 @@
                     ev['gameMode'] = ep.gameMode;
                 if (ep.endpointKind)
                     ev['endpointKind'] = ep.endpointKind;
-                if (ep.hadError !== undefined)
-                    ev['hadError'] = ep.hadError ? 'yes' : 'no';
-                if (ep.tx254 !== undefined)
-                    ev['tx254'] = ep.tx254 ? 'yes' : 'no';
-                if (ep.tx255 !== undefined)
-                    ev['tx255'] = ep.tx255 ? 'yes' : 'no';
-                if (ep.rx241 !== undefined)
-                    ev['rx241'] = ep.rx241 ? 'yes' : 'no';
-                if (ep.keyState)
-                    ev['keyState'] = ep.keyState;
-                if (typeof ep.protoVer === 'number' && ep.protoVer >= 0 && ep.protoVer <= 999999999)
-                    ev['protoVer'] = Math.floor(ep.protoVer);
+                if (ep.hadErr !== undefined)
+                    ev['hadErr'] = ep.hadErr ? 'yes' : 'no';
+                const hsList = [];
+                if (ep.tx254)
+                    hsList.push('tx254');
+                if (ep.tx255)
+                    hsList.push('tx255');
+                if (ep.rx241)
+                    hsList.push('rx241');
+                if (ep.keyReady)
+                    hsList.push('key-ok');
+                if (ep.phase === 'world')
+                    hsList.push('world');
+                if (hsList.length)
+                    ev['hs'] = hsList;
+                if (typeof ep.pver === 'number' && ep.pver >= 0 && ep.pver <= 999)
+                    ev['pver'] = Math.floor(ep.pver);
                 if (typeof ep.clientVer === 'number' && ep.clientVer >= 0 && ep.clientVer <= 999999999)
                     ev['clientVer'] = Math.floor(ep.clientVer);
                 if (typeof ep.lastRxOp === 'number' && ep.lastRxOp >= 0 && ep.lastRxOp <= 255)

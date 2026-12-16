@@ -876,10 +876,6 @@
                             drawRender._lmStallExposureLast = _stNow;
                             drawRender._lmStallBaseSock = _flSock;
                             drawRender._lmStallBaseSeq = _fl._connectSeq || 0;
-                            drawRender._lmStallBaseBadPkt = _fl._lmBadPktN || 0;
-                            drawRender._lmStallBaseIgnPkt = _fl._lmIgnPktN || 0;
-                            drawRender._lmStallBaseAbortedPkt = _fl._lmAbortedPktN || 0;
-                            drawRender._lmStallBaseWuBad = _fl._lmWuBadN || 0;
                         }
                         else {
                             if (drawRender._lmStallExposureLast && _stNow > drawRender._lmStallExposureLast && _stNow - drawRender._lmStallExposureLast < 5000) {
@@ -893,6 +889,14 @@
                             }
                             drawRender._lmStallRafPrev = _stMono;
                             drawRender._lmStallRafN = (drawRender._lmStallRafN || 0) + 1;
+                        }
+                        if (drawRender._lmStallBaseWatch !== drawRender._lmWorldWatchSince || drawRender._lmStallBaseWorldAt !== _fl._lmLastWorldUpdate) {
+                            drawRender._lmStallBaseWatch = drawRender._lmWorldWatchSince;
+                            drawRender._lmStallBaseWorldAt = _fl._lmLastWorldUpdate;
+                            drawRender._lmStallBaseBad = _fl._lmBadPktN || 0;
+                            drawRender._lmStallBaseIgn = _fl._lmIgnPktN || 0;
+                            drawRender._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
+                            drawRender._lmStallBaseWu = _fl._lmWuBadN || 0;
                         }
                         /* Do not count hidden-tab, held-multibox, spawn-gate, or pre-play duration toward a live stall */
                         var _stSince = Math.max(_fl._lmLastWorldUpdate || 0, window._tabShownAt || 0, drawRender._lmWorldWatchSince || 0);
@@ -909,13 +913,13 @@
                                 : (_fl.serverType === 'expandingland' || _fl.serverType === 'deltio' || _fl.serverType === 'senpa' || _fl.serverType === 'garix' || _fl.serverType === 'sigmally' || _fl.serverType === 'agario') ? _fl.serverType
                                     : (String(_fl.serverType || '') === 'agar' || _fl.integrity) ? 'agario' : 'other';
                             var _nd = _fl._lmND;
-                            var _cbAge = _nd && _nd.live && (!_nd.seq || _nd.seq === (_fl._connectSeq || 0)) && _nd.msgAt > 0 && _stMono >= _nd.msgAt
+                            var _cbAge = _nd && _nd.live !== false && (!_nd.seq || _nd.seq === (_fl._connectSeq || 0)) && _nd.msgAt > 0 && _stMono >= _nd.msgAt
                                 ? Math.max(0, Math.min(300000, Math.round(_stMono - _nd.msgAt))) : undefined;
                             var _sameBase = drawRender._lmStallBaseSock === _flSock && drawRender._lmStallBaseSeq === (_fl._connectSeq || 0);
-                            var _pRejD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmBadPktN || 0) - (drawRender._lmStallBaseBadPkt || 0))) : 0;
-                            var _pIgnD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmIgnPktN || 0) - (drawRender._lmStallBaseIgnPkt || 0))) : 0;
-                            var _pAbrD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmAbortedPktN || 0) - (drawRender._lmStallBaseAbortedPkt || 0))) : 0;
-                            var _wRejD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmWuBadN || 0) - (drawRender._lmStallBaseWuBad || 0))) : 0;
+                            var _pRejD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmBadPktN || 0) - (drawRender._lmStallBaseBad || 0))) : 0;
+                            var _pIgnD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmIgnPktN || 0) - (drawRender._lmStallBaseIgn || 0))) : 0;
+                            var _pAbrD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmAbortedPktN || 0) - (drawRender._lmStallBaseAbr || 0))) : 0;
+                            var _wRejD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmWuBadN || 0) - (drawRender._lmStallBaseWu || 0))) : 0;
                             var _rafGapMax = Math.max(0, Math.min(300000, Math.round(drawRender._lmStallRafGapMax || 0)));
                             var _rafN = Math.max(0, Math.min(500, Math.floor(drawRender._lmStallRafN || 0)));
                             var _stEv = {
@@ -1024,18 +1028,18 @@
                             drawRender._lmStallLogged = 0;
                             drawRender._lmStallRafGapMax = 0;
                             drawRender._lmStallRafN = 0;
-                            drawRender._lmStallBaseBadPkt = _fl._lmBadPktN || 0;
-                            drawRender._lmStallBaseIgnPkt = _fl._lmIgnPktN || 0;
-                            drawRender._lmStallBaseAbortedPkt = _fl._lmAbortedPktN || 0;
-                            drawRender._lmStallBaseWuBad = _fl._lmWuBadN || 0;
+                            drawRender._lmStallBaseBad = _fl._lmBadPktN || 0;
+                            drawRender._lmStallBaseIgn = _fl._lmIgnPktN || 0;
+                            drawRender._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
+                            drawRender._lmStallBaseWu = _fl._lmWuBadN || 0;
                         }
                         else if (!drawRender._lmStallLogged && _gap <= 100) {
                             drawRender._lmStallRafGapMax = 0;
                             drawRender._lmStallRafN = 0;
-                            drawRender._lmStallBaseBadPkt = _fl._lmBadPktN || 0;
-                            drawRender._lmStallBaseIgnPkt = _fl._lmIgnPktN || 0;
-                            drawRender._lmStallBaseAbortedPkt = _fl._lmAbortedPktN || 0;
-                            drawRender._lmStallBaseWuBad = _fl._lmWuBadN || 0;
+                            drawRender._lmStallBaseBad = _fl._lmBadPktN || 0;
+                            drawRender._lmStallBaseIgn = _fl._lmIgnPktN || 0;
+                            drawRender._lmStallBaseAbr = _fl._lmAbortedPktN || 0;
+                            drawRender._lmStallBaseWu = _fl._lmWuBadN || 0;
                         }
                         /* Major freeze: >3 s */
                         if (_gap > 3000 && !drawRender._lmFreezeLogged) {

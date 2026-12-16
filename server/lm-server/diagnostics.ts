@@ -380,8 +380,8 @@ const REQUIRED_EVIDENCE: Readonly<Record<string, readonly string[]>> = Object.fr
   'fullmap.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
   'multibox.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
   'world.reconnect-gave-up': ['close', 'phase', 'tries', 'next'],
-  'world.refused': ['close', 'phase', 'tries', 'next'],
-  'world.closed-abnormal': ['close', 'phase', 'tries', 'next'],
+  'world.refused': ['close', 'phase', 'tries'],
+  'world.closed-abnormal': ['close', 'phase', 'tries'],
   'relay.primary-refused': ['role', 'close', 'ready', 'tries', 'next'],
   'relay.agile-unready': ['role', 'close', 'ready', 'tries', 'next'],
   'loader.boot-failed': ['kind', 'stage', 'req'],
@@ -576,18 +576,14 @@ const RECONNECT_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze
   server: EV_SERVER,
   gameMode: EV_GAMEMODE,
   endpointKind: EV_ENDPOINT,
-  hadError: ['yes', 'no'],
+  hadErr: ['yes', 'no'],
   errorMs: EV_MS,
-  tx254: ['yes', 'no', 'na'],
-  tx255: ['yes', 'no', 'na'],
-  rx241: ['yes', 'no', 'na'],
-  keyState: ['ready', 'failed', 'none', 'na'],
-  protoVer: { min: 0, max: 999999999 },
+  hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
+  pver: { min: 0, max: 999 },
   clientVer: { min: 0, max: 999999999 },
   lastRxOp: { min: 0, max: 255 },
   lastTxOp: { min: 0, max: 255 },
-  budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
-  stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none']
+  stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown']
 });
 const WORLD_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
@@ -600,23 +596,18 @@ const WORLD_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   endpointKind: EV_ENDPOINT,
   tokenState: ['present', 'none', 'na'],
   world: ['yes', 'no'],
-  tx254: ['yes', 'no', 'na'],
-  tx255: ['yes', 'no', 'na'],
-  rx241: ['yes', 'no', 'na'],
-  keyState: ['ready', 'failed', 'none', 'na'],
-  protoVer: { min: 0, max: 999999999 },
-  clientVer: { min: 0, max: 999999999 },
-  hadError: ['yes', 'no'],
-  errorMs: EV_MS,
   tries: EV_COUNT, max: EV_COUNT,
-  socketTries: EV_COUNT, discTries: EV_COUNT, discMax: EV_COUNT,
-  budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
-  stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none'],
   openS: EV_SECONDS, worldAgeS: EV_SECONDS,
-  openMs: EV_MS, visAgeMs: EV_MS,
+  openMs: EV_MS, errorMs: EV_MS, visAgeMs: EV_MS,
   lastRxOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
   net: EV_NET, vis: EV_VIS, ren: EV_REN,
   next: ['retry', 'stop', 'outdated', 'none'],
+  stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
+  discTries: EV_COUNT, discMax: EV_COUNT,
+  pver: { min: 0, max: 999 },
+  clientVer: { min: 0, max: 999999999 },
+  hadErr: ['yes', 'no'],
+  hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
   trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 },
   attemptHist: { seq: ['sock-open', 'sock-err', 'sock-close', 'retry-sched', 'find-req', 'find-ok', 'find-fail', 'realm-recover', 'give-up'], max: 16 }
 });
@@ -629,7 +620,7 @@ const RELAY_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
   ready: ['yes', 'no'],
   server: EV_SERVER,
-  hadError: ['yes', 'no'],
+  hadErr: ['yes', 'no'],
   errorMs: EV_MS,
   tries: EV_COUNT,
   openS: EV_SECONDS,
@@ -705,7 +696,7 @@ const PACKET_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   opPrev2: { min: 0, max: 255 },
   bytes: { min: 0, max: 1000000 },
   compressed: ['yes', 'no', 'unknown'],
-  protoVer: { min: 0, max: 999999999 },
+  pver: { min: 0, max: 999 },
   clientVer: { min: 0, max: 999999999 },
   errName: EV_ERRNAME,
   role: EV_ROLE,
@@ -767,7 +758,7 @@ export const EVIDENCE: Readonly<Record<string, Readonly<Record<string, EvidenceR
   'fullmap.illegal-step': OP_EVIDENCE
 });
 /* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'budgetKind', 'stopBy', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
 /* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 export const PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
@@ -874,7 +865,7 @@ function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
   const breakdown = ranked.slice(0, 4).map(r => r.origin + '/' + r.phase + ' (' + r.n + 'x)').join(', ');
   if (dom.origin === 'local-watchdog' || dom.origin === 'local-overflow') {
     const minorRemote = remoteN > 0 ? ' Separate remote-or-net closures (' + remoteN + 'x) also occurred; code 1006 cannot identify server versus network.' : '';
-    const patternNote = multiPattern ? ' Dominant pattern: ' + dom.origin + '/' + dom.phase + ' (' + dom.n + '/' + total + '); breakdown: ' + breakdown + '.' : '';
+    const patternNote = multiPattern ? ' Dominant pattern: ' + dom.origin + '/' + dom.phase + ' (' + dom.n + ' of ' + total + '); breakdown: ' + breakdown + '.' : '';
     return {
       status: 'observed-local',
       finding: (dom.origin === 'local-watchdog'
@@ -893,12 +884,12 @@ function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
     ? ' Separate client-triggered closures also present: ' + minorityParts.join(', ') + ' — inspect those samples separately.'
     : '';
   const patternPrefix = multiPattern
-    ? 'Dominant pattern: origin=' + dom.origin + ', phase=' + dom.phase + ' (' + dom.n + '/' + total + '; patterns: ' + breakdown + '). '
+    ? 'Dominant pattern: origin=' + dom.origin + ', phase=' + dom.phase + ' (' + dom.n + ' of ' + total + '; patterns: ' + breakdown + '). '
     : '';
   return {
     status: 'observed-boundary',
     finding: patternPrefix + 'The browser observed a game WebSocket closure (origin=' + dom.origin + '). No confirmed client watchdog/overflow trigger is present in the dominant pattern. Code 1006 cannot identify server versus network.' + minorityNote,
-    next: 'Correlate the close class, handshake flags (tx254/tx255/rx241/keyState), protocol/client versions, open duration, last valid world-update age, budgetKind/stopBy, and retry outcome with any independently available server-side logs.'
+    next: 'Correlate the close class, handshake flags (hs), protocol/client versions, open duration, last valid world-update age, stop reason, and retry outcome with any independently available server-side logs.'
   };
 }
 export function actionableLead(src: string, evidenceState: string, samples: readonly EvidenceSample[],
@@ -933,14 +924,14 @@ export function actionableLead(src: string, evidenceState: string, samples: read
   if (freezeSummary) {
     const stallMs = freezeSummary.stallMs || 0;
     const measuredMs = freezeSummary.measuredMs || 0;
-    const unattributedMs = freezeSummary.unattributedMs || 0;
+    const unattributedMs = freezeSummary.unattributedMs ?? Math.max(0, stallMs - measuredMs);
     const conf = freezeSummary.confidence;
     const measured = (freezeSummary.topScopes || []).slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
-    const dominantScope = !!(measured && measured.exclusiveMs > 0 && (conf === 'high' || conf === 'medium') &&
-      (stallMs <= 0 || (measuredMs >= unattributedMs && measured.exclusiveMs / stallMs >= 0.25)));
+    const dominantScope = !!(measured && measured.exclusiveMs > 0 &&
+      (measured.exclusiveMs >= 50 || ((conf === 'high' || conf === 'medium') && measuredMs >= unattributedMs)));
     if (dominantScope && measured) return {
       status: 'measured-operation',
-      finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap). The operation is a measured contributor, not proof of the upstream cause.',
+      finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap within ' + Math.round(stallMs) + ' ms; ' + Math.round(measuredMs) + ' ms measured / ' + Math.round(unattributedMs) + ' ms unattributed). The operation is a measured contributor, not proof of the upstream cause.',
       next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
     };
     const stallKind = last ? String(last.ev['stallKind'] || '') : '';
@@ -954,7 +945,7 @@ export function actionableLead(src: string, evidenceState: string, samples: read
         : ' Elapsed wait (network/server gap, scheduling, or uninstrumented work) dominates observed client CPU work; named scopes' + (measured ? ' such as ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms)' : '') + ' are minor background work, not a demonstrated culprit.';
     return {
       status: 'observed-boundary',
-      finding: 'Observed CPU work (' + Math.round(measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + Math.round(unattributedMs) + ' ms of ' + Math.round(stallMs) + ' ms; confidence=' + conf + ').' + detail,
+      finding: 'Observed CPU work (' + Math.round(measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + Math.round(unattributedMs) + ' ms unattributed of ' + Math.round(stallMs) + ' ms; confidence=' + conf + ').' + detail,
       next: 'Separate server/transport packet gaps (callbackAgeMs, rafGapMaxMs, rafFrames) from packet rejections and main-thread freezes before optimizing rendering scopes.'
     };
   }
@@ -995,7 +986,7 @@ export function actionableLead(src: string, evidenceState: string, samples: read
     return {
       status: 'observed-boundary',
       finding: 'Secondary socket exhausted its reconnect budget (' + String(last.ev['obj'] || 'unit') + ', ' + closeInfo + ', tries=' + String(last.ev['tries'] ?? '?') + '/' + String(last.ev['max'] ?? '?') + ').',
-      next: 'Compare main connection health (main=' + String(last.ev['main'] || '?') + '), handshake flags (tx254/tx255/rx241/keyState), closeCode, and multibox/Full Map retry policy.'
+      next: 'Compare main connection health (main=' + String(last.ev['main'] || '?') + '), handshake flags (hs), closeCode, and multibox/Full Map retry policy.'
     };
   }
   if (/^relay\.(primary-refused|agile-unready)$/.test(src)) {
@@ -1025,7 +1016,7 @@ export function actionableLead(src: string, evidenceState: string, samples: read
     return {
       status: 'observed-boundary',
       finding: 'Protocol guard rejected incoming packet: cause=' + String(last.ev['cause'] || 'unknown') + ', op=' + String(last.ev['op'] ?? '?') + (last.ev['opPrev'] !== undefined ? ' (prev=' + String(last.ev['opPrev']) + ')' : '') + ', bytes=' + String(last.ev['bytes'] ?? '?') + ', server=' + String(last.ev['server'] || 'unknown') + (last.ev['compressed'] ? ', compressed=' + String(last.ev['compressed']) : '') + '.',
-      next: 'Reproduce the opcode/byte layout against server family ' + String(last.ev['server'] || 'unknown') + ' (protoVer=' + String(last.ev['protoVer'] ?? '?') + ', clientVer=' + String(last.ev['clientVer'] ?? '?') + ').'
+      next: 'Reproduce the opcode/byte layout against server family ' + String(last.ev['server'] || 'unknown') + ' (pver=' + String(last.ev['pver'] ?? '?') + ', clientVer=' + String(last.ev['clientVer'] ?? '?') + ').'
     };
   }
   if (src === 'login.failed') return {
@@ -2845,7 +2836,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
         : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
       '```',
-      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + (s.revision ? ' @ ' + codeSafe(s.revision.slice(0, 8)) : '') + (s.ctx ? ' (' + codeSafe(s.ctx) + ')' : '') + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev, s))),
+      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + (s.revision ? ' @ ' + codeSafe(s.revision.slice(0, 8)) : '') + (s.ctx ? ' (' + codeSafe(s.ctx) + ')' : '') + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values): ' + codeSafe(evidenceText(r.src, s.ev, s))),
       ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
       '```'
     ] : [];

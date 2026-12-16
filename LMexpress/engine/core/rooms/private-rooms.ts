@@ -2246,18 +2246,14 @@ var LM_DIAG_RECONNECT_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     server: LM_DIAG_EV_SERVER,
     gameMode: LM_DIAG_EV_GAMEMODE,
     endpointKind: LM_DIAG_EV_ENDPOINT,
-    hadError: ['yes', 'no'],
+    hadErr: ['yes', 'no'],
     errorMs: LM_DIAG_EV_MS,
-    tx254: ['yes', 'no', 'na'],
-    tx255: ['yes', 'no', 'na'],
-    rx241: ['yes', 'no', 'na'],
-    keyState: ['ready', 'failed', 'none', 'na'],
-    protoVer: [0, 999999999],
+    hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
+    pver: [0, 999],
     clientVer: [0, 999999999],
     lastRxOp: [0, 255],
     lastTxOp: [0, 255],
-    budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
-    stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none']
+    stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown']
 };
 var LM_DIAG_WORLD_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
@@ -2270,23 +2266,18 @@ var LM_DIAG_WORLD_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     endpointKind: LM_DIAG_EV_ENDPOINT,
     tokenState: ['present', 'none', 'na'],
     world: ['yes', 'no'],
-    tx254: ['yes', 'no', 'na'],
-    tx255: ['yes', 'no', 'na'],
-    rx241: ['yes', 'no', 'na'],
-    keyState: ['ready', 'failed', 'none', 'na'],
-    protoVer: [0, 999999999],
-    clientVer: [0, 999999999],
-    hadError: ['yes', 'no'],
-    errorMs: LM_DIAG_EV_MS,
     tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT,
-    socketTries: LM_DIAG_EV_COUNT, discTries: LM_DIAG_EV_COUNT, discMax: LM_DIAG_EV_COUNT,
-    budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
-    stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none'],
     openS: LM_DIAG_EV_SECONDS, worldAgeS: LM_DIAG_EV_SECONDS,
-    openMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
+    openMs: LM_DIAG_EV_MS, errorMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
     lastRxOp: [0, 255], lastTxOp: [0, 255],
     net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, ren: LM_DIAG_EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
+    stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
+    discTries: LM_DIAG_EV_COUNT, discMax: LM_DIAG_EV_COUNT,
+    pver: [0, 999],
+    clientVer: [0, 999999999],
+    hadErr: ['yes', 'no'],
+    hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
     trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 },
     attemptHist: { seq: ['sock-open', 'sock-err', 'sock-close', 'retry-sched', 'find-req', 'find-ok', 'find-fail', 'realm-recover', 'give-up'], max: 16 }
 };
@@ -2299,7 +2290,7 @@ var LM_DIAG_RELAY_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
     ready: ['yes', 'no'],
     server: LM_DIAG_EV_SERVER,
-    hadError: ['yes', 'no'],
+    hadErr: ['yes', 'no'],
     errorMs: LM_DIAG_EV_MS,
     tries: LM_DIAG_EV_COUNT,
     openS: LM_DIAG_EV_SECONDS,
@@ -2375,7 +2366,7 @@ var LM_DIAG_PACKET_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     opPrev2: [0, 255],
     bytes: [0, 1000000],
     compressed: ['yes', 'no', 'unknown'],
-    protoVer: [0, 999999999],
+    pver: [0, 999],
     clientVer: [0, 999999999],
     errName: LM_DIAG_EV_ERRNAME,
     role: LM_DIAG_EV_ROLE,
@@ -2437,7 +2428,7 @@ var LM_DIAG_EVIDENCE: Record<string, Record<string, LmDiagEvidenceRule>> = {
     'fullmap.illegal-step': LM_DIAG_OP_EVIDENCE
 };
 /* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
-var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'budgetKind', 'stopBy', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
 function lmDiagEvidence(code: string, ev: LmDiagEvidenceMap | undefined): LmDiagEvidenceMap | undefined {
     var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
     if (!ev || !schema) return undefined;

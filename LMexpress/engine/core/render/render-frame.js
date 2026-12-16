@@ -1103,11 +1103,41 @@
                         var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
                         var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
                         var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
-                        this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                        var _lmFzCell2d = 0;
+                        try {
+                            if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                                _lmFzCell2d = _lmFz.enterScope(30, 0);
+                        }
+                        catch (e) { }
+                        try {
+                            this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                        }
+                        finally {
+                            try {
+                                if (_lmFz && _lmFz.leaveScope)
+                                    _lmFz.leaveScope(_lmFzCell2d);
+                            }
+                            catch (e) { }
+                        }
                         /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
                         this._lmVidShownFlush(unifiedWebGLWorldOK);
-                        this._lmFrameOverCells(_lmFxCtx, _pxO);
-                        this._lmFrameDebug(unifiedWebGLWorldOK);
+                        var _lmFzOver = 0;
+                        try {
+                            if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                                _lmFzOver = _lmFz.enterScope(31, 0);
+                        }
+                        catch (e) { }
+                        try {
+                            this._lmFrameOverCells(_lmFxCtx, _pxO);
+                            this._lmFrameDebug(unifiedWebGLWorldOK);
+                        }
+                        finally {
+                            try {
+                                if (_lmFz && _lmFz.leaveScope)
+                                    _lmFz.leaveScope(_lmFzOver);
+                            }
+                            catch (e) { }
+                        }
                     }
                     finally {
                         try {

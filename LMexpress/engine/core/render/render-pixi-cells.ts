@@ -1217,6 +1217,7 @@
             var P = this._lmPixi as LmPixiCellState;
             /* (no cells: still a PixiJS frame, nothing packed, #74 C11) */
             if (!P || !P.cells || !this._lmPixiActive() || !cellsArray) return false;
+            var _lmFzSc = window.clientProfiler && window.clientProfiler.freeze;
             /* #222 Legend 3D: the classic shaders first too (_lm3dPut); the packers write orientations
              * only in a frame the 3D variants can draw (_lm3dPrep; off: one read) */
             var S3 = P.lm3d;
@@ -1232,28 +1233,42 @@
                 if (!P.jelly) return false;
                 /* ordered mode (P7): the jelly bodies go with the labels in the cell order too */
                 var ordJ = !!this._lmPxOrd;
-                var jn = this._lmJellyPack(cellsArray);
-                /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-                if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P['packSlot'] !== true) {
-                    jn = this._lmPixiOrdHintMiss(cellsArray, true);
-                    ordJ = !!this._lmPxOrd;
-                }
-                /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
-                if (jn < 0 && !ordJ && P['packSlot'] === true && this._lmPixiOrdOk()) {
-                    /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
-                    this._lmPxOrd = true;
-                    if (this.canUseWebGLScene(cellsArray)) {
-                        ordJ = true;
-                        jn = this._lmJellyPack(cellsArray);
-                        /* (#115 G01) the next frame tries the ordered gate first */
-                        if (jn >= 0) P.ordHint = true;
-                    } else this._lmPxOrd = false;
+                var jn = -1;
+                var _lmFzJPk = 0;
+                try { if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope) _lmFzJPk = _lmFzSc.enterScope(28, 0); } catch (e) { }
+                try {
+                    jn = this._lmJellyPack(cellsArray);
+                    /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+                    if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P['packSlot'] !== true) {
+                        jn = this._lmPixiOrdHintMiss(cellsArray, true);
+                        ordJ = !!this._lmPxOrd;
+                    }
+                    /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
+                    if (jn < 0 && !ordJ && P['packSlot'] === true && this._lmPixiOrdOk()) {
+                        /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
+                        this._lmPxOrd = true;
+                        if (this.canUseWebGLScene(cellsArray)) {
+                            ordJ = true;
+                            jn = this._lmJellyPack(cellsArray);
+                            /* (#115 G01) the next frame tries the ordered gate first */
+                            if (jn >= 0) P.ordHint = true;
+                        } else this._lmPxOrd = false;
+                    }
+                } finally {
+                    try { if (_lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzJPk); } catch (e) { }
                 }
                 if (jn < 0) return false;
                 if (jn === 0 && !ordJ) return true;
                 /* (#222: the nicks printed on the balls when the 3D fill draws this frame) */
                 if (this._lm3dOnF) this._lm3dText = P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
-                if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ordJ)) {
+                var _lmTxtReadyJ = this._lmPixiTextReady(), _lmTxtOkJ = true;
+                if (_lmTxtReadyJ) {
+                    var _lmFzJTxt = 0;
+                    try { if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope) _lmFzJTxt = _lmFzSc.enterScope(29, 0); } catch (e) { }
+                    try { _lmTxtOkJ = this.drawPixiTextPass(cellsArray, ordJ); }
+                    finally { try { if (_lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzJTxt); } catch (e) { } }
+                }
+                if (_lmTxtReadyJ && !_lmTxtOkJ) {
                     if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                     this._lmGlWhy = this.GLW.PIXI_TODO;
                     /* the index lists this pack changed were not uploaded: all of them again next time */
@@ -1285,21 +1300,28 @@
                 if (cellArenas && cellArenas['cells']) cellArenas['cells'].data = bigger;
             }
             /* skins only once the arrays are there (_lmPixiSkinsMake) */
-            var n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
-            /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-            if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P['packSlot'] !== true) {
-                n = this._lmPixiOrdHintMiss(cellsArray, false);
-            }
-            /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
-             * again as an ordered one, that cell on a canvas of its own in its place */
-            if (n < 0 && !this._lmPxOrd && P['packSlot'] === true && this._lmPixiOrdOk()) {
-                /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
-                this._lmPxOrd = true;
-                if (this.canUseWebGLScene(cellsArray)) {
-                    n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
-                    /* (#115 G01) the next frame tries the ordered gate first */
-                    if (n >= 0) P.ordHint = true;
-                } else this._lmPxOrd = false;
+            var n = -1;
+            var _lmFzCPk = 0;
+            try { if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope) _lmFzCPk = _lmFzSc.enterScope(28, 0); } catch (e) { }
+            try {
+                n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+                /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
+                if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P['packSlot'] !== true) {
+                    n = this._lmPixiOrdHintMiss(cellsArray, false);
+                }
+                /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
+                 * again as an ordered one, that cell on a canvas of its own in its place */
+                if (n < 0 && !this._lmPxOrd && P['packSlot'] === true && this._lmPixiOrdOk()) {
+                    /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
+                    this._lmPxOrd = true;
+                    if (this.canUseWebGLScene(cellsArray)) {
+                        n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
+                        /* (#115 G01) the next frame tries the ordered gate first */
+                        if (n >= 0) P.ordHint = true;
+                    } else this._lmPxOrd = false;
+                }
+            } finally {
+                try { if (_lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCPk); } catch (e) { }
             }
             if (n < 0) {
                 if (this._lmPackNoSkin) this._lmGlWhy = this.GLW.PIXI_TODO;
@@ -1313,7 +1335,14 @@
             /* (#222: the nicks printed on the balls when the 3D bodies draw this frame) */
             if (this._lm3dOnF) this._lm3dText = P.lm3d && P.lm3d.text ? this._lm3dOnF : 0;
             /* the labels and marks of these cells (render-pixi-text.js); one it cannot draw: Canvas2D */
-            if (this._lmPixiTextReady() && !this.drawPixiTextPass(cellsArray, ord)) {
+            var _lmTxtReadyC = this._lmPixiTextReady(), _lmTxtOkC = true;
+            if (_lmTxtReadyC) {
+                var _lmFzCTxt = 0;
+                try { if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope) _lmFzCTxt = _lmFzSc.enterScope(29, 0); } catch (e) { }
+                try { _lmTxtOkC = this.drawPixiTextPass(cellsArray, ord); }
+                finally { try { if (_lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCTxt); } catch (e) { } }
+            }
+            if (_lmTxtReadyC && !_lmTxtOkC) {
                 if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                 this._lmGlWhy = this.GLW.PIXI_TODO;
                 return false;

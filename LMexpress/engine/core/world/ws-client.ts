@@ -496,8 +496,8 @@
                 this._lmND.rx241 = false;
                 this._lmND.keyFailed = false;
                 this._lmND.keyReady = false;
+                this._lmND.hadErr = false;
                 this._lmND.worldApplied = false;
-                this._lmND.hadError = false;
                 this._lmND.errorAt = 0;
             }
             if (this === window.legendmod) {
@@ -713,7 +713,7 @@
                 if (o.replay || !live()) return;
                 if (app === window.legendmod) {
                     if (app._lmND && (!app._lmND.seq || app._lmND.seq === seq)) {
-                        app._lmND.hadError = true;
+                        app._lmND.hadErr = true;
                         app._lmND.errorAt = Date.now();
                     }
                     var _eh = (app as unknown as { _lmAttemptHist?: string[] })._lmAttemptHist;
