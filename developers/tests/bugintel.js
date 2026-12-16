@@ -2968,6 +2968,28 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(2165, false);
             return fz.summarizeInterval(2000, 2165);
         })()`, fzCtx);
+        const protoSubSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8'), 'proto-arena.js').symbol('handleSubmessage');
+        vm.runInContext(`(function () {
+            var holder = {};
+            window.legendmod = {};
+            window.lmDiagCode = function () {};
+            window.consoleMsgLM = '';
+            window._lmMergeDescriptors = function (_t, d) { holder = d; };
+            eval('holder = ({ ' + ${JSON.stringify(protoSubSrc)} + ' })');
+            var h = Object.assign(Object.create(holder), {
+                _connectSeq: 1, socket: { readyState: 1 }, decompressMessage: function () { return { length: 2, readUInt8: function () { return 16; } }; },
+                updateCells: function () { window._advance = 3070; return true; }, countPps: function () {}, _lmWuRx: function () {},
+                _lmAbortPkt: function () {}
+            });
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window.clientProfiler = { freeze: fz, recordPacket: function () {} };
+            window._advance = 3000;
+            fzApi.rafIn(3000, true);
+            h.handleSubmessage(new Uint8Array([255, 0]));
+            fzApi.rafOut(3070, false);
+            window._fzSubWorld = fz.summarizeInterval(3000, 3070);
+        })()`, fzCtx);
+        const fzSubWorld = fzCtx['_fzSubWorld'];
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))');
         /* 5) DCE-21 + DCE-22 v3 end-to-end: full configuration snapshot + FNV-1a cache + /report & /config + private 400 + JS->TS source map + issueBody */
@@ -3077,7 +3099,8 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             t3: t3CallsAfter6 === 4 && t3CallsAfter10k === 4 && t3SampleCount === 3,
             fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
-                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120),
+                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120) &&
+                (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
                 cfgPair1.config.settings?.effective?.['FacebookIDs'] === undefined &&

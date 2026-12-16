@@ -110,7 +110,27 @@
                         break;
                     }
                     var _tPkt = performance.now();
-                    var accepted = this.updateCells(message, e);
+                    var _wuFz = window.clientProfiler && window.clientProfiler.freeze, _wuTok = 0, _wuFail = false;
+                    try {
+                        if (_wuFz && (_wuFz.diagnosticOnly || _wuFz.on) && _wuFz.enterScope)
+                            _wuTok = _wuFz.enterScope(1, 0);
+                    }
+                    catch (eScope) { }
+                    var accepted = false;
+                    try {
+                        accepted = this.updateCells(message, e);
+                    }
+                    catch (eUpd) {
+                        _wuFail = true;
+                        throw eUpd;
+                    }
+                    finally {
+                        try {
+                            if (_wuFz && _wuFz.leaveScope)
+                                _wuFz.leaveScope(_wuTok, _wuFail);
+                        }
+                        catch (eScopeEnd) { }
+                    }
                     /* #146 RA-01-03 / RA-04-02: a superseded or aborted update returned without committing. */
                     if (!accepted) {
                         if (this.socket === wuSock && this._connectSeq === wuSeq && this._lmAbortPkt)
