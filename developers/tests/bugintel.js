@@ -1707,6 +1707,10 @@ async function senderChecks(mod, DatabaseSync) {
         const local = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-watchdog'));
         const overflow = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-overflow'));
         const remote = mod.actionableLead('world.closed-abnormal', 'complete', evidence('remote-or-net'));
+        const mixedLateWatchdog = mod.actionableLead('world.reconnect-gave-up', 'complete', [
+            { ev: { origin: 'remote-or-net', close: 'abnormal', server: 'agario', phase: 'pre-241', tries: 8, max: 8, next: 'stop' }, n: 44, build: '3.710', first: 1, last: 10 },
+            { ev: { origin: 'local-watchdog', close: 'abnormal', server: 'agario', phase: 'connecting', tries: 8, max: 8, next: 'stop' }, n: 1, build: '3.710', first: 11, last: 99 }
+        ]);
         const throwSite = mod.actionableLead('caught.render', '', [], { kind: 'caught-exception', exceptionFrames: ['LMexpress/engine/core/render/render-frame.js:10:2 render'] });
         const stall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 300, measuredMs: 210, unattributedMs: 90, confidence: 'medium', contributors: { render: 210 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 210, exclusiveMs: 210, overlapMs: 210 }] });
         const anonymous = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 250, measuredMs: 200, unattributedMs: 50, confidence: 'low', contributors: { 'browser.longtask': 190, render: 10 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 10, exclusiveMs: 10, overlapMs: 10 }] });
@@ -1714,8 +1718,9 @@ async function senderChecks(mod, DatabaseSync) {
             local.status === 'observed-local' && /watchdog initiated/.test(local.finding) &&
             overflow.status === 'observed-local' && /overflow/.test(overflow.finding) &&
             remote.status === 'observed-boundary' && /cannot identify server versus network/.test(remote.finding) &&
+            mixedLateWatchdog.status === 'observed-boundary' && /44 of 45/.test(mixedLateWatchdog.finding) && /local-watchdog/.test(mixedLateWatchdog.finding) &&
             throwSite.status === 'captured-exception' && stall.status === 'measured-operation' &&
-            /not proof/.test(stall.finding) && anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding), { old, local, overflow, remote, throwSite, stall, anonymous });
+            /not proof/.test(stall.finding) && anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding), { old, local, overflow, remote, mixedLateWatchdog, throwSite, stall, anonymous });
     }
     await closingAuditChecks(mod, DatabaseSync);
 }
@@ -3403,26 +3408,46 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         gCtx['lmDiagBucketCount'] = (n) => String(n);
         gCtx['lmDiagBucketMs'] = (ms) => String(ms);
         vm.runInNewContext(guardJs + '\n' + lcJs, gCtx);
-        // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8.
+        // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8, stop='socket-budget', hs=['tx254','tx255'].
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        // Case 2: 3 findServer attempts exhausted -> tries=3, max=3.
+        const wr1 = gCalls.filter((x) => x.code === 'world.refused').pop();
+        // Case 2: 3 findServer attempts exhausted after 2 socket failures -> socket tries=2, max=8 stays distinct from discTries=3, discMax=3, stop='find-budget'.
         gLm['_lmConnState'] = 'connecting';
         gLm['_lmConnLog'] = ['connecting'];
-        gCtx['master']['_unexpectedFails'] = 0;
+        gCtx['master']['_unexpectedFails'] = 2;
         gCtx['master']['_lmFindAttempts'] = 3;
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu2 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        // Case 3: 1 realm refusal exhausted -> tries=1, max=1.
+        // Case 3: 1 realm refusal exhausted -> socket max=8 stays distinct from discTries=1, discMax=1, stop='realm-budget'.
         gLm['_lmConnState'] = 'connecting';
         gLm['_lmConnLog'] = ['connecting'];
+        gCtx['master']['_unexpectedFails'] = 1;
         gCtx['master']['_lmFindAttempts'] = 0;
         gCtx['master']['_lmRealmTries'] = 1;
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu3 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
-        check('#264 world.reconnect-gave-up reports real master attempt counts (8 fails, 3 findServer, 1 realm) instead of tries=0', gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 &&
-            gu2?.ev?.['tries'] === 3 && gu2?.ev?.['max'] === 3 &&
-            gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 1, { gu1: gu1?.ev, gu2: gu2?.ev, gu3: gu3?.ev });
+        // Server contract check: real world.refused & world.reconnect-gave-up events satisfy REQUIRED_EVIDENCE cleanly ('complete', incomplete=0).
+        const srvWorld = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => 1797400000000 });
+        const postW = srvWorld.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'world-contract',
+            body: JSON.stringify({
+                v: 3, batchId: 'worldcontract0000001', session: 'sessionworldc001', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [
+                    { kind: 'code', cls: 'code', src: 'world.refused', why: 'pre-241', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: wr1?.ev, n: 1 },
+                    { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: gu1?.ev, n: 1 }
+                ]
+            })
+        });
+        const wrView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.refused', fn: 'pre-241', text: '' }));
+        const guView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' }));
+        check('#264 world.reconnect-gave-up keeps socket vs discovery budgets separate, exports bounded hs flags, and satisfies REQUIRED_EVIDENCE cleanly', gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 && gu1?.ev?.['stop'] === 'socket-budget' &&
+            J(gu1?.ev?.['hs']) === J(['tx254', 'tx255']) &&
+            gu2?.ev?.['tries'] === 2 && gu2?.ev?.['max'] === 8 && gu2?.ev?.['discTries'] === 3 && gu2?.ev?.['discMax'] === 3 && gu2?.ev?.['stop'] === 'find-budget' &&
+            gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 8 && gu3?.ev?.['discTries'] === 1 && gu3?.ev?.['discMax'] === 1 && gu3?.ev?.['stop'] === 'realm-budget' &&
+            postW.status === 202 && wrView?.evidenceState === 'complete' && wrView?.evidenceIncomplete === 0 &&
+            guView?.evidenceState === 'complete' && guView?.evidenceIncomplete === 0, { gu1: gu1?.ev, gu2: gu2?.ev, gu3: gu3?.ev, postW, wrView, guView });
     }
     catch (errG) {
         check('#264 world.reconnect-gave-up master attempt counts check ran', false, String(errG && errG.stack || errG));

@@ -365,8 +365,8 @@
                 catch (eR) { }
                 var _lmNowMs = _lmCloseAt;
                 var _lmM = !_isPrivateServer && window.master ? window.master : null;
-                var _lmMasterTries = _lmM ? (Number(_lmM._unexpectedFails) || Number(_lmM._lmFindAttempts) || Number(_lmM._lmRealmTries) || 0) : 0;
-                var _lmMasterMax = _lmM && (_lmM._lmFindAttempts || 0) > 0 && !(_lmM._unexpectedFails || 0) ? 3 : 8;
+                var _lmMasterSockFails = _lmM ? (Number(_lmM._unexpectedFails) || 0) : 0;
+                var _lmSockMax = this.serverType === 'deltio' ? 10 : 8;
                 var _lmConnEv = {
                     phase: _closePhase,
                     close: _lmCloseCls,
@@ -374,19 +374,53 @@
                     origin: _lmOrigin,
                     server: _lmSrvFam,
                     world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
-                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterTries || 0)),
-                    max: this.serverType === 'deltio' ? 10 : _lmMasterMax,
+                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterSockFails || 0)),
+                    max: _lmSockMax,
                     openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                     ren: _lmRen
                 };
-                if (_lmOutdated)
+                if (_lmOutdated) {
                     _lmConnEv['next'] = 'outdated';
-                else if (_lmPrivateRecovery)
+                    _lmConnEv['stop'] = 'outdated';
+                }
+                else if (_lmPrivateRecovery) {
                     _lmConnEv['next'] = _lmRetryAllowed ? 'retry' : 'stop';
-                else if (!_lmMasterPending)
+                    if (!_lmRetryAllowed)
+                        _lmConnEv['stop'] = 'private-budget';
+                }
+                else if (!_lmMasterPending) {
                     _lmConnEv['next'] = 'none';
+                    _lmConnEv['stop'] = 'no-reconnect';
+                }
+                if (_lmM) {
+                    if ((_lmM._lmFindAttempts || 0) > 0) {
+                        _lmConnEv['discTries'] = Math.min(99, Number(_lmM._lmFindAttempts) || 0);
+                        _lmConnEv['discMax'] = 3;
+                    }
+                    else if ((_lmM._lmRealmTries || 0) > 0) {
+                        _lmConnEv['discTries'] = Math.min(99, Number(_lmM._lmRealmTries) || 0);
+                        _lmConnEv['discMax'] = 1;
+                    }
+                }
+                var _hsFlags = [];
+                if (_closeD && _closeD.seq === _closeSeqNow) {
+                    if (_closeD.sent254)
+                        _hsFlags.push('tx254');
+                    if (_closeD.sent255)
+                        _hsFlags.push('tx255');
+                    if (_closeD.rx241)
+                        _hsFlags.push('rx241');
+                    if (_closeD.keyReady)
+                        _hsFlags.push('key-ok');
+                    else if (_closeD.keyFailed)
+                        _hsFlags.push('key-fail');
+                    if (_closeD.worldApplied)
+                        _hsFlags.push('world');
+                }
+                if (_hsFlags.length)
+                    _lmConnEv['hs'] = _hsFlags;
                 /* The master decides its own recovery below. Omit an unknown outcome rather than
                  * report "none" for a master reconnect. Its actual give-up transition reports stop. */
                 if (_lmCloseOpenAt)
@@ -434,31 +468,43 @@
                     socket: (t && (t.currentTarget || t.target)) || this.socket || null,
                     clientOutdated: _lmOutdated
                 });
-                /* Keep world.reconnect-gave-up's event-time evidence in sync with master's own counters
-                 * (master resets _unexpectedFails before returning 'gave-up'). */
+                /* Keep discovery budgets (findServer max=3, realm max=1) distinct from the game-socket
+                 * retry budget (tries/max=8) while reporting stopReason cleanly (#264). */
                 var _lmGaveEv = this._lmLastConnDiagEv;
                 if (this === window.legendmod && _lmGaveEv) {
                     var _mNow = window.master;
                     if (_lmMasterRecovery === 'gave-up') {
                         if ((_mNow._lmFindAttempts || 0) >= 3) {
-                            _lmGaveEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
-                            _lmGaveEv['max'] = 3;
+                            _lmGaveEv['stop'] = 'find-budget';
+                            _lmGaveEv['discTries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
+                            _lmGaveEv['discMax'] = 3;
                         }
                         else if ((_mNow._lmRealmTries || 0) >= 1) {
-                            _lmGaveEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmRealmTries) || 1));
-                            _lmGaveEv['max'] = 1;
+                            _lmGaveEv['stop'] = 'realm-budget';
+                            _lmGaveEv['discTries'] = Math.max(1, Math.min(99, Number(_mNow._lmRealmTries) || 1));
+                            _lmGaveEv['discMax'] = 1;
+                        }
+                        else if ((Number(_lmGaveEv['tries']) || 0) >= 8 || !(_mNow._unexpectedFails || 0)) {
+                            _lmGaveEv['stop'] = 'socket-budget';
+                            _lmGaveEv['tries'] = Math.max(Number(_lmGaveEv['tries']) || 0, 8);
+                            _lmGaveEv['max'] = 8;
                         }
                         else {
-                            _lmGaveEv['tries'] = 8;
-                            _lmGaveEv['max'] = 8;
+                            _lmGaveEv['stop'] = 'master-stopped';
                         }
                     }
                     else if (_lmMasterRecovery === 'reconnect') {
-                        var _mTries = Number(_mNow._unexpectedFails) || Number(_mNow._lmFindAttempts) || Number(_mNow._lmRealmTries) || 0;
+                        var _mTries = Number(_mNow._unexpectedFails) || 0;
                         if (_mTries > 0)
                             _lmGaveEv['tries'] = Math.min(99, _mTries);
-                        if ((_mNow._lmFindAttempts || 0) > 0 && !(_mNow._unexpectedFails || 0))
-                            _lmGaveEv['max'] = 3;
+                        if ((_mNow._lmFindAttempts || 0) > 0) {
+                            _lmGaveEv['discTries'] = Math.min(99, Number(_mNow._lmFindAttempts) || 0);
+                            _lmGaveEv['discMax'] = 3;
+                        }
+                        else if ((_mNow._lmRealmTries || 0) > 0) {
+                            _lmGaveEv['discTries'] = Math.min(99, Number(_mNow._lmRealmTries) || 0);
+                            _lmGaveEv['discMax'] = 1;
+                        }
                     }
                 }
             }

@@ -400,9 +400,9 @@ function safeErrorText(norm) {
 const REQUIRED_EVIDENCE = Object.freeze({
     'fullmap.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
     'multibox.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
-    'world.reconnect-gave-up': ['role', 'close', 'phase', 'tries', 'next'],
-    'world.refused': ['role', 'close', 'phase', 'tries', 'next'],
-    'world.closed-abnormal': ['role', 'close', 'phase', 'tries', 'next'],
+    'world.reconnect-gave-up': ['close', 'phase', 'tries', 'next'],
+    'world.refused': ['close', 'phase', 'tries'],
+    'world.closed-abnormal': ['close', 'phase', 'tries'],
     'relay.primary-refused': ['role', 'close', 'ready', 'tries', 'next'],
     'relay.agile-unready': ['role', 'close', 'ready', 'tries', 'next'],
     'loader.boot-failed': ['kind', 'stage', 'req'],
@@ -608,6 +608,9 @@ const WORLD_EVIDENCE = Object.freeze({
     lastRxOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
     net: EV_NET, vis: EV_VIS, ren: EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
+    stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
+    discTries: EV_COUNT, discMax: EV_COUNT,
+    hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
     trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
 });
 const RELAY_EVIDENCE = Object.freeze({
@@ -715,7 +718,7 @@ exports.EVIDENCE = Object.freeze({
     'fullmap.illegal-step': OP_EVIDENCE
 });
 /* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready']);
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready']);
 /* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 exports.PRODUCERS = Object.freeze({
     'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
@@ -833,21 +836,62 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             next: 'Obtain a report from a current v3 client and verify its evidence, pre-cleanup state, operation episode, and build revision survive API ingestion. Historical evidence cannot be reconstructed.'
         };
     if (/^world\.(closed-abnormal|refused|reconnect-gave-up)$/.test(src)) {
-        const origin = last.ev['origin'];
-        if (origin === 'local-watchdog' || origin === 'local-overflow')
+        const patterns = new Map();
+        let totalN = 0, watchdogN = 0, overflowN = 0, throwN = 0;
+        for (const s of samples) {
+            const cnt = s.n > 0 ? s.n : 1;
+            const o = String(s.ev['origin'] || 'unknown');
+            const ph = String(s.ev['phase'] || 'unknown');
+            totalN += cnt;
+            if (o === 'local-watchdog')
+                watchdogN += cnt;
+            else if (o === 'local-overflow')
+                overflowN += cnt;
+            else if (o === 'local-throw')
+                throwN += cnt;
+            const key = o + '@' + ph;
+            const cur = patterns.get(key);
+            if (cur) {
+                cur.n += cnt;
+                if (s.last > cur.last)
+                    cur.last = s.last;
+            }
+            else
+                patterns.set(key, { origin: o, phase: ph, n: cnt, last: s.last });
+        }
+        const ranked = Array.from(patterns.values()).sort((a, b) => b.n - a.n || b.last - a.last);
+        const dom = ranked[0] || { origin: String(last.ev['origin'] || 'unknown'), phase: String(last.ev['phase'] || 'unknown'), n: totalN || 1, last: last.last };
+        const localN = watchdogN + overflowN + throwN;
+        const summary = ranked.slice(0, 4).map(p => p.n + ' ' + p.phase + ' (' + p.origin + ')').join('; ');
+        const isDomLocal = dom.origin === 'local-watchdog' || dom.origin === 'local-overflow' || dom.origin === 'local-throw';
+        if (localN === totalN || isDomLocal) {
+            const suffix = ranked.length > 1 ? ' Sample breakdown (' + totalN + ' total): ' + summary + '.' : '';
             return {
                 status: 'observed-local',
-                finding: origin === 'local-watchdog'
+                finding: (dom.origin === 'local-watchdog'
                     ? 'The client watchdog initiated this socket close. Its trigger is observed; why world updates stopped is still unknown.'
-                    : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.',
-                next: origin === 'local-watchdog'
+                    : dom.origin === 'local-overflow'
+                        ? 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.'
+                        : 'A local synchronous failure occurred before or during socket open (' + dom.phase + ').') + suffix,
+                next: dom.origin === 'local-watchdog'
                     ? 'Compare last valid world-update age, connection phase, visibility, and measured packet/main-thread stalls before the watchdog fired.'
-                    : 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
+                    : dom.origin === 'local-overflow'
+                        ? 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
+                        : 'Reproduce the synchronous open/handshake failure in the offline ws-lifecycle/ws-client fixture with the captured frames.'
             };
+        }
+        const mixed = ranked.length > 1 || localN > 0;
+        const localNote = localN > 0
+            ? ' Includes ' + localN + ' local-trigger sample(s) (' + [watchdogN ? watchdogN + ' local-watchdog' : '', overflowN ? overflowN + ' local-overflow' : '', throwN ? throwN + ' local-throw' : ''].filter(Boolean).join(', ') + ') kept separate from the dominant group.'
+            : '';
         return {
             status: 'observed-boundary',
-            finding: 'The browser observed a game WebSocket closure (origin=' + String(origin || 'unknown') + '). No confirmed client watchdog/overflow trigger is present. Code 1006 cannot identify server versus network.',
-            next: 'Correlate the close class, open duration, last valid world-update age, network/visibility flags and retry outcome with any independently available server-side logs.'
+            finding: mixed
+                ? 'The browser observed ' + dom.n + ' of ' + totalN + ' game WebSocket closures in the dominant pattern (origin=' + dom.origin + ', phase=' + dom.phase + '; breakdown: ' + summary + ').' + localNote + ' Code 1006 cannot identify server versus network.'
+                : 'The browser observed a game WebSocket closure (origin=' + String(dom.origin) + '). No confirmed client watchdog/overflow trigger is present. Code 1006 cannot identify server versus network.',
+            next: localN > 0
+                ? 'Separate the ' + localN + ' local-trigger sample(s) (watchdog/overflow/throw) from the ' + dom.n + ' ' + dom.origin + ' closures, correlating close class, handshake flags, discovery vs socket budgets, and independent server logs.'
+                : 'Correlate the dominant phase, close class, handshake flags, open duration, last valid world-update age, network/visibility flags and retry outcome with any independently available server-side logs.'
         };
     }
     if (src === 'render.fallback' || src === 'render.context-lost')

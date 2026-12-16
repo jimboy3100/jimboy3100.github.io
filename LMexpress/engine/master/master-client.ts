@@ -522,8 +522,11 @@
             this._lmFindGaveUp = true;
             var _fEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
             if (_fEv) {
-                _fEv['tries'] = Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3));
-                _fEv['max'] = 3;
+                (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv = Object.assign({}, _fEv, {
+                    stop: 'find-budget',
+                    discTries: Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3)),
+                    discMax: 3
+                });
             }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
             if (this._lmRealmTimer) { clearTimeout(this._lmRealmTimer); this._lmRealmTimer = null; }
@@ -999,8 +1002,11 @@
             this._lmFindGaveUp = true;
             var _rEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
             if (_rEv) {
-                _rEv['tries'] = Math.max(1, Math.min(99, Number(this._lmRealmTries) || 1));
-                _rEv['max'] = 1;
+                (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv = Object.assign({}, _rEv, {
+                    stop: 'realm-budget',
+                    discTries: Math.max(1, Math.min(99, Number(this._lmRealmTries) || 1)),
+                    discMax: 1
+                });
             }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
             ++this.connectionGeneration;
