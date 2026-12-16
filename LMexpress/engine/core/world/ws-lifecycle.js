@@ -11,6 +11,9 @@
     window._lmMergeDescriptors(LM, {
         onError(_t) {
             console.log('\x1b[32m%s\x1b[34m%s\x1b[0m', consoleMsgLM, ' Game server socket error');
+            if (this === window.legendmod && this._lmND && (!this._lmND.seq || this._lmND.seq === (this._connectSeq || 0))) {
+                this._lmND.hadErr = true;
+            }
             /* #137 gap 1: the multibox units keep their sockets (world-session.js _lmMbCarryFor) */
             var carry = this === window.legendmod && typeof this._lmMbCarryFor === 'function' ? this._lmMbCarryFor() : '';
             if (carry)
@@ -53,7 +56,7 @@
                 /* hidden: the tab's visibility as its page owner last told it (_lmNetDiagVis) */
                 d = this._lmND = {
                     live: false, t0: 0, hidden: !!this._lmNDHidden, visAt: 0, msgAt: 0, wMsgAt: 0,
-                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, worldApplied: false,
+                    seq: 0, openAt: 0, sent254: false, sent255: false, rx241: false, keyFailed: false, keyReady: false, hadErr: false, worldApplied: false,
                     worldShown: false, playMarked: false
                 };
             }
@@ -65,6 +68,7 @@
             d.rx241 = false;
             d.keyFailed = false;
             d.keyReady = false;
+            d.hadErr = false;
             this._lmLastConnDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
             d.worldApplied = false;
             d.worldShown = false;
@@ -421,6 +425,11 @@
                 }
                 if (_hsFlags.length)
                     _lmConnEv['hs'] = _hsFlags;
+                if (_closeD && _closeD.seq === _closeSeqNow)
+                    _lmConnEv['hadErr'] = _closeD.hadErr ? 'yes' : 'no';
+                if (typeof this.protocolVersion === 'number' && Number.isFinite(this.protocolVersion) && this.protocolVersion >= 0 && this.protocolVersion <= 999) {
+                    _lmConnEv['pver'] = Math.floor(this.protocolVersion);
+                }
                 /* The master decides its own recovery below. Omit an unknown outcome rather than
                  * report "none" for a master reconnect. Its actual give-up transition reports stop. */
                 if (_lmCloseOpenAt)

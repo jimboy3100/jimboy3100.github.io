@@ -62,6 +62,7 @@ interface LmNetDiag {
     rx241?: boolean;
     keyFailed?: boolean;
     keyReady?: boolean;
+    hadErr?: boolean;
     worldApplied?: boolean;
     /* #121: a frame was drawn after the first world update (lm:first-world-frame) */
     worldShown?: boolean;
