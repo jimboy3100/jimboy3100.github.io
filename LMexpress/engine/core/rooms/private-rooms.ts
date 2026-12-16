@@ -3382,9 +3382,9 @@ function lmDiagLongTasks(on: boolean): void {
                         lmDiagShortBurst.count++;
                         if (ms > lmDiagShortBurst.maxMs) { lmDiagShortBurst.maxMs = ms; lmDiagShortBurst.maxStart = en!.startTime; }
                         if (lmDiagShortBurst.count >= 3) {
-                            var maxBurst = lmDiagShortBurst.maxMs;
-                            lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0;
-                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(lmDiagShortBurst.maxStart, maxBurst));
+                            var maxBurst = lmDiagShortBurst.maxMs, burstStart = lmDiagShortBurst.maxStart;
+                            lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0; lmDiagShortBurst.maxStart = 0;
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(burstStart, maxBurst));
                         }
                     }
                 }

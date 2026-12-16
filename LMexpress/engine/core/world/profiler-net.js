@@ -932,7 +932,7 @@ window._lmProfilerNet = (function () {
         'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
         'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket'
     ];
-    var SC_MAX = 4096, SC_STK = 16;
+    var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;
     var scId = null, scPar = null, scRole = null, scFail = null;
     var scH = 0, scW = 0, scDepth = 0, scDroppedUntil = 0;

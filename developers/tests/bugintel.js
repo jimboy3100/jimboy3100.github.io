@@ -3103,11 +3103,16 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const rfSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-frame.ts'), 'utf8');
         const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.ts'), 'utf8');
         const wsLifeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.ts'), 'utf8');
+        const ntSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/net-tick.ts'), 'utf8');
+        const pdSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/packet-dispatcher.ts'), 'utf8');
         const subScopesWired = [4, 5, 22, 23, 24].every((sid) => rfSrc.includes('enterScope(' + sid + ', 0)')) &&
             [6, 8].every((sid) => ovSrc.includes('enterScope(' + sid + ', 0)')) &&
+            ntSrc.includes('enterScope(11, 0)') && pdSrc.includes('enterScope(1, 0)') &&
             wsLifeSrc.includes('_lmCloseRx') && wsLifeSrc.includes('_lmCloseTx') &&
             ovSrc.includes('window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt') &&
-            ovSrc.includes('_flHasWorld');
+            ovSrc.includes('_flHasWorld') && ovSrc.includes('_lmKeepMainSuppressed') &&
+            !ovSrc.includes('_fl.cells.length > 0') &&
+            prSrc.text.includes('lmDiagShortBurst.maxStart = 0');
         const telCtx = senderContext();
         telCtx.run('OgVer = 3.720; lmDiagSetEnabled(true);');
         telCtx.run('lmDiagCode("world.refused", "pre-241", undefined, { phase: "pre-241", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "no", tries: 0, max: 8, openS: 0, openMs: 42, visAgeMs: 1250, lastRxOp: 241, lastTxOp: 255, net: "online", vis: "visible", ren: "webgl2", next: "none" });');

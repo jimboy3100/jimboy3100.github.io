@@ -26,35 +26,50 @@ var lmNetTick = (function () {
         /* a profiler capture (clientProfiler.netOn) times the run and each entry that runs (tickRun /
          * tickEntry, #136 LAT-00; with its rank and its wait from the run's start, #225 3D); none: no clock is read here */
         var CP = window.clientProfiler, P = CP && CP.netOn ? CP.net : null, t0 = P ? performance.now() : 0, te = 0;
-        running = true;
-        for (i = 0; i < n; i++)
-            run[i] = list[i];
-        for (i = 0; i < n; i++) {
-            var e = run[i];
-            run[i] = NONE;
-            if (!e.live)
-                continue;
-            if (e.every > MS) {
-                e.acc += MS;
-                if (e.acc < e.every)
-                    continue;
-                e.acc -= e.every;
-            }
-            if (P)
-                te = performance.now();
-            try {
-                e.fn();
-            }
-            catch (x) {
-                if (!failed) {
-                    failed = true;
-                    err = x;
-                }
-            }
-            if (P)
-                P.tickEntry(performance.now() - te, e.rank, te - t0);
+        var _ntFz = CP && CP.freeze, _ntTok = 0;
+        try {
+            if (_ntFz && (_ntFz.diagnosticOnly || _ntFz.on) && _ntFz.enterScope)
+                _ntTok = _ntFz.enterScope(11, 0);
         }
-        running = false;
+        catch (e) { }
+        running = true;
+        try {
+            for (i = 0; i < n; i++)
+                run[i] = list[i];
+            for (i = 0; i < n; i++) {
+                var e = run[i];
+                run[i] = NONE;
+                if (!e.live)
+                    continue;
+                if (e.every > MS) {
+                    e.acc += MS;
+                    if (e.acc < e.every)
+                        continue;
+                    e.acc -= e.every;
+                }
+                if (P)
+                    te = performance.now();
+                try {
+                    e.fn();
+                }
+                catch (x) {
+                    if (!failed) {
+                        failed = true;
+                        err = x;
+                    }
+                }
+                if (P)
+                    P.tickEntry(performance.now() - te, e.rank, te - t0);
+            }
+        }
+        finally {
+            running = false;
+            try {
+                if (_ntFz && _ntFz.leaveScope)
+                    _ntFz.leaveScope(_ntTok, failed);
+            }
+            catch (e) { }
+        }
         if (P)
             P.tickRun(performance.now() - t0);
         if (failed)

@@ -719,7 +719,7 @@ window._lmProfilerNet = (function () {
         'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
         'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket'
     ];
-    var SC_MAX = 4096, SC_STK = 16;
+    var SC_MAX = 8192, SC_STK = 16;
     var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;
     var scId: Uint16Array | null = null, scPar: Int16Array | null = null, scRole: Uint8Array | null = null, scFail: Uint8Array | null = null;
     var scH = 0, scW = 0, scDepth = 0, scDroppedUntil = 0;

@@ -4370,11 +4370,12 @@ function lmDiagLongTasks(on) {
                             lmDiagShortBurst.maxStart = en.startTime;
                         }
                         if (lmDiagShortBurst.count >= 3) {
-                            var maxBurst = lmDiagShortBurst.maxMs;
+                            var maxBurst = lmDiagShortBurst.maxMs, burstStart = lmDiagShortBurst.maxStart;
                             lmDiagShortBurst.start = 0;
                             lmDiagShortBurst.count = 0;
                             lmDiagShortBurst.maxMs = 0;
-                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(lmDiagShortBurst.maxStart, maxBurst));
+                            lmDiagShortBurst.maxStart = 0;
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(burstStart, maxBurst));
                         }
                     }
                 }

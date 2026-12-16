@@ -688,7 +688,7 @@
                  * Also detects short stalls (200–3000 ms) the old 3 s threshold missed. */
                 try {
                     var _fl = window.legendmod;
-                    var _flHasWorld = !!(_fl && (_fl.play || _fl.isSpectateEnabled === true || (Array.isArray(_fl.cells) && _fl.cells.length > 0)));
+                    var _flHasWorld = !!(_fl && (_fl.play || _fl.isSpectateEnabled === true) && !(_fl._lmKeepMainSuppressed && _fl._lmKeepMainSuppressed()));
                     if (_fl && _fl._lmLastWorldUpdate && _flHasWorld && !document.hidden && _fl.isSocketOpen && _fl.isSocketOpen()) {
                         var _stNow = Date.now();
                         /* Do not count hidden-tab duration toward a visible world stall after tab wake, while still firing if updates remain absent once visible */

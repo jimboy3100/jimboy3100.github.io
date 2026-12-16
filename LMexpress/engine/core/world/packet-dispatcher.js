@@ -2652,6 +2652,12 @@
                 return;
             }
             var accepted = false;
+            var _wuFz = window.clientProfiler && window.clientProfiler.freeze, _wuTok = 0, _wuFail = false;
+            try {
+                if (_wuFz && (_wuFz.diagnosticOnly || _wuFz.on) && _wuFz.enterScope)
+                    _wuTok = _wuFz.enterScope(1, 0);
+            }
+            catch (e) { }
             try {
                 if (this.serverType === 'garix') {
                     accepted = this.garixUpdateCells(data, s);
@@ -2661,6 +2667,7 @@
                 }
             }
             catch (e) {
+                _wuFail = true;
                 if (e instanceof RangeError) {
                     if (this.socket === wuSock && this._connectSeq === wuSeq)
                         this._lmWuIncomplete(this.serverType === 'garix' ? 'Garix' : 'opcode 16');
@@ -2668,6 +2675,13 @@
                 else {
                     throw e;
                 }
+            }
+            finally {
+                try {
+                    if (_wuFz && _wuFz.leaveScope)
+                        _wuFz.leaveScope(_wuTok, _wuFail);
+                }
+                catch (e) { }
             }
             /* An update may return uncommitted after a synchronous session replacement or same-socket abort. */
             if (this.socket !== wuSock || this._connectSeq !== wuSeq)
