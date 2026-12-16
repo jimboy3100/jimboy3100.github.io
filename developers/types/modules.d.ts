@@ -788,6 +788,18 @@ interface LmVoice {
     /* camera-skins.js (#245): mounts the camera controls once the HUD is built (dom-setup.js) */
     cameraInit?: () => void;
 }
+/* window.LmCameraSkinsHost: the host of camera-skins.js outside Legend Mod (legend-voice.user.js on agar.io, #246),
+ * set before that script loads */
+interface LmCameraSkinsHost {
+    /* the camera room: the game server's token, its party and the player's nick; null without a game server */
+    room(): { server: string; party: string; nick: string } | null;
+    /* the game connection: '' while none; another value is another connection (a camera started for one ends with it) */
+    connection(): string;
+    /* receiving the others' cameras is wanted */
+    receive(): boolean;
+    /* the player agrees to start the camera (asked at each start) */
+    consent(): boolean;
+}
 /* window.LmCameraSkins (voice/camera-skins.js, #245): the live camera skins */
 interface LmCameraSkinsApi {
     /* a camera is shown on some cell now (own or a teammate's): keyFor answers null at once while false */
@@ -796,6 +808,8 @@ interface LmCameraSkinsApi {
     keyFor(cell: LmCell): string | null;
     /* a key of a camera skin ('lmcam:<n>.webm': local, never sent or stored) */
     isKey(key: string): boolean;
+    /* the host's drawing outside Legend Mod: the element of the own camera (null) or of a nick while fresh, else null */
+    videoFor(nick: string | null): HTMLVideoElement | null;
     /* the muted <video> of a camera key while its stream lasts (video-skins.js createVideo, keep), else null */
     element(key: string): HTMLVideoElement | null;
     toggle(): void;

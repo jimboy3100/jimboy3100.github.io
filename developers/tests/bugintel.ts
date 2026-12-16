@@ -2892,9 +2892,9 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         /* 5) DCE-21 + DCE-22 v3 end-to-end: full configuration snapshot + FNV-1a cache + /report & /config + private 400 + JS->TS source map + issueBody */
         const c5 = senderContext();
         c5.run('OgVer = 3.720;');
-        c5.run('LM_SETTINGS_DEFAULTS = { autoResp: true, fpsLimit: 60, cellPhysicsMode: "jelly", customBgSectorsSymbol: "sym", FacebookIDs: ["secret"] };');
-        c5.run('LM_SETTINGS_SCHEMA = { cellPhysicsMode: { choices: ["classic", "jelly", "liquid"] }, fpsLimit: { range: [0, 240, 10] } };');
-        c5.run('defaultmapsettings = { autoResp: false, fpsLimit: 140, cellPhysicsMode: "liquid", customBgSectorsSymbol: "priv-sym", FacebookIDs: ["secret"] };');
+        c5.run('LM_SETTINGS_DEFAULTS = { autoResp: true, fpsLimit: 60, cellPhysicsMode: "jelly", timeHudTemplate: "", customBgSectorsSymbol: "sym", FacebookIDs: ["secret"] };');
+        c5.run('LM_SETTINGS_SCHEMA = { cellPhysicsMode: { choices: ["classic", "jelly", "liquid"] }, timeHudTemplate: { choices: ["", "%H:%i:%s", "%Y-%m-%d %H:%i:%s", "%d.%m.%Y, %H:%i:%s", "%m/%d/%Y %h:%i:%s %A", "%d/%m/%Y %h:%i:%s %A"] }, fpsLimit: { range: [0, 240, 10] } };');
+        c5.run('defaultmapsettings = { autoResp: false, fpsLimit: 140, cellPhysicsMode: "liquid", timeHudTemplate: "%d.%m.%Y, %H:%i:%s", customBgSectorsSymbol: "priv-sym", FacebookIDs: ["secret"] };');
         c5.run('lmSettingsUserView = function () { return { autoResp: true, fpsLimit: 140, cellPhysicsMode: "liquid" }; };');
         c5.run('lmSettingsHeldSnapshot = function () { return { autoResp: { owner: "autoplay", forced: false, user: true, lock: true } }; };');
         c5.run('LM_THEME_DEFAULTS = { darkTheme: false, menuBg: "", gridColor: "#112233" }; LM_THEME_SCHEMA = { gridColor: { color: true } };');
@@ -2922,6 +2922,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const srv3 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c5.clock });
         const cfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: cfgPair1.config }) });
         const badCfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: Object.assign({}, cfgPair1.config, { extras: { url: 'https://evil.invalid/leak' } }) }) });
+        const badTimeTpl = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 2, batchId: 'd22badtpl000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 }], settings: { effective: { timeHudTemplate: 'https://evil.invalid' } } }) });
         const repSplit = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, configHash: cfgPair1.hash, incidents: builtV3.incidents }) });
         const repInline = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000002', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', why: 'dropped', at: [firstMappedJs + ':' + wsCodeLine + ':' + wsCodeCol + ' onClose'], n: 1 }], configuration: cfgPair1.config }) });
         const stallId3 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' });
@@ -2950,7 +2951,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 (cfgPair1.config as { settings?: { effective?: Record<string, unknown> } }).settings?.effective?.['FacebookIDs'] === undefined &&
                 cfgJson.indexOf('SecretNick') < 0 && cfgJson.indexOf('SecretProfileName') < 0 && cfgJson.indexOf('evil.invalid') < 0 && cfgJson.indexOf('"secret"') < 0 &&
                 cfgJson.indexOf('"lang":"el"') >= 0 && cfgJson.indexOf('"themeWorkshopPresetCount":2') >= 0,
-            srvPosts: cfgUpload.status === 202 && badCfgUpload.status === 400 && repSplit.status === 202 && repInline.status === 202,
+            srvPosts: cfgUpload.status === 202 && badCfgUpload.status === 400 && badTimeTpl.status === 400 && repSplit.status === 202 && repInline.status === 202,
             stallV3: stallView3.reportSchema === 3 && stallView3.freezeSummary?.stallMs === 260 && stallView3.configuration?.version === 1,
             tsMapped: /:\d+:\d+$/.test(mappedTsHit) && /:\d+:\d+$/.test(closeView3.places?.[0]?.ts || ''),
             bodyPin: body3.indexOf('https://github.com/jimboy3100/jimboy3100.github.io/blob/' + 'c'.repeat(40) + '/' + sampleJsEntry.files[firstMappedJs]!.ts + '#L') >= 0,

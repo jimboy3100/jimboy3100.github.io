@@ -34,12 +34,17 @@
  * never stored) names a muted <video> of the stream in window.videoSkinPlayer, so every video skin path (Canvas2D,
  * PixiJS video layers, removed fades) draws it: all split cells share that one element and its one texture. Video
  * skins (Settings > Skins) must be on.
+ * Outside Legend Mod (#246: legend-voice.user.js on plain agar.io) a host set before this script loads
+ * (window.LmCameraSkinsHost) gives the room (server token, party, nick), the game connection, whether receiving is
+ * wanted and the consent; that page draws the pictures itself (videoFor) and has no toolbar or row.
  */
 (function () {
     'use strict';
     var core = window.LmVoiceCore;
     if (!core || typeof document === 'undefined' || window.LmCameraSkins) return;
     var C = core;
+    // the host outside Legend Mod (legend-voice.user.js), read once: null in Legend Mod
+    var host = window.LmCameraSkinsHost || null;
     var LM: LmModules = window.LM = window.LM || {};
     var voice: LmVoice = LM.voice = LM.voice || {};
 
@@ -124,6 +129,7 @@
     // keep showing that the camera is live and stop it. #270 VIS-06: "No skins" (no skin drawn at all) suspends receiving
     // the same way; the opt-in stays, and receiving resumes when No skins goes off.
     function receiveOn(): boolean {
+        if (host) return receiveSupported && host.receive();
         var s = window.defaultmapsettings;
         return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins && !s.noSkins;
     }
@@ -143,6 +149,7 @@
         return !(window._lmReplayQuiet || window._lmEvReplayOn || (window.LMPractice && window.LMPractice.on));
     }
     function gameLive(): boolean {
+        if (host) return host.connection() !== '';
         var conn = window.legendmod;
         if (!conn || !liveWorld()) return false;
         var st = conn._lmConnState;
@@ -153,6 +160,13 @@
     // 2026-12-14: "there is no need for tag"): one camera room per game server whatever tag a player has; null without
     // a server or a nick. The nick is the one the game connection sends.
     function currentRoom(): Room | null {
+        if (host) {
+            var h = host.room();
+            if (!h || !h.server || !h.nick) return null;
+            var hr: Room = { server: String(h.server).substring(0, 255), tag: '', nick: String(h.nick), region: '', mode: '', party: String(h.party || '').substring(0, 255), id: '' };
+            hr.id = JSON.stringify([hr.server, hr.tag, hr.party, hr.nick]);
+            return hr;
+        }
         var app = window.application;
         var me = window.ogarcopythelb;
         if (!app || !me) return null;
@@ -173,6 +187,7 @@
     // The press's scope: its room and the game connection (a reconnect to the same server is another one).
     function scopeOf(room: Room | null): string {
         if (!room) return '';
+        if (host) return room.id + '|' + host.connection();
         var conn = window.legendmod;
         return room.id + '|' + String(conn && conn._connectSeq || 0);
     }
@@ -224,7 +239,7 @@
     mesh.passphrase = CAMERA_SCOPE;
 
     // The relay's TURN credentials renewed before they expire while the camera membership is on (the core's renewal,
-    // as in game voice and on the /voice/ page): peers made later (a new member, a rebuilt connection) get valid ones.
+    // as in game voice and in the Legend Voice userscript): peers made later (a new member, a rebuilt connection) get valid ones.
     // Bounded; a failure is told only to a sender. It never starts the camera again.
     var turnRenewal = new C.VoiceTurnRenewal({
         needed: function () { return connected && mesh.mode !== 'off' && !!serverTurn && typeof serverTurn.expiresAt === 'number'; },
@@ -485,6 +500,7 @@
             connected = true;
             var app = window.application;
             if (app && typeof app.strToBuff === 'function') send(app.strToBuff(10, room.nick).buffer as ArrayBuffer);
+            else send(C.encodeNickFrame(room.nick));
             if (typeof lmPpv7Codec !== 'undefined') send(lmPpv7Codec.write9(room.server, room.tag, room.region, room.mode, room.party).buffer as ArrayBuffer);
             send(C.encodeCapsFrame(true));
             startKeepalive(gen);
@@ -702,7 +718,7 @@
         var room = currentRoom();
         if (!room || !gameLive()) { warn(tr('lmx.cam.needServer')); return; }
         // no confirmation dialog, no camera (fail closed)
-        if (typeof window.confirm !== 'function' || !window.confirm(tr('lmx.cam.consent'))) return;
+        if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm(tr('lmx.cam.consent'))) return;
         var scope = scopeOf(currentRoom());
         if (scope !== scopeOf(room) || !gameLive()) return;
         if (gaveUp === room.id) gaveUp = null;
@@ -979,6 +995,17 @@
             // periodic refresh: a stale, ended, muted or empty stream gives the ordinary skin at once
             cam.ok = camOk(cam, Date.now());
             if (cam.ok) return cam.key;
+            wake(cam);
+            return null;
+        },
+        // the host's drawing (legend-voice.user.js): the element of the own camera (nick null) or of the player with
+        // that nick while it has fresh frames, else null (as keyFor)
+        videoFor: function (nick: string | null): HTMLVideoElement | null {
+            if (!api.live) return null;
+            var cam = nick === null ? own : byNick.get(nick);
+            if (!cam) return null;
+            cam.ok = camOk(cam, Date.now());
+            if (cam.ok) return cam.video;
             wake(cam);
             return null;
         },

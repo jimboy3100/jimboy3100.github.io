@@ -3348,7 +3348,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.8\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.9\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3503,14 +3503,13 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     };
     const ctx = vm.createContext({ URL, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64') });
     vm.runInContext(region, ctx);
-    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey, ldaStatsEmpty, ldaStatsRecord, ldaSessionEmpty, ldaSessionAdd, ldaSessionText, ldaDur })', ctx) as {
+    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey, ldaStatsEmpty, ldaStatsRecord, ldaSessionEmpty, ldaSessionAdd, ldaSessionText, ldaDur })', ctx) as {
         ldaCreateCompanion(env: unknown): { ensure(): void; open(t?: string): void; close(): void; isOpen(): boolean; play(): void; stop(): void; observer: { connection(): string; available(): boolean } };
         ldaHistoryLoad(raw: string | null): Array<Record<string, unknown>>;
         ldaHistoryEntry(raw: unknown): Record<string, unknown> | null;
         ldaHistoryExport(s: unknown, now: number): string;
         ldaVideoCheck(u: string): string;
         ldaApplySkin(env: unknown, which: string, url: string): string;
-        ldaVoiceLink(key: string): string;
         ldaTrophyDescriptor(): { adapterId: string; contractMajor: number; capabilities: unknown[]; unavailable: Array<{ id: string; reason: string }> };
         ldaNegotiate(required: string[], d: unknown, sdk: unknown, mode: string): Array<{ id: string; reason: string }>;
         ldaReadManifest(m: unknown, now: number): { date: string; revision: number; summary: string } | null;
@@ -3899,7 +3898,7 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     click(button('Preview'));
     const vids = all().filter(e => e.tagName === 'VIDEO');
     assert(vids.length === 1 && vids[0]!['muted'] === true && vids[0]!['preload'] === 'metadata', 'one muted preview');
-    c.open('voice');
+    c.open('team');
     assert.equal(all().filter(e => e.tagName === 'VIDEO').length, 0, 'leaving the tab releases the preview');
     c.open('skins'); click(button('Preview'));
     const v = all().find(e => e.tagName === 'VIDEO')!;
@@ -3925,15 +3924,8 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     assert.equal(String(skins['skinA']!.value), 'https://i.imgur.com/vidskin1.webm', 'set through Delta\'s skin field');
     c.close();
 
-    /* ---- LDA-03 voice: the standalone page, room = server token, never the tag ---- */
-    const link = L.ldaVoiceLink('3qvqyb5');
-    const m = /#join=([\w-]{1,700})$/.exec(link);
-    assert(link.startsWith('https://www.legendmod.ml/voice/#join=') && m, 'the voice page reads the invitation');
-    assert.deepEqual(JSON.parse(Buffer.from(m[1]!, 'base64url').toString('utf8')), { s: '3qvqyb5' }, 'the server only, no tag or password');
-    assert.equal(L.ldaVoiceLink(''), 'https://www.legendmod.ml/voice/');
-    c.open('voice'); click(button('Open Legend Voice'));
-    assert.equal(opened[opened.length - 1], L.ldaVoiceLink(c.observer.connection()), 'opened only on a press, for the connected server');
-    c.close();
+    /* ---- LDA-03 voice: retired with the Legend Voice page (owner order 2026-12-16): no Voice tab, nothing opens it ---- */
+    assert(!/\/voice\/|"voice"|renderVoice/.test(region), 'no Voice tab and no link to the deleted page');
 
     /* ---- teardown: no listener, timer or open life left ---- */
     app.emit('spawn');
@@ -4626,15 +4618,6 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R40 (#258)', a
         vm.runInContext(src, rc);
         const ok = vm.runInContext('lmSaveSession()', rc) as unknown;
         assert(ok === false && ls.get('LM_Server_History') === '[]', 'the history is not written without its current session');
-    });
-    await sub('R29 Voice uses the room at the press', () => {
-        let token = 'oldtok1';
-        const a = tab(new Map<string, string>(), { token: () => token, connected: false });
-        a.c.ensure(); a.c.open('voice');
-        token = 'newtok2';
-        fire(a.button('Open Legend Voice'), 'click');
-        assert.equal(a.opened[a.opened.length - 1], String(fnOf('ldaVoiceLink')('newtok2')));
-        a.c.stop();
     });
     assert.deepEqual(failed, [], 'every review case passes');
 });

@@ -14299,7 +14299,7 @@ groups.on() && (function teamRelayTransports(): void {
                 createElement: (t: string) => mk(t), createDocumentFragment: () => mk('fragment'),
                 addEventListener() { }
             },
-            location: { hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: '/voice/', search: '?relay=ws://127.0.0.1:1/team-ws', hash: '#join=' + invite },
+            location: { hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: '/', search: '?relay=ws://127.0.0.1:1/team-ws', hash: '#join=' + invite },
             history: { replaceState: (...a: unknown[]) => { historyCalls.push(a); } },
             localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
             navigator: { mediaDevices: { async getUserMedia(c: { audio: unknown; video: unknown }) {
@@ -14331,33 +14331,39 @@ groups.on() && (function teamRelayTransports(): void {
             els.get('vp-party')!.value === 'P1' && els.get('vp-pass')!.value === '' && historyCalls.length === 1,
             JSON.stringify({ api: !!pageApi, ws: FakeWs.all.length, gum, history: historyCalls.length }));
         {
-            /* #246 Legend Voice userscript (legend-voice.user.js): agar.io only, nothing on a Legend Mod page; it loads this
-             * page's own adapter and core by URL (no second voice), listens on join (data-listen-on-join), picks the room from
-             * the party address, and never touches the game's socket */
+            /* #246 Legend Voice userscript (legend-voice.user.js): agar.io only, nothing on a Legend Mod page; it loads the
+             * adapter and core by URL (no second voice), drives the adapter without a form (data-vp-embedded), takes the
+             * room from the game socket's address, and never touches the game's socket */
             const usSrc = rdv('LMexpress/addons/legend-voice.user.js');
             const us = require(path.join(root, 'LMexpress/addons/legend-voice.user.js')) as {
-                HOST: string; SCRIPTS: string[]; DEFAULT_ROOM: string; CODEC_FILES: string[]; partyFromHash(h: string): string; roomServer(s: string, token?: string): string;
+                HOST: string; SCRIPTS: string[]; DEFAULT_ROOM: string; CODEC_FILES: string[]; roomServer(s: string, token?: string): string;
                 gameSocketUrl(u: string): boolean; partyFromSocket(u: string): string; codecSource(rg: string, ss: string): string;
                 makeDerive(src: string): ((ws: string, r: undefined) => { text: string | null | undefined }) | null;
                 wrapSocket(win: { WebSocket: unknown }, onUrl: (u: string) => void): unknown;
             };
-            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the page adapter and shared core by URL, the party of the address as the room',
+            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the adapter and shared core by URL, the default room',
                 /\/\/ @match\s+https:\/\/agar\.io\/\*\n/.test(usSrc) && /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/legend-voice\.user\.js\n/.test(usSrc) &&
-                /\/\/ @run-at\s+document-start\n/.test(usSrc) && /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/\?v=/.test(usSrc) && /data-listen-on-join/.test(usSrc) &&
-                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,lib/lm-voice-page.js' &&
-                us.partyFromHash('#ab12cd') === 'AB12CD' && us.partyFromHash('#join=xyz') === '' && us.partyFromHash('') === '' &&
+                /\/\/ @run-at\s+document-start\n/.test(usSrc) && /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/\?v=/.test(usSrc) && /data-vp-embedded/.test(usSrc) &&
+                us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,LMexpress/modules/voice/camera-skins.js,lib/lm-voice-page.js' &&
                 us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ', 'zzz') === '6aav8jr' && us.roomServer('', 'abc1234') === 'abc1234',
                 JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
-            /* 2.0: the button gets its style when it is mounted (1.x styled it only with the panel: an unstyled button at the
-             * end of agar.io's body was out of sight); a bounded watch puts it back; the manager's menu opens the panel too;
-             * Join is off until the adapter binds it (V246-R23); Listen is there (R24); the panel is embedded (R26: no
-             * invitation read from the game's address); Legend Mod retires the adapter (R25); 2.0 > the legacy 1.5 (R22) */
+            /* 3.1 (owner 2026-12-16): only a speaker (on by default), a microphone (off) and a camera (off) button at the
+             * bottom right, styled when mounted and put back by a bounded watch; no panel, form or room field; the adapter is
+             * driven through window._lmVoicePage (join, setMic, setDeafened, watch) and starts without a form for
+             * data-vp-embedded; the camera is Legend Mod's camera-skins.js with this script's host (LmCameraSkinsHost), drawn
+             * on agar.io's cells through registerSkin placeholders and the game canvas's drawImage (as VidMod.user.js); the
+             * manager's menu toggles the microphone; Legend Mod retires the adapter (R25) and gives drawImage back */
             const mountSrc = usSrc.slice(usSrc.indexOf('function mount()'), usSrc.indexOf('function retire()'));
             const pageSrc = rdv('lib/lm-voice-page.js');
-            check('#246 Legend Voice userscript 2.0: the button is styled when mounted and put back, the menu command opens the panel, Join waits for the adapter, Listen, embedded mode, dispose',
-                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+2\.0\n/.test(usSrc) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
-                /GM_registerMenuCommand\('Open Legend Voice'/.test(usSrc) && /id="vp-join"[^>]*disabled/.test(usSrc) && /id="vp-listen"/.test(usSrc) &&
-                /data-embedded/.test(usSrc) && /api\.dispose\(\)/.test(usSrc) && /getAttribute\('data-embedded'\) === null\)\s*readInvite\(\)/.test(pageSrc) &&
+            check('#246 Legend Voice userscript 3.1: three buttons (speaker on, microphone and camera off) put back when taken out, no panel, the adapter driven without a form, camera skins by host, dispose',
+                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+3\.1\n/.test(usSrc) &&
+                /pageWin\.LmCameraSkinsHost = camHost;/.test(mountSrc) && /core\.registerSkin\(name, '%lmcam' \+ n, src, 3,/.test(usSrc) &&
+                /drawProto\.drawImage = drawOrig/.test(usSrc) && /if \(host\)\s*return host\.connection\(\) !== '';/.test(rdv('LMexpress/modules/voice/camera-skins.js')) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
+                /\/\/ @homepage\s+https:\/\/www\.legendmod\.ml\/\n/.test(usSrc) && /var speakerOn = true;/.test(usSrc) && /var micOn = false;/.test(usSrc) &&
+                /right:10px!important;bottom:10px!important/.test(usSrc) && !/id="vp-|<form|<input/.test(usSrc) &&
+                /a\.join\(server, party, nickName\(\)\)/.test(usSrc) && /a\.setMic\(micOn\)/.test(usSrc) && /a\.setDeafened\(!speakerOn\)/.test(usSrc) &&
+                /a\.dispose\(\)/.test(usSrc) && /querySelector\('\[data-vp-embedded\]'\)/.test(pageSrc) &&
+                /getAttribute\('data-embedded'\) === null\)\s*readInvite\(\)/.test(pageSrc) &&
                 /dispose: function \(\)/.test(pageSrc) && /if \(!room \|\| retired\)\s*return;/.test(pageSrc),
                 'static source checks');
             /* the room's server token: Legend Mod's own codec (cut from the two scripts by address), the same token as Legend
