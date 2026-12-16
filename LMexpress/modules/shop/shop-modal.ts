@@ -303,6 +303,11 @@
                 '</div>' +
                 '<label for="legendSkinColorHex" style="display: block; font-size: 11px; font-weight: 400; margin: -8px 0 0; color: ' + esc(t.tc2) + ';"><span data-i18n="lmx.sd.hexColor">' + _sdEscHtml('lmx.sd.hexColor') + '</span></label>' +
                 '<div id="legendSkinColorMsg" role="status" aria-live="polite" style="font-size: 11px; min-height: 0; margin-bottom: 8px; color: #d9534f;"></div>' +
+                '<p style="font-size: 11px; margin: 0 auto 8px; max-width: 360px; color: ' + esc(t.tc2) + ';" data-i18n="lmx.sd.mobileBorderNotice">' + _sdEscHtml('lmx.sd.mobileBorderNotice') + '</p>' +
+                '<div style="font-size: 11px; max-width: 360px; margin: 0 auto 8px; color: ' + esc(t.tc2) + ';">' +
+                '<label for="legendSkinEmbedBorder"><input type="checkbox" id="legendSkinEmbedBorder" aria-describedby="legendSkinEmbedBorderHelp"> <span data-i18n="lmx.sd.embedBorder">' + _sdEscHtml('lmx.sd.embedBorder') + '</span></label>' +
+                '<div id="legendSkinEmbedBorderHelp" data-i18n="lmx.sd.embedBorderHelp">' + _sdEscHtml('lmx.sd.embedBorderHelp') + '</div>' +
+                '<button type="button" class="btn btn-sm" id="legendApplyImageBorder" style="background: ' + esc(t.b2) + '; color: ' + esc(t.btc) + '; margin-top: 4px;"><span data-i18n="lmx.sd.applyImageBorder">' + _sdEscHtml('lmx.sd.applyImageBorder') + '</span></button></div>' +
                 '<div style="text-align: center; margin-bottom: 12px;">' +
                 '<canvas id="legendCanvasModal" width="512" height="512" style="width: 140px; height: 140px; border-radius: 50%; border: 3px solid #FFFF00; background-color: #000; box-shadow: 0 0 12px ' + esc(t.mc) + '4d;"></canvas>' +
                 '</div>' +
@@ -369,7 +374,8 @@
             if (!used) return;
             skinColorUsed = used;
             $('#legendSkinColorModal').val(used);
-            $('#legendCanvasModal').css('border-color', used);
+            var embed = document.getElementById('legendSkinEmbedBorder') as HTMLInputElement | null;
+            $('#legendCanvasModal').css('border-color', embed && embed.checked ? '#000001' : used);
             $('.legendSkinColor-picker .input-group-addon i').css('background-color', used);
             if (!fromField) { $('#legendSkinColorHex').val(used); skinColorMark(true); }
             $('#legendSkinColorMsg').css('color', String(t.tc2)).html(used !== want ? _sdEscHtml('lmx.sd.hexBlack') : '');

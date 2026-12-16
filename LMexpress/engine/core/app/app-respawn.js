@@ -61,7 +61,7 @@
             return false;
         },
         _lmQuickAudit(r, outcome, detail) {
-            if (typeof window !== 'undefined' && window.lmCounters && typeof window.lmCounters.inc === 'function') {
+            if ((!r.profileLogin || r.profileLogin.quick) && typeof window !== 'undefined' && window.lmCounters && typeof window.lmCounters.inc === 'function') {
                 window.lmCounters.inc(outcome === 'spawned' ? 'quickRespSpawned' : outcome === 'cancelled' ? 'quickRespCancelled' : 'quickRespFailed');
             }
             if (typeof window !== 'undefined' && window._lmProtocolAuditEnabled) {
@@ -82,13 +82,27 @@
         _lmQuickValid(r) {
             if (this._lmQuickReq !== r)
                 return false;
-            if (typeof defaultmapsettings === 'undefined' || defaultmapsettings.quickResp !== true)
+            var p = r.profileLogin;
+            if ((!p || p.quick) && (typeof defaultmapsettings === 'undefined' || defaultmapsettings.quickResp !== true))
                 return false;
+            if (p) {
+                if (!window.master || (window.master.authGeneration || 0) !== p.auth ||
+                    typeof lmMbProfileIdx !== 'function' || lmMbProfileIdx(r.target) !== p.idx ||
+                    typeof lmMbPaccGet !== 'function' || typeof lmMbAccMainId !== 'function' || lmMbAccMainId() !== p.account)
+                    return false;
+                var b = lmMbPaccGet(p.idx);
+                if ((b ? b.k === 'acc' ? 'acc:' + b.id : 'guest' : 'auto') !== p.binding)
+                    return false;
+                if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && (lmMbPlayers.selectCount || 0) !== p.selection)
+                    return false;
+                if (p.auto && !this._lmAutoRespawnDue())
+                    return false;
+            }
             var sess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
             if (sess === 'practice' || sess === 'replay' || window._lmEvReplayOn || window._lmReplayQuiet)
                 return false;
             var units = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
-            if (units && units.length) {
+            if (!p && units && units.length) {
                 var au = typeof lmActiveUnit === 'function' ? lmActiveUnit(true) : null;
                 if (!au || au.transport !== 'lm')
                     return false;
@@ -96,8 +110,11 @@
             var lm = window.legendmod;
             if (!lm || lm !== r.target)
                 return false;
+            if (p && (lm.serverType !== 'agario' || lm.isLegendWorld || (lm.ws && lm.ws !== r.sourceUrl) ||
+                ((lm.isSpectateEnabled || lm._isWorldSpectating) && !(r.pendingConnect && (lm._connectSeq || 0) === r.generation - 1))))
+                return false;
             if (r.pendingConnect)
-                return true;
+                return !p || (lm._connectSeq || 0) === r.generation - 1 || (lm._connectSeq || 0) === r.generation;
             if ((lm._connectSeq || 0) !== r.generation)
                 return false;
             if (r.socket && lm.socket !== r.socket)
@@ -128,6 +145,11 @@
             var lm = r.target;
             if (!lm)
                 return false;
+            var p = r.profileLogin;
+            // Do not spawn a Guest while the selected account's server login is still pending.
+            if (p && (p.account ? !lm.loginConfirmed || typeof lmMbAccMainSentId !== 'function' || lmMbAccMainSentId() !== p.account :
+                lm.loginConfirmed || lm.accessTokenSent))
+                return false;
             if (typeof lm._lmSpawnReady === 'function')
                 return lm._lmSpawnReady();
             return !!(lm.isSocketOpen ? lm.isSocketOpen() : (lm.socket && lm.socket.readyState === 1)) &&
@@ -151,6 +173,41 @@
             if (gate) {
                 r.lastDispatch = { kind: 'waiting-ready' };
                 return 'waiting';
+            }
+            if (r.profileLogin) {
+                var p = r.profileLogin, m = window.master;
+                if (!m || typeof m.setNick !== 'function')
+                    return 'refused';
+                var prevBg = this._lmBackgroundPlayDispatch, prevManual = this._lmManualPlayDispatch, prevAuto = this._lmAutoRespDispatch, prevProfile = this._lmProfilePlayDispatch;
+                this._lmProfilePlayDispatch = true;
+                this._lmBackgroundPlayDispatch = p.background;
+                this._lmManualPlayDispatch = !p.auto;
+                this._lmAutoRespDispatch = p.auto;
+                try {
+                    // Rebind the existing focus mark to the new socket/life only when the
+                    // original user selection is still current. Never move a living survivor early.
+                    if (p.background && !p.auto && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+                        typeof lmMbPlayers.noteP1Focus === 'function')
+                        lmMbPlayers.noteP1Focus();
+                    var ok = m.setNick();
+                    var dispatch = (lm && lm._lmLastSpawnDispatch) || (ok ? { kind: 'sent' } : { kind: 'waiting-ready' });
+                    r.lastDispatch = dispatch;
+                    if (this._lmQuickReq !== r)
+                        return 'refused';
+                    if (ok && dispatch.kind === 'sent' && typeof this.onPlay === 'function')
+                        this.onPlay();
+                    if (dispatch.kind === 'sent' || dispatch.kind === 'auth-pending')
+                        return 'queued';
+                    if (dispatch.kind === 'waiting-ready')
+                        return 'waiting';
+                    return 'refused';
+                }
+                finally {
+                    this._lmProfilePlayDispatch = !!prevProfile;
+                    this._lmBackgroundPlayDispatch = !!prevBg;
+                    this._lmManualPlayDispatch = !!prevManual;
+                    this._lmAutoRespDispatch = !!prevAuto;
+                }
             }
             var clicked = this._lmTriggerMenuPlay();
             var d = (lm && lm._lmLastSpawnDispatch) || null;
@@ -182,6 +239,9 @@
                 this._lmQuickTimer = null;
             }
             this._lmQuickReq = null;
+            if (r.profileLogin && result !== 'spawned' && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+                (lmMbPlayers.selectCount || 0) === r.profileLogin.selection && typeof lmMbPlayers.clearP1Focus === 'function')
+                lmMbPlayers.clearP1Focus();
             /* a captcha answer still kept for it has nothing left to answer (sendRecaptcha) */
             if (r.target && r.target._lmCaptchaDone)
                 r.target._lmCaptchaDone = null;
@@ -314,6 +374,11 @@
                 return;
             if (!this._lmQuickConnecting) {
                 if (conn === r.target)
+                    this._lmQuickFinish(r, 'cancelled', 'superseded-connect');
+                return;
+            }
+            if (r.profileLogin && (r.generation !== seq || !r.pendingConnect || r.sourceUrl !== url)) {
+                if (r.target === conn)
                     this._lmQuickFinish(r, 'cancelled', 'superseded-connect');
                 return;
             }

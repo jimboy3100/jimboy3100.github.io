@@ -3316,11 +3316,12 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             window._advance = 6900;
             fzApi.rafIn(6900, true);
             var hPkt = fz.enterScope(25, 0);
-            var hBrd = fz.enterScope(58, 0); window._advance = 6922; fz.leaveScope(hBrd, false);
-            var hRec = fz.enterScope(59, 0); window._advance = 6935; fz.leaveScope(hRec, false);
+            var hLb = fz.enterScope(58, 0); window._advance = 6922; fz.leaveScope(hLb, false);
+            var hOth = fz.enterScope(59, 0); window._advance = 6935; fz.leaveScope(hOth, false);
+            var hRec = fz.enterScope(62, 0); window._advance = 6950; fz.leaveScope(hRec, false);
             fz.leaveScope(hPkt, false);
-            fzApi.rafOut(6935, false);
-            return fz.summarizeInterval(6900, 6935);
+            fzApi.rafOut(6950, false);
+            return fz.summarizeInterval(6900, 6950);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubTickGhost = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
@@ -3336,6 +3337,19 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             /* Async RAF skinUploadTick outside rafIn/rafOut: must still summarize by [a, b] */
             var tSu = fz.enterScope(55, 0); window._advance = 7100; fz.leaveScope(tSu, false);
             return fz.summarizeInterval(7000, 7100);
+        })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
+        const fzSubPktPrep = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 7400;
+            var tLb = fz.enterScope(58, 0); window._advance = 7430; fz.leaveScope(tLb, false);
+            var tOt = fz.enterScope(59, 0); window._advance = 7465; fz.leaveScope(tOt, false);
+            fzApi.rafIn(7465, true);
+            var tUn = fz.enterScope(56, 0); window._advance = 7485;
+            var tFd = fz.enterScope(60, 0); window._advance = 7505; fz.leaveScope(tFd, false);
+            fz.leaveScope(tUn, false);
+            var tRm = fz.enterScope(61, 0); window._advance = 7530; fz.leaveScope(tRm, false);
+            fzApi.rafOut(7530, false);
+            return fz.summarizeInterval(7400, 7530);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubTextPack = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
@@ -3488,11 +3502,17 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
                 (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:underCells' && sc.exclusiveMs === 15) &&
                 (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:removedCompact' && sc.exclusiveMs === 10) &&
-                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opBoard' && sc.exclusiveMs === 22) &&
-                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:recCheck' && sc.exclusiveMs === 13) &&
+                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opLb' && sc.exclusiveMs === 22) &&
+                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opOther' && sc.exclusiveMs === 13) &&
+                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:recCheck' && sc.exclusiveMs === 15) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiTick' && sc.exclusiveMs === 45) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-fx.ts:ghostMask' && sc.exclusiveMs === 30) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-skin-gpu.ts:skinUploadTick' && sc.exclusiveMs === 25) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opLb' && sc.exclusiveMs === 30) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opOther' && sc.exclusiveMs === 35) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:underCells' && sc.exclusiveMs === 20) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-2d-borders-food.ts:drawFood' && sc.exclusiveMs === 20) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:removedCells' && sc.exclusiveMs === 25) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textMesh' && sc.exclusiveMs === 40) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:ordSlot' && sc.exclusiveMs === 30) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-gl.ts:textRawReset' && sc.exclusiveMs === 25) &&

@@ -168,6 +168,8 @@
                     var prevQuiet: 0 | 1 | 2 = window._lmReplayQuiet ?? 0, prevAt = window._lmRpAt, prevSess = window._lmRpSess;
                     var committed = false;
                     var commitErr: unknown;
+                    var _unpFz = window.clientProfiler && window.clientProfiler.freeze, _unpTok = 0;
+                    try { if (_unpFz && (_unpFz.diagnosticOnly || _unpFz.on) && _unpFz.enterScope) _unpTok = _unpFz.enterScope(40, 0); } catch (eUnpSc) { }
                     try {
                         if (fromReplay || inflateQuiet) {
                             (window as LmReplayFlagsWrite)._lmReplayQuiet = inflateQuiet;
@@ -186,6 +188,7 @@
                             window._lmRpAt = prevAt;
                             window._lmRpSess = prevSess;
                         }
+                        try { if (_unpTok && _unpFz && _unpFz.leaveScope) _unpFz.leaveScope(_unpTok, !committed); } catch (eUnpEnd) { }
                     }
                     if (committed) settle('committed', true, req.type);
                     else settle('failed', true, req.type, commitErr);

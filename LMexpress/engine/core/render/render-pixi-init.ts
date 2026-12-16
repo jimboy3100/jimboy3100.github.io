@@ -887,15 +887,15 @@
             if ((step !== 'rebuild' || reason) && typeof window.lmDiagCode === 'function') {
                 var rFrom = P.kind === 'webgl' || P.kind === 'webgpu' || P.kind === 'canvas' ? P.kind : 'pixi';
                 var rTo = step === 'next' ? (next === 'webgl' || next === 'webgpu' || next === 'canvas' ? next : 'canvas2d') : 'canvas2d';
-                var _rEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                 try {
+                    var _rEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
                         window.lmDiag.decision('render-pixi', 'pixiFail', 'failed', rCause === 'context-lost' || rCause === 'frame-error' ? 'unknown' : rCause, undefined, undefined, _rEp || undefined);
                     }
+                    window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (reason || rCause),
+                        { next: step === 'next' ? String(next) : 'canvas2d' },
+                        { from: rFrom, to: rTo, cause: rCause, rebuilt: hadRebuild ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
                 } catch (eD) { }
-                window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (reason || rCause),
-                    { next: step === 'next' ? String(next) : 'canvas2d' },
-                    { from: rFrom, to: rTo, cause: rCause, rebuilt: hadRebuild ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
             }
             if (step !== 'rebuild') this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
         },

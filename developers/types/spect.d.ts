@@ -161,6 +161,12 @@ interface Window {
     lmMbPaccForeignText?: (beforeLen: number, afterLen: number, hiddenSame: boolean) => LmMbPaccListStep | null;
     /* #240 review PACC-R08 / R12: app-profiles.js _lmSkinCollectionsToProfiles (this device's own rewrite) */
     lmMbPaccLocalStep?: (total: number) => LmMbPaccLocal | null;
+    /** Apply the selected P1 profile at a safe login boundary; true means Play must wait. */
+    lmMbPaccMainApply?: (fromPlay?: boolean) => boolean;
+    lmMbPaccMainChanging?: () => boolean;
+    lmMbPaccMainRefused?: () => boolean;
+    lmMbPaccMainRetiringId?: () => string;
+    lmMbPaccMainRemoved?: (id: string) => void;
 }
 /* #240 review 7707592464 PACC-R08 / R12: the bindings for this device's own rewrite of its profile list
  * (lmMbPaccLocalStep): the places bound (left as they are), the write committed with the profile lists
@@ -174,8 +180,8 @@ interface LmMbPaccLocal {
  * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
  * server confirmed it on that socket), a choice that waits for the next login, and the unit.
- * #240 review PACC-R01: acc / provider are the account a P2-P6 socket really sent (P1: its main login's
- * provider, acc null), never the one chosen; want / wantId / wantProvider are the account chosen (null /
+ * #240 review PACC-R01: acc / provider identify the account sent on the current socket, when known in
+ * the bank, never the one chosen; want / wantId / wantProvider are the account chosen (null /
  * '' for Automatic and Guest); held the reason a player waits for the user's choice (lmMbPaccHold:
  * missing, inUse, reauth, send; '' none) */
 interface LmMbProfAccView {

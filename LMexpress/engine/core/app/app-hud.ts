@@ -311,7 +311,8 @@
             /* the style found in the page has a parent */
             if (!px) { if (st) /** @type {Node} */ ((st.parentNode) as Node).removeChild(st); return; }
             if (!st) { st = document.createElement('style'); st.id = 'lm-hud-blur'; document.head.appendChild(st); }
-            st.textContent = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+            var css = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+            if (st.textContent !== css) st.textContent = css;
         },
         displayTime() {
             if (defaultmapsettings.showTime) {

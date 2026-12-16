@@ -1,6 +1,7 @@
 /* PixiJS label renderer: shared text atlas, standalone textures, ordered runs and frame-owned resources. The text pass (_lmTextPassCells) supplies glyph instances; missing labels retain the Canvas2D fallback. */
 (function () {
     var drawRender = window.drawRender;
+    var _lmInTextBegin = false;
 
     window._lmMergeDescriptors(drawRender, {
         /* the label layer, made once with the renderer (_lmPixiBuild), and the text state the pass
@@ -286,13 +287,19 @@
             if (P.textEpochF !== f) {
                 P.textEpochF = f;
                 P.textEpochError = null;
+                var _fzBeg1 = !_lmInTextBegin ? (window.clientProfiler && window.clientProfiler.freeze) : null;
+                var _fzBeg1Tok = 0, _fzBeg1Fail = false;
+                try { if (_fzBeg1 && (_fzBeg1.diagnosticOnly || _fzBeg1.on) && _fzBeg1.enterScope) _fzBeg1Tok = _fzBeg1.enterScope(32, 0); } catch (eScBeg1) { }
                 try {
                     if (typeof this._lmTextRecoverStage === 'function') this._lmTextRecoverStage();
                     this._lmTextFrameBegin();
                 } catch (err) {
+                    _fzBeg1Fail = true;
                     P.textEpochError = err || new Error('text maintenance failed');
                     this._lmPixiTextMiss = true;
                     throw P.textEpochError;
+                } finally {
+                    try { if (_fzBeg1Tok && _fzBeg1 && _fzBeg1.leaveScope) _fzBeg1.leaveScope(_fzBeg1Tok, _fzBeg1Fail); } catch (eScBeg1End) { }
                 }
             }
             if (P.textEpochError) throw P.textEpochError;
@@ -411,6 +418,7 @@
             this._lm3dNickN = 0;
             var _fzBeg = window.clientProfiler && window.clientProfiler.freeze, _fzBegTok = 0, _fzBegFail = false;
             try { if (_fzBeg && (_fzBeg.diagnosticOnly || _fzBeg.on) && _fzBeg.enterScope) _fzBegTok = _fzBeg.enterScope(32, 0); } catch (eSc) { }
+            _lmInTextBegin = true;
             try {
                 if (typeof this._lmPixiTextBeginOnce === 'function') {
                     if (!this._lmPixiTextBeginOnce()) return false;
@@ -419,6 +427,7 @@
                 _fzBegFail = true;
                 throw eBeg;
             } finally {
+                _lmInTextBegin = false;
                 try { if (_fzBeg && _fzBeg.leaveScope) _fzBeg.leaveScope(_fzBegTok, _fzBegFail); } catch (eScEnd) { }
             }
             this._lmTextBatchN = 0;

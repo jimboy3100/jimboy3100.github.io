@@ -34,6 +34,9 @@
     /** @type {Record<string, LmPng8Job>} encode job id -> its promise */
     var _lmPNG8Pending = {};
     var _lmPNG8WorkerBroken = false;
+    // One source selection, scoped to the existing uploader job and canvas. Never reuse
+    // a source after a newer file selection, Clear or a recreated dialog.
+    var _skinImageSelection = null;
     /* the skin encoder libraries (main-thread fallback and PNG8 worker), pinned with their SRI: the sha384 of
      * the exact upstream file (developers/audit/vendor.json external records the upstream and how) */
     var LM_AGAR_PAKO = { url: 'https://cdn.jsdelivr.net/npm/pako@1.0.11/dist/pako.min.js',
@@ -409,8 +412,31 @@
     function lmSkinMaxPngBytes() {
         return (window.legendmod && window.legendmod.isLegendWorld) ? 7500 : LM_SKIN_MAX_PNG_BYTES;
     }
+    /** Optional artwork ring, deliberately independent of the native metadata border.
+     * Its outer radius remains inside the normal circular skin crop. */
+    function paintEmbeddedBorder(ctx, hex) {
+        if (!hex)
+            return;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(256, 256, 234, 0, Math.PI * 2);
+        ctx.strokeStyle = hex;
+        ctx.lineWidth = 28;
+        ctx.stroke();
+        ctx.restore();
+    }
+    /** Empty: ordinary upload; null: invalid requested artwork colour. */
+    function skinImageBorderChoice() {
+        var option = document.getElementById('legendSkinEmbedBorder');
+        if (!option || !option.checked)
+            return '';
+        var hex = String($('#legendSkinColorModal').val() || '');
+        var A = window.application;
+        return /^#[0-9A-F]{6}$/.test(hex) && $('#legendSkinColorHex').attr('aria-invalid') !== 'true' &&
+            (!A || typeof A.skinMetaColorHex !== 'function' || A.skinMetaColorHex(hex) === hex) ? hex : null;
+    }
     /** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} img @param {number} detailScale */
-    function renderSkinToCanvas(ctx, img, detailScale) {
+    function renderSkinToCanvas(ctx, img, detailScale, embeddedBorder = '') {
         ctx.clearRect(0, 0, 512, 512);
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, 512, 512);
@@ -424,6 +450,7 @@
         var srcY = Math.round((srcH - srcSize) / 2);
         if (detailScale >= 1) {
             ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, 512, 512);
+            paintEmbeddedBorder(ctx, embeddedBorder);
             return;
         }
         var size = Math.max(16, Math.round(512 * detailScale));
@@ -438,6 +465,7 @@
             tctx.imageSmoothingQuality = 'high';
         tctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, size, size);
         ctx.drawImage(tmp, 0, 0, 512, 512);
+        paintEmbeddedBorder(ctx, embeddedBorder);
     }
     /** @param {CanvasRenderingContext2D} ctx @param {number} cnum @returns {Promise<Uint8Array>} */
     function encodeCanvasPNG8(ctx, cnum) {
@@ -470,7 +498,7 @@
     }
     /** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} img @param {number} encodeJobId
      *  @returns {Promise<LmSkinEncodeResult | null>} null: a newer image replaced this one */
-    function encodeSkinWithinLimit(ctx, img, encodeJobId) {
+    function encodeSkinWithinLimit(ctx, img, encodeJobId, embeddedBorder = '') {
         var stepIndex = 0;
         /** @returns {Promise<LmSkinEncodeResult | null>} */
         function attempt() {
@@ -478,7 +506,7 @@
                 return Promise.resolve(null);
             }
             var step = LM_SKIN_ENCODE_STEPS[stepIndex];
-            renderSkinToCanvas(ctx, img, step[1]);
+            renderSkinToCanvas(ctx, img, step[1], embeddedBorder);
             return encodeCanvasPNG8(ctx, step[0]).then(function (png) {
                 if (encodeJobId !== window._lmSkinEncodeJobId) {
                     return null;
@@ -630,6 +658,7 @@
     function _newSkinJob() {
         var id = (window._lmSkinEncodeJobId || 0) + 1;
         window._lmSkinEncodeJobId = id;
+        _skinImageSelection = null;
         return id;
     }
     /** @param {string} src an image URL or data URL @param {number} [jobId] the selection's job (_newSkinJob; none: a new one) */
@@ -639,6 +668,18 @@
             return;
         var img = new Image();
         _setProcessed(null);
+        const canvas = document.getElementById('legendCanvasModal');
+        if (!canvas)
+            return;
+        const embeddedBorder = skinImageBorderChoice();
+        var selection = { src: src, canvas: canvas, job: encodeJobId, border: embeddedBorder || '', pending: embeddedBorder !== null };
+        _skinImageSelection = selection;
+        if (embeddedBorder === null) {
+            $('#legendStatusModal').text(_t('lmx.sd.hexInvalid')).css('color', _theme().b4);
+            _syncState();
+            return;
+        }
+        $('#legendCanvasModal').css('border-color', embeddedBorder ? '#000001' : String($('#legendSkinColorModal').val() || '#FFFF00'));
         $('#legendSaveBtnModal')
             .prop('disabled', true)
             .css({ opacity: 0.5, cursor: 'not-allowed' });
@@ -648,21 +689,48 @@
         img.onload = function () {
             if (encodeJobId !== window._lmSkinEncodeJobId)
                 return;
-            var canvas = /** @type {HTMLCanvasElement | null} */ (document.getElementById('legendCanvasModal'));
-            if (!canvas)
+            if (document.getElementById('legendCanvasModal') !== canvas)
                 return;
             canvas.width = 512;
             canvas.height = 512;
-            var ctx = canvas.getContext('2d', { willReadFrequently: true });
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
             if (!ctx) {
+                selection.pending = false;
                 $('#legendStatusModal').text(_t('lmx.sd.noCanvas')).css('color', _theme().b4);
                 return;
             }
             $('#legendStatusModal').text(_t('lmx.sd.preparing')).css('color', _theme().mc);
-            encodeSkinWithinLimit(ctx, img, encodeJobId)
-                .then(/** @param {LmSkinEncodeResult | null} result */ function (result) {
-                if (!result)
+            encodeSkinWithinLimit(ctx, img, encodeJobId, embeddedBorder)
+                .then(/** @param {LmSkinEncodeResult | null} result */ async function (result) {
+                if (!result || encodeJobId !== window._lmSkinEncodeJobId)
                     return;
+                // Show the actual palette-quantized artwork before a paid embedded-border upload.
+                if (embeddedBorder) {
+                    var validation = validateAgarPNG8(result.png);
+                    if (!validation.valid)
+                        throw new Error(validation.error);
+                    var bitmap = await new Promise(function (resolve, reject) {
+                        var preview = new Image();
+                        var url = URL.createObjectURL(new Blob([new Uint8Array(result.png).buffer], { type: 'image/png' }));
+                        var timer = window.setTimeout(function () { finish(false); }, 5000);
+                        function finish(ok) {
+                            window.clearTimeout(timer);
+                            preview.onload = preview.onerror = null;
+                            URL.revokeObjectURL(url);
+                            if (ok)
+                                resolve(preview);
+                            else
+                                reject(new Error(_t('lmx.sd.imageError')));
+                        }
+                        preview.onload = function () { finish(true); };
+                        preview.onerror = function () { finish(false); };
+                        preview.src = url;
+                    });
+                    if (encodeJobId !== window._lmSkinEncodeJobId || document.getElementById('legendCanvasModal') !== canvas)
+                        return;
+                    ctx.clearRect(0, 0, 512, 512);
+                    ctx.drawImage(bitmap, 0, 0, 512, 512);
+                }
                 handleEncodedPNG8(result.png, encodeJobId, result);
             })
                 .catch(function (error) {
@@ -676,9 +744,10 @@
                 $('#legendSaveBtnModal')
                     .prop('disabled', true)
                     .css({ opacity: 0.5, cursor: 'not-allowed' });
-            });
+            }).finally(function () { selection.pending = false; });
         };
         img.onerror = function () {
+            selection.pending = false;
             if (encodeJobId !== window._lmSkinEncodeJobId)
                 return;
             _setProcessed(null);
@@ -804,6 +873,19 @@
                 $('#legendLoadUrlBtn').trigger('click');
             }
         });
+        // Reprepare only on explicit action; dragging the colour picker never queues encodes.
+        $('#legendApplyImageBorder').off('click').on('click', function () {
+            var selected = _skinImageSelection;
+            if (!selected || selected.job !== window._lmSkinEncodeJobId ||
+                selected.canvas !== document.getElementById('legendCanvasModal')) {
+                if (window.toastr)
+                    toastr.warning(_msg('skin', 'lmx.sd.selectImage'));
+                return;
+            }
+            if (selected.pending)
+                return;
+            processAndFormatModal(selected.src);
+        });
         $('#legendSkinNameModal').off('input.skinNameRequired').on('input.skinNameRequired', function () {
             _syncState();
         });
@@ -821,6 +903,17 @@
                 hexField.trigger('focus');
                 return;
             }
+            var requestedBorder = skinImageBorderChoice();
+            var preparedBorder = _skinImageSelection && _skinImageSelection.job === window._lmSkinEncodeJobId &&
+                _skinImageSelection.canvas === document.getElementById('legendCanvasModal') ? _skinImageSelection.border : '';
+            if (requestedBorder === null || requestedBorder !== preparedBorder) {
+                if (window.toastr)
+                    toastr.warning(_msg('skin', 'lmx.sd.applyImageBorderFirst'));
+                return;
+            }
+            // Only an explicitly prepared embedded ring uses a neutral native outline.
+            if (preparedBorder)
+                color = '#000001';
             if (!name) {
                 if (window.toastr)
                     toastr.warning(_msg('skin', 'lmx.sd.needNameUpload'));

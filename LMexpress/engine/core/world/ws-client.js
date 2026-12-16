@@ -478,6 +478,8 @@
                 return;
             this.accessTokenSent = false;
             this._lmAuthSentSeq = seq;
+            this._lmAuthAccountId = '';
+            this._lmAuthAccountProvider = '';
             this._lmLastRxOp = undefined;
             this._lmLastRxSubOp = undefined;
             this._lmLastTxOp = undefined;

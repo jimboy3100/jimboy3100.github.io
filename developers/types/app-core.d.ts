@@ -28,7 +28,7 @@ type LmMbStartResult =
     | { outcome: 'pending' | 'refused'; unit: null };
 type LmQuickPhase = 'waiting-connection' | 'waiting-ready' | 'auth-pending' | 'waiting-ack';
 type LmQuickResult = 'spawned' | 'cancelled' | 'failed';
-type LmQuickReason = 'solo-dead' | 'solo-connecting' | 'solo-alive-restart' | 'mb-p1-dead';
+type LmQuickReason = 'solo-dead' | 'solo-connecting' | 'solo-alive-restart' | 'mb-p1-dead' | 'profile-login';
 interface LmQuickRequest {
     id: number;
     reason: LmQuickReason;
@@ -42,6 +42,8 @@ interface LmQuickRequest {
     startedAt: number;
     deadline: number;
     lastDispatch?: LmSpawnDispatch | null | undefined;
+    /** A single deferred Play owned by the profile login transition, not a new respawn loop. */
+    profileLogin?: { idx: number; binding: string; auth: number; account: string; selection: number; background: boolean; auto: boolean; quick: boolean };
 }
 /* what core.act compares with the player now (a bound action is refused when one differs):
  * lmActiveUnit(true) (LmActiveUnitLite) or the LmMacroId of an application macro */
@@ -259,6 +261,7 @@ interface LmApplication {
     _lmBackgroundPlayDispatch?: boolean;
     _lmAutoRespDispatch?: boolean;
     _lmManualPlayDispatch?: boolean;
+    _lmProfilePlayDispatch?: boolean;
     _lmPlayButton(sel: string): HTMLElement | null;
     _lmTriggerMenuPlay(): boolean;
     _lmQuickStart(r: LmQuickRequest): void;

@@ -837,7 +837,9 @@ window._lmProfilerNet = (function () {
         'render-pixi-gl.ts:textRawReset', 'render-pixi-cell-pack.ts:packSkin',
         'render-pixi-cell-pack.ts:packGeom', 'render-pixi-skin-gpu.ts:skinUploadTick',
         'render-frame.ts:underCells', 'render-frame.ts:removedCompact',
-        'packet-dispatcher.ts:opBoard', 'packet-dispatcher.ts:recCheck'
+        'packet-dispatcher.ts:opLb', 'packet-dispatcher.ts:opOther',
+        'render-2d-borders-food.ts:drawFood', 'render-frame.ts:removedCells',
+        'packet-dispatcher.ts:recCheck'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;

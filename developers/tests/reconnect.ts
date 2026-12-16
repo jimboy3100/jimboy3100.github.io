@@ -2742,6 +2742,23 @@ groups.on() && (() => {
                 elOk && agOk, JSON.stringify({ elOk, agOk }));
         }
 
+        {
+            // The real main token sender must reject a secondary's reserved identity before
+            // transmission; record provenance only after a successful send.
+            let occupied = true, canSend = false, writes = 0;
+            const sender = new Function('application', 'lmMbAccIdOf', 'lmMbAccSecondaryUser', 'master', 'return {' + sendSrc + '};')(
+                { writeUint32(a: number[], v: number) { a.push(v & 127); } },
+                (_provider: string, token: string) => 'g:' + token, (id: string) => occupied && id === 'g:a' ? 'P2' : '', {}
+            ) as { sendAccessToken(t: string, o: number): boolean; _lmAuthAccountId?: string; _lmAuthAccountProvider?: string; accessTokenSent: boolean };
+            Object.assign(sender, { serverType: 'agario', isSocketOpen: () => true, connectionIntegrity: false, clientVersionString: '3.11.29',
+                accessTokenSent: false, _connectSeq: 4, sendMessage() { if (!canSend) return false; writes++; return true; } });
+            const denied = sender.sendAccessToken('a', 4) === false && !sender.accessTokenSent && !sender._lmAuthAccountId && writes === 0;
+            occupied = false;
+            const failedSend = sender.sendAccessToken('a', 4) === false && !sender._lmAuthAccountId;
+            canSend = true;
+            const sent = sender.sendAccessToken('a', 4) === true && sender._lmAuthAccountId === 'g:a' && sender._lmAuthAccountProvider === 'google' && sender.accessTokenSent && Number(writes) === 1;
+            check('Profile login queue: main sender rejects duplicate account before wire send, and records the exact identity only on successful send', denied && failedSend && sent, JSON.stringify({ denied, failedSend, sent, writes }));
+        }
         const gateSrc = sourceAst.symbols(authSrc, 'agar-auth.js').members('_lw_authServerGate');
         const gate = (lm: Record<string, unknown>): string => (new Function('legendmod', gateSrc + '\nreturn _lw_authServerGate();') as (l: unknown) => string)(lm);
         check('SEC-2: Discord gate: send only on an Expanding Land host, skip after a beacon from another host, wait on a plain private server',
@@ -18433,7 +18450,8 @@ groups.on() && (function matchCardFailure(): void {
         .map((h) => testHelpers.codeBlock(mr, h) || '').join('\n');
     const noop = (): void => { };
     const gradient = { addColorStop: noop };
-    const goodCtx = new Proxy({} as Record<string | symbol, unknown>, {
+    const textRuns: Array<{ text: string; y: number }> = [];
+    const goodCtx = new Proxy({ fillText: (text: string, _x: number, y: number): void => { textRuns.push({ text, y }); } } as Record<string | symbol, unknown>, {
         get: (t, k) => k in t ? t[k] : (k === 'createLinearGradient' ? () => gradient : noop),
         set: (t, k, v) => { t[k] = v; return true; }
     });
@@ -18449,6 +18467,16 @@ groups.on() && (function matchCardFailure(): void {
     };
     const refused = run({ getContext: () => null });
     const drawn = run({ getContext: () => goodCtx, toBlob: (f: (b: unknown) => void) => f('png') });
+    const challenge = textRuns.find((t) => t.text === 'game2.beatMyScore');
+    const footer = textRuns.find((t) => t.text === 'www.legendmod.ml');
+    const extraValues = ['foodEaten', 'massConsumed', 'virusesEaten'].map((key) => {
+        const i = textRuns.findIndex((t) => t.text === key);
+        return i >= 0 ? textRuns[i + 1] : undefined;
+    });
+    check('Match card: no redundant top brand; challenge has its own row below all extra values and above the footer',
+        textRuns.some((t) => t.text === 'game2.matchComplete') && !textRuns.some((t) => t.text.includes('LEGEND MOD')) &&
+        !!challenge && !!footer && extraValues.every((t) => !!t && challenge.y - t.y >= 36) && footer.y - challenge.y >= 45,
+        JSON.stringify({ challenge, footer, extraValues }));
     const blobFails = run({ getContext: () => goodCtx, toBlob: () => { throw new Error('tainted'); } });
     check('_lmRenderMatchCard: a canvas the browser refuses answers once with no card (Share and the camera button come back); a drawn card answers once with its image; toBlob throwing answers null once',
         !refused.threw && refused.calls.length === 1 && refused.calls[0] === null && !drawn.threw && drawn.calls.join() === 'png' &&
