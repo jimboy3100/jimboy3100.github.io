@@ -446,10 +446,15 @@
         /* LL-R41: false when the cursor could not be stored; the pass is then not counted as moved on this page either */
         function passTo(mk: string, next: string | null): boolean {
             const x = readQueue(env.read(KEY_QUEUE));
-            if (next === null) delete x.pass[mk]; else x.pass[mk] = next;
+            cursorIn(x, mk, next);
             if (!env.write(KEY_QUEUE, x)) return false;
-            if (next === null) { passed.set(mk, passStart.has(mk) ? passStart.get(mk) as number : -1); passStart.delete(mk); }
+            cursorStored(mk, next);
             return true;
+        }
+        /* the cursor in a queue record (written by the caller), and what this page knows once it is stored */
+        function cursorIn(x: Queue, mk: string, next: string | null): void { if (next === null) delete x.pass[mk]; else x.pass[mk] = next; }
+        function cursorStored(mk: string, next: string | null): void {
+            if (next === null) { passed.set(mk, passStart.has(mk) ? passStart.get(mk) as number : -1); passStart.delete(mk); }
         }
         function ledgerEpoch(): number {
             const D = env.daily();
@@ -475,7 +480,7 @@
          * merged in meanwhile and sends only what was never acknowledged. LL-R37: more: the read budget ran out on pages
          * with nothing to send before the ledger's end (the caller goes on after a delay); valid: the same login and
          * epoch still, checked after every read (nothing more is read or stored for a login that changed) */
-        async function awardsFor(u: string, q: Queue, valid: () => boolean): Promise<{ scope: string; awards: AwardTuple[]; ids: string[]; next: string | null | undefined; more?: boolean }> {
+        async function awardsFor(u: string, q: Queue, valid: () => boolean): Promise<{ scope: string; awards: AwardTuple[]; ids: string[]; next: string | null | undefined; more?: boolean; failed?: boolean }> {
             const D = env.daily();
             const none = { scope: '', awards: [] as AwardTuple[], ids: [] as string[], next: undefined };
             if (!D) return none;
@@ -504,27 +509,31 @@
             else if (!passStart.has(mk)) passStart.set(mk, -1);
             if (cursor === null && h.awards.length) return { scope, ...h, next: head.next };
             let before: string | null = cursor;
-            /* LL-R41: a cursor that cannot be stored ends the slice (nothing more: the same pages are not read again and again) */
-            if (cursor === null) { if (!passTo(mk, head.next)) return none; before = head.next; }
+            /* LL-R41: a cursor that cannot be stored ends the slice (the same pages are not read again and again); LL-R43:
+             * failed, so the caller retries it by the bounded backoff (never idle with the pass unfinished) */
+            const unstored = { scope: '', awards: [] as AwardTuple[], ids: [] as string[], next: undefined, failed: true };
+            if (cursor === null) { if (!passTo(mk, head.next)) return unstored; before = head.next; }
             for (let reads = 1; reads < AWARD_PASS_PAGES && before !== null; reads++) {
                 const pg = await D.history(before, AWARD_PAGE);
                 if (pg.scope !== scope || !valid()) return none;
                 const x = unsent(pg);
                 if (x.awards.length) return { scope, ...x, next: pg.next };
-                if (!passTo(mk, pg.next)) return none;
+                if (!passTo(mk, pg.next)) return unstored;
                 before = pg.next;
             }
             /* LL-R37: the budget ran out before the ledger's end: not done, only nothing to send in this slice.
              * LL-R39: or the end was reached but the ledger changed during the pass: one more pass walks it again */
             return { scope, awards: [], ids: [], next: undefined, more: before !== null || !covered(mk) };
         }
-        /* out.more (LL-R37): nothing to send now, but the award pass has pages left */
-        async function build(login: LmLegacyLogin, q: Queue, valid: () => boolean, out: { more: boolean }): Promise<Pending | null> {
+        /* out.more (LL-R37): nothing to send now, but the award pass has pages left; out.failed (LL-R43): its cursor
+         * could not be stored */
+        async function build(login: LmLegacyLogin, q: Queue, valid: () => boolean, out: { more: boolean; failed: boolean }): Promise<Pending | null> {
             const u = hash(login.user), mine = q.items.filter(x => x.u === u);
             const ns = mine.length ? (mine[0] as QItem).ns : 'agario';
             const lv = mine.filter(x => x.ns === ns).slice(0, LIVES_PER_BATCH).map(x => x.l);
             const aw = ns === 'agario' ? await awardsFor(u, q, valid) : null;
             out.more = !!(aw && aw.more);
+            out.failed = !!(aw && aw.failed);
             if (!lv.length && !(aw && aw.awards.length)) return null;
             const enrol = !!enrolment().enrol[u], batch = batchId(env.now());
             /* the pass's next page, taken only when this batch is acknowledged (bounded: one entry per batch) */
@@ -575,7 +584,7 @@
                 let q = readQueue(env.read(KEY_QUEUE));
                 let p = q.pending && q.pending.u === u ? q.pending : null;
                 if (!p) {
-                    const out = { more: false };
+                    const out = { more: false, failed: false };
                     p = await build(login, q, valid, out);
                     if (!valid()) return (end = ep === epoch ? 'moved' : 'cancelled');
                     /* nothing to send: the profile is published (not before a re-enrolment's first batch: the
@@ -584,8 +593,12 @@
                      * or the ledger's end) */
                     if (!p) {
                         state = 'idle';
-                        /* LL-R42: a publication that failed (still wanted) is tried again by the bounded backoff */
-                        if (!enrolment().enrol[u] && !(await publish(login, ep)) && valid()) return (end = later());
+                        /* LL-R42: a publication that failed (still wanted) is tried again by the bounded backoff; LL-R43:
+                         * so is a pass whose cursor could not be stored */
+                        const shown = !!enrolment().enrol[u] || await publish(login, ep);
+                        if ((!shown || out.failed) && valid()) return (end = later());
+                        /* LL-R44: settled (published or nothing to publish, cursor stored): a later failure has its own retries */
+                        if (valid()) failures = 0;
                         if (out.more && valid()) { soon(SYNC_DELAY_MS); return (end = 'more'); }
                         return (end = 'idle');
                     }
@@ -604,21 +617,23 @@
                  * was dropped with the switch; the answer changes nothing here */
                 if (!valid()) return (end = ep === epoch ? 'moved' : 'cancelled');
                 q = readQueue(env.read(KEY_QUEUE));
-                /* LL-R41: true once the acknowledgement is stored */
-                const drop = function (): boolean {
+                /* LL-R41: true once the acknowledgement is stored; with cursor, the pass's next page goes in the same write
+                 * (review 7754740903: the batch and its cursor are settled together, or neither is) */
+                const drop = function (cursor: boolean): boolean {
                     const lifeIds = new Set(sent.lives.map(l => l[0]));
                     q.items = q.items.filter(x => !(x.u === u && lifeIds.has(x.l[0])));
                     if (sent.ids.length) { const mk = u + '|' + sent.scope; q.acked[mk] = (q.acked[mk] || []).concat(sent.ids).slice(-ACKED_MAX); }
                     if (q.pending && q.pending.batch === sent.batch) q.pending = null;
+                    if (cursor && passNext !== undefined) cursorIn(q, u + '|' + sent.scope, passNext);
                     return env.write(KEY_QUEUE, q);
                 };
                 if (r && r.status === 200) {
                     /* LL-R41: an acknowledgement that cannot be stored is not settled: the batch stays pending (the same
                      * batch id goes again, the server takes it once), the pass does not move, and the bounded backoff
                      * retries it, not the cadence of a successful sync */
-                    if (!drop()) return (end = later());
+                    if (!drop(true)) return (end = later());
                     /* the pass moves on only now, after the acknowledgement */
-                    if (passNext !== undefined) { if (!passTo(u + '|' + sent.scope, passNext)) return (end = later()); passAfter.delete(sent.batch); }
+                    if (passNext !== undefined) { cursorStored(u + '|' + sent.scope, passNext); passAfter.delete(sent.batch); }
                     if (sent.enrol) { const e = enrolment(); delete e.enrol[u]; env.write(KEY_CONSENT, e); }
                     failures = 0; lastOk = env.now(); state = 'idle';
                     const shown = await publish(login, ep);
@@ -637,7 +652,7 @@
                 if (r && r.status === 410) { fence(login); return (end = 'deleted'); }
                 if (withdrawnAnswer(r)) { withdrawnElsewhere(login); return (end = 'withdrawn'); }
                 if (retryable(r)) return (end = later());
-                if (r && r.status === 400) { drop(); state = 'refused'; return (end = 'refused'); }
+                if (r && r.status === 400) { drop(false); state = 'refused'; return (end = 'refused'); }
                 state = 'refused';
                 return (end = 'stop');
             } catch (e) {

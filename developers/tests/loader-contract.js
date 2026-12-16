@@ -5866,6 +5866,36 @@ function verifyUserscriptBatch3a() {
         padIntervals[0]();
         assert.ok(padAlerts > 0 && !padAttrs.has('data-lm-neo-gamepad'), 'D2: the wait that runs out alerts and gives the claim back');
     }
+    /* #272 HK-272-R04 (review 7754756359): the real button handlers of gamepad.user.js: a press and its release go by the
+     * route that took the press (a key, or a Hotkeys command with Legend Mod on the page); a release after the press
+     * was already released (blur, hidden tab, pagehide), or a second one, sends nothing */
+    {
+        const pad = sourceAst.symbols(padSrc, 'gamepad.user.js');
+        const sentPad = [];
+        let ownsKeys = false;
+        const padCtx = {
+            document: {
+                documentElement: { hasAttribute: () => ownsKeys },
+                dispatchEvent: (e) => { sentPad.push(e.type === 'lm-command' ? 'cmd ' + e.detail : e.type + ' ' + e.keyCode); return true; }
+            },
+            KeyboardEvent: function (t, o) { this['type'] = t; this['keyCode'] = o.keyCode; },
+            CustomEvent: function (t, o) { this['type'] = t; this['detail'] = o.detail; }
+        };
+        vm.runInNewContext(['activeKeys', 'dispatchKey', 'releaseAllGamepadKeys', 'LM_BUTTON_CMDS', 'activeCmds', 'lmOwnsKeys', 'sendCommand', 'keyDown', 'keyUp'].map((n) => pad.symbol(n)).join('\n') +
+            '\nthis.padApi = { down: keyDown, up: keyUp, releaseAll: releaseAllGamepadKeys };', padCtx);
+        const P = padCtx['padApi'];
+        P.down.call('69');
+        P.releaseAll();
+        P.up.call('69');
+        P.up.call('69');
+        P.down.call('87');
+        P.up.call('87');
+        ownsKeys = true;
+        P.down.call('69');
+        P.releaseAll();
+        P.up.call('69');
+        assert.equal(sentPad.join(), 'keydown 69,keyup 69,keydown 87,keyup 87,cmd hk-macroFeed:down,cmd hk-macroFeed:up', '#272 HK-272-R04: a gamepad button release whose press was already released (or a second release) sends no key up');
+    }
     assert.match(fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8'), /onGameCanvas\(_self\)/, 'L8: VidMod swaps the placeholder only on the game canvas');
     /* D4: VidMod injects serialized JS rather than boolean 'true' */
     const vidSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/VidMod.user.js'), 'utf8');

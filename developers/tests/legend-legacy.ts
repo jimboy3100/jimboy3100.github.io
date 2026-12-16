@@ -1124,6 +1124,42 @@ async function clientChecks(): Promise<void> {
     const r42 = { first42, st42, prof0, prof1, end: w42.s.status().state };
     check('LL-R42 a profile publication that fails (503) after an accepted batch with nothing else to send is not reported as synced: retry, and the backoff publishes it',
         first42 === 'retry' && st42 === 'retry' && prof0 === 1 && prof1 === 2 && r42.end === 'idle', r42);
+    /* LL-R43 (review 7754740903): no life queued, the newest page all acknowledged, 150 older awards unsent: a pass cursor
+     * that cannot be stored is a retry (not idle), and the backoff alone (no life, no reload) sends the 150 */
+    const W43: Login = { user: 'w43', auth: 'google:tokW43', session: '1:0' };
+    const list43 = ledgerOf('agario:u44', 60, 5), led43 = counted(ledger(list43, 'agario:u44'));
+    const w43 = device('https://career.test/', { scope: led43.d.scope, history: led43.d.history, epoch: () => 1 }, W43);
+    w43.ls.set('lmLegacyQueue', JSON.stringify({ v: 1, items: [], pending: null, acked: { [core.hash('w43') + '|agario:u44']: list43.map(a => a.id).sort().reverse().slice(0, 150) }, pass: {} }));
+    w43.failKey = 'lmLegacyQueue';
+    const first43 = await w43.s.sync();
+    const st43 = w43.s.status().state, timers43 = w43.timers.length;
+    w43.failKey = '';
+    let fires43 = 0;
+    for (; fires43 < 40; fires43++) { const t0 = w43.timers.length; clock += 25000; await w43.fire(); if (w43.timers.length === t0) break; }
+    const trials43 = (ask('GET', 'me?ns=agario', null, W43).body as { challenges: { all: Dc } }).challenges.all.trials;
+    const r43 = { first43, st43, timers43, fires43, trials43 };
+    check('LL-R43 a pass cursor that cannot be stored (no life queued, older awards unsent) is a retry, not idle; the backoff alone then sends the older 150 awards',
+        first43 === 'retry' && st43 === 'retry' && timers43 > 0 && fires43 < 40 && trials43 === 150, r43);
+    /* LL-R44: four failed publications, then one that succeeds, settle the retry series: a later failed batch is retried
+     * again (30 s), not left without a timer */
+    const W44: Login = { user: 'w44', auth: 'google:tokW44', session: '1:0' };
+    const w44 = device('https://career.test/', null, W44);
+    w44.s.lives([game(clock + 80)]);
+    w44.reply = (m, p, b, w) => (p === 'profile' ? { status: 503, body: null } : ask(m, p, b, w));
+    await w44.s.sync();
+    for (let i = 0; i < 3; i++) await w44.fire();
+    w44.reply = null;
+    await w44.fire();
+    const settled44 = w44.s.status().state;
+    w44.reply = (m, p, b, w) => (p === 'sync' ? { status: 503, body: null } : ask(m, p, b, w));
+    w44.s.lives([game(clock + 90)]);
+    /* the life's own delayed sync runs (its timer fired) and its batch fails */
+    const t44 = w44.timers.length;
+    await w44.fire();
+    const r44 = { settled44, state: w44.s.status().state, newTimer: w44.timers.length > t44 ? w44.timers[w44.timers.length - 1] : 0 };
+    w44.reply = null;
+    check('LL-R44 a publication that succeeds after 4 failed tries ends that retry series: a later failed batch is retried after 30 s, not left without a timer',
+        settled44 === 'idle' && r44.state === 'retry' && r44.newTimer === 30000, r44);
 
     /* LL-R38: an enrolment the server refuses (another game account is bound to the career) leaves the withdrawal and the
      * deletion as they were (both ended before the scope check, and the refusal committed that) */

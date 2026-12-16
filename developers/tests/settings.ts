@@ -4449,10 +4449,35 @@ if (groups.on()) {
         ui._lmOptionUi('musicFx');
         run(10);
         const codeOff = !box.checked && M25.state() === 'off' && !M25._test.timers().sampler;
+        /* #243 review 7754724629 MFX-R26: before the queued changes run, toggle on, off, then on from code starts nothing;
+         * toggle on, off, on starts once (the newest); toggle on then Stop starts nothing */
+        const f26 = fetches;
+        userToggle(true); userToggle(false);
+        S25['musicFx'] = true;
+        ui._lmOptionUi('musicFx');
+        run(10);
+        const codeAfterOff = fetches === f26 && M25.state() === 'off';
+        S25['musicFx'] = false;
+        ui._lmOptionUi('musicFx');
+        run(10);
+        userToggle(true); userToggle(false); userToggle(true);
+        run(10);
+        const newestOnce = fetches === f26 + 1 && M25.state() === 'playing';
+        userToggle(false);
+        run(10);
+        const f26b = fetches;
+        userToggle(true);
+        M25.stop();
+        run(10);
+        const stopPending = fetches === f26b && M25.state() === 'off';
+        S25['musicFx'] = false;
+        box.checked = false;
         M25.stop();
         audios = keep.audios; sources = keep.sources; els.length = keep.els; infos.length = keep.infos;
         check('mfx: Music FX turned on from code (import, profile, sync: _lmOptionUi) shows the switch on and asks the station nothing; the player\'s toggle on starts it once, on then off before it runs starts nothing, off from code stops it (MFX-R25)',
             shownOnly && staleNone && userOn && codeOff, J({ shownOnly, staleNone, userOn, codeOff, onAt, fetches: fetches - f0 }));
+        check('mfx: an older queued toggle never starts the radio: on, off, then on from code starts nothing; on, off, on starts it once; on then Stop starts nothing (MFX-R26)',
+            codeAfterOff && newestOnce && stopPending, J({ codeAfterOff, newestOnce, stopPending }));
     }
 
     /* teammates: validated, interpolated, faded, capped, cleared */
