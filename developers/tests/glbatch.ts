@@ -9265,6 +9265,25 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
         let threw = '';
         try { call('drawPixiLegendWorldMapFood', food); } catch (e: unknown) { threw = e instanceof Error ? e.message : String(e); }
         for (const k of keys) R[k] = had[k];
+        /* #276 A2-GFX-09 grid: the deformed grid / sector bounds take the same deformation pad */
+        check('#276 A2-GFX-09 grid: the deformed grid and sector raw bounds are widened by the shared _lmDeformCullPad',
+            /var viewMargin =\s*300 \/\s*Math\.max\(\s*viewScale,\s*0\.001\s*\) \+\s*this\._lmDeformCullPad\(\);/.test(fs.readFileSync(path.join(dir, 'render-pixi-land-pack.js'), 'utf8')));
+        /* #276 A2-GFX-06b: the helper ring batch keeps the colour's own alpha once, times the batch alpha */
+        {
+            const rk = ['scale', 'camX', 'camY', 'canvasWidth', 'canvasHeight'];
+            const rh: Record<string, unknown> = {};
+            for (const k of rk) rh[k] = R[k];
+            Object.assign(R, { scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600 });
+            const ringA = (css: string, dashed: boolean): string => {
+                const d = new Float32Array(8);
+                const n = call('_lmRingsPack', d, 1, [{ x: 0, y: 0, size: 50 }], 0, css, 0.7, 1, 4, false, dashed) as number;
+                return n === 1 ? d[6]!.toFixed(4) : 'n=' + n;
+            };
+            const got = ['#ff0000', '#ff000080', '#f008', '#ff000000'].map((c) => ringA(c, false) + '/' + ringA(c, true)).join();
+            for (const k of rk) R[k] = rh[k];
+            const want = [0.7, 0.7 * 128 / 255, 0.7 * 136 / 255, 0].map((v) => v.toFixed(4) + '/' + v.toFixed(4)).join();
+            check('#276 A2-GFX-06b: solid and dashed GPU helper rings keep the CSS colour alpha (#RRGGBBAA, #RGBA, transparent) times the batch alpha, as the Canvas fallback', got === want, got + ' want ' + want);
+        }
         check('#276 A2-GFX-09: deformed GPU food packs a pellet moved onto the screen (raw 19800, shown 19400, screen edge 19480) and leaves out one moved off it',
             !threw && packed.join() === '18900,19400', threw || packed.join());
     }
