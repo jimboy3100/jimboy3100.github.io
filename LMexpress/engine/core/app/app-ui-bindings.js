@@ -435,7 +435,7 @@
                     var vGen = v.unit ? v.unit.connectionGeneration : -1;
                     line(L('game2.pacc.menu', [pName]), true);
                     line(badge.getAttribute('aria-label') || '');
-                    if (v.slot === 1)
+                    if (v.slot === 1 && typeof legendmod !== 'undefined' && legendmod && legendmod.serverType !== 'agario')
                         line(L('game2.pacc.st.p1'));
                     var choose = function (val, what) {
                         /* a player that plays this profile now (P2-P6): asked first, taken at its next login */

@@ -206,6 +206,7 @@
                     options.loginIntent = "1";
                     options.context = "facebook";
                     self.updateStorage();
+                    paccMainForget();
                     master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
                     window.lmIdentitySet({ loggedIn: true }, 'facebook login');
                     self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function (images) {
@@ -542,6 +543,7 @@
                 gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
             options.loginIntent = "1";
             options.context = "google";
+            paccMainForget();
             master.doLoginWithGPlus(idToken);
             var profile = _lmDecodeJwtPayload(idToken) || {};
             if (profile.picture)
@@ -928,6 +930,7 @@
                 }
                 gapiPrevLogin = null;
                 var attrVal = event.getBasicProfile().getImageUrl();
+                paccMainForget();
                 master.doLoginWithGPlus(idToken);
                 if (attrVal) {
                     options.userInfo.picture = attrVal;
@@ -961,6 +964,220 @@
             loggedIn: "0",
             socialId: ""
         }
+    };
+    var paccMainBase;
+    var paccMainChanging = false;
+    var paccMainSeq = -1;
+    var paccMainWs = '';
+    var paccMainBlockedPlay = false;
+    var paccMainActiveId = '';
+    var paccMainActiveRev;
+    var paccMainRetiring = null;
+    self.lmMbPaccMainRetiringId = function () {
+        if (paccMainRetiring && paccMainRetiring.socket.readyState >= 3)
+            paccMainRetiring = null;
+        return paccMainRetiring ? paccMainRetiring.id : '';
+    };
+    // A user login or logout supersedes a temporary profile choice.
+    function paccMainForget() {
+        paccMainBase = undefined;
+        paccMainSeq = -1;
+        paccMainActiveId = '';
+        paccMainActiveRev = undefined;
+        paccMainBlockedPlay = false;
+    }
+    function paccMainCredential() {
+        var id = lmMbAccMainId(), token = master.accessToken;
+        if (!id || !token || (master.context !== 'google' && master.context !== 'facebook'))
+            return null;
+        var provider = master.context === 'google' ? 'google' : 'facebook', p = provider === 'google' ? lmMbAccJwt(token) : null;
+        var exp = p && typeof p.exp === 'number' ? p.exp * 1000 : master._lmFbExpiresAt || (master._tokenTime || 0) + LM_MB_ACC_OLD_AGE;
+        return { id: id, provider: provider, token: token, exp: exp,
+            picture: options.userInfo && options.userInfo.picture || '', name: options.userInfo && typeof options.userInfo['name'] === 'string' ? options.userInfo['name'] : '' };
+    }
+    function paccMainBank(id) {
+        var a = lmMbAccById(id);
+        if (!a || !lmMbAccValid(a, Date.now()))
+            return null;
+        var p = a.provider === 'google' ? lmMbAccJwt(a.token) : null;
+        return { id: a.id, provider: a.provider, token: a.token, exp: a.exp,
+            picture: p && typeof p.picture === 'string' ? p.picture : '', name: a.name || '' };
+    }
+    function paccMainReady() {
+        var lm = window.legendmod;
+        if (!lm || paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws)
+            return false;
+        // A failed/retired transition must not disable the normal Play/reconnect recovery.
+        return (lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
+            (!lm.isSocketOpen() || !lm.clientKey);
+    }
+    self.lmMbPaccMainChanging = function () {
+        var blocked = paccMainBlockedPlay;
+        paccMainBlockedPlay = false;
+        return blocked || paccMainChanging || paccMainReady();
+    };
+    self.lmMbPaccMainApply = function (fromPlay) {
+        var lm = window.legendmod;
+        if (fromPlay)
+            paccMainBlockedPlay = false;
+        if (!lm || lm.serverType !== 'agario' || lm.isLegendWorld || lm.play ||
+            typeof lmMbPaccGet !== 'function' || typeof lmMbProfileIdx !== 'function' ||
+            !self.core || typeof self.core.connect !== 'function' || !lm.ws ||
+            typeof window._clearAccountDomainRuntime !== 'function')
+            return false;
+        if (paccMainChanging || paccMainReady()) {
+            if (fromPlay)
+                paccMainBlockedPlay = true;
+            return true;
+        }
+        var idx = lmMbProfileIdx(lm);
+        if (idx < 0)
+            return false;
+        var b = lmMbPaccGet(idx), base = paccMainBase;
+        if (!b && base === undefined)
+            return false;
+        // Never retire a live cell or a Play already on its way because a profile was browsed.
+        if (!fromPlay && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+            typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight())
+            return false;
+        if (!lm.isSocketOpen() || !lm.clientKey)
+            return false;
+        var current = paccMainCredential(), next = null;
+        // Unknown current identity is not a safe candidate for a profile-driven transfer.
+        if ((master.accessToken || lm.loginConfirmed) && !current)
+            return false;
+        if (b && b.k === 'acc') {
+            next = current && current.id === b.id ? current : paccMainBank(b.id);
+        }
+        else if (!b && base) {
+            next = paccMainBank(base.id) || (base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
+        }
+        // The saved assignment survives a Guest fallback. Do not displace any live owner.
+        if (next && lmMbAccSecondaryUser(next.id))
+            next = null;
+        var sentId = lmMbAccMainSentId();
+        if ((current ? current.id : '') === (next ? next.id : '') &&
+            ((!lm.accessTokenSent && !lm.loginConfirmed && !sentId) || sentId === (next ? next.id : ''))) {
+            if (!b && (next || base === null))
+                paccMainForget();
+            return false;
+        }
+        // A pending login owns its callbacks; retry the profile choice at the next safe
+        // user action instead of cancelling somebody else's login.
+        if (window.MultiPending || (typeof _lmMbAccReq !== 'undefined' && _lmMbAccReq) || master._lmTokenDropped || self.lmMbPaccMainRetiringId()) {
+            if (fromPlay)
+                paccMainBlockedPlay = true;
+            return !!fromPlay;
+        }
+        // A same-arena reconnect may keep the other players; refuse any transition that
+        // would move or remove them (for example after a handshake-version change).
+        if (typeof lmMbUnits === 'function' && lmMbUnits().length &&
+            (typeof lm._lmMbCarryFor !== 'function' || lm._lmMbCarryFor(lm.ws, 'agario') !== 'keep')) {
+            if (fromPlay)
+                paccMainBlockedPlay = true;
+            return !!fromPlay;
+        }
+        var ws = lm.ws, seq = lm._connectSeq || 0, auth = master.authGeneration || 0;
+        paccMainChanging = true;
+        if (fromPlay)
+            paccMainBlockedPlay = true;
+        try {
+            // Reserve the original Auto preference only after the safe boundary is known.
+            if (base === undefined)
+                paccMainBase = current;
+            // Do not display or operate on a previous account while the new socket authenticates.
+            lm.loginConfirmed = false;
+            window._clearAccountDomainRuntime('official');
+            if (window.legendmod !== lm || (lm._connectSeq || 0) !== seq || lm.ws !== ws ||
+                (master.authGeneration || 0) !== auth)
+                return true;
+            master.authGeneration = auth + 1;
+            master.fbUsers = [];
+            delete master._lmFbFriendsGen;
+            master._lmMonitorProfile = null;
+            master._lmTokenDropped = null;
+            master._lmFbScheduleRefresh(0);
+            master._lmFbUserId = '';
+            gapiPrevLogin = null;
+            if (typeof self._lmGisReset === 'function')
+                self._lmGisReset();
+            continuelogout();
+            $("#helloContainer").attr("data-logged-in", "0");
+            $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+            if (next) {
+                if (next.provider === 'google')
+                    master.doLoginWithGPlus(next.token, true);
+                else
+                    master.doLoginWithFB(next.token, Math.max(1, Math.floor((next.exp - Date.now()) / 1000)), next.id.slice(2), true);
+                _lmSetProfileName(next.name);
+                if (next.picture)
+                    $(".agario-profile-picture").attr("src", next.picture);
+                $(next.provider === 'google' ? "#login-google" : "#login-facebook").attr("class", "menu-bar-button barf");
+            }
+            else {
+                master.context = '';
+                master.accessToken = null;
+                master._tokenTime = 0;
+            }
+            paccMainActiveId = next ? next.id : '';
+            paccMainActiveRev = next ? lmMbAccById(next.id)?.rev : undefined;
+            if (!b && (next || base === null)) {
+                paccMainBase = undefined;
+                paccMainActiveId = '';
+                paccMainActiveRev = undefined;
+            }
+            // The core's close-wait can finish before the native socket actually closes.
+            // Keep the retiring identity reserved until real closure, not just a generation change.
+            if (sentId && lm.socket && lm.socket.readyState < 3)
+                paccMainRetiring = { socket: lm.socket, id: sentId };
+            // Do not send an account token to the old authenticated connection. The existing
+            // connect() close-wait and handshake/login route owns all network activity.
+            self.core.connect(ws);
+            paccMainSeq = lm._connectSeq || 0;
+            paccMainWs = ws;
+            if (typeof lmMbPaccRefresh === 'function')
+                lmMbPaccRefresh();
+            return true;
+        }
+        catch (e) {
+            console.error('[Master] Profile account transition failed:', e);
+            return true;
+        }
+        finally {
+            paccMainChanging = false;
+        }
+    };
+    /* Refusing a profile's temporary account must not clear the original saved login.
+     * The existing realm recovery owns the following guest connection, not this helper. */
+    self.lmMbPaccMainRefused = function () {
+        if (paccMainBase === undefined || !paccMainActiveId ||
+            typeof window._clearAccountDomainRuntime !== 'function')
+            return false;
+        var a = lmMbAccById(paccMainActiveId);
+        if (a && a.rev === paccMainActiveRev) {
+            a.exp = 0;
+            a.failAt = Date.now();
+        }
+        paccMainActiveId = '';
+        paccMainActiveRev = undefined;
+        paccMainSeq = -1;
+        window._clearAccountDomainRuntime('official');
+        master.authGeneration = (master.authGeneration || 0) + 1;
+        master._lmFbScheduleRefresh(0);
+        master._lmFbUserId = '';
+        master.fbUsers = [];
+        delete master._lmFbFriendsGen;
+        master._lmMonitorProfile = null;
+        master._lmTokenDropped = null;
+        master.context = '';
+        master.accessToken = null;
+        master._tokenTime = 0;
+        continuelogout();
+        $("#helloContainer").attr("data-logged-in", "0");
+        $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+        if (typeof lmMbPaccRefresh === 'function')
+            lmMbPaccRefresh();
+        return true;
     };
     function _lmLsGet(key) {
         try {
@@ -1035,6 +1252,7 @@
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }
+        paccMainForget();
         /* The account's data goes through its one reset (agar-auth.js _clearAccountDomainRuntime: user, level, XP,
          * rewards, quests, potions, leagues). On Legend Mod's own sites agar-auth.js's logout wrapper runs it before
          * this; on agar.io that wrapper is not installed, so this logout runs it, once (owner 2026-12-16: logged

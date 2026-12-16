@@ -578,10 +578,10 @@ interface LmMaster {
     checkPartyHash(): '' | boolean;
     replaceHistoryState(name: string): void;
     facebookLogin(forUnit?: "multibox"): void;
-    doLoginWithFB(token: string, expiresIn?: number, userID?: string): void;
+    doLoginWithFB(token: string, expiresIn?: number, userID?: string, deferLogin?: boolean): void;
     _lmFbScheduleRefresh(expiresIn?: number): void;
     _lmFbRenewFailed(): void;
-    doLoginWithGPlus(token: string): void;
+    doLoginWithGPlus(token: string, deferLogin?: boolean): void;
     _lmEndDiscordLogin(prevContext: string | null): string | null;
     _reloginOnProviderSwitch(prevContext: string | null): void;
     _startTokenRefresh(): void;

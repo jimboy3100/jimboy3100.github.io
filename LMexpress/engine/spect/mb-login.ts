@@ -255,7 +255,7 @@ function lmMbAccMainSentId(): string {
  * former socket closes, rather than giving its authenticated account to a secondary. */
 function lmMbAccUser(a: LmMbAccount | null, unit?: Spect | null): string {
     if (!a) return '';
-    if (a.id === lmMbAccMainSentId()) return 'P1';
+    if (a.id === lmMbAccMainSentId() || (typeof window.lmMbPaccMainRetiringId === 'function' && a.id === window.lmMbPaccMainRetiringId())) return 'P1';
     // A next-login preference never overrides a secondary's existing reservation.
     return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ? 'P1' : '');
 }
@@ -951,7 +951,12 @@ function lmMbAccAddDone(req: LmMbLoginReq): boolean {
     else lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
     lmMbAccRender();
     /* #240 review PACC-R02: a player held for this account decides again now */
-    if (a) lmMbPaccResume(-1, a.id);
+    if (a) {
+        lmMbPaccResume(-1, a.id);
+        var idx = typeof lmMbProfileIdx === 'function' && window.legendmod ? lmMbProfileIdx(window.legendmod) : -1;
+        var b = idx >= 0 ? lmMbPaccGet(idx) : null;
+        if (b && b.k === 'acc' && b.id === a.id && typeof window.lmMbPaccMainApply === 'function') window.lmMbPaccMainApply();
+    }
     return true;
 }
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} the "Add account" request req still waits for its popup */
@@ -1128,6 +1133,8 @@ function lmMbPaccSet(idx: number, v: LmMbProfAcc | null): boolean {
     }
     lmMbPaccRefresh();
     lmMbPaccResume(idx, '');
+    if (typeof window.lmMbPaccMainApply === 'function' && typeof lmMbProfileIdx === 'function' &&
+        window.legendmod && lmMbProfileIdx(window.legendmod) === idx) window.lmMbPaccMainApply();
     return true;
 }
 window.lmMbPaccSet = lmMbPaccSet;

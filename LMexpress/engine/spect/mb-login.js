@@ -298,7 +298,7 @@ function lmMbAccMainSentId() {
 function lmMbAccUser(a, unit) {
     if (!a)
         return '';
-    if (a.id === lmMbAccMainSentId())
+    if (a.id === lmMbAccMainSentId() || (typeof window.lmMbPaccMainRetiringId === 'function' && a.id === window.lmMbPaccMainRetiringId()))
         return 'P1';
     // A next-login preference never overrides a secondary's existing reservation.
     return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ? 'P1' : '');
@@ -1141,8 +1141,13 @@ function lmMbAccAddDone(req) {
         lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
     lmMbAccRender();
     /* #240 review PACC-R02: a player held for this account decides again now */
-    if (a)
+    if (a) {
         lmMbPaccResume(-1, a.id);
+        var idx = typeof lmMbProfileIdx === 'function' && window.legendmod ? lmMbProfileIdx(window.legendmod) : -1;
+        var b = idx >= 0 ? lmMbPaccGet(idx) : null;
+        if (b && b.k === 'acc' && b.id === a.id && typeof window.lmMbPaccMainApply === 'function')
+            window.lmMbPaccMainApply();
+    }
     return true;
 }
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} the "Add account" request req still waits for its popup */
@@ -1371,6 +1376,9 @@ function lmMbPaccSet(idx, v) {
     }
     lmMbPaccRefresh();
     lmMbPaccResume(idx, '');
+    if (typeof window.lmMbPaccMainApply === 'function' && typeof lmMbProfileIdx === 'function' &&
+        window.legendmod && lmMbProfileIdx(window.legendmod) === idx)
+        window.lmMbPaccMainApply();
     return true;
 }
 window.lmMbPaccSet = lmMbPaccSet;

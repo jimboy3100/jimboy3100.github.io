@@ -161,6 +161,11 @@ interface Window {
     lmMbPaccForeignText?: (beforeLen: number, afterLen: number, hiddenSame: boolean) => LmMbPaccListStep | null;
     /* #240 review PACC-R08 / R12: app-profiles.js _lmSkinCollectionsToProfiles (this device's own rewrite) */
     lmMbPaccLocalStep?: (total: number) => LmMbPaccLocal | null;
+    /** Apply the selected P1 profile at a safe login boundary; true means Play must wait. */
+    lmMbPaccMainApply?: (fromPlay?: boolean) => boolean;
+    lmMbPaccMainChanging?: () => boolean;
+    lmMbPaccMainRefused?: () => boolean;
+    lmMbPaccMainRetiringId?: () => string;
 }
 /* #240 review 7707592464 PACC-R08 / R12: the bindings for this device's own rewrite of its profile list
  * (lmMbPaccLocalStep): the places bound (left as they are), the write committed with the profile lists

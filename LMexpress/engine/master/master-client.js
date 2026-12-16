@@ -1130,6 +1130,8 @@
                 lm.loginConfirmed = false;
             }
             try {
+                if (typeof window.lmMbPaccMainRefused === "function" && window.lmMbPaccMainRefused())
+                    return;
                 if (typeof window.logout === "function")
                     window.logout({ lmIntended: true, lmQuiet: true });
                 else
@@ -1455,6 +1457,11 @@
             return this.reconnect(sameServer, sameServer ? "network-online-same-server" : "network-online");
         },
         setNick() {
+            if (typeof window.lmMbPaccMainApply === "function" && window.lmMbPaccMainApply(true)) {
+                if (window.legendmod)
+                    window.legendmod._lmLastSpawnDispatch = { kind: "waiting-ready" };
+                return false;
+            }
             this._lmPlayReconnect("play-after-no-server");
             this.login();
             var result = $("#nick").val();
@@ -1502,14 +1509,14 @@
         },
         /* expiresIn: the token's lifetime in seconds (Facebook's authResponse.expiresIn), when known;
          * userID: the account's Facebook user id (the saved multibox accounts never give it to a unit) */
-        doLoginWithFB(session, expiresIn, userID) {
+        doLoginWithFB(session, expiresIn, userID, deferLogin) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "facebook" || this.accessToken !== session)
                 this._lmMonitorProfile = null;
             this.context = "facebook";
             /* A new token may be sent while this connection is not logged in yet
              * (an earlier attempt got no login response). */
-            if (window.legendmod && !window.legendmod.loginConfirmed)
+            if (!deferLogin && window.legendmod && !window.legendmod.loginConfirmed)
                 window.legendmod.accessTokenSent = false;
             this.accessToken = session;
             this._lmFbUserId = userID || "";
@@ -1517,6 +1524,8 @@
             this._startTokenRefresh();
             this._lmFbRenewAsked = false;
             this._lmFbScheduleRefresh(expiresIn);
+            if (deferLogin)
+                return;
             this._reloginOnProviderSwitch(prevContext);
             /* the token goes out now on an open connection with its client key (sendAccessToken checks both, once
              * per connection), not only at the next Play; otherwise the 241 packet's login() sends it */
@@ -1549,18 +1558,20 @@
             this._lmFbRenewAsked = true;
             t.warning(_lmMTag('server') + _lmMT("misc.login.fbRenew", "Your Facebook login could not be renewed. Click here to log in again."), "", { timeOut: 0, extendedTimeOut: 0, onclick: function () { self.facebookLogin(); } });
         },
-        doLoginWithGPlus(value) {
+        doLoginWithGPlus(value, deferLogin) {
             var prevContext = this._lmEndDiscordLogin(this.context);
             if (this.context !== "google" || this.accessToken !== value)
                 this._lmMonitorProfile = null;
             this.context = "google";
             /* A new token may be sent while this connection is not logged in yet
              * (an earlier attempt got no login response). */
-            if (window.legendmod && !window.legendmod.loginConfirmed)
+            if (!deferLogin && window.legendmod && !window.legendmod.loginConfirmed)
                 window.legendmod.accessTokenSent = false;
             this.accessToken = value;
             this._tokenTime = Date.now();
             this._startTokenRefresh();
+            if (deferLogin)
+                return;
             this._reloginOnProviderSwitch(prevContext);
             /* as doLoginWithFB: the token goes out now on an open connection with its client key, not only
              * at the next Play (the account panel stayed a guest's until then) */
