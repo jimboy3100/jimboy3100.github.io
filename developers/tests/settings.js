@@ -6330,6 +6330,115 @@ if (groups.on()) {
     }
     check('voice prefix: a stored or typed prefix over 32 characters is kept at 32, so the settings export carries it (it failed)', atLoad === 'p'.repeat(32) && typed === 'q'.repeat(32) && exported === 'q'.repeat(32), J([atLoad && atLoad.length, typed && typed.length, exported]));
 }
+/* #264 DCE-25-A5: after the one store's earlier pagehide flush, the UI owners must commit their
+ * pending save, not merely stage it. Legacy recovery keys must survive a refused physical migration. */
+if (groups.on()) {
+    const make = (seed = {}, deny = false) => {
+        const fault = { read: false, write: deny };
+        const physical = new Map(Object.entries(seed)), page = [];
+        const ls = { getItem: (k) => { if (fault.read && k === 'lmStore')
+                throw new Error('SecurityError'); return physical.get(k) ?? null; },
+            setItem(k, v) { if (fault.write && k === 'lmStore')
+                throw new Error('QuotaExceeded'); physical.set(k, String(v)); },
+            removeItem: (k) => { physical.delete(k); }, get length() { return physical.size; }, key: (i) => Array.from(physical.keys())[i] ?? null };
+        const c = { localStorage: ls, console: { warn() { }, log() { }, error() { } },
+            setTimeout: () => 1, clearTimeout() { }, addEventListener: (e, f) => { if (e === 'pagehide')
+                page.push(f); },
+            _lmMergeDescriptors: Object.assign, application: {}, Settings: {}, ogario: {}, defaultmapsettings: { macroFeeding: 5 },
+            defaultSettings: { hudRoundedCorners: true }, lmSettingsUserView: () => c['defaultmapsettings'], lmSettingsCommit() { },
+            lmT: (k) => k, document: { addEventListener() { } }, $: () => ({ on(_e, _s, f) { c['themeInput'] = f; } }) };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), c);
+        const store = c['lmStore'];
+        return { c, physical, page, store, fault, app: c['application'],
+            theme: c['Settings'],
+            disk: () => JSON.parse(physical.get('lmStore') || '{}') };
+    };
+    const gameOwner = 'LMexpress/engine/core/app/app-settings-storage.js', themeOwner = 'LMexpress/engine/core/settings/settings-theme.js';
+    const game = make();
+    game.store.getItem('ogarioSettings'); // register the storage pagehide first
+    vm.runInContext(_lmReadSource(gameOwner), game.c);
+    game.app._lmSettingsSaveSoon();
+    game.page.forEach(f => f());
+    const gameSaved = game.disk()['ogarioSettings']?.['macroFeeding'] === 5;
+    const th = make();
+    th.store.getItem('ogarioThemeSettings');
+    th.theme.saveThemeSettings = () => th.store.setItem('ogarioThemeSettings', J({ hudRoundedCorners: false }));
+    const a = main.indexOf('var _lmThemeSaveT'), b = main.indexOf("$('#theme').append(", a);
+    vm.runInContext(main.slice(a, b), th.c);
+    th.c['themeInput']();
+    th.page.forEach(f => f());
+    const themeSaved = th.disk()['ogarioThemeSettings']?.['hudRoundedCorners'] === false;
+    check('#264 DCE-25-A5-01: pending gameplay and theme saves reach the physical document during pagehide', gameSaved && themeSaved, J({ gameSaved, themeSaved }));
+    const oldTheme = (deny) => {
+        const e = make({ MAINBTBtn: 'false' }, deny);
+        Object.assign(e.c, { readLocalStorageJSON: (_k, d) => d, lmThemeValue: (_k, v) => v, lmHudAdoptOld: () => false });
+        vm.runInContext(_lmReadSource(themeOwner), e.c);
+        e.theme._lmHudFold = () => false;
+        e.theme.saveThemeSettings = () => e.store.setItem('ogarioThemeSettings', J(e.c['defaultSettings']));
+        e.theme.loadThemeSettings();
+        return { kept: e.physical.get('MAINBTBtn') === 'false', saved: e.disk()['ogarioThemeSettings']?.['hudRoundedCorners'] === false };
+    };
+    const oldPerf = (deny) => {
+        const e = make({ lmPerfBackup: J({ videoSkins: true }) }, deny);
+        Object.assign(e.c, { readLocalStorageJSON: () => ({ performanceMode: true, videoSkins: false }), lmStoredObjectView: (v) => !!v && typeof v === 'object',
+            lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false, lmFoldShortcutsRow: () => false, lmSettingMirror() { },
+            lmSettingWrite: (k, v) => { e.c['defaultmapsettings'][k] = v; return true; },
+            lmRenderBackendNote: () => false, defaultmapsettings: { videoSkins: false } });
+        vm.runInContext(mainAst.symbol('lmEndPerfMode'), e.c);
+        vm.runInContext(_lmReadSource(gameOwner), e.c);
+        e.app.loadSettings();
+        return { kept: e.physical.has('lmPerfBackup'), saved: e.disk()['ogarioSettings']?.['videoSkins'] === true };
+    };
+    const tf = oldTheme(true), ts = oldTheme(false), pf = oldPerf(true), ps = oldPerf(false);
+    check('#264 DCE-25-A5-02: legacy theme/performance recovery keys retire only after the new settings reach physical storage', tf.kept && !tf.saved && pf.kept && !pf.saved && !ts.kept && ts.saved && !ps.kept && ps.saved, J({ tf, ts, pf, ps }));
+    const gp = make();
+    gp.store.getItem('ogarioSettings');
+    gp.c['G'] = () => ({ setOpts: (p) => gp.store.setItem('ogarioSettings', J(p)) });
+    const gpText = _lmReadSource('LMexpress/modules/gamepad-ui.js');
+    const gpA = gpText.indexOf('var previewed ='), gpB = gpText.indexOf('function note(', gpA);
+    vm.runInContext(gpText.slice(gpA, gpB), gp.c);
+    vm.runInContext('previewed={gamepadDeadzone:0.25}', gp.c);
+    gp.page.forEach(f => f());
+    const gpSaved = gp.disk()['ogarioSettings']?.['gamepadDeadzone'] === 0.25;
+    check('#264 DCE-25-A5-03: gamepad preview committed at pagehide reaches the physical store', gpSaved);
+    const namedLayout = (deny) => {
+        const e = make({}, deny), notes = [];
+        e.store.getItem('lm-mobile-layouts');
+        Object.assign(e.c, { W: e.c, toast: (kind, t) => notes.push(kind + ':' + t), T: (k) => k });
+        const src = sourceAst.symbols(_lmReadSource('LMmobile/LMmobile-editor.js'), 'LMmobile-editor.js');
+        vm.runInContext("var storeUnread=false, KEY='lm-mobile-layouts', store={named:{},active:null}, work={landscape:{},portrait:{}}, loadedName=null, NAME_MAX=30, MAX_NAMED=20;var own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k), cleanName=n=>n, cleanLayout=v=>v, edNeed=v=>v;\n" + src.symbol('/save') + '\n' + src.symbol('/saveNamed'), e.c);
+        const result = vm.runInContext("saveNamed('Fixture')", e.c);
+        return { success: result === 'Fixture', saved: !!e.disk()['lm-mobile-layouts']?.['named']?.['Fixture'],
+            toastSuccess: notes.includes('success:misc.editor.namedSaved'), toastError: notes.includes('error:misc.editor.saveFailed') };
+    };
+    const namedOk = namedLayout(false), namedFail = namedLayout(true);
+    check('#264 DCE-25-A5-04: mobile Save As acknowledges only durable named layouts; a refused physical write warns', namedOk.success && namedOk.saved && namedOk.toastSuccess && !namedFail.success && !namedFail.saved && !namedFail.toastSuccess && namedFail.toastError, J({ namedOk, namedFail }));
+    const episode = make(), codes = [], warnings = [];
+    episode.c['lmDiagCode'] = (code) => codes.push(code);
+    episode.c['toastr'] = { warning: (message) => warnings.push(message) };
+    const storage = episode.store;
+    storage.getItem('ogarioSettings');
+    storage.setItem('ogarioSettings', J({ macroFeeding: 5 }));
+    episode.fault.write = true;
+    const first = storage.flush(), duplicate = storage.flush();
+    episode.fault.write = false;
+    const recovered = storage.flush();
+    storage.setItem('ogarioSettings', J({ macroFeeding: 6 }));
+    episode.fault.write = true;
+    const second = storage.flush();
+    episode.fault.write = false;
+    const recoveredAgain = storage.flush();
+    storage.setItem('ogarioSettings', J({ macroFeeding: 7 }));
+    episode.fault.read = true;
+    const readRefused = storage.flush();
+    episode.fault.read = false;
+    const finalRecovery = storage.flush();
+    check('#264 DCE-25-A5-05: each independent storage outage is reported once, including refused reads', !first && !duplicate && recovered && !second && recoveredAgain && !readRefused && finalRecovery &&
+        codes.filter(c => c === 'storage.flush-failed').length === 3 && warnings.length === 3 &&
+        episode.disk()['ogarioSettings']?.['macroFeeding'] === 7, J({ codes, warnings, first, duplicate, recovered, second, recoveredAgain, readRefused, finalRecovery }));
+}
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
 if (groups.on()) {

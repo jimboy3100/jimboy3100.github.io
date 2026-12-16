@@ -54,7 +54,13 @@
                     var _lmOldRow: string | null = null;
                     if (!Object.prototype.hasOwnProperty.call(settings, 'showShortcuts')) { try { _lmOldRow = (window.lmStore || window.localStorage).getItem('SHOSHOBtn'); } catch (eRow) { } }
                     if (/** @type {number} */ ((/** @type {unknown} */ (((lmFoldLegacySettings(settings, undo))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmHudAdoptOld(settings, false, true))) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((_lmPerfGone)) as unknown)) as number) | /** @type {number} */ ((/** @type {unknown} */ (((lmFoldShortcutsRow(settings, _lmOldRow))) as unknown)) as number)) {
-                        try { var _lmFolded = JSON.stringify(settings); (window.lmStore || window.localStorage).setItem('ogarioSettings', _lmFolded); _lmRead.raw = _lmFolded; }
+                        try {
+                            var _lmFolded = JSON.stringify(settings);
+                            (window.lmStore || window.localStorage).setItem('ogarioSettings', _lmFolded);
+                            _lmRead.raw = _lmFolded;
+                            /* #264: keep the old performance backup until the migrated settings reach physical storage. */
+                            if (window.lmStore && window.lmStore.flush() !== true) _lmMigrationSaved = false;
+                        }
                         catch (e) { _lmMigrationSaved = false; }
                     }
                 } catch (e) {
@@ -117,7 +123,12 @@
             }, 400);
             if (!app._lmSettingsSaveHook) {
                 app._lmSettingsSaveHook = true;
-                window.addEventListener('pagehide', function () { app._lmSettingsSaveFlush(); });
+                window.addEventListener('pagehide', function () {
+                    if (app._lmSettingsSaveT == null) return;
+                    /* #264: lmStore's pagehide listener may have run before this deferred save. */
+                    try { app._lmSettingsSaveFlush(); }
+                    finally { if (window.lmStore) window.lmStore.flush(); }
+                });
             }
         },
         /* the pending save (_lmSettingsSaveSoon) now; none pending: nothing */

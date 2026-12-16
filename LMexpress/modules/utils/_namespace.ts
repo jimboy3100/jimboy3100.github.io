@@ -397,7 +397,7 @@
             if (!this.loaded || !keys.length) return true;
             if (this.broken) return false;
             var base = this.readDoc();
-            if (base === false && !this.resetDoc) return false;
+            if (base === false && !this.resetDoc) { this.failed(); return false; }
             base = base || {};
             var merged: string[] = [], held: string[] = [];
             for (var i = 0; i < keys.length; i++) {
@@ -426,6 +426,8 @@
             merged.forEach(function (m) { if (told.indexOf(m) < 0) told.push(m); });
             told.forEach((c) => this.emit(c));
             if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict'); } catch (e) { } }
+            /* A verified commit ends the failure episode; a later outage deserves its own report. */
+            if (!held.length) this.warned = false;
             return !held.length;
         }
         /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.
