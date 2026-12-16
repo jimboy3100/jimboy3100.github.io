@@ -56,6 +56,7 @@
         configuration?: DiagnosticConfig | null;
         reportSchema?: number; serverSchemaVersion?: number;
         quality?: Record<string, string>; differential?: string;
+        lead?: { status: string; finding: string; next: string };
         places?: StackPlace[];
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
@@ -421,6 +422,10 @@
             return;
         }
         line(dl, t('d.what', 'What happened'), what(i));
+        if (i.lead) {
+            line(dl, t('d.lead', 'Root-cause evidence'), i.lead.status + ': ' + i.lead.finding);
+            line(dl, t('d.nextCheck', 'Next focused verification'), i.lead.next);
+        }
         line(dl, t('d.where', 'Where'), where(i.component) + (i.cls === 'first' ? ' (' + (i.src.split('/').pop() || i.src) + ')' : ''));
         /* #264 DCE-04: occurrences, reports and reporting sessions are different counts (sessions are random
          * short-lived ids of the last 24 h, not players) */
@@ -520,8 +525,8 @@
             line(dl, t('d.stackAsync', 'Async initiation stack'), renderFrameList(ss.asyncOriginFrames, (ssPlaces && ssPlaces.asyncOrigin) || []));
         }
         const excTypeShown = (ss && ss.exceptionType) || i.errType;
-        line(dl, t('d.errType', 'Exception class'), excTypeShown ? excTypeShown + (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : '')
-            : (first ? NA : 'not applicable (boundary event / no thrown Error)'));
+        if (excTypeShown) line(dl, t('d.errType', 'Exception class'), excTypeShown +
+            (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : ''));
         if (place0 && (place0.module || place0.ts) && !place0.artifactVerified) {
             const tsResolved = place0.ts && /:\d+(?::\d+)?$/.test(place0.ts);
             const mapSummary = (place0.module ? place0.module + ' ' : '') + (place0.ts ? '(' + place0.ts + (tsResolved ? '' : '; TS line ' + NA) + ')' : '');
@@ -539,13 +544,16 @@
             locBox.appendChild(blobLink(exactPlace.commit, exactPlace.ts, exactPlace.ts) || make('span', exactPlace.ts));
         } else locBox.appendChild(make('span', 'Unavailable: matching artifact and TypeScript map not established.'));
         line(dl, 'Exact TypeScript location', locBox);
-        const causeBox = make('div');
-        if (hasExc || (first && frames.length)) causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
-        else if (measured && measured.exclusiveMs > 0) {
-            causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is an observed operation, not proof of the underlying cause.'));
-            if (measured.measurementFrame) causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
-        } else causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
-        line(dl, 'Root-cause evidence', causeBox);
+        /* Older diagnostics services do not send a validated investigation lead. */
+        if (!i.lead) {
+            const causeBox = make('div');
+            if (hasExc || (first && frames.length)) causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
+            else if (measured && measured.exclusiveMs > 0) {
+                causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is a measured operation, not proof of the cause.'));
+                if (measured.measurementFrame) causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
+            } else causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
+            line(dl, 'Root-cause evidence', causeBox);
+        }
         const other = make('div');
         const varList = (i.variants || []).slice(0, 3);
         if (varList.length) {
@@ -557,7 +565,7 @@
             }
             other.appendChild(det);
         }
-        if (first || isCode) line(dl, t('d.variants', 'Other caller chains'), other.children.length ? other : 'none');
+        if ((first || isCode) && other.children.length) line(dl, t('d.variants', 'Other caller chains'), other);
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
         if (pin && i.sampleBuild) {
             const a = make('a', i.sampleBuild + ' (' + pin.slice(0, 8) + ')' + (place0?.artifactVerified ? ' [artifact verified]' : ' [version-only / unverified]'));
@@ -591,7 +599,7 @@
         line(dl, t('d.envs', 'Browser / system / device / renderer'), Object.keys(envs).sort((a, b) => (envs[b] || 0) - (envs[a] || 0)).slice(0, 3)
             .map((k) => k + ' (' + fmt(envs[k] || 0) + ')').join(', ') || NA);
         /* #264 DCE-02: the role in control at the first sample (main, unit, spectator; -fullmap: Full Map on) */
-        line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), ctx['role'] || NA);
+        if (ctx['role']) line(dl, t('d.role', 'Role (main player, multibox unit, Full Map)'), ctx['role']);
         if (/^loader\./.test(i.src)) line(dl, t('d.loaderBy', 'Feature or file / start time'), (ctx['by'] || NA) + ' / ' + (ctx['took'] || NA));
         if (/\.illegal-step$/.test(i.src)) line(dl, t('d.step', 'Step (from-to-next)'), ctx['stage'] || NA);
         /* #264 DCE-13 / DCE-14 / DCE-18: registered code site, causal op chain, blocking guard, state/settings DTO & episode evidence (never silently hidden) */
@@ -680,8 +688,6 @@
             cfgBox.appendChild(playerCopy);
             cfgBox.appendChild(playerPre);
             line(dl, t('d.fullConfig', 'Player configuration JSON'), cfgBox);
-        } else {
-            line(dl, t('d.fullConfig', 'Player configuration JSON'), NA);
         }
         if (i.evidenceState) {
             const evBox = make('div');
@@ -707,9 +713,13 @@
         } else if (isCode) {
             line(dl, t('d.evidence', 'Evidence per episode'), NA + ' (no registered per-episode table for ' + i.src + ')');
         }
-        line(dl, t('d.quality', 'Evidence quality'), i.quality ? Object.keys(i.quality).map((k) => k + '=' + i.quality![k]).join(', ')
-            : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA);
-        line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential || NA);
+        if (i.quality) {
+            const gaps = Object.keys(i.quality).filter((k) => i.quality![k] !== 'observed' &&
+                i.quality![k] !== 'not-applicable' && i.quality![k] !== 'omitted-class' && i.quality![k] !== 'unsupported');
+            if (gaps.length) line(dl, t('d.quality', 'Evidence gaps'), gaps.map((k) => k + '=' + i.quality![k]).join(', '));
+        }
+        if (i.differential && !i.differential.startsWith('unavailable'))
+            line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential);
         const unknownHasTsLine = !!(place0 && place0.ts && /:\d+(?::\d+)?$/.test(place0.ts));
         const unknowns = i.src === 'perf.long-task' && !i.freezeSummary ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
             : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
@@ -785,6 +795,7 @@
                 samples: i.evidence || []
             },
             quality: i.quality || null,
+            lead: i.lead || null,
             comparison: i.differential || '',
             audit: detailAudit[i.id] || []
         };
