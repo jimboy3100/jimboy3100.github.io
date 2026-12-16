@@ -1252,11 +1252,12 @@
             } else {
                 try {
                     var p = this._lmClProbe || (this._lmClProbe = document.createElement('canvas'));
-                    p.width = 1;
-                    p.height = 1;
-                    var pc = p.getContext('2d');
+                    if (p.width !== 1) p.width = 1;
+                    if (p.height !== 1) p.height = 1;
+                    var pc = p.getContext('2d', { willReadFrequently: true });
                     /* no 2D context: the catch below, as the TypeError it was (not clean, a new probe next time) */
                     if (!pc) throw new Error('no 2D context');
+                    if (typeof pc.clearRect === 'function') pc.clearRect(0, 0, 1, 1);
                     pc.drawImage(src, 0, 0, 1, 1);
                     pc.getImageData(0, 0, 1, 1);
                     ok = true;

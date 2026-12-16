@@ -318,7 +318,8 @@
             if (defaultmapsettings.showTime) {
                 var now = new Date();
                 var tpl = defaultmapsettings.timeHudTemplate ? String(defaultmapsettings.timeHudTemplate) : '';
-                this.timeHUD.textContent = tpl ? _lmFormatTimeTemplate(tpl, now) : now.toLocaleString();
+                var txt = tpl ? _lmFormatTimeTemplate(tpl, now) : now.toLocaleString();
+                if (this.timeHUD.textContent !== txt) this.timeHUD.textContent = txt;
                 /* the clock's place (_lmClockClear reads the layout; 115 G13: it ran on every tick): on
                  * its first show; the leaderboard / minimap / clock / window size watch (_lmLbFitWatch)
                  * places it at once. A tick still does when there is no watch (no ResizeObserver), when
@@ -371,19 +372,19 @@
             var base = window._lmClockTop;
             if (base === undefined || !(base >= 0)) return;
             if (!t.getClientRects().length) return;
-            var top = base, right = '', m = mm.getBoundingClientRect(), h = t.offsetHeight;
+            var top = base, right = '', m = mm.getBoundingClientRect(), tr = t.getBoundingClientRect(), h = t.offsetHeight;
             var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
             if (lb && lb.getClientRects().length) {
                 /* only a leaderboard above the clock's column counts (a HUD layout may move it away); the
                  * column is the clock's own, or the minimap's while the clock is moved next to it */
-                var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : t.getBoundingClientRect();
+                var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : tr;
                 if (lr.height && lr.left < col.right && lr.right > col.left) lbBottom = Math.ceil(lr.bottom);
             }
             if (lbBottom) top = lbBottom + 4;
             if (m.height && mm.getClientRects().length) {
                 /* #276 A4-HUD-01: only the minimap and rows under the clock's column (a layout may move the minimap to
                  * another column: the clock then stays below the leaderboard) */
-                var rowsTop = this._lmMmRowsTop(mm, m, t.getBoundingClientRect());
+                var rowsTop = this._lmMmRowsTop(mm, m, tr);
                 /* always just above the minimap's button rows (the shortcut row), never beside the minimap
                  * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
                 if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
