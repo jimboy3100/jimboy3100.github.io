@@ -1537,7 +1537,20 @@ async function senderChecks(mod, DatabaseSync) {
         });
         await flush();
         const stallLabels = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
-        check('#264 Monitor Bugs: world.stall displays packet/profiler unknown note instead of misleading WebSocket close 1006 wording', stallLabels.includes('World update gap;') && !stallLabels.includes('Close code 1006 is abnormal closure'), stallLabels);
+        let execCopied = '';
+        mctx['navigator'] = {};
+        const origDoc = mctx['document'];
+        origDoc['body'] = {
+            appendChild(n) { if (typeof n.value === 'string')
+                execCopied = n.value; return n; },
+            removeChild(n) { return n; }
+        };
+        origDoc['createElement'] = () => ({ value: '', style: {}, setAttribute() { }, select() { } });
+        origDoc['execCommand'] = (cmd) => cmd === 'copy' && execCopied.length > 0;
+        byId('lm-bugs-json-copy').click();
+        await flush();
+        check('#264 Monitor Bugs: world.stall displays packet/profiler unknown note instead of misleading WebSocket close 1006 wording; Copy JSON uses execCommand fallback when Clipboard API is unavailable', stallLabels.includes('World update gap;') && !stallLabels.includes('Close code 1006 is abnormal closure') &&
+            execCopied === byId('lm-bugs-json').textContent && byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.', JSON.stringify({ stallLabels, execCopiedLen: execCopied.length, act: byId('lm-bugs-act-status').textContent }));
     }
     catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
