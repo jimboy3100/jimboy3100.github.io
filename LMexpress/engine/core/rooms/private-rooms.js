@@ -1503,8 +1503,11 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
         keep((e.message || (target && target.src ? 'failed to load ' + target.src : 'error')) + where);
         var err = e.error;
         /* the failed file's address only for its kind (lmResourceCategory): it is never kept */
-        if (!e.message && target && target.tagName)
-            group('resource', '', target.src || target.href || '', 0, '', target.tagName, lmDiagProducer(target));
+        if (!e.message && target && target.tagName) {
+            var file = target.src || target.href || '';
+            var rel = target.tagName.toLowerCase() === 'link' ? target.rel : target.tagName.toLowerCase();
+            group('resource', '', file, 0, '', target.tagName, lmDiagResourceStage(rel));
+        }
         else
             group('error', e.message, e.filename, e.lineno, err && err.stack, '', undefined, err);
     }, true);
@@ -1786,15 +1789,153 @@ function lmDiagCtx(extra) {
     catch (e) { }
     return out.join(',');
 }
-/* the nearest app element id above a failed file's element (its producer; ids are the app's own, never a value) */
-function lmDiagProducer(el) {
-    var n = el;
-    for (var i = 0; n && i < 4; i++) {
-        if (typeof n.id === 'string' && LM_DIAG_CTX_VALUE.test(n.id))
-            return n.id;
-        n = n.parentElement;
+/* #278: fixed IDs derived from tracked play.html static scripts/preloads and bundle/revision.json.
+ * Independently allowlisted at intake; existing ctx keys remain readable by v1/v2/v3 collectors.
+ * No arbitrary DOM id, URL, query, user skin, or path is placed in the report. */
+var LM_DIAG_RESOURCE_ASSETS = {
+    'asset-DisMojiPicker': 'LMexpress/vendor/DisMojiPicker.js',
+    'asset-LMexpress': 'LMexpress/LMexpress.js',
+    'asset-ProLicenceUsersTableJS': 'LMexpress/utils/ProLicenceUsersTableJS.js',
+    'asset-_namespace': 'LMexpress/modules/utils/_namespace.js',
+    'asset-admin': 'LMexpress/modules/admin/admin.js',
+    'asset-agar-versions': 'LMexpress/modules/server/agar-versions.js',
+    'asset-anchors': 'LMexpress/engine/spect/anchors.js',
+    'asset-animated-skins': 'LMexpress/modules/skins/animated-skins.js',
+    'asset-anti': 'LMexpress/engine/anti.js',
+    'asset-auth': 'LMexpress/modules/auth/auth.js',
+    'asset-auto-join': 'LMexpress/modules/server/auto-join.js',
+    'asset-autoplay': 'LMexpress/engine/autoplay.js',
+    'asset-ban-system': 'LMexpress/modules/admin/ban-system.js',
+    'asset-boot-state': 'LMexpress/modules/boot/boot-state.js',
+    'asset-bootstrap-3-4-1-min': 'LMexpress/vendor/bootstrap-3.4.1.min.js',
+    'asset-bootstrap-colorpicker-min': 'LMexpress/vendor/bootstrap-colorpicker.min.js',
+    'asset-button-hover': 'LMexpress/modules/ui/button-hover.js',
+    'asset-camera-skins': 'LMexpress/modules/voice/camera-skins.js',
+    'asset-captcha': 'LMexpress/engine/captcha.js',
+    'asset-chat-commands': 'LMexpress/modules/chat/chat-commands.js',
+    'asset-chat-embeds': 'LMexpress/modules/chat/chat-embeds.js',
+    'asset-chat-emphasis': 'LMexpress/modules/chat/chat-emphasis.js',
+    'asset-chat-media': 'LMexpress/modules/chat/chat-media.js',
+    'asset-chat-panel-toggles': 'LMexpress/modules/chat/chat-panel-toggles.js',
+    'asset-chat-translation': 'LMexpress/modules/i18n/chat-translation.js',
+    'asset-clipboard': 'LMexpress/modules/utils/clipboard.js',
+    'asset-cloud-settings': 'LMexpress/modules/settings/cloud-settings.js',
+    'asset-context-menu-min': 'LMexpress/vendor/context-menu.min.js',
+    'asset-coords': 'LMexpress/engine/spect/coords.js',
+    'asset-copy-tools': 'LMexpress/modules/ui/copy-tools.js',
+    'asset-core-01': 'LMexpress/engine/bundle/core-01.js',
+    'asset-core-02': 'LMexpress/engine/bundle/core-02.js',
+    'asset-core-03': 'LMexpress/engine/bundle/core-03.js',
+    'asset-core-04': 'LMexpress/engine/bundle/core-04.js',
+    'asset-core-05': 'LMexpress/engine/bundle/core-05.js',
+    'asset-core-06': 'LMexpress/engine/bundle/core-06.js',
+    'asset-core-07': 'LMexpress/engine/bundle/core-07.js',
+    'asset-core-08': 'LMexpress/engine/bundle/core-08.js',
+    'asset-core-09': 'LMexpress/engine/bundle/core-09.js',
+    'asset-core-10': 'LMexpress/engine/bundle/core-10.js',
+    'asset-core-11': 'LMexpress/engine/bundle/core-11.js',
+    'asset-core-12': 'LMexpress/engine/bundle/core-12.js',
+    'asset-core-13': 'LMexpress/engine/bundle/core-13.js',
+    'asset-core-14': 'LMexpress/engine/bundle/core-14.js',
+    'asset-core-15': 'LMexpress/engine/bundle/core-15.js',
+    'asset-css-color': 'LMexpress/modules/utils/css-color.js',
+    'asset-dom-setup': 'LMexpress/modules/boot/dom-setup.js',
+    'asset-dyinglight': 'LMexpress/modules/dyinglight/dyinglight.js',
+    'asset-effects': 'LMexpress/modules/ui/effects.js',
+    'asset-event-bindings': 'LMexpress/modules/boot/event-bindings.js',
+    'asset-factories': 'LMexpress/engine/spect/factories.js',
+    'asset-feature-loaders': 'LMexpress/engine/core/loader/feature-loaders.js',
+    'asset-foggy': 'LMexpress/utils/foggy.js',
+    'asset-fullmap-health': 'LMexpress/engine/spect/fullmap-health.js',
+    'asset-hotkeysCommand': 'LMexpress/engine/hotkeysCommand.js',
+    'asset-html-escape': 'LMexpress/modules/utils/html-escape.js',
+    'asset-hud-bg': 'LMexpress/modules/theme/hud-bg.js',
+    'asset-hud-fixes': 'LMexpress/modules/ui/hud-fixes.js',
+    'asset-hud-logs': 'LMexpress/modules/ui/hud-logs.js',
+    'asset-i18n': 'LMexpress/i18n.js',
+    'asset-i18n-bridge': 'LMexpress/modules/i18n/i18n-bridge.js',
+    'asset-init': 'LMexpress/modules/boot/init.js',
+    'asset-inject': 'LMexpress/modules/utils/inject.js',
+    'asset-jquery-3-8-0-min': 'lib/jquery-3.8.0.min.js',
+    'asset-jquery-ui-1-14-2-draggable': 'LMexpress/vendor/jquery-ui-1.14.2-draggable.js',
+    'asset-key-event': 'LMexpress/utils/key-event.js',
+    'asset-launch-params': 'LMexpress/modules/boot/launch-params.js',
+    'asset-leaderboard-skins': 'LMexpress/modules/ui/leaderboard-skins.js',
+    'asset-lm-en': 'languages/lm-en.js',
+    'asset-lm-i18n': 'languages/lm-i18n.js',
+    'asset-lm-web-analytics': 'lib/lm-web-analytics.js',
+    'asset-master-client': 'LMexpress/engine/master/master-client.js',
+    'asset-master-config': 'LMexpress/engine/master/master-config.js',
+    'asset-master-oauth': 'LMexpress/engine/master/master-oauth.js',
+    'asset-mb-login': 'LMexpress/engine/spect/mb-login.js',
+    'asset-menu': 'LMexpress/modules/ui/menu.js',
+    'asset-mergetimer': 'LMexpress/engine/mergetimer.js',
+    'asset-mini-scripts': 'LMexpress/modules/ui/mini-scripts.js',
+    'asset-modal-chrome': 'LMexpress/modules/theme/modal-chrome.js',
+    'asset-net-tick': 'LMexpress/engine/spect/net-tick.js',
+    'asset-object': 'LMexpress/modules/utils/object.js',
+    'asset-ogario-v4': 'LMexpress/engine/ogario.v4.js',
+    'asset-ogario-v4-master': 'LMexpress/engine/ogario.v4.master.js',
+    'asset-ogario-v4-master-regionobj': 'LMexpress/engine/ogario.v4.master.regionobj.js',
+    'asset-ogario-v4-static': 'LMexpress/engine/ogario.v4.static.js',
+    'asset-orientation': 'LMexpress/engine/spect/orientation.js',
+    'asset-panel-toggles': 'LMexpress/modules/ui/panel-toggles.js',
+    'asset-perfect-scrollbar-jquery-min': 'LMexpress/vendor/perfect-scrollbar.jquery.min.js',
+    'asset-pixi-8-23-0-min': 'LMexpress/vendor/pixi-8.23.0.min.js',
+    'asset-post-boot': 'LMexpress/modules/boot/post-boot.js',
+    'asset-premium': 'LMexpress/modules/boot/premium.js',
+    'asset-promo': 'LMexpress/modules/ui/promo.js',
+    'asset-proto-decoder': 'LMexpress/proto.decoder.js',
+    'asset-protobuf-min': 'LMexpress/vendor/protobuf.min.js',
+    'asset-quadtree': 'LMexpress/engine/quadtree.js',
+    'asset-rangeslider-min': 'LMexpress/vendor/rangeslider.min.js',
+    'asset-server-search': 'LMexpress/modules/server/server-search.js',
+    'asset-settings-io': 'LMexpress/modules/settings/settings-io.js',
+    'asset-settings-ui': 'LMexpress/modules/settings/settings-ui.js',
+    'asset-shop-loader': 'LMexpress/modules/shop/shop-loader.js',
+    'asset-skin-changer': 'LMexpress/modules/ui/skin-changer.js',
+    'asset-skin-utils': 'LMexpress/modules/skins/skin-utils.js',
+    'asset-skinregistry': 'LMexpress/engine/skinregistry.js',
+    'asset-skinresolver': 'LMexpress/engine/skinresolver.js',
+    'asset-snez-api': 'LMexpress/modules/server/snez-api.js',
+    'asset-snez-relay': 'LMexpress/modules/server/snez-relay.js',
+    'asset-spect': 'LMexpress/engine/spect.js',
+    'asset-standby-server': 'LMexpress/standby-server.js',
+    'asset-switchery-min': 'LMexpress/vendor/switchery.min.js',
+    'asset-theme-data': 'LMexpress/modules/theme/theme-data.js',
+    'asset-theme-sync': 'LMexpress/modules/theme/theme-sync.js',
+    'asset-toastr-min': 'LMexpress/vendor/toastr.min.js',
+    'asset-ui-kit': 'LMexpress/modules/theme/ui-kit.js',
+    'asset-unit-own': 'LMexpress/engine/spect/unit-own.js',
+    'asset-unit-profile': 'LMexpress/engine/spect/unit-profile.js',
+    'asset-unit-send': 'LMexpress/engine/spect/unit-send.js',
+    'asset-unit-socket': 'LMexpress/engine/spect/unit-socket.js',
+    'asset-unit-spawn': 'LMexpress/engine/spect/unit-spawn.js',
+    'asset-unit-transform': 'LMexpress/engine/spect/unit-transform.js',
+    'asset-userscripts': 'LMexpress/modules/userscripts/userscripts.js',
+    'asset-version': 'LMexpress/modules/boot/version.js',
+    'asset-viewport-plan': 'LMexpress/engine/spect/viewport-plan.js',
+    'asset-voice-chat': 'LMexpress/modules/voice/voice-chat.js',
+    'asset-voice-core': 'LMexpress/modules/voice/voice-core.js',
+    'asset-voice-room': 'LMexpress/modules/voice/voice-room.js',
+    'asset-wasm_quadtree': 'LMexpress/engine/wasm_quadtree.js',
+};
+function lmDiagResourceAsset(file) {
+    var m = /^https?:\/\/(?:www\.)?legendmod\.ml\/([^?#]+)(?:[?#].*)?$|^https?:\/\/jimboy3100\.github\.io\/([^?#]+)(?:[?#].*)?$/i.exec(String(file || ''));
+    if (!m)
+        return '';
+    var path = m[1] || m[2] || '';
+    for (var key in LM_DIAG_RESOURCE_ASSETS) {
+        if (Object.prototype.hasOwnProperty.call(LM_DIAG_RESOURCE_ASSETS, key) && LM_DIAG_RESOURCE_ASSETS[key] === path)
+            return key;
     }
     return '';
+}
+function lmDiagResourceStage(rel) {
+    var r = String(rel || '').toLowerCase();
+    var stage = /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe)$/.test(r) ? r : 'other';
+    var online = typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean' ? 'unknown' : navigator.onLine ? 'online' : 'offline';
+    return stage + '-' + online;
 }
 /* #264 DCE-02: the kind of a file that did not load, as a fixed word: a first-party file by its folder or type, any
  * other address only as "external", "inline" (data:/blob:) or "none". The address itself is never kept or sent.
@@ -2425,6 +2566,8 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
      * the last parse is reused, so a burst costs a string compare per error, not a stack parse */
     var raw = kind + '\u0000' + String(msg == null ? '' : msg).slice(0, 300) + '\u0000' + String(file == null ? '' : file).slice(0, 300) + '\u0000' + line +
         '\u0000' + String(stack == null ? '' : stack).slice(0, 4000) + '\u0000' + String(tag == null ? '' : tag) + '\u0000' + host;
+    if (kind === 'resource')
+        raw += '\\u0000' + String(by || '');
     var last = lmErrorGroupMemo.last;
     if (last && last.raw === raw) {
         var lg = store.byKey[last.key];
@@ -2436,7 +2579,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
             return lg;
         }
     }
-    var cls, src, text, at = [], why = '';
+    var cls, src, text, at = [], why = '', resourceAsset = '';
     if (kind === 'resource') {
         cls = 'resource';
         var t = String(tag == null ? '' : tag).toLowerCase();
@@ -2444,6 +2587,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
         text = 'failed to load';
         /* #264 DCE-02: what kind of file it was (a fixed word); its address never leaves */
         why = lmResourceCategory(file, host);
+        resourceAsset = lmDiagResourceAsset(file);
     }
     else {
         text = lmNormalizeErrorText(msg) || (kind === 'rejection' ? 'rejected' : 'error');
@@ -2463,7 +2607,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
             at = [src + ':' + line];
     }
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
-    var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
+    var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text + (resourceAsset ? '|' + resourceAsset : '') + (kind === 'resource' && by && /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(by) ? '|' + by : '');
     var g = store.byKey[key];
     var opKey = lmDiagOpKeyOf(src, fn);
     var snap = diagOn ? lmDiagCaptureCoherent(opKey, 'main', cls === 'first', errObj, stack, cls, ep) : {};
@@ -2472,7 +2616,8 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
         if (cfgSnap)
             snap.configuration = cfgSnap.config;
     }
-    var ctx = diagOn ? lmDiagCtx(by ? { by: by } : undefined) : undefined;
+    var extra = kind === 'resource' ? { ...(resourceAsset ? { by: resourceAsset } : {}), ...(by && /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(by) ? { stage: by } : {}) } : by ? { by: by } : undefined;
+    var ctx = diagOn ? lmDiagCtx(extra) : undefined;
     var buildStr = lmDiagBuildString();
     if (g) {
         if (g.rearm) {
@@ -2634,15 +2779,7 @@ function lmErrorWireOf(entries, v1Only) {
         var frames = (first || (!isV1 && cls === 'code')) ? sampleAt.filter(cleanFrame).slice(0, maxFrames) : [];
         var text = first ? lmSafeErrorText(g.text) : '';
         var why = rawWhy;
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '') + '|' + (sampleState ? JSON.stringify(sampleState) : '') + '|' + (sampleDec ? JSON.stringify(sampleDec) : '') + '|' + (sampleStack ? JSON.stringify(sampleStack) : '');
-        var known = seen[key];
-        if (known) {
-            e.n = Math.min(e.n, 1000000 - known.n);
-            known.n += e.n;
-            continue;
-        }
-        e.n = Math.min(1000000, e.n);
-        var inc = { kind: g.kind, cls: cls, src: src, n: e.n };
+        var inc = { kind: g.kind, cls: cls, src: src, n: 0 };
         if (first) {
             inc.text = text;
             inc.at = frames;
@@ -2703,6 +2840,17 @@ function lmErrorWireOf(entries, v1Only) {
             inc.state = sampleState;
         if (sampleDec)
             inc.decision = sampleDec;
+        // A wire-equivalent incident alone may absorb another occurrence.
+        // Include all retained evidence, including causal operations and freeze measurements.
+        var key = JSON.stringify(inc);
+        var known = seen[key];
+        if (known) {
+            e.n = Math.min(e.n, 1000000 - known.n);
+            known.n += e.n;
+            continue;
+        }
+        e.n = Math.min(1000000, e.n);
+        inc.n = e.n;
         seen[key] = inc;
         out.push(inc);
     }
@@ -2821,6 +2969,11 @@ var LM_DIAG_PERF_EVIDENCE = {
     fzMaxMs: LM_DIAG_EV_MS,
     packetHandledAgeMs: LM_DIAG_EV_MS,
     validPacketAgeMs: LM_DIAG_EV_MS,
+    callbackAgeMs: LM_DIAG_EV_MS,
+    packetRejectedDelta: [0, 500],
+    packetIgnoredDelta: [0, 500],
+    packetAbortedDelta: [0, 500],
+    worldRejectedDelta: [0, 500],
     visAgeMs: LM_DIAG_EV_MS
 };
 var LM_DIAG_PACKET_EVIDENCE = {
@@ -3184,7 +3337,7 @@ var LM_DIAG_RETRIES = 3;
 var LM_DIAG_TIMEOUT_MS = 15000;
 var lmDiagState = {
     on: false, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
-    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 3, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
+    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 3, stats: { sent: 0, refused: 0, lost: 0, retried: 0, configOmitted: 0, invalidOmitted: 0 }, longTasks: null, gen: 0
 };
 var _lmDiagCfgCache = null;
 var _lmDiagSentConfigs = {};
@@ -3247,8 +3400,7 @@ function lmDiagBootFile(paths) {
         return '';
     if (!/^(www\.)?legendmod\.ml\/|^jimboy3100\.github\.io\//i.test(p))
         return 'external';
-    var base = (p.split('?')[0] || '').split('/').pop() || '';
-    return base.replace(/\.js$/i, '').replace(/[^A-Za-z0-9_-]+/g, '-');
+    return lmDiagResourceAsset('https://' + p) || 'unregistered';
 }
 function lmDiagBootNote() {
     if (lmDiagBoot.seen)
@@ -3772,7 +3924,9 @@ function lmDiagBuild() {
             if (ran && stamps) {
                 var names = Object.keys(ran).filter(function (k) { return ran[k] === true; });
                 var rev = names.length ? stamps[names[0]] : '';
-                if (rev && /^[0-9a-f]{64}$/.test(rev) && names.every(function (k) { return stamps[k] === rev; }))
+                var expected = Object.keys(LM_DIAG_RESOURCE_ASSETS).filter(function (k) { return /^asset-core-\d+$/.test(k); }).map(function (k) { return k.slice(6) + '.js'; });
+                if (rev && /^[0-9a-f]{64}$/.test(rev) && names.length === expected.length &&
+                    expected.every(function (k) { return ran[k] === true && stamps[k] === rev; }))
                     payload['revision'] = rev;
             }
             if (cfgHash)
@@ -3927,14 +4081,17 @@ function lmDiagFlush() {
     var gen = st.gen, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     st.ctrl = ctrl || { abort: function () { } };
     st.lastAt = Date.now();
-    /* #254 BGI-R16: after 15 s the abort rejects the fetch (the Fetch standard: an aborted request settles at once);
-     * without AbortController the timeout itself ends the request (it kept the one request slot for good). done runs
-     * once, a late answer changes nothing (a retry has the same batch id, which the server counts once) */
+    /* DCE-25-A7-02: the deadline owns completion, even if abort or body decoding never settles.
+     * done runs once; a late response cannot settle a newer attempt. Retries keep the same batch id. */
     var finished = false;
-    var timeout = setTimeout(function () { if (ctrl)
-        ctrl.abort();
-    else
-        done(0); }, LM_DIAG_TIMEOUT_MS);
+    var timeout = setTimeout(function () {
+        try {
+            if (ctrl)
+                ctrl.abort();
+        }
+        catch (e) { }
+        done(0);
+    }, LM_DIAG_TIMEOUT_MS);
     var done = function (status, supportedSchema) {
         if (finished)
             return;
@@ -3986,6 +4143,63 @@ function lmDiagFlush() {
     };
     if (ctrl)
         init.signal = ctrl.signal;
+    /* A definite config-only refusal did not ingest the incident batch. Preserve its safe incident
+     * evidence and id; remove only the refused optional attachment, once. Never downgrade on a generic 400. */
+    var omitConfiguration = function () {
+        if (!b || finished || gen !== st.gen || !st.on)
+            return false;
+        try {
+            var payload = JSON.parse(b.body);
+            if (!Object.prototype.hasOwnProperty.call(payload, 'configuration') &&
+                !Object.prototype.hasOwnProperty.call(payload, 'configHash') &&
+                !Object.prototype.hasOwnProperty.call(payload, 'settings'))
+                return false;
+            delete payload['configuration'];
+            delete payload['configHash'];
+            delete payload['settings'];
+            b.body = JSON.stringify(payload);
+            delete b.configHash;
+            delete b.configuration;
+            init.body = b.body;
+            st.stats.configOmitted++;
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+    };
+    // The collector validates atomically. Only its explicit bounded invalid-entry indices
+    // authorize removal; the other wire records and batch ID remain unchanged.
+    var omitInvalidIncidents = function (raw) {
+        if (!b || finished || gen !== st.gen || !st.on || !Array.isArray(raw) || !raw.length || raw.length > 50)
+            return false;
+        try {
+            var payload = JSON.parse(b.body);
+            var list = payload.incidents;
+            if (!Array.isArray(list))
+                return false;
+            var bad = new Set();
+            for (var i = 0; i < raw.length; i++) {
+                var index = raw[i];
+                if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= list.length || bad.has(index))
+                    return false;
+                bad.add(index);
+            }
+            var removed = 0;
+            payload.incidents = list.filter(function (inc, index) { if (!bad.has(index))
+                return true; removed += inc.n; return false; });
+            if (!Number.isSafeInteger(removed) || removed < 1)
+                return false;
+            payload.dropped = Math.min(1000000, (payload.dropped || 0) + removed);
+            b.body = JSON.stringify(payload);
+            init.body = b.body;
+            st.stats.invalidOmitted += removed;
+            return true;
+        }
+        catch (e) {
+            return false;
+        }
+    };
     var sendReport = function () {
         if (finished || gen !== st.gen || !st.on || !b)
             return;
@@ -3999,8 +4213,18 @@ function lmDiagFlush() {
                     done(r.status);
                     return;
                 }
-                r.json().then(function (raw) {
+                Promise.resolve().then(function () { return r.json(); }).then(function (raw) {
+                    if (finished || gen !== st.gen)
+                        return;
                     var msg = raw;
+                    if (msg && msg.error === 'invalid report' && (msg.reason === 'configuration' || msg.reason === 'settings') && omitConfiguration()) {
+                        sendReport();
+                        return;
+                    }
+                    if (msg && msg.error === 'invalid report' && msg.reason === 'validation' && omitInvalidIncidents(msg.invalidIncidents)) {
+                        sendReport();
+                        return;
+                    }
                     var cap = msg && msg.error === 'unsupported schema' ? msg.supportedSchema : undefined;
                     done(r.status, typeof cap === 'number' ? cap : undefined);
                 }, function () { done(r.status); });
@@ -4016,7 +4240,10 @@ function lmDiagFlush() {
         var cfgHash = b.configHash;
         var cfgPayload = JSON.stringify({ v: 3, session: st.session, build: lmDiagBuildString(), configHash: cfgHash, configuration: b.configuration });
         if (cfgPayload.length > 32000) {
-            done(413);
+            if (omitConfiguration())
+                sendReport();
+            else
+                done(413);
             return;
         }
         try {
@@ -4024,7 +4251,10 @@ function lmDiagFlush() {
                 if (finished || gen !== st.gen || !st.on)
                     return;
                 if (r.status !== 202) {
-                    done(r.status);
+                    if ((r.status === 400 || r.status === 413) && omitConfiguration())
+                        sendReport();
+                    else
+                        done(r.status);
                     return;
                 }
                 if (Object.keys(_lmDiagSentConfigs).length >= 64) {
@@ -4109,19 +4339,26 @@ function lmDiagLongTasks(on) {
         var types = PerformanceObserver.supportedEntryTypes || [];
         if (types.indexOf('longtask') < 0)
             return;
+        var observerGen = st.gen;
+        var enabledAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : 0;
         var obs = new PerformanceObserver(function (list) {
+            /* DCE-25-A7-05: ignore queued callbacks of a retired consent generation/observer. */
+            if (!st.on || st.gen !== observerGen || st.longTasks !== obs)
+                return;
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible')
                 return;
-            var es = list.getEntries(), tNow = Date.now();
+            var es = list.getEntries();
             /* #264 DCE-03 / DCE-R03: >=100 ms long tasks AND >=3 short 50-99 ms stalls within 10 s */
             for (var i = 0; i < es.length; i++) {
                 var en = es[i], ms = en ? en.duration : 0;
+                if (!en || !Number.isFinite(en.startTime) || en.startTime < enabledAt || !Number.isFinite(ms))
+                    continue;
                 if (ms >= 100) {
                     lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms), undefined, undefined, lmDiagMeasuredTask(en.startTime, ms));
                 }
                 else if (ms >= 50) {
-                    if (!lmDiagShortBurst.start || tNow - lmDiagShortBurst.start > 10000) {
-                        lmDiagShortBurst.start = tNow;
+                    if (!lmDiagShortBurst.count || en.startTime < lmDiagShortBurst.start || en.startTime - lmDiagShortBurst.start > 10000) {
+                        lmDiagShortBurst.start = en.startTime;
                         lmDiagShortBurst.count = 1;
                         lmDiagShortBurst.maxMs = ms;
                         lmDiagShortBurst.maxStart = en.startTime;
@@ -4188,6 +4425,8 @@ function lmDiagStop() {
     var st = lmDiagState;
     st.gen++;
     st.on = false;
+    // Withdrawal prevents a later opt-in from uploading an earlier boot record.
+    lmDiagBoot.seen = true;
     var fz = window.clientProfiler && window.clientProfiler.freeze;
     if (fz && fz.setDiagnosticEnabled) {
         try {
@@ -4331,6 +4570,11 @@ try {
                 window.sessionStorage.removeItem('lmDiagSessionOpen');
             }
             catch (e) { } });
+            window.addEventListener('pageshow', function (e) { if (e.persisted)
+                try {
+                    window.sessionStorage.setItem('lmDiagSessionOpen', '1');
+                }
+                catch (err) { } });
         }
     }
 }
@@ -4372,7 +4616,7 @@ function lmDebugReport(outSections) {
         var eg = window._lmErrorGroups;
         var st = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
         if (st)
-            healthLines.push('Diagnostics health: enabled=' + st.on + ', schemaCap=' + (st.schemaCap || 2) + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', dropped=' + (eg ? eg.dropped : 0));
+            healthLines.push('Diagnostics health: enabled=' + st.on + ', schemaCap=' + (st.schemaCap || 2) + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', configOmitted=' + st.stats.configOmitted + ', invalidOmitted=' + st.stats.invalidOmitted + ', dropped=' + (eg ? eg.dropped : 0));
         if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length)
             healthLines.push('Recent operations (unattributed temporal log, ' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
         if (typeof _lmDiagDecisionsByOp !== 'undefined') {
@@ -4487,7 +4731,7 @@ function lmDebugReportMinimal() {
         var eg = window._lmErrorGroups;
         var stMin = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
         if (stMin)
-            lines.push('Diagnostics health: enabled=' + stMin.on + ', sent=' + num(stMin.stats.sent) + ', refused=' + num(stMin.stats.refused) + ', lost=' + num(stMin.stats.lost) + ', retried=' + num(stMin.stats.retried) + ', dropped=' + num(eg ? eg.dropped : 0));
+            lines.push('Diagnostics health: enabled=' + stMin.on + ', sent=' + num(stMin.stats.sent) + ', refused=' + num(stMin.stats.refused) + ', lost=' + num(stMin.stats.lost) + ', retried=' + num(stMin.stats.retried) + ', configOmitted=' + num(stMin.stats.configOmitted) + ', invalidOmitted=' + num(stMin.stats.invalidOmitted) + ', dropped=' + num(eg ? eg.dropped : 0));
         if (eg && eg.list) {
             var occ = 0;
             for (var j = 0; j < eg.list.length; j++) {
