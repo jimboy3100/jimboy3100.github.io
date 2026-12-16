@@ -778,12 +778,22 @@ body {
         border-radius: var(--radius-xs); border: 1px solid rgba(220,38,38,0.15); font-size: 0.85rem;
     }
 
-    /* TEXTAREAS */
-    textarea {
+    /* Text fields: keep the installation address styled with its markup, even
+       when a cached copy of the external homepage stylesheet is still in use. */
+    textarea, .lm-permission-address {
         font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace !important;
         font-size: 0.82rem; background: var(--bg-subtle); border: 1px solid var(--border-strong);
         border-radius: var(--radius-sm); padding: 12px 14px; max-width: 100%;
         color: var(--text-secondary); line-height: 1.5;
+    }
+    .lm-public-home .lm-permission-address {
+        display: block; width: 100%; min-width: 0; min-height: 44px;
+        box-sizing: border-box; margin-top: 6px; font-size: 1rem;
+        color: var(--text); -webkit-text-fill-color: currentColor;
+        opacity: 1; appearance: none;
+    }
+    .lm-public-home .lm-permission-address:focus-visible {
+        outline: 2px solid var(--accent); outline-offset: 2px;
     }
 
     /* IMAGES */
