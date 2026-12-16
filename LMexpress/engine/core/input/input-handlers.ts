@@ -353,7 +353,7 @@
      * epoch: the player you control and the feed life at the press. A deferred release (the capture listeners below)
      * releases only the record it saw: one released meanwhile is gone, a newer press is another record (#134 LM-B30).
      * keyBlind stays the public view of the held keys. */
-    interface LmInputPress { cmd?: string; focus: number; epoch: number; }
+    interface LmInputPress { cmd?: string; focus: number; epoch: number; mouseUp?: MouseEvent; }
     var _lmKeyPress: Record<string, LmInputPress> = {};
     var _lmMousePress: Record<number, LmInputPress> = {};
     /* #272 HK-272-R01: the press of an add-on's button (the lm-command event below), by the command it runs */
@@ -850,7 +850,13 @@
         /* #276 A6-IN-12: the browser's emulated mousedown after a tap (touch controls on) is no mouse press: it replaced
          * the record of a real mouse button held meanwhile (its hold then never ended) and set the sticky-cell button */
         var _lmTouchCompat = _lmTouchCompatMouse(event);
-        if (!_lmTouchCompat) _lmMousePress[event.which] = _lmPressNew();
+        if (!_lmTouchCompat) {
+            /* A genuine up may be intercepted and still awaiting deferred cleanup. Finish that
+             * press before replacing its record, including when the button was rebound meanwhile. */
+            var previous = _lmMousePress[event.which];
+            if (previous && previous.mouseUp) _lmMouseRelease(previous.mouseUp);
+            _lmMousePress[event.which] = _lmPressNew();
+        }
         /* the click that brought the focus back runs no command (checked first: it is the first mousedown) */
         var _lmFocusTake = _lmFocusClick(event);
         /* clicking into the chat input or a HUD button/select must not split or feed */
@@ -947,6 +953,7 @@
     window.addEventListener('mouseup', function (event) {
         var btnWhich = event.which, press = _lmMousePress[btnWhich];
         if (!press || _lmTouchCompatMouse(event)) return;
+        press.mouseUp = event;
         setTimeout(function () {
             if (_lmMousePress[btnWhich] === press) _lmMouseRelease(event);
         }, 0);

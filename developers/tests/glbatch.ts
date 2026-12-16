@@ -402,6 +402,7 @@ interface GlPageCell {
     lmDrawSpecialArrow?: unknown;
     lmPaintNormalSkinKey?(): string | null;
     lmVirusSpikePath?(p: GlCanvas2D, x: number, y: number, r: number, w: number): void;
+    lmTeamNickHidden?(): boolean;
 }
 interface GlRenderer {
     gl: GlContext | null;
@@ -930,7 +931,7 @@ function fontHelpers(src: string): string {
     return fns.length ? 'var _lmFontSeen;\n' + fns.join('\n') + '\n' : '';
 }
 function grabVar(src: string, name: string): string | null {
-    const m = new RegExp('\\nvar ' + name + ' = [^\\n]*').exec(src);
+    const m = new RegExp('\\n {0,4}var ' + name + ' = [^\\n]*').exec(src);
     if (!m) return null;
     /* an object literal over several lines (var x = {): the whole literal */
     return /\{\s*$/.test(m[0]) ? block(src, m.index + 1) + ';' : m[0].slice(1);
@@ -945,11 +946,13 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
     'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow', 'lmRenderBackendPref',
+    'lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill',
     /* the border glow reads its size through the settings' number parser (map-settings.js, d1dd14ad6a) */
     'lmSchemaNumber',
     /* V1-12: Cell.draw's gradient avatar of a cell without a colour (runtime-globals.js) */
     '_djb2Hash', '_getFallbackGradient'];
 const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
+    'LM_VIRUS_SPLIT_MASS', 'LM_MOTHER_BASE_MASS',
     'lmPhysicsRules', '_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE', '_EAT_PULSE_MAGNITUDE', '_lmRenderBackend'];
 
 function rendererFactory(src: string): RendererBundle {
@@ -1004,8 +1007,11 @@ function cellLabels(src: string): string | null {
     const tr = grabFn(src, 'irenderfromagario');
     if (!tr) return null;
     /* the label font family with its fallbacks (absent in older versions) */
-    return cellMethods(src, ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'],
-        tr + '\n' + (grabFn(src, 'lmLabelFamily') || '') + '\n' + fontHelpers(src));
+    const methods = ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'];
+    if (/\bthis\.lmTeamNickHidden\s*=\s*function/.test(src)) methods.push('lmTeamNickHidden');
+    const virus = ['lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill'].map(n => grabFn(src, n) || '')
+        .concat(['LM_VIRUS_SPLIT_MASS', 'LM_MOTHER_BASE_MASS'].map(n => grabVar(src, n) || '')).join('\n');
+    return cellMethods(src, methods, tr + '\n' + (grabFn(src, 'lmLabelFamily') || '') + '\n' + fontHelpers(src) + '\n' + virus);
 }
 
 function labelFontsAsNow(ref: RendererBundle, now: RendererBundle): RendererBundle {
@@ -1427,7 +1433,9 @@ function pageLib() {
                 isPlayerCell: s.own === 1, isPlayerCellMulti: s.own === 2, spectator: s.own === 2 ? 1 : 0, mass: 0,
                 isInView: function () { return true; },
                 /* as Cell: no chat line (the screen cull of the Canvas2D pass, _lmCellOffScreen, asks it) */
-                lmChatLine: function () { return null; } };
+                lmChatLine: function () { return null; },
+                /* This synthetic scene has no teammate membership. */
+                lmTeamNickHidden: function () { return false; } };
             cells.push(c);
             if (s.own === 1) Lm.playerCells.push(c);
             if (s.own === 2) Lm.playerCellsMulti.push(c);

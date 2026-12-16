@@ -3450,6 +3450,20 @@ if (groups.on()) {
                 classified = false; h.c.onmouseup!(e);
             }, emulated ? 'other:down,|,other:up' : 'other:down,other:up,|'
         ]),
+        /* DCE-25-A3-06: an intercepted real release must retire its own command even when
+         * a subsequent physical press (possibly rebound) arrives before deferred cleanup. */
+        ['deferred mouseup, rebind, new press before cleanup: both commands release once', (h) => {
+            const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+            h.c.onmousedown!(e()); h.fire('win:mouseup', e());
+            h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.c.onmousedown!(e()); h.flush();
+            h.log.push('|'); h.c.onmouseup!(e());
+        }, 'feed:down,feed:up,other:down,|,other:up'],
+        ['deferred mouseup then blur, new press before cleanup: old callback cannot release new press', (h) => {
+            const e = () => ({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } });
+            h.c.onmousedown!(e()); h.fire('win:mouseup', e()); h.fire('win:blur');
+            h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.c.onmousedown!(e()); h.flush();
+            h.log.push('|'); h.c.onmouseup!(e());
+        }, 'feed:down,feed:up,other:down,|,other:up'],
         /* #276 A6-IN-16: a bare Ctrl on a hotkey field is bound when it is let go alone: Alt pressed meanwhile ends that */
         ['Ctrl then Alt on a hotkey field, Alt let go first, then Ctrl: nothing bound; Ctrl alone: CTRL bound', (h) => { const fld = { tagName: 'INPUT', className: 'custom-key-in', id: 'hk-other' }; h.down(17, { target: fld, code: 'ControlLeft' }); h.down(18, { target: fld, ctrlKey: true, altKey: true, code: 'AltLeft' }); h.up(18, { target: fld, ctrlKey: true, code: 'AltLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); h.log.push('|'); h.down(17, { target: fld, code: 'ControlLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); }, '|,bind:CTRL']
     ];
@@ -4709,7 +4723,7 @@ if (groups.on()) {
     interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number, gpu?: boolean): void; frame(route: number): void;
         eligible(nick: string): boolean; eligibleCount?(): number; streamed?(url: string): boolean;
         tick(): void; state(url: string): { closing: boolean; ramp: { from: number; to: number; at: number; vis?: boolean } | null } | undefined;
-        size(): number; RAMP: number }
+        size(): number; RAMP: number; retire(url: string): boolean; running(): boolean }
     /* a top 5 row; #255: a teammate's row with his players (_lmSlots: each by its own nick and mass) */
     type VsRow = { nick: string; mass: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmMassUnknown?: boolean; _lmAggExact?: boolean };
     const fakeVideo = (url: string, now: () => number): VsVideo => {
@@ -4806,6 +4820,20 @@ if (groups.on()) {
     /* one frame's share of a full ramp, and a little: a larger step is a jump */
     const STEP = LEVEL * 17 / 300 + 1e-6;
 
+    /* DCE-25-A6-09: explicit retirement of the last camera removes
+     * the registry and its sweep immediately, without unloading its stream. */
+    {
+        let retired = false;
+        const r = vsRig({ stream: u => u === 'cam', retired: u => u === 'cam' && retired });
+        r.own = ownOf(1, 'cam', '');
+        r.reg.draw('cam', 'A', 1);
+        const camera = r.videos.get('cam')!;
+        const running = r.reg.running();
+        retired = true;
+        const removed = r.reg.retire('cam');
+        check('DCE-25-A6-09: last camera retirement stops sweeper immediately, stream remains owner-managed',
+            running && removed && !r.reg.running() && r.reg.size() === 0 && camera.src === 'cam' && camera.loads === 0);
+    }
     /* the switch P1 -> P2: a cross-fade over RAMP, each frame a small step, ending at the level and 0 */
     {
         const r = vsRig({});
@@ -5066,6 +5094,8 @@ if (groups.on()) {
             .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js'))
             .concat([testHelpers.needBlock(packJs, '_lmAbortCellBatch(cellsArray, prefix) {', 'render-pixi-cell-pack.js')]).join(',\n');
         const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
+        const skinUploadJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-upload.js'), 'utf8').replace(/\r\n/g, '\n');
+        const skinQueueRoom = testHelpers.needBlock(skinUploadJs, '_lmSkinQueueRoom(own, video) {', 'render-pixi-skin-upload.js');
         type Rnd = { _jellyFrameId: number; camX: number; camY: number; scale: number; pad: number; P: { videoLayers?: WeakMap<object, Record<string, unknown>> };
             glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean, done?: boolean): void; _lmVidFrameDone(o: string): void;
             _lmVidShownMark(cell: unknown, url: string, layer: number): number; _lmVidCand?: { cells: unknown[] };
@@ -5084,7 +5114,7 @@ if (groups.on()) {
                     eligibleCount: () => (r && r.reg.eligibleCount ? r.reg.eligibleCount() : 0), streamed: (u: string) => !!(r && r.reg.streamed && r.reg.streamed(u)) },
                 lmMultiboxRingPlayer: (c: { slot?: number }) => c.slot || 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
             });
-            return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
+            return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' + skinQueueRoom + ',\n' +
                 '_lmDeformCullPad() { return this.pad; }, _lmPixiVideoCan() { return true; }, get _lmPixi() { return this.P; }, P: {}, pad: 0,' +
                 '_lmGpuListDrop() { }, _lmJCandDrop() { }, _glJellyIdxCells: 0,' +
                 '_lmSkinLayerOwned() { return true; }, _lmSkinLayerUsed() { }, _lmPixiVideoQuality() { return null; }, _lmScheduleSkinUploads() { },' +
@@ -5521,8 +5551,9 @@ if (groups.on()) {
                 _lmPixiBackendOf: () => 'webgl', _lmPixiBridgeSync() { }, _lmPixiExtras() { }, _lmPixiAbortCellScene() { },
                 _lmPixiFail: (e: unknown) => { fails.push(String(e)); },
                 /* the scene as renderFrame runs it (its try: the cells, then the flush; its catch: the flush of a failed scene) */
-                renderFrame() {
+                renderFrame(): false | void {
                     dr._jellyFrameId++;
+                    if (mode === 'missing') return false;
                     const gpu = mode !== 'canvas' && mode !== 'lostCanvas';
                     dr['_lmFrameGL'] = gpu;
                     r.reg.draw('dl', 'T', 0);
@@ -5533,6 +5564,7 @@ if (groups.on()) {
                         dr._lmVidShownFlush(gpu);
                     } catch (eScene) {
                         dr._lmVidShownFlush(false, false);
+                        throw eScene;
                     }
                 }
             });
@@ -5555,7 +5587,7 @@ if (groups.on()) {
             return { r, v, frames, fails };
         };
         const r06: Record<string, { max: number; last: number; outcomes: string[] }> = {};
-        for (const m of ['present', 'loss', 'slot', 'throw', 'canvas', 'lostCanvas', 'ok']) {
+        for (const m of ['present', 'loss', 'slot', 'throw', 'missing', 'canvas', 'lostCanvas', 'ok']) {
             const L = loop();
             let max = 0;
             const outcomes = L.frames(m, 3000, () => { max = Math.max(max, L.v.volume); });
@@ -5587,10 +5619,10 @@ if (groups.on()) {
         const srcOk = loopSrc.length > 0 && outAt > 0 && renderB.indexOf('drawRender._lmVidFrameDone(drawRender._lmFrameOutcome)') > outAt &&
             /this\._lmVidShownFlush\(unifiedWebGLWorldOK\)/.test(rfr) && /this\._lmVidShownFlush\(false, false\)/.test(rfr) &&
             !/_lmVideoSkins\.frame\(/.test(flushB) && /_lmVideoSkins\.frame\(route\)/.test(doneB) && (rfJs.match(/_lmVideoSkins\.frame\(/g) || []).length === 1;
-        const failRoutes = ['present', 'loss', 'slot', 'throw'];
+        const failRoutes = ['present', 'loss', 'slot', 'throw', 'missing'];
         const r06ok = failRoutes.every((m) => (r06[m] as { max: number }).max === 0) &&
             (r06['present'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['loss'] as { outcomes: string[] }).outcomes.join() === 'failed' &&
-            (r06['slot'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['throw'] as { outcomes: string[] }).outcomes.join() === 'submitted' &&
+            (r06['slot'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['throw'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['missing'] as { outcomes: string[] }).outcomes.join() === 'failed' &&
             ['canvas', 'lostCanvas', 'ok'].every((m) => Math.abs((r06[m] as { last: number }).last - LEVEL) < EPS) &&
             (r06['canvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' && (r06['lostCanvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' &&
             (r06['ok'] as { outcomes: string[] }).outcomes.join() === 'submitted' && recovered && fadeOk && cvOk && srcOk;
@@ -8373,7 +8405,120 @@ if (groups.on()) {
                 drops === 2 && out.some(a => a[0] === 'render.fallback' && a[1] === 'webgl-canvas-detached' && (a[3] as Fixture)['cause'] === 'frame-error') &&
                 !out.some(a => a[0] === 'caught.render');
             check('DCE-25-A4: detached Pixi canvas is a silent submission failure, leaves Canvas visible and triggers one recovery', detached);
+            out.length = 0;
+            pixiCanvas.parentNode = parent;
+            const replacement = { state: 'ready', frames: 10 };
+            Object.assign(P, { state: 'ready', renderer: { render() { submits++; r['_lmPixi'] = replacement; } } });
+            Object.assign(r, { _lmPixi: P, _lmPixiStep: 1, _lmPixiRebuilt: false });
+            const stale = !r._lmPixiPresent() && r['_lmPixi'] === replacement && replacement.frames === 10 &&
+                P['frames'] === 4 && surface.style.filter === '' && drops === 2 && out.length === 0;
+            check('DCE-25-A4: obsolete submission cannot count a frame or hide Canvas after synchronous renderer replacement', stale);
         }
+        // DCE-25-A4 frame preparation: actual renderFrame + RAF owner, no native GPU or network.
+        {
+            const out: unknown[][] = [], marks: string[] = [], raf: Array<(ts: number) => void> = [];
+            const world = { _lmND: { worldApplied: true, worldShown: false } };
+            const sc: Record<string, unknown> = {
+                drawRender: {}, legendmod: world, application: {}, defaultmapsettings: { fpsLimit: 0 },
+                console: { warn() {}, error() {} },
+                performance: { now: () => 100, mark: (x: string) => marks.push(x) },
+                document: { getElementById: () => null, hidden: false },
+                lmWorldFrameStep() {}, requestAnimationFrame: (cb: (ts: number) => void) => raf.push(cb),
+                lmDiagCode: (...args: unknown[]) => out.push(args),
+                _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+            };
+            sc['window'] = sc;
+            vm.createContext(sc);
+            for (const f of ['render-frame', 'render-2d-overlays']) {
+                vm.runInContext(fs.readFileSync('LMexpress/engine/core/render/' + f + '.js', 'utf8'), sc);
+            }
+            const r = sc['drawRender'] as Record<string, unknown> & { render(ts?: number): void };
+            const P = { frames: 0, prepareErr: 0 };
+            const sceneErr = new Error('test scene preparation');
+            let mode = 'missing', fps = 0, submits = 0, fails = 0, restores = 0, resets = 0;
+            const outcomes: string[] = [];
+            const ctx = { clearRect() {}, save() {}, restore() { restores++; }, scale() {}, translate() {}, reset() { resets++; } };
+            Object.assign(r, {
+                _lmPixi: P, _lmGlFrameStart() {}, _lmFrameHours() {}, _lmSkinSheetClock() {},
+                _lmFrameShake: () => '', _lmFrameEntrance: () => false, _elEntranceAlpha: 1, _lmFrameLayerCss() {},
+                _lmFrameGrid() { if (mode === 'throw') throw sceneErr; return false; },
+                _lmFrameBackground() {}, _lmPixiCtxFor: () => null, _lmFrameMapLines() {},
+                _lmFrameUnderCells() {}, _lmFrameRemoved() {}, _lmFrameCompact() {}, _lmFrameJelly() {},
+                _lmFrameCellScene: () => false, _lmFrameFgPrep: () => false, _lmFrameCells() {},
+                _lmVidShownFlush() {}, _lmFrameOverCells() {}, _lmFrameDebug() {}, _lmFramePie: () => null,
+                _lmFrameTopOverlay() {}, _lmFrameOverlayOut() {}, _lmFinishRenderTiming() {},
+                _lmPaintFrameOverlays: () => 0, _lmPixiBackendOf: () => 'webgl',
+                _lmPixiPresent() { submits++; P.frames++; return true; }, _lmPixiFail() { fails++; },
+                _lmVidFrameDone: (o: string) => outcomes.push(o), countFps() { fps++; },
+                canvasWidth: 100, canvasHeight: 100, dpr: 1, camX: 0, camY: 0, scale: 1
+            });
+            r.render(1);
+            for (let i = 0; i < 3; i++) raf.shift()!(i + 2);
+            const missing = submits === 0 && fps === 0 && fails === 0 && !world._lmND.worldShown &&
+                outcomes.join() === 'failed,failed,failed,failed' && raf.length === 1;
+            check('DCE-25-A4: missing Canvas2D input cannot count as a submitted or first world frame, or rebuild the unrelated GPU backend', missing,
+                JSON.stringify({ submits, fps, fails, shown: world._lmND.worldShown, outcomes }));
+            r['ctx'] = ctx;
+            mode = 'throw';
+            raf.shift()!(5);
+            const caught = submits === 0 && fps === 0 && !world._lmND.worldShown && outcomes[outcomes.length - 1] === 'failed' &&
+                out.some(a => a[0] === 'caught.render' && a[1] === 'frame' && (a[6] as { error?: unknown })?.error === sceneErr) &&
+                restores === 2 && resets === 1 && raf.length === 1;
+            mode = 'ok';
+            raf.shift()!(6);
+            const healthy = Number(submits) === 1 && Number(fps) === 1 && world._lmND.worldShown &&
+                marks.filter(x => x === 'lm:first-world-frame').length === 1 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1;
+            check('DCE-25-A4: a thrown scene is not presented, original exception is retained, context restored, next valid frame succeeds', caught && healthy,
+                JSON.stringify({ caught, healthy, submits, fps, restores, resets, outcomes, marks }));
+        }
+        // DCE-25-A4 frame preparation end
+        // DCE-25-A4 skin queue: bounded admission and allocation retirement with late native completion.
+        {
+            class FakeCanvas { width = 256; height = 256; }
+            class FakeImage { width = 256; height = 256; naturalWidth = 256; naturalHeight = 256; complete = true; }
+            const rig = () => {
+                let finish: ((b: { close(): void }) => void) | undefined, closed = 0;
+                const c: Record<string, unknown> = {
+                    drawRender: {}, legendmod: {}, HTMLImageElement: FakeImage, HTMLCanvasElement: FakeCanvas,
+                    createImageBitmap: () => ({ then(ok: (b: { close(): void }) => void) { finish = ok; } }),
+                    requestAnimationFrame: () => 1,
+                    _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+                };
+                c['window'] = c;
+                vm.createContext(c);
+                for (const f of ['render-pixi-skin-gpu', 'render-pixi-skin-upload']) vm.runInContext(fs.readFileSync('LMexpress/engine/core/render/' + f + '.js', 'utf8'), c);
+                const r = c['drawRender'] as Record<string, unknown> & {
+                    _lmQueueSkinUpload(n: object, key: string, own: boolean): boolean;
+                    _lmSkinQueueRoom?(own: boolean, video: boolean): boolean;
+                    _lmGlSkinRelease(): void;
+                    _lmSkinReady: unknown[]; _lmSkinPend: { keys: Record<string, unknown> };
+                    _lmSkinBmpN: number; _lmSkinQBytes: number;
+                };
+                Object.assign(r, { glSkinTexSize: 256, glSkinArray: {}, _lmGlGen: 1, _lmGlAge: 1, _lmSkinGl: () => ({}), _lmScheduleSkinUploads() {} });
+                return { r, settle: () => finish!({ close() { closed++; } }), closed: () => closed };
+            };
+            const cap = rig().r;
+            for (let i = 0; i < 1000; i++) cap._lmQueueSkinUpload(new FakeCanvas(), 'test-' + i, false);
+            const ordinary = cap._lmSkinReady.length;
+            const videoRoom = cap._lmSkinQueueRoom?.(false, true) === true;
+            for (let i = 0; i < 100; i++) cap._lmQueueSkinUpload(new FakeCanvas(), 'own-' + i, true);
+            const bounded = ordinary === 224 && videoRoom && cap._lmSkinReady.length === 256 &&
+                Object.keys(cap._lmSkinPend.keys).length === 256 && cap._lmSkinQueueRoom?.(false, true) === false;
+            check('DCE-25-A4: zero-bitmap CPU skin jobs also have a bounded ready queue, with reserved capacity for video and own demand', bounded,
+                JSON.stringify({ ordinary, total: cap._lmSkinReady.length, videoRoom }));
+            const late = rig(), d = late.r;
+            d._lmQueueSkinUpload(new FakeCanvas(), 'ready', false);
+            d._lmQueueSkinUpload(new FakeImage(), 'decode', false);
+            const before = d._lmSkinBmpN === 1 && d._lmSkinQBytes === 256 * 256 * 4;
+            d._lmGlSkinRelease();
+            const released = d._lmSkinReady.length === 0 && Object.keys(d._lmSkinPend.keys).length === 0 &&
+                d._lmSkinBmpN === 1 && d._lmSkinQBytes === 256 * 256 * 4;
+            late.settle();
+            const retired = d._lmSkinReady.length === 0 && d._lmSkinBmpN === 0 && d._lmSkinQBytes === 0 && late.closed() === 1;
+            check('DCE-25-A4: retiring a skin allocation drops ready and pending identities immediately, keeps native reservations, closes obsolete late decode exactly once',
+                before && released && retired, JSON.stringify({ before, released, retired, ready: d._lmSkinReady.length, native: d._lmSkinBmpN, bytes: d._lmSkinQBytes, closed: late.closed() }));
+        }
+        // DCE-25-A4 skin queue end
         // DCE-25-A4 end
         /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
          * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */

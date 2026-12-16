@@ -474,7 +474,7 @@
          * dropped (_lmGlGen) */
         _lmPixiCachesReset() {
             this._lmGlGen = (this._lmGlGen || 0) + 1;
-            if (this._lmSkinReady && typeof this._lmSkinPurge === 'function') this._lmSkinPurge(this._lmSkinReady);
+            if (typeof this._lmSkinRetireJobs === 'function') this._lmSkinRetireJobs();
             this.glSkinArray = null;
             this.glSkinArray2 = null;
             this._lmSkinSrc = null;
@@ -1003,7 +1003,7 @@
                 if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
                 this._lmGlLost = true;
                 this._lmGlGen = (this._lmGlGen || 0) + 1;
-                if (this._lmSkinReady && typeof this._lmSkinPurge === 'function') this._lmSkinPurge(this._lmSkinReady);
+                if (typeof this._lmSkinRetireJobs === 'function') this._lmSkinRetireJobs();
             }
             return true;
         },
@@ -1025,7 +1025,7 @@
                 if (self._lmPixi !== P || P.state === 'off' || P.unwatchLoss !== unwatch || !P.lost) return;
                 if (self._lmRawGlLost(P.gl)) return;
                 self._lmGlGen = (self._lmGlGen || 0) + 1;
-                if (self._lmSkinReady && typeof self._lmSkinPurge === 'function') self._lmSkinPurge(self._lmSkinReady);
+                if (typeof self._lmSkinRetireJobs === 'function') self._lmSkinRetireJobs();
                 try {
                     if (P.text) self._lmPixiTextReset();
                     if (P.skins) self._lmPixiSkinsReset();
@@ -1892,9 +1892,13 @@
                             }
                         }
                     }
+                    /* Synchronous Pixi/feature callbacks can retire this owner during preparation.
+                     * Never submit or change the visibility of its replacement. */
+                    if (this._lmPixi !== P) return false;
                     /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
                     var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
                     P.renderer!.render({ container: P.stage!, clear: true });
+                    if (this._lmPixi !== P) return false;
                     if (gq >= 0) this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');
                     if (P.linkFail) throw new Error(P.linkFail);
@@ -1905,6 +1909,7 @@
                     /* unused virus shadow pictures go after a presented frame, also with the ordered pass off (its own try: the frame stays presented) */
                     try { if (cp.vshPics && cp.vshPics.size) this._lmPixiVirusShadowSweep(cp, false); } catch (es) { }
                 } catch (e) {
+                    if (this._lmPixi !== P) return false;
                     /* #canvas is shown for this frame; non-loss submission failure hands over immediately to
                      * the failure chain from the next frame on (_lmPixiFail) */
                     on = false;
@@ -1914,7 +1919,7 @@
                     /* This catch owns the original submission exception. The RAF
                      * caller only sees false, and a successful rebuild otherwise
                      * leaves no report. A context loss has its own existing code. */
-                    if (!P.lost && !P.gpuLost && typeof window.lmDiagCode === 'function') {
+                    if (!P.gpuLost && !this._lmPixiPollLost(P) && typeof window.lmDiagCode === 'function') {
                         try {
                             window.lmDiagCode('caught.render', 'present', undefined, {
                                 from: this._lmPixiBackendOf(P), to: 'none', cause: 'frame-error',
@@ -1943,8 +1948,10 @@
                     }
                 }
             }
+            if (this._lmPixi !== P) return false;
             P.textOwnPreparing = false;
             if (typeof this._lmPixiOwnRetire === 'function') this._lmPixiOwnRetire(P);
+            if (this._lmPixi !== P) return false;
             var f = on ? 'opacity(0)' : '';
             if (this.canvas && this.canvas.style.filter !== f) this.canvas.style.filter = f;
             if (P.canvas && P.canvas.style) {

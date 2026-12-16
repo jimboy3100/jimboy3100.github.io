@@ -42,6 +42,7 @@
         status: string; component: string; severity?: string; candidate?: boolean; issue?: number | null; publish?: string;
         at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
         sampleContext?: string; contexts?: Record<string, number>; expected?: string; observed?: string;
+        resourceAsset?: string; resourceStage?: string;
         releaseCommit?: string; sourceMapping?: string;
         errType?: string; stackTotal?: number; cause?: string[]; ops?: string[];
         stackSample?: StackSample | null;
@@ -444,7 +445,7 @@
         const srvSchema = i.serverSchemaVersion || serverDiagMeta.schemaVersion || 1;
         const incSchema = i.reportSchema || ((i.ops && i.ops.length) || i.stateDto || i.decision || i.metaBuild ? 2 : 1);
         const provParts = [
-            'Monitor: dce-22',
+            'Monitor: dce-25-a7',
             'API schema: v' + String(srvSchema) + (serverDiagMeta.diagnosticsRevision ? ' (' + serverDiagMeta.diagnosticsRevision + ')' : ''),
             'Incident report: v' + String(incSchema)
         ];
@@ -588,7 +589,11 @@
         const ctx: Record<string, string> = {};
         for (const part of (i.sampleContext || '').split(',')) { const kv = part.split('='); if (kv[0] && kv[1]) ctx[kv[0]] = kv[1]; }
         line(dl, t('d.context', 'Mode / state / tab'), ctx['mode'] ? ctx['mode'] + ' / ' + (ctx['state'] || NA) + ' / ' + (ctx['vis'] || NA) : NA);
-        if (i.kind === 'resource') line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by'] || NA);
+        if (i.kind === 'resource') {
+            line(dl, 'Registered static asset', i.resourceAsset || NA);
+            line(dl, 'Resource relation / browser network status', i.resourceStage || NA);
+            if (!i.resourceAsset && ctx['by']) line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by']);
+        }
         if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(i.src)) {
             const lastEv = (i.evidence || []).slice().sort((a, b) => b.last - a.last)[0];
             const evMap = lastEv && lastEv.ev ? lastEv.ev : null;
@@ -621,7 +626,7 @@
                 (dec['ageB'] ? ' [' + String(dec['ageB']) + ' ms ago]' : '') +
                 (dec['settingKey'] ? '; ' + String(dec['settingKey']) + ' saved=' + String(dec['saved']) + ' effective=' + String(dec['effective']) + (dec['override'] ? ' override=' + String(dec['override']) : '') : '') + metaTag);
         } else {
-            line(dl, t('d.decision', 'Blocking guard / setting'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : 'none (no blocking decision attributed to this failure episode)');
+            line(dl, t('d.decision', 'Blocking guard / setting'), i.kind === 'resource' ? NA + ' (not applicable to resource errors)' : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (no blocking decision captured)');
         }
         if (i.stateDto) {
             const stBox = make('details');
@@ -631,7 +636,7 @@
             stBox.appendChild(make('div', Object.keys(i.stateDto).map((k) => k + '=' + i.stateDto![k]).join(', ')));
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), stBox);
         } else {
-            line(dl, t('d.stateDto', 'Failure-time state snapshot'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (not included in this sample)');
+            line(dl, t('d.stateDto', 'Failure-time state snapshot'), i.kind === 'resource' ? NA + ' (not applicable to resource errors)' : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (not included in this sample)');
         }
         if (i.freezeSummary) {
             const fz = i.freezeSummary;
@@ -746,7 +751,7 @@
                 privateReview: !!i.privateReview, mergedInto: i.mergedInto || ''
             },
             provenance: {
-                monitorRevision: 'dce-22',
+                monitorRevision: 'dce-25-a7',
                 serverSchemaVersion: srvSchema,
                 diagnosticsRevision: serverDiagMeta.diagnosticsRevision || 'unknown',
                 reportSchema: incSchema,
@@ -779,6 +784,7 @@
                 producer: i.producer || '',
                 missingReason: frames.length || hasExc || hasDet ? '' : missingStackReason
             },
+            resource: i.kind === 'resource' ? { asset: i.resourceAsset || '', stage: i.resourceStage || '' } : null,
             freezeSummary: i.freezeSummary || null,
             freezeScopePlaces: i.freezeScopePlaces || [],
             state: Object.keys(stateRuntime).length ? stateRuntime : null,

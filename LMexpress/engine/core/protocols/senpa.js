@@ -229,6 +229,7 @@
             }
             var opcode = rU8();
             var self = conn;
+            var _rxSock = conn.socket, _rxSeq = conn._connectSeq || 0;
             /* A packet cut short makes a reader throw a RangeError: caught below, so it does
              * not escape into the WASM module that calls this (the main handleMessage does
              * the same). Each record is read whole before it is applied. */
@@ -434,9 +435,15 @@
                          * changes nothing (no eat, cell, move, removal, anti-cheat array or own
                          * death) and is not counted in packets/s; the RangeError is counted once by
                          * _lmBadPacket (invalidPackets). */
+                        var senpaWorld = self.indexedCells, senpaRetired = false;
                         if (self._lmSenpaWorldWalk(raw, null) < 0)
                             throw new RangeError('world update cut short');
                         self.megaFFAscore();
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         self.time = Date.now();
                         self.removePlayerCell = self._lmConsumeFaultDeath ? self._lmConsumeFaultDeath() : false;
                         var senpaFlipX = !!window.legendmod.vector[window.legendmod.vnr][0];
@@ -449,6 +456,8 @@
                                 eatsDone: function () { senpaEatsDone = true; },
                                 // Eat events
                                 eat: function (eaterID, victimID) {
+                                    if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     var eater = self.indexedCells[eaterID];
                                     var victim = self.indexedCells[victimID];
                                     if (victim) {
@@ -472,6 +481,8 @@
                                 },
                                 // Added cells
                                 add: function (r) {
+                                    if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     var cellID = r.id;
                                     var cx = r.x;
                                     var cy = r.y;
@@ -479,6 +490,8 @@
                                         cx = self.translateX(cx);
                                     if (senpaFlipY)
                                         cy = self.translateY(cy);
+                                    if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     var cSize = r.size;
                                     var cellType = r.type;
                                     var isFood = (cellType === 3);
@@ -540,14 +553,21 @@
                                             /* P1's life starts, acknowledged (own-cell-lifecycle.ts) */
                                             if (!self.play) {
                                                 self.playerColor = null;
-                                                self._lmLifeStart(true);
+                                                if (!self._lmLifeStart(true)) {
+                                                    senpaRetired = true;
+                                                    return;
+                                                }
                                             }
                                         }
                                     }
+                                    if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     // Create/update cell
                                     var cell = self.indexedCells[cellID];
                                     if (!cell) {
                                         cell = new ogarbasicassembly(/** @type {CellId} */ (cellID), cx, cy, cSize, cellColor, isFood ? 1 : 0, isVirus, false, defaultmapsettings.shortMass, defaultmapsettings.virMassShots);
+                                        if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                            return;
                                         cell.time = self.time;
                                         cell.spectator = false;
                                         if (!isFood) {
@@ -561,6 +581,8 @@
                                                 self.playerColor = cellColor;
                                                 indexedPush(self.playerCells, cell, '_playerIdx');
                                                 lmTimeAlive(self, self.playerCells.length); /* the first own cell starts the time alive */
+                                                if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                                    return;
                                             }
                                         }
                                         else {
@@ -587,10 +609,14 @@
                                 },
                                 // Updated cells
                                 move: function (cellID, cx, cy, cSize) {
+                                    if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     if (senpaFlipX)
                                         cx = self.translateX(cx);
                                     if (senpaFlipY)
                                         cy = self.translateY(cy);
+                                    if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     var cell = self.indexedCells[cellID];
                                     if (cell) {
                                         cell.startX = cell.x;
@@ -604,9 +630,13 @@
                                 },
                                 // Removed cells
                                 rem: function (cellID) {
+                                    if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     var cell = self.indexedCells[cellID];
                                     if (cell)
                                         cell.removeCell();
+                                    if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     if (self._lmOwnForgetId) {
                                         self._lmOwnForgetId(/** @type {CellId} */ (cellID));
                                     }
@@ -622,10 +652,14 @@
                             });
                         }
                         catch (senpaApplyErr) {
+                            if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                throw senpaApplyErr;
                             /* Phase-aware fault recovery (#134 LM-B22): drop remaining eat victims (only before adds ran)
                              * and all removals independently so one throwing callback never leaves deletions stale. */
                             var senpaLeft = 0;
                             var _senpaDrop = function (did, eaten) {
+                                if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                    return;
                                 var dc = self.indexedCells[did];
                                 if (!dc) {
                                     if (self._lmOwnForgetId)
@@ -634,6 +668,8 @@
                                 }
                                 try {
                                     dc.removeCell(eaten);
+                                    if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                        return;
                                     if (self._lmOwnForgetId)
                                         self._lmOwnForgetId(/** @type {CellId} */ (did));
                                 }
@@ -648,6 +684,8 @@
                                 move: function () { },
                                 rem: function (cellID) { _senpaDrop(cellID, false); }
                             });
+                            if (!self._lmWuSame(_rxSock, _rxSeq, senpaWorld))
+                                throw senpaApplyErr;
                             if (self.removePlayerCell && self.playerCells && !self.playerCells.length && self.play) {
                                 self._lmFaultDeathGen = self._connectSeq || 0;
                                 self._lmFaultDeathLife = +(self._lmLife || 0);
@@ -657,15 +695,35 @@
                                 lmFmFault('delta-apply-fault', 0, self._connectSeq || 0, 0, senpaLeft);
                             throw senpaApplyErr;
                         }
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         /* Keep the same committed-world clock as the other main protocol owners. */
                         self._lmLastWorldUpdate = Date.now();
                         if (self._lmND)
                             self._lmWuRx();
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         if (window.clientProfiler && window.clientProfiler.netOn)
                             window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */
                         if (window._lmHooks && window._lmHooks.has('worldCommitted'))
                             window._lmHooks.emit('worldCommitted', { conn: self, cells: self.playerCells, pop: senpaPop });
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         if (senpaPop && window._lmMobileBrowserFeedback)
                             window._lmMobileBrowserFeedback('virus');
                         // Anti-cheat answer the module stashes on CanvasCaptureMediaStreamTrack (Delta senpaModuleAlloc)
@@ -679,10 +737,17 @@
                         catch (eAc9) {
                             console.warn('%c[Senpa]%c Anti-cheat answer failed:', 'color:#fa3', 'color:inherit', eAc9);
                         }
+                        if (senpaRetired || !self._lmWuSame(_rxSock, _rxSeq, senpaWorld)) {
+                            if (self._lmWuSame(_rxSock, _rxSeq) && self._lmAbortPkt)
+                                self._lmAbortPkt();
+                            return;
+                        }
                         // Death check (as the Sigmally parser)
                         if (self.removePlayerCell && !self.playerCells.length) {
                             self.play = false;
                             application.onPlayerDeath();
+                            if (!self._lmWuSame(_rxSock, _rxSeq))
+                                return;
                             /* the menu only when nothing of ours lives (lmMbDeathMenuDue) */
                             if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())
                                 application.showMenu(300);
@@ -801,6 +866,11 @@
                 }
             }
             catch (eSp) {
+                if (conn.socket !== _rxSock || (conn._connectSeq || 0) !== _rxSeq) {
+                    if (!(eSp instanceof RangeError))
+                        throw eSp;
+                    return;
+                }
                 conn._lmBadPacket('Senpa', opcode, raw.length, eSp);
             }
         },

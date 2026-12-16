@@ -1663,16 +1663,35 @@ var LmVoiceCoreLib = (function () {
             var handlePeerFailure = function () {
                 self.recoverPeer(info.id, p);
             };
-            var nTimer = setTimeout(function () {
-                if (p.negotiationTimer !== nTimer) return;
-                p.negotiationTimer = null;
-                if (self.peers.get(info.id) !== p || pc.remoteDescription) return;
-                handlePeerFailure();
-            }, isOfferer ? NEGOTIATION_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS * 2);
-            if (nTimer && typeof (nTimer as unknown as { unref?: () => void }).unref === 'function') {
-                (nTimer as unknown as { unref: () => void }).unref();
+            /* DCE-25-A6-06: an accepted SDP is not a connected media transport.
+             * Allow a separate bounded ICE/DTLS grace period, then use the existing
+             * recovery budget for this peer only. No polling or room restart. */
+            function transportConnected(): boolean {
+                if (typeof pc.connectionState === 'string') return pc.connectionState === 'connected';
+                return pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed';
             }
-            p.negotiationTimer = nTimer;
+            function clearPeerDeadline(): void {
+                if (p.negotiationTimer !== null) clearTimeout(p.negotiationTimer);
+                p.negotiationTimer = null;
+            }
+            function armPeerDeadline(ms: number, transportOnly: boolean): void {
+                clearPeerDeadline();
+                var nTimer = setTimeout(function () {
+                    if (p.negotiationTimer !== nTimer) return;
+                    p.negotiationTimer = null;
+                    if (self.peers.get(info.id) !== p || transportConnected()) return;
+                    if (!transportOnly && pc.remoteDescription) {
+                        armPeerDeadline(NEGOTIATION_TIMEOUT_MS * 2, true);
+                        return;
+                    }
+                    handlePeerFailure();
+                }, ms);
+                if (nTimer && typeof (nTimer as unknown as { unref?: () => void }).unref === 'function') {
+                    (nTimer as unknown as { unref: () => void }).unref();
+                }
+                p.negotiationTimer = nTimer;
+            }
+            armPeerDeadline(isOfferer ? NEGOTIATION_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS * 2, false);
 
             pc.ontrack = function (ev) {
                 if (self.peers.get(info.id) !== p) return;
@@ -1712,6 +1731,7 @@ var LmVoiceCoreLib = (function () {
             pc.onconnectionstatechange = function () {
                 if (self.peers.get(info.id) !== p) return;
                 if (pc.connectionState === 'connected') {
+                    clearPeerDeadline();
                     self.peerRetries.delete(info.id);
                     // #245: the negotiated camera send gets its limits (its encodings exist now)
                     capVideoSender(p.videoSender, self.videoMaxKbps, self.videoMaxFps);
@@ -1723,6 +1743,10 @@ var LmVoiceCoreLib = (function () {
                     }).catch(function () { });
                 } else if (pc.connectionState === 'failed') {
                     handlePeerFailure();
+                } else if (pc.connectionState === 'disconnected' && p.negotiationTimer === null) {
+                    /* A transient disconnect can recover. A persistent one must
+                     * not hold a previously connected peer forever. */
+                    armPeerDeadline(NEGOTIATION_TIMEOUT_MS * 2, true);
                 }
             };
             if ('oniceconnectionstatechange' in pc) {
@@ -1730,6 +1754,12 @@ var LmVoiceCoreLib = (function () {
                     if (self.peers.get(info.id) !== p) return;
                     if (pc.iceConnectionState === 'failed') {
                         handlePeerFailure();
+                    } else if (typeof pc.connectionState !== 'string' && transportConnected()) {
+                        clearPeerDeadline();
+                        self.peerRetries.delete(info.id);
+                    } else if (typeof pc.connectionState !== 'string' &&
+                        pc.iceConnectionState === 'disconnected' && p.negotiationTimer === null) {
+                        armPeerDeadline(NEGOTIATION_TIMEOUT_MS * 2, true);
                     }
                 };
             }

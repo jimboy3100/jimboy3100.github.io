@@ -29,6 +29,11 @@
         _lmSkinQueueBytesMax: 32 * 1048576,
         /* a decode not settled after this many ms is given up for its picture (uploadSkinTexture) */
         _lmSkinDecodeMs: 5000,
+        /* Bound ready jobs and native reservations together. Keep 16 places for video and
+         * another 16 for our players; a refused optional upload is asked for by a later draw. */
+        _lmSkinQueueRoom(own, video) {
+            return (this._lmSkinReady ? this._lmSkinReady.length : 0) + (this._lmSkinBmpN || 0) < (own ? 256 : video ? 240 : 224);
+        },
         _lmQueueSkinUpload(node, key, own) {
             if (!node) return false;
             /* a cell frame decodes its own part of its picture, at its size, cut to its circle: all
@@ -42,6 +47,7 @@
             var canvas = !bitmap && typeof HTMLCanvasElement !== 'undefined' && node instanceof HTMLCanvasElement && node.width > 0 && node.height > 0;
             var sync = !bitmap && !canvas && (node.width > 0 && node.height > 0 || /* undefined on a canvas: > 0 is false then */ /** @type {number} */ ((node.naturalWidth) as number) > 0 && /** @type {number} */ ((node.naturalHeight) as number) > 0);
             if (!bitmap && !canvas && !sync) return false;
+            if (!this._lmSkinQueueRoom(own, false)) return true;
             var size = this.glSkinTexSize || 512;
             /* same intermediate size as before: the cacheSkin canvas (512 / graphics) */
             var w = cell && cell.depth > 0 ? cell.depth : size;

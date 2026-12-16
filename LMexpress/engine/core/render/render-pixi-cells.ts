@@ -280,15 +280,8 @@
         },
         /* a restored context: the arrays and the upload program are made again (next frame) */
         _lmPixiSkinsReset() {
-            /* the PixiJS sources of the arrays are destroyed (else they stay in PixiJS's texture list) */
-            var ss = this._lmSkinSrc;
-            if (ss) for (var i = 0; i < ss.length; i++) { try { if (ss[i]) ss[i]!.destroy(); } catch (e) { } }
-            this.glSkinArray = null;
-            this.glSkinArray2 = null;
-            this._lmSkinSrc = null;
-            this.glSkinMap = {};
-            this.glSkinNodeMap = new WeakMap();
-            this._glSkinLayers = null;
+            /* Use the same teardown owner for restore, quality changes and backend retirement. */
+            this._lmGlSkinRelease();
             this._lmSkinPut = null;
         },
         /* P7, ordered mode. The frames canUseWebGLScene hands to Canvas2D for the order of what is

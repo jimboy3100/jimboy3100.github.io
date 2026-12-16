@@ -654,6 +654,28 @@ function verifyLazy() {
             assert(actionErrors.some((m) => m.indexOf('x.action') >= 0 && m.indexOf('first') >= 0), '#253 RC-09: the action error is reported as that action\'s');
         });
     }).then(() => {
+        /* DCE-25-A6-07: a reentrant action joins the existing queue, and
+         * reentrant prepare settles with that drain rather than starting a load. */
+        const order = [];
+        let available = false, finish, loads = 0;
+        let prep;
+        const reentrant = lazy(() => { loads++; return new Promise(r => { finish = r; }); }, () => available, (a) => {
+            order.push(String(a));
+            if (a === 'first') {
+                reentrant('third');
+                prep = reentrant.prepare();
+            }
+        }, 'x.reentrant');
+        reentrant('first');
+        reentrant('second');
+        available = true;
+        finish();
+        return tick().then(async () => {
+            assert.deepEqual(order, ['first', 'second', 'third'], 'DCE-25-A6-07: reentrant queued action preserves FIFO');
+            assert.equal(loads, 1, 'reentrant prepare shares the load');
+            assert.equal(await prep, true, 'reentrant prepare settles true');
+        });
+    }).then(() => {
         /* #80 AY7.3: a failing notice (toastr.error throws) neither throws into the caller nor runs twice through .catch */
         let toastCalls = 0;
         const tctx = {

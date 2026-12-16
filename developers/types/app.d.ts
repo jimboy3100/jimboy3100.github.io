@@ -146,7 +146,7 @@ interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number; schemaCap?: number;
-    stats: { sent: number; refused: number; lost: number; retried: number; configOmitted: number }; longTasks: PerformanceObserver | null; gen: number;
+    stats: { sent: number; refused: number; lost: number; retried: number; configOmitted: number; invalidOmitted: number }; longTasks: PerformanceObserver | null; gen: number;
 }
 interface LmDiagApi {
     enabled(): boolean;

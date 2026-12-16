@@ -676,13 +676,14 @@ window._lmProfilerNet = (function () {
     var incs: LmFreezeIncident[] = [], ltObs: PerformanceObserver | null = null, ltSup = false;
     /* Long Tasks are observable without a CPU sampler. Keep a bounded history for
      * automatic world-stall summaries as well as manual recordings. */
-    var LT_MAX = 128, ltHead = 0, ltCount = 0, ltSince = 0;
+    var LT_MAX = 128, ltHead = 0, ltCount = 0, ltSince = 0, ltDroppedUntil = 0;
     var ltTimes = new Float64Array(LT_MAX), ltDurations = new Float64Array(LT_MAX);
     function ltRemember(entries: PerformanceEntry[]) {
         if (!fzOn && !diagScopeOn) return;
         for (var i = 0; i < entries.length; i++) {
             var e = entries[i]!;
             if (!Number.isFinite(e.startTime) || !Number.isFinite(e.duration) || e.duration < 50 || e.startTime < ltSince) continue;
+            if (ltCount === LT_MAX) ltDroppedUntil = Math.max(ltDroppedUntil, ltTimes[ltHead]! + ltDurations[ltHead]!);
             ltTimes[ltHead] = e.startTime; ltDurations[ltHead] = e.duration;
             ltHead = (ltHead + 1) % LT_MAX; ltCount = Math.min(LT_MAX, ltCount + 1);
             if (fzOn && e.startTime >= fzSince) ev(14, e.startTime, e.duration, 0);
@@ -798,7 +799,7 @@ window._lmProfilerNet = (function () {
         var w = snap ? snap.w : scW, h = snap ? snap.h : scH;
         if (!t0s || !t1s || !exs || !ids || !pars || !roles || !fails || !(w > 0)) return [];
         var m = w < SC_MAX ? w : SC_MAX, i = w < SC_MAX ? 0 : h;
-        var byStage: Record<number, { stageId: number; roleId: number; inc: number; ex: number; ov: number; par: number; fail: boolean; frame?: string; frameMs?: number }> = {};
+        var byStage: Record<number, { stageId: number; roleId: number; spans: number[][]; ex: number; par: number; fail: boolean; frame?: string; frameMs?: number }> = {};
         for (var k = 0; k < m; k++, i = i + 1 === SC_MAX ? 0 : i + 1) {
             var t0 = t0s[i]!, t1 = t1s[i]!;
             if (t1 < a || t0 > b) continue;
@@ -807,34 +808,36 @@ window._lmProfilerNet = (function () {
             var sid = ids[i]!, dur = t1 - t0;
             /* Child placement outside the requested interval is unknown. Use a conservative lower bound, not a proportional guess. */
             var exOverlap = Math.min(overlap, Math.max(0, (exs[i]! || 0) - (dur - overlap)));
-            outIv.push([Math.max(t0, a), Math.min(t1, b)]);
-            var nm = FZ_STAGES[sid] || ('stage-' + sid);
-            outCat['scope.' + nm] = (outCat['scope.' + nm] || 0) + exOverlap;
+            var interval = [Math.max(t0, a), Math.min(t1, b)];
+            outIv.push(interval);
             var stageRole = sid * ROLES.length + roles[i]!;
             var agg = byStage[stageRole];
             if (!agg) {
-                agg = byStage[stageRole] = { stageId: sid, roleId: roles[i]!, inc: 0, ex: 0, ov: 0, par: pars[i]!, fail: false };
-            }
+                agg = byStage[stageRole] = { stageId: sid, roleId: roles[i]!, spans: [], ex: 0, par: pars[i]!, fail: false };
+            } else if (agg.par !== pars[i]) agg.par = -1;
             var measurementFrame = frames[i];
             if (measurementFrame && overlap > (agg.frameMs || 0)) { agg.frame = measurementFrame; agg.frameMs = overlap; }
-            agg.inc += overlap;
+            agg.spans.push(interval);
             agg.ex += exOverlap;
-            agg.ov += overlap;
             if (fails[i]) agg.fail = true;
         }
         var list: LmFreezeScopeStat[] = [];
         for (var sk in byStage) {
             if (!Object.prototype.hasOwnProperty.call(byStage, sk)) continue;
             var g = byStage[sk]!;
+            /* Reentrant/nested samples of the same stage and role share elapsed time. Count the union, not the sum of inclusive durations. */
+            var covered = intervalUnion(g.spans), exclusive = Math.min(covered, g.ex);
+            var name = FZ_STAGES[g.stageId] || ('stage-' + g.stageId);
+            outCat['scope.' + name] = (outCat['scope.' + name] || 0) + exclusive;
             var item: LmFreezeScopeStat = {
                 stage: FZ_STAGES[g.stageId] || ('stage-' + g.stageId),
                 stageId: g.stageId,
                 role: ROLES[g.roleId] || 'main',
-                inclusiveMs: r3(g.inc),
-                exclusiveMs: r3(g.ex),
-                overlapMs: r3(g.ov)
+                inclusiveMs: r3(covered),
+                exclusiveMs: r3(exclusive),
+                overlapMs: r3(covered)
             };
-            if (g.par >= 0 && FZ_STAGES[g.par]) item.parentStage = FZ_STAGES[g.par]!;
+            if (g.par >= 0 && g.par !== g.stageId && FZ_STAGES[g.par]) item.parentStage = FZ_STAGES[g.par]!;
             if (g.fail) item.failed = true;
             if (g.frame) item.measurementFrame = g.frame;
             list.push(item);
@@ -933,8 +936,8 @@ window._lmProfilerNet = (function () {
             if (!x) continue;
             fr.textureUploadsInStall += inc.fD[o + 3]!;
             iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
-            /* the scopes' places inside the callback are not recorded: a callback partly in the stall gives each its share */
-            for (k = 0; k < EXN; k++) add('frame.' + EXC[k], inc.fD[o + 4 + k]! * (cpu > 0 ? x / cpu : 0));
+            /* Aggregate phase durations have no exact position within a callback. Only their guaranteed overlap is attributable. */
+            for (k = 0; k < EXN; k++) add('frame.' + EXC[k], Math.min(x, Math.max(0, inc.fD[o + 4 + k]! - (cpu - x))));
         }
         var sock: Record<string, { messages: number; maxMs: number }> = {}, lt = { count: 0, inStall: 0, ms: 0 }, cm = { count: 0, maxGapMs: 0, ageAtStallEndMs: null as number | null };
         var tq = { slices: 0, maxDepth: 0, maxMs: 0 }, inp = { n: 0, maxDispatchMs: null as number | null, maxHandlerMs: 0 }, obMax: number | null = null, vis = 0, lastCm = 0, prevCm = 0;
@@ -1001,7 +1004,7 @@ window._lmProfilerNet = (function () {
             observer.observe({ type: 'longtask' });
         } catch (e) { ltObs = null; ltSup = false; }
     }
-    function ltStop() { if (ltObs) { try { ltObs.disconnect(); } catch (e) { } ltObs = null; } ltHead = 0; ltCount = 0; }
+    function ltStop() { if (ltObs) { try { ltObs.disconnect(); } catch (e) { } ltObs = null; } ltHead = 0; ltCount = 0; ltDroppedUntil = 0; }
     function clampN(v: unknown, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
     /* #225 PROF-R16: the incidents kept within maxIncidents now (the smallest stalls give way, counted as dropped).
      * Incidents stay across runs (each with its run and context) until reset() */
@@ -1067,7 +1070,7 @@ window._lmProfilerNet = (function () {
                     if (!ovMs) continue;
                     iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
                     for (var k = 0; k < EXN; k++) {
-                        var sv = frD[o + 4 + k]! * (cpu > 0 ? ovMs / cpu : 0);
+                        var sv = Math.min(ovMs, Math.max(0, frD[o + 4 + k]! - (cpu - ovMs)));
                         if (sv > 0) cat['frame.' + EXC[k]] = (cat['frame.' + EXC[k]] || 0) + sv;
                     }
                 }
@@ -1107,7 +1110,7 @@ window._lmProfilerNet = (function () {
             var exactTopMs = 0;
             for (var ti = 0; ti < topScopes.length; ti++) exactTopMs = Math.max(exactTopMs, topScopes[ti]!.exclusiveMs);
             var share = D > 0 ? exactTopMs / D : 0;
-            var conf: LmFreezeAnalysis['confidence'] = !exactTopMs ? 'none' : scDroppedUntil > a ? 'low' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
+            var conf: LmFreezeAnalysis['confidence'] = !exactTopMs ? 'none' : scDroppedUntil > a || ltDroppedUntil > a ? 'low' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
             return {
                 stallMs: r3(D),
                 measuredMs: r3(Math.min(measured, D)),
@@ -1168,7 +1171,7 @@ window._lmProfilerNet = (function () {
                 notes: 'times in ms from each stall start; kind 0 drawn, 1 FPS-limit skip, 2 Replay hold, 3 failed; contributors are observed overlaps, not root causes; the unattributed interval includes the idle wait for the next refresh' // i18n-ok: developer report JSON
             });
         },
-        reset: function () { pOn = false; fzDisarm(); incs = []; fzDrop = 0; frH = 0; frW = 0; evH = 0; evW2 = 0; scReset(); fzSince = performance.now(); if (diagScopeOn) diagSince = fzSince; ltHead = 0; ltCount = 0; ltSince = fzSince; }
+        reset: function () { pOn = false; fzDisarm(); incs = []; fzDrop = 0; frH = 0; frW = 0; evH = 0; evW2 = 0; scReset(); fzSince = performance.now(); if (diagScopeOn) diagSince = fzSince; ltHead = 0; ltCount = 0; ltDroppedUntil = 0; ltSince = fzSince; }
     };
     /** @type {LmClientNet} */
     var api: LmClientNet = {

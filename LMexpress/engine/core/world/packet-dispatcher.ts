@@ -988,6 +988,7 @@
                     if (this._lmRejectPkt) this._lmRejectPkt();
                     return;
                 }
+                var _gxSock = this.socket, _gxSeq = this._connectSeq || 0, _gxWorld = this.indexedCells;
                 this.garixTabID1 = gTabCount >= 1 ? data.getUint32(s, true) : 0;
                 this.garixTabID2 = gTabCount >= 2 ? data.getUint32(s + 4, true) : 0;
                 console.log('%c[Garix]%c DualInfo: tabs=' + gTabCount + ' tabID1=' + this.garixTabID1 + ' tabID2=' + this.garixTabID2, 'color:#f8a', 'color:inherit');
@@ -998,11 +999,12 @@
                         if (gc && !gc.removed && !gc.isPlayerCell && !gc.isFood && !gc.isVirus && gc._garixAccountID &&
                             (gc._garixAccountID === this.garixTabID1 || gc._garixAccountID === this.garixTabID2)) {
                             this._lmGarixOwnAdopt(gc, gc.color || null);
+                            if (!this._lmWuSame(_gxSock, _gxSeq, _gxWorld)) return;
                         }
                     }
                 }
                 // Garix ping keepalive is started in onOpen (server disconnects after 8s without opcode 200)
-                if (!this.garixPingInterval) this._startGarixPing();
+                if (this._lmWuSame(_gxSock, _gxSeq, _gxWorld) && !this.garixPingInterval) this._startGarixPing();
             } else {
                 /* agar.io: friend gone, hide the Facebook friend arrow (was a
                  * second, unreachable case 161 label). */

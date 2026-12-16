@@ -5141,6 +5141,17 @@ groups.on() && (() => {
     lm._lmOp16(pkt);
     const accepted = lm._lmND.worldApplied && lm._lmND.wMsgAt === 9000 && lm._reconnAttempts === 0 && lm._reconnStartTime === 0 && marks.join() === 'lm:first-world-update';
     check('#146 B38: a rejected world update marks no world applied and keeps the reconnect budget; an accepted one marks it and resets the budget', rejected && accepted, JSON.stringify({ rejected, accepted, nd: lm._lmND, att: lm._reconnAttempts, marks }));
+    /* DCE-25-A2-08: stale/ended diagnostic owners cannot advance world readiness or reset retry budget. */
+    const oldMarks = marks.length;
+    lm._reconnAttempts = 6;
+    lm._reconnStartTime = 1000;
+    Object.assign(lm._lmND, { live: true, seq: 2, wMsgAt: 50, worldApplied: false });
+    lm._lmWuRx();
+    const stale = lm._lmND.wMsgAt === 50 && !lm._lmND.worldApplied && lm._reconnAttempts === 6;
+    Object.assign(lm._lmND, { live: false, seq: 3, wMsgAt: 50, worldApplied: false });
+    lm._lmWuRx();
+    check('DCE-25-A2-08 stale and ended world readiness cannot change retry budget', stale && lm._lmND.wMsgAt === 50 && !lm._lmND.worldApplied && lm._reconnAttempts === 6 &&
+        lm._reconnStartTime === 1000 && marks.length === oldMarks);
 })();
 /* #146 foundation, RA-01-03 / RA-04-02 / RA-04-03: exercise the emitted production
  * receive→stream→guard→dispatch→world orchestration and real LZ4 JS decoder.
@@ -5403,6 +5414,22 @@ groups.on() && (() => {
         lm['_lmLastRxOp'] === undefined &&
         lm['_lmLastTxOp'] === undefined, JSON.stringify(closeEv));
     const closeLogOk = logs.some((l) => /phase=pre-241/.test(l) && /seq=4/.test(l) && /tx254=true/.test(l) && /rx241=false/.test(l) && !/token/i.test(l));
+    /* DCE-25-A2-06: the private close report agrees with the actual exhausted/retry decision. */
+    closeEvidence.length = 0;
+    lm.flushCellsData = () => { };
+    lm.serverType = 'expandingland';
+    lm.integrity = false;
+    lm.connectionIntegrity = false;
+    lm.ws = 'wss://example.test/';
+    lm._reconnAttempts = 8;
+    lm._reconnStartTime = nowRef.ms - 1000;
+    lm.onClose({ code: 1006, wasClean: false });
+    const stopped = closeEvidence[0]?.['next'] === 'stop' && !lm._reconnTimer;
+    closeEvidence.length = 0;
+    lm._reconnAttempts = 2;
+    lm._reconnStartTime = nowRef.ms - 1000;
+    lm.onClose({ code: 1006, wasClean: false });
+    check('DCE-25-A2-06 private retry report agrees with actual budget outcome', stopped && closeEvidence[0]?.['next'] === 'retry' && !!lm._reconnTimer);
     check('#81 CE-11: phase classification, non-secret close log, stability readiness gate and deferred world reset', phConnecting === 'connecting' && phHandshakeFail === 'handshake-sends-failed' && phPre241 === 'pre-241' &&
         phKeyFail === 'key-generation-failed' && phPreWorld === 'pre-world' && phActive === 'active' &&
         silentNotReset && wuDeferredReset && closeLogOk, JSON.stringify({ phConnecting, phHandshakeFail, phPre241, phKeyFail, phPreWorld, phActive, silentNotReset, wuDeferredReset, closeLogOk }));
@@ -10864,9 +10891,11 @@ groups.on() && (function teamRelayTransports() {
     };
     const lmWave = () => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
     const lmPos = () => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
-    function page(on, altUrl, clock) {
+    function page(on, altUrl, clock, beforeConstruct) {
         const made = [], timers = [], logs = [], toasts = [], got = [];
         function NativeWs(url, protocols) {
+            if (beforeConstruct)
+                beforeConstruct(String(url));
             this.url = String(url);
             this.protocols = protocols;
             this.readyState = 0;
@@ -10921,6 +10950,45 @@ groups.on() && (function teamRelayTransports() {
         const recv = (s, h) => { if (s.onmessage)
             s.onmessage({ data: bytes(h) }); };
         return { made, logs, toasts, got, relay, C, win, fire, open, recv, timers };
+    }
+    /* DCE-25-A6-08: a constructor exception has no socket/onclose owner.
+     * The role's own retry survives; the healthy role must not restart. */
+    {
+        let altFailures = 0;
+        const p = page(false, undefined, undefined, url => {
+            if (url.indexOf('team-ws') >= 0 && altFailures++ === 0)
+                throw new Error('synthetic constructor failure');
+        });
+        const primary = p.made[0];
+        p.open(primary);
+        p.recv(primary, '0092100000');
+        let escaped = false;
+        try {
+            p.relay.send(new Uint8Array([43, 2]).buffer);
+        }
+        catch (_) {
+            escaped = true;
+        }
+        const pending = p.made.length === 1;
+        p.fire(5000);
+        const recovered = p.made.length === 2 && p.made[0] === primary && primary.readyState === 1;
+        p.relay.close();
+        let initialCalls = 0;
+        const q = page(false, '', undefined, () => {
+            if (++initialCalls === 1)
+                throw new Error('synthetic initial failure');
+        });
+        const initialPending = q.made.length === 0;
+        q.fire(5000);
+        const initialRecovered = q.made.length === 1;
+        q.relay.close();
+        let cancelledCalls = 0;
+        const r = page(false, '', undefined, () => { cancelledCalls++; throw new Error('synthetic constructor failure'); });
+        r.relay.close();
+        r.fire(5000);
+        r.fire(10000);
+        const cancelled = cancelledCalls === 1 && r.made.length === 0;
+        check('DCE-25-A6-08: failed relay creation retries its own role, initial failure recovers, teardown cancels pending retry', !escaped && pending && recovered && initialPending && initialRecovered && cancelled, JSON.stringify({ escaped, pending, recovered, initialPending, initialRecovered, cancelled }));
     }
     /* Legacy /ws golden trace: identical regardless of obsolete relayDeltaV7 = false/true (#184 SOCK-13) */
     for (const obsoleteSetting of [false, true]) {
@@ -14256,6 +14324,48 @@ groups.on() && (function teamRelayTransports() {
         const offers = oSig.filter((s) => s.description && s.description.type === 'offer').length;
         const offererBounded = offers === 3 && pcs.length === pc1 + 3 && om.peers.size === 0 && oErr.indexOf('lmx.vr.peerFailed') !== -1;
         om.leave();
+        /* DCE-25-A6-06: accepted SDP without an established media transport
+         * retains a bounded deadline; only that peer is rebuilt. */
+        {
+            const mesh = mkMesh([], []);
+            mesh.listen();
+            mesh.applyRoster({ ...ros('a1', 'z9'), peers: [
+                    { id: 'a1', mode: 'listen', nick: 'Me' },
+                    { id: 'z9', mode: 'speak', nick: 'Stuck' },
+                    { id: 'z8', mode: 'speak', nick: 'Healthy' }
+                ] });
+            await tick();
+            mesh.receive({ epoch: 'e7', peer: 'z9', description: { type: 'answer', sdp: 'v=0' } });
+            mesh.receive({ epoch: 'e7', peer: 'z8', description: { type: 'answer', sdp: 'v=0' } });
+            await tick();
+            const stuck = mesh.peers.get('z9').pc;
+            const healthy = mesh.peers.get('z8').pc;
+            stuck.connectionState = 'connecting';
+            stuck.iceConnectionState = 'checking';
+            healthy.connectionState = 'connected';
+            healthy.iceConnectionState = 'connected';
+            healthy.onconnectionstatechange();
+            pN.fire(15000);
+            const grace = !stuck.rec.closed;
+            pN.fire(30000);
+            const isolated = stuck.rec.closed && !healthy.rec.closed &&
+                mesh.peers.get('z8').pc === healthy && !mesh.peers.has('z9');
+            pN.fire(800);
+            const replaced = mesh.peers.has('z9') && mesh.peers.get('z9').pc !== stuck;
+            /* A recovered disconnect must not rebuild; a persistent one must. */
+            healthy.connectionState = 'disconnected';
+            healthy.onconnectionstatechange();
+            healthy.connectionState = 'connected';
+            healthy.onconnectionstatechange();
+            pN.fire(30000);
+            const transient = !healthy.rec.closed;
+            healthy.connectionState = 'disconnected';
+            healthy.onconnectionstatechange();
+            pN.fire(30000);
+            const persistent = healthy.rec.closed && !mesh.peers.has('z8');
+            mesh.leave();
+            check('DCE-25-A6-06: SDP accepted but transport stuck uses existing peer-only recovery, transient disconnect recovers and persistent disconnect retires', grace && isolated && replaced && transient && persistent, JSON.stringify({ grace, isolated, replaced, transient, persistent }));
+        }
         pN.relay.close();
         check('#192 VR-N07: missing offer/answer is a bounded negotiation failure (offerer re-offers at most twice); an offer during the answerer rebuild backoff is answered at once', answererRecovered && offererBounded, JSON.stringify({ answererRecovered, firstRebuildArmed, answers, offererBounded, offers, pcs: pcs.length - pc1, oErr }));
     })());
@@ -22368,15 +22478,17 @@ groups.on() && (() => {
                     onPlayerSpawn() { gxFx.push('onSpawn'); }
                 },
                 _lmHooks: { emit(ev) { gxFx.push('hook:' + ev); } },
-                lmIdxOf: () => 0, legendmod: gxLm, LM: gxLm, ogario: gxLm
+                lmIdxOf: () => -1, legendmod: gxLm, LM: gxLm, ogario: gxLm
             };
             gxCtx['window'] = gxCtx;
             vm.createContext(gxCtx);
             vm.runInContext(oclJs, gxCtx);
+            let staleOwnAdds = 0;
+            gxLm['_lmOwnCellAdded'] = () => { staleOwnAdds++; };
             const gxAdopt = vm.runInContext('({' + sourceAst.symbols(rd('LMexpress/engine/core/world/private-world-updates.js'), 'private-world-updates.js').symbol('_lmGarixOwnAdopt') + '})', gxCtx);
             gxAdopt._lmGarixOwnAdopt.call(gxLm, { id: 7 }, '#ff0000');
             check('#253 ROOT-A02-04: Garix starts P1\'s life through the shared owner: a connection replaced by the menu hide gets no spawn or bots, and no acknowledgement (Garix sends none)', gxFx.join() === 'endsSpec,hideMenu' && gxLm['_lmLife'] === 1 && gxLm['_lmSpawnRetrySeq'] === undefined &&
-                gxCtx['userBots'].isAlive === false, JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
+                gxCtx['userBots'].isAlive === false && staleOwnAdds === 0, JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
             const regCbs = [];
             const ops22 = [];

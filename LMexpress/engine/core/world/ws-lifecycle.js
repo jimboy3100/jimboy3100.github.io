@@ -31,10 +31,11 @@
             }
         },
         /* Connection timing (Date.now(), 0 before the first one of this connection):
-         * lastPacketReceived - any packet reached handleMessage (a ping reply or a broken one too);
-         * lastValidPacket - a packet handled without a parse error (not a cut-short world update);
-         * lastSuccessfulWorldUpdate - a world update (16, or 255 holding 16) read whole: the same
-         * time as _lmLastWorldUpdate (freeze detector, Full Map freshness), only another name. */
+         * lastPacketReceived - any packet reached handleMessage (not raw arrival; direct adapters bypass it);
+         * lastValidPacket - an accepted packet through that guard, not an actual committed world update;
+         * _lmND.msgAt / wMsgAt - monotonic callback / accepted-or-intentionally-held world traffic;
+         * lastSuccessfulWorldUpdate - actual committed-world timestamp (_lmLastWorldUpdate).
+         * Do not compare the wall and monotonic clocks directly. */
         get lastSuccessfulWorldUpdate() {
             return this._lmLastWorldUpdate || 0;
         },
@@ -101,17 +102,19 @@
         /* a world update packet (opcode 16, Senpa 20) was received and accepted, or held back on purpose
          * (the multibox hold, the spawn transit); never for one the parser rejected (#146 LM-B38) */
         _lmWuRx() {
-            var d = /** @type {LmNetDiag} */ (this._lmND); /* the callers check it */
+            var d = this._lmND;
+            /* Accepted/held traffic is useful to the live gate only for its own connection.
+             * It is not proof of a committed cell-world update (_lmLastWorldUpdate). */
+            if (!d || !d.live || (d.seq && d.seq !== (this._connectSeq || 0)))
+                return;
             d.wMsgAt = d.msgAt;
-            if (d.live && (!d.seq || d.seq === (this._connectSeq || 0))) {
-                if (!d.worldApplied) {
-                    try {
-                        performance.mark('lm:first-world-update');
-                    }
-                    catch (eMark) { }
+            if (!d.worldApplied) {
+                try {
+                    performance.mark('lm:first-world-update');
                 }
-                d.worldApplied = true;
+                catch (eMark) { }
             }
+            d.worldApplied = true;
             /* Complete deferred stability retry reset if world traffic arrives after delay elapsed. */
             if ((this._reconnAttempts || 0) > 0 && !this._reconnStabilityTimer && this._connOpenTime) {
                 var _wuDelay = this.serverType === 'deltio' ? 30000 : 5000;
@@ -326,6 +329,16 @@
             }
             /* #264 DCE-03 / DCE-14: main game socket refused or closed abnormally — capture full pre-reset close evidence */
             var _lmCloseOwned = !_lmCloseIntent || typeof this._lmConnOwns !== 'function' || this._lmConnOwns(_lmCloseIntent);
+            /* Choose the private retry outcome once, after cleanup/intent checks. The report and
+             * the actual retry share this decision; reporting time cannot change its duration cap. */
+            var _lmPrivateRecovery = _isPrivateServer && !_lmOutdated && !_lmSuperseded && _lmCloseOwned;
+            var _lmRetryAt = _lmPrivateRecovery ? Date.now() : 0;
+            var _lmRetryStart = this._reconnStartTime || _lmRetryAt;
+            var _lmRetryElapsed = _lmRetryAt - _lmRetryStart;
+            var _lmRetryMax = this.serverType === 'deltio' ? 10 : 8;
+            var _lmRetryTimedOut = _lmRetryElapsed > (this.serverType === 'deltio' ? 300000 : 120000);
+            var _lmRetryAllowed = !_lmRetryTimedOut && (this._reconnAttempts || 0) < _lmRetryMax;
+            var _lmMasterPending = this.integrity && window.master && typeof window.master.onDisconnect === 'function' && !_isPrivateServer && !_lmRoomWs && !_lmSuperseded;
             if (this === window.legendmod && !_lmSuperseded && _lastHost !== 'imsolo.pro.replay' && typeof window.lmDiagCode === 'function') {
                 var _lmCc = t && typeof t.code === 'number' ? t.code : -1;
                 var _lmClean = t && typeof t.wasClean === 'boolean' ? (t.wasClean ? 'yes' : 'no') : 'unknown';
@@ -361,9 +374,16 @@
                     openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
-                    ren: _lmRen,
-                    next: _lmOutdated ? 'outdated' : (_isPrivateServer && _lmCloseOwned) ? 'retry' : 'none'
+                    ren: _lmRen
                 };
+                if (_lmOutdated)
+                    _lmConnEv['next'] = 'outdated';
+                else if (_lmPrivateRecovery)
+                    _lmConnEv['next'] = _lmRetryAllowed ? 'retry' : 'stop';
+                else if (!_lmMasterPending)
+                    _lmConnEv['next'] = 'none';
+                /* The master decides its own recovery below. Omit an unknown outcome rather than
+                 * report "none" for a master reconnect. Its actual give-up transition reports stop. */
                 if (_lmCloseOpenAt)
                     _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
                 if (_lmCloseVisAt)
@@ -413,7 +433,7 @@
             /* ── Private server auto-reconnect with proper backoff ── */
             /* #232 ARCH-R09: only while the closed connection's intent still owns the connection (above); the
              * master path keeps its own generation checks (onDisconnect's delayed retries) */
-            if (_isPrivateServer && !_lmOutdated && !_lmSuperseded && _lmCloseOwned) {
+            if (_lmPrivateRecovery) {
                 this._lmReconnIntent = _lmCloseIntent;
                 /* Cancel any pending reconnect timer to prevent parallel chains */
                 if (this._reconnTimer) {
@@ -423,14 +443,12 @@
                 if (!this._reconnAttempts)
                     this._reconnAttempts = 0;
                 if (!this._reconnStartTime)
-                    this._reconnStartTime = Date.now();
+                    this._reconnStartTime = _lmRetryStart;
                 /* Total duration cap: give up after N minutes of continuous reconnecting */
-                var _reconnElapsed = Date.now() - this._reconnStartTime;
-                var _isDeltioReconn = this.serverType === 'deltio';
-                var _RECONN_MAX_DURATION = _isDeltioReconn ? 300000 : 120000; /* delt.io: 5 min, others: 2 min */
+                var _reconnElapsed = _lmRetryElapsed;
                 /* 8 retries (1+2+4+8+16+30+30+30 s) reach the 2-minute cap; 5 gave up after about 31 s */
-                var maxAttempts = _isDeltioReconn ? 10 : 8;
-                if (_reconnElapsed > _RECONN_MAX_DURATION) {
+                var maxAttempts = _lmRetryMax;
+                if (_lmRetryTimedOut) {
                     console.log(consoleMsgLM + ' Auto-reconnect timed out after ' + Math.round(_reconnElapsed / 1000) + 's — server appears offline');
                     this._reconnAttempts = 0;
                     this._reconnStartTime = 0;
@@ -443,7 +461,7 @@
                     /* #146 LM-B39: no early return: the close ends below (connectionCloseEnd) as an
                      * exhausted attempt count does */
                 }
-                else if (this._reconnAttempts < maxAttempts) {
+                else if (_lmRetryAllowed) {
                     this._reconnAttempts++;
                     /* first retry after ~1 s (was 3 s), doubling up to 30 s; +-20% jitter so a
                      * server restart is not hit by every player in the same instant */

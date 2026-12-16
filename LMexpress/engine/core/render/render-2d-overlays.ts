@@ -543,13 +543,15 @@
                 /* the hook of screenshot mode (LMexpress/modules/smalltools.js afterFrame) runs right
                  * after the frame, also when it throws (the error still goes to the handler below) */
                 var _lmAf = window._lmAfterFrame;
-                var _lmPrepared = false;
+                var _lmPrepared = false, _lmPrepMissing = false;
                 drawRender._lmOuterTiming = true;
                 var _lmFzFrame = 0;
                 try { if (_lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope) _lmFzFrame = _lmFzDiag.enterScope(3, 0); } catch (e) { }
                 try {
-                    drawRender.renderFrame();
-                    _lmPrepared = true;
+                    /* An explicit false means the required Canvas2D input was unavailable.
+                     * A normal legacy void return still means preparation completed. */
+                    _lmPrepMissing = drawRender.renderFrame() === false;
+                    _lmPrepared = !_lmPrepMissing;
                 } finally {
                     try { if (_lmFzDiag && _lmFzDiag.leaveScope) _lmFzDiag.leaveScope(_lmFzFrame, !_lmPrepared); } catch (e) { }
                     drawRender._lmOuterTiming = false;
@@ -582,6 +584,9 @@
                                         drawRender._lmPixiFail(_lmPxE);
                                     }
                                 }
+                            } else if (_lmPrepMissing) {
+                                /* Missing shared 2D input is not a Pixi backend failure. */
+                                _lmP.prepareErr = 0;
                             } else {
                                 _lmP.prepareErr = (_lmP.prepareErr || 0) + 1;
                                 if (_lmP.prepareErr >= 3 && !_lmP.lost && typeof drawRender._lmPixiFail === 'function') {

@@ -140,15 +140,25 @@
             raw[0] = /** @type {Uint8Array} */ (conn.sigOpcodeMapInverse)[raw[0]]; /* set with sigHandshakeDone */
             var data = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
             var opcode = data.getUint8(0);
+            var _rxSock = conn.socket, _rxSeq = conn._connectSeq || 0;
             /* the parsers ran outside handleMessage's guard: a cut packet threw out of onmessage */
             try {
                 switch (opcode) {
-                    case 16:
+                    case 16: {
                         // Sigmally cell update (different format from agar.io)
                         /* only an accepted update is world traffic (#146 LM-B38: false, an incomplete one) */
-                        if (conn._handleSigmallyCellUpdate(data) && conn._lmND)
-                            conn._lmWuRx();
+                        var rejected = conn._lmWuBadN, aborted = conn._lmAbortedPktN || 0;
+                        var applied = conn._handleSigmallyCellUpdate(data);
+                        if (conn.socket !== _rxSock || (conn._connectSeq || 0) !== _rxSeq)
+                            return;
+                        if (applied) {
+                            if (conn._lmND)
+                                conn._lmWuRx();
+                        }
+                        else if (conn._lmWuBadN === rejected && (conn._lmAbortedPktN || 0) === aborted && conn._lmAbortPkt)
+                            conn._lmAbortPkt();
                         break;
+                    }
                     case 17: {
                         // Viewport: same as agar.io — Float32 x, y, scale
                         if (data.byteLength < 13) {
@@ -261,6 +271,11 @@
                 }
             }
             catch (eSg) {
+                if (conn.socket !== _rxSock || (conn._connectSeq || 0) !== _rxSeq) {
+                    if (!(eSg instanceof RangeError))
+                        throw eSg;
+                    return;
+                }
                 conn._lmBadPacket('Sigmally', opcode, raw.length, eSg);
             }
         },
