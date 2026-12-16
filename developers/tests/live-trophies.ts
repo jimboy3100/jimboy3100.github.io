@@ -324,6 +324,31 @@ async function runtimeTests(): Promise<void> {
             reports.join() === 'challenges.ledger-failed:final-write',
             { final: final.status, reason: final.reason, attempts, at, reports });
     }
+    /* DCE-25-A6-10: IndexedDB transaction acquisition may throw before it
+     * returns a promise. The write owner must still release its in-flight slot. */
+    {
+        const c = fixtureContext(), rt = runtimeOf(c), day = await loadFixture(c);
+        const st = memoryStore(), sched = scheduler(), shown: Award[] = [];
+        const write = st.write.bind(st);
+        let attempts = 0, rejectSync = true;
+        st.write = w => {
+            attempts++;
+            if (rejectSync) throw new Error('InvalidStateError');
+            return write(w);
+        };
+        const tracker = trackerFor(rt, day, st, sched, shown);
+        await tracker.ready;
+        for (let i = 0; i < 10; i++) tracker.push(ev({ kind: 'eat', target: 'food', id: i, mass: 1, eater: 1 }));
+        await sched.flush(1);
+        const failed = tracker.view().status === 'saveFailed' && shown.length === 0 && st.awardMap.size === 0;
+        rejectSync = false;
+        await sched.flush();
+        const recovered = tracker.view().status === 'tracking' && shown.length === 1 && st.awardMap.size === 1 && attempts >= 2;
+        await tracker.stop();
+        check('DCE-25-A6-10: synchronous transaction failure releases write ownership; retry commits pending award exactly once',
+            failed && recovered && shown.length === 1 && st.awardMap.size === 1 && sched.tasks.length === 0,
+            { failed, recovered, attempts, shown: shown.length, status: tracker.view().status });
+    }
     /* two writers (two tabs): the stale one stops, no lost update */
     const tA = trackerFor(L4, day4, st4, sched4, []), tB = trackerFor(L4, day4, st4, sched4, []);
     await tA.ready; await tB.ready;
