@@ -9009,6 +9009,13 @@ if (groups.on()) {
     const lateClosed = !goLate.shown();
     /* #270 RESP-11: the graph's theme hook and the best row refresh go with the card */
     const lateCleaned = goLate.hooks() === 0 && goLate.conn['_lmRefreshBestRow'] === undefined;
+    const goPersistent = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false });
+    goPersistent.fire();
+    goPersistent.fire();
+    check('Game Over stays open without interaction, even after all scheduled callbacks', goPersistent.shown());
+    goPersistent.close();
+    goPersistent.fire();
+    check('Game Over still closes on X', !goPersistent.shown());
     const goFade = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false });
     goFade.close();
     goFade.conn['_lmLife'] = 3;
