@@ -1123,6 +1123,57 @@ const msgText = (html) => {
         shownAt.push(tp ? tp.skinURL : '?');
     }
     check('bhskinurl AgarTool: a skin that is no loadable skin URL (data:, a word, a malformed host) keeps the player\'s last good skin and its nick entry', shownAt.every((s) => s === goodAt) && cachedAt.length === 1 && cachedAt[0] === 'Original=' + goodAt, JSON.stringify({ shownAt, cachedAt }));
+    /* AgarTool skins: the agar.io skin name (player field, update flag 4) was read and dropped; it is now the row's game
+     * skin (_lmGameSkin, the relay's flag 16 path to customSkinKey), a value that is no skin name keeps the last good one.
+     * An emptied skin URL kept the old picture; it now clears the row's skinURL and the nick entries agartool.js set (a
+     * foreign entry stays). A player on the relay too: the relay row takes AgarTool's skin only while it has none */
+    {
+        const rowsS = appT.teamPlayers;
+        const rowP = () => rowsS.find((p) => p.id === 'at:p');
+        const map = { 'Original': goodAt, 'Original#000000': goodAt, 'Other': goodAt };
+        appT['customSkinsMap'] = map;
+        appT['vanillaSkinKeys'] = {};
+        appT['_lmSkinKeys'] = (n, c, h) => ({ cn: n, n0: n + '#000000', c0: n + '#000000', hx: h, nh: n + h, ch: n + h, col: c, nc: n + c });
+        const names = [];
+        for (const nm of ['%doge', 'https://i.imgur.com/x.png', 'a b', '']) {
+            msg([0xc8].concat(le(1, 2), str('p'), [4], str(nm)));
+            syncTeam();
+            names.push(String(rowP() && rowP()._lmGameSkin));
+        }
+        msg([0xc9].concat(str('jn'), str('Joiner'), str(''), str('skin_custom_ab1'), [0], le(0, 4), le(0, 4), le(0, 4), str('{}')));
+        syncTeam();
+        const joinGame = (rowsS.find((p) => p.id === 'at:jn') || { _lmGameSkin: '?' })._lmGameSkin;
+        AT._test.state.members.delete('jn');
+        msg([0xc8].concat(le(1, 2), str('p'), [2], str('')));
+        syncTeam();
+        const cleared = rowP() ? rowP().skinURL : '?';
+        const mapLeft = Object.keys(map).sort().join();
+        msg([0xc8].concat(le(1, 2), str('p'), [2], str(goodAt)));
+        syncTeam();
+        const restored = rowP() ? rowP().skinURL : '?';
+        /* relay rows 141 (no skin) and 142 (its own skin); AgarTool copies q (of 141) and r (of 142) */
+        const atSkin2 = 'https://i.imgur.com/atSkin2.png', relayOwn = 'https://i.imgur.com/relayOwn.png';
+        rowsS.push({ id: 141, nick: 'Rel', skinURL: '', _lmGameSkin: '' }, { id: 142, nick: 'Rel2', skinURL: relayOwn, _lmGameSkin: '%own' });
+        msg([0xc9].concat(str('q'), str('Rel'), str(atSkin2), str('%cat'), [0], le(0, 4), le(0, 4), le(0, 4), str('{"wss://chat.delt.io/ws":141}')));
+        msg([0xc9].concat(str('r'), str('Rel2'), str(atSkin2), str('%cat'), [0], le(0, 4), le(0, 4), le(0, 4), str('{"wss://chat.delt.io/ws":142}')));
+        syncTeam();
+        const r141 = rowsS.find((p) => p.id === 141), r142 = rowsS.find((p) => p.id === 142);
+        const given = r141.skinURL + '|' + r141._lmGameSkin, kept = r142.skinURL + '|' + r142._lmGameSkin;
+        const copyRows = rowsS.filter((p) => p.id === 'at:q' || p.id === 'at:r').length;
+        msg([0xc8].concat(le(1, 2), str('q'), [6], str(''), str('')));
+        syncTeam();
+        const relayCleared = r141.skinURL + '|' + r141._lmGameSkin;
+        AT._test.state.members.delete('q');
+        AT._test.state.members.delete('r');
+        for (let i = rowsS.length - 1; i >= 0; i--)
+            if (typeof rowsS[i].id === 'number')
+                rowsS.splice(i, 1);
+        syncTeam();
+        for (const k of ['customSkinsMap', 'vanillaSkinKeys', '_lmSkinKeys'])
+            delete appT[k];
+        check('AgarTool skins: an official skin name is the row\'s game skin (a URL or a name with a space keeps the last good one, empty clears it; a joining player\'s too); an emptied skin URL clears the row and the nick entries agartool.js set (another stays); a relay row without a skin takes AgarTool\'s, one with its own keeps it, and AgarTool\'s clear empties only what it gave', names.join() === '%doge,%doge,%doge,' && joinGame === 'skin_custom_ab1' && cleared === '' && mapLeft === 'Other' && restored === goodAt &&
+            given === atSkin2 + '|%cat' && kept === relayOwn + '|%own' && copyRows === 0 && relayCleared === '|', JSON.stringify({ names, joinGame, cleared, mapLeft, restored, given, kept, copyRows, relayCleared }));
+    }
     /* owner 2026-12-14: the selected AgarTool player leaving the team list (here the room change below) clears the
      * Team Target at once (setTargetStatus(0), as readPlayerRemove), not at the next team tick */
     const tgCleared = [];

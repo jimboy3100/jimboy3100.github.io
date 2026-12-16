@@ -716,6 +716,10 @@ interface LmTeamMateExtra {
     _lmOriI?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
+    /* the skin URL and agar.io skin name agartool.js gave this row (its own, or a relay row without a skin of its own):
+     * an emptied AgarTool skin clears only these */
+    _lmAtSkin?: string;
+    _lmAtGame?: string;
     /* an Agarbot.ovh player (modules/ovh.js), not a relay teammate */
     _lmOvh?: boolean;
     /* an AgarTool or Agarbot.ovh player whose frame is not known yet: its team list row stays, the minimap
