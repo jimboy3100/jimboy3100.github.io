@@ -1268,7 +1268,7 @@ window.connectionBots = {
         /** @type {LMBotsWorkerSocket} */
         var ws;
         try {
-            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js?v=' + (window.OgVer || ''));
+            ws = new window.LMBotsWorkerSocket('https://www.legendmod.ml/LMexpress/bots/botcore.js');
         }
         catch (e) {
             /* the browser cannot make the worker: a failed connection */

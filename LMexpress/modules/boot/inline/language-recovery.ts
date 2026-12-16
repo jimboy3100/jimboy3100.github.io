@@ -34,8 +34,6 @@
     const w: RecoveryWindow = window;
     const mode = document.currentScript?.getAttribute('data-lm-startup');
     if (mode !== 'current') return;
-    const en = document.querySelector<HTMLScriptElement>('script[src*="/languages/lm-en.js"]');
-    const q = en ? (/\?v=[^&#]+/.exec(en.src) || [''])[0] : '';
     function failRequired(file: string): void {
         var lm = w.LM = w.LM || {};
         var boot = lm.boot = lm.boot || {};
@@ -50,7 +48,7 @@
     function need(file: string, ok: () => boolean): boolean {
         try {
             var x = new XMLHttpRequest();
-            x.open('GET', 'https://www.legendmod.ml/languages/' + file + q, false);
+            x.open('GET', 'https://www.legendmod.ml/languages/' + file, false);
             x.send();
             if (x.status !== 200) return false;
             var s = document.createElement('script');

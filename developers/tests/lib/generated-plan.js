@@ -4,7 +4,7 @@
  * Exact outputs must exist even when unchanged, a glob output must match a present file, one output has
  * one owner (only the shared userscript has two), and a file marked as generated must be an output of
  * a generator: a header naming a generator is no ownership evidence. A generator's "edits" are files it
- * rewrites only in part (a content-hash ?v=, an icon sprite, a release anchor): they must exist and they
+ * rewrites only in part (plain asset references, an icon sprite, a release anchor): they must exist and they
  * start its check like an output, but they give no ownership, so several generators and the file's owner
  * may edit one page. A generator with history "full" needs the whole Git history: a shallow clone skips it. */
 'use strict';

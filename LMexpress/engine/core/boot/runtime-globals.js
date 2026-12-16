@@ -1980,7 +1980,7 @@ function _lmSkinRes() {
     if (!_lmSkinResStub) {
         /* load: added by feature-loaders.js; without it the call throws into the catch */
         try { /** @type {NonNullable<LmLoader['load']>} */
-            (window._lmLoader.load)('skinResolver', 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js?v=' + (window.OgVer || ''));
+            (window._lmLoader.load)('skinResolver', 'https://www.legendmod.ml/LMexpress/engine/skinresolver.js');
         }
         catch (e) { }
         var none = function () { return ''; };

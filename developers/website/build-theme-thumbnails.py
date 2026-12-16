@@ -1,7 +1,6 @@
 """Build lossless WebP catalogue thumbnails; retain full-size PNG previews."""
 from pathlib import Path
 import argparse
-import hashlib
 import io
 import re
 from PIL import Image
@@ -50,7 +49,7 @@ for number in range(1, 28):
     total_after += len(data)
     if not args.check and (not webp.exists() or webp.read_bytes() != data):
         webp.write_bytes(data)
-    url = f"/themes/thumbnails/{number}.webp?v={hashlib.sha256(data).hexdigest()[:12]}"
+    url = f"/themes/thumbnails/{number}.webp"
     img = (r'<img src="https://www\.legendmod\.ml/themes/backgrounds/'
            + str(number) + r'\.png" id="img' + str(number) + r'"[^>]*>')
     pattern = (r'<picture><source type="image/webp" srcset="[^"]+">('

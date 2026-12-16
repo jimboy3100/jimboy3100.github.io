@@ -128,16 +128,15 @@ developers/i18n/README.md). The tests:
 - `public-url-contract.js` and `loader-contract.js`: the public URLs keep serving their classic scripts (the old
   `LMexpress/LMexpress.html` redirects to play.html), and play.html keeps its mandatory script order (also the
   `lm-loader bootstrap` block, identical in every public loader).
-- `release-identity.js`: the version strings of one release agree. Every non-hash `www.legendmod.ml` `?v=` of
-  play.html equals `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts`; every content-hash vendor
-  ref (`?v=` and 12 hex digits) of play.html and `engine/core/boot/lib-guard.ts` equals
-  sha256[0:12] of the file's LF bytes; OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a
-  shallow clone); `VERSION.txt` equals `pageVersion` of `developers/loader/userscript.ts` and
-  `extension-content.ts`; the extension manifest version equals `knowledge/extension.json`; every legendmod.ml
-  script that `LMexpress/**/*.ts` loads through `_lmLoader.load` or a `.src` assignment carries `?v=`, unless its
-  name pins a vendor version or `fixtures/release-identity-allowlist.json` lists it with a reason (an entry
-  whose load is gone or versioned fails, so the list only shrinks). A self-test on in-memory pages and sources
-  first proves that a stale play.html `?v=`, a lower OgVer, a stale vendor hash and an extra unversioned load fail.
+- `release-identity.js`: the version strings of one release agree and no first-party URL carries a `?v=` query
+  (owner rule 2026-12-16). `window.OgVer` of `LMexpress/engine/core/stats/history-badges.ts` is not lower than the
+  latest "Version 3.xxx" commit (skipped in a shallow clone); `VERSION.txt` equals `pageVersion` of
+  `developers/loader/userscript.ts` and `extension-content.ts`; the extension manifest version equals
+  `knowledge/extension.json`; no tracked page or stylesheet has a www.legendmod.ml / jimboy3100.github.io URL or a
+  relative src / href / srcset / url() with `?v=`, and no tracked TypeScript source has such a string or appends
+  `'?v='` at runtime (third-party URLs such as a YouTube `watch?v=` keep theirs), unless
+  `fixtures/release-identity-allowlist.json` lists the file with a reason (it only reports a `?v=`; a stale entry
+  fails, so the list only shrinks). A self-test on in-memory pages and sources first proves that each of these fails.
 - `generated.js`: generated files equal their generator's output (`fixtures/generated.json`; `--all` also runs
   the ones whose inputs did not change; a missing output, two owners of one output or a generated-marked file no
   generator lists fails, `lib/generated-plan.ts`; every run also rehashes the hash ledger
@@ -635,7 +634,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [reconnect](reconnect.ts) | world, app, voice | Node | Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js): |
 | [release-bump.test](release-bump.test.cts) | release | Node | The version step (developers/tools/release.js --bump, build-release G5) on a temporary copy of this checkout |
 | [release-gate.test](release-gate.test.cts) | release | Node | The release gate (developers/tools/release.js --gate / --changelog, build-release G6), in temporary git |
-| [release-identity](release-identity.ts) | loaders | Node | Release identity check: the version strings of one release agree with each other. |
+| [release-identity](release-identity.ts) | loaders | Node | Release identity check: the version strings of one release agree with each other, and no first-party URL |
 | [replaystudio](replaystudio.ts) | replay, testhelpers | Node | Replay Studio logic: packet times, bookmarks, clip cutting, .lm files and library entries. |
 | [repo-integrity](repo-integrity.ts) | loaders, vendor | Node | Repository integrity: no reference to a file that is not on the site. |
 | [secrets](secrets.ts) | architecture | Node | Secret scanning: no credential is committed to the repository (SEC-11). |

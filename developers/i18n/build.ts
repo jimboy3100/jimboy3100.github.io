@@ -111,23 +111,8 @@ function build(): LanguageProducts {
         const start = s.lastIndexOf('\n', i) + 1, end = s.indexOf('\n', i);
         return s.slice(0, start) + s.slice(end + 1);
     };
-    // Only the website runtime reads per-area revisions from its script tag.
-    // The game runtime and old pack URLs remain byte-for-byte unchanged.
-    const originalUrlFor = "function urlFor(code, bundle, host) { return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (ver ? '?v=' + ver : ''); }";
-    const siteUrlFor = [
-        'var bundleVersions = Object.create(null);',
-        '    var versionList = cs && cs.getAttribute && cs.getAttribute("data-bundle-versions");',
-        '    if (versionList) versionList.split(/\\s+/).forEach(function (part) {',
-        '        var m = /^(mod|site(?:-[a-z0-9-]+)?):([a-f0-9]{12})$/.exec(part);',
-        '        if (m) bundleVersions[m[1]] = m[2];',
-        '    });',
-        '    function urlFor(code, bundle, host) {',
-        '        var revision = bundleVersions[bundle] || ver;',
-        "        return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (revision ? '?v=' + revision : '');",
-        '    }'
-    ].join('\n');
     const siteRuntime = dropLine(dropLine(mark(runtime, 'var SITE = false; /* @SITE@ */', 'var SITE = true; /* the web pages */'), '/* @VARIANTS@'), '/* @VARIANTS-API@');
-    files['lib/lm-i18n.js'] = HEADER + mark(siteRuntime, originalUrlFor, siteUrlFor);
+    files['lib/lm-i18n.js'] = HEADER + siteRuntime;
 
     I.CODES.forEach((c) => {
         files['languages/LanguagePack' + I.PACK_NAMES[c] + '.js'] = shim(c);
@@ -145,12 +130,11 @@ function shim(c: LanguageCode): string {
         ' * this old address loads them and switches Languageletter*, Premadeletter*, Externalletter* and translator. */\n' +
         '(function () {\n' +
         "    var code = '" + c + "', base = 'https://www.legendmod.ml/languages/', W = window, cs = document.currentScript;\n" +
-        "    var v = (function () { var m = cs && /[?&]v=([^&#]+)/.exec(cs.src || ''); return m ? '?v=' + m[1] : ''; })();\n" +
         "    var use = function () { W._lmI18nShim = null; if (W.LMi18n) W.LMi18n.setLang(code, { save: false }); };\n" +
         "    if (W.LMi18n && W.LMi18n.loaded(code, 'mod') && W.LMi18n.loaded('en', 'mod')) { use(); return; }\n" +
         "    var files = (W.LMi18n ? [] : ['lm-i18n.js']).concat(['lm-en.js', 'lm-' + code + '.js']);\n" +
         "    if (document.readyState === 'loading' && cs && !cs.async && !cs.defer) {\n" +
-        "        for (var i = 0; i < files.length; i++) document.write('<script src=\"' + base + files[i] + v + '\" charset=\"utf-8\"><\\/script>');\n" +
+        "        for (var i = 0; i < files.length; i++) document.write('<script src=\"' + base + files[i] + '\" charset=\"utf-8\"><\\/script>');\n" +
         "        document.write('<script>window.LMi18n && window.LMi18n.setLang(\"' + code + '\", { save: false });<\\/script>');\n" +
         '        return;\n' +
         '    }\n' +
@@ -161,7 +145,7 @@ function shim(c: LanguageCode): string {
         '    W._lmI18nBoot = true;\n' +
         "    var s = document.createElement('script');\n" +
         "    s.charset = 'utf-8';\n" +
-        "    s.src = base + 'lm-i18n.js' + v;\n" +
+        "    s.src = base + 'lm-i18n.js';\n" +
         '    s.onload = s.onerror = function () {\n' +
         '        s.onload = s.onerror = null;\n' +
         '        W._lmI18nBoot = false;\n' +

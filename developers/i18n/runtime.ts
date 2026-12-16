@@ -44,8 +44,6 @@
     var memoryChosen: string | null = null;
 
     var cs = document.currentScript as HTMLScriptElement | null;
-    /* the ?v= of this script: the language files are asked for with the same version */
-    var ver = (function () { var m = cs && /[?&]v=([^&#]+)/.exec(cs.src || ''); return m ? m[1] : ''; })();
     /* the files this page needs per language: the mod: 'mod' (lm-<code>.js); a web page: 'site' (texts
      * shared by the pages, lm-site-<code>.js) and its own areas named in the script tag,
      * data-areas="site-index" -> lm-site-index-<code>.js (from developers/i18n/src/site-index.json);
@@ -180,7 +178,7 @@
         if (cbs) for (var i = 0; i < cbs.length; i++) { try { cbs[i](); } catch (e) { } }
     }
     function fileFor(code: string, bundle: string): string { return 'lm-' + (bundle === 'mod' ? '' : bundle + '-') + code + '.js'; }
-    function urlFor(code: string, bundle: string, host?: string): string { return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle) + (ver ? '?v=' + ver : ''); }
+    function urlFor(code: string, bundle: string, host?: string): string { return (host || HOSTS[0]) + 'languages/' + fileFor(code, bundle); }
 
     /* loads one language file (absolute URL, utf-8: on agar.io relative URLs point at agar.io and the
      * page is not UTF-8); www.legendmod.ml first, then the jsDelivr copy; cb runs either way */

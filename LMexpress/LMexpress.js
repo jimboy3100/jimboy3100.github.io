@@ -88,8 +88,8 @@
      * Each of them can be the first Legend Mod file a page, userscript or extension loads, so none can
      * wait for a shared file: the first one to run installs window._lmLoader, the others use it. */
     var L = window._lmLoader || (window._lmLoader = {
-        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
-         * its file name matches re, else the last <script> that does, else dflt */
+        /* folder of the running loader (ver: always '', no version query on any URL): document.currentScript
+         * when its file name matches re, else the last <script> that does, else dflt */
         self: function (re, dflt) {
             var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
             if (cs && 'src' in cs && re.test(cs.src || ''))
@@ -106,7 +106,7 @@
             catch (e) {
                 u = new URL(dflt);
             }
-            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: '' };
         },
         /* one <script>; ordered ones (async = false) run in the order they were added */
         script: function (src, ordered, onload, onerror) {

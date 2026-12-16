@@ -115,7 +115,7 @@
         if (langHandler.loading) return;
         langHandler.loading = true;
         var done = function () { /** @type {{ loading: boolean }} */ ((langHandler) as { loading: boolean }).loading = false; }; /* made above */
-        addScript('https://www.legendmod.ml/LMexpress/utils/LanguagePackHandler.js?v=' + (window.OgVer || ''), done, done);
+        addScript('https://www.legendmod.ml/LMexpress/utils/LanguagePackHandler.js', done, done);
     }
 
     /* ---- language chooser (first-time visit) --------------------------- */

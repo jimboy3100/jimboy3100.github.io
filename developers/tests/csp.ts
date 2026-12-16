@@ -7,12 +7,13 @@
  *   developers/i18n/runtime.ts), and for lib/lm-web-analytics.js the origin of the Cloudflare beacon it adds
  *   (BEACON of lib/lm-web-analytics.ts, #260). Nothing more: a source no script needs, 'unsafe-inline', 'unsafe-eval', a
  *   wildcard or a scheme fails. Each page also has one <meta name="referrer"> with the policy PAGES names, and no
- *   inline event handler or javascript: URL (its policy would block them: listeners instead).
+ *   inline event handler or javascript: URL (its policy would block them: listeners instead). No first-party script URL
+ *   of these pages carries a ?v= version query (owner rule 2026-12-16).
  * - Every tracked page outside quarantine/ and monitor/ has at most the inline event handler and javascript: URL
  *   sites of fixtures/csp-baseline.json (a page not listed has none); --update only lowers it.
  * A self-test first proves that a missing or late policy, a missing object-src or base-uri, an unsafe or extra
  * source, a script the policy does not allow, an edited inline script, a handler, a javascript: URL and a wrong
- * referrer policy fail, and that --update refuses a raised count or a new page.
+ * referrer policy and a first-party script with ?v= fail, and that --update refuses a raised count or a new page.
  * node developers/tests/csp.js [--update] */
 'use strict';
 import cp = require('node:child_process');
@@ -172,6 +173,13 @@ function checkPage(page: string, source: string, referrer: string, i18n: readonl
             for (const source of allowed) if (!need.has(source)) out.push(page + ': script-src allows ' + source + ', which no script of the page needs');
         }
     }
+    /* no first-party script URL carries a ?v= version query (owner rule 2026-12-16) */
+    for (const s of sites) {
+        if (s.kind !== 'script-src') continue;
+        const src = attrText(html, s);
+        const firstParty = !/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(src) || /^(?:https?:)?\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\//i.test(src);
+        if (firstParty && /[?&]v=/.test(src)) out.push(page + ': ' + src + ' (line ' + s.line + ') carries a ?v= version query: first-party URLs are plain');
+    }
     const refs = metas.filter((m) => (m.attrs['name'] || '').toLowerCase() === 'referrer');
     const got = refs.map((m) => (m.attrs['content'] || '').trim().toLowerCase()).join(', ');
     if (refs.length !== 1 || got !== referrer) out.push(page + ': needs one <meta name="referrer" content="' + referrer + '"> in <head> (has ' + (got || 'none') + ')');
@@ -244,7 +252,7 @@ function selfTest(i18n: readonly string[]): string[] {
     const page = (opts: { policy?: string | null; referrer?: string | null; body?: string; head?: string; late?: boolean; code?: string }): string => {
         const meta = opts.policy === null ? '' : '<meta http-equiv="Content-Security-Policy" content="' + (opts.policy ?? policy) + '">';
         const ref = opts.referrer === null ? '' : '<meta name="referrer" content="' + (opts.referrer ?? 'strict-origin-when-cross-origin') + '">';
-        const scripts = '<script src="https://www.legendmod.ml/lib/lm-i18n.js?v=1"></script><script src="/lib/lm-public-site.js" defer></script>' +
+        const scripts = '<script src="https://www.legendmod.ml/lib/lm-i18n.js"></script><script src="/lib/lm-public-site.js" defer></script>' +
             (opts.head || '') + '<script>' + (opts.code ?? inline) + '</script>';
         return '<!DOCTYPE html>\n<html><head>\n<meta charset="utf-8">\n' + (opts.late ? scripts + meta : meta + scripts) + ref + '</head>\n<body>' + (opts.body || '<p>x</p>') + '</body></html>\n';
     };
@@ -264,6 +272,8 @@ function selfTest(i18n: readonly string[]): string[] {
         ['a source no script needs', page({ policy: policy + ' https://evil.example' })],
         ['a wildcard', page({ policy: policy + ' https://*.legendmod.ml' })],
         ['a script the policy does not allow', page({ head: '<script src="https://cdn.example.com/x.js"></script>' })],
+        ['a first-party script with ?v=', page({ head: '<script src="/lib/x.js?v=1"></script>' })],
+        ['a www.legendmod.ml script with ?v=', page({ head: '<script src="https://www.legendmod.ml/lib/x.js?v=3.71"></script>' })],
         ['an edited inline script', page({ code: 'var ok = 2;' })],
         ['a language pack host left out', page({ policy: policy.replace(i18n[i18n.length - 1] || '', '') })],
         ['an inline event handler', page({ body: '<button onclick="go()">x</button>' })],

@@ -119,7 +119,7 @@
             this._lmGifLoadAt = t;
             var L = window._lmLoader;
             if (!L || typeof L.load !== 'function') return;
-            L.load('gifSkins', 'https://www.legendmod.ml/LMexpress/modules/skins/gif-skins.js?v=' + (window.OgVer || '')).catch(function () {
+            L.load('gifSkins', 'https://www.legendmod.ml/LMexpress/modules/skins/gif-skins.js').catch(function () {
                 /* the static pictures stay */
             });
         },

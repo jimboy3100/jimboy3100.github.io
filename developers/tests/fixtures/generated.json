@@ -1,5 +1,5 @@
 {
-  "about": "Generated files and their generators (developers/tests/generated.js). outputs: globs of the files a generator writes (edit its inputs and run it, never the outputs by hand). inputs: globs whose change makes the check run. check: the generator's compare-only command (node <script> <args>). edits: files the generator rewrites only in part (a content-hash ?v=, an icon sprite, release anchors): they must exist and start its check, but give no ownership, so several generators and the file's owner may edit one page. history: \"full\" when the check needs the whole Git history (skipped in a shallow clone). header: a first-lines marker that identifies outputs anywhere. needs: a path that must exist for the check to run (installed tooling). A file whose first lines say it is generated must belong to an entry here.",
+  "about": "Generated files and their generators (developers/tests/generated.js). outputs: globs of the files a generator writes (edit its inputs and run it, never the outputs by hand). inputs: globs whose change makes the check run. check: the generator's compare-only command (node <script> <args>). edits: files the generator rewrites only in part (plain asset references, an icon sprite, release anchors): they must exist and start its check, but give no ownership, so several generators and the file's owner may edit one page. history: \"full\" when the check needs the whole Git history (skipped in a shallow clone). header: a first-lines marker that identifies outputs anywhere. needs: a path that must exist for the check to run (installed tooling). A file whose first lines say it is generated must belong to an entry here.",
   "generators": [
     {
       "id": "i18n",
@@ -2443,23 +2443,13 @@
       "inputs": [
         "developers/website/build-public-versions.cts",
         "developers/website/build-public-versions.cjs",
-        "developers/i18n/lib.ts",
-        "developers/i18n/lib.js",
-        "css/website/**",
-        "lib/lm-*.js",
-        "nicks/symbols.js",
-        "nicks/nick-ui.js",
-        "LMexpress/engine/core/protocols/ppv7.js",
-        "LMexpress/modules/voice/voice-core.js",
-        "LMexpress/modules/server/snez-api.js",
-        "LMexpress/modules/server/agar-versions.js",
-        "languages/lm-*.js"
+        "css/website/**"
       ],
       "check": [
         "developers/website/build-public-versions.cjs",
         "--check"
       ],
-      "fix": "run: node developers/website/build-public-versions.cjs (after changing a public-site stylesheet, script or language bundle; the page URLs stay, only their ?v= content hashes change)"
+      "fix": "run: node developers/website/build-public-versions.cjs (it writes the listed public-site references without a query: no URL carries ?v=; it also checks the local fonts)"
     },
     {
       "id": "public-icons",

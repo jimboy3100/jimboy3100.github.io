@@ -191,8 +191,8 @@ function legendAiQuality() {
         assert(typeof translations['site.index.assistantTool' + key]?.en === 'string');
     for (const page of ['Lc/Lc.html', 'LMmobile/index.html', 'skins/skinchecker.html', 'skinrotator.html', 'knowledge/index.html']) {
         const html = read(page);
-        assert.match(html, /src="\/lib\/lm-knowledge-assistant\.js(?:\?v=[^"]+)?" defer/);
-        assert.match(html, /href="\/css\/website\/knowledge-assistant\.css(?:\?v=[^"]+)?"/);
+        assert.match(html, /src="\/lib\/lm-knowledge-assistant\.js" defer/);
+        assert.match(html, /href="\/css\/website\/knowledge-assistant\.css"/);
         assert.match(html, /data-areas="[^"]*\bsite-index\b/);
     }
     const source = read('lib/lm-knowledge-assistant.js');
@@ -2880,13 +2880,14 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
     assert.deepEqual(catalogue(native, false), modernData, 'native catalogue equals the pinned one');
     const names = JSON.parse(modernData[2]);
     assert(names.length > 1000 && names.every(s => s.includes('\t')), 'first names keep their tabs');
-    // Script order of both pages (only cache versions may change), one generator body in its region, Axios only on the legacy page
+    // Script order of both pages (plain URLs, no ?v=), one generator body in its region, Axios only on the legacy page
     const areas = { modern: 'site-nicks', legacy: 'site-nicknamechars' };
     const keys = { modern: ['site.nicks.copy', 'site.nicks.failedToGenerateName'], legacy: ['site.nicknamechars.failedToGenerate'] };
     for (const [file, mode] of [['nicks/index.html', 'modern'], ['nicks/nicknamechars.html', 'legacy']]) {
         const html = readRepo(file);
-        /* ?v= cache keys vary; the legacy page pins the Axios release the unversioned URL served (SEC-03) */
-        const version = (list) => list.map(s => s.replace(/(lib\/lm-theme-bridge\.js)\?v=[0-9a-f]+/, '$1').replace(/\?v=[0-9a-f]+/, '?v=').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
+        /* the pinned (old) pages carried ?v= cache keys, the pages now load plain URLs; the legacy page pins the Axios release the unversioned URL served (SEC-03) */
+        const version = (list) => list.map(s => s.replace(/\?v=[0-9a-f]+/, '').replace(/\/npm\/axios@[0-9.]+\//, '/npm/axios/'));
+        assert(!/\.js\?v=/.test(scriptOrder(html).join('\n')), file + ': no script URL carries ?v=');
         /* the two generator onclick handlers of the pinned pages are click listeners of the generator region now */
         const moved = ['handler onclick="generateWordComboName()"', 'handler onclick="generateNameWithUrbanWord()"'];
         assert.deepEqual(nickPinned.order[mode].filter(s => moved.indexOf(s) >= 0), moved, file + ': the pinned page had both handlers');
@@ -2903,7 +2904,7 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
             assert(html.indexOf('axios.min.js') < a, file + ': Axios before the generator');
         else
             for (const deferred of ['symbols', 'nick-ui'])
-                assert(new RegExp('<script src="/nicks/' + deferred + '\\.js\\?v=[0-9a-f]+" defer>').test(html), file + ' ' + deferred);
+                assert(new RegExp('<script src="/nicks/' + deferred + '\\.js" defer>').test(html), file + ' ' + deferred);
         assert(html.includes('data-areas="' + areas[mode] + '"'), file + ' i18n area');
         const area = JSON.parse(readRepo('developers/i18n/src/' + areas[mode] + '.json'));
         for (const key of keys[mode]) {
@@ -5826,9 +5827,10 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
     assert.match(bridgeJs, /undoBridgeAnchor/, 'WEB-059/R06: tracks owned bridge mutations per anchor and restores exact original href on reset');
     assert.match(bridgeJs, /\\\/play\(\?:\\\.html\)\?/, 'WEB-038: Theme Bridge excludes /play and /play.html');
     assert.match(bridgeJs, /apk\|exe\|dmg\|msi/, 'WEB-039: Theme Bridge excludes download binaries');
-    const bridgeHash = crypto.createHash('sha256').update(readRepo('lib/lm-theme-bridge.js').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
     for (const bp of ['index.html', 'monitor/index.html', 'monitor/history.html', 'themes/index.html']) {
-        assert(readRepo(bp).includes('lm-theme-bridge.js?v=' + bridgeHash), 'WEB-075: ' + bp + ' carries versioned lm-theme-bridge.js?v=' + bridgeHash);
+        const page = readRepo(bp);
+        assert(page.includes('lm-theme-bridge.js"'), 'WEB-075: ' + bp + ' loads lm-theme-bridge.js by its plain URL');
+        assert(!/(?:legendmod\.ml|jimboy3100\.github\.io)\/[^"'\s]*\?v=|\b(?:src|href|srcset)="\/[^"]*\?v=/.test(page), 'owner rule 2026-12-16: ' + bp + ' has no first-party ?v=');
     }
     // 3. Knowledge Assistant & manifest/resources (WEB-033, 034, 035, 110, 111, 112, 115, 116)
     const resources = JSON.parse(readRepo('knowledge/resources.json'));
@@ -6445,7 +6447,7 @@ check('conservative HTML execution source inventory', () => {
     const { scanHtmlExecution } = require('../audit/html-execution.js');
     const cases = [
         ['<!-- <script>x()</script> --><script type="application/ld+json">{"x":1}</script><script>start()</script>', ['inline-script']],
-        ['<script src="/lib/a.js?v=1"></script><button onclick="go(\'x>y\')">a</button>', ['script-src', 'handler']],
+        ['<script src="/lib/a.js"></script><button onclick="go(\'x>y\')">a</button>', ['script-src', 'handler']],
         ['<textarea><script>x()</script></textarea><style>.x{content:"<button onclick=x()>"}</style>', []],
         ['<a href="java&#x73;cript&#58;go()">x</a><iframe srcdoc="&lt;script&gt;x()&lt;/script&gt;"></iframe>', ['script-url', 'srcdoc']],
         ['<script type="application/custom">x()</script>', ['review', 'inline-script']],

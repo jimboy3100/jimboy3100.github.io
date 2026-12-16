@@ -89,7 +89,7 @@
 
         window._specialDealsScriptLoading = true;
 
-        (L && L.load ? L.load(loadId, 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=' + (window.OgVer || '')) :
+        (L && L.load ? L.load(loadId, 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js') :
             Promise.reject(new Error('[SHOP] no feature loader'))).then(function () {
             window._specialDealsScriptLoading = false;
             var pendingTab = window._pendingShopTab || targetTab;
@@ -155,7 +155,7 @@
         script.onload = function () { settle(false); };
         script.onerror = function () { settle(true); };
         timer = window.setTimeout(function () { timer = undefined; settle(true); }, SHOP_LOAD_TIMEOUT_MS);
-        script.src = 'https://www.legendmod.ml/LMexpress/shop/shop.js?v=' + (window.OgVer || '');
+        script.src = 'https://www.legendmod.ml/LMexpress/shop/shop.js';
         /* added by the DOM, not jQuery: jQuery's append() inserts a script element disabled and fetches its
          * src itself (_evalUrl), so the browser never loads the element and its load / error handlers never
          * ran: the tag stayed marked loading and every later click returned at once (the shop opened once) */

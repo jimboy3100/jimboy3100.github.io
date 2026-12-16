@@ -293,8 +293,8 @@
      * Each of them can be the first Legend Mod file a page, userscript or extension loads, so none can
      * wait for a shared file: the first one to run installs window._lmLoader, the others use it. */
     var L = window._lmLoader || (window._lmLoader = {
-        /* folder and ?query (none: ?v=OgVer) of the running loader: document.currentScript when
-         * its file name matches re, else the last <script> that does, else dflt */
+        /* folder of the running loader (ver: always '', no version query on any URL): document.currentScript
+         * when its file name matches re, else the last <script> that does, else dflt */
         self: function (re, dflt) {
             var src = dflt, cs = document.currentScript, all = document.scripts || [], i = all.length, u;
             if (cs && 'src' in cs && re.test(cs.src || ''))
@@ -311,7 +311,7 @@
             catch (e) {
                 u = new URL(dflt);
             }
-            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: u.search || (window.OgVer ? '?v=' + encodeURIComponent(String(window.OgVer)) : '') };
+            return { dir: u.origin + u.pathname.replace(/[^/]*$/, ''), ver: '' };
         },
         /* one <script>; ordered ones (async = false) run in the order they were added */
         script: function (src, ordered, onload, onerror) {
@@ -476,13 +476,12 @@
         })();
     if (!L.load)
         return;
-    var v = function () { return window.OgVer || ''; }; /* version: no stale cached copy after an update */
     /* Auto-load Extended UI Features Module */
-    L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js?v=' + v());
+    L.load('extendedUi', 'https://www.legendmod.ml/LMexpress/lm_extended_ui.js');
     /* HUD helpers: merge sound, relative mass, mass format, zoom hotkeys (each its own option or hotkey; nothing runs while they are off) */
-    L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js?v=' + v());
+    L.load('hudHelpers', 'https://www.legendmod.ml/LMexpress/modules/hudhelpers.js');
     /* Gamepad / controller support (always on; it reads pads only while one is connected) */
-    L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js?v=' + v());
+    L.load('gamepad', 'https://www.legendmod.ml/LMexpress/engine/gamepad.js');
     /* What removed features kept is deleted from this browser (the feature scripts above and below
      * load asynchronously, so none of them runs before this) */
     function _dropRetiredFeatureData() {
@@ -525,28 +524,28 @@
     }
     _dropRetiredFeatureData();
     /* Notification centre (the bell and recording only while its option is on) */
-    L.load('notifications', 'https://www.legendmod.ml/LMexpress/modules/notifications.js?v=' + v());
+    L.load('notifications', 'https://www.legendmod.ml/LMexpress/modules/notifications.js');
     /* Spectator director (auto camera, watchlist, camera bookmarks, broadcast HUD, leaderboard history):
      * does nothing until its panel is opened or one of its hotkeys (no default keys) is used */
-    L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
+    L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js');
     /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (always on, also without a tag; no socket or timer off agar.io) */
-    L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
+    L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js');
     /* Agarbot.ovh team: Agarbot.ovh players on the same agar.io server as teammates (always on; no socket or timer off agar.io) */
-    L.load('ovh', 'https://www.legendmod.ml/LMexpress/modules/ovh.js?v=' + v());
+    L.load('ovh', 'https://www.legendmod.ml/LMexpress/modules/ovh.js');
     /* where AgarTool and Agarbot.ovh players are on our map (their connections can be mirrored): used by the two above, nothing on its own */
-    L.load('teamFrames', 'https://www.legendmod.ml/LMexpress/modules/team-frames.js?v=' + v());
+    L.load('teamFrames', 'https://www.legendmod.ml/LMexpress/modules/team-frames.js');
     /* Music FX (#243, experimental, off by default): no audio, socket or timer until its switch is clicked;
      * teammates' effects are drawn only while samples arrive */
-    L.load('musicFx', 'https://www.legendmod.ml/LMexpress/modules/musicfx.js?v=' + v());
+    L.load('musicFx', 'https://www.legendmod.ml/LMexpress/modules/musicfx.js');
     /* Death recap (no listeners or timers while its option is off) */
-    L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + v());
+    L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js');
     /* Game stats for the Replays window's Dashboard, Heatmaps, Coach and Objectives; every game is recorded.
      * A failed download is noted: the Replays window asks for the file again (replaystudio.js) */
     window._lmAnalyticsLoad = function () {
         window._lmAnalyticsLoadFailed = false;
         if (!L.load)
             return;
-        L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js?v=' + v()).catch(function () { window._lmAnalyticsLoadFailed = true; });
+        L.load('analytics', 'https://www.legendmod.ml/LMexpress/modules/analytics.js').catch(function () { window._lmAnalyticsLoadFailed = true; });
     };
     window._lmAnalyticsLoad();
     /* Features loaded the first time they are used (Replay Studio, Practice, Discover features, the
@@ -678,30 +677,30 @@
     }
     /* HUD editor: saved HUD layouts (applied only when one is active); the editor itself loads
      * when it is first opened (Theme > HUD, a hotkey with no default key) */
-    L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js?v=' + v());
+    L.load('hudEditor', 'https://www.legendmod.ml/LMexpress/modules/hudeditor.js');
     /* Practice arena (offline drills against bots, personal bests and ghosts): loaded the first
      * time it is opened. lmPractice('open' | 'close' | 'toggle'); the simulation loads first. */
     window.lmPractice = lazy(function () {
         if (!L.load)
             return Promise.reject(new Error('[LM] loader missing'));
-        return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js?v=' + v()).then(function () {
+        return L.load('practiceSim', 'https://www.legendmod.ml/LMexpress/modules/practice-sim.js').then(function () {
             if (!window.LMPracticeSim || typeof window.LMPracticeSim.createWorld !== 'function' || typeof window.LMPracticeSim.step !== 'function')
                 throw new Error('[LM] Practice simulation registration missing');
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js?v=' + v());
+            return L.load('practice', 'https://www.legendmod.ml/LMexpress/modules/practice.js');
         });
     }, function () { return !!window.LMPractice && typeof window.LMPractice.run === 'function'; }, function (action, arg) { var P = window.LMPractice; return P ? P.run(action, arg) : undefined; }, 'game2.practiceFailed');
     /* Small tools: radial command menu, the screenshot window, the Hotkeys window's key check
      * and the HUD hide of Show/hide HUD (Alt+H) with its capture (windows and hotkeys
      * without default keys; nothing runs until one is used) */
-    L.load('smallTools', 'https://www.legendmod.ml/LMexpress/modules/smalltools.js?v=' + v());
+    L.load('smallTools', 'https://www.legendmod.ml/LMexpress/modules/smalltools.js');
     /* Accessibility options (no style, canvas or loop while they are off) */
-    L.load('accessibility', 'https://www.legendmod.ml/LMexpress/modules/accessibility.js?v=' + v());
+    L.load('accessibility', 'https://www.legendmod.ml/LMexpress/modules/accessibility.js');
     /* Plugin manager (runs only the plugins the player turned on) and the Lab (every
      * experiment off until turned on) */
-    L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js?v=' + v());
-    L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js?v=' + v());
+    L.load('plugins', 'https://www.legendmod.ml/LMexpress/modules/plugins.js');
+    L.load('lab', 'https://www.legendmod.ml/LMexpress/modules/lab.js');
     /* the stand-ins of the windows whose scripts load the first time they are opened (their own
      * step: the IIFE stays under the size ratchet while the core list grows) */
     function lazyWindowStandIns() {
@@ -711,12 +710,12 @@
         window.lmReplayStudio = lazy(function () {
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js?v=' + v()).then(function () {
+            return L.load('replayStudio', 'https://www.legendmod.ml/LMexpress/modules/replaystudio.js').then(function () {
                 if (!window.LMReplayStudio || typeof window.LMReplayStudio.run !== 'function')
                     throw new Error('[LM] Replay Studio registration missing');
                 if (!L.load)
                     return Promise.reject(new Error('[LM] loader missing'));
-                return L.load('replayStudioUI', 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-ui.js?v=' + v());
+                return L.load('replayStudioUI', 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-ui.js');
             });
         }, function () { return !!window.LMReplayStudio && typeof window.LMReplayStudio.run === 'function' && !!window.LMReplayStudio.ui; }, function (action, arg) { var S = window.LMReplayStudio; return S && S.run ? S.run(action, arg) : undefined; }, 'game2.replayStudioFailed'); /* after ready() */
         /* LMDiscovery.open() of scripts: the Discover features window is removed (#218); it opens the Mod Info
@@ -732,7 +731,7 @@
         var _lmTwRun = lazy(function () {
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js?v=' + v());
+            return L.load('themeWorkshop', 'https://www.legendmod.ml/LMexpress/modules/themeworkshop.js');
         }, function () { return !!window._lmThemeWorkshopLoaded && !!window.LMThemeWorkshop && typeof window.LMThemeWorkshop.open === 'function'; }, function (action) { return window.LMThemeWorkshop[action](); }, 'game2.themeWorkshopFailed');
         if (!window._lmThemeWorkshopLoaded)
             window.LMThemeWorkshop = { open: function () { _lmTwRun('open'); }, toggle: function () { _lmTwRun('toggle'); } };
@@ -742,7 +741,7 @@
         var _lmObsRun = lazy(function () {
             if (!L.load)
                 return Promise.reject(new Error('[LM] loader missing'));
-            return L.load('obsStats', 'https://www.legendmod.ml/LMexpress/modules/obs-stats.js?v=' + v());
+            return L.load('obsStats', 'https://www.legendmod.ml/LMexpress/modules/obs-stats.js');
         }, function () { return !!window._lmObsStatsLoaded && !!window.LMObsStats && typeof window.LMObsStats.open === 'function'; }, function () { var o = window.LMObsStats; return o && o.open ? o.open() : undefined; }, 'pkg.obs.loadFailed');
         if (!window._lmObsStatsLoaded)
             window.LMObsStats = { open: function () { _lmObsRun('open'); } };
@@ -764,7 +763,7 @@
                 window.LMLiveGame.spawn(c);
                 return;
             }
-            L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v()).then(function () {
+            L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js').then(function () {
                 if (window.LMLiveGame && c === window.legendmod && c.play)
                     window.LMLiveGame.spawn(c);
             }).catch(function () { });
@@ -772,7 +771,7 @@
     }
     liveTrophiesStandIn();
     /* Window stacking: the window opened or touched last comes in front of the other open ones */
-    L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js?v=' + v());
+    L.load('winStack', 'https://www.legendmod.ml/LMexpress/modules/winstack.js');
     window._lmCore_feature_loaders = true;
     window._lmEngineBootReady = !markRequiredFailure('', true);
     if (window._lmStaticInitPending && typeof window.thelegendmodproject === 'function')

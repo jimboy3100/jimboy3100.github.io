@@ -13,12 +13,12 @@
  *       Refused in a shallow clone: the generator needs the full Git history.
  *   node developers/tools/release.js --bump <version> [--dry]
  *       the version step before the "Version X" commit. Refuses a version below window.OgVer of
- *       LMexpress/engine/core/stats/history-badges.ts; otherwise writes the new OgVer literal there and every
- *       www.legendmod.ml ?v=<old OgVer> of play.html (the content-hash ?v= stay) through publish-snapshot, runs
- *       build-typescript.js --write and build-public-versions.cjs, and prints the counts and the commit title
- *       "Version <version>". It never commits. The ?v= is the version as the runtime writes it
- *       ('?v=' + window.OgVer: 3.710 gives ?v=3.71). The current version again finishes a bump whose build did
- *       not run (history-badges.js still old) and is otherwise a no-op. --dry prints the plan, writes nothing.
+ *       LMexpress/engine/core/stats/history-badges.ts; otherwise writes the new OgVer literal there through
+ *       publish-snapshot, runs build-typescript.js --write, and prints the commit title "Version <version>". It
+ *       never commits. No URL carries a ?v= version query (owner rule 2026-12-16): play.html is never written,
+ *       and a www.legendmod.ml ?v= found there refuses the bump. The current version again finishes a bump
+ *       whose build did not run (history-badges.js still old) and is otherwise a no-op. --dry prints the plan,
+ *       writes nothing.
  * Exit 0 when every step passed, 1 otherwise. The ordered release checklist is developers/RELEASE.md. */
 'use strict';
 const fs = require("node:fs");
@@ -60,7 +60,7 @@ const STEPS = [
     { id: 'generated', argv: ['node', 'developers/tests/generated.js', '--all'], unset: [], blocked: null,
         what: 'every generated file equals its generator, the full-history generators included' },
     { id: 'release-identity', argv: ['node', 'developers/tests/release-identity.js'], unset: [], blocked: null,
-        what: 'the version strings of the release agree (OgVer, play.html ?v=, vendor hashes)' },
+        what: 'the version strings of the release agree (OgVer, VERSION.txt, extension) and no first-party URL has ?v=' },
     { id: 'changelog-check', argv: ['node', 'developers/tools/changelog-releases.js', '--check'], unset: [], blocked: shallowNote,
         what: 'changelog, RSS, release pages and sitemap are up to date (full Git history only)' },
     { id: 'extension-zip-check', argv: ['node', 'developers/tools/packaging/extension-zip.js', '--check'], unset: [], blocked: zipCheckNote,
@@ -259,23 +259,19 @@ const HISTORY_BADGES_JS = 'LMexpress/engine/core/stats/history-badges.js';
 const PLAY = 'play.html';
 const BUMP_STEPS = [
     { id: 'build-typescript', argv: ['node', 'developers/tools/build-typescript.js', '--write'], unset: [], blocked: null,
-        what: 'regenerates history-badges.js (and the generated-file hash ledger) from the new literal' },
-    { id: 'build-public-versions', argv: ['node', 'developers/website/build-public-versions.cjs'], unset: [], blocked: null,
-        what: 'the content versions of the public pages' }
+        what: 'regenerates history-badges.js (and the generated-file hash ledger) from the new literal' }
 ];
 /* `window.OgVer = <number>;`, as release-identity reads it */
 const OGVER = /(window\.OgVer\s*=\s*)(\d+(?:\.\d+)?)(\s*;)/g;
-/* a www.legendmod.ml URL and its ?v= (release-identity's SITE_URL); the version is the end of the match */
+/* a www.legendmod.ml URL with a ?v= query: none may exist (release-identity's rule) */
 const SITE_URL = /(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/([^"'\s?#<>()]+)\?v=([^"'&#\s<>()]+)/gi;
-const HASH = /^[0-9a-f]{12}$/;
 const lineAt = (text, index) => text.slice(0, index).split('\n').length;
-const runtimeQuery = (v) => String(Number(v));
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
-/* what --bump <version> changes, from the texts of history-badges.ts/.js and play.html; reads and writes nothing */
+/* what --bump <version> changes, from the texts of history-badges.ts/.js (play.html is only checked for ?v=); reads and writes nothing */
 function planBump(texts, version) {
     const plan = {
-        errors: [], current: '', version, oldQuery: '', newQuery: '', literalLine: 0, literalChanged: false,
-        refs: 0, already: 0, buildNeeded: false, noop: false, badgesTs: texts.badgesTs, play: texts.play
+        errors: [], current: '', version, literalLine: 0, literalChanged: false,
+        buildNeeded: false, noop: false, badgesTs: texts.badgesTs
     };
     if (!/^\d+(?:\.\d+)?$/.test(version)) {
         plan.errors.push('--bump needs a version number such as 3.710, not "' + version + '"');
@@ -299,35 +295,16 @@ function planBump(texts, version) {
     }
     /* the current version again rewrites nothing: it only finishes a build that did not run */
     plan.literalChanged = Number(version) !== Number(current);
-    plan.oldQuery = runtimeQuery(current);
-    plan.newQuery = runtimeQuery(version);
     if (plan.literalChanged) {
         const at = litAt + (lit[1] || '').length;
         plan.badgesTs = texts.badgesTs.slice(0, at) + version + texts.badgesTs.slice(at + current.length);
     }
-    let out = '', last = 0;
     for (const m of texts.play.matchAll(SITE_URL)) {
-        const v = m[2] || '', end = (m.index || 0) + m[0].length;
-        if (HASH.test(v))
-            continue;
-        if (v === plan.newQuery) {
-            plan.already++;
-            continue;
-        }
-        if (plan.literalChanged && v === plan.oldQuery) {
-            out += texts.play.slice(last, end - v.length) + plan.newQuery;
-            last = end;
-            plan.refs++;
-            continue;
-        }
-        plan.errors.push(PLAY + ':' + lineAt(texts.play, m.index || 0) + ': ' + (m[1] || '') + '?v=' + v + ' is neither the current ?v=' +
-            plan.oldQuery + ' nor the new ?v=' + plan.newQuery + ' (node developers/tests/release-identity.js lists them; fix them first)');
+        plan.errors.push(PLAY + ':' + lineAt(texts.play, m.index || 0) + ': ' + (m[1] || '') + '?v=' + (m[2] || '') +
+            ': no URL carries a ?v= version query (node developers/tests/release-identity.js lists them; remove them first)');
     }
-    plan.play = out + texts.play.slice(last);
-    if (plan.refs + plan.already === 0)
-        plan.errors.push(PLAY + ': no www.legendmod.ml URL with a release ?v= found');
     plan.buildNeeded = plan.literalChanged || Number(jsLit[2]) !== Number(version);
-    plan.noop = !plan.literalChanged && plan.refs === 0 && !plan.buildNeeded;
+    plan.noop = !plan.literalChanged && !plan.buildNeeded;
     return plan;
 }
 function bump(version, opts = {}) {
@@ -350,28 +327,26 @@ function bump(version, opts = {}) {
     }
     const title = 'Version ' + version;
     if (plan.noop) {
-        console.log('release bump: OgVer is ' + plan.current + ' already; history-badges.js and the ' + plan.already +
-            ' play.html refs carry ?v=' + plan.newQuery + ': nothing to do (no-op, nothing written)');
+        console.log('release bump: OgVer is ' + plan.current + ' already and history-badges.js carries it: nothing to do (no-op, nothing written)');
         console.log('commit title: ' + title);
         return 0;
     }
     const steps = BUMP_STEPS.filter(s => plan.buildNeeded || s.id !== 'build-typescript');
-    console.log('release bump' + (opts.dry ? ' (dry run: nothing is written or run)' : '') + ': OgVer ' + plan.current + ' -> ' + version +
-        ' (?v=' + plan.oldQuery + ' -> ?v=' + plan.newQuery + ')');
+    console.log('release bump' + (opts.dry ? ' (dry run: nothing is written or run)' : '') + ': OgVer ' + plan.current + ' -> ' + version);
     console.log('  ' + HISTORY_BADGES + ': ' + (plan.literalChanged ? '1 literal (line ' + plan.literalLine + ')' : '0 literals (' + plan.current + ' already)'));
-    console.log('  ' + PLAY + ': ' + plan.refs + ' refs ?v=' + plan.oldQuery + ' -> ?v=' + plan.newQuery + ' (' + plan.already + ' at ?v=' + plan.newQuery + ' already)');
+    console.log('  ' + PLAY + ': not written (no URL carries a version query)');
     for (const s of steps)
         console.log('  then ' + commandText(s) + ': ' + s.what);
     if (opts.dry) {
         console.log('commit title: ' + title);
         return 0;
     }
-    if (plan.literalChanged || plan.refs) {
+    if (plan.literalChanged) {
         /* staged next to the targets, checked against the bytes read above, then renamed */
         const publication = require('./publish-snapshot');
-        const before = new Map([[file(HISTORY_BADGES), sha256(raw.badgesTs)], [file(PLAY), sha256(raw.play)]]);
+        const before = new Map([[file(HISTORY_BADGES), sha256(raw.badgesTs)]]);
         try {
-            publication.publishSnapshot(root, [{ output: HISTORY_BADGES, bytes: plan.badgesTs }, { output: PLAY, bytes: plan.play }], before);
+            publication.publishSnapshot(root, [{ output: HISTORY_BADGES, bytes: plan.badgesTs }], before);
         }
         catch (e) {
             console.error('release.js --bump: ' + (e instanceof Error ? e.message : String(e)));
@@ -390,12 +365,11 @@ function bump(version, opts = {}) {
             const rest = step.id === 'build-typescript' ? 'node developers/tools/release.js --bump ' + version
                 : steps.slice(i).map(commandText).join(', then ');
             console.error('\nrelease bump FAILED at ' + step.id + ': ' + (rec.note || 'exit ' + rec.exitCode) +
-                '. The literal and play.html are written: fix the failure, then run ' + rest + ' to finish');
+                '. The literal is written: fix the failure, then run ' + rest + ' to finish');
             return 1;
         }
     }
-    console.log('\nrelease bump done: OgVer ' + version + ', ' + (plan.literalChanged ? 1 : 0) + ' literal, ' + plan.refs +
-        ' play.html refs; nothing is committed');
+    console.log('\nrelease bump done: OgVer ' + version + ', ' + (plan.literalChanged ? 1 : 0) + ' literal; nothing is committed');
     console.log('commit title: ' + title);
     console.log('next: node developers/tests/release-identity.js, review the diff, commit it with that title, then ' +
         'node developers/tools/release.js --changelog (developers/RELEASE.md)');

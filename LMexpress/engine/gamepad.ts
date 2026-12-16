@@ -930,7 +930,7 @@
         uiLoading = true;
         var L = window._lmLoader;
         /* absolute: on agar.io (the extension writes play.html there) a "/ogario/..." path pointed at agar.io */
-        (L && L.load ? L.load('gamepadUI', 'https://www.legendmod.ml/LMexpress/modules/gamepad-ui.js?v=' + (window.OgVer || '')) : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
+        (L && L.load ? L.load('gamepadUI', 'https://www.legendmod.ml/LMexpress/modules/gamepad-ui.js') : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
             uiLoading = false;
             if (window.LMGamepadUI && typeof window.LMGamepadUI.open === 'function') window.LMGamepadUI.open();
         }, function () {

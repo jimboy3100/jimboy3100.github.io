@@ -142,7 +142,7 @@ function selfTest(scan: (html: string) => Site[]): void {
     const cases: Array<[string, string, string, boolean]> = [
         ['an unpinned CDN script fails', 'a.html', page('<script src="https://cdn.example.com/npm/lib/lib.min.js"></script>'), false],
         ['a pinned, recorded CDN script passes', 'a.html', page(good), true],
-        ['first-party and page-relative scripts pass', 'a.html', page('<script src="https://www.legendmod.ml/lib/x.js"></script><script src="/lib/y.js?v=1"></script><script type="application/ld+json">{}</script>'), true],
+        ['first-party and page-relative scripts pass', 'a.html', page('<script src="https://www.legendmod.ml/lib/x.js"></script><script src="/lib/y.js"></script><script type="application/ld+json">{}</script>'), true],
         ['integrity without crossorigin fails', 'a.html', page(good.replace(' crossorigin="anonymous"', '')), false],
         ['a hash other than the recorded one fails', 'a.html', page(good.replace('sha384-AAAA', 'sha384-BBBB')), false],
         ['an unversioned URL with integrity fails', 'a.html', page('<script src="https://cdn.example.com/npm/lib/lib.min.js" integrity="sha384-AAAA" crossorigin="anonymous"></script>'), false],
