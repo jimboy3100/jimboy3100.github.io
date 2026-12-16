@@ -2944,11 +2944,14 @@ var LM_DIAG_WORLD_EVIDENCE = {
     gameMode: LM_DIAG_EV_GAMEMODE,
     endpointKind: LM_DIAG_EV_ENDPOINT,
     tokenState: ['present', 'none', 'na'],
+    authOk: ['yes', 'no', 'na'],
+    reconnWhy: ['initial', 'same-server', 'new-server', 'realm', 'party', 'version', 'network', 'region', 'play', 'private', 'other'],
     world: ['yes', 'no'],
     tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT,
     openS: LM_DIAG_EV_SECONDS, worldAgeS: LM_DIAG_EV_SECONDS,
     openMs: LM_DIAG_EV_MS, errorMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
-    lastRxOp: [0, 255], lastTxOp: [0, 255],
+    lastRxOp: [0, 255], lastSubOp: [0, 255], lastTxOp: [0, 255],
+    dcReason: [0, 999],
     net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, ren: LM_DIAG_EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
     stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
@@ -3108,7 +3111,7 @@ var LM_DIAG_EVIDENCE = {
     'fullmap.illegal-step': LM_DIAG_OP_EVIDENCE
 };
 /* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
-var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
 function lmDiagEvidence(code, ev) {
     var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
     if (!ev || !schema)

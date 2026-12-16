@@ -90,6 +90,7 @@
             }
 
             var innerOpcode = message.readUInt8(e++);
+            this._lmLastRxSubOp = innerOpcode;
             /* AP-23: protocol inventory of the inner opcodes (off: this one check) */
             if (window._lmProtocolAuditEnabled && window.lmProtocolAudit) window.lmProtocolAudit.add(this, 'sub', innerOpcode, message.length);
             switch (innerOpcode) {

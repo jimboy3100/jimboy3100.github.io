@@ -596,11 +596,14 @@ const WORLD_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   gameMode: EV_GAMEMODE,
   endpointKind: EV_ENDPOINT,
   tokenState: ['present', 'none', 'na'],
+  authOk: ['yes', 'no', 'na'],
+  reconnWhy: ['initial', 'same-server', 'new-server', 'realm', 'party', 'version', 'network', 'region', 'play', 'private', 'other'],
   world: ['yes', 'no'],
   tries: EV_COUNT, max: EV_COUNT,
   openS: EV_SECONDS, worldAgeS: EV_SECONDS,
   openMs: EV_MS, errorMs: EV_MS, visAgeMs: EV_MS,
-  lastRxOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
+  lastRxOp: { min: 0, max: 255 }, lastSubOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
+  dcReason: { min: 0, max: 999 },
   net: EV_NET, vis: EV_VIS, ren: EV_REN,
   next: ['retry', 'stop', 'outdated', 'none'],
   stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
@@ -760,7 +763,7 @@ export const EVIDENCE: Readonly<Record<string, Readonly<Record<string, EvidenceR
   'fullmap.illegal-step': OP_EVIDENCE
 });
 /* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
 /* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 export const PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
@@ -844,7 +847,7 @@ export interface ActionableLead {
   next: string;
 }
 function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
-  const byOriginPhase = new Map<string, { origin: string; phase: string; n: number; last: number }>();
+  const byOriginPhase = new Map<string, { origin: string; phase: string; n: number; last: number; sample: EvidenceSample }>();
   let total = 0, watchdogN = 0, overflowN = 0, remoteN = 0, throwN = 0;
   for (const s of samples) {
     const origin = String(s.ev['origin'] || 'unknown');
@@ -857,11 +860,21 @@ function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
     else if (origin === 'local-throw') throwN += count;
     const key = origin + '\u0000' + phase;
     const cur = byOriginPhase.get(key);
-    if (cur) { cur.n += count; if (s.last > cur.last) cur.last = s.last; }
-    else byOriginPhase.set(key, { origin, phase, n: count, last: s.last });
+    if (cur) { cur.n += count; if (s.last >= cur.last) { cur.last = s.last; cur.sample = s; } }
+    else byOriginPhase.set(key, { origin, phase, n: count, last: s.last, sample: s });
   }
   const ranked = Array.from(byOriginPhase.values()).sort((a, b) => b.n - a.n || b.last - a.last);
-  const dom = ranked[0] || { origin: 'unknown', phase: 'unknown', n: total, last: 0 };
+  const dom = ranked[0] || { origin: 'unknown', phase: 'unknown', n: total, last: 0, sample: samples[samples.length - 1] };
+  const dev = dom.sample ? dom.sample.ev : {};
+  const details: string[] = [];
+  if (dev['closeCode'] !== undefined) details.push('closeCode=' + String(dev['closeCode']));
+  if (dev['reconnWhy']) details.push('reconnWhy=' + String(dev['reconnWhy']));
+  if (dev['dcReason'] !== undefined) details.push('dcReason=' + String(dev['dcReason']));
+  if (dev['authOk'] && dev['authOk'] !== 'na') details.push('authOk=' + String(dev['authOk']));
+  if (dev['lastTxOp'] !== undefined) details.push('lastTxOp=' + String(dev['lastTxOp']));
+  if (dev['lastRxOp'] !== undefined) details.push('lastRxOp=' + String(dev['lastRxOp']) + (dev['lastSubOp'] !== undefined ? '/' + String(dev['lastSubOp']) : ''));
+  if (dev['clientVer'] !== undefined) details.push('clientVer=' + String(dev['clientVer']));
+  const detailSuffix = details.length ? ' [' + details.join(', ') + ']' : '';
   const multiPattern = ranked.length > 1;
   const breakdown = ranked.slice(0, 4).map(r => r.origin + '/' + r.phase + ' (' + r.n + 'x)').join(', ');
   if (dom.origin === 'local-watchdog' || dom.origin === 'local-overflow') {
@@ -871,7 +884,7 @@ function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
       status: 'observed-local',
       finding: (dom.origin === 'local-watchdog'
         ? 'The client watchdog initiated this socket close. Its trigger is observed; why world updates stopped is still unknown.'
-        : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.') + patternNote + minorRemote,
+        : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.') + detailSuffix + patternNote + minorRemote,
       next: dom.origin === 'local-watchdog'
         ? 'Compare last valid world-update age, connection phase, visibility, and measured packet/main-thread stalls before the watchdog fired.'
         : 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
@@ -889,8 +902,8 @@ function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
     : '';
   return {
     status: 'observed-boundary',
-    finding: patternPrefix + 'The browser observed a game WebSocket closure (origin=' + dom.origin + '). No confirmed client watchdog/overflow trigger is present in the dominant pattern. Code 1006 cannot identify server versus network.' + minorityNote,
-    next: 'Correlate the close class, handshake flags (hs), protocol/client versions, open duration, last valid world-update age, stop reason, and retry outcome with any independently available server-side logs.'
+    finding: patternPrefix + 'The browser observed a game WebSocket closure (origin=' + dom.origin + '). No confirmed client watchdog/overflow trigger is present in the dominant pattern. Code 1006 cannot identify server versus network.' + detailSuffix + minorityNote,
+    next: 'Correlate the close class, handshake flags (hs), protocol/client versions, reconnWhy/dcReason, open duration, last valid world-update age, stop reason, and retry outcome with any independently available server-side logs.'
   };
 }
 export function actionableLead(src: string, evidenceState: string, samples: readonly EvidenceSample[],
@@ -2621,13 +2634,41 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const assetId = r.cls === 'resource' ? r.fn.split(':')[1] || '' : '';
     const resourceAsset = Object.prototype.hasOwnProperty.call(RESOURCE_ASSETS, assetId) ? RESOURCE_ASSETS[assetId] || '' : '';
     const resourcePolicy = resourcePolicyOf(assetId);
-    const resourceStage = r.cls === 'resource' ? /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/.exec(r.sample_ctx || '')?.[1] || '' : '';
+    const ctxKeys = Object.keys(ctxs);
+    const stageRe = /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/;
+    const byRe = /(?:^|,)by=([^,]+)(?:,|$)/;
+    const resourceStage = r.cls === 'resource' ? (stageRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => stageRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
+    const resourceBy = r.cls === 'resource' ? (byRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => byRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
     const offlineHint = /-offline$/.test(resourceStage) ? ' Event recorded while navigator.onLine was false (client network offline), not proof of a missing server file.' : '';
-    const resourceFinding = !resourceAsset ? 'A resource error was observed; the resource identity is unavailable.' + offlineHint
-      : resourcePolicy === 'optional' ? 'An optional registered static resource failed to load (fallback/degraded path exists); this does not establish HTTP status or a gameplay defect.' + offlineHint
-      : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
-      : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint;
-    const lead = r.cls === 'resource' ? { status: 'observed-boundary', finding: resourceFinding, next: resourceAsset ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.' : 'Reproduce with a current collector and check the resource category and loader evidence.' } : actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
+    const resourceFinding = resourceAsset
+      ? (resourcePolicy === 'optional' ? 'An optional registered static resource failed to load (fallback/degraded path exists); this does not establish HTTP status or a gameplay defect.' + offlineHint
+        : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
+        : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
+      : r.src === 'img'
+        ? 'An external or user-configured <img> failed to load' + (resourceBy ? ' (by=' + resourceBy + ')' : '') + (resourceStage ? ' [' + resourceStage + ']' : '') + ', typically an unreachable/blocked avatar or custom skin URL.' + offlineHint
+      : r.src === 'script'
+        ? 'An external or unregistered <script> resource failed to load' + (resourceBy ? ' (by=' + resourceBy + ')' : '') + (resourceStage ? ' [' + resourceStage + ']' : '') + '.' + offlineHint
+      : 'A resource error was observed; the resource identity is unavailable.' + (resourceStage ? ' [' + resourceStage + ']' : '') + offlineHint;
+    const extLead: ActionableLead | null = r.cls === 'ext' ? {
+      status: 'observed-boundary',
+      finding: r.src === 'extension'
+        ? 'A runtime error originated inside a browser extension script (isolated from first-party Legend Mod code). Extension scripts carry no first-party stack frames.'
+        : r.src === 'other-origin'
+          ? 'A cross-origin runtime error ("Script error.") was reported without CORS stack details.'
+          : 'An external-origin runtime error (' + r.src + ') occurred outside first-party Legend Mod scripts.',
+      next: r.src === 'extension'
+        ? 'Confirm third-party/extension errors remain isolated from Legend Mod frames; no client fix required unless a DOM conflict reproduces.'
+        : 'Check external script tags for crossorigin/CORS headers or third-party script blockers.'
+    } : null;
+    const lead: ActionableLead = r.cls === 'resource' ? {
+      status: 'observed-boundary',
+      finding: resourceFinding,
+      next: resourceAsset
+        ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.'
+        : r.src === 'img'
+          ? 'Inspect the failing <img> context (' + (resourceBy || r.fn || 'external') + ') and image proxy/CORS fallback handling.'
+          : 'Reproduce with a current collector and check the resource category and loader evidence.'
+    } : extLead || actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
     const metaPin = (metaCached && metaCached.sha) || '';
     const metaSourceMapping = r.cls === 'resource' ? 'not-applicable'
       : !metaPin ? 'unverified'
