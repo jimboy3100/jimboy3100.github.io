@@ -1855,26 +1855,37 @@
             }
             if (on) {
                 try {
-                    if (P.linkFail) throw new Error(P.linkFail);
-                    /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
-                    if (P.fx) this._lmPixiFxClose();
-                    /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
-                    if (P.slots) this._lmPixiSlotsSync(P as unknown as LmPixiCellState);
-                    if (P.linkFail) throw new Error(P.linkFail);
-                    /* all raw GL calls (label atlas, _lmTextGl, FX/slot flushes) must reset before Pixi renders */
-                    if (P.rawGl) this._lmPixiRawReset(P);
-                    /* the frame's children and parts as it drew them (before the first render) */
-                    this._lmPxSettle(P);
-                    if (P.gridGroup) this._lmPixiGridDraw(P as unknown as LmPixiWorldState);
-                    if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function') this._lmPixiGhostMaskPresent(P);
-                    /* #canvas: only a frame that drew on it (the canvas backend: every frame) */
-                    var inked = !!P.ink || this._lmPixiBackendOf(P) === 'canvas';
-                    P.bridge!.sprite.visible = inked;
-                    if (inked) this._lmPixiBridgeSync(P.bridge!);
-                    else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
-                    /* the overlays modules put at #canvas's place (Practice, Replay Studio); the overlay on top */
-                    this._lmPixiExtras(P, true);
-                    if (typeof this._lmPixiOverlay === 'function') this._lmPixiOverlay(P);
+                    var _fzPr = window.clientProfiler && window.clientProfiler.freeze;
+                    var _fzPrepTok = 0, _fzPrepFail = false;
+                    try { if (_fzPr && (_fzPr.diagnosticOnly || _fzPr.on) && _fzPr.enterScope) _fzPrepTok = _fzPr.enterScope(36, 0); } catch (eScP) { }
+                    try {
+                        if (P.linkFail) throw new Error(P.linkFail);
+                        /* the stand-in contexts' last batches (render-pixi-fx.js, may trigger _lmTextStageFlush) */
+                        if (P.fx) this._lmPixiFxClose();
+                        /* the canvases of the ordered mode's cells (render-pixi-cells.js) */
+                        if (P.slots) this._lmPixiSlotsSync(P as unknown as LmPixiCellState);
+                        if (P.linkFail) throw new Error(P.linkFail);
+                        /* all raw GL calls (label atlas, _lmTextGl, FX/slot flushes) must reset before Pixi renders */
+                        if (P.rawGl) this._lmPixiRawReset(P);
+                        /* the frame's children and parts as it drew them (before the first render) */
+                        this._lmPxSettle(P);
+                    } catch (ePr) { _fzPrepFail = true; throw ePr; }
+                    finally { try { if (_fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzPrepTok, _fzPrepFail); } catch (eScPe) { } }
+                    var _fzBrTok = 0, _fzBrFail = false;
+                    try { if (_fzPr && (_fzPr.diagnosticOnly || _fzPr.on) && _fzPr.enterScope) _fzBrTok = _fzPr.enterScope(37, 0); } catch (eScB) { }
+                    try {
+                        if (P.gridGroup) this._lmPixiGridDraw(P as unknown as LmPixiWorldState);
+                        if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function') this._lmPixiGhostMaskPresent(P);
+                        /* #canvas: only a frame that drew on it (the canvas backend: every frame) */
+                        var inked = !!P.ink || this._lmPixiBackendOf(P) === 'canvas';
+                        P.bridge!.sprite.visible = inked;
+                        if (inked) this._lmPixiBridgeSync(P.bridge!);
+                        else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
+                        /* the overlays modules put at #canvas's place (Practice, Replay Studio); the overlay on top */
+                        this._lmPixiExtras(P, true);
+                        if (typeof this._lmPixiOverlay === 'function') this._lmPixiOverlay(P);
+                    } catch (eBr) { _fzBrFail = true; throw eBr; }
+                    finally { try { if (_fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzBrTok, _fzBrFail); } catch (eScBe) { } }
                     if (P.textBadFrame === P.frameN) throw new Error('Pixi staged text upload failed');
                     if (P.linkFail) throw new Error(P.linkFail);
                     var cp = P as unknown as LmPixiCellState;
@@ -1897,7 +1908,12 @@
                     if (this._lmPixi !== P) return false;
                     /* the main stage's GPU scope while clientProfiler.gpu captures (render-pixi-gl.js; off: one read) */
                     var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || P.timerQ) ? this._lmTimerBegin(P, 'stage') : -1;
-                    P.renderer!.render({ container: P.stage!, clear: true });
+                    var _fzStTok = 0, _fzStFail = false;
+                    try { if (_fzPr && (_fzPr.diagnosticOnly || _fzPr.on) && _fzPr.enterScope) _fzStTok = _fzPr.enterScope(38, 0); } catch (eScS) { }
+                    try {
+                        P.renderer!.render({ container: P.stage!, clear: true });
+                    } catch (eSt) { _fzStFail = true; throw eSt; }
+                    finally { try { if (_fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzStTok, _fzStFail); } catch (eScSe) { } }
                     if (this._lmPixi !== P) return false;
                     if (gq >= 0) this._lmTimerEnd(P, gq);
                     if (this._lmPixiPollLost(P)) throw new Error('Pixi context lost during presentation');

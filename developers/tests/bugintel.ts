@@ -3252,6 +3252,18 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             fzApi.rafOut(5270, false);
             return fz.summarizeInterval(5000, 5270);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
+        const fzSubPresent = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 6000;
+            fzApi.rafIn(6000, true);
+            var tSub = fz.enterScope(7, 0);
+            var tPp = fz.enterScope(36, 0); window._advance = 6025; fz.leaveScope(tPp, false);
+            var tBr = fz.enterScope(37, 0); window._advance = 6085; fz.leaveScope(tBr, false);
+            var tSr = fz.enterScope(38, 0); window._advance = 6435; fz.leaveScope(tSr, false);
+            fz.leaveScope(tSub, false);
+            fzApi.rafOut(6435, false);
+            return fz.summarizeInterval(6000, 6435);
+        })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubWorld = fzCtx['_fzSubWorld'] as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))') as { kind: string; unavailableReason?: string };
@@ -3374,6 +3386,9 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textRaster' && sc.exclusiveMs === 30) &&
                 (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-label-atlas.ts:textMarks' && sc.exclusiveMs === 20) &&
                 (fzSubText?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textBegin' && sc.exclusiveMs === 15) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiStageRender' && sc.exclusiveMs === 350) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentBridge' && sc.exclusiveMs === 60) &&
+                (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentPrep' && sc.exclusiveMs === 25) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&

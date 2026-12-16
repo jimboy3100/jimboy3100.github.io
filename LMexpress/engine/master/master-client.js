@@ -1114,13 +1114,13 @@
         /* The quiet logout after the server refused the login (reason 11 twice, reason 12): agar-auth's
          * account reset, master-oauth's, logout(), with no "Logged out!" (the caller shows its one toast).
          * The token goes first, so agar-auth's own guest reconnect does not run: the caller reconnects. */
-        _lmRefusedLogout() {
+        _lmRefusedLogout(reasonCode) {
             var lm = window.legendmod;
             /* #264 DCE-03: the game server refused the login (a count only) */
             if (typeof window.lmDiagCode === "function")
                 window.lmDiagCode("login.failed", "server-refused", undefined, {
                     stage: 'login', outcome: 'server-refused', obj: 'account',
-                    provider: 'agario-realm', errReason: 'server-refused', server: 'agario',
+                    provider: 'agario-realm', errReason: reasonCode === 11 ? 'realm-11' : reasonCode === 12 ? 'realm-12' : 'server-refused', server: 'agario',
                     state: lm && lm.play ? 'playing' : 'menu',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
                 });
@@ -1147,7 +1147,7 @@
          * guest reconnect does not run. */
         _lmRealmGuest() {
             console.warn("[Master] Realm refused the account again (reason 11): logging out, joining as guest");
-            this._lmRefusedLogout();
+            this._lmRefusedLogout(11);
             this._lmRealmAuthStep = 2; /* logout() reset the episode: it goes on as a guest one */
             this._lmRealmTries = 1;
             var realmToast = window.toastr ? toastr : undefined;
@@ -1283,7 +1283,7 @@
              * the reconnect below joins as a guest. A guest keeps the plain reconnect. */
             if (serverReason === 12 && (this.accessToken || (window.legendmod && (window.legendmod.accessTokenSent || window.legendmod.loginConfirmed)))) {
                 console.warn("[Master] The server refused the login (reason 12, bad request): logging out, joining as guest");
-                this._lmRefusedLogout();
+                this._lmRefusedLogout(12);
             }
             var dropToken = serverReason === 14 || serverReason === 15;
             console.log("[Master] Unexpected disconnect; reconnecting");

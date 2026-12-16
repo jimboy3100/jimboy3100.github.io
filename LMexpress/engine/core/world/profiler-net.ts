@@ -722,7 +722,9 @@ window._lmProfilerNet = (function () {
         'render-pixi-cells.ts:pack', 'render-pixi-cells.ts:textPass',
         'render-frame.ts:cellDraw2d', 'render-frame.ts:overCells',
         'render-pixi-text.ts:textBegin', 'render-pixi-label-atlas.ts:textMarks',
-        'render-pixi-label-atlas.ts:textRaster', 'render-pixi-label-atlas.ts:textUpload'
+        'render-pixi-label-atlas.ts:textRaster', 'render-pixi-label-atlas.ts:textUpload',
+        'render-pixi-init.ts:presentPrep', 'render-pixi-init.ts:presentBridge',
+        'render-pixi-init.ts:pixiStageRender'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;
