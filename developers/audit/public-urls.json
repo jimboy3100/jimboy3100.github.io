@@ -78,7 +78,7 @@
         { "path": "LICENSE", "why": "licence" },
         { "path": "MITlicence.txt", "why": "licence" },
         { "path": "LMexpress/LMexpress.user.js", "why": "the userscript (install, @updateURL and @downloadURL)" },
-        { "path": "LMexpress/addons/legend-voice.user.js", "why": "the Legend Voice userscript (#246: install, @updateURL and @downloadURL); installed copies load lib/lm-i18n.js, LMexpress/engine/core/protocols/ppv7.js, LMexpress/modules/voice/voice-core.js and lib/lm-voice-page.js by their www.legendmod.ml addresses" },
+        { "path": "LMexpress/addons/legend-voice.user.js", "why": "the Legend Voice userscript (#246: install, @updateURL and @downloadURL); installed copies load lib/lm-i18n.js, LMexpress/engine/core/protocols/ppv7.js, LMexpress/modules/voice/voice-core.js and lib/lm-voice-page.js by their www.legendmod.ml addresses, and read the server codec out of LMexpress/engine/core/boot/runtime-globals.js and LMexpress/engine/core/app/app-server-session.js (lm-server-codec markers)" },
         { "path": "LMexpress/extension/manifest.json", "why": "the Chrome extension" },
         { "path": "LMexpress/engine/captcha.html", "why": "extension captcha handler loaded by Legend Express & Legend Mod Android" },
         { "path": "LMexpress/LegendExpressExtension.zip", "why": "the extension download (clan article link)" },

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Voice
 // @namespace    https://www.legendmod.ml/voice/
-// @version      1.0
+// @version      1.1
 // @description  Legend Voice inside agar.io for players without Legend Mod: voice rooms with other players and with Legend Mod players. Microphone off until you turn it on.
 // @homepage     https://www.legendmod.ml/voice/
 // @author       Jimboy3100
@@ -10,7 +10,7 @@
 // @match        https://agar.io/*
 // @updateURL    https://jimboy3100.github.io/LMexpress/addons/legend-voice.user.js
 // @downloadURL  https://jimboy3100.github.io/LMexpress/addons/legend-voice.user.js
-// @run-at       document-idle
+// @run-at       document-start
 // @noframes
 // @grant        none
 // ==/UserScript==
@@ -43,10 +43,14 @@ SOFTWARE.
  * controls (the vp-* ids of voice/index.html) and its script is the page's own adapter, lib/lm-voice-page.js, on the
  * shared core LMexpress/modules/voice/voice-core.js: one voice implementation, the same relay (opcode 9 room,
  * opcode 48 voice) and rooms as Legend Mod's in-game voice. Nothing is loaded before the first press of the button.
- * The room: the party code of the address (agar.io/#CODE), an optional clan tag, and an optional room name or Legend
- * Mod server token (the Server token box of Legend Mod's menu: Legend Mod players of that server, clan tag and party
- * are in the same room). It reads no game socket, wraps nothing of agar.io and sends nothing to the game. On a page
- * with Legend Mod (which has its own voice) it does nothing. */
+ * The room is Legend Mod's: (server token, clan tag, party code), so players of Legend Mod and of this script on the
+ * same server, clan tag and party hear each other. The server token and the party come from the address of agar.io's
+ * game socket: window.WebSocket is wrapped only to read the URL it is opened with (every argument goes through as it
+ * is; no message, send or event of the socket is touched), and the token is made by Legend Mod's own server codec
+ * (app-server-session.js lm-server-codec with runtime-globals.js's region packing, read by address like the tests
+ * read them). A new game socket (another server or party) joins the new room. Without a socket address the party
+ * of the page address (agar.io/#CODE) is used, with "agar.io" as the server part. A typed room name or server token
+ * replaces the server part. On a page with Legend Mod (which has its own voice) it does nothing. */
 (function () {
     'use strict';
     var HOST = 'https://www.legendmod.ml/';
@@ -67,16 +71,84 @@ SOFTWARE.
         var m = /^#([A-Za-z0-9]{4,8})$/.exec(hash || '');
         return m && m[1] ? m[1].toUpperCase() : '';
     }
-    function roomServer(typed: string): string {
+    // the typed room name or server token, else the game server's token, else the shared default
+    function roomServer(typed: string, token?: string): string {
         var s = String(typed || '').trim().slice(0, 120);
-        return s || DEFAULT_ROOM;
+        return s || String(token || '').slice(0, 255) || DEFAULT_ROOM;
+    }
+    // agar.io's game servers (not this script's relay socket or any other)
+    function gameSocketUrl(url: string): boolean {
+        return /^wss?:\/\/[^/?#]*(?:\.agar\.io|agario\.miniclippt\.com)(?::\d+)?(?:[/?#]|$)/i.test(url);
+    }
+    // the party as Legend Mod reads it from the game socket's address (application.createServerToken)
+    function partyFromSocket(url: string): string {
+        var m = /party_id=([A-Z0-9]{6})/.exec(url);
+        return m && m[1] ? m[1] : '';
+    }
+    // Legend Mod's own server codec, cut out of its two scripts by the markers the tests use (no second copy)
+    var CODEC_FILES = ['LMexpress/engine/core/boot/runtime-globals.js', 'LMexpress/engine/core/app/app-server-session.js'];
+    function codecSource(runtimeGlobals: string, serverSession: string): string {
+        var ra = runtimeGlobals.indexOf('const ranges');
+        var aw = runtimeGlobals.indexOf('const awsRegions');
+        var rb = aw < 0 ? -1 : runtimeGlobals.indexOf('];', aw);
+        var ca = serverSession.indexOf('/* lm-server-codec:begin */');
+        var cb = ca < 0 ? -1 : serverSession.indexOf('/* lm-server-codec:end */', ca);
+        if (ra < 0 || rb < ra || cb < ca) return '';
+        return runtimeGlobals.slice(ra, rb + 2) + '\n' + serverSession.slice(ca, cb);
+    }
+    type Derive = (ws: string, isRoomUrl: undefined) => { text: string | null | undefined };
+    function makeDerive(src: string): Derive | null {
+        if (!src) return null;
+        try {
+            var fn = new Function(src + '\nreturn deriveServerIdentity;')() as unknown;
+            return typeof fn === 'function' ? fn as Derive : null;
+        } catch (_) { return null; }
+    }
+    // window.WebSocket wrapped only to read the URL each socket is opened with: the same constructor, prototype,
+    // constants and instanceof (a Proxy), every argument passed through unchanged; nothing of a socket is touched
+    function wrapSocket(win: { WebSocket: typeof WebSocket }, onUrl: (url: string) => void): typeof WebSocket {
+        var Native = win.WebSocket;
+        var wrapped = new Proxy(Native, {
+            construct: function (target, args, newTarget) {
+                try { onUrl(String(args[0])); } catch (_) { }
+                return Reflect.construct(target, args, newTarget) as object;
+            }
+        });
+        win.WebSocket = wrapped;
+        return wrapped;
     }
 
     if (typeof module === 'object' && module && module.exports) {
-        module.exports = { HOST: HOST, SCRIPTS: SCRIPTS, DEFAULT_ROOM: DEFAULT_ROOM, partyFromHash: partyFromHash, roomServer: roomServer };
+        module.exports = { HOST: HOST, SCRIPTS: SCRIPTS, DEFAULT_ROOM: DEFAULT_ROOM, CODEC_FILES: CODEC_FILES, partyFromHash: partyFromHash,
+            roomServer: roomServer, gameSocketUrl: gameSocketUrl, partyFromSocket: partyFromSocket, codecSource: codecSource,
+            makeDerive: makeDerive, wrapSocket: wrapSocket };
         return;
     }
     if (location.host !== 'agar.io') return;
+
+    // the game socket's address (the last one opened), the token made of it, and the server part of the room joined
+    var gameUrl = '';
+    var derive: Derive | null = null;
+    var joinedServer = '';
+    var joinedParty = '';
+    var NativeSocket = window.WebSocket;
+    var socketProxy = wrapSocket(window as unknown as { WebSocket: typeof WebSocket }, function (url) {
+        if (!gameSocketUrl(url)) return;
+        gameUrl = url;
+        followServer();
+    });
+    function serverToken(): string {
+        if (!derive || !gameUrl) return '';
+        try { return String(derive(gameUrl, undefined).text || ''); } catch (_) { return ''; }
+    }
+    function loadCodec(): void {
+        Promise.all(CODEC_FILES.map(function (f) {
+            return fetch(HOST + f, { credentials: 'omit' }).then(function (r) { return r.ok ? r.text() : ''; });
+        })).then(function (t) {
+            derive = makeDerive(codecSource(t[0] || '', t[1] || ''));
+            followServer();
+        }, function () { });
+    }
 
     // Legend Mod on this page (its loader or its key handler marks the page): it has its own voice
     function legendModPage(): boolean {
@@ -156,10 +228,26 @@ SOFTWARE.
     function fillRoom(e: Event): void {
         e.preventDefault();
         var server = byId<HTMLInputElement>('vp-server');
-        var typed = byId<HTMLInputElement>('lmvu-room');
-        if (server) server.value = roomServer(typed ? typed.value : '');
+        if (server) server.value = joinedServer = wantedServer();
         var party = byId<HTMLInputElement>('vp-party');
-        if (party) party.value = party.value.trim().toUpperCase();
+        if (party) party.value = joinedParty = party.value.trim().toUpperCase();
+    }
+    function wantedServer(): string {
+        var typed = byId<HTMLInputElement>('lmvu-room');
+        return roomServer(typed ? typed.value : '', serverToken());
+    }
+
+    // A new game socket (another server, or a party joined or left) or the codec just loaded: the panel takes the
+    // party of the socket's address, and a room joined for the old server or party is left for the new one
+    // (listening; the microphone off until pressed again). Nothing on a Legend Mod page.
+    function followServer(): void {
+        if (!root || !gameUrl || legendModPage()) return;
+        var p = byId<HTMLInputElement>('vp-party');
+        if (p) p.value = partyFromSocket(gameUrl);
+        var f = byId<HTMLFormElement>('vp-form');
+        if (f && inRoom() && (wantedServer() !== joinedServer || (p ? p.value : '') !== joinedParty)) {
+            f.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
     }
 
     // Keys typed in the panel stay in the panel (agar.io splits, ejects and zooms on the window's keys and wheel)
@@ -196,7 +284,7 @@ SOFTWARE.
         document.body.appendChild(el);
         keepEvents(el);
         var party = byId<HTMLInputElement>('vp-party');
-        if (party) party.value = partyFromHash(location.hash);
+        if (party) party.value = gameUrl ? partyFromSocket(gameUrl) : partyFromHash(location.hash);
         // the first time: the name the player typed in agar.io (later the adapter fills the name saved at a join)
         var saved = '';
         try { saved = localStorage.getItem(NICK_KEY) || ''; } catch (_) { }
@@ -205,9 +293,9 @@ SOFTWARE.
         if (!saved && gameNick && nick && gameNick.value) nick.value = gameNick.value.slice(0, 24);
         var form = byId<HTMLFormElement>('vp-form');
         if (form) form.addEventListener('submit', fillRoom);
-        // the party changes (the player joins or leaves one): the panel takes the new code; in a room it joins the
-        // new party's room (listening, the microphone off until pressed again)
+        // no game socket seen yet (the script started late): the party of the page address, followed as it changes
         window.addEventListener('hashchange', function () {
+            if (gameUrl) return;
             var code = partyFromHash(location.hash);
             var p = byId<HTMLInputElement>('vp-party');
             if (!p || p.value === code) return;
@@ -221,7 +309,7 @@ SOFTWARE.
     function toggle(): void {
         if (!root) {
             root = buildPanel();
-            if (!loading) { loading = true; loadScripts(0); }
+            if (!loading) { loading = true; loadScripts(0); loadCodec(); }
         }
         root.hidden = !root.hidden;
     }
@@ -256,6 +344,9 @@ SOFTWARE.
             if (inRoom()) { var leave = byId<HTMLButtonElement>('vp-leave-room'); if (leave) leave.click(); }
             if (root) { root.remove(); root = null; }
             if (btn) { btn.remove(); btn = null; }
+            // the constructor given back when nothing wrapped it after this script
+            if (window.WebSocket === socketProxy) window.WebSocket = NativeSocket;
+            gameUrl = '';
             if (timer) { clearInterval(timer); timer = null; }
             return;
         }
