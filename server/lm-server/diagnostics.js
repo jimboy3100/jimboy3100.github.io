@@ -57,7 +57,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_ASSETS = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.safeErrorText = safeErrorText;
 exports.cleanEvidence = cleanEvidence;
 exports.actionableLead = actionableLead;
@@ -178,7 +178,7 @@ const EXPECT = Object.freeze({
     'perf.long-task': ['main-thread tasks stay short', 'the browser Long Tasks API observed blocking task(s) >= 100 ms or repeated 50-99 ms bursts while visible (blocking JS function not exposed by API)'],
     'world.refused': ['the game connection opens and receives the world', 'the connection ended before receiving the world (outdated client or pre-world close; abnormal close 1006 is not proof of server refusal)'],
     'world.closed-abnormal': ['an active game connection stays open or closes normally (1000)', 'the connection ended abnormally after world start (close class 1006 is abnormal closure, not proof of server refusal; check origin local-watchdog/overflow vs remote-or-net)'],
-    'world.packet-rejected': ['every game message is well formed', 'a message was rejected by its handler or truncated (RangeError; inspect opcode and byte length)'],
+    'world.packet-rejected': ['every game message and whole-world update is structurally valid', 'a handler rejected a message or world layout, or a truncated read raised RangeError; inspect the observed opcode and byte length only when known'],
     'world.stall': ['world updates arrive continuously while connected and visible', 'no valid world update arrived for >200 ms (or >3 s major stall) while open and visible'],
     'deltio.refused': ['the delt.io server accepts this client', 'connection closed with code 1007 or protocol/version mismatch message'],
     'deltio.captcha': ['the delt.io server lets the player spawn', 'server requested a captcha that Legend Mod cannot render'],
@@ -188,7 +188,7 @@ const EXPECT = Object.freeze({
     'caught.connect': ['new WebSocket(...) succeeds and opens', 'WebSocket constructor threw before opening'],
     'caught.settings': ['saved settings read back and migrate', 'stored ogarioSettings was non-object/corrupt JSON or legacy migration threw'],
     'replay.clip-empty': ['a stopped video clip produces encoded chunks', 'MediaRecorder stopped with zero non-empty chunks (nothing saved)'],
-    'replay.clip-failed': ['a stopped video clip finalizes and saves', 'MediaRecorder.stop threw before finishing'],
+    'replay.clip-failed': ['a stopped video clip finalizes and saves', 'MediaRecorder.stop threw, a recorder error occurred, or finalization did not complete before its deadline'],
     'loader.boot-failed': ['the page boot completes and displays the menu', 'boot stopped in failed or stalled stage before ready'],
     'loader.boot-degraded': ['the page boots within 30 s without fallback or failed optional bundles', 'boot succeeded after recovery fallback, optional bundle failure, or >30 s elapsed'],
     'world.illegal-step': ['main connection transitions follow ws-lifecycle.ts _lmConnTable', 'an out-of-table step was rejected at _lmConnTo'],
@@ -201,6 +201,140 @@ const EXPECT = Object.freeze({
  * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
 const WHY = /^[a-z][a-z0-9-]{0,23}$/;
 exports.RESOURCE_CATEGORIES = Object.freeze(['skin', 'avatar', 'icon', 'font', 'audio', 'video', 'shader', 'script', 'style', 'library', 'image', 'page', 'external', 'inline', 'none']);
+/* #278: manifest-derived fixed resource IDs. Client/server parity is checked in bugintel.
+ * Existing context encoding supports older collectors; only validated IDs affect identity. */
+exports.RESOURCE_ASSETS = Object.freeze({
+    'asset-DisMojiPicker': 'LMexpress/vendor/DisMojiPicker.js',
+    'asset-LMexpress': 'LMexpress/LMexpress.js',
+    'asset-ProLicenceUsersTableJS': 'LMexpress/utils/ProLicenceUsersTableJS.js',
+    'asset-_namespace': 'LMexpress/modules/utils/_namespace.js',
+    'asset-admin': 'LMexpress/modules/admin/admin.js',
+    'asset-agar-versions': 'LMexpress/modules/server/agar-versions.js',
+    'asset-anchors': 'LMexpress/engine/spect/anchors.js',
+    'asset-animated-skins': 'LMexpress/modules/skins/animated-skins.js',
+    'asset-anti': 'LMexpress/engine/anti.js',
+    'asset-auth': 'LMexpress/modules/auth/auth.js',
+    'asset-auto-join': 'LMexpress/modules/server/auto-join.js',
+    'asset-autoplay': 'LMexpress/engine/autoplay.js',
+    'asset-ban-system': 'LMexpress/modules/admin/ban-system.js',
+    'asset-boot-state': 'LMexpress/modules/boot/boot-state.js',
+    'asset-bootstrap-3-4-1-min': 'LMexpress/vendor/bootstrap-3.4.1.min.js',
+    'asset-bootstrap-colorpicker-min': 'LMexpress/vendor/bootstrap-colorpicker.min.js',
+    'asset-button-hover': 'LMexpress/modules/ui/button-hover.js',
+    'asset-camera-skins': 'LMexpress/modules/voice/camera-skins.js',
+    'asset-captcha': 'LMexpress/engine/captcha.js',
+    'asset-chat-commands': 'LMexpress/modules/chat/chat-commands.js',
+    'asset-chat-embeds': 'LMexpress/modules/chat/chat-embeds.js',
+    'asset-chat-emphasis': 'LMexpress/modules/chat/chat-emphasis.js',
+    'asset-chat-media': 'LMexpress/modules/chat/chat-media.js',
+    'asset-chat-panel-toggles': 'LMexpress/modules/chat/chat-panel-toggles.js',
+    'asset-chat-translation': 'LMexpress/modules/i18n/chat-translation.js',
+    'asset-clipboard': 'LMexpress/modules/utils/clipboard.js',
+    'asset-cloud-settings': 'LMexpress/modules/settings/cloud-settings.js',
+    'asset-context-menu-min': 'LMexpress/vendor/context-menu.min.js',
+    'asset-coords': 'LMexpress/engine/spect/coords.js',
+    'asset-copy-tools': 'LMexpress/modules/ui/copy-tools.js',
+    'asset-core-01': 'LMexpress/engine/bundle/core-01.js',
+    'asset-core-02': 'LMexpress/engine/bundle/core-02.js',
+    'asset-core-03': 'LMexpress/engine/bundle/core-03.js',
+    'asset-core-04': 'LMexpress/engine/bundle/core-04.js',
+    'asset-core-05': 'LMexpress/engine/bundle/core-05.js',
+    'asset-core-06': 'LMexpress/engine/bundle/core-06.js',
+    'asset-core-07': 'LMexpress/engine/bundle/core-07.js',
+    'asset-core-08': 'LMexpress/engine/bundle/core-08.js',
+    'asset-core-09': 'LMexpress/engine/bundle/core-09.js',
+    'asset-core-10': 'LMexpress/engine/bundle/core-10.js',
+    'asset-core-11': 'LMexpress/engine/bundle/core-11.js',
+    'asset-core-12': 'LMexpress/engine/bundle/core-12.js',
+    'asset-core-13': 'LMexpress/engine/bundle/core-13.js',
+    'asset-core-14': 'LMexpress/engine/bundle/core-14.js',
+    'asset-core-15': 'LMexpress/engine/bundle/core-15.js',
+    'asset-css-color': 'LMexpress/modules/utils/css-color.js',
+    'asset-dom-setup': 'LMexpress/modules/boot/dom-setup.js',
+    'asset-dyinglight': 'LMexpress/modules/dyinglight/dyinglight.js',
+    'asset-effects': 'LMexpress/modules/ui/effects.js',
+    'asset-event-bindings': 'LMexpress/modules/boot/event-bindings.js',
+    'asset-factories': 'LMexpress/engine/spect/factories.js',
+    'asset-feature-loaders': 'LMexpress/engine/core/loader/feature-loaders.js',
+    'asset-foggy': 'LMexpress/utils/foggy.js',
+    'asset-fullmap-health': 'LMexpress/engine/spect/fullmap-health.js',
+    'asset-hotkeysCommand': 'LMexpress/engine/hotkeysCommand.js',
+    'asset-html-escape': 'LMexpress/modules/utils/html-escape.js',
+    'asset-hud-bg': 'LMexpress/modules/theme/hud-bg.js',
+    'asset-hud-fixes': 'LMexpress/modules/ui/hud-fixes.js',
+    'asset-hud-logs': 'LMexpress/modules/ui/hud-logs.js',
+    'asset-i18n': 'LMexpress/i18n.js',
+    'asset-i18n-bridge': 'LMexpress/modules/i18n/i18n-bridge.js',
+    'asset-init': 'LMexpress/modules/boot/init.js',
+    'asset-inject': 'LMexpress/modules/utils/inject.js',
+    'asset-jquery-3-8-0-min': 'lib/jquery-3.8.0.min.js',
+    'asset-jquery-ui-1-14-2-draggable': 'LMexpress/vendor/jquery-ui-1.14.2-draggable.js',
+    'asset-key-event': 'LMexpress/utils/key-event.js',
+    'asset-launch-params': 'LMexpress/modules/boot/launch-params.js',
+    'asset-leaderboard-skins': 'LMexpress/modules/ui/leaderboard-skins.js',
+    'asset-lm-en': 'languages/lm-en.js',
+    'asset-lm-i18n': 'languages/lm-i18n.js',
+    'asset-lm-web-analytics': 'lib/lm-web-analytics.js',
+    'asset-master-client': 'LMexpress/engine/master/master-client.js',
+    'asset-master-config': 'LMexpress/engine/master/master-config.js',
+    'asset-master-oauth': 'LMexpress/engine/master/master-oauth.js',
+    'asset-mb-login': 'LMexpress/engine/spect/mb-login.js',
+    'asset-menu': 'LMexpress/modules/ui/menu.js',
+    'asset-mergetimer': 'LMexpress/engine/mergetimer.js',
+    'asset-mini-scripts': 'LMexpress/modules/ui/mini-scripts.js',
+    'asset-modal-chrome': 'LMexpress/modules/theme/modal-chrome.js',
+    'asset-net-tick': 'LMexpress/engine/spect/net-tick.js',
+    'asset-object': 'LMexpress/modules/utils/object.js',
+    'asset-ogario-v4': 'LMexpress/engine/ogario.v4.js',
+    'asset-ogario-v4-master': 'LMexpress/engine/ogario.v4.master.js',
+    'asset-ogario-v4-master-regionobj': 'LMexpress/engine/ogario.v4.master.regionobj.js',
+    'asset-ogario-v4-static': 'LMexpress/engine/ogario.v4.static.js',
+    'asset-orientation': 'LMexpress/engine/spect/orientation.js',
+    'asset-panel-toggles': 'LMexpress/modules/ui/panel-toggles.js',
+    'asset-perfect-scrollbar-jquery-min': 'LMexpress/vendor/perfect-scrollbar.jquery.min.js',
+    'asset-pixi-8-23-0-min': 'LMexpress/vendor/pixi-8.23.0.min.js',
+    'asset-post-boot': 'LMexpress/modules/boot/post-boot.js',
+    'asset-premium': 'LMexpress/modules/boot/premium.js',
+    'asset-promo': 'LMexpress/modules/ui/promo.js',
+    'asset-proto-decoder': 'LMexpress/proto.decoder.js',
+    'asset-protobuf-min': 'LMexpress/vendor/protobuf.min.js',
+    'asset-quadtree': 'LMexpress/engine/quadtree.js',
+    'asset-rangeslider-min': 'LMexpress/vendor/rangeslider.min.js',
+    'asset-server-search': 'LMexpress/modules/server/server-search.js',
+    'asset-settings-io': 'LMexpress/modules/settings/settings-io.js',
+    'asset-settings-ui': 'LMexpress/modules/settings/settings-ui.js',
+    'asset-shop-loader': 'LMexpress/modules/shop/shop-loader.js',
+    'asset-skin-changer': 'LMexpress/modules/ui/skin-changer.js',
+    'asset-skin-utils': 'LMexpress/modules/skins/skin-utils.js',
+    'asset-skinregistry': 'LMexpress/engine/skinregistry.js',
+    'asset-skinresolver': 'LMexpress/engine/skinresolver.js',
+    'asset-snez-api': 'LMexpress/modules/server/snez-api.js',
+    'asset-snez-relay': 'LMexpress/modules/server/snez-relay.js',
+    'asset-spect': 'LMexpress/engine/spect.js',
+    'asset-standby-server': 'LMexpress/standby-server.js',
+    'asset-switchery-min': 'LMexpress/vendor/switchery.min.js',
+    'asset-theme-data': 'LMexpress/modules/theme/theme-data.js',
+    'asset-theme-sync': 'LMexpress/modules/theme/theme-sync.js',
+    'asset-toastr-min': 'LMexpress/vendor/toastr.min.js',
+    'asset-ui-kit': 'LMexpress/modules/theme/ui-kit.js',
+    'asset-unit-own': 'LMexpress/engine/spect/unit-own.js',
+    'asset-unit-profile': 'LMexpress/engine/spect/unit-profile.js',
+    'asset-unit-send': 'LMexpress/engine/spect/unit-send.js',
+    'asset-unit-socket': 'LMexpress/engine/spect/unit-socket.js',
+    'asset-unit-spawn': 'LMexpress/engine/spect/unit-spawn.js',
+    'asset-unit-transform': 'LMexpress/engine/spect/unit-transform.js',
+    'asset-userscripts': 'LMexpress/modules/userscripts/userscripts.js',
+    'asset-version': 'LMexpress/modules/boot/version.js',
+    'asset-viewport-plan': 'LMexpress/engine/spect/viewport-plan.js',
+    'asset-voice-chat': 'LMexpress/modules/voice/voice-chat.js',
+    'asset-voice-core': 'LMexpress/modules/voice/voice-core.js',
+    'asset-voice-room': 'LMexpress/modules/voice/voice-room.js',
+    'asset-wasm_quadtree': 'LMexpress/engine/wasm_quadtree.js',
+});
+function resourceAssetOf(ctx) {
+    const match = /(?:^|,)by=(asset-[A-Za-z0-9_-]+)(?:,|$)/.exec(ctx);
+    return match && match[1] && Object.prototype.hasOwnProperty.call(exports.RESOURCE_ASSETS, match[1]) ? match[1] : '';
+}
 const EXT_SOURCES = Object.freeze(['extension', 'userscript', 'other-origin', 'cross-origin']);
 const RESOURCE_SOURCES = Object.freeze(['img', 'script', 'link', 'audio', 'video', 'source', 'iframe', 'other']);
 const FIRST_PARTY_PREFIX = /^(LMexpress|lib|js|ExampleScripts)\/[A-Za-z0-9._/-]{1,90}\.js$/;
@@ -492,6 +626,11 @@ const PERF_EVIDENCE = Object.freeze({
     fzMaxMs: EV_MS,
     packetHandledAgeMs: EV_MS,
     validPacketAgeMs: EV_MS,
+    callbackAgeMs: EV_MS,
+    packetRejectedDelta: { min: 0, max: 500 },
+    packetIgnoredDelta: { min: 0, max: 500 },
+    packetAbortedDelta: { min: 0, max: 500 },
+    worldRejectedDelta: { min: 0, max: 500 },
     visAgeMs: EV_MS
 });
 const PACKET_EVIDENCE = Object.freeze({
@@ -572,7 +711,7 @@ exports.PRODUCERS = Object.freeze({
     'perf.long-task': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagLongTasks (PerformanceObserver longtask >= 100 ms or >= 3x 50-99 ms in 10 s while visible)',
     'world.refused': 'LMexpress/engine/core/world/ws-lifecycle.ts LM#onClose (outdated opcode 128 or main socket closed before first world update)',
     'world.closed-abnormal': 'LMexpress/engine/core/world/ws-lifecycle.ts LM#onClose (active main socket closed with non-1000 code)',
-    'world.packet-rejected': 'LMexpress/engine/core/world/ws-packet-guard.ts LM#_lmRejectPkt / _lmBadPacket (handler rejection or truncated RangeError)',
+    'world.packet-rejected': 'LMexpress/engine/core/world/ws-packet-guard.ts LM#_lmRejectPkt / _lmBadPacket; private-world-updates.ts _lmWuIncomplete (handler or whole-world layout rejection; decoded opcode where applicable)',
     'world.stall': 'LMexpress/engine/core/render/render-2d-overlays.ts drawRender loop (no valid world update >200 ms / >3 s while connected and visible)',
     'deltio.refused': 'LMexpress/engine/core/protocols/deltio.ts closed (close 1007 or invalid-protocol/version-mismatch from delt.io)',
     'deltio.captcha': 'LMexpress/engine/core/protocols/deltio.ts captcha handler (server requested unsupported captcha)',
@@ -582,7 +721,7 @@ exports.PRODUCERS = Object.freeze({
     'caught.connect': 'LMexpress/engine/core/world/ws-client.ts LM#_lmConnBind (new WebSocket threw synchronously)',
     'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts application#loadSettings (broken ogarioSettings JSON or migration catch)',
     'replay.clip-empty': 'LMexpress/modules/replaystudio/replaystudio-ui.ts MediaRecorder#onstop (video clip ended with zero non-empty chunks)',
-    'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts stopVideoClip (MediaRecorder.stop threw on explicit save)',
+    'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts stopVideoClip / recorder terminal event (stop failure, recorder error or finalization timeout)',
     'loader.boot-failed': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus failed/stalled)',
     'loader.boot-degraded': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus fallback/optional-failed/slow)',
     'world.illegal-step': 'LMexpress/engine/core/boot/lib-guard.ts lmStateTable / LMexpress/engine/core/world/ws-lifecycle.ts _lmConnTo',
@@ -638,6 +777,18 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             finding: 'A first-party throwing stack was captured. This identifies the failing code location, not necessarily its upstream cause.',
             next: 'Use the captured stack and exact matching build artifact to reproduce the exception in the owning offline regression test.'
         };
+    /* A1: anonymous Long Tasks occupancy is measured browser timing, not a named culprit.
+     * Do not present a tiny named scope as the principal explanation for a largely anonymous stall. */
+    const anonymousTaskMs = freezeSummary?.contributors['browser.longtask'] || 0;
+    if (anonymousTaskMs > 0) {
+        const named = freezeSummary?.topScopes?.reduce((max, scope) => Math.max(max, scope.exclusiveMs), 0) || 0;
+        if (anonymousTaskMs >= named)
+            return {
+                status: 'observed-boundary',
+                finding: 'Browser Long Tasks timing accounts for ' + Math.round(anonymousTaskMs) + ' ms of anonymous occupancy. It identifies no responsible JavaScript function; named scopes remain measured contributors only.',
+                next: 'Compare the overlapping named scopes and anonymous interval in the offline profiler fixture; obtain independent CPU attribution if available.'
+            };
+    }
     if (freezeSummary?.topScopes?.length) {
         const measured = freezeSummary.topScopes.slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
         if (measured && measured.exclusiveMs > 0)
@@ -737,11 +888,12 @@ function evidenceText(src, ev) {
     const schema = exports.EVIDENCE[src] || {};
     return Object.keys(schema).map(k => {
         const v = ev[k];
+        const label = k === 'bufKB' ? 'bufKB (TX bufferedAmount)' : k === 'callbackAgeMs' ? 'callbackAgeMs (local callback)' : k;
         if (v === undefined)
-            return k + '=n/a';
+            return label + '=n/a';
         if (Array.isArray(v))
-            return k + '=' + v.join(' -> ');
-        return k + '=' + String(v) + (/S$/.test(k) ? ' s' : k === 'ms' || /Ms$/.test(k) ? ' ms' : k === 'bufKB' ? ' KiB' : '');
+            return label + '=' + v.join(' -> ');
+        return label + '=' + String(v) + (/S$/.test(k) ? ' s' : k === 'ms' || /Ms$/.test(k) ? ' ms' : k === 'bufKB' ? ' KiB' : '');
     }).join(', ');
 }
 /* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
@@ -1514,6 +1666,18 @@ function cleanFreezeSummary(raw) {
     }
     return out;
 }
+/* Verify the existing client content fingerprint before accepting a supplied reference.
+ * It is a deduplication fingerprint, not authentication. Stored records are immutable. */
+function configDigest(raw) {
+    const text = JSON.stringify(raw);
+    let h1 = 2166136261, h2 = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+        h2 = Math.imul(h2 ^ ((c + i) & 0xffff), 16777619) >>> 0;
+    }
+    return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
 function validateConfigAttachment(body) {
     if (Buffer.byteLength(body, 'utf8') > exports.MAX_CONFIG_BYTES)
         return 'too large';
@@ -1536,12 +1700,14 @@ function validateConfigAttachment(body) {
     if (typeof configHash !== 'string' || !/^[0-9a-f]{16,32}$/.test(configHash))
         return 'configHash';
     const configuration = cleanDiagnosticConfig(data['configuration']);
-    if (!configuration)
+    if (!configuration || configDigest(data['configuration']) !== configHash)
         return 'configuration';
     return { session, build, configHash, configuration };
 }
 /** The strict schema of a report batch: the clean batch, or the reason it is refused (nothing of it is kept). */
-function validateBatch(body) {
+function validateBatch(body, detail) {
+    if (detail)
+        delete detail.invalidIncidents;
     if (Buffer.byteLength(body, 'utf8') > exports.MAX_BODY_BYTES)
         return 'too large';
     let data;
@@ -1586,7 +1752,7 @@ function validateBatch(body) {
     if (!Array.isArray(list) || list.length > MAX_INCIDENTS_PER_BATCH || (list.length < 1 && dropped < 1))
         return 'incidents';
     const incidents = [];
-    for (const raw of list) {
+    const validateIncident = (raw) => {
         if (!isRecord(raw) || !onlyFields(raw, incFields))
             return 'incident field';
         const kind = raw['kind'], cls = raw['cls'], src = raw['src'], text = raw['text'] === undefined ? '' : raw['text'];
@@ -1620,9 +1786,19 @@ function validateBatch(body) {
         if (typeof why !== 'string' || (why !== '' && (!WHY.test(why) || (cls !== 'code' && cls !== 'resource') ||
             (cls === 'resource' && exports.RESOURCE_CATEGORIES.indexOf(why) < 0))))
             return 'why';
-        const ctx = raw['ctx'] === undefined ? '' : raw['ctx'];
-        if (typeof ctx !== 'string' || (ctx !== '' && (ctx.length > 300 || !CTX.test(ctx) || !ctxRoleOk(ctx))))
+        const rawCtx = raw['ctx'] === undefined ? '' : raw['ctx'];
+        if (typeof rawCtx !== 'string' || (rawCtx !== '' && (rawCtx.length > 300 || !CTX.test(rawCtx) || !ctxRoleOk(rawCtx))))
             return 'ctx';
+        let ctx = rawCtx;
+        // Unknown claimed asset IDs are not retained or used in the group key.
+        if (cls === 'resource')
+            ctx = ctx.split(',').filter(x => {
+                if (x.startsWith('by='))
+                    return !!resourceAssetOf(x);
+                if (x.startsWith('stage='))
+                    return /^stage=(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(x);
+                return true;
+            }).join(',');
         const frames = [];
         for (const f of at) {
             /* path:line, the column where the browser gave it (#264 DCE-02), the function */
@@ -1635,7 +1811,8 @@ function validateBatch(body) {
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
         const keepAt = cls === 'first' || cls === 'code';
-        const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
+        const asset = cls === 'resource' ? resourceAssetOf(ctx) : '';
+        const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : asset ? why + ':' + asset : why;
         /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16: registered evidence, stack depth/cause, causal ops, state DTO & blocking decision */
         let ev = null;
         if (raw['ev'] !== undefined) {
@@ -1720,7 +1897,26 @@ function validateBatch(body) {
             inc.state = stateDto;
         if (decDto)
             inc.decision = decDto;
-        incidents.push(inc);
+        return inc;
+    };
+    const invalidIncidents = [];
+    let firstInvalid = '';
+    for (let index = 0; index < list.length; index++) {
+        const inc = validateIncident(list[index]);
+        if (typeof inc === 'string') {
+            if (!detail)
+                return inc;
+            if (!firstInvalid)
+                firstInvalid = inc;
+            invalidIncidents.push(index);
+        }
+        else
+            incidents.push(inc);
+    }
+    if (invalidIncidents.length) {
+        if (detail)
+            detail.invalidIncidents = invalidIncidents;
+        return firstInvalid;
     }
     let settings;
     if (data['settings'] !== undefined) {
@@ -1738,7 +1934,7 @@ function validateBatch(body) {
     let configuration;
     if (v3 && data['configuration'] !== undefined) {
         const cleanCfg = cleanDiagnosticConfig(data['configuration']);
-        if (!cleanCfg)
+        if (!cleanCfg || (configHash && configDigest(data['configuration']) !== configHash))
             return 'configuration';
         configuration = cleanCfg;
     }
@@ -2130,8 +2326,9 @@ function createDiagnostics(db, opts) {
         return out;
     }
     function storeConfigRecord(hash, cfg, build, t) {
-        db.prepare('INSERT INTO diag_configs(hash, config_json, build, at, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(hash) DO UPDATE SET config_json = excluded.config_json, build = excluded.build, at = excluded.at, expires_at = excluded.expires_at')
+        const result = db.prepare('INSERT INTO diag_configs(hash, config_json, build, at, expires_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(hash) DO UPDATE SET at = excluded.at, expires_at = excluded.expires_at WHERE diag_configs.config_json = excluded.config_json')
             .run(hash, JSON.stringify(cfg), build, t, t + INCIDENT_KEEP_MS);
+        return Number(result.changes) > 0;
     }
     function loadConfigRecord(hash) {
         if (!hash || !/^[0-9a-f]{16,32}$/.test(hash))
@@ -2166,7 +2363,15 @@ function createDiagnostics(db, opts) {
             if (b.configuration) {
                 if (!batchConfigHash)
                     batchConfigHash = crypto.createHash('sha256').update(JSON.stringify(b.configuration)).digest('hex').slice(0, 16);
-                storeConfigRecord(batchConfigHash, b.configuration, b.build, t);
+                if (!storeConfigRecord(batchConfigHash, b.configuration, b.build, t)) {
+                    addMeta('configConflicts', 1);
+                    batchConfigHash = '';
+                }
+            }
+            else if (batchConfigHash && !loadConfigRecord(batchConfigHash)) {
+                // Missing attachment is not a reason to lose the incident or link future unrelated data.
+                addMeta('configMissing', 1);
+                batchConfigHash = '';
             }
             let stored = 0, overflow = 0;
             /* #254 BGI-R31: one batch is one report of each incident it names, however many entries (caller chains, evidence
@@ -2211,7 +2416,7 @@ function createDiagnostics(db, opts) {
                 /* #264 DCE-18: upgrade historical stackless code row when a newer/equal build delivers a detection-site stack */
                 if (inc.cls === 'code' && inc.at.length && r.sample_at === '[]' && compareBuilds(b.build, r.sample_build || '') >= 0) {
                     db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?')
-                        .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx || r.sample_ctx, id);
+                        .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx, id);
                     sampleUpdated = true;
                     r = row(id) || r;
                 }
@@ -2486,8 +2691,11 @@ function createDiagnostics(db, opts) {
         const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.stackSample || metaInfo.freezeSummary || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision || settingsSnap || metaInfo.configHash);
         const reportSchema = metaInfo.schema || (hasMeta ? 2 : 1);
         const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
-        const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
-        const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (metaBuild === (r.sample_build || '') ? at : [])) : [];
+        // Modern snapshots carry their own provenance. Missing values are not evidence
+        // that the first sample's context or stack belonged to the snapshot.
+        const legacyMeta = !metaInfo.metaBuild && !metaInfo.metaRevision;
+        const metaContext = hasMeta ? (metaInfo.metaContext || (legacyMeta ? r.sample_ctx || '' : '')) : '';
+        const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (legacyMeta ? at : [])) : [];
         const metaCrossBuild = !!(metaBuild && r.sample_build && (metaBuild !== r.sample_build || metaInfo.metaRevision !== metaInfo.sampleRevision));
         const stackSample = metaInfo.stackSample;
         const metaCached = releaseCache.get(releaseKey(metaBuild || r.sample_build || '', metaInfo.metaRevision));
@@ -2522,14 +2730,17 @@ function createDiagnostics(db, opts) {
                     : !at.length ? 'missing'
                         : (r.cls === 'first' && stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated'
                             : 'observed';
-        const lead = actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
+        const assetId = r.cls === 'resource' ? r.fn.split(':')[1] || '' : '';
+        const resourceAsset = Object.prototype.hasOwnProperty.call(exports.RESOURCE_ASSETS, assetId) ? exports.RESOURCE_ASSETS[assetId] || '' : '';
+        const resourceStage = r.cls === 'resource' ? /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/.exec(r.sample_ctx || '')?.[1] || '' : '';
+        const lead = r.cls === 'resource' ? { status: 'observed-boundary', finding: resourceAsset ? 'A registered static resource failed to load; this does not establish HTTP status or a gameplay defect.' : 'A resource error was observed; the resource identity is unavailable.', next: resourceAsset ? 'Inspect the registered asset at the matching release and the observed loader stage.' : 'Reproduce with a current collector and check the resource category and loader evidence.' } : actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
         const quality = {
             message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
             stack: qualityStack,
             evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
-            stateDto: !stDto ? 'missing' : (stNonMain && stDto['scope'] !== 'affected-owner' ? 'main-summary' : 'observed'),
-            decision: dec ? 'observed' : 'missing',
-            sourceMap: places.some(p => p.artifactVerified) || freezeScopePlaces.some(p => p.artifactVerified) || !!stackSamplePlaces?.exception.some(p => p.artifactVerified) ? 'artifact-verified' : releaseCommit ? 'version-only-unverified' : sourceMapping
+            stateDto: !stDto ? (r.cls === 'resource' ? 'not-applicable' : 'missing') : (stNonMain && stDto['scope'] !== 'affected-owner' ? 'main-summary' : 'observed'),
+            decision: dec ? 'observed' : r.cls === 'resource' ? 'not-applicable' : 'missing',
+            sourceMap: r.cls === 'resource' ? 'not-applicable' : places.some(p => p.artifactVerified) || freezeScopePlaces.some(p => p.artifactVerified) || !!stackSamplePlaces?.exception.some(p => p.artifactVerified) ? 'artifact-verified' : releaseCommit ? 'version-only-unverified' : sourceMapping
         };
         return {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
@@ -2541,7 +2752,7 @@ function createDiagnostics(db, opts) {
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
             settings: settingsSnap, configHash: metaInfo.configHash, configuration,
             metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: exports.SCHEMA_VERSION,
-            quality, differential, lead,
+            quality, differential, lead, resourceAsset, resourceStage,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
             producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evView,
@@ -2562,6 +2773,7 @@ function createDiagnostics(db, opts) {
         return {
             events: meta('events'), batches: meta('batches'), duplicateBatches: meta('duplicateBatches'), rejected: meta('rejected'), rejectedReasons,
             rateLimited: meta('rateLimited'), clientDropped: meta('clientDropped'), overflowIncidents: meta('overflowIncidents'),
+            configConflicts: meta('configConflicts'), configMissing: meta('configMissing'),
             oldBuildAfterFix: meta('oldBuildAfterFix'), fixedBuildAfterFix: meta('fixedBuildAfterFix'), incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'),
             /* #254 BGI-R13/R17: the incidents with a GitHub issue (the Bugs page's counts are the whole store's, not its
              * list's) and the incidents a full store let go */
@@ -2705,7 +2917,7 @@ function createDiagnostics(db, opts) {
         if (r.cls === 'code')
             return 'typed diagnostic code (a counted event at a Legend Mod boundary; no message or stack)';
         if (r.cls === 'resource')
-            return 'a file that did not load (element and file kind only; the address is never collected)';
+            return 'a file that did not load (registered static identity when available; the address is never collected)';
         if (r.cls === 'ext')
             return 'error from another origin (' + r.src + '; no message is collected)';
         return 'error of no known source (no message is collected)';
@@ -2767,15 +2979,16 @@ function createDiagnostics(db, opts) {
             ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
             '```'
         ] : [];
-        const metaTag = v.metaBuild && v.metaBuild !== sample
-            ? ' [snapshot from build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ', top frame ' + codeSafe(v.metaAt[0]) : '') + (v.metaContext ? ', ' + codeSafe(v.metaContext) : '') + '; first sample ' + codeSafe(sample || '?') + ']'
+        const snapshotDiffers = !!v.metaBuild && (v.metaBuild !== sample || v.metaRevision !== v.sampleRevision);
+        const metaTag = snapshotDiffers
+            ? ' [snapshot from build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ', top frame ' + codeSafe(v.metaAt[0]) : '') + (v.metaContext ? ', ' + codeSafe(v.metaContext) : '') + '; first sample ' + codeSafe(sample || '?') + ' revision ' + codeSafe(v.sampleRevision || 'unavailable') + ']'
             : '';
         const stackS = v.stackSample;
         const freezeS = v.freezeSummary;
         const dossierRows = [
             field('Diagnostic evidence status', codeSafe(v.lead.status)),
             field('What the evidence establishes', codeSafe(v.lead.finding)),
-            ...(v.metaBuild && v.metaBuild !== sample ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
+            ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
             ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
             ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
@@ -2810,7 +3023,8 @@ function createDiagnostics(db, opts) {
             field('Source mapping', mapping),
             field('Module file:line:column (built .js)', moduleAt),
             field('TypeScript source', tsAt),
-            field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
+            field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn.split(':')[0] || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(v.resourceAsset ? NA : ctxOf('by') || NA) : ''),
+            ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset || NA)), field('Resource relation / browser network status', codeSafe(v.resourceStage || NA))] : []),
             ...(/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(r.src)
                 ? [field('Close code or category / attempt / next step', !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
                         : codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)))]
@@ -3193,13 +3407,14 @@ function createDiagnostics(db, opts) {
                 addMeta('rateLimited', 1);
                 return { status: 429, body: { error: 'too many reports' } };
             }
-            const clean = validateBatch(req.body);
+            const detail = {};
+            const clean = validateBatch(req.body, detail);
             if (typeof clean === 'string') {
                 addMeta('rejected', 1);
                 addMeta('rejectedReason.' + rejectionReasonBucket('report', clean), 1);
                 return { status: 400, body: clean === 'schema version'
                         ? { error: 'unsupported schema', supportedSchema: exports.SCHEMA_VERSION }
-                        : { error: 'invalid report', reason: clean === 'configuration' || clean === 'settings' ? clean : 'validation' } };
+                        : { error: 'invalid report', reason: clean === 'configuration' || clean === 'settings' ? clean : 'validation', ...(detail.invalidIncidents ? { invalidIncidents: detail.invalidIncidents } : {}) } };
             }
             const res = ingest(clean);
             /* #254 BGI-R13: what was kept and what a full store could not take (counted in the summary, overflowIncidents) */
@@ -3223,11 +3438,16 @@ function createDiagnostics(db, opts) {
                 addMeta('rejectedReason.' + rejectionReasonBucket('config', clean), 1);
                 return { status: 400, body: { error: 'invalid config' } };
             }
-            storeConfigRecord(clean.configHash, clean.configuration, clean.build, t);
+            if (!storeConfigRecord(clean.configHash, clean.configuration, clean.build, t)) {
+                addMeta('configConflicts', 1);
+                addMeta('rejected', 1);
+                addMeta('rejectedReason.config.configuration', 1);
+                return { status: 400, body: { error: 'invalid config' } };
+            }
             return { status: 202, body: { ok: true, configHash: clean.configHash } };
         }
         if (req.path === '/diag/v1/health' && req.method === 'GET')
-            return { status: 200, body: { ok: true, schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-22' } };
+            return { status: 200, body: { ok: true, schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' } };
         if (req.path.indexOf('/diag/v1/admin/') !== 0)
             return { status: 404, body: { error: 'not found' } };
         const denied = adminGate(req);
@@ -3274,7 +3494,7 @@ function createDiagnostics(db, opts) {
             const sevRank = (s) => s === 'high' ? 2 : s === 'normal' ? 1 : 0;
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
                 sevRank(b.severity) - sevRank(a.severity) || b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
-            return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-22' }, incidents: rows.slice(0, limit) } };
+            return { status: 200, body: { summary: { ...summary(), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' }, incidents: rows.slice(0, limit) } };
         }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);
         if (m && m[1]) {
@@ -3283,7 +3503,7 @@ function createDiagnostics(db, opts) {
                 const r = row(id);
                 if (!r)
                     return { status: 404, body: { error: 'no such incident' } };
-                return { status: 200, body: { incident: view(r), audit: db.prepare('SELECT at, action, detail FROM diag_audit WHERE incident = ? ORDER BY seq DESC LIMIT 100').all(id), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-22' } };
+                return { status: 200, body: { incident: view(r), audit: db.prepare('SELECT at, action, detail FROM diag_audit WHERE incident = ? ORDER BY seq DESC LIMIT 100').all(id), schemaVersion: exports.SCHEMA_VERSION, minSchemaVersion: exports.MIN_SCHEMA_VERSION, diagnosticsRevision: 'dce-25-a7' } };
             }
             if (req.method === 'POST') {
                 let body;
