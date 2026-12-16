@@ -576,7 +576,7 @@
             /* Always schedule the next frame (the finally below): one exception in renderFrame()
              * used to stop rendering permanently (frozen game). */
             var _lmFzDiag = window.clientProfiler && window.clientProfiler.freeze;
-            var _lmFzOuter = 0;
+            var _lmFzOuter = 0, _lmPrepared = false, _lmOuterFailed = false;
             try {
                 if (_lmFzDiag && _lmFzDiag.diagnosticOnly && _lmFzDiag.enterScope)
                     _lmFzOuter = _lmFzDiag.enterScope(2, 0);
@@ -591,7 +591,7 @@
                 /* the hook of screenshot mode (LMexpress/modules/smalltools.js afterFrame) runs right
                  * after the frame, also when it throws (the error still goes to the handler below) */
                 var _lmAf = window._lmAfterFrame;
-                var _lmPrepared = false, _lmPrepMissing = false;
+                var _lmPrepMissing = false;
                 drawRender._lmOuterTiming = true;
                 var _lmFzFrame = 0;
                 try {
@@ -652,14 +652,16 @@
                                             _lmFzSubmit = _lmFzDiag.enterScope(7, 0);
                                     }
                                     catch (e) { }
+                                    var _lmSubmitFailed = true;
                                     try {
                                         if (drawRender._lmPixiPresent() === false)
                                             _lmPrepared = false;
+                                        _lmSubmitFailed = !_lmPrepared;
                                     }
                                     finally {
                                         try {
                                             if (_lmFzDiag && _lmFzDiag.leaveScope)
-                                                _lmFzDiag.leaveScope(_lmFzSubmit);
+                                                _lmFzDiag.leaveScope(_lmFzSubmit, _lmSubmitFailed);
                                         }
                                         catch (e) { }
                                     }
@@ -739,6 +741,7 @@
                                     _lmN.span(2, _lmTf, performance.now());
                             }
                             catch (_lmAfE) {
+                                _lmOuterFailed = true;
                                 if (typeof window.lmDiagCode === 'function') {
                                     var _afPx = drawRender._lmPixi;
                                     var _afFrom = _afPx && !_afPx.lost && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_afPx) : 'canvas2d';
@@ -764,6 +767,7 @@
                 }
             }
             catch (renderError) {
+                _lmOuterFailed = true;
                 /* #264 DCE-03 / DCE-14: a frame that threw and was survived (backend/vis/errCount captured before reset) */
                 if (typeof window.lmDiagCode === 'function') {
                     var rPx = drawRender._lmPixi;
@@ -807,9 +811,11 @@
                     }
                     catch (_lmPvE) { }
                 }
+                /* A failed submission/preparation or caught after-frame exception is not a clean
+                 * completed CPU-work observation. Intentional holds/skips never enter this scope. */
                 try {
                     if (_lmFzDiag && _lmFzDiag.leaveScope)
-                        _lmFzDiag.leaveScope(_lmFzOuter);
+                        _lmFzDiag.leaveScope(_lmFzOuter, !_lmPrepared || _lmOuterFailed);
                 }
                 catch (e) { }
                 /* Freeze detector: connected and visible, but no world update for >1 s.

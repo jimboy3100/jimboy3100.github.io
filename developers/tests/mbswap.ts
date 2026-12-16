@@ -8334,6 +8334,7 @@ if (groups.on()) {
         // DCE-25-A4 frame preparation: actual renderFrame + RAF owner, no native GPU or network.
         {
             const out: unknown[][] = [], marks: string[] = [], raf: Array<(ts: number) => void> = [];
+            const scopeOut: Array<[number, boolean]> = [];
             const world = { _lmND: { worldApplied: true, worldShown: false } };
             const sc: Record<string, unknown> = {
                 drawRender: {}, legendmod: world, application: {}, defaultmapsettings: { fpsLimit: 0 },
@@ -8342,6 +8343,8 @@ if (groups.on()) {
                 document: { getElementById: () => null, hidden: false },
                 lmWorldFrameStep() {}, requestAnimationFrame: (cb: (ts: number) => void) => raf.push(cb),
                 lmDiagCode: (...args: unknown[]) => out.push(args),
+                clientProfiler: { recordGrid() {}, freeze: { diagnosticOnly: true, enterScope: (stage: number) => stage,
+                    leaveScope: (stage: number, failed?: boolean) => scopeOut.push([stage, !!failed]) } },
                 _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
             };
             sc['window'] = sc;
@@ -8365,7 +8368,7 @@ if (groups.on()) {
                 _lmVidShownFlush() {}, _lmFrameOverCells() {}, _lmFrameDebug() {}, _lmFramePie: () => null,
                 _lmFrameTopOverlay() {}, _lmFrameOverlayOut() {}, _lmFinishRenderTiming() {},
                 _lmPaintFrameOverlays: () => 0, _lmPixiBackendOf: () => 'webgl',
-                _lmPixiPresent() { submits++; P.frames++; return true; }, _lmPixiFail() { fails++; },
+                _lmPixiPresent() { if (mode === 'present-fail') return false; submits++; P.frames++; return true; }, _lmPixiFail() { fails++; },
                 _lmVidFrameDone: (o: string) => outcomes.push(o), countFps() { fps++; },
                 canvasWidth: 100, canvasHeight: 100, dpr: 1, camX: 0, camY: 0, scale: 1
             });
@@ -8387,6 +8390,16 @@ if (groups.on()) {
                 marks.filter(x => x === 'lm:first-world-frame').length === 1 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1;
             check('DCE-25-A4: a thrown scene is not presented, original exception is retained, context restored, next valid frame succeeds', caught && healthy,
                 JSON.stringify({ caught, healthy, submits, fps, restores, resets, outcomes, marks }));
+            mode = 'present-fail';
+            raf.shift()!(7);
+            mode = 'ok';
+            sc['_lmAfterFrame'] = () => { throw sceneErr; };
+            raf.shift()!(8);
+            delete sc['_lmAfterFrame'];
+            const outer = scopeOut.filter(x => x[0] === 2).map(x => x[1]), present = scopeOut.filter(x => x[0] === 7).map(x => x[1]);
+            check('DCE-25-A4: due-frame CPU scope distinguishes missing/throwing/preparation and presentation failure from clean submission; after-frame throw marks outer only',
+                outer.join() === 'true,true,true,true,true,false,true,true' && present.join() === 'false,true,false',
+                JSON.stringify({ outer, present }));
         }
         // DCE-25-A4 frame preparation end
         // DCE-25-A4 skin queue: bounded admission and allocation retirement with late native completion.
@@ -8435,6 +8448,52 @@ if (groups.on()) {
             check('DCE-25-A4: retiring a skin allocation drops ready and pending identities immediately, keeps native reservations, closes obsolete late decode exactly once',
                 before && released && retired, JSON.stringify({ before, released, retired, ready: d._lmSkinReady.length, native: d._lmSkinBmpN, bytes: d._lmSkinQBytes, closed: late.closed() }));
         }
+        // DCE-25-A4: failed static upload must not poison a replacement allocation.
+        {
+            const c: Record<string, unknown> = {
+                drawRender: {}, legendmod: {}, _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+            };
+            c['window'] = c;
+            vm.createContext(c);
+            for (const f of ['render-pixi-skin-gpu', 'render-pixi-skin-upload', 'render-pixi-cell-pack']) vm.runInContext(fs.readFileSync('LMexpress/engine/core/render/' + f + '.js', 'utf8'), c);
+            const d = c['drawRender'] as Record<string, unknown> & {
+                glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>; glSkinArray: object;
+                _lmGlGen: number; _lmUploadSkinJob(j: object, bmp: null): void;
+                uploadSkinTexture(key: string, n: object, own: boolean): number;
+                _lmSkinLayerOf(k: string, n: object, own: boolean): number;
+            };
+            let mode = 'replace', writes = 0;
+            const gl = {}, old = { width: 256, height: 256 }, fresh = { width: 256, height: 256 };
+            const reset = () => {
+                d.glSkinArray = {}; d.glSkinMap = { key: 7 }; d.glSkinNodeMap = new WeakMap([[fresh, 7]]);
+                d._lmGlGen++;
+            };
+            Object.assign(d, {
+                glSkinTexSize: 256, glSkinMaxLayers: 128, _lmGlGen: 1, glSkinArray: {}, glSkinMap: {}, glSkinNodeMap: new WeakMap(),
+                _lmSkinGl: () => gl, _lmRawGlLost: () => false, _lmRawGlArrayUnbind() {},
+                _lmSkinSized: (n: object) => n, _lmSkinLayerFree: () => 3, _lmSkinLayerStore() {},
+                _lmSkinArrayOf: () => d.glSkinArray, _lmSkinMips() {}, _lmSkinVerify: () => true,
+                _lmQueueSkinUpload: () => false, _lmSkinGpuPut: () => false, _lmSkinLayerKey() {},
+                _lmRawGlLayerPut() { writes++; if (mode === 'replace') reset(); if (mode !== 'ok') throw new Error('test upload failure'); }
+            });
+            d._lmUploadSkinJob({ node: old, keys: ['key'], gen: 1, sync: true }, null);
+            const asyncStale = d.glSkinMap['key'] === 7 && d.glSkinNodeMap.get(fresh) === 7 && !d.glSkinNodeMap.has(old);
+            d.glSkinMap = {}; d.glSkinNodeMap = new WeakMap();
+            d.uploadSkinTexture('key', old, false);
+            const syncStale = d.glSkinMap['key'] === 7 && d.glSkinNodeMap.get(fresh) === 7 && !d.glSkinNodeMap.has(old);
+            mode = 'bad';
+            d.glSkinMap = {}; d.glSkinNodeMap = new WeakMap([[fresh, 7]]);
+            d.uploadSkinTexture('key', old, false);
+            const first = writes;
+            const neg = d.glSkinMap['key'] === -1 && d.glSkinNodeMap.get(old) === -1;
+            d._lmSkinLayerOf('key', old, false);
+            const noRepeat = writes === first;
+            mode = 'ok';
+            const healthy = d._lmSkinLayerOf('key', fresh, false) === 7;
+            check('DCE-25-A4: stale failed sync/queued skin uploads cannot poison replacement allocation; same-node failure is cached and healthy replacement remains usable',
+                asyncStale && syncStale && neg && noRepeat && healthy, JSON.stringify({ asyncStale, syncStale, neg, noRepeat, healthy, writes }));
+        }
+        // DCE-25-A4 skin failure end
         // DCE-25-A4 skin queue end
         // DCE-25-A4 end
         /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the

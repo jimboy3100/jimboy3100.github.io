@@ -99,15 +99,16 @@
 
             var gl = /** @type {WebGL2RenderingContext} */ ((this._lmSkinGl()) as WebGL2RenderingContext);
             var size = this.glSkinTexSize || 512;
+            var gen = this._lmGlGen || 0, base = this.glSkinArray;
 
             try {
                 var srcCanvas = this._lmSkinSized(node, size);
+                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray) return -1;
                 /* the destination once the source is ready (a second array may be made for it now);
                  * no layer or no array for it: nothing is reserved or written, the next draw asks again */
                 var layer = this._lmSkinLayerFree();
                 var dst = this._lmSkinArrayOf(layer);
                 if (!dst) return -1;
-                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
                  * this layer loses its keys now, so a throw from here on leaves no old key pointing at
                  * pixels that may be overwritten (a failed source above keeps the old skin) */
@@ -117,7 +118,7 @@
                 this._lmSkinMips(layer);
                 /* #214: read back once per array (_lmSkinVerify); no pictures kept: the arrays go */
                 if (!this._lmSkinVerify(gl, dst, layer, srcCanvas, false)) {
-                    this._lmGlSkinRelease();
+                    if (this._lmSkinPutSame(gl, gen, base, dst, layer)) this._lmGlSkinRelease();
                     return -1;
                 }
                 /* a context lost or a skin array replaced meanwhile: nothing is published */
@@ -129,6 +130,8 @@
                 }
                 return layer;
             } catch (error) {
+                /* Failure belongs to the allocation that attempted the upload, never its replacement. */
+                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl)) return -1;
                 /* a tainted scratch canvas would fail every later upload: start a fresh one */
                 this._lmSkinScratch = null;
                 try {
@@ -137,6 +140,7 @@
                 if (typeof sourceNode === 'string' && this.glSkinMap) {
                     this.glSkinMap[sourceNode] = -1;
                 }
+                this.glSkinNodeMap.set(node, -1);
 
                 return -1;
             }
@@ -306,6 +310,7 @@
                 var i;
                 /* a job queued before a context loss (or loss and restore): dropped, the next draw asks again */
                 if (!gl || this._lmRawGlLost(gl) || !this.glSkinArray || job.gen !== this._lmGlGen) return;
+                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 if (!this.glSkinNodeMap) this.glSkinNodeMap = new WeakMap();
                 var known = this.glSkinNodeMap.get(node);
                 if (typeof known !== 'number') {
@@ -347,12 +352,12 @@
                     try {
                         /* a canvas without an image: the canvas itself, at the layer size (as the synchronous upload) */
                         if (!bmp) cv = this._lmSkinSized(node, size);
+                        if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray) return;
                         /* the source is ready: this admitted job takes its layer (a second array may
                          * be made for it now); none, or no array for it: dropped before any write */
                         var layer = this._lmSkinLayerFree();
                         var dst = this._lmSkinArrayOf(layer);
                         if (!dst) return;
-                        var gen = this._lmGlGen || 0, base = this.glSkinArray;
                         /* reserve the layer before the GPU write (as the synchronous upload); the new
                          * skin's keys are published after it */
                         this._lmSkinLayerStore(layer, node, keys);
@@ -367,10 +372,11 @@
                         /* #214: the first skins of an array read back once; an array that keeps no
                          * pictures is let go (Canvas2D draws the skins), nothing published */
                         if (!this._lmSkinVerify(gl, dst, layer, /** @type {LmSkinNode} */ ((cv) as LmSkinNode), viaPut)) {
-                            this._lmGlSkinRelease();
+                            if (this._lmSkinPutSame(gl, gen, base, dst, layer)) this._lmGlSkinRelease();
                             return;
                         }
                     } catch (upErr) {
+                        if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl)) return;
                         /* as the synchronous path: a tainted canvas stays tainted, start a fresh one */
                         this._lmSkinCpuScratch = null;
                         this._lmSkinGpuScratch = null;
