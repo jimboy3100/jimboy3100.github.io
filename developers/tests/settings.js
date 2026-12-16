@@ -14392,7 +14392,30 @@ if (groups.on()) {
     check('#264 DCE-11a: a named touch layout whose deletion the storage refused stays (also as the active one); a stored deletion leaves its tombstone', refusedKept && deleted, J({ refusedKept, deleted, st }));
     /* DCE-11b: the HUD editor's Snap and Grid tell a refused save, as its layout saves do */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.js'), 'utf8');
-    check('#264 DCE-11b: the HUD editor\'s Snap and Grid changes warn when their save is refused (they were not stored, silently)', /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
+    /* DCE-25-A5-09: execute the actual preference owner and change callbacks, not a source-text warning check. */
+    const heCore = _lmReadSource('LMexpress/modules/hudeditor.js');
+    let prefsWritable = false;
+    const hePrefs = { snap: true, grid: 0 }, heNotices = [], heChanges = {};
+    const snapInput = { checked: false, addEventListener(_e, f) { heChanges['snap'] = f; } };
+    const gridInput = { value: '16', addEventListener(_e, f) { heChanges['grid'] = f; } };
+    const heApi = {};
+    const hc = vm.createContext({ api: heApi, HE: heApi, load: () => ({ prefs: hePrefs }), GRIDS: [0, 8, 16, 32], save: () => prefsWritable,
+        snapCb: snapInput, gridSel: gridInput, heUiNeed: (v) => v, prefs: () => hePrefs,
+        toast: (_k, msg) => heNotices.push(msg), t: (k) => k, showGrid() { } });
+    const p0 = heCore.indexOf('    api.setPrefs = function'), p1 = heCore.indexOf('    /* Applies a saved layout', p0);
+    vm.runInContext(heCore.slice(p0, p1), hc);
+    for (const name of ['snapCb', 'gridSel']) {
+        const a = heUi.indexOf(name + ".addEventListener('change'");
+        const b = heUi.indexOf('\n        });', a);
+        vm.runInContext(heUi.slice(a, b + '\n        });'.length), hc);
+    }
+    heChanges['snap']();
+    heChanges['grid']();
+    const refusedPrefs = hePrefs.snap && hePrefs.grid === 0 && snapInput.checked && gridInput.value === '0' && heNotices.length === 2;
+    prefsWritable = true;
+    gridInput.value = '8';
+    heChanges['grid']();
+    check('#264 DCE-11b / DCE-25-A5-09: refused HUD preference writes restore live policy and controls; later successful edits do not persist a refused change', refusedPrefs && hePrefs.snap && Number(hePrefs.grid) === 8 && heNotices.length === 2, J({ refusedPrefs, hePrefs, heNotices }));
 }
 if (groups.on()) {
     const mStyle = (init) => {
@@ -14518,12 +14541,12 @@ if (groups.on()) {
     let now = 1000;
     const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT'];
     const live = { chips: names.map(() => ({ textContent: '', className: '', _on: false })), info: {}, ls: {}, rs: {}, res: { textContent: '' },
-        use: { style: { display: 'none' }, textContent: '', setAttribute() { } } };
+        use: { style: { display: 'none' }, textContent: '', setAttribute() { } }, suggestion: null };
     const gc = { modal: true, raf: 0, testPad: 0, MEASURE_MS: 2000, measure: null, live, Math, isFinite, Number, String,
         G: () => ({ pads: () => pads, buttonDown: () => false, getOpts: () => ({ gamepadDeadzone: 0.1 }), BUTTON_NAMES: names, suggestDeadzone: (d) => Math.round((d + 0.05) * 100) / 100 }),
         colors: () => ({}), padsInfo() { }, drawStick() { }, t: (k) => k, round2: (x) => x, requestAnimationFrame: () => 0, Date: { now: () => now } };
     vm.createContext(gc);
-    let mixed = true, gone = false, single = false, replacement = false;
+    let mixed = true, gone = false, single = false, replacement = false, expiredSuggestion = false;
     try {
         vm.runInContext(gs.symbol('tick'), gc);
         const tick = gc['tick'];
@@ -14554,12 +14577,25 @@ if (groups.on()) {
         tick();
         const m = gc['measure'];
         replacement = !!m && m.left === 0.02 && m.padId === 'c' && live.use.style.display === 'none';
+        now += 1000;
+        tick();
+        const finished = live.use.style.display === '' && live.suggestion?.padId === 'c';
+        pads = [{ index: 1, id: 'd', axes: [0.8, 0, 0, 0], buttons: [] }];
+        tick();
+        const replaced = live.suggestion === null && live.use.style.display === 'none';
+        gc['measure'] = { until: now, left: 0, right: 0, pad: 1, padId: 'd' };
+        tick();
+        const finishedAgain = live.use.style.display === '' && live.suggestion?.padId === 'd';
+        pads = [];
+        tick();
+        expiredSuggestion = finished && replaced && finishedAgain && live.suggestion === null && live.use.style.display === 'none' && live.res.textContent === 'noPad';
     }
     catch (eG) {
         mixed = true;
     }
     check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"', !mixed && single && gone, J({ mixed, single, gone }));
     check('#264 DCE-25-A5-07: replacement controller in the same slot restarts drift measurement', replacement);
+    check('#264 DCE-25-A5-10: completed drift recommendation is retired on controller replacement or disconnect', expiredSuggestion);
 }
 if (groups.on()) {
     const mkEl = (_t, _css, text) => {

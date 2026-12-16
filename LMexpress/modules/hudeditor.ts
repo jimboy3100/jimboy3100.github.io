@@ -646,13 +646,16 @@
     api.get = function (name) { var l = layoutByName(name); return l ? clone(l) : null; };
     api.prefs = function () { return clone(load().prefs); };
     api.setPrefs = function (p) {
-        var st = load(), touch: string[] = [];
+        var st = load(), touch: string[] = [], prevSnap = st.prefs.snap, prevGrid = st.prefs.grid;
         if (p && (typeof p === 'object' || typeof p === 'function')) {
             var snap = 'snap' in p ? p.snap : undefined, grid = 'grid' in p ? p.grid : undefined;
             if (typeof snap === 'boolean') { st.prefs.snap = snap; touch.push('snap'); }
             if (typeof grid === 'number' && GRIDS.indexOf(grid) >= 0) { st.prefs.grid = grid; touch.push('grid'); }
         }
-        return save(touch);
+        if (save(touch)) return true;
+        /* A rejected stage must not change the live drag/grid policy or leak into a later save. */
+        st.prefs.snap = prevSnap; st.prefs.grid = prevGrid;
+        return false;
     };
     /* Applies a saved layout by name; '' or null: the normal HUD. For scripts.
      * false (nothing changes) when there is no such layout or it cannot be saved. */
