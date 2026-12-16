@@ -945,18 +945,74 @@ function parseEvidence(json) {
         return { samples: [], other: 0 };
     }
 }
+function msBucketOf(ms) {
+    return ms < 50 ? '0-49' : ms < 100 ? '50-99' : ms < 200 ? '100-199' : ms < 500 ? '200-499' : ms < 1000 ? '500-999' : ms < 3000 ? '1000-2999' : '3000+';
+}
+function mergeSampleStats(dst, src) {
+    if (typeof src.msMin === 'number')
+        dst.msMin = dst.msMin === undefined ? src.msMin : Math.min(dst.msMin, src.msMin);
+    if (typeof src.msMax === 'number')
+        dst.msMax = dst.msMax === undefined ? src.msMax : Math.max(dst.msMax, src.msMax);
+    if (src.msBuckets) {
+        const out = dst.msBuckets ? { ...dst.msBuckets } : {};
+        for (const bk of Object.keys(src.msBuckets))
+            out[bk] = (out[bk] || 0) + (src.msBuckets[bk] || 0);
+        dst.msBuckets = out;
+    }
+    if (src.peak && typeof src.peak.ev?.['ms'] === 'number') {
+        if (!dst.peak || Number(src.peak.ev['ms']) >= Number(dst.peak.ev?.['ms'] || 0)) {
+            dst.peak = {
+                ev: src.peak.ev, build: src.peak.build, at: src.peak.at,
+                ...(src.peak.revision ? { revision: src.peak.revision } : {}),
+                ...(src.peak.ctx ? { ctx: src.peak.ctx } : {})
+            };
+        }
+    }
+}
+function cloneSample(s) {
+    const out = { ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last };
+    if (s.ctx)
+        out.ctx = s.ctx;
+    if (s.revision)
+        out.revision = s.revision;
+    mergeSampleStats(out, s);
+    return out;
+}
 /** The evidence store after a report of n occurrences with this evidence. */
-function addEvidence(json, ev, build, n, t) {
+function addEvidence(json, ev, build, n, t, ctx = '', revision = '') {
     const st = parseEvidence(json), shape = evidenceShape(ev);
+    const msVal = typeof ev['ms'] === 'number' && Number.isFinite(ev['ms']) ? Math.round(ev['ms']) : null;
+    const deltaStats = msVal !== null
+        ? {
+            msMin: msVal, msMax: msVal, msBuckets: { [msBucketOf(msVal)]: n },
+            peak: { ev, build, at: t, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}) }
+        }
+        : {};
     const same = st.samples.find(s => evidenceShape(s.ev) === shape);
     if (same) {
         same.n += n;
         same.ev = ev;
         same.build = build;
         same.last = t;
+        if (ctx)
+            same.ctx = ctx;
+        else
+            delete same.ctx;
+        if (revision)
+            same.revision = revision;
+        else
+            delete same.revision;
+        mergeSampleStats(same, deltaStats);
     }
-    else if (st.samples.length < EVIDENCE_MAX)
-        st.samples.push({ ev, n, build, first: t, last: t });
+    else if (st.samples.length < EVIDENCE_MAX) {
+        const entry = { ev, n, build, first: t, last: t };
+        if (ctx)
+            entry.ctx = ctx;
+        if (revision)
+            entry.revision = revision;
+        mergeSampleStats(entry, deltaStats);
+        st.samples.push(entry);
+    }
     else
         st.other += n;
     return JSON.stringify(st);
@@ -2506,7 +2562,7 @@ function createDiagnostics(db, opts) {
                 }
                 /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
                 if (inc.ev)
-                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
+                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t, inc.ctx, b.revision), id);
                 else if (inc.evOther && exports.EVIDENCE[inc.src])
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
                 if (inc.errType || inc.stackTotal || inc.cause || inc.stackSample || inc.freezeSummary || inc.ops || inc.state || inc.decision || b.settings || batchConfigHash || b.schemaVersion >= 2) {
@@ -2670,11 +2726,20 @@ function createDiagnostics(db, opts) {
                         existing.ev = s.ev;
                         existing.build = s.build;
                         existing.last = s.last;
+                        if (s.ctx)
+                            existing.ctx = s.ctx;
+                        else
+                            delete existing.ctx;
+                        if (s.revision)
+                            existing.revision = s.revision;
+                        else
+                            delete existing.revision;
                     }
                     existing.first = Math.min(existing.first, s.first);
+                    mergeSampleStats(existing, s);
                 }
                 else if (mergedSamples.length < EVIDENCE_MAX) {
-                    mergedSamples.push({ ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last });
+                    mergedSamples.push(cloneSample(s));
                 }
                 else {
                     other += s.n;
@@ -3070,7 +3135,12 @@ function createDiagnostics(db, opts) {
                     : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
                         : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
             '```',
-            ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values): ' + codeSafe(evidenceText(r.src, s.ev))),
+            ...v.evidence.map(s => {
+                const rangeTxt = typeof s.msMin === 'number' && typeof s.msMax === 'number' ? '; range ' + s.msMin + '..' + s.msMax + ' ms' : '';
+                const bucketTxt = s.msBuckets ? '; buckets ' + Object.keys(s.msBuckets).map(bk => bk + ':' + String(s.msBuckets[bk])).join(' ') : '';
+                const peakTxt = s.peak && typeof s.peak.ev?.['ms'] === 'number' ? '; peak ' + String(s.peak.ev['ms']) + ' ms (' + codeSafe(s.peak.build) + (s.peak.revision ? ' @ ' + s.peak.revision.slice(0, 12) : '') + ')' : '';
+                return s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ' (latest sample values' + (s.revision ? ', rev ' + s.revision.slice(0, 12) : '') + '): ' + codeSafe(evidenceText(r.src, s.ev)) + rangeTxt + bucketTxt + peakTxt;
+            }),
             ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
             '```'
         ] : [];
