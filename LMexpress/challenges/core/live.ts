@@ -302,7 +302,10 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
             if (cancelSave) { cancelSave(); cancelSave = null; }
             const record = snapshot(), batch = awards.slice();
             dirty = false;
-            saving = (async function () {
+            /* DCE-25-A6-10: publish the write owner before calling storage.
+             * IndexedDB transaction acquisition can throw synchronously; the
+             * finally must clear the assigned promise, not a prior null slot. */
+            saving = Promise.resolve().then(async function () {
                 try {
                     const result = await o.store.write({ key: id, expectSeq: recSeq, record, awards: batch });
                     if (result !== 'ok') { status = 'conflict'; reason = 'otherWriter'; queue = []; head = 0; changed(); return; }
@@ -333,7 +336,7 @@ const LMLiveTrophies: LmLiveRuntimeApi = (function (): LmLiveRuntimeApi {
                         if (!stopping && status !== 'conflict') void save();
                     }
                 }
-            })();
+            });
             return saving;
         }
         const ready = (async function () {

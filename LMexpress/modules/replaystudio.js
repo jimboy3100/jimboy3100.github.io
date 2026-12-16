@@ -2791,9 +2791,15 @@
         if (dbP)
             return dbP;
         var p = dbP = new Promise(function (res, rej) {
-            var abandoned = false;
+            var abandoned = false, settled = false;
+            /* DCE-25-A6-11: match the challenge ledger's bounded open.
+             * No native request cancellation: a late success is closed below. */
+            var deadline = setTimeout(function () { fail(new Error('IndexedDB open timed out')); }, 10000);
             function fail(error) {
-                abandoned = true;
+                if (settled)
+                    return;
+                settled = abandoned = true;
+                clearTimeout(deadline);
                 rej(error);
             }
             try {
@@ -2820,6 +2826,8 @@
                         d.close();
                         return;
                     }
+                    settled = true;
+                    clearTimeout(deadline);
                     d.onclose = function () { if (dbP === p)
                         dbP = null; };
                     d.onversionchange = function () { try {

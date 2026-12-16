@@ -1203,11 +1203,14 @@
             libCache = list;
             libState = 'ok';
             drawLibrary();
-        }, function () {
+        }, function (e) {
             if (!current())
                 return;
             libState = 'error';
             drawLibrary();
+            /* DCE-25-A6-11: the existing library failure owner also handles
+             * a failed initial list. Superseded/closed views stay silent. */
+            libError(e);
         });
         if (navigator.storage && navigator.storage.estimate) {
             navigator.storage.estimate().then(function (q) {

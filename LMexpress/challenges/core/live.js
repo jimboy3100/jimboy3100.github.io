@@ -278,7 +278,10 @@ const LMLiveTrophies = (function () {
             }
             const record = snapshot(), batch = awards.slice();
             dirty = false;
-            saving = (async function () {
+            /* DCE-25-A6-10: publish the write owner before calling storage.
+             * IndexedDB transaction acquisition can throw synchronously; the
+             * finally must clear the assigned promise, not a prior null slot. */
+            saving = Promise.resolve().then(async function () {
                 try {
                     const result = await o.store.write({ key: id, expectSeq: recSeq, record, awards: batch });
                     if (result !== 'ok') {
@@ -330,7 +333,7 @@ const LMLiveTrophies = (function () {
                             void save();
                     }
                 }
-            })();
+            });
             return saving;
         }
         const ready = (async function () {
