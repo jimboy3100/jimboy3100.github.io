@@ -495,6 +495,23 @@ async function runRest() {
             check('#271 skin metadata colour: exact 0xRRGGBB of a full #RRGGBB, black written as 1, every written value read back by agar.io\'s desktop client (its reader threw on 0)', !!stdParseInt && officialRead('0') === null && officialRead('16776960') === 0xFFFF00 &&
                 got.length === samples.length && samples.every(([, want], i) => got[i] === want) &&
                 got.every((v) => officialRead(String(v)) === v), { readerFound: !!stdParseInt, zeroRead: stdParseInt ? officialRead('0') : 'no reader', got });
+            // Compare against the reference desktop editor's actual writer and model setter.
+            // RGBA is not a safe replacement: leading zeroes disappear before the six-digit truncation.
+            const writer = /parseInt\(this\.getToolColorById\('border'\)\.border\.replace\('#', '0x'\), 16\)/.exec(rd('agario/bundle_end.js'));
+            const setter = /set_cellColor: function\(value\) \{[\s\S]*?\n\s*\}/.exec(refClient);
+            const refWrite = writer ? vm.runInNewContext('(function(){return ' + writer[0] + ';})') : undefined;
+            const model = setter ? vm.runInNewContext('({' + setter[0] + '})') : undefined;
+            const readDesktop = (n) => {
+                const parsed = officialRead(String(n));
+                return parsed === null || !model || !stdParseInt ? null : stdParseInt(model.set_cellColor('0x' + parsed.toString(16).toUpperCase()));
+            };
+            const exact = ['#FF0000', '#FF8000', '#FFFF00', '#00FF00', '#0000FF', '#00FFFF', '#AA00FF', '#FF00AA', '#FFFFFF', '#123456', '#012345', '#0F1234', '#010101'];
+            check('custom skin colour: official desktop writer parity, desktop model roundtrip, RGBA is not a universal compatible replacement', !!refWrite && !!model && !!metaColor && exact.every(hex => {
+                const expected = refWrite.call({ getToolColorById: () => ({ border: hex }) });
+                return metaColor(hex) === expected && readDesktop(expected) === expected;
+            }) && readDesktop(0xFF0000FF) === 0xFF0000 && readDesktop(0x00FF00FF) === 0xFF00FF &&
+                readDesktop(0x0000FFFF) === 0x00FFFF && readDesktop(0x012345FF) !== 0x012345 &&
+                readDesktop(1) === 1, { writerFound: !!writer, setterFound: !!setter, rgbaGreen: readDesktop(0x00FF00FF), rgbaBlue: readDesktop(0x0000FFFF) });
         }
     }
     /* ═══ 5. #69 real shop-loader + shop-modal bootstrap cold-load gates (rapid clicks, reject/retry, room/auth change) ═══ */
@@ -3587,6 +3604,22 @@ async function runRest() {
         const last = updates[updates.length - 1];
         check('library search: a version download that stalls after its headers ends at its deadline and the search finishes', armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
     }
+    {
+        const ast = sourceAst.symbols(rd('LMexpress/modules/shop/shop-uploader.js'), 'shop-uploader.js');
+        const calls = [];
+        const ctx = {
+            save() { calls.push('save'); }, beginPath() { calls.push('begin'); },
+            arc(x, y, r) { calls.push([x, y, r].join(',')); },
+            strokeStyle: '', lineWidth: 0, stroke() { calls.push(this.strokeStyle + ':' + this.lineWidth); }, restore() { calls.push('restore'); }
+        };
+        const c = vm.createContext({ Math });
+        vm.runInContext(ast.symbol('paintEmbeddedBorder'), c);
+        const paint = c['paintEmbeddedBorder'];
+        paint(ctx, '');
+        const unchanged = calls.length === 0;
+        paint(ctx, '#123456');
+        check('embedded artwork ring: ordinary image unchanged, selected RGB ring remains inside the 512px circular crop', unchanged && calls.join('|') === 'save|begin|256,256,234|#123456:28|restore' && 234 + 28 / 2 < 256, { calls });
+    }
     /* #146 LM-MED-UPLOAD-INTENT: the real _newSkinJob, processAndFormatModal and handleEncodedPNG8 of
      * shop-uploader.js. The job is the selection's from the moment it is chosen: an older image that
      * decodes or encodes later, an older image's load error, or an image chosen before Clear never sets
@@ -3596,15 +3629,21 @@ async function runRest() {
         const upAst = sourceAst.symbols(upSrc, 'shop-uploader.js');
         const imgs = [];
         const encodes = [];
-        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const jq = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : k === 'val' ? () => '#FFFF00' : () => jq), apply: () => jq });
+        const previewDraws = [], revoked = [];
+        let urlSeq = 0;
+        const imageCanvas = { width: 0, height: 0, getContext: () => ({ clearRect() { }, drawImage(i) { previewDraws.push(i.src); } }) };
         const uctx = vm.createContext({
             console: { log() { }, warn() { }, error() { } }, Promise, Object, String, Uint8Array,
-            $: jq, document: { getElementById: () => ({ width: 0, height: 0, getContext: () => ({}) }) },
+            $: jq, document: { getElementById: () => imageCanvas },
+            Blob, setTimeout, clearTimeout,
+            URL: { createObjectURL: () => 'blob:preview' + (++urlSeq), revokeObjectURL: (url) => revoked.push(url) },
             Image: function () { this.src = ''; this.onload = null; this.onerror = null; imgs.push(this); },
             encodeSkinWithinLimit: (_c, img) => new Promise((resolve) => { encodes.push({ src: img.src, resolve }); })
         });
         uctx['window'] = uctx;
-        vm.runInContext('var processed = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
+        vm.runInContext('var processed = null, _skinImageSelection = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
+            'var embedChoice = ""; function skinImageBorderChoice() { return embedChoice; }\n' +
             'function validateAgarPNG8() { return { valid: true, paletteEntries: 4 }; } function lmSkinMaxPngBytes() { return 1e9; }\n' +
             'function _syncState() { } function _t(k) { return k; } function _theme() { return {}; }\n' +
             upAst.symbol('_newSkinJob') + '\n' + upAst.symbol('handleEncodedPNG8') + '\n' + upAst.symbol('processAndFormatModal'), uctx, { filename: 'shop-uploader.js#select' });
@@ -3637,6 +3676,30 @@ async function runRest() {
         await enc('C');
         const cleared = buf();
         check('#146 LM-MED-UPLOAD-INTENT: the skin buffer Save uploads is the latest choice\'s (A then B: ' + ab + ', E then D\'s error: ' + de + ', C then Clear: ' + cleared + ')', ab === 'B' && de === 'E' && cleared === 'null');
+        // No paid buffer until the actual encoded PNG preview is decoded;
+        // a superseded preview is revoked but cannot draw or replace a newer image.
+        uctx['embedChoice'] = '#123456';
+        pick('F');
+        img('F').onload();
+        await enc('F');
+        const beforePreview = buf();
+        img('blob:preview1').onload();
+        for (let i = 0; i < 3; i++)
+            await new Promise((r) => setImmediate(r));
+        const firstPreview = buf();
+        pick('G');
+        img('G').onload();
+        await enc('G');
+        const stalePreview = img('blob:preview2');
+        uctx['embedChoice'] = '';
+        pick('H');
+        img('H').onload();
+        await enc('H');
+        stalePreview.onload();
+        for (let i = 0; i < 3; i++)
+            await new Promise((r) => setImmediate(r));
+        check('embedded artwork ring: encoded PNG preview gates paid buffer; stale preview cannot draw or replace current image', beforePreview === 'null' && firstPreview === 'F' && buf() === 'H' &&
+            previewDraws.join() === 'blob:preview1' && revoked.join() === 'blob:preview1,blob:preview2', { beforePreview, firstPreview, final: buf(), previewDraws, revoked });
     }
     /* #146 LM-ECON-01: the real application.openPotion (app-skin-upload.js) and the opcode 125 handler
      * (proto-economy.js). A manual open of slot 1 then an automatic open of slot 2: the not-ready answer to
@@ -6317,12 +6380,15 @@ async function runRest() {
             return api;
         };
         fq.trim = (s) => String(s).trim();
+        const borderCanvas = {};
+        const embedOption = { checked: false };
         const mCtx = {
             $: fq, String, Object, console: { log() { }, warn() { }, error() { } },
             t: { tc2: '#cccccc' }, esc: (s) => String(s), _sdEscHtml: (k) => k,
             _msg: (_t, k) => k, _getProcessed: () => new Uint8Array([1]), _syncState() { },
             toastr: { warning: (m) => { warns.push(m); }, error() { } },
-            document: { activeElement: null, getElementById: () => null }
+            document: { activeElement: null, getElementById: (id) => id === 'legendSkinEmbedBorder' ? embedOption : id === 'legendCanvasModal' ? borderCanvas : null },
+            _skinImageSelection: null, _lmSkinEncodeJobId: 7
         };
         mCtx['window'] = Object.assign(mCtx, {
             core: { proxyMobileData: true }, toastr: mCtx['toastr'],
@@ -6332,7 +6398,7 @@ async function runRest() {
         let ran = mA > 0 && mB > mA && sA > 0 && sB > sA;
         try {
             if (ran)
-                vm.runInContext(modalSrc.slice(mA, mB) + '\n' + upSrc.slice(sA, sB + 12), mCtx);
+                vm.runInContext(sourceAst.symbols(upSrc, 'shop-uploader.js').symbol('skinImageBorderChoice') + '\n' + modalSrc.slice(mA, mB) + '\n' + upSrc.slice(sA, sB + 12), mCtx);
         }
         catch (e) {
             ran = false;
@@ -6395,6 +6461,26 @@ async function runRest() {
         click();
         check('#271 SC-R05: the picker\'s hide() keeps the value uploaded and the swatch canonical (typed #FF5733, a dragged default, black #000001) and an invalid draft marked; uploads go on exactly', h1 === '#FF5733/#FF5733' && h2 === '#FFFF00/#FFFF00/#FFFF00' && h3 === '#000001/#000001' && h4 === '#12/true/lmx.sd.hexInvalid/#000001' &&
             uploads.slice(before).join() === '#FF5733,#000001', { h1, h2, h3, h4, uploads: uploads.slice(before) });
+        // An embedded ring is explicit, never a global metadata conversion, and
+        // a stale/mismatched preparation cannot proceed to a paid upload.
+        type('#123456');
+        embedOption.checked = true;
+        const beforeEmbed = uploads.length;
+        click();
+        const missing = uploads.length === beforeEmbed && warns[warns.length - 1] === 'lmx.sd.applyImageBorderFirst';
+        mCtx['_skinImageSelection'] = { job: 7, canvas: borderCanvas, border: '#123456' };
+        click();
+        const prepared = uploads.length === beforeEmbed + 1 && uploads[uploads.length - 1] === '#000001';
+        type('#ABCDEF');
+        click();
+        const recolour = uploads.length === beforeEmbed + 1;
+        embedOption.checked = false;
+        click();
+        const restore = uploads.length === beforeEmbed + 1;
+        mCtx['_skinImageSelection'] = { job: 7, canvas: borderCanvas, border: '' };
+        click();
+        const ordinary = uploads.length === beforeEmbed + 2 && uploads[uploads.length - 1] === '#ABCDEF';
+        check('embedded artwork border: explicit preparation required, near-black metadata only for the matching ring, ordinary upload unchanged', ran && missing && prepared && recolour && restore && ordinary, { missing, prepared, recolour, restore, ordinary });
     }
     /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
      * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
@@ -7793,7 +7879,7 @@ async function runRest() {
         const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
         const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(used\)/.test(m) &&
             /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
-        check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter, { field, preview, oneSetter });
+        check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter && m.includes('data-i18n="lmx.sd.mobileBorderNotice"'), { field, preview, oneSetter });
     }
     /* #253 A2-V03: the Special Deals window (the real SpecialDeals reopen and closeSpecialShopModal of shop-modal.js, the real
      * startShopLoginSync of shop-auth-state.js) opened and closed 3 times, the game configuration not there yet: each close
