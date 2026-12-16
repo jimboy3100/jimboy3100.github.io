@@ -296,30 +296,21 @@
             /* the menu's own buttons (Join, Add skins; the Bots and Battle Royale HUDs): .btn with a theme colour
              * class (setMenuButtons), the theme corners; Sign out neutral (btn-default) as the menu's small grey
              * Logout; the account and shop buttons full width (size 'block'),
-             * the buttons of an item row small (size 'sm') */
-            var btn = (act, id, text, off, cls, size) => '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-' + (size || 'sm') + ' lm-delta-act"' + (off ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + e(text) + '</button>';
+             * the buttons of an item row small (size 'sm'); fa an optional Font Awesome icon before the text */
+            var btn = (act, id, text, off, cls, size, fa) => '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-' + (size || 'sm') + ' lm-delta-act"' + (off ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + (fa ? '<i class="fa ' + fa + '" aria-hidden="true"></i> ' : '') + e(text) + '</button>';
             if (part !== 'items') {
-                var acc = api ? api.account : null, busy = !api || !!(acc && acc.pending), up = !!this._lmDeltaSignup;
-                var inp = (n, type, auto) => '<input class="form-control input-sm lm-delta-in" data-delta-in="' + n + '" type="' + type + '" autocomplete="' + auto + '" spellcheck="false"' + _lmG1a('placeholder', 'lmx.dh.' + n) + '>';
+                var acc = api ? api.account : null, busy = !api || !!(acc && acc.pending);
                 if (acc && acc.signedIn)
                     h += '<div>' + e(lmT('lmx.dh.signedIn', [acc.name || acc.email])) + '</div>' + btn('signout', 0, lmT('lmx.dh.signOut'), false, 'btn-default', 'block');
-                else {
-                    h += (up ? inp('name', 'text', 'nickname') : '') + inp('email', 'email', 'username') + inp('password', 'password', up ? 'new-password' : 'current-password');
-                    /* the action of the form first (button colour 1), the other form second (button colour 2) */
-                    h += up ? btn('signup', 0, lmT('lmx.dh.signUp'), busy, '', 'block') + btn('mode', 0, lmT('lmx.dh.signIn'), false, 'btn-success', 'block')
-                        : btn('signin', 0, lmT('lmx.dh.signIn'), busy, '', 'block') + btn('mode', 1, lmT('lmx.dh.signUp'), false, 'btn-success', 'block');
-                }
+                /* Google is Delta's only sign-in (i.delt.io/login "Continue with Google"; its email sign-up answers
+                 * "not enabled"): the same Delta account as Delta's own client, created at the first sign-in */
+                else
+                    h += btn('google', 0, lmT('lmx.dh.google'), busy, '', 'block', 'fa-google');
                 if (this._lmDeltaMsg)
                     h += '<div class="lm-delta-msg">' + e(this._lmDeltaMsg) + '</div>';
                 var accBox = box.querySelector('.lm-delta-acc');
-                if (accBox) {
-                    /* what the player typed stays through a redraw (a sign-in that failed keeps it) */
-                    var typed = {};
-                    accBox.querySelectorAll('input[data-delta-in]').forEach((el) => { typed[el.getAttribute('data-delta-in') || ''] = el.value; });
+                if (accBox)
                     accBox.innerHTML = h;
-                    accBox.querySelectorAll('input[data-delta-in]').forEach((el) => { var v = typed[el.getAttribute('data-delta-in') || '']; if (v)
-                        el.value = v; });
-                }
                 h = '';
             }
             var icon = (n) => 'fa ' + (/^fa-[a-z0-9-]+$/.test(String(n || '')) ? n : 'fa-circle');
@@ -355,7 +346,7 @@
         },
         /* a sign-in, sign-up or refresh answered: its short note under the form (none when it worked) */
         _lmDeltaResult(r) {
-            var keys = { network: 'lmx.dh.err.network', refused: 'lmx.dh.err.refused', verify: 'lmx.dh.err.verify', invalid: 'lmx.dh.err.invalid', busy: 'lmx.dh.err.busy' };
+            var keys = { network: 'lmx.dh.err.network', refused: 'lmx.dh.err.refused', busy: 'lmx.dh.err.busy' };
             var k = r.code === 'refused' && r.message ? '' : keys[r.code] || 'lmx.dh.err.failed';
             this._lmDeltaMsg = r.code === 'ok' ? '' : k ? lmT(k) : r.message;
             this.renderDeltaHud();

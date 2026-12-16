@@ -740,10 +740,7 @@ input.hide-url::selection,input.stream-mode::selection{
 #quick-delta .lm-delta-acc,#quick-delta .lm-delta-shop{
     margin:4px 0
 }
-/* the account fields and the full-width buttons (the menu's Join / Add skins look), evenly spaced */
-#quick-delta .lm-delta-in{
-    margin-bottom:6px
-}
+/* the full-width buttons (the menu's Join / Add skins look), evenly spaced */
 #quick-delta .btn-block{
     margin-top:6px;
     white-space:normal

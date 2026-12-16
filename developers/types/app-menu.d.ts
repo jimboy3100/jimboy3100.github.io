@@ -244,9 +244,7 @@ interface LmApplication {
     _lmDeltaHudTimer?: number | null;
     /* LM.delta's 'account' and 'items' listeners are on (added once, at the first draw with LM.delta) */
     _lmDeltaHudSubs?: boolean;
-    /* the form shows Create Delta account (name, email, password) instead of the sign-in */
-    _lmDeltaSignup?: boolean;
-    /* the last sign-in / sign-up note ('' none) */
+    /* the last sign-in note ('' none) */
     _lmDeltaMsg?: string;
     /* the use result last toasted */
     _lmDeltaUseShown?: LmDeltaUse | null;
