@@ -668,11 +668,15 @@
                  * Also detects short stalls (200–3000 ms) the old 3 s threshold missed. */
                 try {
                     var _fl = window.legendmod;
-                    if (_fl && _fl._lmLastWorldUpdate && !document.hidden && _fl.isSocketOpen && _fl.isSocketOpen()) {
-                        var _gap = Date.now() - _fl._lmLastWorldUpdate;
+                    var _flHasWorld = !!(_fl && (_fl.play || _fl.isSpectateEnabled === true || (Array.isArray(_fl.cells) && _fl.cells.length > 0)));
+                    if (_fl && _fl._lmLastWorldUpdate && _flHasWorld && !document.hidden && _fl.isSocketOpen && _fl.isSocketOpen()) {
+                        var _stNow = Date.now();
+                        /* Do not count hidden-tab duration toward a visible world stall after tab wake, while still firing if updates remain absent once visible */
+                        var _stSince = window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt ? window._tabShownAt : _fl._lmLastWorldUpdate;
+                        var _gap = _stNow - _stSince;
                         /* Short stall tracker: log stalls 200ms–3s that repeat; reset when a newer committed world update advances (_lmLastWorldUpdate) */
                         if (_gap > 200 && _gap <= 3000 && !drawRender._lmStallLogged) {
-                            drawRender._lmStallLogged = Date.now();
+                            drawRender._lmStallLogged = _stNow;
                             drawRender._lmStallLastWorldAt = _fl._lmLastWorldUpdate;
                             drawRender._lmStallCount = (drawRender._lmStallCount || 0) + 1;
                             /* #264 DCE-03 / DCE-14: world update gap + measured rate/queue/renderer + active freeze summary (zero new profiling) */
@@ -689,9 +693,9 @@
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _stFz && (_stFz.on || _stFz.diagnosticOnly) ? 'on' : 'off'
                                 };
-                                if ((_fl.lastPacketReceived || 0) > 0) _stEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
-                                if ((_fl.lastValidPacket || 0) > 0) _stEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
-                                if (window._tabShownAt) _stEv['visAgeMs'] = Math.max(0, Math.min(300000, Date.now() - window._tabShownAt));
+                                if ((_fl.lastPacketReceived || 0) > 0) _stEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, _stNow - (_fl.lastPacketReceived || 0)));
+                                if ((_fl.lastValidPacket || 0) > 0) _stEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, _stNow - (_fl.lastValidPacket || 0)));
+                                if (window._tabShownAt) _stEv['visAgeMs'] = Math.max(0, Math.min(300000, _stNow - window._tabShownAt));
                                 var _stFzSum: LmDiagFreezeSummary | null = null;
                                 try {
                                     if (_stFz && (_stFz.on || _stFz.diagnosticOnly)) {
@@ -737,7 +741,7 @@
                         }
                         /* Major freeze: >3 s */
                         if (_gap > 3000 && !drawRender._lmFreezeLogged) {
-                            drawRender._lmFreezeLogged = Date.now();
+                            drawRender._lmFreezeLogged = _stNow;
                             if (typeof window.lmDiagCode === 'function') {
                                 var _mjPx = drawRender._lmPixi, _mjRen = _mjPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_mjPx) : '';
                                 var _mjFz = window.clientProfiler && window.clientProfiler.freeze;
@@ -751,9 +755,9 @@
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _mjFz && (_mjFz.on || _mjFz.diagnosticOnly) ? 'on' : 'off'
                                 };
-                                if ((_fl.lastPacketReceived || 0) > 0) _mjEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
-                                if ((_fl.lastValidPacket || 0) > 0) _mjEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
-                                if (window._tabShownAt) _mjEv['visAgeMs'] = Math.max(0, Math.min(300000, Date.now() - window._tabShownAt));
+                                if ((_fl.lastPacketReceived || 0) > 0) _mjEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, _stNow - (_fl.lastPacketReceived || 0)));
+                                if ((_fl.lastValidPacket || 0) > 0) _mjEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, _stNow - (_fl.lastValidPacket || 0)));
+                                if (window._tabShownAt) _mjEv['visAgeMs'] = Math.max(0, Math.min(300000, _stNow - window._tabShownAt));
                                 var _mjFzSum: LmDiagFreezeSummary | null = null;
                                 try {
                                     if (_mjFz && (_mjFz.on || _mjFz.diagnosticOnly)) {
@@ -799,7 +803,7 @@
                                 lastRenderError: drawRender._lastRenderErrorMsg || null
                             });
                         } else if (_gap < 1000 && drawRender._lmFreezeLogged) {
-                            console.warn('[LM FREEZE] World updates resumed after ' + (Date.now() - drawRender._lmFreezeLogged + 3000) + ' ms');
+                            console.warn('[LM FREEZE] World updates resumed after ' + (_stNow - drawRender._lmFreezeLogged + 3000) + ' ms');
                             drawRender._lmFreezeLogged = 0;
                         }
                     }

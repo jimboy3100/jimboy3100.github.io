@@ -3450,6 +3450,10 @@ if (groups.on()) {
                 classified = false; h.c.onmouseup!(e);
             }, emulated ? 'other:down,|,other:up' : 'other:down,other:up,|'
         ]),
+        /* DCE-25-A3-07: an intercepted keyup is retired before a new physical press. */
+        ['deferred keyup, rebind, new physical press before cleanup: both commands release once', (h) => { h.down(69, { code: 'KeyE' }); h.fire('win:keyup', { keyCode: 69, code: 'KeyE' }); h.c.hotkeys['E'] = 'hk-other'; h.down(69, { code: 'KeyE' }); h.flush(); h.log.push('|'); h.up(69, { code: 'KeyE' }); }, 'feed:down,feed:up,other:down,|,other:up'],
+        ['both modifier releases deferred, new press before cleanup: old hold ends before new one', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlLeft' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight' }); h.down(17, { code: 'ControlRight' }); h.flush(); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,other:up,other:down,|,other:up'],
+        ['ordinary captured keyup delivered to document before new press: callback releases nothing twice', (h) => { h.down(69, { code: 'KeyE' }); const e: IhEv = { keyCode: 69, code: 'KeyE' }; h.fire('win:keyup', e); h.c.document.onkeyup!(e); h.down(69, { code: 'KeyE' }); h.flush(); h.log.push('|'); h.up(69, { code: 'KeyE' }); }, 'feed:down,feed:up,feed:down,|,feed:up'],
         /* DCE-25-A3-06: an intercepted real release must retire its own command even when
          * a subsequent physical press (possibly rebound) arrives before deferred cleanup. */
         ['deferred mouseup, rebind, new press before cleanup: both commands release once', (h) => {

@@ -154,6 +154,8 @@
             var _lmClosedAlive = !!this.play;
             var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
             var _lmCloseOpenAt = this._connOpenTime || 0;
+            var _lmCloseLastRxOp = this._lmLastRxOp;
+            var _lmCloseLastTxOp = this._lmLastTxOp;
             var _lmCloseSock = (t && (t.currentTarget || t.target)) || this.socket || null;
             var _lmWatchDropped = !!(this._lmConnWatchClosed && _lmCloseSock && this._lmConnWatchClosed === _lmCloseSock);
             /* #264 DCE-18: capture pre-cleanup owner state BEFORE flushCellsData / play=false resets live fields */
@@ -318,8 +320,8 @@
                 };
                 if (_lmCloseOpenAt) _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
                 if (window._tabShownAt) _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - window._tabShownAt));
-                if (typeof this._lmLastRxOp === 'number' && this._lmLastRxOp >= 0 && this._lmLastRxOp <= 255) _lmConnEv['lastRxOp'] = Math.floor(this._lmLastRxOp);
-                if (typeof this._lmLastTxOp === 'number' && this._lmLastTxOp >= 0 && this._lmLastTxOp <= 255) _lmConnEv['lastTxOp'] = Math.floor(this._lmLastTxOp);
+                if (typeof _lmCloseLastRxOp === 'number' && _lmCloseLastRxOp >= 0 && _lmCloseLastRxOp <= 255) _lmConnEv['lastRxOp'] = Math.floor(_lmCloseLastRxOp);
+                if (typeof _lmCloseLastTxOp === 'number' && _lmCloseLastTxOp >= 0 && _lmCloseLastTxOp <= 255) _lmConnEv['lastTxOp'] = Math.floor(_lmCloseLastTxOp);
                 if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 var _lmDiagEp = (this as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);

@@ -353,7 +353,7 @@
      * epoch: the player you control and the feed life at the press. A deferred release (the capture listeners below)
      * releases only the record it saw: one released meanwhile is gone, a newer press is another record (#134 LM-B30).
      * keyBlind stays the public view of the held keys. */
-    interface LmInputPress { cmd?: string; focus: number; epoch: number; mouseUp?: MouseEvent; }
+    interface LmInputPress { cmd?: string; focus: number; epoch: number; mouseUp?: MouseEvent; keyUps?: Record<string, KeyboardEvent>; }
     var _lmKeyPress: Record<string, LmInputPress> = {};
     var _lmMousePress: Record<number, LmInputPress> = {};
     /* #272 HK-272-R01: the press of an add-on's button (the lm-command event below), by the command it runs */
@@ -496,6 +496,20 @@
         return !!e && typeof e.matches === 'function' && e.matches('.submenu-tabs[role="tablist"] a[role="tab"]');
     }
     document.onkeydown = function (event) {
+        /* An intercepted keyup already ended that physical press. Retire the captured releases
+         * of this logical hold before accepting another non-repeat press, including a rebind.
+         * The deferred callback must never release the replacement press. */
+        if (!event.repeat) {
+            var oldName = _lmHeldByCode[event.keyCode], oldPress = oldName ? _lmKeyPress[oldName] : undefined;
+            var pendingUps = oldPress && oldPress.keyUps;
+            if (pendingUps && typeof document.onkeyup === 'function') {
+                for (var physical in pendingUps) {
+                    if (_lmKeyPress[oldName] !== oldPress) break;
+                    var pendingUp = pendingUps[physical];
+                    if (pendingUp) document.onkeyup(pendingUp);
+                }
+            }
+        }
         var pressedKey = hotkeysSetup.getPressedKey(event);
         /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
          * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
@@ -591,10 +605,11 @@
         if (event === _lmPartialUp) return;
         /* #276 A6-IN-07: one of two physical keys of a held name let go (right Ctrl, left Ctrl still down): the hold stays */
         var _lmPhys = event.code ? _lmPhysByCode[event.keyCode] : undefined;
+        if (_lmPhys && !_lmPhys[event.code] && Object.keys(_lmPhys).length) return;
+        /* Both ordinary delivery and deferred retirement consume the captured release. */
+        var upName = _lmHeldByCode[event.keyCode], upPress = upName ? _lmKeyPress[upName] : undefined;
+        if (upPress && upPress.keyUps) delete upPress.keyUps[event.code || ''];
         if (_lmPhys) {
-            /* An untracked physical key (pressed before focus/binding) owns none of the
-             * known physical presses. Keep the legacy keyCode fallback when no code is known. */
-            if (!_lmPhys[event.code] && Object.keys(_lmPhys).length) return;
             delete _lmPhys[event.code];
             if (Object.keys(_lmPhys).length) { _lmPartialUp = event; return; }
         }
@@ -645,9 +660,14 @@
     window.addEventListener('keyup', function (event) {
         var name = _lmHeldByCode[event.keyCode], press = name ? _lmKeyPress[name] : undefined;
         if (!name || !press) return;
-        var physical = event.code, physicalPress = physical ? _lmPhysByCode[event.keyCode]?.[physical] : undefined;
+        var physical = event.code, known = _lmPhysByCode[event.keyCode], physicalPress = physical ? known?.[physical] : undefined;
+        /* An untracked physical key owns no release of a known press. Keep the legacy
+         * keyCode fallback when the browser supplied no physical code. */
+        if (physical && known && Object.keys(known).length && physicalPress === undefined) return;
+        var pending = press.keyUps || (press.keyUps = Object.create(null) as Record<string, KeyboardEvent>);
+        pending[physical || ''] = event;
         setTimeout(function () {
-            if (_lmKeyPress[name] === press &&
+            if (_lmKeyPress[name] === press && pending[physical || ''] === event &&
                 (!physical || _lmPhysByCode[event.keyCode]?.[physical] === physicalPress) &&
                 typeof document.onkeyup === 'function') document.onkeyup(event);
         }, 0);

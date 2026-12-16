@@ -678,6 +678,18 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             finding: 'The renderer reported a transition with cause=' + String(last.ev['cause'] || 'unknown') + '. This identifies the failing stage, not the underlying GPU/driver cause.',
             next: 'Replay the reported renderer transition and fallback reason in the focused PixiJS offline fixture, preserving the original backend.'
         };
+    if (src === 'perf.long-task')
+        return {
+            status: 'observed-boundary',
+            finding: 'The browser reported a main-thread long task (' + String(last.ev['ms'] || '?') + ' ms while state=' + String(last.ev['state'] || 'unknown') + '), without synchronous scope attribution inside the frame loop.',
+            next: 'Check whether the long task occurred between frames (GC, script compilation, GPU shader warm-up, or DOM layout) using DevTools performance recording or extended profiler scopes.'
+        };
+    if (src === 'login.failed')
+        return {
+            status: 'observed-boundary',
+            finding: 'Account authentication failed at stage=' + String(last.ev['stage'] || 'unknown') + ' with outcome=' + String(last.ev['outcome'] || 'unknown') + '.',
+            next: 'Inspect the captured detection-site caller chain against server auth response / OAuth token exchange.'
+        };
     return {
         status: 'observed-boundary',
         finding: 'Validated episode evidence is available for this failure boundary (' + src + '); the upstream cause is not yet demonstrated.',
