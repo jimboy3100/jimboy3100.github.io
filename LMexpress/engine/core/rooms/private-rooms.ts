@@ -2094,6 +2094,8 @@ var LM_DIAG_WORLD_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     world: ['yes', 'no'],
     tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT,
     openS: LM_DIAG_EV_SECONDS, worldAgeS: LM_DIAG_EV_SECONDS,
+    openMs: LM_DIAG_EV_MS, visAgeMs: LM_DIAG_EV_MS,
+    lastRxOp: [0, 255], lastTxOp: [0, 255],
     net: LM_DIAG_EV_NET, vis: LM_DIAG_EV_VIS, ren: LM_DIAG_EV_REN,
     next: ['retry', 'stop', 'outdated', 'none'],
     trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
@@ -2140,7 +2142,8 @@ var LM_DIAG_PERF_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     fzStalls: LM_DIAG_EV_COUNT,
     fzMaxMs: LM_DIAG_EV_MS,
     packetHandledAgeMs: LM_DIAG_EV_MS,
-    validPacketAgeMs: LM_DIAG_EV_MS
+    validPacketAgeMs: LM_DIAG_EV_MS,
+    visAgeMs: LM_DIAG_EV_MS
 };
 var LM_DIAG_PACKET_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     cause: ['handler', 'truncated', 'other'],

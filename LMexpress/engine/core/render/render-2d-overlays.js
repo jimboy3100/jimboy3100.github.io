@@ -615,7 +615,23 @@
                          * uploads them as PixiJS extras (only on a prepared frame); timed with the
                          * role timing on (overlay: when a painter ran; its end starts pixiSubmit) */
                         var _lmTo = _lmN && _lmPrepared ? performance.now() : -1, _lmTa = -1, _lmTb = -1;
-                        var _lmOv = _lmPrepared ? drawRender._lmPaintFrameOverlays() : 0;
+                        var _lmFzOv = 0;
+                        try {
+                            if (_lmPrepared && _lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope)
+                                _lmFzOv = _lmFzDiag.enterScope(6, 0);
+                        }
+                        catch (e) { }
+                        var _lmOv = 0;
+                        try {
+                            _lmOv = _lmPrepared ? drawRender._lmPaintFrameOverlays() : 0;
+                        }
+                        finally {
+                            try {
+                                if (_lmFzDiag && _lmFzDiag.leaveScope)
+                                    _lmFzDiag.leaveScope(_lmFzOv);
+                            }
+                            catch (e) { }
+                        }
                         if (_lmN && _lmTo >= 0) {
                             _lmTa = performance.now();
                             if (_lmOv > 0)
@@ -705,6 +721,12 @@
                     finally {
                         if (_lmAf) {
                             var _lmTf = _lmN ? performance.now() : -1;
+                            var _lmFzAf = 0;
+                            try {
+                                if (_lmFzOuter && _lmFzDiag && _lmFzDiag.enterScope)
+                                    _lmFzAf = _lmFzDiag.enterScope(8, 0);
+                            }
+                            catch (e) { }
                             try {
                                 _lmAf();
                                 if (_lmN)
@@ -723,6 +745,13 @@
                                         frameErr: _afErrN
                                     }, undefined, undefined, { error: _lmAfE });
                                 }
+                            }
+                            finally {
+                                try {
+                                    if (_lmFzDiag && _lmFzDiag.leaveScope)
+                                        _lmFzDiag.leaveScope(_lmFzAf);
+                                }
+                                catch (e) { }
                             }
                         }
                     }
@@ -806,6 +835,8 @@
                                     _stEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
                                 if ((_fl.lastValidPacket || 0) > 0)
                                     _stEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
+                                if (window._tabShownAt)
+                                    _stEv['visAgeMs'] = Math.max(0, Math.min(300000, Date.now() - window._tabShownAt));
                                 var _stFzSum = null;
                                 try {
                                     if (_stFz && (_stFz.on || _stFz.diagnosticOnly)) {
@@ -873,6 +904,8 @@
                                     _mjEv['packetHandledAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastPacketReceived || 0)));
                                 if ((_fl.lastValidPacket || 0) > 0)
                                     _mjEv['validPacketAgeMs'] = Math.max(0, Math.min(300000, Date.now() - (_fl.lastValidPacket || 0)));
+                                if (window._tabShownAt)
+                                    _mjEv['visAgeMs'] = Math.max(0, Math.min(300000, Date.now() - window._tabShownAt));
                                 var _mjFzSum = null;
                                 try {
                                     if (_mjFz && (_mjFz.on || _mjFz.diagnosticOnly)) {
@@ -1059,6 +1092,8 @@
                     console.warn('[LM RENDER] Indicator preparation failed:', e);
                 }
                 drawRender._lmScheduleFrame();
+                if (!window._tabShownAt)
+                    window._tabShownAt = Date.now();
                 this._lmRenderInitState = 'scheduled';
             }
             catch (e) {
@@ -1095,6 +1130,7 @@
                     if (!LM)
                         return;
                     var now = Date.now();
+                    window._tabShownAt = now;
                     var hiddenMs = window._tabHiddenAt ? (now - window._tabHiddenAt) : 0;
                     /* Snap all cells to target positions, their glide start too (as the frame step's stall
                      * snap, frame-step.js): _lmRenderAt is set below, so that snap does not run, and the first
