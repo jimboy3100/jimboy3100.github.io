@@ -1258,6 +1258,7 @@ interface LmReplayStudioApi {
     /* RP-PENDING: the Studio's pending join is not wanted (its ticket, the app's request of it) */
     rejectPendingJoin?: () => void;
     isDriving?: () => boolean;
+    blocksCommand?: (cmd: string) => boolean;
     dispose?: (reason?: string) => void;
     recordingEvicted?: (key: string) => void;
     command?: (cmd: string, arg?: unknown) => boolean;

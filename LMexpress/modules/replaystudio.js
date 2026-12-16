@@ -1274,6 +1274,9 @@
     /** @param {unknown} t an event target (an element or not) */
     var typingIn = function (t) { return !!(t && (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable)); };
     /* the game-action command a key press runs (the Hotkeys window's binding), else '' */
+    function rsBlocksCommand(cmd) {
+        return !!(P.driving && cmd && Object.prototype.hasOwnProperty.call(BLOCK_CMDS, cmd) && active());
+    }
     function rsBlockedCmd(e) {
         var hs = window.hotkeysSetup, hk = window.hotkeys, name = '';
         if (!hs || typeof hs.getPressedKey !== 'function' || !hk || typeof hk !== 'object')
@@ -3763,6 +3766,7 @@
     RS.store = { list: libList, get: libGet, put: scriptPut, update: libUpdateMeta, remove: libDelete };
     /* RP-CLOCK (replay-runtime.js lmReplayClockMs): the packets handled of the session the main client plays,
      * also between the slices of a rebuild (the replay bar holds a step's target meanwhile); else null */
+    RS.blocksCommand = rsBlocksCommand;
     RS.committedPosition = function (lm) { return lm && lm === LM() && active() && REC && lm.playingReplayServer === REC.key ? P.pos : null; };
     RS.state = function () {
         return { open: isOpen(), key: REC && REC.key, pos: P.pos, n: REC ? REC.n : 0, playing: P.playing, driving: P.driving, speed: P.speed, dir: P.dir, fx: OPT.fx, stopAt: P.stopAt, marks: REC ? REC.marks.length : 0, seeking: !!P.ff, held: !!(P.ff && P.ff.held) };

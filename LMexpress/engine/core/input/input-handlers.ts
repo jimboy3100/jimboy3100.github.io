@@ -843,13 +843,18 @@
          * (_lmAddonPress: _lmInputHeld counts it, _lmReleaseHeldInputs ends it with the keys on a focus loss, the menu,
          * a replay or a server change); its release is the one release of a hold (_lmCommandUp: a key or button still
          * holding it keeps it). A second down while held and an up with no press do nothing */
+        /* #272 HK-272-R02: Replay Studio blocks gameplay commands equally for mouse buttons and lm-command add-on presses. */
+        function _lmReplayBlocks(cmd: string): boolean {
+            var rs = window.LMReplayStudio;
+            return !!(cmd && rs && typeof rs.blocksCommand === 'function' && rs.blocksCommand(cmd));
+        }
         document.addEventListener('lm-command', function (ev) {
             var d = (ev as CustomEvent).detail, m = typeof d === 'string' ? /^(hk-[A-Za-z0-9_-]{1,40}):(down|up)$/.exec(d) : null;
             var id = m ? m[1]! : '', c = id && Object.prototype.hasOwnProperty.call(hotkeysCommand, id) ? hotkeysCommand[id] : undefined;
             if (!m || !c) return;
             var held = Object.prototype.hasOwnProperty.call(_lmAddonPress, id);
             if (m[2] === 'down') {
-                if (held || typeof c.keyDown !== 'function') return;
+                if (held || typeof c.keyDown !== 'function' || _lmReplayBlocks(id)) return;
                 var press = _lmPressNew();
                 press.cmd = id;
                 _lmAddonPress[id] = press;
@@ -910,6 +915,7 @@
             /* a mouse button runs the command its key is bound to in the Hotkeys window, like a
              * key: keyDown now, keyUp on mouseup (held commands such as macro feed) */
             var _lmCmd = _lmFocusTake ? '' : _lmMouseCmd(event.which);
+            if (_lmCmd && _lmReplayBlocks(_lmCmd)) _lmCmd = '';
             /* the preventDefault of a button that runs a command on the game kept the focus in a
              * text field (the chat input): Space / W then typed into it until Esc or Enter. The
              * field lets the focus go, as a plain click on the game does. */
