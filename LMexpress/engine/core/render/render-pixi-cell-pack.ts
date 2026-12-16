@@ -1232,14 +1232,8 @@ ${add(`                    if (lm3dVir) {
                 }
             }
             cell._virusSoundMass = rawVirusMass;
-            /* normal-virus / mother-virus thresholds */
-            if (rawVirusMass <= 200) {
-                cell.virusColor = defaultSettings.virusColor;
-                cell.virusStroke = defaultSettings.virusStrokeColor;
-            } else if (rawVirusMass > 220) {
-                cell.virusColor = defaultSettings.mVirusColor;
-                cell.virusStroke = defaultSettings.mVirusStrokeColor;
-            }
+            /* normal-virus / mother-virus class and colours (cell-labels.js, #275) */
+            lmVirusMother(cell, rawVirusMass);
             if (defaultmapsettings.virColors && (LM.play || LM._lmUnitPlaying)) {
                 out[0] = application.setVirusColor(cell.size);
                 out[1] = application.setVirusStrokeColor(cell.size);
@@ -2696,9 +2690,16 @@ ${add(`                    if (lm3dVir) {
                         return this._lmAbortCellBatch(cellsArray);
                     }
                 }
+                /* #275 Simple fill ring: the fill's share of the radius (lmVirusFill, cell-labels.js, as
+                 * Cell.draw), 0.49 x it taken off the sentinel (so -2 .. -2.49, and a Dying Light virus
+                 * keeps its whole layer below -3); _lmGlslCell decodes it */
+                var _vFillShare = 0;
+                if (cell.isVirus && cell.size > 0 && lmVirusMassMode(defaultmapsettings.virMassShots) === 3) {
+                    _vFillShare = Math.min(1, lmVirusFill(cell.size, ~~(cell.size * cell.size / 100), cell._lmMotherVirus === true) / cell.size);
+                }
                 data[idx + 7] =
                     cell.isVirus
-                        ? (_dlVirusLayer >= 0 ? -3.0 - _dlVirusLayer : -2.0)
+                        ? (_dlVirusLayer >= 0 ? -3.0 - _dlVirusLayer : -2.0) - 0.49 * _vFillShare
                         : skinLayer;
                 data[idx + 8] =
                     cell.isVirus

@@ -1545,7 +1545,7 @@
                 && !(recursive && defaultmapsettings.autoHideMass)
                 && !(ownCell && defaultmapsettings.hideMyMass)
                 && !(defaultmapsettings.hideEnemiesMass && !ownCell && !cell.isVirus)
-                && !(cell.isVirus && (defaultmapsettings.virMassType === 0 || (defaultmapsettings.virMassType === 3 && cellSize < 148)));
+                && !(cell.isVirus && !lmVirusTextShown(lmVirusMassMode(defaultmapsettings.virMassShots)));
             if (!showNick && !showMass) return;
             /* Canvas2D geometry (Cell.layoutNick, drawMass, irenderfromagario.drawTxt):
              * - nick box centred on the cell, mass box right below it (centred without a nick);
@@ -1698,7 +1698,8 @@
                     /*
                      * The raw virus mass from its current size (cell.mass is the raw mass too,
                      * #266 FX-RENDER-19, but only setMass() of the Canvas text pass refreshes
-                     * it, which a GPU cell skips), then the Virus Shots counter shown.
+                     * it, which a GPU cell skips), then the number the mode shows: the same
+                     * policy as setMass (cell-labels.js lmVirusLabel, #275).
                      */
                     var rawVirusMass =
                         ~~(
@@ -1706,28 +1707,9 @@
                             cellSize /
                             100
                         );
+                    var virusLabel = lmVirusLabel(lmVirusMassMode(defaultmapsettings.virMassShots), rawVirusMass, lmVirusMother(cell, rawVirusMass));
                     massVal =
-                        rawVirusMass;
-                    /*
-                     * Original Legend Mod Virus Shots formula.
-                     *
-                     * Only convert viruses below 200 raw mass,
-                     * exactly like the original implementation.
-                     */
-                    var _glVmt = defaultmapsettings.virMassType;
-                    if (
-                        (_glVmt === 2 || (_glVmt === undefined && defaultmapsettings.virMassShots)) &&
-                        rawVirusMass <
-                        200
-                    ) {
-                        massVal =
-                            ~~((
-                                    200 -
-                                    rawVirusMass
-                                ) /
-                                14
-                            );
-                    }
+                        virusLabel < 0 ? rawVirusMass : virusLabel;
                 }
                 else {
                     /*

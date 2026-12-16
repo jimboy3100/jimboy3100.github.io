@@ -817,10 +817,10 @@ function setLoadingText(id, text) {
 }
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.10.0' } };
+var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '2.0' } };
 var gmXhr = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o) { return gmObj.xmlHttpRequest(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.10.0');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '2.0');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;

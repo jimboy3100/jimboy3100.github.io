@@ -134,6 +134,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this.virusColor = null;
     /** @type {string | null} */
     this.virusStroke = null;
+    /* a mothercell by the normal / mother split of lmVirusMother (cell-labels.js, #275) */
+    this._lmMotherVirus = false;
     /* CINEMATIC TRANSIENT STATE — INITIAL CELL INSTANCE */
     this._deathSlowMo = false;
     this._eatPulseTime = 0;
@@ -316,6 +318,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
             this.splitTime = 0;
             this.isFood = isFood;
             this.isVirus = isVirus;
+            this._lmMotherVirus = false;
             this.isPlayerCell = isPlayer;
             this.shortMass = shortMass;
             this.virMassShots = virusMassShots;

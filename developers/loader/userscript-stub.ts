@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.10.0
+// @version      2.0
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -33,7 +33,7 @@
 /*MIT License*/
 
 /*
- * Legend Express userscript: a small starter (1.10.0 and later). The loader itself (the modes of agar.io/<mode>,
+ * Legend Express userscript: a small starter (1.10.0 and later; 2.0 since 2026-12-16, the next change 2.1). The loader itself (the modes of agar.io/<mode>,
  * the takeover of agar.io's page, the saved play.html, the recovery of a late start, the ordered script loading)
  * is the hosted file LOADER_URL, built from developers/loader/userscript.ts, so a loader fix reaches every install
  * without a new version of this script. Not a @require: managers keep a @require until the script itself updates.

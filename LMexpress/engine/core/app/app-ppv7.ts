@@ -3883,6 +3883,8 @@
                     });
                     /* #255 R37: an AgarTool / Agarbot.ovh place whose frame is not verified: no sector on the list */
                     if (e._lmNoDot) this.top5[this.top5.length - 1]!._lmNoDot = true;
+                    /* #255 R46: its frame verified (team-frames.js): the place is ours, not mirrored, as a relay teammate's known quadrant */
+                    else if (e._lmNoDot === false) this.top5[this.top5.length - 1]!._lmFrameVerified = true;
                     /* an Agarbot.ovh mass that is not believable (modules/ovh.js): shown as unknown, not as a number */
                     if (e._lmMassUnknown) this.top5[this.top5.length - 1]!._lmMassUnknown = true;
                     /* Expanding Land: his raw centred coordinates (minimapCell.setPosition), for the list's sector (#270) */
