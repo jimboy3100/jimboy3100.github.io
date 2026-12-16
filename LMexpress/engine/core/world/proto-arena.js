@@ -71,16 +71,30 @@
         /** @param {DataView | LmPacketBuffer} message */
         handleSubmessage(message) {
             var e = 0;
+            var _dmFz = window.clientProfiler && window.clientProfiler.freeze, _dmTok = 0, _dmFail = false;
+            try {
+                if (_dmFz && (_dmFz.diagnosticOnly || _dmFz.on) && _dmFz.enterScope)
+                    _dmTok = _dmFz.enterScope(39, 0);
+            }
+            catch (eScopeD) { }
             try {
                 message =
                     this.decompressMessage(/** @type {DataView} */ (message));
             }
             catch (error) {
+                _dmFail = true;
                 console.warn("[LM] Rejected invalid compressed packet:", error);
                 /* not a valid packet (lastValidPacket stays) */
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 this._lmWuBadN = (this._lmWuBadN || 0) + 1;
                 return;
+            }
+            finally {
+                try {
+                    if (_dmFz && _dmFz.leaveScope)
+                        _dmFz.leaveScope(_dmTok, _dmFail);
+                }
+                catch (eScopeDEnd) { }
             }
             if (!message || message.length < 1) {
                 console.warn("[LM] Rejected empty decompressed packet");
