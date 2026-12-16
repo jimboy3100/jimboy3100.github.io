@@ -397,7 +397,7 @@ var _lmMbRingOut = { player: 0, color: '', width: 0 };
  * @returns {LmMbRing | null} */
 function lmMultiboxRing(cell, radius, scale) {
     var LM = window.legendmod;
-    var mbOn = !!(LM && LM.multiBoxPlayerExists);
+    var mbOn = !!(LM && LM.multiBoxPlayerExists && (typeof lmMbLiving !== 'function' || lmMbLiving() > 1));
     var ownOutline = !!defaultmapsettings.cellStrokePlayer;
     if (!mbOn && !ownOutline)
         return null;

@@ -10539,6 +10539,37 @@ if (groups.on()) {
     const guOk = htmls[3].includes('<span>Guest</span>') && !htmls[3].includes('fa-');
     check('skin-box account badges render only the single left icon for Facebook (f) and Google (G) without duplicate F/G letters', fbOk && ggOk && dcOk && guOk, JSON.stringify({ htmls }));
 }
+{
+    const camSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');
+    const ringFnSrc = block(camSrc, 'function lmMultiboxRing(');
+    let livingCount = 1;
+    const rLm = { multiBoxPlayerExists: true };
+    const rMap = { cellStrokePlayer: false };
+    const rCtx = {
+        Math, Number,
+        legendmod: rLm,
+        defaultmapsettings: rMap,
+        defaultSettings: { mbRingWidth: 6 },
+        LM_MB_RING_SIZE: 6,
+        LM_MB_RING_MIN_SCREEN_PX: 2,
+        _lmMbRingOut: { player: 0, color: '', width: 0 },
+        lmMbLiving: () => livingCount,
+        lmMultiboxRingPlayer: () => 1,
+        lmMultiboxControlledPlayer: () => 1,
+        lmMbSlotColor: () => '#FF2FD6'
+    };
+    rCtx['window'] = rCtx;
+    vm.createContext(rCtx);
+    vm.runInContext((ringFnSrc || '') + '\nfunction callRing(r, s) { var o = lmMultiboxRing({}, r, s); return o ? { player: o.player, color: o.color, width: o.width } : null; }', rCtx);
+    const callRing = rCtx['callRing'];
+    const soloOne = callRing(80, 1);
+    rMap.cellStrokePlayer = true;
+    const soloOwnOutline = callRing(80, 1);
+    rMap.cellStrokePlayer = false;
+    livingCount = 2;
+    const mbTwoAlive = callRing(80, 1);
+    check('lmMultiboxRing hides the multibox ring when only one player is living unless Own cell outline is on', !!ringFnSrc && soloOne === null && soloOwnOutline !== null && mbTwoAlive !== null && mbTwoAlive.color === '#FF2FD6', JSON.stringify({ soloOne, soloOwnOutline, mbTwoAlive }));
+}
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);
