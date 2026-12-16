@@ -376,14 +376,26 @@
     function _lmFeedPressValid(command: string, epoch: number | undefined): boolean {
         return command !== 'hk-macroFeed' || (epoch || 0) === (window._lmFeedInputEpoch || 0);
     }
-    /* the game takes the press of a key (keyCode -> name, the press record, keyBlind) */
-    function _lmKeyTake(name: string, code: number): LmInputPress {
+    /* the game takes the press of a key (keyCode -> name, the press record, keyBlind). cmd starts as '' (none):
+     * #276 A6-IN-01 a key pressed unbound releases nothing when a command is bound to it while it is held */
+    function _lmKeyTake(name: string, code: number, physical?: string): LmInputPress {
         var press = _lmPressNew();
+        press.cmd = '';
+        _lmPhysByCode[code] = {};
+        if (physical) _lmPhysByCode[code]![physical] = true;
         _lmHeldByCode[code] = name;
         _lmKeyPress[name] = press;
         keyBlind[name] = true;
         return press;
     }
+    /* #276 A6-IN-07: the physical keys (event.code: ControlLeft / ControlRight) down under one keyCode the game took.
+     * Both Ctrl keys are keyCode 17 and the binding CTRL: the release of the second one ended the hold of the first
+     * while it was still down. The hold ends at the keyup of the last of them. */
+    var _lmPhysByCode: Record<number, Record<string, boolean>> = {};
+    /* the keyup of such a key while another one stays down (its deferred replay below must not end the hold) */
+    var _lmPartialUp: KeyboardEvent | null = null;
+    /* #276 A6-IN-16: the keyCode of the bare Shift / Ctrl / Alt whose keyup binds it on a hotkey field */
+    var _lmModPendingCode = 0;
     /* Ends the press of a key name and returns the command to release: the one its keydown ran, also when the key
      * was unbound or bound to another command while held (a hold such as Scan Trick or macro feed stayed on until
      * the window lost focus) */
@@ -418,7 +430,7 @@
         /* the keyUps already ran above: a later keyup of that key (e.g. typing in chat)
          * must not run them again */
         for (var code in _lmHeldByCode) {
-            if (!keep || !keep(_lmHeldByCode[code])) delete _lmHeldByCode[code];
+            if (!keep || !keep(_lmHeldByCode[code])) { delete _lmHeldByCode[code]; delete _lmPhysByCode[code]; }
         }
     }
     /* Browser shortcuts that take the focus or the screen away from the game: a bare Alt (menu bar),
@@ -516,6 +528,11 @@
         /* a hotkey field takes keys, never text: auto-repeat of a held key typed into it
          * ("E" became "Eeee") and the old key then stayed bound */
         if (_hkTarget.className === hotkeysSetup.inputClassName) event.preventDefault();
+        /* #276 A6-IN-16: a bare modifier is bound when it is released alone: another key pressed meanwhile (Alt while
+         * Ctrl is down, which reads CTRL too) ends the capture, its keyup binds nothing */
+        if (hotkeysSetup._lmShiftPending && !event.repeat && event.keyCode !== _lmModPendingCode) hotkeysSetup._lmShiftPending = '';
+        /* #276 A6-IN-07: the other physical key of a held name (right Ctrl while left Ctrl holds CTRL) joins its hold */
+        if (!event.repeat && event.code && keyBlind[pressedKey] && _lmHeldByCode[event.keyCode] === pressedKey && _lmPhysByCode[event.keyCode]) _lmPhysByCode[event.keyCode]![event.code] = true;
         /* auto-repeat of a key the game took: the modifier let go first turns ALT+Q into Q, which
          * ran Q's command and replaced the held ALT+Q, so ALT+Q stayed held and its next press was
          * ignored. A repeat belongs to the press that started it, released at its keyup. */
@@ -538,7 +555,7 @@
             (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
         if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
 
-            var press = _lmKeyTake(pressedKey, event.keyCode);
+            var press = _lmKeyTake(pressedKey, event.keyCode, event.code);
             /* casts: a key event of the page always has its target element */
             if (/** @type {HTMLElement} */ ((event.target) as HTMLElement).className === hotkeysSetup.inputClassName) {
                 event.preventDefault();
@@ -548,7 +565,7 @@
                 /* a bare Shift, Ctrl or Alt is bound when it is released alone: Shift + left click
                  * binds the left button, and the first half of Alt + J / Ctrl + U no longer takes
                  * ALT / CTRL from the command that has it */
-                if (pressedKey === 'SHIFT' || pressedKey === 'CTRL' || pressedKey === 'ALT') { hotkeysSetup._lmShiftPending = /** @type {HTMLElement} */ ((event.target) as HTMLElement).id; hotkeysSetup._lmModPending = pressedKey; return; }
+                if (pressedKey === 'SHIFT' || pressedKey === 'CTRL' || pressedKey === 'ALT') { hotkeysSetup._lmShiftPending = /** @type {HTMLElement} */ ((event.target) as HTMLElement).id; hotkeysSetup._lmModPending = pressedKey; _lmModPendingCode = event.keyCode; return; }
                 hotkeysSetup._lmShiftPending = '';
                 hotkeysSetup.setHotkey(8 === event.keyCode ? 'DEL' : pressedKey, /** @type {HTMLElement} */ ((event.target) as HTMLElement).id); /* Backspace clears, like DEL */
                 return;
@@ -568,7 +585,14 @@
         }
     }
     document.onkeyup = function (event) {
-        if ((event.keyCode === 16 || event.keyCode === 17 || event.keyCode === 18) && hotkeysSetup._lmShiftPending) {
+        if (event === _lmPartialUp) return;
+        /* #276 A6-IN-07: one of two physical keys of a held name let go (right Ctrl, left Ctrl still down): the hold stays */
+        var _lmPhys = event.code ? _lmPhysByCode[event.keyCode] : undefined;
+        if (_lmPhys && _lmPhys[event.code]) {
+            delete _lmPhys[event.code];
+            if (Object.keys(_lmPhys).length) { _lmPartialUp = event; return; }
+        }
+        if ((event.keyCode === 16 || event.keyCode === 17 || event.keyCode === 18) && hotkeysSetup._lmShiftPending && event.keyCode === _lmModPendingCode) {
             var _lmShiftId = hotkeysSetup._lmShiftPending;
             hotkeysSetup._lmShiftPending = '';
             if (event.target && /** @type {HTMLElement} */ ((event.target) as HTMLElement).className === hotkeysSetup.inputClassName && /** @type {HTMLElement} */ ((event.target) as HTMLElement).id === _lmShiftId) hotkeysSetup.setHotkey(hotkeysSetup._lmModPending || 'SHIFT', _lmShiftId);
@@ -576,6 +600,7 @@
         var pressedKey = hotkeysSetup.getPressedKey(event);
         var heldKey = _lmHeldByCode[event.keyCode];
         delete _lmHeldByCode[event.keyCode];
+        delete _lmPhysByCode[event.keyCode];
         if (heldKey && heldKey !== pressedKey) {
             /* released before keyUp runs: keyUp may check which keys are still held */
             var heldCommand = _lmKeyRelease(heldKey);
@@ -702,6 +727,11 @@
         try { if (typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld()) return true; } catch (e) { }
         return false;
     };
+    /* the browser's emulated (compatibility) left button event after a tap, with the touch controls on: the one test
+     * (LMmobile.js lmIsEmulatedMouse) */
+    function _lmTouchCompatMouse(event: MouseEvent): boolean {
+        return 1 === event.which && !!(window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) && typeof window.lmIsEmulatedMouse === 'function' && window.lmIsEmulatedMouse(event);
+    }
     /* the command a mouse button runs ('' when none): its key in the Hotkeys window */
     /** @param {number} which @returns {string} */
     function _lmMouseCmd(which: number): string {
@@ -808,7 +838,10 @@
         }, true);
     window.onmousedown = function (event) {
         if (event.preventDefault && _lmNoNav(event)) event.preventDefault();
-        _lmMousePress[event.which] = _lmPressNew();
+        /* #276 A6-IN-12: the browser's emulated mousedown after a tap (touch controls on) is no mouse press: it replaced
+         * the record of a real mouse button held meanwhile (its hold then never ended) and set the sticky-cell button */
+        var _lmTouchCompat = _lmTouchCompatMouse(event);
+        if (!_lmTouchCompat) _lmMousePress[event.which] = _lmPressNew();
         /* the click that brought the focus back runs no command (checked first: it is the first mousedown) */
         var _lmFocusTake = _lmFocusClick(event);
         /* clicking into the chat input or a HUD button/select must not split or feed */
@@ -859,7 +892,7 @@
                 }
             }
             /* sticky cells use the left and right button themselves */
-            else if (defaultmapsettings.stickyCell && !_lmFocusTake && (1 === event.which || 3 === event.which)) {
+            else if (defaultmapsettings.stickyCell && !_lmFocusTake && !_lmTouchCompat && (1 === event.which || 3 === event.which)) {
                 if (1 === event.which) {
                     drawRender.LMB = true
                 }
@@ -877,6 +910,8 @@
         }
     }
     window.onmouseup = function (event) {
+        /* #276 A6-IN-12: the emulated mouseup of a tap ends no real mouse button's hold (nor the sticky-cell button) */
+        if (_lmTouchCompatMouse(event)) { if (event.preventDefault && _lmNoNav(event)) event.preventDefault(); return; }
         var _lmMousePressWas = _lmMousePress[event.which];
         delete _lmMousePress[event.which];
         var _lmMouseCmdWas = _lmMousePressWas && _lmMousePressWas.cmd;

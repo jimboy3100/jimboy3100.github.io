@@ -479,6 +479,15 @@
     var statusText = '';
     var progressPct = 0;
     var taintedWarned = false;
+    /* the background canvas refused last and its size then (renderCompositeFrame skips only that one) */
+    var taintedBg: HTMLCanvasElement | null = null, taintedBgSize = '';
+    function bgRefused(bg: HTMLCanvasElement): void {
+        taintedBg = bg;
+        taintedBgSize = bg.width + 'x' + bg.height;
+        if (taintedWarned) return;
+        taintedWarned = true;
+        toast('warning', T('cineTainted'));
+    }
 
     type CineSelKey = { track: 'cam' | 'speed' | 'ov'; index: number };
     type CineMarkerBtn = HTMLButtonElement & {
@@ -814,7 +823,9 @@
             var forced: Partial<LmSettingsValues> = {}, release: LmSettingKey[] = [];
             if (cfg.hideNames) forced.noNames = true; else release.push('noNames');
             if (cfg.hideChat) forced.hideChat = true; else release.push('hideChat');
+            var hideWas = !!defaultmapsettings.hideChat;
             if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER, release);
+            if (release.length) maskReleasedUi(hideWas);
             if (typeof lmSettingsOverride === 'function') lmSettingsOverride(CINE_OVERRIDE_OWNER, forced, true);
             var rules: string[] = [];
             if (cfg.hideHud) rules.push('#overlays-hud{opacity:0!important;pointer-events:none!important;}');
@@ -828,9 +839,20 @@
                 privacyCssEl.textContent = rules.join('');
             } else if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
         } else {
+            var hideWasAll = !!defaultmapsettings.hideChat;
             if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
             if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
+            maskReleasedUi(hideWasAll);
         }
+    }
+    /* #276 A7-LIFE-04: a released mask gives the player's values back silently (setting-writer.js): the chat box a Hide
+     * chat press hid under the mask stayed hidden, the No names and Hide chat switches showed the forced value. The chat
+     * follows its setting again (application.setHideChat, only when it changed) and the switches show their values. */
+    function maskReleasedUi(hideWas: boolean): void {
+        var a = window.application;
+        if (!a) return;
+        try { if (!!defaultmapsettings.hideChat !== hideWas && typeof a.setHideChat === 'function') a.setHideChat(); } catch (e) { }
+        try { if (typeof a._lmOptionUi === 'function') { a._lmOptionUi('noNames'); a._lmOptionUi('hideChat'); } } catch (e) { }
     }
     /* SET-02: a running preview follows a privacy flag changed meanwhile (an export locks the flags) */
     function syncPrivacyMasks(): void {
@@ -919,17 +941,17 @@
         if (gameCv && gameCv.width > 0 && gameCv.height > 0) {
             var vp = computeOutputViewport(gameCv.width, gameCv.height, W, H, proj.output.fit, proj.output.cropFocusX, proj.output.cropFocusY);
             var bg = document.getElementById('backgroundCanvas');
-            if (bg instanceof HTMLCanvasElement && bg.width > 0 && bg.height > 0 && !taintedWarned) {
+            /* #276 A7-LIFE-05: a refused background is skipped while it is that canvas at that size (a canvas sized again or
+             * a new one starts clean): one refusal left out every later clean background. The warning stays once. */
+            if (bg instanceof HTMLCanvasElement && bg.width > 0 && bg.height > 0 && !(bg === taintedBg && taintedBgSize === bg.width + 'x' + bg.height)) {
                 if (!probeCanvasClean(bg)) {
-                    taintedWarned = true;
-                    toast('warning', T('cineTainted'));
+                    bgRefused(bg);
                 } else {
                     try {
                         var bgVp = computeOutputViewport(bg.width, bg.height, W, H, proj.output.fit, proj.output.cropFocusX, proj.output.cropFocusY);
                         ctx.drawImage(bg, bgVp.sx, bgVp.sy, bgVp.sw, bgVp.sh, bgVp.dx, bgVp.dy, bgVp.dw, bgVp.dh);
                     } catch (eTaint) {
-                        taintedWarned = true;
-                        toast('warning', T('cineTainted'));
+                        bgRefused(bg);
                     }
                 }
             }
@@ -1244,6 +1266,7 @@
         var proj = JSON.parse(JSON.stringify(proj0)) as RsCineProject;
         stopPreview(true);
         taintedWarned = false;
+        taintedBg = null;
         check60FpsCapability(proj.output.fps, true);
         var preset = PRESETS[proj.output.preset] || PRESETS['1080p'];
         var expCv = document.createElement('canvas') as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream };

@@ -188,7 +188,10 @@ function lmReplayLeave(lm) {
 var LM_REPLAY_CARRY = ['mapMinX', 'mapMinY', 'mapMaxX', 'mapMaxY', 'mapMidX', 'mapMidY', 'mapOffsetX', 'mapOffsetY', 'mapOffset', 'mapOffsetFixed',
     'mapSize', 'mapTier', 'viewMinX', 'viewMinY', 'viewMaxX', 'viewMaxY', '_lmServerBorder', 'isLegendWorld', 'gameMode',
     'viewX', 'viewY', 'viewXTrue', 'viewYTrue', 'scale', 'play', 'playerColor', 'leaderboard', 'playerPosition', 'pieChart', 'ghostCells', 'cellcolors', 'mapEvent',
-    'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY'];
+    'playerCellIDs', '_lmServerClock', 'serverTime', '_lmFullBorder', '_lmBorderCX', '_lmBorderCY', '_lmBorderKX', '_lmBorderKY',
+    /* #276 A7-LIFE-09 / -10: the Teams pie's own colours (with its shares) and the Battle Royale state (zone, counts, phase):
+     * a seek back kept the later ones */
+    'pieChartRgb', 'battleRoyale'];
 function lmReplayCopy1(v) {
     var obj = function (x) {
         if (!x || typeof x !== 'object' || Object.isFrozen(x))
@@ -205,6 +208,9 @@ function lmReplayCheckpointTake(l) {
     var o = {};
     for (var i = 0; i < LM_REPLAY_CARRY.length; i++)
         o[LM_REPLAY_CARRY[i]] = lmReplayCopy1(l[LM_REPLAY_CARRY[i]]);
+    /* the colours only when they are this pie's (packet-dispatcher.js _lmPieRgbOf) */
+    if (l._lmPieRgbOf !== l.pieChart)
+        o['pieChartRgb'] = null;
     if (typeof lmReplayCarryStamp === 'function')
         lmReplayCarryStamp(l, o);
     return o;
@@ -222,7 +228,27 @@ function lmReplayCheckpointPut(l, o, sameSocket, stillOurs) {
     }
     if (l.socket !== sock || (l._connectSeq || 0) !== seq || !stillOurs())
         return null;
+    /* a checkpoint without the Battle Royale state (none to copy) leaves the connection's object */
+    if (!u['battleRoyale'] || typeof u['battleRoyale'] !== 'object')
+        delete u['battleRoyale'];
     Object.assign(l, u);
+    /* #276 A7-LIFE-09: the put back colours belong to the put back shares (copies of both), and the pie canvas still
+     * showed the later pie: drawn again once (drawPieChart draws only when the shares or colours changed) */
+    var pie = l.pieChart, pieRgb = l.pieChartRgb;
+    l._lmPieRgbOf = Array.isArray(pie) && Array.isArray(pieRgb) && pieRgb.length === pie.length ? pie : undefined;
+    if (l === window.legendmod) {
+        try {
+            if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender.drawPieChart === 'function')
+                drawRender.drawPieChart();
+        }
+        catch (e) { }
+        /* #276 A7-LIFE-10: the Battle Royale HUD's lobby line follows the put back state */
+        try {
+            if (typeof window._brUpdateSection === 'function')
+                window._brUpdateSection();
+        }
+        catch (e) { }
+    }
     return true;
 }
 window._lmEvReplay = _lmEvReplay;

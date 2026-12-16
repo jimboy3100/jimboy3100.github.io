@@ -193,7 +193,8 @@
     /** Stop pointer/wheel events and editable-control key events from reaching the game canvas.
      * @param {HTMLElement} node */
     function shieldInput(node: HTMLElement) {
-        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dblclick'].forEach(function (t) {
+        /* #276 A6-IN-08: the old wheel events too (mousewheel, Firefox's DOMMouseScroll): the game's zoom listens to them */
+        ['mousedown', 'mouseup', 'pointerdown', 'touchstart', 'touchend', 'wheel', 'mousewheel', 'DOMMouseScroll', 'contextmenu', 'dblclick'].forEach(function (t) {
             node.addEventListener(t, function (e) { e.stopPropagation(); }, { passive: true });
         });
         ['keydown', 'keyup', 'keypress'].forEach(function (t) {

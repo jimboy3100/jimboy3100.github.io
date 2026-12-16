@@ -1257,6 +1257,10 @@
         },
         /* refill the dialog fields from hotkeys / chatCommand */
         refreshHotkeysMenu() {
+            /* #276 A6-IN-15: the map was replaced (restore, import, profile): the last binding made before is no
+             * repeat of the next one (binding G again after a restore that put the command on F2 did nothing) */
+            this.lastPressedKey = '';
+            this.lastKeyId = '';
             $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () {
                 hotkeysSetup.showKeys(this.id);
             });

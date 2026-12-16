@@ -2327,7 +2327,11 @@
             if (e && e.targetTouches && e.targetTouches.length > 0) return;
             feedStop();
         }, { passive: true });
-        bFeed.addEventListener('touchcancel', function () { feedStop(); }, { passive: true });
+        /* #276 A6-IN-17: a cancelled finger is let go as an ended one: another finger still on the button keeps feeding */
+        bFeed.addEventListener('touchcancel', function (e) {
+            if (e && e.targetTouches && e.targetTouches.length > 0) return;
+            feedStop();
+        }, { passive: true });
         /* also stop when the tab is hidden (touchend may never arrive) */
         /* Every input the phone controls hold (a held Feed, the joystick, a pinch, a flick, the ping
          * choice) is let go from this one place whenever something takes the screen or the game away:
@@ -2454,6 +2458,14 @@
                  * (CJK, Korean, etc. — the compositionend fires first on some
                  * keyboards, on others the Enter itself ends the composition) */
                 if (ev.isComposing || ev.keyCode === 229) return;
+                /* #276 A6-IN-09: another key the game's chat owns (Escape cancels, a chat key that types no character sends)
+                 * closed its box: the phone's chat ends too (it stayed on, and the next touch only dismissed it) */
+                if (!(ev.keyCode === 13 || ev.key === 'Enter')) {
+                    setTimeout(function () {
+                        if (chatOn && gen === _chatGen && chatEnterFn === onEnter && !chatShown()) chatClose(false);
+                    }, 50);
+                    return;
+                }
                 if (ev.keyCode === 13 || ev.key === 'Enter') {
                     disarmChatEnter();
                     var enterArm = _chatArmGen;
@@ -2485,7 +2497,17 @@
             /* send: the game's chat command sends the text and closes its box (an empty box just
              * closes); when the Enter key already did that, the box is gone and nothing is sent twice.
              * Dismiss keeps the box and its text. */
-            if (send && hasGameChat() && chatShown()) application.enterChatMessage();
+            if (send && hasGameChat() && chatShown()) {
+                application.enterChatMessage();
+                /* #276 A6-IN-09: the game refused the line (too soon, not connected) and kept its box with the text: the
+                 * chat stays open with the focus and Enter armed, as after a refused Enter */
+                if (inp && inp.value.trim() && chatShown() && document.getElementById('message') === inp) {
+                    var keepGen = ++_chatGen;
+                    inp.focus();
+                    chatArmEnter(inp, keepGen);
+                    return;
+                }
+            }
             if (!send && inp) _chatDraft = inp.value;
             if (inp) inp.blur();
             chatOn = false;
@@ -2652,6 +2674,12 @@
         function mbStopClear() {
             if (mbStopT !== null) { clearTimeout(mbStopT); mbStopT = null; }
         }
+        /* #276 A6-IN-14: a real mouse moved after the flick (a hybrid device): its aim is newer than the pending Stop on
+         * Release, which pointed the cell back at itself. The joystick's own mouseAt events (untrusted) and a tap's
+         * emulated ones are no such move. */
+        window.addEventListener('mousemove', function (e) {
+            if (mbStopT !== null && e.isTrusted && !(window.lmIsEmulatedMouse && window.lmIsEmulatedMouse(e))) mbStopClear();
+        }, { capture: true, passive: true });
         function mbClearAim() {
             mbAim = null;
             mbJoySeq++;
@@ -2956,7 +2984,8 @@
                                 var blocked = typeof mbDeferredBlocked === 'function'
                                     ? mbDeferredBlocked()
                                     : (typeof isMenuVisible === 'function' && isMenuVisible()) || document.hidden || (typeof mbEditorOpen === 'function' && mbEditorOpen());
-                                if (jId === null && mbInputValid(stopStamp) && !blocked) {
+                                /* #276 A6-IN-14: Stop on Release turned off meanwhile: nothing */
+                                if (jId === null && prefs.stopOnRelease && mbInputValid(stopStamp) && !blocked) {
                                     mouseAtCell();
                                 }
                             }, 120);
@@ -2967,7 +2996,13 @@
             }
         }, { passive: true });
 
-        canvas.addEventListener('touchcancel', function () {
+        canvas.addEventListener('touchcancel', function (e) {
+            /* #276 A6-IN-11: a cancelled resting finger (no pinch) ends only itself: the steering thumb, still down, steers on */
+            var ct = e && e.changedTouches;
+            if (ct && ct.length && !pOn && jId !== null && !tById(ct, jId) && e.targetTouches && tById(e.targetTouches, jId)) {
+                for (var ci = 0; ci < ct.length; ci++) { delete downAt[ct[ci]!.identifier]; delete restIds[ct[ci]!.identifier]; }
+                return;
+            }
             jId = null;
             jHide();
             mbClearAim();

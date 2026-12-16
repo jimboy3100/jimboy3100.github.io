@@ -514,8 +514,18 @@
         l.vnr = 0;
         /* an Expanding Land mode made Practice an Expanding Land client (_isExpandingLandClient): its eat
          * FX, death cinematic, shake and death UI lock (showMenu dropped); teardown restores it */
-        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland')
+        /* #276 A7-LIFE-01: Battle Royale too (its leaderboard shows the lobby count, no rows: Practice's were dropped) */
+        if (l.gameMode === ':teams' || l.gameMode === ':party' || l.gameMode === ':expandingland' || l.gameMode === ':battleroyale')
             window.lmSetGameMode(':ffa', 'practice start');
+        if (!startupOwned())
+            return !!ses;
+        /* #276 A7-LIFE-07: the Quick HUDs follow the server (application.syncQuickPanels, as at a connect): the Battle Royale
+         * and Delta (Purchase) HUDs and buttons of the server before stayed on in Practice */
+        try {
+            if (window.application && typeof window.application.syncQuickPanels === 'function')
+                window.application.syncQuickPanels();
+        }
+        catch (eQ) { }
         if (!startupOwned())
             return !!ses;
         if (!l.playerNick)

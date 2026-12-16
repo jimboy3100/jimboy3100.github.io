@@ -301,6 +301,9 @@
         var s = settings();
         if (!s) return;
         var c = /** @type {Record<string, number | boolean>} */ ((cleanOpts(o)) as Record<string, number | boolean>);
+        /* #276 A6-IN-13: a new trigger threshold changes which pulls count as pressed, no trigger moved: the next sample
+         * only reads the buttons (a trigger held still at .40 started its command when the threshold went to .30) */
+        if (Object.prototype.hasOwnProperty.call(c, 'gamepadTrigger') && c['gamepadTrigger'] !== opt('gamepadTrigger')) rebase = true;
         /* #232 ARCH-01: the one validated write (the player's choice under an override, the copy in ogario) */
         for (var k in c) {
             if (typeof window.lmSettingWrite === 'function') window.lmSettingWrite(k, c[k], 'user');
@@ -515,7 +518,13 @@
         if (holdEpoch[id] === feedEpoch(id) && (focus < 0 || holdFocus[id] === focus)) hk(id, true);
     }
     function gameBlocked(): boolean {
-        return away() || suspended || typing() || menuOpen();
+        return away() || suspended || typing() || menuOpen() || hudEditing();
+    }
+    /* #276 A6-IN-03: the HUD editor is open (it hides the menu and keeps the keys and the mouse from the game): the pad
+     * plays no command either, its holds end, a button held across it starts nothing until pressed again */
+    function hudEditing(): boolean {
+        var he = window.LMHudEditor;
+        try { return !!(he && typeof he.isEditing === 'function' && he.isEditing()); } catch (e) { return false; }
     }
     function setHolds(wanted: Record<string, boolean>) {
         var id;
@@ -1011,6 +1020,9 @@
         },
         /* Gamepad window open: the buttons are only shown there, not used in the game */
         setSuspended: function (on) {
+            /* #276 A6-IN-13: back from the Gamepad window the first sample only reads the buttons (as after leaving the
+             * page): a button pressed there, unsampled, started its command as a new press */
+            if (suspended && !on) rebase = true;
             suspended = !!on;
             if (suspended) { cancelHolds(); lastMove = null; }
         },

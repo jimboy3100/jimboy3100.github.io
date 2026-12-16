@@ -96,6 +96,12 @@
                     return !!((window.LM_TOUCH_CONTROLS || window.LM_IS_MOBILE) &&
                         (typeof window.lmIsEmulatedMouse === 'function' ? window.lmIsEmulatedMouse(e) : e.isTrusted));
                 }
+                /* #276 A6-IN-10: the radial menu's layer (smalltools.js #lm-radial) takes the mouse while choosing: the game
+                 * cursor stays where it was (these capture listeners ran before the layer's own and moved it) */
+                function _lmOnRadial(e) {
+                    var t = e.target;
+                    return !!t && typeof t.closest === 'function' && !!t.closest('#lm-radial');
+                }
                 /*
                  * ═══════════════════════════════════════════════════════════════
                  * SCAN TRICK / CURSOR EVENT LISTENERS
@@ -109,7 +115,7 @@
                      * tap turned the cell toward the tapped minimap, leaderboard or button; the
                      * joystick steers with its own (untrusted) mouseAt events; a real mouse still
                      * moves it (LMmobile.js lmIsEmulatedMouse) */
-                    if (_lmIsEmulatedTouch(e))
+                    if (_lmIsEmulatedTouch(e) || _lmOnRadial(e))
                         return;
                     /* no focus check: a mouse over the game window steers it also while another
                      * window (a second monitor, devtools) has the focus, as before #186 NO FOCUS */
@@ -129,7 +135,7 @@
                 }, true);
                 window.addEventListener('mousedown', function (e) {
                     /* #186 (B): emulated mobile touch taps on HUD/leaderboard/minimap must not move the cursor away from joystick */
-                    if (_lmIsEmulatedTouch(e))
+                    if (_lmIsEmulatedTouch(e) || _lmOnRadial(e))
                         return;
                     if (Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
                         app._lmPointerOut = false;
