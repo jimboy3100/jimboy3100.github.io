@@ -1541,6 +1541,9 @@
       "owner": { "cite": "extras/website/index.html", "doc": "developers/REPOSITORY.md" },
       "why": "old addresses that forward to the home page (public-urls.json compatibility; never deleted, REPOSITORY.md rule 6); their inline script is the generated region of lib/lm-public-redirects.ts (generated.json native-typescript-redirect-regions)",
       "gates": { "reproducibility": { "status": "pass", "evidence": ["generated:native-typescript-redirect-regions"] } } },
+    { "path": "extras/website/tampermonkey-allow-user-scripts-en.webp", "profiles": { "webp": "binary-asset" },
+      "owner": { "cite": "index.html", "doc": "developers/REPOSITORY.md" },
+      "why": "Chrome Tampermonkey Allow User Scripts setup screenshot linked from the index.html install step" },
 
     { "glob": "quarantine/**", "profiles": { "html": "html-page", "lm": "binary-asset", "mp4": "binary-asset", "md": "markdown-doc" },
       "owner": { "cite": "extras-old/", "doc": "quarantine/README.md" },
