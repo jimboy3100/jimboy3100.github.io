@@ -939,6 +939,7 @@ function firstPartyPath(p) {
 function onlyFields(o, allowed) {
     return Object.keys(o).every(k => allowed.indexOf(k) >= 0);
 }
+const TIME_HUD_TEMPLATES = Object.freeze(['', '%H:%i:%s', '%Y-%m-%d %H:%i:%s', '%d.%m.%Y, %H:%i:%s', '%m/%d/%Y %h:%i:%s %A', '%d/%m/%Y %h:%i:%s %A']);
 function cleanSettingsMap(raw, maxKeys) {
     if (!isRecord(raw))
         return null;
@@ -947,14 +948,14 @@ function cleanSettingsMap(raw, maxKeys) {
         return null;
     const out = {};
     for (const k of keys) {
-        if (!/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(k))
+        if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(k))
             return null;
         const v = raw[k];
         if (typeof v === 'boolean')
             out[k] = v;
         else if (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 1e7)
             out[k] = v;
-        else if (typeof v === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(v))
+        else if (typeof v === 'string' && (/^[A-Za-z0-9_.-]{1,24}$/.test(v) || (k === 'timeHudTemplate' && TIME_HUD_TEMPLATES.indexOf(v) >= 0)))
             out[k] = v;
         else
             return null;

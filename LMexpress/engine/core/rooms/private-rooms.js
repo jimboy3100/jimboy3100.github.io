@@ -2909,7 +2909,7 @@ function lmDiagEvidence(code, ev) {
     return any ? out : undefined;
 }
 /* #264 DCE-18 / DCE-22: capture verified first-party original exceptions, detector call sites, and validated async initiation stacks */
-var LM_DIAG_CAPTURE_STRIP = /\s(?:lmDiagCaptureCodeCallSite|lmDiagCaptureStackSample|lmDiagAsyncOrigin|lmDiagCode)$/;
+var LM_DIAG_CAPTURE_STRIP = /(?:^|\s|\.)(?:lmDiagCaptureCodeCallSite|lmDiagCaptureStackSample|lmDiagAsyncOrigin|lmDiagCode)$/;
 function lmDiagCaptureCodeCallSite(code) {
     if (code === 'perf.long-task')
         return [];
@@ -3551,12 +3551,12 @@ function lmBuildDiagnosticConfiguration() {
                             if (bv['h'] === 'l' || bv['h'] === 'r' || bv['h'] === 'c')
                                 bo.h = bv['h'];
                             if (typeof bv['x'] === 'number' && Number.isFinite(bv['x']))
-                                bo.x = Math.round(bv['x']);
+                                bo.x = Math.max(-10000, Math.min(10000, Math.round(bv['x'])));
                             if (bv['v'] === 't' || bv['v'] === 'b' || bv['v'] === 'c')
                                 bo.v = bv['v'];
                             if (typeof bv['y'] === 'number' && Number.isFinite(bv['y']))
-                                bo.y = Math.round(bv['y']);
-                            if (typeof bv['s'] === 'number' && Number.isFinite(bv['s']))
+                                bo.y = Math.max(-10000, Math.min(10000, Math.round(bv['y'])));
+                            if (typeof bv['s'] === 'number' && Number.isFinite(bv['s']) && bv['s'] >= 0.1 && bv['s'] <= 5)
                                 bo.s = Math.round(bv['s'] * 1000) / 1000;
                             if (bv['lock'] === true)
                                 bo.lock = true;
@@ -3907,8 +3907,6 @@ function lmDiagFlush() {
                     _lmDiagSentConfigs[cfgHash] = 1;
                     try {
                         var cInit = { method: 'POST', body: cfgPayload, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', mode: 'cors', headers: { 'content-type': 'text/plain' } };
-                        if (ctrl)
-                            cInit.signal = ctrl.signal;
                         fetch(LM_DIAG_CONFIG_ENDPOINT, cInit).catch(function () { if (gen === st.gen)
                             delete _lmDiagSentConfigs[cfgHash]; });
                     }
