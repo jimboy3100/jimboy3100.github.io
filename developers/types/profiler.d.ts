@@ -487,6 +487,7 @@ interface LmFreezeRecorder {
     /* #264 DCE-22: bounded opt-in synchronous slow-scope markers (no-op unless freeze recorder is on) */
     enterScope?(stageId: number, roleId?: number): number;
     leaveScope?(token: number, failed?: boolean): void;
+    setLoafListener?(fn: ((info: { t0: number; t1: number; scripts: LmDiagLoafScript[] }) => void) | null): void;
     /* the local versioned JSON (schema lm-freeze), only when asked */
     export(): string;
     reset(): void;

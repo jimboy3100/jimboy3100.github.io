@@ -346,7 +346,7 @@ function senderContext() {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src = [];
     for (const n of names) {
         try {
@@ -3900,6 +3900,72 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (errA) {
         check('Agile cross-instance diagnostics ran', false, String(errA && errA.stack || errA));
+    }
+    // Long Animation Frame (LoAF) attribution & privacy sanitization end-to-end checks
+    try {
+        const loafSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/profiler-net.js'), 'utf8');
+        let loafNow = 1000;
+        const obsCbs = {};
+        class MockPO {
+            constructor(cb) { this.cb = cb; }
+            observe(o) { obsCbs[o.type] = this.cb; }
+            disconnect() { }
+            takeRecords() { return []; }
+        }
+        MockPO.supportedEntryTypes = ['longtask', 'long-animation-frame'];
+        const loafCtx = {
+            Math, Date, JSON, Object, Array, String, Number, Error, RegExp, WeakMap, isFinite,
+            Float64Array, Float32Array, Uint8Array, Uint32Array, Int32Array,
+            console: { log() { }, warn() { }, error() { } },
+            performance: { now: () => loafNow, getEntriesByType: () => [] },
+            location: { host: 'www.legendmod.ml' },
+            PerformanceObserver: MockPO,
+            clientProfiler: { reset() { }, capture: { context: () => null } },
+            lmDiag: {
+                hostClass: (u) => /legendmod\.ml/i.test(String(u)) ? 'first-party' : /^chrome-extension:/i.test(String(u)) ? 'extension' : 'external'
+            },
+            lmNetTick: { RANK_MAIN: 1 }, setTimeout: () => 0, clearTimeout: () => 0
+        };
+        loafCtx['window'] = loafCtx;
+        vm.createContext(loafCtx);
+        vm.runInContext(loafSrc, loafCtx);
+        const cp = loafCtx['_lmProfilerNet'];
+        cp.freeze.setDiagnosticEnabled(true);
+        loafNow = 1300;
+        obsCbs['long-animation-frame']?.({
+            getEntries: () => [{
+                    startTime: 1120,
+                    duration: 180,
+                    scripts: [
+                        { startTime: 1122, duration: 162, forcedStyleAndLayoutDuration: 44, invokerType: 'event-listener', sourceURL: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-10.js?v=3.710', sourceFunctionName: 'applyThemePanel', sourceCharPosition: 4210 },
+                        { startTime: 1284, duration: 12, invokerType: 'classic-script', sourceURL: 'https://evil-cdn.invalid/secretUser123/ad.js?tok=SecretToken', sourceFunctionName: 'bad Tracker()' }
+                    ]
+                }]
+        });
+        const lSum = cp.freeze.summarizeInterval(1100, 1300);
+        const patchedCtx = senderContext();
+        patchedCtx.run('lmDiagSetEnabled(true)');
+        const ptT0 = 500;
+        patchedCtx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, lmDiagPerfSnap(162), undefined, undefined, { freeze: { stallMs: 162, measuredMs: 162, unattributedMs: 0, confidence: "none", contributors: { "browser.longtask": 162 }, topScopes: [], cpuProfiler: "unavailable" } })');
+        patchedCtx.run('lmPendingLoafTargets.push({ t0: ' + ptT0 + ', t1: ' + (ptT0 + 162) + ', key: "code|code|perf.long-task|over-100ms", at: Date.now() })');
+        patchedCtx.run('lmDiagPatchPendingLoaf({ t0: ' + ptT0 + ', t1: ' + (ptT0 + 162) + ', scripts: ' + JSON.stringify(lSum?.loafScripts || []) + ' })');
+        const ptWire = JSON.parse(patchedCtx.run('lmDiagBuild()').body);
+        const ptDb = new DatabaseSync(':memory:');
+        const ptSrv = mod.createDiagnostics(ptDb, { adminKey: 'k', now: () => patchedCtx.clock });
+        const ptPost = ptSrv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'lf1', body: JSON.stringify({ v: 3, batchId: 'loaf000000000001', session: 'sessionloaf01', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: ptWire.incidents }) });
+        const ptView = ptSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' }));
+        check('LoAF attribution: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, and Monitor actionableLead cites first-party script#fn + layoutMs', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
+            lSum.loafScripts[0]?.src === 'LMexpress/engine/bundle/core-10.js' && lSum.loafScripts[0]?.fn === 'applyThemePanel' && lSum.loafScripts[0]?.styleMs === 44 &&
+            lSum.loafScripts[1]?.src === 'external' && lSum.loafScripts[1]?.hostClass === 'external' && !lSum.loafScripts[1]?.fn &&
+            !JSON.stringify(lSum).includes('secretUser123') && !JSON.stringify(lSum).includes('SecretToken') &&
+            ptPost.status === 202 &&
+            ptView?.evidence?.[0]?.ev['loafHost'] === 'first-party' && ptView?.evidence?.[0]?.ev['loafType'] === 'event-listener' && ptView?.evidence?.[0]?.ev['loafStyleMs'] === 44 &&
+            ptView?.freezeSummary?.loafScripts?.[0]?.src === 'LMexpress/engine/bundle/core-10.js' &&
+            ptView?.lead?.status === 'measured-operation' &&
+            /LMexpress\/engine\/bundle\/core-10\.js#applyThemePanel/.test(ptView?.lead?.finding || '') && /layout=44 ms/.test(ptView?.lead?.finding || ''), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead });
+    }
+    catch (errL) {
+        check('LoAF attribution checks ran', false, String(errL && errL.stack || errL));
     }
     void prSrc;
 }

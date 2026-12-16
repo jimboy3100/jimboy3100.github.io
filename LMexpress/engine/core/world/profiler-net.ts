@@ -674,6 +674,97 @@ window._lmProfilerNet = (function () {
     /* the open incident: its stall [pS0, pS1], window [pFrom, pUntil], stalls in it, by hand */
     var pOn = false, pS0 = 0, pS1 = 0, pFrom = 0, pUntil = 0, pN = 0, pMan = false;
     var incs: LmFreezeIncident[] = [], ltObs: PerformanceObserver | null = null, ltSup = false;
+    var loafObs: PerformanceObserver | null = null, loafSup = false;
+    type LoafRec = { t0: number; t1: number; scripts: LmDiagLoafScript[] };
+    var LOAF_MAX = 32, loafRing: (LoafRec | undefined)[] = new Array(LOAF_MAX), loafHead = 0, loafCount = 0;
+    var loafListener: ((info: LoafRec) => void) | null = null;
+    var LOAF_HOSTS: readonly LmDiagHostClass[] = ['first-party', 'jsdelivr', 'github', 'cloudflare', 'google', 'facebook', 'discord', 'imgur', 'skin-host', 'external', 'inline', 'extension', 'unknown'];
+    function sanitizeLoafSrc(rawUrl: unknown): { src: string; hostClass: LmDiagHostClass } {
+        var u = String(rawUrl || '').trim();
+        if (!u) return { src: 'inline', hostClass: 'inline' };
+        var hc: LmDiagHostClass = 'external';
+        try {
+            if (typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.hostClass === 'function') {
+                var rawHc = window.lmDiag.hostClass(u) as LmDiagHostClass;
+                hc = LOAF_HOSTS.indexOf(rawHc) >= 0 ? rawHc : 'external';
+            }
+            else if (/^chrome-extension:|^moz-extension:|^safari-web-extension:/i.test(u)) hc = 'extension';
+            else if (/legendmod\.ml|jimboy3100\.github\.io/i.test(u)) hc = 'first-party';
+        } catch (e) { }
+        var curHost = '';
+        try { curHost = typeof location !== 'undefined' && location.host ? String(location.host).toLowerCase() : ''; } catch (e) { }
+        var m = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]+)([^?#]*)/i.exec(u);
+        var host = m ? String(m[1] || '').toLowerCase() : '';
+        var path = m ? String(m[2] || '') : u.replace(/[?#].*$/, '');
+        var isFirst = hc === 'first-party' || (curHost && host === curHost) || (!m && !/^[a-z][a-z0-9+.-]*:/i.test(u));
+        if (isFirst) {
+            var clean = path.replace(/^\/+/, '').slice(0, 96);
+            if (/^[a-zA-Z0-9._\/-]{1,96}$/.test(clean)) return { src: clean, hostClass: 'first-party' };
+            return { src: 'first-party', hostClass: 'first-party' };
+        }
+        return { src: hc, hostClass: hc };
+    }
+    function sanitizeLoafType(rawType: unknown): LmDiagLoafInvokerType {
+        var s = String(rawType || '');
+        if (s === 'classic-script' || s === 'module-script' || s === 'event-listener' || s === 'user-callback' || s === 'resolve-promise' || s === 'reject-promise' || s === 'layout-only') return s;
+        return 'other';
+    }
+    function loafRemember(entries: PerformanceEntry[]) {
+        if (!fzOn && !diagScopeOn) return;
+        for (var i = 0; i < entries.length; i++) {
+            var e = entries[i] as unknown as {
+                startTime?: number; duration?: number; renderStart?: number; styleAndLayoutStart?: number;
+                scripts?: Array<{ startTime?: number; executionStart?: number; duration?: number; forcedStyleAndLayoutDuration?: number; invokerType?: string; sourceURL?: string; sourceFunctionName?: string; sourceCharPosition?: number }>;
+            };
+            var st = e && e.startTime, dur = e && e.duration;
+            if (typeof st !== 'number' || !Number.isFinite(st) || typeof dur !== 'number' || !Number.isFinite(dur) || dur < 50 || st < ltSince) continue;
+            var rawScripts = Array.isArray(e.scripts) ? e.scripts.slice() : [];
+            rawScripts.sort(function (a, b) { return (Number(b && b.duration) || 0) - (Number(a && a.duration) || 0); });
+            var cleanScripts: LmDiagLoafScript[] = [];
+            for (var si = 0; si < rawScripts.length && cleanScripts.length < 3; si++) {
+                var sc = rawScripts[si];
+                if (!sc) continue;
+                var sdur = Number(sc.duration) || 0;
+                if (!(sdur > 0)) continue;
+                var sSrc = sanitizeLoafSrc(sc.sourceURL);
+                var item: LmDiagLoafScript = { src: sSrc.src, hostClass: sSrc.hostClass, invokerType: sanitizeLoafType(sc.invokerType), ms: r3(Math.min(300000, sdur)) };
+                var sfn = typeof sc.sourceFunctionName === 'string' ? sc.sourceFunctionName.trim() : '';
+                if (/^[A-Za-z_$][A-Za-z0-9_$.]{0,48}$/.test(sfn)) item.fn = sfn;
+                if (typeof sc.sourceCharPosition === 'number' && Number.isInteger(sc.sourceCharPosition) && sc.sourceCharPosition >= 0 && sc.sourceCharPosition <= 100000000) item.pos = sc.sourceCharPosition;
+                var sLay = Number(sc.forcedStyleAndLayoutDuration) || 0;
+                if (sLay > 0) item.styleMs = r3(Math.min(300000, sLay));
+                cleanScripts.push(item);
+            }
+            if (!cleanScripts.length) {
+                var layoutEnd = st + dur;
+                var layStart = typeof e.styleAndLayoutStart === 'number' && e.styleAndLayoutStart > 0 ? e.styleAndLayoutStart : (typeof e.renderStart === 'number' && e.renderStart > 0 ? e.renderStart : 0);
+                var layMs = layStart > 0 && layoutEnd > layStart ? layoutEnd - layStart : 0;
+                if (layMs >= 20) cleanScripts.push({ src: 'browser-render', hostClass: 'unknown', invokerType: 'layout-only', ms: r3(Math.min(300000, layMs)), styleMs: r3(Math.min(300000, layMs)) });
+            }
+            if (!cleanScripts.length) continue;
+            var rec: LoafRec = { t0: st, t1: st + dur, scripts: cleanScripts };
+            loafRing[loafHead] = rec;
+            loafHead = (loafHead + 1) % LOAF_MAX;
+            loafCount = Math.min(LOAF_MAX, loafCount + 1);
+            if (loafListener) { try { loafListener(rec); } catch (eHook) { } }
+        }
+    }
+    function loafDrain() {
+        if (!loafObs) return;
+        try { loafRemember(loafObs.takeRecords()); } catch (e) { }
+    }
+    function loafForRange(a: number, b: number): LmDiagLoafScript[] {
+        var out: LmDiagLoafScript[] = [];
+        for (var j = 0; j < loafCount; j++) {
+            var idx = (loafHead - loafCount + j + LOAF_MAX) % LOAF_MAX;
+            var rec = loafRing[idx];
+            if (!rec || !(ov(rec.t0, rec.t1, a, b) > 0)) continue;
+            for (var k = 0; k < rec.scripts.length; k++) out.push(rec.scripts[k]!);
+        }
+        if (!out.length) return out;
+        out.sort(function (x, y) { return y.ms - x.ms; });
+        return out.slice(0, 3);
+    }
     /* Long Tasks are observable without a CPU sampler. Keep a bounded history for
      * automatic world-stall summaries as well as manual recordings. */
     var LT_MAX = 128, ltHead = 0, ltCount = 0, ltSince = 0, ltDroppedUntil = 0;
@@ -1009,9 +1100,21 @@ window._lmProfilerNet = (function () {
             ltObs = observer;
             ltSince = performance.now();
             observer.observe({ type: 'longtask' });
+            loafSup = !!sup && sup.indexOf('long-animation-frame') >= 0;
+            if (loafSup && !loafObs) {
+                try {
+                    var lo = new PO(function (l) { if (loafObs === lo) loafRemember(l.getEntries()); });
+                    loafObs = lo;
+                    lo.observe({ type: 'long-animation-frame' });
+                } catch (eLo) { loafObs = null; loafSup = false; }
+            }
         } catch (e) { ltObs = null; ltSup = false; }
     }
-    function ltStop() { if (ltObs) { try { ltObs.disconnect(); } catch (e) { } ltObs = null; } ltHead = 0; ltCount = 0; ltDroppedUntil = 0; }
+    function ltStop() {
+        if (ltObs) { try { ltObs.disconnect(); } catch (e) { } ltObs = null; }
+        if (loafObs) { try { loafObs.disconnect(); } catch (e) { } loafObs = null; }
+        ltHead = 0; ltCount = 0; ltDroppedUntil = 0; loafHead = 0; loafCount = 0; loafListener = null;
+    }
     function clampN(v: unknown, d: number, lo: number, hi: number) { return typeof v === 'number' && v === v ? Math.min(hi, Math.max(lo, Math.round(v))) : d; }
     /* #225 PROF-R16: the incidents kept within maxIncidents now (the smallest stalls give way, counted as dropped).
      * Incidents stay across runs (each with its run and context) until reset() */
@@ -1062,6 +1165,7 @@ window._lmProfilerNet = (function () {
         },
         enterScope: scEnter,
         leaveScope: scLeave,
+        setLoafListener: function (fn) { loafListener = typeof fn === 'function' ? fn : null; },
         summarizeInterval: function (s0, s1) {
             if ((!fzOn && !diagScopeOn) || !(s1 > s0)) return null;
             /* Automatic reports may not include time from a preceding local-only capture. Preserve the requested duration, clip observed evidence to current consent. */
@@ -1098,7 +1202,9 @@ window._lmProfilerNet = (function () {
             var scopedMs = intervalUnion(iv);
             /* Consume entries already queued, even if the observer callback has not run yet. */
             ltDrain();
+            loafDrain();
             ltIntervals(a, b, iv);
+            var loafScripts = loafForRange(a, b);
             var measured = intervalUnion(iv);
             var anonymousTaskMs = Math.max(0, measured - scopedMs);
             var topMs = 0, contrib: Record<string, number> = {};
@@ -1118,7 +1224,7 @@ window._lmProfilerNet = (function () {
             for (var ti = 0; ti < topScopes.length; ti++) exactTopMs = Math.max(exactTopMs, topScopes[ti]!.exclusiveMs);
             var share = D > 0 ? exactTopMs / D : 0;
             var conf: LmFreezeAnalysis['confidence'] = !exactTopMs ? 'none' : scDroppedUntil > a || ltDroppedUntil > a ? 'low' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
-            return {
+            var res: LmDiagFreezeSummary = {
                 stallMs: r3(D),
                 measuredMs: r3(Math.min(measured, D)),
                 unattributedMs: r3(Math.max(0, D - measured)),
@@ -1128,6 +1234,8 @@ window._lmProfilerNet = (function () {
                 /* No sampled CPU trace is consumed by this interval summary. */
                 cpuProfiler: 'unavailable'
             };
+            if (loafScripts.length) res.loafScripts = loafScripts;
+            return res;
         },
         stop: function () {
             /* PROF-R15: only the capture the recorder started (a later start by hand, capture.start or the developer mode took it over) */

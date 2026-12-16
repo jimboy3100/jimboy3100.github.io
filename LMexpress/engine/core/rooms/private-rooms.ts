@@ -2347,6 +2347,9 @@ var LM_DIAG_PERF_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     ltAttr: ['self', 'same-origin', 'cross-origin', 'multiple', 'unknown', 'na'],
     ltContainer: ['window', 'iframe', 'embed', 'object', 'unknown', 'na'],
     ltSource: LM_DIAG_EV_HOSTCLASS,
+    loafHost: LM_DIAG_EV_HOSTCLASS,
+    loafType: ['classic-script', 'module-script', 'event-listener', 'user-callback', 'resolve-promise', 'reject-promise', 'layout-only', 'other', 'na'],
+    loafStyleMs: LM_DIAG_EV_MS,
     rxOp: [0, 255],
     ownCells: LM_DIAG_EV_COUNT,
     mbUnits: LM_DIAG_EV_COUNT,
@@ -2433,7 +2436,7 @@ var LM_DIAG_EVIDENCE: Record<string, Record<string, LmDiagEvidenceRule>> = {
     'fullmap.illegal-step': LM_DIAG_OP_EVIDENCE
 };
 /* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
-var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed'];
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'loafHost', 'loafType', 'mediaKind', 'compressed'];
 function lmDiagEvidence(code: string, ev: LmDiagEvidenceMap | undefined): LmDiagEvidenceMap | undefined {
     var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
     if (!ev || !schema) return undefined;
@@ -3473,6 +3476,7 @@ function lmDiagFlush(): void {
 /* long main-thread tasks (100 ms or more, plus repeated 50-99 ms short-freeze bursts, visible page) while on;
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
 var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0, maxStart: 0 };
+var lmPendingLoafTargets: Array<{ t0: number; t1: number; key: string; at: number }> = [];
 function lmDiagMeasuredTask(start: number, ms: number): LmDiagOrigin | undefined {
     try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
@@ -3480,7 +3484,7 @@ function lmDiagMeasuredTask(start: number, ms: number): LmDiagOrigin | undefined
         return summary ? { freeze: summary } : undefined;
     } catch (e) { return undefined; }
 }
-function lmDiagPerfSnap(ms: number, entry?: PerformanceEntry): LmDiagEvidenceMap {
+function lmDiagPerfSnap(ms: number, entry?: PerformanceEntry, summary?: LmDiagFreezeSummary | null): LmDiagEvidenceMap {
     var lm = window.legendmod as unknown as { play?: unknown; isSocketOpen?: () => boolean; serverType?: unknown; ws?: unknown; integrity?: unknown; playerCells?: unknown[] } | undefined;
     var ev: LmDiagEvidenceMap = {
         kind: 'long-task',
@@ -3515,6 +3519,14 @@ function lmDiagPerfSnap(ms: number, entry?: PerformanceEntry): LmDiagEvidenceMap
         }
     } catch (_eAttr) { }
     try {
+        var topLoaf = summary && Array.isArray(summary.loafScripts) && summary.loafScripts[0] ? summary.loafScripts[0] : null;
+        if (topLoaf) {
+            ev['loafHost'] = topLoaf.hostClass;
+            ev['loafType'] = topLoaf.invokerType;
+            if (typeof topLoaf.styleMs === 'number' && Number.isFinite(topLoaf.styleMs)) ev['loafStyleMs'] = Math.max(0, Math.min(300000, Math.round(topLoaf.styleMs)));
+        }
+    } catch (eLoEv) { }
+    try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
         if (fz && (fz.on || fz.diagnosticOnly)) ev['fz'] = 'on';
         if (fz && fz.on) {
@@ -3532,10 +3544,39 @@ function lmDiagPerfSnap(ms: number, entry?: PerformanceEntry): LmDiagEvidenceMap
     } catch (eFz) { }
     return ev;
 }
+function lmDiagPatchPendingLoaf(rec: { t0: number; t1: number; scripts: LmDiagLoafScript[] }): void {
+    if (!lmDiagState.on || !rec || !Array.isArray(rec.scripts) || !rec.scripts.length) return;
+    var store = window._lmErrorGroups;
+    if (!store || !store.byKey) return;
+    var topLoaf = rec.scripts[0]!;
+    var kept: typeof lmPendingLoafTargets = [];
+    for (var pi = 0; pi < lmPendingLoafTargets.length; pi++) {
+        var item = lmPendingLoafTargets[pi]!;
+        if (rec.t0 <= item.t1 + 40 && rec.t1 >= item.t0 - 40) {
+            var g = store.byKey[item.key];
+            if (g && (!g.sent || g.sent < g.n)) {
+                if (g.freezeSummary && !g.freezeSummary.loafScripts) g.freezeSummary.loafScripts = rec.scripts;
+                if (g.alt && g.alt.length) {
+                    var lastAlt = g.alt[g.alt.length - 1];
+                    if (lastAlt && lastAlt.sent === 0 && lastAlt.freezeSummary && !lastAlt.freezeSummary.loafScripts) lastAlt.freezeSummary.loafScripts = rec.scripts;
+                }
+                if (g.ev && !g.ev['loafHost'] && !g.sent && !g.alt) {
+                    g.ev['loafHost'] = topLoaf.hostClass;
+                    g.ev['loafType'] = topLoaf.invokerType;
+                    if (typeof topLoaf.styleMs === 'number' && Number.isFinite(topLoaf.styleMs)) g.ev['loafStyleMs'] = Math.max(0, Math.min(300000, Math.round(topLoaf.styleMs)));
+                }
+                continue;
+            }
+        }
+        if (Date.now() - item.at < 15000) kept.push(item);
+    }
+    lmPendingLoafTargets = kept.slice(-8);
+}
 function lmDiagLongTasks(on: boolean): void {
     var st = lmDiagState;
     if (!on) {
         lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0; lmDiagShortBurst.maxStart = 0;
+        lmPendingLoafTargets = [];
         if (st.longTasks) { try { st.longTasks.disconnect(); } catch (e) { } st.longTasks = null; }
         return;
     }
@@ -3555,7 +3596,13 @@ function lmDiagLongTasks(on: boolean): void {
                 var en = es[i], ms = en ? en.duration : 0;
                 if (!en || !Number.isFinite(en.startTime) || en.startTime < enabledAt || !Number.isFinite(ms)) continue;
                 if (ms >= 100) {
-                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms, en), undefined, undefined, lmDiagMeasuredTask(en!.startTime, ms));
+                    var ltWhy = ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms';
+                    var ltTask = lmDiagMeasuredTask(en!.startTime, ms);
+                    lmDiagCode('perf.long-task', ltWhy, undefined, lmDiagPerfSnap(ms, en, ltTask && ltTask.freeze), undefined, undefined, ltTask);
+                    if (!(ltTask && ltTask.freeze && ltTask.freeze.loafScripts && ltTask.freeze.loafScripts.length)) {
+                        if (lmPendingLoafTargets.length >= 8) lmPendingLoafTargets.shift();
+                        lmPendingLoafTargets.push({ t0: en!.startTime, t1: en!.startTime + ms, key: 'code|code|perf.long-task|' + ltWhy, at: Date.now() });
+                    }
                 } else if (ms >= 50) {
                     if (!lmDiagShortBurst.count || en.startTime < lmDiagShortBurst.start || en.startTime - lmDiagShortBurst.start > 10000) {
                         lmDiagShortBurst.start = en.startTime; lmDiagShortBurst.count = 1; lmDiagShortBurst.maxMs = ms;
@@ -3566,7 +3613,8 @@ function lmDiagLongTasks(on: boolean): void {
                         if (lmDiagShortBurst.count >= 3) {
                             var maxBurst = lmDiagShortBurst.maxMs, burstStart = lmDiagShortBurst.maxStart;
                             lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0; lmDiagShortBurst.maxStart = 0;
-                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst, en), undefined, undefined, lmDiagMeasuredTask(burstStart, maxBurst));
+                            var btTask = lmDiagMeasuredTask(burstStart, maxBurst);
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst, en, btTask && btTask.freeze), undefined, undefined, btTask);
                         }
                     }
                 }
@@ -3585,6 +3633,7 @@ function lmDiagSetEnabled(on: boolean): boolean {
     st.schemaCap = 3;
     var fz = window.clientProfiler && window.clientProfiler.freeze;
     if (fz && fz.setDiagnosticEnabled) { try { fz.setDiagnosticEnabled(true); } catch (e) { } }
+    if (fz && fz.setLoafListener) { try { fz.setLoafListener(lmDiagPatchPendingLoaf); } catch (e) { } }
     lmDiagLongTasks(true);
     /* only what happens from now on is sent: earlier counts/samples and causal rings are cleared from pending baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
@@ -3603,6 +3652,7 @@ function lmDiagStop(): void {
     // Withdrawal prevents a later opt-in from uploading an earlier boot record.
     lmDiagBoot.seen = true;
     var fz = window.clientProfiler && window.clientProfiler.freeze;
+    if (fz && fz.setLoafListener) { try { fz.setLoafListener(null); } catch (e) { } }
     if (fz && fz.setDiagnosticEnabled) { try { fz.setDiagnosticEnabled(false); } catch (e) { } }
     if (st.timer !== null) clearTimeout(st.timer);
     st.timer = null;

@@ -91,6 +91,17 @@ interface LmDiagFreezeScope {
     failed?: boolean;
     measurementFrame?: string;
 }
+type LmDiagHostClass = 'first-party' | 'jsdelivr' | 'github' | 'cloudflare' | 'google' | 'facebook' | 'discord' | 'imgur' | 'skin-host' | 'external' | 'inline' | 'extension' | 'unknown';
+type LmDiagLoafInvokerType = 'classic-script' | 'module-script' | 'event-listener' | 'user-callback' | 'resolve-promise' | 'reject-promise' | 'layout-only' | 'other';
+interface LmDiagLoafScript {
+    src: string;
+    hostClass: LmDiagHostClass;
+    fn?: string;
+    pos?: number;
+    invokerType: LmDiagLoafInvokerType;
+    ms: number;
+    styleMs?: number;
+}
 interface LmDiagFreezeSummary {
     stallMs: number;
     measuredMs: number;
@@ -98,6 +109,7 @@ interface LmDiagFreezeSummary {
     confidence: 'high' | 'medium' | 'low' | 'none';
     contributors: Record<string, number>;
     topScopes?: LmDiagFreezeScope[];
+    loafScripts?: LmDiagLoafScript[];
     cpuProfiler?: 'sampled' | 'unavailable';
 }
 interface LmDiagConfigCoverage { schemaKeys: number; included: number; excluded: number }

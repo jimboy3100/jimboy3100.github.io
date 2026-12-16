@@ -677,6 +677,9 @@ const PERF_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   ltAttr: ['self', 'same-origin', 'cross-origin', 'multiple', 'unknown', 'na'],
   ltContainer: ['window', 'iframe', 'embed', 'object', 'unknown', 'na'],
   ltSource: EV_HOSTCLASS,
+  loafHost: EV_HOSTCLASS,
+  loafType: ['classic-script', 'module-script', 'event-listener', 'user-callback', 'resolve-promise', 'reject-promise', 'layout-only', 'other', 'na'],
+  loafStyleMs: EV_MS,
   rxOp: { min: 0, max: 255 },
   ownCells: EV_COUNT,
   mbUnits: EV_COUNT,
@@ -763,7 +766,7 @@ export const EVIDENCE: Readonly<Record<string, Readonly<Record<string, EvidenceR
   'fullmap.illegal-step': OP_EVIDENCE
 });
 /* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'stop', 'reconnWhy', 'dcReason', 'authOk', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'loafHost', 'loafType', 'mediaKind', 'compressed']);
 /* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 export const PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
@@ -920,6 +923,18 @@ export function actionableLead(src: string, evidenceState: string, samples: read
   if (anonymousTaskMs > 0) {
     const named = freezeSummary?.topScopes?.reduce((max, scope) => Math.max(max, scope.exclusiveMs), 0) || 0;
     if (anonymousTaskMs >= named) {
+      const topLoaf = freezeSummary?.loafScripts?.[0];
+      if (topLoaf) {
+        const fnPart = topLoaf.fn ? '#' + topLoaf.fn : '';
+        const layPart = topLoaf.styleMs && topLoaf.styleMs > 0 ? ', layout=' + Math.round(topLoaf.styleMs) + ' ms' : '';
+        return {
+          status: topLoaf.hostClass === 'first-party' ? 'measured-operation' : 'observed-boundary',
+          finding: 'Browser Long Animation Frame timing measured ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + ' (invoker=' + topLoaf.invokerType + layPart + '; browser.longtask=' + Math.round(anonymousTaskMs) + ' ms).',
+          next: topLoaf.hostClass === 'first-party'
+            ? 'Inspect ' + topLoaf.src + fnPart + ' for synchronous DOM/layout thrash or unbounded work outside renderFrame.'
+            : 'External or extension script (' + topLoaf.hostClass + ') blocked the main thread during the frame.'
+        };
+      }
       const ltAttr = last ? String(last.ev['ltAttr'] || 'na') : 'na';
       const ltSrc = last ? String(last.ev['ltSource'] || 'na') : 'na';
       const ltCtr = last ? String(last.ev['ltContainer'] || 'na') : 'na';
@@ -1368,7 +1383,8 @@ export interface CleanStackSample {
   causeFrames?: string[][]; detectorFrames?: string[]; asyncOriginFrames?: string[]; unavailableReason?: string;
 }
 export interface CleanFreezeScope { stage: string; stageId: number; role: string; inclusiveMs: number; exclusiveMs: number; overlapMs: number; parentStage?: string; failed?: boolean; measurementFrame?: string }
-export interface CleanFreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: CleanFreezeScope[]; cpuProfiler?: string }
+export interface CleanFreezeLoafScript { src: string; hostClass: string; fn?: string; pos?: number; invokerType: string; ms: number; styleMs?: number }
+export interface CleanFreezeSummary { stallMs: number; measuredMs: number; unattributedMs: number; confidence: string; contributors: Record<string, number>; topScopes?: CleanFreezeScope[]; loafScripts?: CleanFreezeLoafScript[]; cpuProfiler?: string }
 export interface CleanIncident {
   kind: string; cls: string; src: string; fn: string; text: string; privateFlag?: boolean; at: string[]; ctx: string; n: number;
   ev?: Evidence; evOther?: boolean; errType?: string; stackTotal?: number; cause?: string[];
@@ -1766,7 +1782,7 @@ function cleanStackSample(raw: unknown, maxFrames: number): CleanStackSample | n
   return out;
 }
 function cleanFreezeSummary(raw: unknown): CleanFreezeSummary | null {
-  if (!isRecord(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'cpuProfiler'])) return null;
+  if (!isRecord(raw) || !onlyFields(raw, ['stallMs', 'measuredMs', 'unattributedMs', 'confidence', 'contributors', 'topScopes', 'loafScripts', 'cpuProfiler'])) return null;
   const numOk = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 300000;
   if (!numOk(raw['stallMs']) || !numOk(raw['measuredMs']) || !numOk(raw['unattributedMs'])) return null;
   if (typeof raw['confidence'] !== 'string' || FREEZE_CONFS.indexOf(raw['confidence']) < 0) return null;
@@ -1810,6 +1826,33 @@ function cleanFreezeSummary(raw: unknown): CleanFreezeSummary | null {
       scopes.push(item);
     }
     if (scopes.length) out.topScopes = scopes;
+  }
+  if (raw['loafScripts'] !== undefined) {
+    if (!Array.isArray(raw['loafScripts']) || raw['loafScripts'].length > 3) return null;
+    const INVOKER_TYPES = ['classic-script', 'module-script', 'event-listener', 'user-callback', 'resolve-promise', 'reject-promise', 'layout-only', 'other'];
+    const loafs: CleanFreezeLoafScript[] = [];
+    for (const ls of raw['loafScripts']) {
+      if (!isRecord(ls) || !onlyFields(ls, ['src', 'hostClass', 'fn', 'pos', 'invokerType', 'ms', 'styleMs'])) return null;
+      if (typeof ls['src'] !== 'string' || !/^[a-zA-Z0-9._\/:-]{1,96}$/.test(ls['src'])) return null;
+      if (typeof ls['hostClass'] !== 'string' || EV_HOSTCLASS.indexOf(ls['hostClass']) < 0) return null;
+      if (typeof ls['invokerType'] !== 'string' || INVOKER_TYPES.indexOf(ls['invokerType']) < 0) return null;
+      if (!numOk(ls['ms'])) return null;
+      const item: CleanFreezeLoafScript = { src: ls['src'], hostClass: ls['hostClass'], invokerType: ls['invokerType'], ms: ls['ms'] };
+      if (ls['fn'] !== undefined) {
+        if (typeof ls['fn'] !== 'string' || !/^[A-Za-z_$][A-Za-z0-9_$.]{0,48}$/.test(ls['fn'])) return null;
+        item.fn = ls['fn'];
+      }
+      if (ls['pos'] !== undefined) {
+        if (typeof ls['pos'] !== 'number' || !Number.isInteger(ls['pos']) || ls['pos'] < 0 || ls['pos'] > 100000000) return null;
+        item.pos = ls['pos'];
+      }
+      if (ls['styleMs'] !== undefined) {
+        if (!numOk(ls['styleMs'])) return null;
+        item.styleMs = ls['styleMs'];
+      }
+      loafs.push(item);
+    }
+    if (loafs.length) out.loafScripts = loafs;
   }
   if (raw['cpuProfiler'] !== undefined) {
     if (raw['cpuProfiler'] !== 'sampled' && raw['cpuProfiler'] !== 'unavailable') return null;
