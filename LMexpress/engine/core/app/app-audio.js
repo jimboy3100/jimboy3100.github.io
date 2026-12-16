@@ -264,7 +264,18 @@
                     cEl.addEventListener('error', cDone);
                 }
                 var nopromise = { catch: new Function() };
-                var _lmPr = audio.play();
+                var _lmPr;
+                try {
+                    _lmPr = audio.play();
+                }
+                catch (e) {
+                    cDone();
+                    try {
+                        audio.pause();
+                    }
+                    catch (ePause) { }
+                    return;
+                }
                 (_lmPr || nopromise).catch(cDone);
                 if (_lmMix && _lmMix.duckPlayback) {
                     try {
@@ -396,7 +407,14 @@
                 playEl.addEventListener('error', onDone);
             }
             var nopromise2 = { catch: new Function() };
-            var _lmPr2 = playEl.play();
+            var _lmPr2;
+            try {
+                _lmPr2 = playEl.play();
+            }
+            catch (e) {
+                myCleanup(true);
+                return;
+            }
             (_lmPr2 || nopromise2).catch(function () { myCleanup(false); });
             if (_lmMix && _lmMix.duckPlayback) {
                 try {

@@ -3946,6 +3946,40 @@ if (groups.on()) {
         const keptSlot = tu.reconnectTimer === newer && newer !== null && tu.connects === 0;
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once', !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* DCE-25-A6-03: exercise the manual recovery entry point using the real
+         * passive retry owner. Failure must replace, not remove, its slow timer. */
+        {
+            const tile = mkN({ number: 16, player: false, tile: 6, socket: null });
+            const oldTimer = st(() => { throw new Error('retired retry'); }, 180000);
+            tile.reconnectTimer = oldTimer;
+            Object.assign(tile, {
+                _lmTileState: 'failed',
+                connect() { throw new Error('synthetic socket failure'); },
+                _lmDropSocket() {
+                    ct(tile.reconnectTimer);
+                    tile.reconnectTimer = null;
+                    tile.connectionGeneration++;
+                    return null;
+                }
+            });
+            const w = {
+                lmSpecMode: 'full', spects: [tile, healthy],
+                legendmod: {
+                    _lmSpecLocal: () => false, isSocketOpen: () => true,
+                    _lmConnIs: () => true, _lmFullMapModeOff: () => false, integrity: true,
+                    _lmLbSeq: 1, _connectSeq: 1, _lmFullMapCrowd: false,
+                    mapOffsetFixed: true, _lmFullMapMissing: () => false
+                }
+            };
+            const fc = vm.createContext({ window: w });
+            vm.runInContext(read('LMexpress/engine/spect/fullmap-health.js'), fc);
+            const restarted = w.lmFullMapRetry();
+            const t = timers.find((x) => x.id === tile.reconnectTimer);
+            check('DCE-25-A6-03: failed manual Full Map retry retains one slow retry, leaves healthy player alone', restarted === 0 && !!t && t.ms === 180000 && t.id !== oldTimer &&
+                !timers.some((x) => x.id === oldTimer) && tile.log.join() === 'failed' && healthy.socket === healthySock, JSON.stringify({ restarted, timer: tile.reconnectTimer, log: tile.log }));
+            ct(tile.reconnectTimer);
+            tile.reconnectTimer = null;
+        }
         /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
          * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
          * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
@@ -4696,6 +4730,19 @@ if (groups.on()) {
     const maxStep = (s, from) => s.reduce((m, x, i) => Math.max(m, Math.abs(x - (i ? s[i - 1] : from))), 0);
     /* one frame's share of a full ramp, and a little: a larger step is a jump */
     const STEP = LEVEL * 17 / 300 + 1e-6;
+    /* DCE-25-A6-09: explicit retirement of the last camera removes
+     * the registry and its sweep immediately, without unloading its stream. */
+    {
+        let retired = false;
+        const r = vsRig({ stream: u => u === 'cam', retired: u => u === 'cam' && retired });
+        r.own = ownOf(1, 'cam', '');
+        r.reg.draw('cam', 'A', 1);
+        const camera = r.videos.get('cam');
+        const running = r.reg.running();
+        retired = true;
+        const removed = r.reg.retire('cam');
+        check('DCE-25-A6-09: last camera retirement stops sweeper immediately, stream remains owner-managed', running && removed && !r.reg.running() && r.reg.size() === 0 && camera.src === 'cam' && camera.loads === 0);
+    }
     /* the switch P1 -> P2: a cross-fade over RAMP, each frame a small step, ending at the level and 0 */
     {
         const r = vsRig({});

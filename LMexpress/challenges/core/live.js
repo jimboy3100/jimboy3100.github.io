@@ -116,6 +116,7 @@ const LMLiveTrophies = (function () {
         let queue = [], head = 0, seq = 0, recSeq = 0, status = 'loading', reason = '';
         let cancelDrain = null, cancelSave = null, dirty = false;
         let saving = null, saveAgain = false, failures = 0, stopping = null;
+        let retired = false, lastWriteError;
         const awards = [];
         /* the grouped (API 3) checkpoint of the same record: kept as it is in every write */
         let group;
@@ -265,7 +266,7 @@ const LMLiveTrophies = (function () {
             });
         }
         function save() {
-            if (status === 'loading' || status === 'failed' || status === 'conflict' || (status === 'stopped' && !stopping))
+            if (retired || status === 'loading' || status === 'failed' || status === 'conflict')
                 return Promise.resolve();
             if (saving) {
                 saveAgain = true;
@@ -291,6 +292,7 @@ const LMLiveTrophies = (function () {
                     recSeq = record.seq;
                     slots.forEach((s, i) => { s.stored = record.slots[i] || s.stored; });
                     failures = 0;
+                    lastWriteError = undefined;
                     if (status === 'saveFailed') {
                         status = 'tracking';
                         reason = '';
@@ -308,6 +310,7 @@ const LMLiveTrophies = (function () {
                 }
                 catch (e) {
                     dirty = true;
+                    lastWriteError = e;
                     failures++;
                     if (status === 'tracking') {
                         status = 'saveFailed';
@@ -320,9 +323,11 @@ const LMLiveTrophies = (function () {
                 }
                 finally {
                     saving = null;
-                    if (saveAgain && status !== 'conflict') {
+                    if (saveAgain) {
                         saveAgain = false;
-                        void save();
+                        /* stop owns the final write; don't launch an unawaited successor. */
+                        if (!stopping && status !== 'conflict')
+                            void save();
                     }
                 }
             })();
@@ -409,8 +414,18 @@ const LMLiveTrophies = (function () {
                     cancelSave();
                     cancelSave = null;
                 }
-                if (status !== 'failed' && status !== 'conflict')
+                retired = true;
+                /* DCE-25-A6-05: do not advertise a clean retirement when the final
+                 * write rejected. The host can release this lease; no more writes
+                 * from its retired tracker, no award reported without a commit. */
+                if (status === 'saveFailed' && (dirty || awards.length)) {
+                    reason = 'storage';
+                    if (typeof window !== 'undefined' && typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode('challenges.ledger-failed', 'final-write', undefined, { stage: 'write', outcome: 'error', obj: 'ledger' }, undefined, undefined, lastWriteError === undefined ? undefined : { error: lastWriteError });
+                }
+                else if (status !== 'failed' && status !== 'conflict')
                     status = 'stopped';
+                lastWriteError = undefined;
                 changed();
             })();
             return stopping;

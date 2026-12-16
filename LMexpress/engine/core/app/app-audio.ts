@@ -200,7 +200,12 @@
                     cEl.addEventListener('error', cDone);
                 }
                 var nopromise = { catch: new Function() };
-                var _lmPr = audio.play();
+                var _lmPr: Promise<void> | undefined;
+                try { _lmPr = audio.play(); } catch (e) {
+                    cDone();
+                    try { audio.pause(); } catch (ePause) { }
+                    return;
+                }
                 (_lmPr || nopromise).catch(cDone);
                 if (_lmMix && _lmMix.duckPlayback) {
                     try { _lmMix.duckPlayback(audio, _lmCh, _lmPr); } catch (eDk) { }
@@ -304,7 +309,11 @@
                 playEl.addEventListener('error', onDone);
             }
             var nopromise2 = { catch: new Function() };
-            var _lmPr2 = playEl.play();
+            var _lmPr2: Promise<void> | undefined;
+            try { _lmPr2 = playEl.play(); } catch (e) {
+                myCleanup(true);
+                return;
+            }
             (_lmPr2 || nopromise2).catch(function () { myCleanup(false); });
             if (_lmMix && _lmMix.duckPlayback) {
                 try { _lmMix.duckPlayback(playEl, _lmCh, _lmPr2); } catch (eDk2) { }

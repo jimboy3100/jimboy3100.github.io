@@ -520,19 +520,23 @@
             try {
                 Promise.resolve(load()).then(function () {
                     var q = queue || [];
-                    queue = null;
                     // A script load event is not proof its public API initialized.
                     // Do not re-execute a partially initialized script automatically.
                     if (!ready()) { failed(); return; }
-                    settle(true);
-                    /* #253 RC-09: the feature is there; each queued call is its own press. One that throws
-                     * is reported as that action's error (not as a failed download) and the later ones
-                     * still run, in order, once each (nothing is run again) */
-                    q.forEach(function (a) {
+                    /* DCE-25-A6-07: retain the bounded queue through the drain.
+                     * A synchronous feature callback may enqueue another action
+                     * or call prepare(); it must not overtake older actions or
+                     * start a second load. The 128-entry limit also bounds
+                     * recursive enqueueing during this drain. */
+                    slowEnd();
+                    for (var i = 0; i < q.length; i++) {
+                        var a = q[i]!;
                         try { run(a[0], a[1]); } catch (e) {
                             try { console.error('[LM] ' + failKey + ': queued action "' + a[0] + '" failed:', e); } catch (e2) { }
                         }
-                    });
+                    }
+                    queue = null;
+                    settle(true);
                 }).catch(failed);
             } catch (e) { failed(); }
         }

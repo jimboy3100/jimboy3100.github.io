@@ -869,6 +869,9 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         var st = urls.get(url);
         if (!st || !env.retired || !env.retired(url)) return false;
         free(url, st);
+        /* DCE-25-A6-09: the last explicitly retired camera has no work
+         * left for the shared sweeper; release it now, not at the next tick. */
+        if (!urls.size) stop();
         return true;
     }
     return {

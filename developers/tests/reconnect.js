@@ -10815,9 +10815,11 @@ groups.on() && (function teamRelayTransports() {
     };
     const lmWave = () => { const v = new DataView(new ArrayBuffer(14)); v.setUint8(0, 45); v.setUint16(1, 777, true); v.setUint16(3, 777, true); v.setUint8(5, 4); v.setInt32(6, -3500, true); v.setInt32(10, 1200, true); return v.buffer; };
     const lmPos = () => { const v = new DataView(new ArrayBuffer(17)); v.setUint8(0, 30); v.setInt32(5, 100, true); v.setInt32(9, -200, true); v.setUint32(13, 1500, true); return v.buffer; };
-    function page(on, altUrl, clock) {
+    function page(on, altUrl, clock, beforeConstruct) {
         const made = [], timers = [], logs = [], toasts = [], got = [];
         function NativeWs(url, protocols) {
+            if (beforeConstruct)
+                beforeConstruct(String(url));
             this.url = String(url);
             this.protocols = protocols;
             this.readyState = 0;
@@ -10872,6 +10874,45 @@ groups.on() && (function teamRelayTransports() {
         const recv = (s, h) => { if (s.onmessage)
             s.onmessage({ data: bytes(h) }); };
         return { made, logs, toasts, got, relay, C, win, fire, open, recv, timers };
+    }
+    /* DCE-25-A6-08: a constructor exception has no socket/onclose owner.
+     * The role's own retry survives; the healthy role must not restart. */
+    {
+        let altFailures = 0;
+        const p = page(false, undefined, undefined, url => {
+            if (url.indexOf('team-ws') >= 0 && altFailures++ === 0)
+                throw new Error('synthetic constructor failure');
+        });
+        const primary = p.made[0];
+        p.open(primary);
+        p.recv(primary, '0092100000');
+        let escaped = false;
+        try {
+            p.relay.send(new Uint8Array([43, 2]).buffer);
+        }
+        catch (_) {
+            escaped = true;
+        }
+        const pending = p.made.length === 1;
+        p.fire(5000);
+        const recovered = p.made.length === 2 && p.made[0] === primary && primary.readyState === 1;
+        p.relay.close();
+        let initialCalls = 0;
+        const q = page(false, '', undefined, () => {
+            if (++initialCalls === 1)
+                throw new Error('synthetic initial failure');
+        });
+        const initialPending = q.made.length === 0;
+        q.fire(5000);
+        const initialRecovered = q.made.length === 1;
+        q.relay.close();
+        let cancelledCalls = 0;
+        const r = page(false, '', undefined, () => { cancelledCalls++; throw new Error('synthetic constructor failure'); });
+        r.relay.close();
+        r.fire(5000);
+        r.fire(10000);
+        const cancelled = cancelledCalls === 1 && r.made.length === 0;
+        check('DCE-25-A6-08: failed relay creation retries its own role, initial failure recovers, teardown cancels pending retry', !escaped && pending && recovered && initialPending && initialRecovered && cancelled, JSON.stringify({ escaped, pending, recovered, initialPending, initialRecovered, cancelled }));
     }
     /* Legacy /ws golden trace: identical regardless of obsolete relayDeltaV7 = false/true (#184 SOCK-13) */
     for (const obsoleteSetting of [false, true]) {
@@ -14103,6 +14144,39 @@ groups.on() && (function teamRelayTransports() {
             pm.leave();
             check('#192 VR-N11: a stale play() rejection after the peer left or after a newer attempt changes nothing; the current attempt still reports blocked playback', afterLeaveIgnored && supersededIgnored && currentBlocked && plays.length === 4, JSON.stringify({ afterLeaveIgnored, supersededIgnored, currentBlocked, plays: plays.length }));
         }
+        /* DCE-25-A6-02: no-live-track is a typed capture failure; cancelled
+         * requests remain silent, and returned tracks are retired. */
+        {
+            const events = [];
+            let stopped = 0;
+            const ended = { readyState: 'ended', stop() { stopped++; } };
+            const captureWindow = {
+                lmDiagCode(code, why, _ctx, ev) {
+                    events.push({ code, why, obj: ev.obj });
+                }
+            };
+            const cc = vm.createContext({ window: captureWindow, console, navigator: { mediaDevices: {
+                        getUserMedia: async () => ({ getTracks: () => [ended], getAudioTracks: () => [ended], getVideoTracks: () => [] })
+                    } } });
+            vm.runInContext(rd('LMexpress/modules/voice/voice-core.js'), cc);
+            const VoiceCapture = captureWindow.LmVoiceCore.VoiceCapture;
+            let failures = 0;
+            for (const kind of ['audio', 'video']) {
+                try {
+                    await new VoiceCapture(kind).open(() => { });
+                }
+                catch (_) {
+                    failures++;
+                }
+            }
+            const stale = new VoiceCapture('audio');
+            const pendingCapture = stale.open(() => { });
+            stale.close();
+            const staleResult = await pendingCapture;
+            check('DCE-25-A6-02: missing live mic/camera tracks are reported once per current capture; retired capture stays quiet', failures === 2 && stopped === 3 && staleResult === null &&
+                events.length === 2 && events.every((e) => e.code === 'voice.media-failed' && e.why === 'no-live-track') &&
+                events.map((e) => e.obj).join() === 'audio,video', JSON.stringify({ events, failures, stopped, staleResult }));
+        }
         /* VR-N02: the old room's OFF roster keeps the stale epoch rejected until a new epoch is accepted */
         const mkMesh = (signals, errors) => new NV._room.LegendVoiceMesh({
             getConfig: () => ({ iceServers: [] }),
@@ -14174,6 +14248,48 @@ groups.on() && (function teamRelayTransports() {
         const offers = oSig.filter((s) => s.description && s.description.type === 'offer').length;
         const offererBounded = offers === 3 && pcs.length === pc1 + 3 && om.peers.size === 0 && oErr.indexOf('lmx.vr.peerFailed') !== -1;
         om.leave();
+        /* DCE-25-A6-06: accepted SDP without an established media transport
+         * retains a bounded deadline; only that peer is rebuilt. */
+        {
+            const mesh = mkMesh([], []);
+            mesh.listen();
+            mesh.applyRoster({ ...ros('a1', 'z9'), peers: [
+                    { id: 'a1', mode: 'listen', nick: 'Me' },
+                    { id: 'z9', mode: 'speak', nick: 'Stuck' },
+                    { id: 'z8', mode: 'speak', nick: 'Healthy' }
+                ] });
+            await tick();
+            mesh.receive({ epoch: 'e7', peer: 'z9', description: { type: 'answer', sdp: 'v=0' } });
+            mesh.receive({ epoch: 'e7', peer: 'z8', description: { type: 'answer', sdp: 'v=0' } });
+            await tick();
+            const stuck = mesh.peers.get('z9').pc;
+            const healthy = mesh.peers.get('z8').pc;
+            stuck.connectionState = 'connecting';
+            stuck.iceConnectionState = 'checking';
+            healthy.connectionState = 'connected';
+            healthy.iceConnectionState = 'connected';
+            healthy.onconnectionstatechange();
+            pN.fire(15000);
+            const grace = !stuck.rec.closed;
+            pN.fire(30000);
+            const isolated = stuck.rec.closed && !healthy.rec.closed &&
+                mesh.peers.get('z8').pc === healthy && !mesh.peers.has('z9');
+            pN.fire(800);
+            const replaced = mesh.peers.has('z9') && mesh.peers.get('z9').pc !== stuck;
+            /* A recovered disconnect must not rebuild; a persistent one must. */
+            healthy.connectionState = 'disconnected';
+            healthy.onconnectionstatechange();
+            healthy.connectionState = 'connected';
+            healthy.onconnectionstatechange();
+            pN.fire(30000);
+            const transient = !healthy.rec.closed;
+            healthy.connectionState = 'disconnected';
+            healthy.onconnectionstatechange();
+            pN.fire(30000);
+            const persistent = healthy.rec.closed && !mesh.peers.has('z8');
+            mesh.leave();
+            check('DCE-25-A6-06: SDP accepted but transport stuck uses existing peer-only recovery, transient disconnect recovers and persistent disconnect retires', grace && isolated && replaced && transient && persistent, JSON.stringify({ grace, isolated, replaced, transient, persistent }));
+        }
         pN.relay.close();
         check('#192 VR-N07: missing offer/answer is a bounded negotiation failure (offerer re-offers at most twice); an offer during the answerer rebuild backoff is answered at once', answererRecovered && offererBounded, JSON.stringify({ answererRecovered, firstRebuildArmed, answers, offererBounded, offers, pcs: pcs.length - pc1, oErr }));
     })());
