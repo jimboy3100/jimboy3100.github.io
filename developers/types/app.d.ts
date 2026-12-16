@@ -690,7 +690,7 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
  * whether that sum is of one proven send (false: a held total, the newest block alone, an inferred pair, a send that
  * may still get a block or one whose other version is of an older send; #255 R12 the team list and the Team Target
  * show such a total with a leading ~) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean; _lmMassUnknown?: boolean; _elRawCoords?: boolean }
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean; _lmFrameVerified?: boolean; _lmMassUnknown?: boolean; _elRawCoords?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;

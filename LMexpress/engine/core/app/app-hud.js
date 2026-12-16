@@ -587,7 +587,8 @@
              * sector half a map off (or A1) */
             var sec = this.calculateMapSector(p.x, p.y, !!legendmod.isLegendWorld && (p.x < 0 || p.y < 0 || !!p._elRawCoords));
             /* no lbgpi: undefined >= 0 is false */
-            if ((p.lbgpi >= 0) || !LM.integrity)
+            /* #255 R46: an AgarTool / Agarbot.ovh place whose frame is verified counts as a known quadrant (its lbgpi stays -1) */
+            if ((p.lbgpi >= 0) || p._lmFrameVerified === true || !LM.integrity)
                 return cell(sec);
             if (sec === "C3" || legendmod.gameMode === ":party")
                 return cell(sec);

@@ -19511,6 +19511,14 @@ groups.on() && (function teamboardIdentity(): void {
             ghosts.length = 0;
             a.top5 = [{ ...one(), _lmNoDot: true } as unknown as Row]; app.displayTop5();
             res[tag + 'NoDot'] = sectorOf();
+            /* #255 R46: an AgarTool / Agarbot.ovh place with a verified frame (no lbgpi) shows its sector on agar.io; unverified-quadrant relay rows still not */
+            const integ = (g['LM'] as Record<string, unknown>)['integrity'];
+            (g['LM'] as Record<string, unknown>)['integrity'] = true;
+            a.top5 = [{ ...one(), lbgpi: -1, _lmFrameVerified: true } as unknown as Row]; app.displayTop5();
+            res[tag + 'Verified'] = sectorOf();
+            a.top5 = [{ ...one(), lbgpi: -1 } as unknown as Row]; app.displayTop5();
+            res[tag + 'NoQuad'] = sectorOf();
+            (g['LM'] as Record<string, unknown>)['integrity'] = integ;
             /* R29: row limit 2 with mass-1 rows */
             settings['teamboardlimit'] = 2;
             a.top5 = [one(), { ...one(), id: 8, mass: 500 }, { ...one(), id: 10, mass: 1 }, { ...one(), id: 11, mass: 1 }]; app.displayTop5();
@@ -19567,7 +19575,7 @@ groups.on() && (function teamboardIdentity(): void {
         }
         check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
             ['p', 's'].every((t) => res[t + 'Both'] === '2000/2' && res[t + 'P2'] === '1400/2' && res[t + 'None'] === '1000/1' && res[t + 'Temp'] === '1' && res[t + 'Multi'] === 'E5' &&
-                res[t + 'NoDot'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
+                res[t + 'NoDot'] === '-' && res[t + 'Verified'] === 'E5' && res[t + 'NoQuad'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
             res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false' &&
             /* #266 FX-CHAT-03: built where the list is built */
             res['derived'] === 'Mate+MateP2/true/true',
