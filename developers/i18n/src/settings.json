@@ -12895,5 +12895,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "settings.virMassTypeTip": {
+    "en": "Virus shots / Mothercell feeds: a virus shows the shots left until it splits; a mothercell shows the feeds it holds, estimated from its mass above 222 (14 a feed). Mass it lost or gained otherwise, or before you saw it, changes the estimate: it is not a lifetime count.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
