@@ -315,12 +315,12 @@
         /* #264 DCE-03: a confirmed failed download or a caller timeout of a feature is a typed diagnostic code (why:
          * download or timeout, by: the feature id; the address never goes). The code is not counted while the device is
          * offline, and nothing is sent while the reports are off (private-rooms.ts). */
-        function diag(id: string, why: string): void {
+        function diag(id: string, why: string, asyncOrigin?: LmDiagAsyncOrigin | null): void {
             try {
                 if (typeof window.lmDiagCode === 'function') window.lmDiagCode('loader.feature-failed', why, { by: id }, {
                     kind: 'feature', stage: why === 'timeout' ? 'timeout' : 'download', req: 'feature',
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online'
-                });
+                }, undefined, undefined, asyncOrigin ? { asyncOrigin: asyncOrigin } : undefined);
             } catch (e) { }
         }
         L.load = function (id, url) {
@@ -344,6 +344,9 @@
             var clearT: ((id: ReturnType<typeof setTimeout> | number) => void) | undefined =
                 typeof window !== 'undefined' && typeof window.clearTimeout === 'function' ? function (tid) { window.clearTimeout(tid as number); } :
                 (typeof clearTimeout === 'function' ? clearTimeout as (id: ReturnType<typeof setTimeout> | number) => void : undefined);
+            var reqOrigin = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.asyncOrigin === 'function'
+                ? window.lmDiag.asyncOrigin('feature-loaders', 'featureLoad')
+                : null;
             var n: Feature = {
                 url: url || (f && f.url),
                 state: 'loading',
@@ -372,7 +375,7 @@
                 var wasTimedOut = n.state === 'timedout';
                 n.state = ok ? 'loaded' : 'failed';
                 clearDeadline();
-                if (!ok) diag(id, 'download');
+                if (!ok) diag(id, 'download', reqOrigin);
                 try {
                     if (n.el) n.el.onload = n.el.onerror = null;
                 } catch (er) { } finally {
@@ -388,7 +391,7 @@
                 if (feats[id] !== n || n.state !== 'loading') return;
                 timer = undefined;
                 n.state = 'timedout';
-                diag(id, 'timeout');
+                diag(id, 'timeout', reqOrigin);
                 var error = new Error('[LM] ' + id + ' load timed out');
                 error.name = 'LmFeatureLoadTimeout';
                 // Keep the pending element and callbacks attached: timeout does not authorize duplicate injection.

@@ -445,6 +445,10 @@ interface LmFreezeIncident {
  * and every contributor's overlap ms; the window's frames, socket messages per role, accepted main worlds (their
  * largest gap, the world's age at the stall's end), tile queue slices, inputs, the send backlog, visibility changes
  * and long tasks (where the browser reports them) */
+interface LmFreezeScopeStat {
+    stage: string; stageId: number; role: string; inclusiveMs: number; exclusiveMs: number; overlapMs: number;
+    parentStage?: string; failed?: boolean;
+}
 interface LmFreezeAnalysis {
     stallMs: number; stalls: number; measuredMs: number; unattributedMs: number;
     largest: { name: string; ms: number; share: number } | null; confidence: 'high' | 'medium' | 'low' | 'none'; contributors: Record<string, number>;
@@ -455,6 +459,8 @@ interface LmFreezeAnalysis {
     input: { n: number; maxDispatchMs: number | null; maxHandlerMs: number };
     outBufferedMaxKiB: number | null; visibilityChanges: number;
     longTasks: { supported: boolean; count: number; inStall: number; ms: number };
+    topScopes?: LmFreezeScopeStat[];
+    cpuProfiler?: 'sampled' | 'unavailable';
 }
 interface LmFreezeIncidentReport {
     run: number;
@@ -469,11 +475,16 @@ interface LmFreezeReport {
 interface LmFreezeRecorder {
     readonly on: boolean;
     /* triggerMs 50..5000 (250), maxIncidents 1..8 (4), preMs 1000..5000 (5000), postMs 500..2000 (2000) */
-    start(o?: { triggerMs?: number; maxIncidents?: number; preMs?: number; postMs?: number }): void;
+    start(o?: { triggerMs?: number; maxIncidents?: number; preMs?: number; postMs?: number; jsProfiler?: boolean }): void;
     stop(): void;
     /* an incident now, by hand (false: the recorder is off) */
     mark(): boolean;
     report(): LmFreezeReport;
+    /* #264 DCE-22: summarize measured slow-scopes overlapping [s0, s1] in performance.now() time */
+    summarizeInterval?(s0: number, s1: number): LmDiagFreezeSummary | null;
+    /* #264 DCE-22: bounded opt-in synchronous slow-scope markers (no-op unless freeze recorder is on) */
+    enterScope?(stageId: number, roleId?: number): number;
+    leaveScope?(token: number, failed?: boolean): void;
     /* the local versioned JSON (schema lm-freeze), only when asked */
     export(): string;
     reset(): void;

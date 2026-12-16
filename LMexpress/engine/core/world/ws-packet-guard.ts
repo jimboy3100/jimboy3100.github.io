@@ -73,7 +73,7 @@
                     bytes: Math.max(0, Math.min(1000000, Number(bytes) || 0)),
                     server: srv,
                     state: this.play ? 'playing' : 'menu'
-                });
+                }, undefined, undefined, { error: e });
             }
             var _lmNow = Date.now();
             if (!(/** @type {number} */ ((this._lmBadPacketAt) as number) > _lmNow - 5000)) { /* undefined: false, the first one logs */

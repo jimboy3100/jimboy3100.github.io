@@ -591,7 +591,24 @@
                         /* only shown frames count; a throwing profiler is not a failed frame */
                         if (_lmPrepared) { drawRender.countFps(); try { drawRender._lmFinishRenderTiming(drawRender.renderStarted); } catch (_lmTmE) { } }
                     } finally {
-                        if (_lmAf) { var _lmTf = _lmN ? performance.now() : -1; try { _lmAf(); if (_lmN) _lmN.span(2, _lmTf, performance.now()); } catch (_lmAfE) { } }
+                        if (_lmAf) {
+                            var _lmTf = _lmN ? performance.now() : -1;
+                            try { _lmAf(); if (_lmN) _lmN.span(2, _lmTf, performance.now()); }
+                            catch (_lmAfE) {
+                                if (typeof window.lmDiagCode === 'function') {
+                                    var _afPx = drawRender._lmPixi;
+                                    var _afFrom = _afPx && !_afPx.lost && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_afPx) : 'canvas2d';
+                                    var _afErrN = _afPx && typeof _afPx.prepareErr === 'number' ? Math.max(0, Math.min(999, _afPx.prepareErr)) : 1;
+                                    window.lmDiagCode('caught.render', 'after-frame', undefined, {
+                                        from: _afFrom === 'webgl' || _afFrom === 'webgpu' || _afFrom === 'canvas' ? _afFrom : 'canvas2d',
+                                        to: 'none',
+                                        cause: 'frame-error',
+                                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                                        frameErr: _afErrN
+                                    }, undefined, undefined, { error: _lmAfE });
+                                }
+                            }
+                        }
                     }
                 }
             } catch (renderError) {
@@ -606,7 +623,7 @@
                         cause: 'frame-error',
                         vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                         frameErr: rErrN
-                    });
+                    }, undefined, undefined, { error: renderError });
                 }
                 if (!drawRender._lastRenderErrorLog || Date.now() - drawRender._lastRenderErrorLog > 5000) {
                     drawRender._lastRenderErrorLog = Date.now();
@@ -654,17 +671,24 @@
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _stFz && _stFz.on ? 'on' : 'off'
                                 };
+                                var _stFzSum: LmDiagFreezeSummary | null = null;
                                 try {
-                                    if (_stFz && _stFz.on && typeof _stFz.report === 'function') {
-                                        var _sRep = _stFz.report();
-                                        if (_sRep && Array.isArray(_sRep.incidents)) {
-                                            _stEv['fzStalls'] = Math.max(0, Math.min(99, _sRep.incidents.length));
-                                            var _sMax = 0;
-                                            for (var _sfi = 0; _sfi < _sRep.incidents.length; _sfi++) {
-                                                var _sInc = _sRep.incidents[_sfi];
-                                                if (_sInc && typeof _sInc.stallMs === 'number' && _sInc.stallMs > _sMax) _sMax = _sInc.stallMs;
+                                    if (_stFz && _stFz.on) {
+                                        if (typeof _stFz.summarizeInterval === 'function') {
+                                            var _pfStNow = performance.now();
+                                            _stFzSum = _stFz.summarizeInterval(_pfStNow - _gap, _pfStNow);
+                                        }
+                                        if (typeof _stFz.report === 'function') {
+                                            var _sRep = _stFz.report();
+                                            if (_sRep && Array.isArray(_sRep.incidents)) {
+                                                _stEv['fzStalls'] = Math.max(0, Math.min(99, _sRep.incidents.length));
+                                                var _sMax = 0;
+                                                for (var _sfi = 0; _sfi < _sRep.incidents.length; _sfi++) {
+                                                    var _sInc = _sRep.incidents[_sfi];
+                                                    if (_sInc && typeof _sInc.stallMs === 'number' && _sInc.stallMs > _sMax) _sMax = _sInc.stallMs;
+                                                }
+                                                if (_sMax > 0) _stEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_sMax)));
                                             }
-                                            if (_sMax > 0) _stEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_sMax)));
                                         }
                                     }
                                 } catch (_eFz) { }
@@ -677,7 +701,7 @@
                                     cellsB: Array.isArray(_fl.cells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.cells.length) : 'unknown',
                                     ownCellsB: Array.isArray(_fl.playerCells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.playerCells.length) : 'unknown'
                                 };
-                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle', undefined, _stEv, (_fl as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || undefined, _stOwner);
+                                window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle', undefined, _stEv, (_fl as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || undefined, _stOwner, _stFzSum ? { freeze: _stFzSum } : undefined);
                             }
                             /* Only log every 3rd short stall to avoid console spam */
                             if (drawRender._lmStallCount % 3 === 1) {
@@ -706,17 +730,24 @@
                                     bufKB: Math.max(0, Math.min(65536, Math.round(((_fl.socket && +_fl.socket.bufferedAmount) || 0) / 1024))),
                                     fz: _mjFz && _mjFz.on ? 'on' : 'off'
                                 };
+                                var _mjFzSum: LmDiagFreezeSummary | null = null;
                                 try {
-                                    if (_mjFz && _mjFz.on && typeof _mjFz.report === 'function') {
-                                        var _mRep = _mjFz.report();
-                                        if (_mRep && Array.isArray(_mRep.incidents)) {
-                                            _mjEv['fzStalls'] = Math.max(0, Math.min(99, _mRep.incidents.length));
-                                            var _mMax = 0;
-                                            for (var _mfi = 0; _mfi < _mRep.incidents.length; _mfi++) {
-                                                var _mInc = _mRep.incidents[_mfi];
-                                                if (_mInc && typeof _mInc.stallMs === 'number' && _mInc.stallMs > _mMax) _mMax = _mInc.stallMs;
+                                    if (_mjFz && _mjFz.on) {
+                                        if (typeof _mjFz.summarizeInterval === 'function') {
+                                            var _pfMjNow = performance.now();
+                                            _mjFzSum = _mjFz.summarizeInterval(_pfMjNow - _gap, _pfMjNow);
+                                        }
+                                        if (typeof _mjFz.report === 'function') {
+                                            var _mRep = _mjFz.report();
+                                            if (_mRep && Array.isArray(_mRep.incidents)) {
+                                                _mjEv['fzStalls'] = Math.max(0, Math.min(99, _mRep.incidents.length));
+                                                var _mMax = 0;
+                                                for (var _mfi = 0; _mfi < _mRep.incidents.length; _mfi++) {
+                                                    var _mInc = _mRep.incidents[_mfi];
+                                                    if (_mInc && typeof _mInc.stallMs === 'number' && _mInc.stallMs > _mMax) _mMax = _mInc.stallMs;
+                                                }
+                                                if (_mMax > 0) _mjEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_mMax)));
                                             }
-                                            if (_mMax > 0) _mjEv['fzMaxMs'] = Math.max(0, Math.min(300000, Math.round(_mMax)));
                                         }
                                     }
                                 } catch (_eMjFz) { }
@@ -729,7 +760,7 @@
                                     cellsB: Array.isArray(_fl.cells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.cells.length) : 'unknown',
                                     ownCellsB: Array.isArray(_fl.playerCells) && typeof window.lmDiagBucketCount === 'function' ? window.lmDiagBucketCount(_fl.playerCells.length) : 'unknown'
                                 };
-                                window.lmDiagCode('world.stall', _fl.play ? 'major-playing' : 'major-idle', undefined, _mjEv, (_fl as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || undefined, _mjOwner);
+                                window.lmDiagCode('world.stall', _fl.play ? 'major-playing' : 'major-idle', undefined, _mjEv, (_fl as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || undefined, _mjOwner, _mjFzSum ? { freeze: _mjFzSum } : undefined);
                             }
                             /* host only: the address may carry a token */
                             var _flHost = (/^[a-z][a-z0-9+.\-]*:\/\/(?:[^\/?#@]*@)?(\[[^\]\/?#]*\]|[^\/?#:]+)/i.exec(String(_fl.ws || '')) || [])[1] || '';

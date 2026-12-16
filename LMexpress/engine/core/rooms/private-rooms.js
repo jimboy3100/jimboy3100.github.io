@@ -1650,8 +1650,12 @@ function lmErrorClass(err, stack) {
 }
 function lmErrorCauses(err) {
     var out = [];
+    var seen = [];
     var cur = err;
     for (var i = 0; cur && typeof cur === 'object' && i < 2; i++) {
+        if (seen.indexOf(cur) >= 0)
+            break;
+        seen.push(cur);
         var nxt = cur.cause !== undefined ? cur.cause : (Array.isArray(cur.errors) && cur.errors.length ? cur.errors[0] : undefined);
         if (!nxt || typeof nxt !== 'object')
             break;
@@ -1661,6 +1665,37 @@ function lmErrorCauses(err) {
         cur = nxt;
     }
     return out.length ? out : undefined;
+}
+function lmErrorCausesMeta(err, host) {
+    var cause = [], causeFrames = [], seen = [];
+    var cur = err;
+    for (var i = 0; cur && typeof cur === 'object' && i < 2; i++) {
+        if (seen.indexOf(cur) >= 0)
+            break;
+        seen.push(cur);
+        var nxt = cur.cause !== undefined ? cur.cause : (Array.isArray(cur.errors) && cur.errors.length ? cur.errors[0] : undefined);
+        if (!nxt || typeof nxt !== 'object')
+            break;
+        var c = lmErrorClass(nxt, '');
+        if (c)
+            cause.push(c);
+        try {
+            var rStack = nxt.stack;
+            if (typeof rStack === 'string' && rStack) {
+                var parsed = lmParseStackMeta(rStack, host).frames.slice(0, 5);
+                if (parsed.length)
+                    causeFrames.push(parsed);
+            }
+        }
+        catch (_eC) { }
+        cur = nxt;
+    }
+    var res = {};
+    if (cause.length)
+        res.cause = cause;
+    if (causeFrames.length)
+        res.causeFrames = causeFrames;
+    return res;
 }
 /* #264 DCE-01: a new group when the store is full. Before, a full store stayed full for the page's life (a delivered
  * group was never retired), so after 50 signatures every new fault was only counted. Now a group whose counts are all
@@ -1807,7 +1842,20 @@ var lmErrorGroupMemo = { last: null };
  * and 5th+ overflow shapes (`evOther`) so neither contaminates the primary shape. Each sample refreshes with its
  * latest frames/measurements and captures its own event-time context (`ctx`). */
 var LM_ERROR_SAMPLES_MAX = 3;
-function lmErrorShape(at, ev) {
+function lmDiagCallerKeyFrames(frames) {
+    if (!frames || !frames.length)
+        return [];
+    var out = [];
+    for (var i = 0; i < frames.length && out.length < 3; i++) {
+        out.push(String(frames[i] || '').replace(/:\d+(?::\d+)?/, ''));
+    }
+    return out;
+}
+function lmErrorShape(at, ev, stackSample) {
+    var callerSrc = stackSample && stackSample.exceptionFrames && stackSample.exceptionFrames.length ? stackSample.exceptionFrames
+        : stackSample && stackSample.detectorFrames && stackSample.detectorFrames.length ? stackSample.detectorFrames
+            : at;
+    var caller = lmDiagCallerKeyFrames(callerSrc).join('|');
     if (ev) {
         var keys = typeof LM_DIAG_EVIDENCE_SHAPE !== 'undefined' ? LM_DIAG_EVIDENCE_SHAPE : [];
         var parts = [];
@@ -1816,80 +1864,104 @@ function lmErrorShape(at, ev) {
             if (ev[k] !== undefined)
                 parts.push(k + '=' + String(ev[k]));
         }
-        return parts.join(',');
+        return parts.join(',') + (caller ? '@caller:' + caller : '');
     }
-    return (at || []).map(function (f) { return f.replace(/:\d+(?::\d+)?/, ''); }).join('|');
+    return caller;
 }
 function lmErrorGroupSample(g, at, ev, ctx, snap) {
-    if (g.cls !== 'first' && !ev)
+    var hasStackSample = !!(snap && snap.stackSample && ((snap.stackSample.exceptionFrames && snap.stackSample.exceptionFrames.length) || (snap.stackSample.detectorFrames && snap.stackSample.detectorFrames.length)));
+    if (g.cls !== 'first' && !(g.cls === 'code' && (ev || at.length > 0 || hasStackSample)))
         return null;
-    var applySnap = function (target) {
+    var applySnap = function (target, allowReplace) {
         if (!snap)
             return;
-        if (snap.ops && snap.ops.length)
-            target.ops = snap.ops;
-        else
-            delete target.ops;
-        if (snap.state)
-            target.state = snap.state;
-        else
-            delete target.state;
-        if (snap.decision)
-            target.decision = snap.decision;
-        else
-            delete target.decision;
-        if (snap.errType)
-            target.errType = snap.errType;
-        else
-            delete target.errType;
-        if (snap.stackTotal)
-            target.stackTotal = snap.stackTotal;
-        else
-            delete target.stackTotal;
-        if (snap.cause && snap.cause.length)
-            target.cause = snap.cause;
-        else
-            delete target.cause;
+        if (allowReplace || !target.ops) {
+            if (snap.ops && snap.ops.length)
+                target.ops = snap.ops;
+            else if (allowReplace)
+                delete target.ops;
+        }
+        if (allowReplace || !target.state) {
+            if (snap.state)
+                target.state = snap.state;
+            else if (allowReplace)
+                delete target.state;
+        }
+        if (allowReplace || !target.decision) {
+            if (snap.decision)
+                target.decision = snap.decision;
+            else if (allowReplace)
+                delete target.decision;
+        }
+        if (allowReplace || !target.errType) {
+            if (snap.errType)
+                target.errType = snap.errType;
+            else if (allowReplace)
+                delete target.errType;
+        }
+        if (allowReplace || !target.stackTotal) {
+            if (snap.stackTotal)
+                target.stackTotal = snap.stackTotal;
+            else if (allowReplace)
+                delete target.stackTotal;
+        }
+        if (allowReplace || !target.cause) {
+            if (snap.cause && snap.cause.length)
+                target.cause = snap.cause;
+            else if (allowReplace)
+                delete target.cause;
+        }
+        if (snap.stackSample)
+            target.stackSample = snap.stackSample;
+        else if (allowReplace && !target.stackSample)
+            delete target.stackSample;
+        if (snap.freezeSummary)
+            target.freezeSummary = snap.freezeSummary;
+        else if (allowReplace && !target.freezeSummary)
+            delete target.freezeSummary;
+        if (allowReplace && snap.configuration)
+            target.configuration = snap.configuration;
     };
+    var shape = lmErrorShape(at, ev, snap && snap.stackSample);
+    var primaryShape = lmErrorShape(g.at, g.ev, g.stackSample);
     if (ev && !g.ev) {
         /* #264 DCE-R06 (missing -> observed order): primary stays evidence-free; observed episodes use alt/overflow */
     }
-    else {
-        var shape = lmErrorShape(at, ev);
-        if (shape === lmErrorShape(g.at, g.ev)) {
-            /* #264 DCE-R05 / DCE-R20: refresh primary sample with coherent frames/measurements/context/state/decision/ops */
-            if (at && at.length)
-                g.at = at;
-            if (ev)
-                g.ev = ev;
-            if (ctx)
-                g.ctx = ctx;
-            else
-                delete g.ctx;
-            applySnap(g);
-            return null;
-        }
+    else if (shape === primaryShape) {
+        /* #264 DCE-R05 / DCE-R20 / DCE-22: refresh primary only when frames & sample provenance match (never erase existing stack/config with unsampled repeat) */
+        var refreshedStack = g.cls === 'first' || !g.at.length || at.length > 0 || hasStackSample;
+        if (at && at.length)
+            g.at = at;
+        if (ev)
+            g.ev = ev;
+        if (ctx)
+            g.ctx = ctx;
+        else if (refreshedStack)
+            delete g.ctx;
+        applySnap(g, refreshedStack);
+        return null;
     }
-    var targetShape = lmErrorShape(at, ev);
+    var targetShape = shape;
     var list = g.alt || (g.alt = []);
     for (var i = 0; i < list.length; i++) {
         var s = list[i];
         if (s && s.shape === targetShape) {
             s.n++;
+            var altRefreshed = g.cls === 'first' || !s.at.length || at.length > 0 || hasStackSample;
             if (at && at.length)
                 s.at = at;
             if (ev)
                 s.ev = ev;
             if (ctx)
                 s.ctx = ctx;
-            else
+            else if (altRefreshed)
                 delete s.ctx;
-            applySnap(s);
+            applySnap(s, altRefreshed);
             return s;
         }
     }
     if (list.length >= LM_ERROR_SAMPLES_MAX) {
-        /* #264 DCE-R07: 5th+ distinct evidence shape goes to explicit overflow instead of being attributed to primary */
+        /* #264 DCE-R07: 5th+ distinct evidence/caller shape goes to explicit overflow instead of being attributed to primary */
         if (ev) {
             g.evOther = (g.evOther || 0) + 1;
             if (ctx && !g.evOtherCtx)
@@ -1902,7 +1974,7 @@ function lmErrorGroupSample(g, at, ev, ctx, snap) {
         ns.ev = ev;
     if (ctx)
         ns.ctx = ctx;
-    applySnap(ns);
+    applySnap(ns, true);
     list.push(ns);
     return ns;
 }
@@ -2150,15 +2222,31 @@ function lmDiagCaptureCoherent(opKey, subject, includeState, errObj, stack, cls,
     if (includeState && (typeof window.legendmod !== 'undefined' || ownerState))
         out.state = lmDiagStateDto(subject, ownerState);
     if (cls === 'first') {
+        var host = String((typeof location !== 'undefined' && location.host) || '');
         var et = lmErrorClass(errObj, stack);
         if (et)
             out.errType = et;
-        var st = stack ? lmParseStackMeta(stack, String((typeof location !== 'undefined' && location.host) || '')).totalFrames : 0;
-        if (st)
-            out.stackTotal = st;
-        var c = lmErrorCauses(errObj);
-        if (c && c.length)
-            out.cause = c;
+        var parsedUncaught = stack ? lmParseStackMeta(stack, host) : { frames: [], totalFrames: 0 };
+        if (parsedUncaught.totalFrames)
+            out.stackTotal = parsedUncaught.totalFrames;
+        var cMeta = lmErrorCausesMeta(errObj, host);
+        if (cMeta.cause && cMeta.cause.length)
+            out.cause = cMeta.cause;
+        var ss = {
+            kind: parsedUncaught.frames.length ? 'uncaught-exception' : 'unavailable'
+        };
+        if (parsedUncaught.frames.length) {
+            ss.exceptionFrames = parsedUncaught.frames;
+            ss.exceptionTotal = parsedUncaught.totalFrames;
+            if (et)
+                ss.exceptionType = et;
+            if (cMeta.causeFrames && cMeta.causeFrames.length)
+                ss.causeFrames = cMeta.causeFrames;
+        }
+        else {
+            ss.unavailableReason = 'no-error-stack';
+        }
+        out.stackSample = ss;
     }
     return out;
 }
@@ -2324,6 +2412,9 @@ function lmErrorGroupSettled(g) {
     delete g.errType;
     delete g.stackTotal;
     delete g.cause;
+    delete g.stackSample;
+    delete g.freezeSummary;
+    delete g.configuration;
     g.rearm = true;
 }
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep) {
@@ -2376,13 +2467,19 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
     var g = store.byKey[key];
     var opKey = lmDiagOpKeyOf(src, fn);
     var snap = diagOn ? lmDiagCaptureCoherent(opKey, 'main', cls === 'first', errObj, stack, cls, ep) : {};
+    if (diagOn && cls === 'first' && typeof lmBuildDiagnosticConfiguration === 'function') {
+        var cfgSnap = lmBuildDiagnosticConfiguration();
+        if (cfgSnap)
+            snap.configuration = cfgSnap.config;
+    }
     var ctx = diagOn ? lmDiagCtx(by ? { by: by } : undefined) : undefined;
+    var buildStr = lmDiagBuildString();
     if (g) {
         if (g.rearm) {
             /* #254 BGI-R32: replace pre-enablement sample and context on first recurrence in the new reporting session */
             g.rearm = false;
             g.at = at;
-            g.build = String(window.OgVer || '');
+            g.build = buildStr;
             if (ctx)
                 g.ctx = ctx;
             else
@@ -2399,6 +2496,10 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
                 g.cause = snap.cause;
             else
                 delete g.cause;
+            if (snap.stackSample)
+                g.stackSample = snap.stackSample;
+            else
+                delete g.stackSample;
             if (snap.ops)
                 g.ops = snap.ops;
             else
@@ -2411,6 +2512,10 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
                 g.decision = snap.decision;
             else
                 delete g.decision;
+            if (snap.configuration)
+                g.configuration = snap.configuration;
+            else
+                delete g.configuration;
             lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
             g.n++;
             g.last = now;
@@ -2426,7 +2531,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
         return g;
     }
     lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
-    g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+    g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: buildStr, first: now, last: now, n: 1 };
     if (why)
         g.why = why;
     if (ctx)
@@ -2437,12 +2542,16 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj, ep
         g.stackTotal = snap.stackTotal;
     if (snap.cause)
         g.cause = snap.cause;
+    if (snap.stackSample)
+        g.stackSample = snap.stackSample;
     if (snap.ops)
         g.ops = snap.ops;
     if (snap.state)
         g.state = snap.state;
     if (snap.decision)
         g.decision = snap.decision;
+    if (snap.configuration)
+        g.configuration = snap.configuration;
     if (!lmErrorGroupAdd(store, g))
         return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
@@ -2471,7 +2580,9 @@ var LM_DIAG_V1_RECONNECT_KEYS = ['obj', 'close', 'clean', 'phase', 'tries', 'max
 function lmErrorWireOf(entries, v1Only) {
     var out = [];
     var seen = {};
-    var maxFrames = v1Only ? 5 : (typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10);
+    var schemaVer = v1Only === true ? 1 : v1Only === false ? 2 : (typeof v1Only === 'number' ? v1Only : 3);
+    var isV1 = schemaVer === 1, isV3 = schemaVer >= 3;
+    var maxFrames = isV1 ? 5 : (typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10);
     for (var i = 0; i < entries.length && out.length < 50; i++) {
         var e = entries[i];
         var g = e && e.g;
@@ -2482,16 +2593,16 @@ function lmErrorWireOf(entries, v1Only) {
         var src = cls === 'unknown' ? '-' : g.src;
         /* #264 DCE-R21b: older c9abc9403 v1 endpoint does not recognize storage.flush-failed or expanded v2 evidence/evOther */
         var rawWhy = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
-        if (v1Only && cls === 'code' && src === 'storage.flush-failed') {
+        if (isV1 && cls === 'code' && src === 'storage.flush-failed') {
             src = 'settings.save-failed';
             if (!rawWhy)
                 rawWhy = 'flush';
         }
-        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20: sample's own coherent frames, evidence, state, decision & ops */
+        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20 / DCE-22: sample's own coherent frames, evidence, stackSample, freezeSummary, state, decision & ops */
         var sampleAt = e.alt ? e.alt.at : g.at;
         var rawEv = cls === 'code' && !e.noEv && !e.evOther ? (e.alt ? e.alt.ev : g.ev) : undefined;
         var ev = rawEv;
-        if (v1Only && rawEv) {
+        if (isV1 && rawEv) {
             if (src === 'fullmap.reconnect-gave-up' || src === 'multibox.reconnect-gave-up') {
                 var cleanV1Ev = {}, hasV1Key = false;
                 for (var vi = 0; vi < LM_DIAG_V1_RECONNECT_KEYS.length; vi++) {
@@ -2507,19 +2618,22 @@ function lmErrorWireOf(entries, v1Only) {
                 ev = undefined;
             }
         }
-        var evOther = !v1Only && cls === 'code' && !!e.evOther && !ev;
+        var evOther = !isV1 && cls === 'code' && !!e.evOther && !ev;
         /* #264 DCE-R25: missing representative context must stay absent rather than inheriting primary g.ctx */
         var sampleCtx = e.alt ? e.alt.ctx : e.noEv ? g.noEvCtx : evOther ? g.evOtherCtx : g.ctx;
-        var sampleOps = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.ops : g.ops) : undefined;
-        var sampleState = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.state : g.state) : undefined;
-        var sampleDec = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.decision : g.decision) : undefined;
-        var frames = (first || (!v1Only && cls === 'code')) ? sampleAt.filter(function (f) {
+        var sampleOps = !isV1 && !e.noEv && !evOther ? (e.alt ? e.alt.ops : g.ops) : undefined;
+        var sampleState = !isV1 && !e.noEv && !evOther ? (e.alt ? e.alt.state : g.state) : undefined;
+        var sampleDec = !isV1 && !e.noEv && !evOther ? (e.alt ? e.alt.decision : g.decision) : undefined;
+        var sampleStack = isV3 && !e.noEv && !evOther ? (e.alt ? e.alt.stackSample : g.stackSample) : undefined;
+        var sampleFreeze = isV3 && !e.noEv && !evOther ? (e.alt ? e.alt.freezeSummary : g.freezeSummary) : undefined;
+        var cleanFrame = function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
-        }).slice(0, maxFrames) : [];
+        };
+        var frames = (first || (!isV1 && cls === 'code')) ? sampleAt.filter(cleanFrame).slice(0, maxFrames) : [];
         var text = first ? lmSafeErrorText(g.text) : '';
         var why = rawWhy;
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '') + '|' + (sampleState ? JSON.stringify(sampleState) : '') + '|' + (sampleDec ? JSON.stringify(sampleDec) : '');
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '') + '|' + (sampleState ? JSON.stringify(sampleState) : '') + '|' + (sampleDec ? JSON.stringify(sampleDec) : '') + '|' + (sampleStack ? JSON.stringify(sampleStack) : '');
         var known = seen[key];
         if (known) {
             e.n = Math.min(e.n, 1000000 - known.n);
@@ -2534,16 +2648,46 @@ function lmErrorWireOf(entries, v1Only) {
             var sErrType = e.alt ? e.alt.errType : g.errType;
             var sStackTotal = e.alt ? e.alt.stackTotal : g.stackTotal;
             var sCause = e.alt ? e.alt.cause : g.cause;
-            if (!v1Only && sErrType && LM_DIAG_ERR_TYPES.indexOf(sErrType) >= 0)
+            if (!isV1 && sErrType && LM_DIAG_ERR_TYPES.indexOf(sErrType) >= 0)
                 inc.errType = sErrType;
-            if (!v1Only && typeof sStackTotal === 'number' && sStackTotal > frames.length)
+            if (!isV1 && typeof sStackTotal === 'number' && sStackTotal > frames.length)
                 inc.stackTotal = sStackTotal;
-            if (!v1Only && sCause && sCause.length)
+            if (!isV1 && sCause && sCause.length)
                 inc.cause = sCause.slice(0, 2);
         }
-        else if (!v1Only && cls === 'code' && frames.length) {
+        else if (!isV1 && cls === 'code' && frames.length) {
             inc.at = frames;
         }
+        if (isV3 && sampleStack && (first || cls === 'code')) {
+            var ssClean = { kind: sampleStack.kind };
+            if (sampleStack.exceptionFrames && sampleStack.exceptionFrames.length)
+                ssClean.exceptionFrames = sampleStack.exceptionFrames.filter(cleanFrame).slice(0, maxFrames);
+            if (sampleStack.exceptionType && LM_DIAG_ERR_TYPES.indexOf(sampleStack.exceptionType) >= 0)
+                ssClean.exceptionType = sampleStack.exceptionType;
+            if (typeof sampleStack.exceptionTotal === 'number' && sampleStack.exceptionTotal > 0)
+                ssClean.exceptionTotal = Math.min(200, Math.floor(sampleStack.exceptionTotal));
+            if (sampleStack.causeFrames && sampleStack.causeFrames.length) {
+                var cfList = [];
+                for (var ci = 0; ci < sampleStack.causeFrames.length && ci < 2; ci++) {
+                    var cf = (sampleStack.causeFrames[ci] || []).filter(cleanFrame).slice(0, 5);
+                    if (cf.length)
+                        cfList.push(cf);
+                }
+                if (cfList.length)
+                    ssClean.causeFrames = cfList;
+            }
+            if (sampleStack.detectorFrames && sampleStack.detectorFrames.length)
+                ssClean.detectorFrames = sampleStack.detectorFrames.filter(cleanFrame).slice(0, maxFrames);
+            if (sampleStack.asyncOriginFrames && sampleStack.asyncOriginFrames.length)
+                ssClean.asyncOriginFrames = sampleStack.asyncOriginFrames.filter(cleanFrame).slice(0, maxFrames);
+            if (sampleStack.unavailableReason)
+                ssClean.unavailableReason = sampleStack.unavailableReason;
+            if (ssClean.kind !== 'unavailable' || ssClean.asyncOriginFrames || ssClean.unavailableReason === 'long-task-api' || (cls === 'code' && ssClean.unavailableReason === 'no-error-stack')) {
+                inc.stackSample = ssClean;
+            }
+        }
+        if (isV3 && sampleFreeze && cls === 'code')
+            inc.freezeSummary = sampleFreeze;
         if (why)
             inc.why = why;
         if (sampleCtx && LM_DIAG_CTX.test(sampleCtx))
@@ -2764,8 +2908,8 @@ function lmDiagEvidence(code, ev) {
     }
     return any ? out : undefined;
 }
-/* #264 DCE-18: capture verified first-party detection-site caller chain for typed failure boundaries once per retained sample,
- * never per frame. perf.long-task omits call stacks because PerformanceObserver callbacks run after the blocking task. */
+/* #264 DCE-18 / DCE-22: capture verified first-party original exceptions, detector call sites, and validated async initiation stacks */
+var LM_DIAG_CAPTURE_STRIP = /\s(?:lmDiagCaptureCodeCallSite|lmDiagCaptureStackSample|lmDiagAsyncOrigin|lmDiagCode)$/;
 function lmDiagCaptureCodeCallSite(code) {
     if (code === 'perf.long-task')
         return [];
@@ -2775,7 +2919,7 @@ function lmDiagCaptureCodeCallSite(code) {
             return [];
         var host = String((typeof location !== 'undefined' && location.host) || '');
         var parsed = lmParseStackMeta(raw, host).frames;
-        while (parsed.length && /\s(?:lmDiagCaptureCodeCallSite|lmDiagCode)$/.test(parsed[0] || ''))
+        while (parsed.length && LM_DIAG_CAPTURE_STRIP.test(parsed[0] || ''))
             parsed.shift();
         var max = typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10;
         return parsed.slice(0, max);
@@ -2784,22 +2928,119 @@ function lmDiagCaptureCodeCallSite(code) {
         return [];
     }
 }
-function lmDiagCodeNeedsStack(g, ev) {
+function lmDiagAsyncOrigin(owner, operation, ep) {
+    if (typeof lmDiagState === 'undefined' || !lmDiagState.on)
+        return null;
+    if (LM_DIAG_OP_OWNERS.indexOf(owner) < 0 || typeof operation !== 'string' || !operation)
+        return null;
+    try {
+        var raw = String((new Error('diag-origin')).stack || '');
+        if (!raw)
+            return null;
+        var host = String((typeof location !== 'undefined' && location.host) || '');
+        var frames = lmParseStackMeta(raw, host).frames;
+        while (frames.length && LM_DIAG_CAPTURE_STRIP.test(frames[0] || ''))
+            frames.shift();
+        if (!frames.length)
+            return null;
+        return Object.freeze({
+            ep: typeof ep === 'number' && ep > 0 ? ep : 0,
+            consentGen: lmDiagState.gen,
+            startedAt: Date.now(),
+            owner: owner,
+            operation: operation,
+            frames: Object.freeze(frames.slice(0, typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10))
+        });
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmDiagCaptureStackSample(code, origin, ep) {
+    var host = String((typeof location !== 'undefined' && location.host) || '');
+    var out = { kind: 'unavailable' };
+    var hasErrObj = false;
+    try {
+        var err = origin && origin.error;
+        if (err && typeof err === 'object') {
+            hasErrObj = true;
+            var raw = err.stack;
+            if (typeof raw === 'string' && raw) {
+                var parsed = lmParseStackMeta(raw, host);
+                if (parsed.frames.length) {
+                    out.kind = 'caught-exception';
+                    out.exceptionFrames = parsed.frames;
+                    out.exceptionTotal = parsed.totalFrames;
+                    var et = lmErrorClass(err, raw);
+                    if (et)
+                        out.exceptionType = et;
+                    var cMeta = lmErrorCausesMeta(err, host);
+                    if (cMeta.causeFrames && cMeta.causeFrames.length)
+                        out.causeFrames = cMeta.causeFrames;
+                }
+            }
+        }
+        else if (err !== undefined && err !== null) {
+            hasErrObj = true;
+        }
+    }
+    catch (_eErr) { }
+    if (code !== 'perf.long-task') {
+        var det = lmDiagCaptureCodeCallSite(code);
+        if (det.length) {
+            out.detectorFrames = det;
+            if (out.kind === 'unavailable')
+                out.kind = 'detection-site';
+        }
+    }
+    else if (out.kind === 'unavailable') {
+        out.unavailableReason = 'long-task-api';
+    }
+    try {
+        var tok = origin && origin.asyncOrigin;
+        var st = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
+        if (tok && st && st.on && tok.consentGen === st.gen &&
+            (Date.now() - tok.startedAt) <= LM_DIAG_CAUSAL_TTL_MS &&
+            (!ep || !tok.ep || tok.ep === ep) &&
+            Array.isArray(tok.frames) && tok.frames.length) {
+            out.asyncOriginFrames = tok.frames.slice(0, typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10);
+        }
+    }
+    catch (_eAo) { }
+    if (out.kind === 'unavailable' && !out.unavailableReason) {
+        out.unavailableReason = hasErrObj ? 'no-error-stack' : 'browser-no-stack';
+    }
+    return out;
+}
+function lmDiagCodeNeedsStack(g, ev, origin) {
     if (!g || g.rearm)
         return true;
-    if (!ev)
-        return false;
+    var list = g.alt || [];
+    var hasRoom = list.length < (typeof LM_ERROR_SAMPLES_MAX === 'number' ? LM_ERROR_SAMPLES_MAX : 3);
+    if (origin && origin.error) {
+        if (hasRoom)
+            return true;
+        var c = g.n + 1;
+        return (c & (c - 1)) === 0;
+    }
+    if (origin && origin.freeze)
+        return true;
+    if (!ev) {
+        if (!hasRoom)
+            return false;
+        var nextN = g.n + 1;
+        return nextN <= 8 || (nextN & (nextN - 1)) === 0;
+    }
     var shape = lmErrorShape([], ev);
     if (g.ev && lmErrorShape([], g.ev) === shape)
-        return false;
-    var list = g.alt || [];
+        return true;
     for (var i = 0; i < list.length; i++) {
         if (list[i] && list[i].shape === shape)
             return false;
     }
-    return list.length < (typeof LM_ERROR_SAMPLES_MAX === 'number' ? LM_ERROR_SAMPLES_MAX : 3);
+    return hasRoom;
 }
-function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
+function lmDiagCode(code, why, extra, evidence, ep, ownerState, origin) {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
             return;
@@ -2817,10 +3058,27 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
         var ctx = diagOn ? lmDiagCtx(extra) : undefined;
         var opKey = lmDiagOpKeyOf(code);
         var defaultSubj = code.indexOf('multibox.') === 0 ? 'unit' : (code.split('.')[0] || 'main');
-        var snap = diagOn ? lmDiagCaptureCoherent(opKey, defaultSubj, true, undefined, undefined, undefined, ep, ownerState) : {};
         var g = store.byKey[key];
-        var codeAt = diagOn && typeof lmDiagCaptureCodeCallSite === 'function' && lmDiagCodeNeedsStack(g, ev) ? lmDiagCaptureCodeCallSite(code) : [];
-        /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / DCE-18 / #254 BGI-R32: coherent domain-scoped sample capture */
+        var needStack = diagOn && lmDiagCodeNeedsStack(g, ev, origin);
+        var stackSample = needStack ? lmDiagCaptureStackSample(code, origin, ep) : undefined;
+        var codeAt = stackSample ? (stackSample.exceptionFrames && stackSample.exceptionFrames.length ? stackSample.exceptionFrames : stackSample.detectorFrames || []) : [];
+        var snap = diagOn ? lmDiagCaptureCoherent(opKey, defaultSubj, true, undefined, undefined, undefined, ep, ownerState) : {};
+        if (stackSample) {
+            snap.stackSample = stackSample;
+            if (stackSample.exceptionType)
+                snap.errType = stackSample.exceptionType;
+            if (stackSample.exceptionTotal)
+                snap.stackTotal = stackSample.exceptionTotal;
+        }
+        if (diagOn && origin && origin.freeze)
+            snap.freezeSummary = origin.freeze;
+        if (diagOn && needStack && typeof lmBuildDiagnosticConfiguration === 'function') {
+            var cfgSnap = lmBuildDiagnosticConfiguration();
+            if (cfgSnap)
+                snap.configuration = cfgSnap.config;
+        }
+        var buildStr = lmDiagBuildString();
+        /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / DCE-18 / DCE-22 / #254 BGI-R32: coherent domain-scoped sample capture */
         if (g) {
             g.n++;
             g.last = now;
@@ -2848,10 +3106,22 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
                     g.decision = snap.decision;
                 else
                     delete g.decision;
-                g.build = String(window.OgVer || '');
+                if (snap.stackSample)
+                    g.stackSample = snap.stackSample;
+                else
+                    delete g.stackSample;
+                if (snap.freezeSummary)
+                    g.freezeSummary = snap.freezeSummary;
+                else
+                    delete g.freezeSummary;
+                if (snap.configuration)
+                    g.configuration = snap.configuration;
+                else
+                    delete g.configuration;
+                g.build = buildStr;
                 return;
             }
-            if (ev)
+            if (ev || codeAt.length || (stackSample && stackSample.exceptionFrames && stackSample.exceptionFrames.length))
                 lmErrorGroupSample(g, codeAt, ev, ctx, snap);
             else if (g.ev) {
                 g.noEv = (g.noEv || 0) + 1;
@@ -2860,7 +3130,7 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
             }
             return;
         }
-        var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: codeAt, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+        var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: codeAt, build: buildStr, first: now, last: now, n: 1 };
         if (w)
             ng.why = w;
         if (ev)
@@ -2873,6 +3143,12 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
             ng.state = snap.state;
         if (snap.decision)
             ng.decision = snap.decision;
+        if (snap.stackSample)
+            ng.stackSample = snap.stackSample;
+        if (snap.freezeSummary)
+            ng.freezeSummary = snap.freezeSummary;
+        if (snap.configuration)
+            ng.configuration = snap.configuration;
         lmErrorGroupAdd(store, ng);
     }
     catch (e) { }
@@ -2891,6 +3167,7 @@ window.lmDiagCode = lmDiagCode;
  * reporting session id is made for each page and each switch-on (no account, no device id). A delivery at a
  * page close or a crash is not guaranteed. */
 var LM_DIAG_ENDPOINT = 'https://api.legendmod.ml/diag/v1/report';
+var LM_DIAG_CONFIG_ENDPOINT = 'https://api.legendmod.ml/diag/v1/config';
 /* the consent key of the old opt-in (it only ever held a "yes"; off removed it): removed at load */
 var LM_DIAG_CONSENT_KEY = 'lmDiagConsent';
 var LM_DIAG_INTERVAL_MS = 60000;
@@ -2900,8 +3177,10 @@ var LM_DIAG_RETRIES = 3;
 var LM_DIAG_TIMEOUT_MS = 15000;
 var lmDiagState = {
     on: false, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
-    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 2, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
+    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 3, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
 };
+var _lmDiagCfgCache = null;
+var _lmDiagSentConfigs = {};
 function lmDiagRandom(n) {
     var abc = 'abcdefghijklmnopqrstuvwxyz0123456789', out = '';
     var c = typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function' ? crypto : null;
@@ -3007,7 +3286,53 @@ function lmDiagSafeSettingVal(key, val, def, schema) {
     }
     return undefined;
 }
-function lmDiagSettingsSnapshot() {
+function lmDiagConfigDigest(text) {
+    var h1 = 2166136261, h2 = 2166136261;
+    for (var i = 0; i < text.length; i++) {
+        var c = text.charCodeAt(i);
+        h1 ^= c;
+        h1 = Math.imul(h1, 16777619) >>> 0;
+        h2 ^= (c + i) & 0xffff;
+        h2 = Math.imul(h2, 16777619) >>> 0;
+    }
+    return ('00000000' + h1.toString(16)).slice(-8) + ('00000000' + h2.toString(16)).slice(-8);
+}
+function lmDiagParseJson(raw) {
+    try {
+        if (!raw || typeof raw !== 'string')
+            return null;
+        return JSON.parse(raw);
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmDiagStoreGet() {
+    try {
+        var st = window.lmStore || (typeof window.localStorage !== 'undefined' ? window.localStorage : null);
+        return st && typeof st.getItem === 'function' ? st : null;
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmDiagSafeThemeVal(_key, val, def, rule) {
+    if (typeof def === 'boolean')
+        return typeof val === 'boolean' ? val : undefined;
+    if (typeof def === 'number')
+        return typeof val === 'number' && Number.isFinite(val) && Math.abs(val) <= 1e7 ? val : undefined;
+    if (typeof def === 'string') {
+        if (typeof val !== 'string' || val.length > 60)
+            return undefined;
+        var rObj = rule;
+        if (rObj && Array.isArray(rObj.choices) && rObj.choices.indexOf(val) >= 0)
+            return val;
+        if (rObj && rObj.color && /^(?:#[0-9a-f]{3,8}|rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\))$/i.test(val))
+            return val;
+    }
+    return undefined;
+}
+function lmBuildDiagnosticConfiguration() {
     try {
         var defs = typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS : null;
         var effObj = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
@@ -3015,37 +3340,347 @@ function lmDiagSettingsSnapshot() {
             return undefined;
         var schema = typeof LM_SETTINGS_SCHEMA !== 'undefined' ? LM_SETTINGS_SCHEMA : undefined;
         var savedObj = typeof lmSettingsUserView === 'function' ? lmSettingsUserView() : effObj;
+        var heldObj = typeof lmSettingsHeldSnapshot === 'function' ? lmSettingsHeldSnapshot() : {};
         var effective = {};
         var savedDiff = {};
         var nonDefault = {};
-        var count = 0;
+        var omittedSet = {};
+        var overridesOut = {};
+        var sTotal = 0, sIncl = 0, sExcl = 0;
         for (var k in defs) {
             if (!Object.prototype.hasOwnProperty.call(defs, k) || !/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(k))
                 continue;
+            sTotal++;
             var defVal = defs[k];
             var ev = lmDiagSafeSettingVal(k, effObj[k], defVal, schema);
-            if (ev === undefined)
+            if (ev === undefined) {
+                omittedSet[k] = typeof defVal === 'string' && !(schema && schema[k] && Array.isArray(schema[k].choices)) ? 'private-or-freeform' : 'invalid';
+                sExcl++;
                 continue;
+            }
             effective[k] = ev;
-            count++;
+            sIncl++;
             if (ev !== defVal)
                 nonDefault[k] = ev;
             var sv = lmDiagSafeSettingVal(k, savedObj ? savedObj[k] : undefined, defVal, schema);
             if (sv !== undefined && sv !== ev)
                 savedDiff[k] = sv;
+            var h = heldObj && Object.prototype.hasOwnProperty.call(heldObj, k) ? heldObj[k] : undefined;
+            if (h && typeof h.owner === 'string' && /^[A-Za-z0-9_.-]{1,32}$/.test(h.owner)) {
+                var hf = lmDiagSafeSettingVal(k, h.forced, defVal, schema);
+                if (hf !== undefined) {
+                    var ho = { owner: h.owner, forced: hf };
+                    var hu = lmDiagSafeSettingVal(k, h.user, defVal, schema);
+                    if (hu !== undefined)
+                        ho.user = hu;
+                    if (h.lock === true)
+                        ho.lock = true;
+                    overridesOut[k] = ho;
+                }
+            }
         }
-        if (!count)
+        if (!sIncl)
             return undefined;
-        var snap = { effective: effective };
+        var setSection = {
+            effective: effective,
+            coverage: { schemaKeys: sTotal, included: sIncl, excluded: sExcl }
+        };
         if (Object.keys(savedDiff).length)
-            snap.savedDiff = savedDiff;
+            setSection.savedDiff = savedDiff;
         if (Object.keys(nonDefault).length)
-            snap.nonDefault = nonDefault;
-        return snap;
+            setSection.nonDefault = nonDefault;
+        if (Object.keys(overridesOut).length)
+            setSection.overrides = overridesOut;
+        if (Object.keys(omittedSet).length)
+            setSection.omitted = omittedSet;
+        var capSrc = {
+            settings: 'live',
+            theme: 'unavailable',
+            hotkeys: 'unavailable',
+            gamepad: 'unavailable',
+            hud: 'unavailable',
+            mobile: 'unavailable',
+            extras: 'stored'
+        };
+        var config = { version: 1, captureSource: capSrc, settings: setSection };
+        /* #264 DCE-21: Theme snapshot from LM_THEME_DEFAULTS / LM_THEME_SCHEMA / LMThemeWorkshop.cleanThemeView(defaultSettings) */
+        var tDefs = typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null;
+        var tLive = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+        var tSchema = typeof LM_THEME_SCHEMA !== 'undefined' ? LM_THEME_SCHEMA : undefined;
+        if (tDefs && tLive) {
+            capSrc['theme'] = 'live';
+            var tw = window.LMThemeWorkshop;
+            var tChosenObj = (tw && typeof tw.cleanThemeView === 'function' ? tw.cleanThemeView(tLive) : tLive);
+            var tChosen = {};
+            var tEffDiff = {};
+            var tOmit = {};
+            var tFlags = {};
+            var tTotal = 0, tIncl = 0, tExcl = 0;
+            for (var tk in tDefs) {
+                if (!Object.prototype.hasOwnProperty.call(tDefs, tk) || !/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(tk))
+                    continue;
+                tTotal++;
+                var tDefVal = tDefs[tk];
+                var tRule = tSchema && Object.prototype.hasOwnProperty.call(tSchema, tk) ? tSchema[tk] : undefined;
+                var tc = lmDiagSafeThemeVal(tk, tChosenObj ? tChosenObj[tk] : undefined, tDefVal, tRule);
+                if (tc === undefined) {
+                    tOmit[tk] = 'private-or-freeform';
+                    tExcl++;
+                    var rawVal = tChosenObj ? tChosenObj[tk] : undefined;
+                    if (typeof rawVal === 'string' && rawVal && rawVal !== tDefVal) {
+                        if (tk === 'menuBg')
+                            tFlags['hasCustomMenuBg'] = true;
+                        else if (tk === 'customBackground')
+                            tFlags['hasCustomBackground'] = true;
+                        else if (tk === 'customCursor')
+                            tFlags['hasCustomCursor'] = true;
+                        else if (/^hud.*Image$/.test(tk))
+                            tFlags['hasHudImages'] = true;
+                        else if (/^hud.*Title$/.test(tk))
+                            tFlags['hasHudTitles'] = true;
+                    }
+                    continue;
+                }
+                tChosen[tk] = tc;
+                tIncl++;
+                var te = lmDiagSafeThemeVal(tk, tLive[tk], tDefVal, tRule);
+                if (te !== undefined && te !== tc)
+                    tEffDiff[tk] = te;
+            }
+            if (tIncl) {
+                var thOut = {
+                    coverage: { schemaKeys: tTotal, included: tIncl, excluded: tExcl },
+                    chosen: tChosen
+                };
+                if (Object.keys(tEffDiff).length)
+                    thOut.effectiveDiff = tEffDiff;
+                if (Object.keys(tOmit).length)
+                    thOut.omitted = tOmit;
+                if (Object.keys(tFlags).length)
+                    thOut.flags = tFlags;
+                config.theme = thOut;
+            }
+        }
+        /* #264 DCE-21: Hotkeys (validated key tokens + registered commands only; never typed command strings) */
+        if (typeof hotkeys !== 'undefined' && hotkeys && typeof hotkeys === 'object') {
+            capSrc['hotkeys'] = 'live';
+            var hkCmds = typeof hotkeysCommand !== 'undefined' && hotkeysCommand ? hotkeysCommand : null;
+            var hkBindings = {};
+            var hkKnown = hkCmds ? Object.keys(hkCmds) : [];
+            var boundByCmd = {};
+            var hkKeys = Object.keys(hotkeys);
+            for (var hi = 0; hi < hkKeys.length && hi < 200; hi++) {
+                var keyTok = hkKeys[hi];
+                var cmdId = hotkeys[keyTok];
+                if (typeof cmdId !== 'string' || !/^[A-Za-z0-9_-]{1,48}$/.test(cmdId))
+                    continue;
+                if (hkCmds && !Object.prototype.hasOwnProperty.call(hkCmds, cmdId) && cmdId.indexOf('spec-') !== 0)
+                    continue;
+                var cleanKey = /^spec-/.test(keyTok) ? (typeof cmdId === 'string' && /^[A-Za-z0-9 _+.*\/-]{1,24}$/.test(cmdId) ? cmdId : '') : (/^[A-Za-z0-9 _+.*\/-]{1,24}$/.test(keyTok) ? keyTok : '');
+                if (!cleanKey)
+                    continue;
+                if (keyTok.indexOf('spec-') === 0) {
+                    hkBindings[keyTok] = cleanKey;
+                }
+                else {
+                    hkBindings[cmdId] = cleanKey;
+                    boundByCmd[cmdId] = true;
+                }
+            }
+            var hkUnbound = [];
+            for (var ki = 0; ki < hkKnown.length && hkUnbound.length < 60; ki++) {
+                var kc = hkKnown[ki];
+                if (/^[A-Za-z0-9_-]{1,48}$/.test(kc) && !boundByCmd[kc])
+                    hkUnbound.push(kc);
+            }
+            var hkOut = { bindings: hkBindings, knownCount: hkKnown.length };
+            if (hkUnbound.length)
+                hkOut.unbound = hkUnbound;
+            config.hotkeys = hkOut;
+        }
+        var stCfg = lmDiagStoreGet();
+        /* #264 DCE-21: Gamepad mapping (live owner if loaded, else validated stored copy without forced init) */
+        var padRaw = window.LMGamepad && typeof window.LMGamepad.getMap === 'function' ? window.LMGamepad.getMap() : null;
+        if (padRaw)
+            capSrc['gamepad'] = 'live';
+        else {
+            var storedPad = lmDiagParseJson(stCfg ? stCfg.getItem('lmGamepad') : null);
+            if (storedPad && storedPad.map && typeof storedPad.map === 'object') {
+                padRaw = storedPad.map;
+                capSrc['gamepad'] = 'stored';
+            }
+        }
+        if (padRaw && typeof padRaw === 'object' && !Array.isArray(padRaw)) {
+            var padOut = {};
+            for (var pb in padRaw) {
+                if (!/^\d{1,2}$/.test(pb))
+                    continue;
+                var pa = padRaw[pb];
+                if (typeof pa === 'string' && /^(?:none|menu|hk-[A-Za-z0-9_-]{1,40}|split|feed|doubleSplit|split16|multiboxSwap|respawn)$/.test(pa)) {
+                    padOut[pb] = pa;
+                }
+            }
+            if (Object.keys(padOut).length)
+                config.gamepad = padOut;
+        }
+        /* #264 DCE-21: HUD layout geometry & prefs (no private layout names) */
+        var hudStore = lmDiagParseJson(stCfg ? stCfg.getItem('lmHudLayouts') : null);
+        if (hudStore && Array.isArray(hudStore.list)) {
+            capSrc['hud'] = window.LMHudEditor ? 'live' : 'stored';
+            var actName = typeof hudStore.active === 'string' ? hudStore.active : '';
+            var hudOut = { hasActiveLayout: !!actName, layoutCount: Math.min(20, hudStore.list.length) };
+            if (hudStore.prefs && typeof hudStore.prefs === 'object') {
+                hudOut.prefs = {};
+                if (typeof hudStore.prefs.snap === 'boolean')
+                    hudOut.prefs.snap = hudStore.prefs.snap;
+                if (typeof hudStore.prefs.grid === 'number' && Number.isFinite(hudStore.prefs.grid))
+                    hudOut.prefs.grid = Math.max(0, Math.min(64, Math.round(hudStore.prefs.grid)));
+            }
+            if (actName) {
+                for (var li = 0; li < hudStore.list.length; li++) {
+                    var le = hudStore.list[li];
+                    if (le && le.name === actName && le.c && typeof le.c === 'object') {
+                        var boxes = {};
+                        for (var bk in le.c) {
+                            if (!/^[a-zA-Z][a-zA-Z0-9]{0,24}$/.test(bk))
+                                continue;
+                            var bv = le.c[bk];
+                            if (!bv || typeof bv !== 'object')
+                                continue;
+                            var bo = {};
+                            if (bv['h'] === 'l' || bv['h'] === 'r' || bv['h'] === 'c')
+                                bo.h = bv['h'];
+                            if (typeof bv['x'] === 'number' && Number.isFinite(bv['x']))
+                                bo.x = Math.round(bv['x']);
+                            if (bv['v'] === 't' || bv['v'] === 'b' || bv['v'] === 'c')
+                                bo.v = bv['v'];
+                            if (typeof bv['y'] === 'number' && Number.isFinite(bv['y']))
+                                bo.y = Math.round(bv['y']);
+                            if (typeof bv['s'] === 'number' && Number.isFinite(bv['s']))
+                                bo.s = Math.round(bv['s'] * 1000) / 1000;
+                            if (bv['lock'] === true)
+                                bo.lock = true;
+                            if (bv['hide'] === true)
+                                bo.hide = true;
+                            if (Object.keys(bo).length)
+                                boxes[bk] = bo;
+                        }
+                        if (Object.keys(boxes).length)
+                            hudOut.boxes = boxes;
+                        break;
+                    }
+                }
+            }
+            config.hud = hudOut;
+        }
+        /* #264 DCE-21: Mobile prefs & current touch geometry (no named layout strings) */
+        var mPrefs = lmDiagParseJson(stCfg ? stCfg.getItem('lm-mobile-prefs') : null);
+        var mLay = lmDiagParseJson(stCfg ? stCfg.getItem('lm-mobile-layouts') : null);
+        if (mPrefs || mLay) {
+            capSrc['mobile'] = 'stored';
+            var mobOut = {};
+            if (mPrefs && typeof mPrefs === 'object' && !Array.isArray(mPrefs)) {
+                var mp = {};
+                for (var pk in mPrefs) {
+                    if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(pk))
+                        continue;
+                    var pv = mPrefs[pk];
+                    if (typeof pv === 'boolean' || (typeof pv === 'number' && Number.isFinite(pv)) || (typeof pv === 'string' && /^[A-Za-z0-9_-]{1,24}$/.test(pv)))
+                        mp[pk] = pv;
+                }
+                if (Object.keys(mp).length)
+                    mobOut.prefs = mp;
+            }
+            if (mLay && typeof mLay === 'object') {
+                if (mLay.named && typeof mLay.named === 'object' && !Array.isArray(mLay.named))
+                    mobOut.namedCount = Math.min(20, Object.keys(mLay.named).length);
+                var curOri = mLay.current && (mLay.current.landscape || mLay.current.portrait);
+                if (curOri && curOri.controls && typeof curOri.controls === 'object') {
+                    var mc = {};
+                    for (var cid in curOri.controls) {
+                        if (!/^[a-zA-Z0-9]{1,20}$/.test(cid))
+                            continue;
+                        var ce = curOri.controls[cid];
+                        if (ce && typeof ce['cx'] === 'number' && Number.isFinite(ce['cx']) && typeof ce['cy'] === 'number' && Number.isFinite(ce['cy'])) {
+                            var ctrlObj = { cx: Math.round(ce['cx'] * 1000) / 1000, cy: Math.round(ce['cy'] * 1000) / 1000 };
+                            if (typeof ce['w'] === 'number' && Number.isFinite(ce['w']))
+                                ctrlObj.w = Math.round(ce['w'] * 1000) / 1000;
+                            if (typeof ce['h'] === 'number' && Number.isFinite(ce['h']))
+                                ctrlObj.h = Math.round(ce['h'] * 1000) / 1000;
+                            mc[cid] = ctrlObj;
+                        }
+                    }
+                    if (Object.keys(mc).length)
+                        mobOut.currentControls = mc;
+                }
+            }
+            if (Object.keys(mobOut).length)
+                config.mobile = mobOut;
+        }
+        /* #264 DCE-21: Other feature preferences (strict scalar/enum projection; zero watch names, replay ghosts, prefixes, or skins) */
+        var extOut = {};
+        var langRaw = stCfg ? stCfg.getItem('lang') : null;
+        if (langRaw && /^(?:default|[A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)$/.test(langRaw))
+            extOut['lang'] = langRaw;
+        var spfxRaw = stCfg ? stCfg.getItem('isActualUsingSpecialEffectsSkin') : null;
+        if (spfxRaw && /^[A-Za-z0-9_]{1,32}(?:;[A-Za-z0-9_]{1,32})?$/.test(spfxRaw))
+            extOut['specialEffect'] = spfxRaw;
+        var radRaw = lmDiagParseJson(stCfg ? stCfg.getItem('lmRadialMenu') : null);
+        if (radRaw && Array.isArray(radRaw.items)) {
+            var radItems = radRaw.items.filter(function (x) { return typeof x === 'string' && /^hk-[A-Za-z0-9_-]{1,40}$/.test(x); }).slice(0, 16);
+            if (radItems.length)
+                extOut['radialMenu'] = radItems;
+        }
+        var notifRaw = lmDiagParseJson(stCfg ? stCfg.getItem('lmNotificationPrefs') : null);
+        if (notifRaw && notifRaw.muted && typeof notifRaw.muted === 'object') {
+            var mutedList = Object.keys(notifRaw.muted).filter(function (k) { return /^[a-zA-Z0-9_-]{1,24}$/.test(k) && !!notifRaw.muted[k]; }).slice(0, 20);
+            if (mutedList.length)
+                extOut['mutedNotifications'] = mutedList;
+        }
+        var slotsRaw = lmDiagParseJson(stCfg ? stCfg.getItem('lmMbProfileSlots') : null);
+        if (slotsRaw && Array.isArray(slotsRaw.slots)) {
+            extOut['mbProfileSlots'] = slotsRaw.slots.slice(0, 6).map(function (x) { return typeof x === 'number' && x >= 0 && x < 1000 && Math.floor(x) === x ? x : null; });
+        }
+        var pCfg = lmDiagParseJson(stCfg ? stCfg.getItem('lmPracticeCfg') : null);
+        if (pCfg && typeof pCfg === 'object' && !Array.isArray(pCfg)) {
+            var pSafe = {};
+            for (var pk2 in pCfg) {
+                if (!/^[a-zA-Z0-9_-]{1,24}$/.test(pk2))
+                    continue;
+                var pv2 = pCfg[pk2];
+                if (typeof pv2 === 'boolean' || (typeof pv2 === 'number' && Number.isFinite(pv2)))
+                    pSafe[pk2] = pv2;
+            }
+            if (Object.keys(pSafe).length)
+                extOut['practiceCfg'] = pSafe;
+        }
+        var twRaw = lmDiagParseJson(stCfg ? stCfg.getItem('lmThemeWorkshop') : null);
+        if (twRaw && Array.isArray(twRaw.themes))
+            extOut['themeWorkshopPresetCount'] = Math.min(100, twRaw.themes.length);
+        if ((stCfg ? stCfg.getItem('lmPresetUndo') : null) !== null)
+            extOut['hasPresetUndo'] = true;
+        if (Object.keys(extOut).length)
+            config.extras = extOut;
+        var hash = lmDiagConfigDigest(JSON.stringify(config));
+        if (_lmDiagCfgCache && _lmDiagCfgCache.hash === hash)
+            return _lmDiagCfgCache;
+        return (_lmDiagCfgCache = { hash: hash, config: config });
     }
     catch (e) {
         return undefined;
     }
+}
+function lmDiagSettingsSnapshot() {
+    var built = lmBuildDiagnosticConfiguration();
+    if (!built)
+        return undefined;
+    var s = built.config.settings;
+    var out = { effective: s.effective };
+    if (s.savedDiff)
+        out.savedDiff = s.savedDiff;
+    if (s.nonDefault)
+        out.nonDefault = s.nonDefault;
+    return out;
 }
 function lmDiagBuildString() {
     var v = window.OgVer;
@@ -3102,32 +3737,64 @@ function lmDiagBuild() {
         return null;
     if (!st.session)
         st.session = lmDiagRandom(16);
-    var id = lmDiagRandom(24), env = lmDiagEnv(), wireVer = st.schemaCap === 1 ? 1 : 2, v1Only = wireVer === 1;
-    var settingsSnap = !v1Only && typeof lmDiagSettingsSnapshot === 'function' ? lmDiagSettingsSnapshot() : undefined;
-    var encodeBatch = function (incList, cfg) {
+    var id = lmDiagRandom(24), env = lmDiagEnv();
+    var wireVer = st.schemaCap === 1 ? 1 : st.schemaCap === 2 ? 2 : 3;
+    var capturedCfg;
+    for (var pi = 0; pi < parts.length; pi++) {
+        var pt = parts[pi];
+        var pc = pt.alt && pt.alt.configuration ? pt.alt.configuration : pt.g.configuration;
+        if (pc) {
+            capturedCfg = pc;
+            break;
+        }
+    }
+    var cfgPair = wireVer >= 2 ? (capturedCfg ? { hash: lmDiagConfigDigest(JSON.stringify(capturedCfg)), config: capturedCfg } : lmBuildDiagnosticConfiguration()) : undefined;
+    var settingsSnap = wireVer === 2 && cfgPair ? {
+        effective: cfgPair.config.settings.effective,
+        ...(cfgPair.config.settings.savedDiff ? { savedDiff: cfgPair.config.settings.savedDiff } : {}),
+        ...(cfgPair.config.settings.nonDefault ? { nonDefault: cfgPair.config.settings.nonDefault } : {})
+    } : undefined;
+    var encodeBatch = function (incList, cfgObj, cfgHash, setLegacy) {
         var payload = { v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: incList, dropped: dropped };
-        if (cfg)
-            payload['settings'] = cfg;
+        if (wireVer >= 3) {
+            if (cfgHash)
+                payload['configHash'] = cfgHash;
+            if (cfgObj)
+                payload['configuration'] = cfgObj;
+        }
+        else if (wireVer === 2 && setLegacy) {
+            payload['settings'] = setLegacy;
+        }
         return JSON.stringify(payload);
     };
     for (;;) {
-        var incidents = lmErrorWireOf(parts, v1Only);
-        var body = encodeBatch(incidents, settingsSnap);
-        if (body.length <= LM_DIAG_MAX_BYTES)
-            return { id: id, body: body, parts: parts, dropped: dropped };
+        var incidents = lmErrorWireOf(parts, wireVer);
+        var body = wireVer >= 3
+            ? encodeBatch(incidents, cfgPair ? cfgPair.config : undefined, cfgPair ? cfgPair.hash : undefined)
+            : encodeBatch(incidents, undefined, undefined, settingsSnap);
+        if (body.length <= LM_DIAG_MAX_BYTES) {
+            return { id: id, body: body, parts: parts, dropped: dropped, ...(cfgPair ? { configHash: cfgPair.hash, configuration: cfgPair.config } : {}) };
+        }
+        if (wireVer >= 3 && cfgPair) {
+            /* #264 DCE-21: keep /report <= 16 KiB by referencing configHash (uploaded once via bounded /diag/v1/config) */
+            var hashOnlyBody = encodeBatch(incidents, undefined, cfgPair.hash);
+            if (hashOnlyBody.length <= LM_DIAG_MAX_BYTES) {
+                return { id: id, body: hashOnlyBody, parts: parts, dropped: dropped, configHash: cfgPair.hash, configuration: cfgPair.config };
+            }
+        }
         if (parts.length <= 1) {
-            if (settingsSnap && (settingsSnap.nonDefault || settingsSnap.savedDiff)) {
+            if (wireVer === 2 && settingsSnap && (settingsSnap.nonDefault || settingsSnap.savedDiff)) {
                 var slimSettings = { effective: {} };
                 if (settingsSnap.nonDefault)
                     slimSettings.nonDefault = settingsSnap.nonDefault;
                 if (settingsSnap.savedDiff)
                     slimSettings.savedDiff = settingsSnap.savedDiff;
-                body = encodeBatch(incidents, slimSettings);
+                body = encodeBatch(incidents, undefined, undefined, slimSettings);
                 if (body.length <= LM_DIAG_MAX_BYTES)
                     return { id: id, body: body, parts: parts, dropped: dropped };
             }
-            if (settingsSnap) {
-                body = encodeBatch(incidents, undefined);
+            if (wireVer === 2 && settingsSnap) {
+                body = encodeBatch(incidents, undefined, undefined, undefined);
                 if (body.length <= LM_DIAG_MAX_BYTES)
                     return { id: id, body: body, parts: parts, dropped: dropped };
             }
@@ -3136,11 +3803,13 @@ function lmDiagBuild() {
                 delete slim['ops'];
                 delete slim['state'];
                 delete slim['decision'];
-                body = encodeBatch([slim], undefined);
+                delete slim['stackSample'];
+                delete slim['freezeSummary'];
+                body = encodeBatch([slim], undefined, wireVer >= 3 && cfgPair ? cfgPair.hash : undefined, undefined);
             }
             if (body.length > LM_DIAG_MAX_BYTES)
                 return null;
-            return { id: id, body: body, parts: parts, dropped: dropped };
+            return { id: id, body: body, parts: parts, dropped: dropped, ...(wireVer >= 3 && cfgPair ? { configHash: cfgPair.hash, configuration: cfgPair.config } : {}) };
         }
         parts.pop();
     }
@@ -3231,12 +3900,29 @@ function lmDiagFlush() {
             return;
         if (status === 202) {
             st.stats.sent++;
+            if (b.configHash && b.configuration && b.body.indexOf('"configuration":') < 0 && !_lmDiagSentConfigs[b.configHash] && typeof fetch === 'function') {
+                var cfgHash = b.configHash;
+                var cfgPayload = JSON.stringify({ v: 3, session: st.session, build: lmDiagBuildString(), configHash: cfgHash, configuration: b.configuration });
+                if (cfgPayload.length <= 32000) {
+                    _lmDiagSentConfigs[cfgHash] = 1;
+                    try {
+                        var cInit = { method: 'POST', body: cfgPayload, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', mode: 'cors', headers: { 'content-type': 'text/plain' } };
+                        if (ctrl)
+                            cInit.signal = ctrl.signal;
+                        fetch(LM_DIAG_CONFIG_ENDPOINT, cInit).catch(function () { if (gen === st.gen)
+                            delete _lmDiagSentConfigs[cfgHash]; });
+                    }
+                    catch (eCfg) {
+                        delete _lmDiagSentConfigs[cfgHash];
+                    }
+                }
+            }
             lmDiagSettle(b);
             return;
         }
-        /* #264 DCE-R21: if an un-upgraded v1 VPS rejects a v2 batch (400), downgrade cleanly once per session and retry in v1 format */
-        if (status === 400 && st.schemaCap !== 1 && b.body.indexOf('"v":2') >= 0) {
-            st.schemaCap = 1;
+        /* #264 DCE-R21: if an un-upgraded VPS rejects v3/v2 batches (400), downgrade schema capability step by step and retry */
+        if (status === 400 && st.schemaCap !== 1 && (b.body.indexOf('"v":3') >= 0 || b.body.indexOf('"v":2') >= 0)) {
+            st.schemaCap = b.body.indexOf('"v":3') >= 0 ? 2 : 1;
             st.pending = null;
             st.tries = 0;
             st.retryAt = 0;
@@ -3422,6 +4108,9 @@ function lmDiagStop() {
             lmErrorGroupSettled(g);
     }
     lmErrorGroupMemo.last = null;
+    _lmDiagCfgCache = null;
+    for (var sck in _lmDiagSentConfigs)
+        delete _lmDiagSentConfigs[sck];
     if (typeof lmDiagClearCausalBuffers === 'function')
         lmDiagClearCausalBuffers();
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
@@ -3473,6 +4162,9 @@ window.lmDiag = {
     ep: lmDiagBeginEp,
     bucketMs: lmDiagBucketMs,
     stateDto: lmDiagStateDto,
+    asyncOrigin: lmDiagAsyncOrigin,
+    buildConfig: function () { var c = lmBuildDiagnosticConfiguration(); if (c)
+        return c.config; return { version: 1, captureSource: { settings: 'unavailable', theme: 'unavailable', hotkeys: 'unavailable', gamepad: 'unavailable', hud: 'unavailable', mobile: 'unavailable', extras: 'unavailable' }, settings: { effective: {} } }; },
     exportReport: function (directCopy) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting
 };

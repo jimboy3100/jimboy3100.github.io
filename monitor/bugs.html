@@ -1217,16 +1217,16 @@
         const srvSchema = i.serverSchemaVersion || serverDiagMeta.schemaVersion || 1;
         const incSchema = i.reportSchema || ((i.ops && i.ops.length) || i.stateDto || i.decision || i.metaBuild ? 2 : 1);
         const provParts = [
-            'Monitor: dce-18',
+            'Monitor: dce-22',
             'API schema: v' + String(srvSchema) + (serverDiagMeta.diagnosticsRevision ? ' (' + serverDiagMeta.diagnosticsRevision + ')' : ''),
             'Incident report: v' + String(incSchema)
         ];
         if (detailError[i.id])
             provParts.push('Detail fetch failed: ' + detailError[i.id] + ' (re-select to retry)');
         else if (srvSchema < 2)
-            provParts.push('Deployed VPS diagnostics service is pre-v2; v2 fields unavailable until deployed');
+            provParts.push('Deployed VPS diagnostics service is pre-v2; v2/v3 fields unavailable until deployed');
         else if (incSchema < 2)
-            provParts.push('Historical/v1 client report (v2 snapshot/stack fields absent)');
+            provParts.push('Historical/v1 client report (v2/v3 snapshot/stack fields absent)');
         line(dl, t('d.schemaProvenance', 'Schema & service provenance'), provParts.join(' | '));
         const pin = /^[0-9a-f]{40}$/.test(i.releaseCommit || '') ? String(i.releaseCommit) : '';
         const places = Array.isArray(i.places) ? i.places : [];
@@ -1236,44 +1236,81 @@
             : first ? i.src + ' / ' + NA
                 : i.producer ? i.producer + ' (registered site; no stack frame captured)'
                     : NA);
-        const stack = make('div');
-        for (const f of frames.slice(0, 10)) {
-            const pl = places.find((p) => p.frame === f);
-            const rowEl = make('div');
-            const lnk = pin ? blobLink(pin, f.split(' ')[0] || '', f) : null;
-            if (lnk)
-                rowEl.appendChild(lnk);
-            else
-                rowEl.appendChild(make('span', f));
-            if (pl && pl.module) {
-                rowEl.appendChild(make('span', ' -> '));
-                const ml = pin ? blobLink(pin, pl.module, pl.module) : null;
-                rowEl.appendChild(ml || make('span', pl.module));
+        const renderFrameList = (list, mapped, totalCount) => {
+            const boxEl = make('div');
+            for (const f of list.slice(0, 10)) {
+                const pl = mapped.find((p) => p.frame === f) || places.find((p) => p.frame === f);
+                const rowEl = make('div');
+                const lnk = pin ? blobLink(pin, f.split(' ')[0] || '', f) : null;
+                if (lnk)
+                    rowEl.appendChild(lnk);
+                else
+                    rowEl.appendChild(make('span', f));
+                if (pl && pl.module) {
+                    rowEl.appendChild(make('span', ' -> '));
+                    const ml = pin ? blobLink(pin, pl.module, pl.module) : null;
+                    rowEl.appendChild(ml || make('span', pl.module));
+                }
+                if (pl && pl.ts) {
+                    rowEl.appendChild(make('span', ' (TS: '));
+                    const tl = pin ? blobLink(pin, pl.ts, pl.ts) : null;
+                    rowEl.appendChild(tl || make('span', pl.ts));
+                    rowEl.appendChild(make('span', ')'));
+                }
+                boxEl.appendChild(rowEl);
             }
-            if (pl && pl.ts) {
-                rowEl.appendChild(make('span', ' (TS: '));
-                const tl = pin ? blobLink(pin, pl.ts, pl.ts) : null;
-                rowEl.appendChild(tl || make('span', pl.ts));
-                rowEl.appendChild(make('span', ')'));
+            if (totalCount && totalCount > list.length) {
+                boxEl.appendChild(make('div', t('d.stackMore', 'Showing {0} of {1} frames').replace('{0}', fmt(list.length)).replace('{1}', fmt(totalCount))));
             }
-            stack.appendChild(rowEl);
+            return boxEl;
+        };
+        const ss = i.stackSample || null;
+        const ssPlaces = i.stackSamplePlaces || null;
+        const hasExc = !!(ss && ss.exceptionFrames && ss.exceptionFrames.length);
+        const hasDet = !!(ss && ss.detectorFrames && ss.detectorFrames.length);
+        const missingStackReason = ss && ss.kind === 'unavailable' && ss.unavailableReason
+            ? NA + ' (' + ss.unavailableReason + ')'
+            : i.src === 'perf.long-task'
+                ? NA + ' (Long Tasks API exposes timing only; no JS culprit call stack)'
+                : isCode && incSchema < 2
+                    ? NA + ' (historical v1 report or pre-DCE-18 collector omitted detection-site stack)'
+                    : isCode
+                        ? NA + ' (no first-party detection frames in this sample)'
+                        : first ? NA + ' (browser reported no first-party frames)' : NA + ' (' + i.cls + ' class omits stacks)';
+        if (hasExc && ss) {
+            const excEl = renderFrameList(ss.exceptionFrames, (ssPlaces && ssPlaces.exception) || places, ss.exceptionTotal);
+            line(dl, t('d.stackOriginal', 'Original caught/uncaught stack'), excEl);
+            if (ss.causeFrames && ss.causeFrames.length) {
+                const causeWrap = make('div');
+                ss.causeFrames.forEach((cf, idx) => {
+                    const mappedC = (ssPlaces && ssPlaces.cause && ssPlaces.cause[idx]) || places;
+                    causeWrap.appendChild(make('div', 'Cause #' + fmt(idx + 1) + ':'));
+                    causeWrap.appendChild(renderFrameList(cf, mappedC));
+                });
+                line(dl, t('d.stackCause', 'Cause stack frames'), causeWrap);
+            }
+            if (hasDet) {
+                line(dl, t('d.stackCode', 'Detection-site call chain'), renderFrameList(ss.detectorFrames, (ssPlaces && ssPlaces.detector) || places));
+            }
         }
-        if (first && i.stackTotal && i.stackTotal > frames.length) {
-            stack.appendChild(make('div', t('d.stackMore', 'Showing {0} of {1} frames').replace('{0}', fmt(frames.length)).replace('{1}', fmt(i.stackTotal))));
+        else {
+            const primaryFrames = hasDet && ss ? ss.detectorFrames : frames;
+            const primaryPlaces = hasDet && ssPlaces && ssPlaces.detector ? ssPlaces.detector : places;
+            const stack = renderFrameList(primaryFrames, primaryPlaces, first ? i.stackTotal : undefined);
+            const stackLabel = isCode && primaryFrames.length ? t('d.stackCode', 'Detection-site call chain') : t('d.stack', 'First-party stack');
+            line(dl, stackLabel, stack.children.length ? stack : missingStackReason);
         }
-        const stackLabel = isCode && frames.length ? t('d.stackCode', 'Detection-site call chain') : t('d.stack', 'First-party stack');
-        const missingStackReason = i.src === 'perf.long-task'
-            ? NA + ' (Long Tasks API exposes timing only; no JS culprit call stack)'
-            : isCode && incSchema < 2
-                ? NA + ' (historical v1 report or pre-DCE-18 collector omitted detection-site stack)'
-                : isCode
-                    ? NA + ' (no first-party detection frames in this sample)'
-                    : first ? NA + ' (browser reported no first-party frames)' : NA + ' (' + i.cls + ' class omits stacks)';
-        line(dl, stackLabel, stack.children.length ? stack : missingStackReason);
-        line(dl, t('d.errType', 'Exception class'), i.errType ? i.errType + (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : '')
+        if (ss && ss.asyncOriginFrames && ss.asyncOriginFrames.length) {
+            line(dl, t('d.stackAsync', 'Async initiation stack'), renderFrameList(ss.asyncOriginFrames, (ssPlaces && ssPlaces.asyncOrigin) || places));
+        }
+        const excTypeShown = (ss && ss.exceptionType) || i.errType;
+        line(dl, t('d.errType', 'Exception class'), excTypeShown ? excTypeShown + (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : '')
             : (first ? NA : 'not applicable (boundary event / no thrown Error)'));
-        if (place0 && place0.module)
-            line(dl, t('d.mapping', 'Mapped module location'), place0.module + (place0.ts ? ' (' + place0.ts + '; TS line ' + NA + ')' : ''));
+        if (place0 && (place0.module || place0.ts)) {
+            const tsResolved = place0.ts && /:\d+(?::\d+)?$/.test(place0.ts);
+            const mapSummary = (place0.module ? place0.module + ' ' : '') + (place0.ts ? '(' + place0.ts + (tsResolved ? '' : '; TS line ' + NA) + ')' : '');
+            line(dl, t('d.mapping', 'Mapped module & TS location'), mapSummary.trim());
+        }
         const other = make('div');
         const varList = (i.variants || []).slice(0, 3);
         if (varList.length) {
@@ -1365,24 +1402,67 @@
         else {
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (historical v1 report)');
         }
-        if (i.settings && i.settings.effective) {
+        if (i.freezeSummary) {
+            const fz = i.freezeSummary;
+            const fzBox = make('details');
+            fzBox.setAttribute('open', '');
+            fzBox.appendChild(make('summary', 'stall=' + fmt(fz.stallMs) + ' ms, measured=' + fmt(fz.measuredMs) + ' ms, unattributed=' + fmt(fz.unattributedMs) + ' ms (' + fz.confidence + (fz.cpuProfiler ? ', profiler=' + fz.cpuProfiler : '') + ')' + metaTag));
+            const contribKeys = Object.keys(fz.contributors || {});
+            if (contribKeys.length)
+                fzBox.appendChild(make('div', 'Contributors: ' + contribKeys.map((k) => k + '=' + fmt(fz.contributors[k] || 0) + 'ms').join(', ')));
+            if (fz.topScopes && fz.topScopes.length) {
+                for (const sc of fz.topScopes) {
+                    fzBox.appendChild(make('div', sc.stage + ' [' + sc.role + ']: exclusive=' + fmt(sc.exclusiveMs) + ' ms, inclusive=' + fmt(sc.inclusiveMs) + ' ms' + (sc.parentStage ? ' (parent: ' + sc.parentStage + ')' : '') + (sc.failed ? ' [failed]' : '')));
+                }
+            }
+            line(dl, t('d.freezeSummary', 'Freeze attribution'), fzBox);
+        }
+        const cfgSnap = i.configuration || null;
+        const setSnap = i.settings || (cfgSnap && cfgSnap.settings) || null;
+        if (setSnap && setSnap.effective) {
             const setBox = make('details');
             setBox.setAttribute('open', '');
-            const effKeys = Object.keys(i.settings.effective);
-            const ndMap = i.settings.nonDefault || {};
+            const effKeys = Object.keys(setSnap.effective);
+            const ndMap = setSnap.nonDefault || {};
             const ndKeys = Object.keys(ndMap);
-            const sdMap = i.settings.savedDiff || {};
+            const sdMap = setSnap.savedDiff || {};
             const sdKeys = Object.keys(sdMap);
-            setBox.appendChild(make('summary', fmt(effKeys.length) + ' safe settings captured (' + fmt(ndKeys.length) + ' customized' + (sdKeys.length ? ', ' + fmt(sdKeys.length) + ' overridden' : '') + ')' + metaTag));
+            const covTxt = setSnap.coverage ? ' [' + fmt(setSnap.coverage.included) + '/' + fmt(setSnap.coverage.schemaKeys) + ' schema keys]' : '';
+            setBox.appendChild(make('summary', fmt(effKeys.length) + ' safe settings captured' + covTxt + ' (' + fmt(ndKeys.length) + ' customized' + (sdKeys.length ? ', ' + fmt(sdKeys.length) + ' overridden' : '') + ')' + metaTag));
             if (ndKeys.length)
                 setBox.appendChild(make('div', 'Customized: ' + ndKeys.map((k) => k + '=' + String(ndMap[k])).join(', ')));
             if (sdKeys.length)
                 setBox.appendChild(make('div', 'Saved != effective: ' + sdKeys.map((k) => k + '=' + String(sdMap[k])).join(', ')));
-            setBox.appendChild(make('div', 'All effective JSON: ' + JSON.stringify(i.settings.effective)));
+            if (setSnap.overrides && Object.keys(setSnap.overrides).length) {
+                setBox.appendChild(make('div', 'Overrides: ' + Object.keys(setSnap.overrides).map((k) => {
+                    const ov = setSnap.overrides[k];
+                    return k + '=' + String(ov.forced) + ' (' + ov.owner + (ov.lock ? ', locked' : '') + ')';
+                }).join(', ')));
+            }
+            setBox.appendChild(make('div', 'All effective JSON: ' + JSON.stringify(setSnap.effective)));
             line(dl, t('d.settingsSnapshot', 'Player settings JSON'), setBox);
         }
         else {
             line(dl, t('d.settingsSnapshot', 'Player settings JSON'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (not included in this batch)');
+        }
+        if (cfgSnap) {
+            const cfgBox = make('details');
+            cfgBox.setAttribute('open', '');
+            const secNames = ['settings', 'theme', 'hotkeys', 'gamepad', 'hud', 'mobile', 'extras'].filter((k) => !!cfgSnap[k]);
+            cfgBox.appendChild(make('summary', 'Full configuration sections (' + secNames.join(', ') + ')' + (i.configHash ? ' #' + i.configHash : '') + metaTag));
+            if (cfgSnap.theme)
+                cfgBox.appendChild(make('div', 'Theme: ' + JSON.stringify(cfgSnap.theme)));
+            if (cfgSnap.hotkeys)
+                cfgBox.appendChild(make('div', 'Hotkeys: ' + JSON.stringify(cfgSnap.hotkeys)));
+            if (cfgSnap.gamepad)
+                cfgBox.appendChild(make('div', 'Gamepad: ' + JSON.stringify(cfgSnap.gamepad)));
+            if (cfgSnap.hud)
+                cfgBox.appendChild(make('div', 'HUD: ' + JSON.stringify(cfgSnap.hud)));
+            if (cfgSnap.mobile)
+                cfgBox.appendChild(make('div', 'Mobile: ' + JSON.stringify(cfgSnap.mobile)));
+            if (cfgSnap.extras)
+                cfgBox.appendChild(make('div', 'Extras: ' + JSON.stringify(cfgSnap.extras)));
+            line(dl, t('d.fullConfig', 'Player configuration JSON'), cfgBox);
         }
         if (i.evidenceState) {
             const evBox = make('div');
@@ -1413,10 +1493,11 @@
         line(dl, t('d.quality', 'Evidence quality'), i.quality ? Object.keys(i.quality).map((k) => k + '=' + i.quality[k]).join(', ')
             : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA);
         line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential || NA);
-        const unknowns = i.src === 'perf.long-task' ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
+        const unknownHasTsLine = !!(place0 && place0.ts && /:\d+(?::\d+)?$/.test(place0.ts));
+        const unknowns = i.src === 'perf.long-task' && !i.freezeSummary ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
             : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
-                : first && !pin ? t('d.unkBuild', 'Release commit unverified; classic build emits built .js line numbers only (no TS line map).')
-                    : first ? t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).')
+                : (first || hasExc) && !pin ? t('d.unkBuild', 'Release commit unverified; source lines refer to built .js output.')
+                    : (first || hasExc) ? (unknownHasTsLine ? t('d.unkFirstMapped', 'Cause must be verified offline; release TypeScript line:column map is attached.') : t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).'))
                         : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
                             : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
         line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
@@ -1439,7 +1520,7 @@
                 privateReview: !!i.privateReview, mergedInto: i.mergedInto || ''
             },
             provenance: {
-                monitorRevision: 'dce-18',
+                monitorRevision: 'dce-22',
                 serverSchemaVersion: srvSchema,
                 diagnosticsRevision: serverDiagMeta.diagnosticsRevision || 'unknown',
                 reportSchema: incSchema,
@@ -1458,19 +1539,24 @@
                 }
             },
             stack: {
-                kind: isCode ? 'detection-site' : first ? 'exception' : i.cls,
+                kind: (ss && ss.kind) || (isCode ? 'detection-site' : first ? 'exception' : i.cls),
                 frames,
                 totalFrames: i.stackTotal || frames.length,
                 mappedPlaces: places,
+                stackSample: ss || null,
+                stackSamplePlaces: ssPlaces || null,
                 metaFrames: i.metaAt || [],
                 variants: varList,
-                errType: i.errType || '',
+                errType: excTypeShown || '',
                 cause: i.cause || [],
                 producer: i.producer || '',
-                missingReason: frames.length ? '' : missingStackReason
+                missingReason: frames.length || hasExc || hasDet ? '' : missingStackReason
             },
+            freezeSummary: i.freezeSummary || null,
             state: Object.keys(stateRuntime).length ? stateRuntime : null,
-            settings: i.settings || (Object.keys(stateSettings).length ? { effective: stateSettings } : null),
+            settings: setSnap || (Object.keys(stateSettings).length ? { effective: stateSettings } : null),
+            configHash: i.configHash || '',
+            configuration: cfgSnap || null,
             blockingDecision: i.decision || null,
             operationChain: i.ops || [],
             episodeEvidence: {

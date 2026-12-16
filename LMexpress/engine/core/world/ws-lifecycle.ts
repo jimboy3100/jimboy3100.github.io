@@ -317,15 +317,18 @@
                 if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 var _lmDiagEp = (this as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
-                (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]>; _lmLastConnDiagEp?: number; _lmLastConnDiagOwner?: LmDiagOwnerState | undefined })._lmLastConnDiagEv = _lmConnEv;
+                var _lmConnOrig = (this as unknown as { _lmConnAsyncOrigin?: LmDiagAsyncOrigin | null })._lmConnAsyncOrigin || null;
+                (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]>; _lmLastConnDiagEp?: number; _lmLastConnDiagOwner?: LmDiagOwnerState | undefined; _lmLastConnDiagOrigin?: LmDiagAsyncOrigin | null })._lmLastConnDiagEv = _lmConnEv;
                 (this as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp = _lmDiagEp;
                 (this as unknown as { _lmLastConnDiagOwner?: LmDiagOwnerState | undefined })._lmLastConnDiagOwner = _lmPreCloseOwner;
+                (this as unknown as { _lmLastConnDiagOrigin?: LmDiagAsyncOrigin | null })._lmLastConnDiagOrigin = _lmConnOrig;
+                var _lmCloseOriginObj: LmDiagOrigin | undefined = _lmConnOrig ? { asyncOrigin: _lmConnOrig } : undefined;
                 if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
                     window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed', undefined, _lmDiagEp || undefined);
                 }
-                if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
-                else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
-                else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner);
+                if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
+                else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
+                else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined, _lmPreCloseOwner, _lmCloseOriginObj);
             }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try { window._lmRoomOnClose(lastWs); } catch (e) { }
@@ -522,11 +525,11 @@
                     if (o === window.legendmod && window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.conn(s, w); } catch (eP) { } }
                     /* #254 / #264 DCE-14: main connection gave up with event-time close/trail evidence (not counted offline) */
                     if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function') {
-                        var _oDiag = o as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]>; _lmLastConnDiagEp?: number; _lmLastConnDiagOwner?: LmDiagOwnerState };
+                        var _oDiag = o as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]>; _lmLastConnDiagEp?: number; _lmLastConnDiagOwner?: LmDiagOwnerState; _lmLastConnDiagOrigin?: LmDiagAsyncOrigin | null };
                         var gaveEv = Object.assign({}, _oDiag._lmLastConnDiagEv || {
                             phase: 'connecting', close: 'unknown', clean: 'unknown', origin: 'unknown', world: 'no', tries: 0, max: 8
                         }, { next: 'stop', trail: log.slice(-16) });
-                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined, _oDiag._lmLastConnDiagOwner);
+                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined, _oDiag._lmLastConnDiagOwner, _oDiag._lmLastConnDiagOrigin ? { asyncOrigin: _oDiag._lmLastConnDiagOrigin } : undefined);
                     }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });

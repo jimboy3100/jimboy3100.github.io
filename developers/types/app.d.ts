@@ -57,13 +57,91 @@ type LmDiagEvidenceMap = Record<string, LmDiagEvidenceValue>;
 type LmDiagStateDtoMap = Record<string, string | number | boolean>;
 type LmDiagOwnerState = { subject?: string; scope?: 'affected-owner' | 'main-summary'; life?: string; sockState?: string; worldAgeB?: string; cellsB?: string; ownCellsB?: string };
 type LmDiagDecisionMap = Record<string, string | boolean>;
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
+interface LmDiagAsyncOrigin {
+    readonly ep: number;
+    readonly consentGen: number;
+    readonly startedAt: number;
+    readonly owner: string;
+    readonly operation: string;
+    readonly frames: readonly string[];
+}
+interface LmDiagOrigin {
+    error?: unknown;
+    asyncOrigin?: LmDiagAsyncOrigin | null;
+    freeze?: LmDiagFreezeSummary | null;
+}
+interface LmDiagStackSample {
+    kind: 'caught-exception' | 'uncaught-exception' | 'detection-site' | 'unavailable';
+    exceptionFrames?: string[];
+    exceptionType?: string;
+    exceptionTotal?: number;
+    causeFrames?: string[][];
+    detectorFrames?: string[];
+    asyncOriginFrames?: string[];
+    unavailableReason?: 'no-error-stack' | 'browser-no-stack' | 'not-sampled' | 'long-task-api';
+}
+interface LmDiagFreezeScope {
+    stage: string;
+    stageId: number;
+    role: string;
+    inclusiveMs: number;
+    exclusiveMs: number;
+    overlapMs: number;
+    parentStage?: string;
+    failed?: boolean;
+}
+interface LmDiagFreezeSummary {
+    stallMs: number;
+    measuredMs: number;
+    unattributedMs: number;
+    confidence: 'high' | 'medium' | 'low' | 'none';
+    contributors: Record<string, number>;
+    topScopes?: LmDiagFreezeScope[];
+    cpuProfiler?: 'sampled' | 'unavailable';
+}
+interface LmDiagConfigCoverage { schemaKeys: number; included: number; excluded: number }
+interface LmDiagConfigOverride { owner: string; forced: LmDiagSettingPrimitive; user?: LmDiagSettingPrimitive; lock?: boolean }
+interface LmDiagConfiguration {
+    version: 1;
+    captureSource: Record<string, string>;
+    settings: LmDiagSettingsSnapshot & {
+        coverage?: LmDiagConfigCoverage;
+        overrides?: Record<string, LmDiagConfigOverride>;
+        omitted?: Record<string, 'private-or-freeform' | 'invalid' | 'unavailable'>;
+    };
+    theme?: {
+        coverage: LmDiagConfigCoverage;
+        chosen: Record<string, LmDiagSettingPrimitive>;
+        effectiveDiff?: Record<string, LmDiagSettingPrimitive>;
+        omitted?: Record<string, 'private-or-freeform' | 'invalid' | 'unavailable'>;
+        flags?: Record<string, boolean>;
+    };
+    hotkeys?: {
+        bindings: Record<string, string>;
+        knownCount: number;
+        unbound?: string[];
+    };
+    gamepad?: Record<string, string>;
+    hud?: {
+        hasActiveLayout: boolean;
+        layoutCount: number;
+        boxes?: Record<string, { h?: string; x?: number; v?: string; y?: number; s?: number; lock?: boolean; hide?: boolean }>;
+        prefs?: { snap?: boolean; grid?: number };
+    };
+    mobile?: {
+        prefs?: Record<string, LmDiagSettingPrimitive>;
+        namedCount?: number;
+        currentControls?: Record<string, { cx: number; cy: number; w?: number; h?: number }>;
+    };
+    extras?: Record<string, LmDiagSettingPrimitive | string[] | Record<string, LmDiagSettingPrimitive> | (number | null)[]>;
+}
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; errType?: string; stackTotal?: number; cause?: string[]; stackSample?: LmDiagStackSample; freezeSummary?: LmDiagFreezeSummary; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; configuration?: LmDiagConfiguration; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
-interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; shape: string; n: number; sent: number }
+interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; errType?: string; stackTotal?: number; cause?: string[]; stackSample?: LmDiagStackSample; freezeSummary?: LmDiagFreezeSummary; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; configuration?: LmDiagConfiguration; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
 type LmDiagSettingPrimitive = boolean | number | string;
 interface LmDiagSettingsSnapshot { effective: Record<string, LmDiagSettingPrimitive>; savedDiff?: Record<string, LmDiagSettingPrimitive>; nonDefault?: Record<string, LmDiagSettingPrimitive> }
-interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number }
+interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number; configHash?: string; configuration?: LmDiagConfiguration }
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number; schemaCap?: number;
@@ -83,6 +161,10 @@ interface LmDiagApi {
     bucketMs?(ms: number): string;
     /* #264 DCE-16A: allowlisted scalar state DTO captured at failure boundary */
     stateDto?(subject?: string, ownerState?: LmDiagOwnerState): LmDiagStateDtoMap;
+    /* #264 DCE-22: ephemeral async causal initiation token captured at operation start */
+    asyncOrigin?(owner: string, operation: string, ep?: number): LmDiagAsyncOrigin | null;
+    /* #264 DCE-21: privacy-projected complete player configuration snapshot */
+    buildConfig?(): LmDiagConfiguration;
     /* #264 DCE-16C / DCE-17A: local reviewed debug dossier export (optional UI preview) */
     exportReport?(directCopy?: boolean): void;
     /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */
@@ -1697,7 +1779,7 @@ interface Window {
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
     /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
-    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap, ep?: number, ownerState?: LmDiagOwnerState) => void;
+    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap, ep?: number, ownerState?: LmDiagOwnerState, origin?: LmDiagOrigin) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;

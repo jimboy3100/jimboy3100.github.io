@@ -154,11 +154,13 @@ const server = http.createServer((req, res) => {
     const sock = req.socket.remoteAddress || '';
     const local = sock === '127.0.0.1' || sock === '::1' || sock === '::ffff:127.0.0.1';
     const ip = local ? String(req.headers['x-real-ip'] || sock) : sock;
+    const u = new URL(req.url || '/', 'http://localhost');
+    const maxBodyBytes = req.method === 'POST' && u.pathname === '/diag/v1/config' ? diagnostics.MAX_CONFIG_BYTES : diagnostics.MAX_BODY_BYTES;
     const chunks = [];
     let size = 0, tooLarge = false;
     req.on('data', (c) => {
         size += c.length;
-        if (size > diagnostics.MAX_BODY_BYTES) {
+        if (size > maxBodyBytes) {
             tooLarge = true;
             req.destroy();
             return;
@@ -168,7 +170,6 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
         if (tooLarge)
             return;
-        const u = new URL(req.url || '/', 'http://localhost');
         const reqObj = { method: req.method || 'GET', path: u.pathname, query: u.searchParams, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip };
         store.handleAsync(reqObj, reqObj.method === 'GET' ? (github || publicReleaseReader) : github)
             .catch(() => {

@@ -192,6 +192,10 @@
             /* 0: the constructor's first connect (no socket generation yet) */
             const priorGeneration = this.connectionGeneration;
             const generation = this.connectionGeneration = lmSpectNextGen(this);
+            (this as unknown as { _lmConnAsyncOrigin?: LmDiagAsyncOrigin | null })._lmConnAsyncOrigin =
+                typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.asyncOrigin === 'function'
+                    ? window.lmDiag.asyncOrigin(this.player ? 'mb-unit' : (this.tile != null ? 'fullmap-tile' : 'unit-socket'), 'connect', this._lmRcEp && this._lmRcEp.diagEp ? this._lmRcEp.diagEp : undefined)
+                    : null;
             /* a login popup still open for the old socket: its wait runs on to its 60 s, but that
              * socket's nick is not sent on this one (_lmPendBound; its own login reply sends it, or the
              * hello takes the request over: getTheOppositeSocialToken) */
@@ -496,9 +500,11 @@
                             sockState: _uSockState,
                             worldAgeB: _uLastW > 0 && window.lmDiag && typeof window.lmDiag.bucketMs === 'function' ? window.lmDiag.bucketMs(performance.now() - _uLastW) : 'none'
                         };
+                        var _uOrigin = (this as unknown as { _lmConnAsyncOrigin?: LmDiagAsyncOrigin | null })._lmConnAsyncOrigin || null;
                         window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up', undefined, undefined,
                             typeof this._lmRcEvidence === 'function' ? this._lmRcEvidence() : undefined,
-                            this._lmRcEp && this._lmRcEp.diagEp ? this._lmRcEp.diagEp : undefined, _uOwner);
+                            this._lmRcEp && this._lmRcEp.diagEp ? this._lmRcEp.diagEp : undefined, _uOwner,
+                            _uOrigin ? { asyncOrigin: _uOrigin } : undefined);
                     }
                 } else {
                     var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));

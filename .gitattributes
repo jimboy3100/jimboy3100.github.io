@@ -1753,6 +1753,7 @@ tools/mystery-skin-maker/skin-maker.js merge=ours
 skins/skinrotator-page.js merge=ours
 skins/skinrotator-year.js merge=ours
 knowledge/source-index.json merge=ours
+knowledge/ts-source-maps.json merge=ours
 knowledge/project-pages.json merge=ours
 knowledge/repository-index.json merge=ours
 LMexpress/challenges/core/sdk.ts text eol=lf
@@ -2144,6 +2145,7 @@ LMexpress/challenges/sdk/adapters/legend-mod/strategy-source.js text eol=lf
 LMexpress/challenges/sdk/adapters/legend-mod/strategy-source.js merge=ours
 
 knowledge/source-index.json text eol=lf
+knowledge/ts-source-maps.json text eol=lf
 
 knowledge/project-pages.json text eol=lf
 developers/website/project-external-pages.json text eol=lf
