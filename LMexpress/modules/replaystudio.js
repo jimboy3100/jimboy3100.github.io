@@ -2521,6 +2521,33 @@
     var skinBackup = null;
     /* #253 ROOT-A14-01: the URL the replay wrote per name; a name the live owners changed since keeps their value */
     var skinWritten = Object.create(null);
+    /* #276 SKIN-R07: the agar.io-skin marks (vanillaSkinKeys) the replay set, with the mark each key had before */
+    var skinVkBackup = Object.create(null);
+    /* #276 SKIN-R03: the value the replay wrote under k, or its canonical spelling (the skin aliases' reconcile,
+     * _lmReconcileSkinAliases, rewrites the map to it and records old -> canonical in _skinUrlAlias) */
+    function replaySkinStill(app, cur, w) {
+        if (cur === w)
+            return true;
+        var al = app._skinUrlAlias;
+        for (var h = 0; al && w && h < 5 && al[w]; h++) {
+            w = al[w];
+            if (w === cur)
+                return true;
+        }
+        return false;
+    }
+    /* #276 SKIN-R07: a recorded skin id whose URL is the configuration's own for that id is an agar.io skin
+     * (the recording keeps URLs only: without this it showed as a custom skin with Vanilla skins off) */
+    function replayOfficialSkin(app, k, u) {
+        var vm = window.VanillaSkinUrlMap;
+        if (!vm || !k)
+            return false;
+        var cfg = vm[k] || vm[k.toLowerCase()];
+        if (!cfg)
+            return false;
+        var chk = typeof app.checkSkinURL === 'function' ? function (s) { return app.checkSkinURL(s) || s; } : function (s) { return s; };
+        return chk(cfg) === chk(u);
+    }
     function applySkins(spec) {
         var app = window.application;
         if (!app || !app.customSkinsMap || typeof spec[4] !== 'string')
@@ -2530,6 +2557,7 @@
             if (!o || typeof o !== 'object')
                 return;
             skinBackup = skinBackup || {};
+            var vk = app.vanillaSkinKeys || (app.vanillaSkinKeys = Object.create(null));
             Object.keys(o).forEach(function (k) {
                 var u = o[k];
                 if (k === '__proto__' || k === 'constructor' || k === 'prototype')
@@ -2541,6 +2569,11 @@
                 if (!Object.prototype.hasOwnProperty.call(skinBackup, k))
                     rsNeed(skinBackup)[k] = app.customSkinsMap[k];
                 app.customSkinsMap[k] = skinWritten[k] = u;
+                if (vk[k] !== u && replayOfficialSkin(app, k, u)) {
+                    if (!Object.prototype.hasOwnProperty.call(skinVkBackup, k))
+                        skinVkBackup[k] = vk[k];
+                    vk[k] = u;
+                }
             });
         }
         catch (e) { }
@@ -2550,14 +2583,24 @@
             return;
         var app = window.application;
         if (app && app.customSkinsMap) {
+            var vk = app.vanillaSkinKeys;
             /* skinBackup: checked at the top */
             Object.keys(skinBackup).forEach(function (k) {
-                if (app.customSkinsMap[k] !== skinWritten[k])
+                var cur = app.customSkinsMap[k];
+                if (!replaySkinStill(app, cur, skinWritten[k]))
                     return;
                 if (rsNeed(skinBackup)[k] === undefined)
                     delete app.customSkinsMap[k];
                 else
                     app.customSkinsMap[k] = /** @type {Record<string, string>} */ (skinBackup)[k]; /* undefined: checked just above */
+                /* the replay's agar.io-skin mark goes with its value (a mark another owner set since stays) */
+                if (vk && Object.prototype.hasOwnProperty.call(skinVkBackup, k) && vk[k] === cur) {
+                    var pv = skinVkBackup[k];
+                    if (pv === undefined)
+                        delete vk[k];
+                    else
+                        vk[k] = pv;
+                }
             });
             /* #270 RP-02: a configuration rebuilt during the replay updates the config skins it covered (their owner) */
             try {
@@ -2568,6 +2611,7 @@
         }
         skinBackup = null;
         skinWritten = Object.create(null);
+        skinVkBackup = Object.create(null);
     }
     /* ------------------------------------------------------------------ */
     /* Overlays: recorded cursor and split moments                         */

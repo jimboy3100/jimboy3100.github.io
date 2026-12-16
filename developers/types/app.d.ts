@@ -935,6 +935,10 @@ interface LmApplication {
     _lmIsSpfxIdValid(id: string): boolean;
     _lmCanUseSpecialEffect(effectId: string): boolean;
     _lmSetSpfxSlot(nick: string, eff: string): void;
+    /* #276 SKIN-R11: the skin entries (and own skin URL) the PanicAtDisco paint replaced, per effect nick */
+    _lmDancerOwned?: Record<string, { keys: Record<string, string | undefined>; own: string | undefined; ownSet: boolean }>;
+    _lmDancerNote(nick: string, mapKey: string): void;
+    _lmDancerRetire(nick: string): void;
     _lmApplySpfxBindings(): void;
     setLocalSpecialEffect(effectId: string | null | undefined): boolean;
     syncSpecialEffect(force?: boolean): boolean;
@@ -1109,7 +1113,8 @@ interface LmApplication {
     _lmSkinThumb(url: string): LmSkinPic | null;
     /* a ready picture of url (thumbnail, cell canvas or the picture); makes nothing */
     _lmSkinShown(url: string): LmSkinPic | null;
-    clearOwnCustomSkin(nick: string, color?: string | null): void;
+    /* url: only the entries that still hold this (own) skin go (#276 SKIN-R08) */
+    clearOwnCustomSkin(nick: string, color?: string | null, url?: string | null): void;
     teamSkinUrl(nick: string, loose?: boolean, skinId?: string | null, color?: string | null): string | null;
     /* a skin URL another player sent, checked, when loadSkin can fetch it (http(s), host with a dot, not blank); else '' */
     _lmTeamSkinUrl(url: unknown): string;
@@ -1125,7 +1130,11 @@ interface LmApplication {
     checkSkinsMap(nick: string, color?: string | null): boolean;
     getCustomSkin(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean): LmSkinPic | null;
     /* null: no skin */
-    customSkinKey(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean): string | null;
+    /* srvSkin: the server skin a profile skin URL replaced (_lmSrvSkin), the next candidate when that URL may not
+     * show (#276 SKIN-R05); still: a picture only (portraits: a video is passed over for the next one, SKIN-R09) */
+    customSkinKey(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean, srvSkin?: string | null, still?: boolean): string | null;
+    /* #276 SKIN-R01: the observed skin of a name (nickSkinSeen) when its kind may show, from the map key it came from */
+    _lmSeenSkin(nick: string, hexColor: string, custom: boolean): string | null;
     _lmSkinCacheKey(skinUrl: string): string;
     _lmSkinMarkConfig?(keys: string[], url: string, id: string, kind: 'map' | 'free'): void;
     _lmRefreshConfigSkins?(): void;
@@ -1360,6 +1369,10 @@ interface LmApplication {
     nickSkinSeen?: Record<string, string>;
     /* the names in nickSkinSeen (it starts over at 5000) */
     _lmNickSkinSeenN: number;
+    /* #276 SKIN-R01: per name of nickSkinSeen, the customSkinsMap key its skin came from (the skin id, or the
+     * name for a name skin); valid for the nickSkinSeen object it was made for (_lmNickSkinSrcOf) */
+    _lmNickSkinSrc?: Record<string, string>;
+    _lmNickSkinSrcOf?: Record<string, string>;
     cacheQueue: string[];
     cacheQueue2: string[];
     cacheQueue3: string[];

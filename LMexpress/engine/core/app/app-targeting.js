@@ -953,7 +953,10 @@
                 this.targetSkinURL = /** @type {string} */ (skinUrl);
                 this._targetRequestedSkin = '';
             }
-            else if (skinUrl && cachedSkin && !cachedSkin._failed) {
+            else if (skinUrl && cachedSkin && !cachedSkin._failed && cachedSkin.complete !== false &&
+                (cachedSkin.naturalWidth || cachedSkin.width || 0) > 0) {
+                /* #276 SKIN-R10: ready, as the team list asks (_lmTeamboardSkinSrc): a picture still loading is
+                 * no source (the pending branch below waits for loadSkin) */
                 var readySrc = /** @type {string} */ (skinKeyUrl);
                 if (imgEl.attr('src') !== readySrc) {
                     imgEl.attr('src', readySrc);

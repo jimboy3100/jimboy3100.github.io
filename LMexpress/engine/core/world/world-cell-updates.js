@@ -38,12 +38,21 @@
                     seen = application.nickSkinSeen = /** @type {Record<string, string>} */ (Object.create(null));
                     application._lmNickSkinSeenN = 0;
                 }
+                /* #276 SKIN-R01: the map key each seen skin came from (the skin id, or the name for a name
+                 * skin), so a name-only lookup judges its kind (custom / agar.io) and its current URL; it
+                 * starts over with nickSkinSeen (_lmNickSkinSrcOf) */
+                var seenSrc = application._lmNickSkinSrc;
+                if (!seenSrc || application._lmNickSkinSrcOf !== seen) {
+                    seenSrc = application._lmNickSkinSrc = Object.create(null);
+                    application._lmNickSkinSrcOf = seen;
+                }
                 var known = g ? application.customSkinsMap[g] : application.customSkinsMap[playerKey];
                 if (known) {
                     if (y) {
                         if (!(playerKey in seen))
                             application._lmNickSkinSeenN++;
                         seen[playerKey] = known;
+                        seenSrc[playerKey] = g || playerKey;
                     }
                     return;
                 }
@@ -114,6 +123,7 @@
                             if (!(playerKey in seen))
                                 application._lmNickSkinSeenN++;
                             seen[playerKey] = application.customSkinsMap[y];
+                            seenSrc[playerKey] = y;
                             return;
                         }
                         /* cacheCustomSkin stores and loads it (core.registerSkin cached it again, as a
@@ -169,12 +179,27 @@
                         if (!(playerKey in seen))
                             application._lmNickSkinSeenN++;
                         seen[playerKey] = skinUrl;
+                        seenSrc[playerKey] = fromName ? y : g;
                     }
                 }
             }
             catch (eVanilla) {
                 console.error('[OGARIO SKIN ERROR] Failed resolving skin for name/skin:', y, g, eVanilla);
             }
+        },
+        /* #276 SKIN-R13: a cell's skin was removed (an explicit empty skin): the name's observation goes when
+         * that cell's previous skin id (prevSkin) gave it; one another cell or the name gave stays */
+        _lmSeenRetire(y, cellColor, prevSkin) {
+            var seen = application.nickSkinSeen, src = application._lmNickSkinSrc;
+            if (!y || !seen || !src || application._lmNickSkinSrcOf !== seen)
+                return;
+            var playerKey = LM.gameMode === ":party" && cellColor ? y + cellColor : y;
+            if (src[playerKey] !== prevSkin)
+                return;
+            delete seen[playerKey];
+            delete src[playerKey];
+            if (application._lmNickSkinSeenN > 0)
+                application._lmNickSkinSeenN--;
         },
         /* window._lmVanillaSkinResolverCache: O(1) flag and free-skin indexes, built again only when
          * their sources or VanillaSkinUrlMap change; names: what each name gives (_lmNameVanillaSkin),
