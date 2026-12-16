@@ -7597,7 +7597,7 @@
   },
   "site.index.installChromeScreenshot": {
     "en": "Chrome setup screenshot",
-    "el": "Στιγμιότυπο ρυθμίσεων Chrome",
+    "el": "",
     "es": "",
     "bg": "",
     "fr": "",
@@ -7615,7 +7615,7 @@
   },
   "site.index.installChromeCopy": {
     "en": "Copy Chrome settings",
-    "el": "Αντιγραφή διεύθυνσης ρυθμίσεων Chrome",
+    "el": "",
     "es": "",
     "bg": "",
     "fr": "",
@@ -7633,7 +7633,7 @@
   },
   "site.index.installChromeDirect": {
     "en": "Chrome: paste this address into the browser address bar, then enable Allow User Scripts.",
-    "el": "Chrome: επικολλήστε αυτή τη διεύθυνση στη γραμμή διευθύνσεων του προγράμματος περιήγησης και ενεργοποιήστε το Allow User Scripts.",
+    "el": "",
     "es": "",
     "bg": "",
     "fr": "",
@@ -7651,7 +7651,7 @@
   },
   "site.index.installChromeCopied": {
     "en": "Copied. Paste the address into Chrome.",
-    "el": "Αντιγράφηκε. Επικολλήστε τη διεύθυνση στο Chrome.",
+    "el": "",
     "es": "",
     "bg": "",
     "fr": "",
@@ -7669,7 +7669,7 @@
   },
   "site.index.installChromeManual": {
     "en": "Copy the selected address manually.",
-    "el": "Αντιγράψτε τη διεύθυνση που έχει επιλεγεί.",
+    "el": "",
     "es": "",
     "bg": "",
     "fr": "",
