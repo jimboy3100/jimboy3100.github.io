@@ -721,11 +721,6 @@
       "owner": "skins",
       "default": true
     },
-    "cameraSkinsReceive": {
-      "label": "Show teammates' live camera skins",
-      "owner": "skins",
-      "default": false
-    },
     "imgurProxy": {
       "label": "Load Imgur skins and chat pictures through a proxy (where Imgur is blocked, e.g. the UK)",
       "owner": "skins",

@@ -590,7 +590,7 @@
             /* what the mothercell feeds are (#275): a note is a tooltip (owner 2026-12-15), here the row's */
             $('#virMassType').closest('.lm-choice-box').attr({ title: lmT('settings.virMassTypeTip'), 'data-i18n-title': 'settings.virMassTypeTip' });
             this.addSliderBox(".massGroup", "massUpdateInterval");
-            this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
+            this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["noColors", "myCustomColor", "myTransparentSkin", "transparentSkins", "transparentCells", "transparentViruses", "virusGlow", 'cellContours', "cellStrokePlayer", "showCellShadows", "animatedRainbowColor"], "transparencyGroup");
@@ -742,7 +742,7 @@
                     /* not Mass format: it also sets the team list, leaderboard and target
                      * mass texts (shortMassFormat), which show with the cell mass off too */
                     showMass: ['autoHideMass', 'hideMyMass', 'hideEnemiesMass', 'hudRelativeMass'],
-                    videoSkins: ['videoDestorted', 'videoSkinsMusic2', 'videoOthersSkinSoundLevelproportion', 'videoSkinSoundLevel', 'cameraSkinsReceive'],
+                    videoSkins: ['videoDestorted', 'videoSkinsMusic2', 'videoOthersSkinSoundLevelproportion', 'videoSkinSoundLevel'],
                     /* Settings > Helpers: the bubble style of the opponent rings and the bubble look of
                      * Cursor tracking are drawn only with these on */
                     oppRings: ['bubbleInd'],
@@ -1028,8 +1028,9 @@
             var box = document.createElement('div');
             box.className = 'lm-list-search' + (o.wrapClass ? ' ' + o.wrapClass : '');
             /* the same distance from the tab row in every tab (owner 2026-12-16): the Settings box is inside its panel
-             * (its 12px top padding), the Theme and Hotkeys boxes sit above theirs and add it themselves */
-            box.setAttribute('style', o.abovePanel ? 'padding:18px 8px 2px;' : 'padding:6px 8px 2px;');
+             * (its top padding and the sub-tab row's spacing), the Theme and Hotkeys boxes sit above theirs and add it themselves:
+             * 38px, measured from the owner's screenshots (the Hotkeys box was 20px higher with 18px) */
+            box.setAttribute('style', o.abovePanel ? 'padding:38px 8px 2px;' : 'padding:6px 8px 2px;');
             var input = document.createElement('input');
             input.type = 'search';
             input.id = o.id;

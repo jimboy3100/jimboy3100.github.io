@@ -197,10 +197,8 @@ interface LmDeltaAccountApi {
     readonly name: string;
     readonly email: string;
     readonly image: string;
-    /* a sign-in or sign-up is running */
+    /* a sign-in is running */
     readonly pending: boolean;
-    signIn(email: string, password: string): Promise<LmDeltaResult>;
-    signUp(email: string, password: string, name: string): Promise<LmDeltaResult>;
     signInGoogle(): Promise<LmDeltaResult>;
     signOut(): void;
     refresh(): Promise<LmDeltaResult>;

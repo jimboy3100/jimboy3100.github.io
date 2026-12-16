@@ -12545,11 +12545,12 @@ if (groups.on()) {
     /* owner orders 2026-12-15: the Purchase quick button shows on a delt.io server only and hides on every other one (the
      * connection sets serverType before the quick buttons follow the server); it opens and closes the Delta HUD as the bots
      * button its HUD (one HUD open at a time), the HUD closes when the main connection leaves delt.io, and it draws
-     * LM.delta's account, Delta's shop, the buffs and the items with Use (sign in buttons and empty lists without it) */
+     * LM.delta's account, Delta's shop, the buffs and the items with Use (the one Google sign-in button and empty lists
+     * without it) */
     const shown: Record<string, boolean> = {}, on: Record<string, boolean> = {};
     const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
     const lm: Record<string, unknown> = { integrity: false, ws: 'wss://x', gameMode: ':ffa', serverType: 'deltio' };
-    const accB = { innerHTML: '', querySelectorAll: () => [] }, itB = { innerHTML: '', querySelectorAll: () => [] }, win: Record<string, unknown> = { legendmod: lm, LM: {} };
+    const accB = { innerHTML: '' }, itB = { innerHTML: '', querySelectorAll: () => [] }, win: Record<string, unknown> = { legendmod: lm, LM: {} };
     const sc: Record<string, unknown> = { defaultmapsettings: dms, window: win, lmSettingSet: (k: string, v: unknown) => { dms[k] = v; },
         document: { getElementById: (id: string) => id === 'quick-delta' ? { querySelector: (q: string) => q === '.lm-delta-acc' ? accB : itB } : null },
         lmT: (k: string, v?: unknown[]) => k + (v ? ':' + v.join() : ''), _lmG1e: (s: string) => String(s), _lmG1a: (a: string, k: string) => ' ' + a + '="' + k + '"',
@@ -12574,11 +12575,11 @@ if (groups.on()) {
     sq.toggleQuickPanel('delta');
     lm['serverType'] = 'agar'; sq.syncQuickPanels();
     const left = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
-    const hud = /lmx\.dh\.signIn/.test(empty) && /lmx\.dh\.signUp/.test(empty) && /lmx\.dh\.noItems/.test(empty) && /href="https:\/\/i\.delt\.io\/shop" target="_blank" rel="noopener noreferrer"/.test(empty) &&
+    const hud = /data-delta-act="google" data-delta-id="0"><i class="fa fa-google" aria-hidden="true"><\/i> lmx\.dh\.google</.test(empty) && (empty.match(/<button /g) || []).length === 1 && !/<input|lmx\.dh\.sign[IU]/.test(empty) && /lmx\.dh\.noItems/.test(empty) && /href="https:\/\/i\.delt\.io\/shop" target="_blank" rel="noopener noreferrer"/.test(empty) &&
         /lmx\.dh\.signedIn:Ann/.test(full) && /Mass Boost/.test(full) && /x2/.test(full) && /data-delta-act="use" data-delta-id="7">lmx\.dh\.use</.test(full) && /fa fa-bolt/.test(full);
     const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');
     const order = wsc.indexOf('this.serverType = r.type;') >= 0 && wsc.indexOf('this.serverType = r.type;') < wsc.indexOf('application.displayPartyBots();');
-    check('owner 2026-12-15: the Purchase quick button shows on a delt.io server only and opens / closes the Delta HUD like the bots HUD; the HUD closes off delt.io and draws LM.delta (sign in, Shop extras, items with Use); serverType is set before the quick buttons sync',
+    check('owner 2026-12-15: the Purchase quick button shows on a delt.io server only and opens / closes the Delta HUD like the bots HUD; the HUD closes off delt.io and draws LM.delta (signed out only Continue with Google, Shop extras, items with Use); serverType is set before the quick buttons sync',
         J(seen) === J([true, false, false, false]) && order && opened && closed && left && hud, J({ seen, order, opened, closed, left, hud, empty, full }));
     /* #253 A2-V03: the Delta HUD (app-menu-panels.js renderDeltaHud) opened and closed 3 times with an item cooling down:
      * open, its one 1 s redraw timer (a redraw replaces it); closed, no timer, and a redraw of the closed HUD starts
