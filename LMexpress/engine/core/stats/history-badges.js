@@ -159,18 +159,16 @@ window.lmHudBg = (function () {
         delete state[sel];
         if (!el)
             return;
+        /* #276 THEME-R01: the picture owner touches backgroundImage only; the panel's opacity is the
+         * HUD Transparency setting's (setHudTransparency), with or without a picture. */
         if (css === 'none') {
             el.style.backgroundImage = '';
-            el.style.opacity = '';
             return;
         }
         el.style.backgroundImage = '';
         el.style.backgroundImage = css;
-        if (!el.style.backgroundImage) {
-            el.style.opacity = '';
+        if (!el.style.backgroundImage)
             return;
-        }
-        el.style.opacity = '0.8';
         st = state[sel] = { url: value, css: el.style.backgroundImage, el: el, image: null, n: 0, timer: 0, busy: false, failed: false };
         load(sel, st);
     }
