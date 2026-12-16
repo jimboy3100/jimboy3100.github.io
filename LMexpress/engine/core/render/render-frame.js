@@ -935,100 +935,152 @@
                 typingAt = 0;
                 application._lmChatTypingAt = 0;
             }
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
-            /* Precompute per-frame constants for cell draw (#2, #3) */
-            this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
-            /* Reuse the same object instead of allocating a new one every frame */
-            var _ds = this._drawSettings || (this._drawSettings = {});
-            _ds['optimizedNames'] = defaultmapsettings.optimizedNames;
-            _ds['shortMass'] = defaultmapsettings.shortMass;
-            _ds['virMassShots'] = defaultmapsettings.virMassShots;
-            _ds['namesStroke'] = defaultmapsettings.namesStroke;
-            _ds['massStroke'] = defaultmapsettings.massStroke;
-            /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
-             * before (render() caught and logged it) */
-            if (!this.ctx) {
-                if (window.clientProfiler && window.clientProfiler.netOn)
-                    window.clientProfiler.net.prob(1);
-                return;
-            }
-            /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
-            var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
-            if (typeof this._lmPixiInkClear === 'function')
-                this._lmPixiInkClear(_lmClrW, _lmClrH);
-            else
-                this.ctx.clearRect(0, 0, _lmClrW, _lmClrH);
-            this.ctx.save();
-            this.ctx.scale(this.dpr || 1, this.dpr || 1);
-            this.ctx.save();
-            this.ctx.translate((this.canvasWidth / 2) -
-                (this.camX * this.scale), (this.canvasHeight / 2) -
-                (this.camY * this.scale));
-            this.ctx.scale(this.scale, this.scale);
-            /* the world layers: the screen shake and the join entrance as CSS transforms (render-frame-layers.js) */
-            var _shakeCssTransform = this._lmFrameShake();
-            var _elEntranceRunning = this._lmFrameEntrance();
-            /* With no shake and no entrance the layers keep the reset styles written once when the
-             * last effect ended: no strings, closure or style reads every frame for nothing. */
-            var _elLayersIdle = !_shakeCssTransform && !_elEntranceRunning && this._elEntranceAlpha === 1;
-            if (!_elLayersIdle || !this._elLayersReset)
-                this._lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning);
-            this._elLayersReset = _elLayersIdle;
-            /*
-             * ── Expanding Land: per-frame map deformation physics ──
-             * Measures actual border velocity and drives the damped strain spring.
-             * Does NOT apply any Canvas transform — deformWorldPoint() is used
-             * individually by border, grid, food, and debris drawing code.
-             */
-            if (this.isLegendWorldMapDeformationServer &&
-                this.isLegendWorldMapDeformationServer()) {
-                this.updateLegendWorldMapDeformation(performance.now());
-            }
+            var _lmFz = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFzPrep = 0;
             try {
-                var _tGrid = performance.now();
-                /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
-                var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
-                var _elMapMaterialHandled = this._lmFrameGrid();
-                this._lmFrameBackground();
-                /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
-                 * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
-                var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
-                this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
-                if (window.clientProfiler)
-                    window.clientProfiler.recordGrid(performance.now() - _tGrid);
-                if (_lmScGrid >= 0 && window._lmScope)
-                    window._lmScope.e(_lmScGrid);
-                this._lmFrameUnderCells(_pxU);
-                this._lmFrameRemoved();
-                this._lmFrameCompact();
-                this._lmFrameJelly();
-                var unifiedWebGLWorldOK = this._lmFrameCellScene();
-                /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
-                 * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
-                 * marks Cell.draw puts there, the spawn burst) */
-                var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
-                var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
-                var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
-                this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
-                /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
-                this._lmVidShownFlush(unifiedWebGLWorldOK);
-                this._lmFrameOverCells(_lmFxCtx, _pxO);
-                this._lmFrameDebug(unifiedWebGLWorldOK);
+                if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                    _lmFzPrep = _lmFz.enterScope(4, 0);
             }
-            catch (eRenderScene) {
-                console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
-                /* #244: the video skins shown in a failed frame count for no frame */
-                try {
-                    this._lmVidShownFlush(false, false);
+            catch (e) { }
+            try {
+                lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
+                /* Precompute per-frame constants for cell draw (#2, #3) */
+                this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
+                /* Reuse the same object instead of allocating a new one every frame */
+                var _ds = this._drawSettings || (this._drawSettings = {});
+                _ds['optimizedNames'] = defaultmapsettings.optimizedNames;
+                _ds['shortMass'] = defaultmapsettings.shortMass;
+                _ds['virMassShots'] = defaultmapsettings.virMassShots;
+                _ds['namesStroke'] = defaultmapsettings.namesStroke;
+                _ds['massStroke'] = defaultmapsettings.massStroke;
+                /* no 2D context (setCanvas found no canvas): nothing below can be drawn; it threw here
+                 * before (render() caught and logged it) */
+                if (!this.ctx) {
+                    if (window.clientProfiler && window.clientProfiler.netOn)
+                        window.clientProfiler.net.prob(1);
+                    return;
                 }
-                catch (eVidFlush) { }
-                /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
-                if (window.clientProfiler && window.clientProfiler.netOn)
-                    window.clientProfiler.net.prob(0);
+                /* #canvas cleared, unless it provably holds no pixel since its last clear (_lmPixiInkClear, 115 G04) */
+                var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
+                if (typeof this._lmPixiInkClear === 'function')
+                    this._lmPixiInkClear(_lmClrW, _lmClrH);
+                else
+                    this.ctx.clearRect(0, 0, _lmClrW, _lmClrH);
+                this.ctx.save();
+                this.ctx.scale(this.dpr || 1, this.dpr || 1);
+                this.ctx.save();
+                this.ctx.translate((this.canvasWidth / 2) -
+                    (this.camX * this.scale), (this.canvasHeight / 2) -
+                    (this.camY * this.scale));
+                this.ctx.scale(this.scale, this.scale);
+                /* the world layers: the screen shake and the join entrance as CSS transforms (render-frame-layers.js) */
+                var _shakeCssTransform = this._lmFrameShake();
+                var _elEntranceRunning = this._lmFrameEntrance();
+                /* With no shake and no entrance the layers keep the reset styles written once when the
+                 * last effect ended: no strings, closure or style reads every frame for nothing. */
+                var _elLayersIdle = !_shakeCssTransform && !_elEntranceRunning && this._elEntranceAlpha === 1;
+                if (!_elLayersIdle || !this._elLayersReset)
+                    this._lmFrameLayerCss(_shakeCssTransform, _elEntranceRunning);
+                this._elLayersReset = _elLayersIdle;
+                /*
+                 * ── Expanding Land: per-frame map deformation physics ──
+                 * Measures actual border velocity and drives the damped strain spring.
+                 * Does NOT apply any Canvas transform — deformWorldPoint() is used
+                 * individually by border, grid, food, and debris drawing code.
+                 */
+                if (this.isLegendWorldMapDeformationServer &&
+                    this.isLegendWorldMapDeformationServer()) {
+                    this.updateLegendWorldMapDeformation(performance.now());
+                }
+                try {
+                    var _tGrid = performance.now();
+                    /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
+                    var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
+                    var _lmFzGrid = 0;
+                    try {
+                        if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                            _lmFzGrid = _lmFz.enterScope(23, 0);
+                    }
+                    catch (e) { }
+                    try {
+                        var _elMapMaterialHandled = this._lmFrameGrid();
+                        this._lmFrameBackground();
+                        /* PixiJS: what is drawn on #canvas under the cells goes to the PixiJS
+                         * layer under the cells (a stand-in 2D context, render-pixi-fx.js); null: #canvas */
+                        var _pxU = this._lmPixi ? this._lmPixiCtxFor(1) : null;
+                        this._lmFrameMapLines(_elMapMaterialHandled, _pxU);
+                        if (window.clientProfiler)
+                            window.clientProfiler.recordGrid(performance.now() - _tGrid);
+                    }
+                    finally {
+                        if (_lmScGrid >= 0 && window._lmScope)
+                            window._lmScope.e(_lmScGrid);
+                        try {
+                            if (_lmFz && _lmFz.leaveScope)
+                                _lmFz.leaveScope(_lmFzGrid);
+                        }
+                        catch (e) { }
+                    }
+                    this._lmFrameUnderCells(_pxU);
+                    this._lmFrameRemoved();
+                    this._lmFrameCompact();
+                    this._lmFrameJelly();
+                    try {
+                        if (_lmFz && _lmFz.leaveScope)
+                            _lmFz.leaveScope(_lmFzPrep);
+                    }
+                    catch (e) { }
+                    _lmFzPrep = 0;
+                    var _lmFzCell = 0;
+                    try {
+                        if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                            _lmFzCell = _lmFz.enterScope(5, 0);
+                    }
+                    catch (e) { }
+                    try {
+                        var unifiedWebGLWorldOK = this._lmFrameCellScene();
+                        /* PixiJS: what goes over the cells is drawn in the PixiJS layer over them
+                         * (a stand-in 2D context, render-pixi-fx.js): the overlay only for the rest (the
+                         * marks Cell.draw puts there, the spawn burst) */
+                        var _pxO = unifiedWebGLWorldOK && this._lmPixi ? this._lmPixiCtxFor(4) : null;
+                        var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
+                        var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
+                        this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                        /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
+                        this._lmVidShownFlush(unifiedWebGLWorldOK);
+                        this._lmFrameOverCells(_lmFxCtx, _pxO);
+                        this._lmFrameDebug(unifiedWebGLWorldOK);
+                    }
+                    finally {
+                        try {
+                            if (_lmFz && _lmFz.leaveScope)
+                                _lmFz.leaveScope(_lmFzCell);
+                        }
+                        catch (e) { }
+                    }
+                }
+                catch (eRenderScene) {
+                    console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
+                    /* #244: the video skins shown in a failed frame count for no frame */
+                    try {
+                        this._lmVidShownFlush(false, false);
+                    }
+                    catch (eVidFlush) { }
+                    /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
+                    if (window.clientProfiler && window.clientProfiler.netOn)
+                        window.clientProfiler.net.prob(0);
+                }
+                finally {
+                    this.ctx.restore();
+                    this.ctx.restore(); // restore DPR scale
+                }
             }
             finally {
-                this.ctx.restore();
-                this.ctx.restore(); // restore DPR scale
+                try {
+                    if (_lmFzPrep && _lmFz && _lmFz.leaveScope)
+                        _lmFz.leaveScope(_lmFzPrep);
+                }
+                catch (e) { }
             }
             this._lmFrameTopOverlay(this._lmFramePie());
             this._lmFrameOverlayOut();
@@ -1452,6 +1504,12 @@
                  * physics time); Liquid queries no collision index */
                 var _tLiq = performance.now();
                 var _lmScLiq = window._lmScope ? window._lmScope.b('liquid physics') : -1;
+                var _lmFzPhysL = window.clientProfiler && window.clientProfiler.freeze, _lmFzL = 0;
+                try {
+                    if (_lmFzPhysL && (_lmFzPhysL.diagnosticOnly || _lmFzPhysL.on) && _lmFzPhysL.enterScope)
+                        _lmFzL = _lmFzPhysL.enterScope(24, 0);
+                }
+                catch (e) { }
                 LM.clearJellyIndex();
                 try {
                     LM.prepareLiquidCells(LM.cells, _jellyCells, this._lmRafTs > 0
@@ -1461,6 +1519,13 @@
                 catch (liquidError) {
                     /* a cell left without this frame's perimeter sends the frame to Canvas2D */
                     console.error("[LIQUID PHYSICS] frame failed:", liquidError);
+                }
+                finally {
+                    try {
+                        if (_lmFzPhysL && _lmFzPhysL.leaveScope)
+                            _lmFzPhysL.leaveScope(_lmFzL);
+                    }
+                    catch (e) { }
                 }
                 if (window
                     .clientProfiler) {
@@ -1480,84 +1545,99 @@
                  */
                 var _tPhys = performance.now();
                 var _lmScPhys = window._lmScope ? window._lmScope.b('jelly physics') : -1;
-                /*
-                 * ───────────────────────────────────────────────────
-                 * PASS 1
-                 * Build/resize every drawn jelly perimeter.
-                 * ───────────────────────────────────────────────────
-                 *
-                 * 60 jelly steps a second (LM.jellyStepDue); a frame
-                 * between two steps only lays the last step's
-                 * perimeters out around the current cell centres.
-                 */
-                var _jellyStep = LM.jellyStepDue(this._lmRafTs > 0
-                    ? this._lmRafTs
-                    : performance.now());
-                LM.prepareJellyCells(LM.cells, _jellyCells, !_jellyStep, this._lmDeformCullPad());
-                if (!_jellyStep) {
-                    LM.holdJellyCells(_jellyCells);
+                var _lmFzPhysJ = window.clientProfiler && window.clientProfiler.freeze, _lmFzJ = 0;
+                try {
+                    if (_lmFzPhysJ && (_lmFzPhysJ.diagnosticOnly || _lmFzPhysJ.on) && _lmFzPhysJ.enterScope)
+                        _lmFzJ = _lmFzPhysJ.enterScope(24, 0);
                 }
-                else {
+                catch (e) { }
+                try {
                     /*
                      * ───────────────────────────────────────────────────
-                     * PASS 2
-                     * Build CURRENT-FRAME collision geometry.
+                     * PASS 1
+                     * Build/resize every drawn jelly perimeter.
                      * ───────────────────────────────────────────────────
                      *
-                     * This MUST happen after updateNumPoints() and before
-                     * the first movePoints().
+                     * 60 jelly steps a second (LM.jellyStepDue); a frame
+                     * between two steps only lays the last step's
+                     * perimeters out around the current cell centres.
                      */
-                    try {
-                        if (_jellyCells.length >
-                            0) {
-                            LM.updateQuadtree(_jellyCells);
-                        }
-                        else {
-                            LM.clearJellyIndex();
-                        }
+                    var _jellyStep = LM.jellyStepDue(this._lmRafTs > 0
+                        ? this._lmRafTs
+                        : performance.now());
+                    LM.prepareJellyCells(LM.cells, _jellyCells, !_jellyStep, this._lmDeformCullPad());
+                    if (!_jellyStep) {
+                        LM.holdJellyCells(_jellyCells);
                     }
-                    catch (jellyQuadtreeError) {
-                        LM.clearJellyIndex();
-                        console.error("[JELLY PHYSICS] quadtree rebuild failed:", jellyQuadtreeError);
-                    }
-                    /*
-                     * ───────────────────────────────────────────────────
-                     * PASS 3
-                     * Simulate each perimeter exactly once.
-                     * ───────────────────────────────────────────────────
-                     */
-                    /* timed on its own (bench part "jelly move"; prepare and index are their methods) */
-                    var _lmScMove = window._lmScope ? window._lmScope.b('jelly move') : -1;
-                    for (var jellyMoveIndex = 0; jellyMoveIndex <
-                        _jellyCells.length; jellyMoveIndex++) {
-                        var jellyMoveCell = _jellyCells[jellyMoveIndex];
-                        if (!jellyMoveCell ||
-                            jellyMoveCell.removed ||
-                            typeof jellyMoveCell
-                                .movePoints !==
-                                "function") {
-                            continue;
-                        }
+                    else {
+                        /*
+                         * ───────────────────────────────────────────────────
+                         * PASS 2
+                         * Build CURRENT-FRAME collision geometry.
+                         * ───────────────────────────────────────────────────
+                         *
+                         * This MUST happen after updateNumPoints() and before
+                         * the first movePoints().
+                         */
                         try {
-                            jellyMoveCell
-                                .movePoints();
+                            if (_jellyCells.length >
+                                0) {
+                                LM.updateQuadtree(_jellyCells);
+                            }
+                            else {
+                                LM.clearJellyIndex();
+                            }
                         }
-                        catch (jellyMoveError) {
-                            console.error("[JELLY PHYSICS] movePoints failed:", jellyMoveCell.id, jellyMoveError);
+                        catch (jellyQuadtreeError) {
+                            LM.clearJellyIndex();
+                            console.error("[JELLY PHYSICS] quadtree rebuild failed:", jellyQuadtreeError);
                         }
+                        /*
+                         * ───────────────────────────────────────────────────
+                         * PASS 3
+                         * Simulate each perimeter exactly once.
+                         * ───────────────────────────────────────────────────
+                         */
+                        /* timed on its own (bench part "jelly move"; prepare and index are their methods) */
+                        var _lmScMove = window._lmScope ? window._lmScope.b('jelly move') : -1;
+                        for (var jellyMoveIndex = 0; jellyMoveIndex <
+                            _jellyCells.length; jellyMoveIndex++) {
+                            var jellyMoveCell = _jellyCells[jellyMoveIndex];
+                            if (!jellyMoveCell ||
+                                jellyMoveCell.removed ||
+                                typeof jellyMoveCell
+                                    .movePoints !==
+                                    "function") {
+                                continue;
+                            }
+                            try {
+                                jellyMoveCell
+                                    .movePoints();
+                            }
+                            catch (jellyMoveError) {
+                                console.error("[JELLY PHYSICS] movePoints failed:", jellyMoveCell.id, jellyMoveError);
+                            }
+                        }
+                        if (_lmScMove >= 0 && window._lmScope)
+                            window._lmScope.e(_lmScMove);
                     }
-                    if (_lmScMove >= 0 && window._lmScope)
-                        window._lmScope.e(_lmScMove);
+                    if (window
+                        .clientProfiler) {
+                        window
+                            .clientProfiler
+                            .recordPhysics(performance.now() -
+                            _tPhys);
+                    }
+                    if (_lmScPhys >= 0 && window._lmScope)
+                        window._lmScope.e(_lmScPhys);
                 }
-                if (window
-                    .clientProfiler) {
-                    window
-                        .clientProfiler
-                        .recordPhysics(performance.now() -
-                        _tPhys);
+                finally {
+                    try {
+                        if (_lmFzPhysJ && _lmFzPhysJ.leaveScope)
+                            _lmFzPhysJ.leaveScope(_lmFzJ);
+                    }
+                    catch (e) { }
                 }
-                if (_lmScPhys >= 0 && window._lmScope)
-                    window._lmScope.e(_lmScPhys);
             }
             else {
                 /*

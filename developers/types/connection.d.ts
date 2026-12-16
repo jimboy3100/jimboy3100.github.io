@@ -1194,6 +1194,7 @@ interface LmConnection {
     _lmBadPktN?: number | undefined;
     _lmLastRxOp?: number | undefined;
     _lmLastRxBytes?: number | undefined;
+    _lmLastTxOp?: number | undefined;
     _lmRejectPkt?(): void;
     _lmIgnPktN?: number | undefined;
     _lmIgnorePkt?(): void;
