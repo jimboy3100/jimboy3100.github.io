@@ -843,7 +843,12 @@
         /* the close key is the close route's (escKey below) */
         if (e._lmEscTaken)
             return;
-        if (typing)
+        var tgt = e.target;
+        if (typing || (tgt && tgt.isContentEditable === true))
+            return;
+        /* #276 A6-IN-02: Enter on a focused control (Cancel, Reset, a checkbox, a link) is that control's: it saved the
+         * layout and closed the editor instead */
+        if (e.key === 'Enter' && tgt && root && root.contains(tgt) && typeof tgt.closest === 'function' && tgt.closest('button, a[href], input, select, summary, [role="button"]'))
             return;
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -932,9 +937,10 @@
         root.appendChild(guideY);
         root.appendChild(buildPanel());
         frames = {};
-        ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
+        /* #276 A6-IN-08: the old wheel events too (mousewheel, Firefox's DOMMouseScroll): the game's zoom listens to them */
+        ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel', 'mousewheel', 'DOMMouseScroll', 'pointerdown', 'pointerup', 'pointermove', 'touchstart', 'touchmove', 'touchend'].forEach(function (n) {
             /* n is a string (any event): pointermove / pointerup give pointer events */
-            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' ? { passive: true } : false);
+            heUiNeed(root).addEventListener(n, n === 'pointermove' ? function (e) { moveDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : n === 'pointerup' ? function (e) { endDrag(/** @type {PointerEvent} */ (e)); stopGame(e); } : stopGame, n.indexOf('touch') === 0 || n === 'wheel' || n === 'mousewheel' || n === 'DOMMouseScroll' ? { passive: true } : false);
         });
         root.addEventListener('pointercancel', function (e) { endDrag(e); });
         /* #270 LAYOUT-05: a box whose frame lost the pointer's capture (the browser took it) ends its drag */

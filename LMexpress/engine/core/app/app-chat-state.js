@@ -66,8 +66,10 @@
          * that choice, and the chat stays hidden until Disable chat goes off */
         setDisableChat() {
             if (defaultmapsettings.disableChat) {
+                /* #276 A7-LIFE-03: the player's choice (saved), not a value another owner forces now (a Replay Cinematic
+                 * mask): Disable chat off wrote the forced true back as the player's */
                 if (this._lmHideChatPref == null)
-                    this._lmHideChatPref = !!defaultmapsettings.hideChat;
+                    this._lmHideChatPref = !!lmSetting('hideChat').saved();
                 lmSettingSet('hideChat', true, 'disableChat', false);
             }
             else {
@@ -83,9 +85,12 @@
                 this.displayChatInfo(!this._lmHideChatPref, 'hideChatMsg');
                 return;
             }
-            lmSettingSet('hideChat', !defaultmapsettings.hideChat, 'hotkey', false);
+            /* #276 A7-LIFE-02: the press turns the player's choice (saved), not the value a mask forces now (a Replay
+             * Cinematic mask kept it true: the press wrote true again and again) */
+            var hideNext = !lmSetting('hideChat').saved();
+            lmSettingSet('hideChat', hideNext, 'hotkey', false);
             this.setHideChat();
-            this.displayChatInfo(!defaultmapsettings.hideChat, 'hideChatMsg');
+            this.displayChatInfo(!hideNext, 'hideChatMsg');
         },
         setHideChat() {
             if (defaultmapsettings.hideChat || defaultmapsettings.disableChat) {

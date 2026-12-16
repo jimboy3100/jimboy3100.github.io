@@ -214,7 +214,10 @@
             this._lmSetSoon('showMiniMapGuides', !defaultmapsettings.showMiniMapGuides);
         },
         setShowLb() {
-            if (this.gameMode === ':teams') {
+            /* #276 A7-LIFE-06: the arena's mode (the connection's, legendmod.gameMode), not the menu's selection: Practice
+             * entered from Teams plays FFA with the menu still on Teams, and the key did nothing */
+            var lm = window.legendmod;
+            if ((lm && lm.ws ? lm.gameMode : this.gameMode) === ':teams') {
                 return;
             }
             $('#leaderboard-hud').toggle();
@@ -230,7 +233,8 @@
             this.displayChatInfo(!ogario.hideSmallBots, 'hideSmallBotsMsg');
         },
         setShowNames() {
-            this._lmSetSoon('noNames', !defaultmapsettings.noNames);
+            /* #276 A7-LIFE-02: the player's choice (saved), not the value a Replay Cinematic mask forces now */
+            this._lmSetSoon('noNames', !lmSetting('noNames').saved());
         },
         setShowMass() {
             this._lmSetSoon('showMass', !defaultmapsettings.showMass);

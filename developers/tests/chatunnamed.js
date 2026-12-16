@@ -4466,7 +4466,7 @@ unnamedLeaderboard();
     const jq = (sel) => ({ hide() { shown.push(sel + ':hide'); }, show() { shown.push(sel + ':show'); } });
     const cc = {
         defaultmapsettings: dms, $: jq, document: { getElementById: () => null },
-        lmSettingSet: (k, v) => { dms[k] = v; }, toastr: { info() { }, error() { } }, textLanguage: {}
+        lmSettingSet: (k, v) => { dms[k] = v; }, lmSetting: (k) => ({ saved: () => dms[k] }), toastr: { info() { }, error() { } }, textLanguage: {}
     };
     cc['window'] = cc;
     vm.createContext(cc);
@@ -4486,6 +4486,32 @@ unnamedLeaderboard();
     st.setDisableChat();
     const shownAfter = dms['hideChat'] === false && shown[shown.length - 1] === '#chat-box:show';
     check('#270 CHAT-02: Disable chat off gives back the Hide chat choice from before it (kept hidden; was always shown); the Hide chat key while disabled is that choice and the chat stays hidden until Disable chat goes off', onHidden && keptHidden && keyWhileOff && shownAfter, JSON.stringify({ onHidden, keptHidden, keyWhileOff, shownAfter, dms, shown }));
+    /* #276 A7-LIFE-02 / -03: under a locked mask (Replay Cinematic forces Hide chat on: the effective value stays true, a
+     * write is the player's saved choice) the Hide chat key turns the saved choice (false, true, false), and Disable chat
+     * on and off gives back the saved false, not the forced true */
+    const eff = { hideChat: true, disableChat: false, showChatBox: true }, user = { hideChat: false };
+    const mc = {
+        defaultmapsettings: eff, $: jq, document: { getElementById: () => null },
+        lmSettingSet: (k, v) => { if (k === 'hideChat')
+            user[k] = v;
+        else
+            eff[k] = v; }, lmSetting: (k) => ({ saved: () => user[k] }),
+        toastr: { info() { }, error() { } }, textLanguage: {}
+    };
+    mc['window'] = mc;
+    vm.createContext(mc);
+    const ms = vm.runInContext('({' + mainAst.through('setDisableChat', 'setShowChatBox') + '})', mc);
+    ms['displayChatInfo'] = () => { };
+    const turns = [];
+    ms.hideChat();
+    turns.push(user['hideChat']);
+    ms.hideChat();
+    turns.push(user['hideChat']);
+    eff['disableChat'] = true;
+    ms.setDisableChat();
+    eff['disableChat'] = false;
+    ms.setDisableChat();
+    check('#276 A7-LIFE-02/03: under a locked Hide chat mask the Hide chat key turns the saved choice (true, false) and Disable chat on/off gives back the saved false', turns.join() === 'true,false' && user['hideChat'] === false, JSON.stringify({ turns, user }));
 }
 /* #146 LM-B11 & LM-B15: URL scanner preserves balanced parens, query/fragment '!', and bracketed IPv6;
  * join links carry tabindex="0" and respond to Enter/Space keydown activation via delegated listener */

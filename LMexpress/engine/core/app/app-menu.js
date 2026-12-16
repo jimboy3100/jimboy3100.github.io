@@ -1214,7 +1214,15 @@
                         break;
                     case 'showQuickMenu':
                     case 'showQuickBots':
-                        if (!_lmSame)
+                        /* #276 A7-LIFE-08: Show Quick Menu turned on (the switch, a profile, an import) while the Battle Royale or
+                         * Delta HUD is open is the player's choice, as its button is: the Quick Menu opens in their place (the
+                         * HUD before Battle Royale is not brought back over it). applyQuickPanels wrote it off again. */
+                        if (!_lmSame && id === 'showQuickMenu' && checked === true && (this._lmQuickBR || this._lmQuickDelta)) {
+                            if (this._lmQuickInBR)
+                                this._lmQuickBefore(null);
+                            this.setQuickPanel('menu');
+                        }
+                        else if (!_lmSame)
                             this.applyQuickPanels();
                         break;
                     case 'hideSkinUrl':
