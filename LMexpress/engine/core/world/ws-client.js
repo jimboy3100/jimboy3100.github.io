@@ -677,6 +677,10 @@
          * as Senpa's failed module load; it stayed connecting with no socket, watchdog or retry) */
         _lmConnBind(url, seq, opts) {
             var app = this, o = opts || {};
+            var _connAsyncOrigin = !o.replay && typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.asyncOrigin === 'function'
+                ? window.lmDiag.asyncOrigin('ws-lifecycle', 'connTransition', this._lmLastConnDiagEp)
+                : null;
+            this._lmConnAsyncOrigin = _connAsyncOrigin;
             var sock;
             try {
                 /* (no protocols: undefined, the same as none given) */
@@ -685,12 +689,12 @@
             catch (e) {
                 var why = 'cannot open ' + url + ': ' + (e instanceof Error ? e.message : String(e));
                 console.error('[LM] ' + why);
-                /* #264 DCE-03: a count only (the address and the message stay local) */
+                /* #264 DCE-03 / DCE-22: pass caught Error + async initiation token (the address and message stay local) */
                 if (!o.replay && typeof window.lmDiagCode === 'function')
                     window.lmDiagCode('caught.connect', 'socket-open', undefined, {
                         stage: 'connect', outcome: 'error', obj: 'main', state: this.play ? 'playing' : 'offline',
                         vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
-                    });
+                    }, this._lmLastConnDiagEp || undefined, undefined, { error: e, asyncOrigin: _connAsyncOrigin });
                 if (!o.replay && this._connectSeq === seq && this._lmConnState === 'connecting')
                     this.onClose({ code: 1006, reason: why });
                 return null;

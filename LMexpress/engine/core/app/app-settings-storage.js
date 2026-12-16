@@ -88,7 +88,7 @@
                     this._lmSettingsReadBlocked = true;
                     console.warn('[LM] Gameplay migration unavailable; persistence paused.');
                     if (typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('caught.settings', 'migration', undefined, { stage: 'migrate', outcome: 'error', obj: 'settings' });
+                        window.lmDiagCode('caught.settings', 'migration', undefined, { stage: 'migrate', outcome: 'error', obj: 'settings' }, undefined, undefined, { error: e });
                 }
             }
             if (_lmMigrationSaved) {

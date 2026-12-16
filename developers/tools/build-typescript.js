@@ -7,6 +7,7 @@ const path = require("node:path");
 const cp = require("node:child_process");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
+const zlib = require("node:zlib");
 const publication = require("./publish-snapshot");
 const DEV = path.resolve(__dirname, '..');
 const ROOT = path.resolve(DEV, '..');
@@ -437,6 +438,7 @@ function buildSnapshot(rows) {
         path.join(DEV, 'tests/fixtures/generated.json'),
         path.join(ROOT, LEDGER),
         path.join(ROOT, SOURCE_KNOWLEDGE),
+        path.join(ROOT, TS_SOURCE_MAPS),
         path.join(ROOT, '.gitattributes'),
         path.join(ROOT, 'LMexpress/engine/core/world/profiler.js'),
         path.join(ROOT, 'LMexpress/engine/core/replay/replay-runtime.js'),
@@ -1298,6 +1300,138 @@ function publicKnowledgePath(value) {
         return false;
     return /^(?:LMexpress\/modules\/(?:ui\/|theme\/|skins\/|replaystudio\/|settings\/settings-ui|director\.ts|hudeditor(?:-ui)?\.ts|hudhelpers\.ts|replaystudio\.ts|practice(?:-sim)?\.ts|analytics\.ts|deathrecap\.ts|accessibility\.ts|notifications\.ts|gamepad-ui\.ts|themeworkshop\.ts)|LMexpress\/engine\/core\/(?:render\/|settings\/(?:settings-theme|theme-presets|map-settings|render-backend-pref)\.ts|multibox\/mb-camera-hud\.ts)|lib\/(?:home\/lm-home-(?:navigation|motion|presentation|replay|theme-body)\.ts|lm-knowledge-assistant\.ts|lm-public-(?:media|site|galleries|utilities)\.ts))/.test(value);
 }
+const TS_SOURCE_MAPS = 'knowledge/ts-source-maps.json';
+const TS_MAPS_CACHE = path.join(DEV, 'node_modules', '.cache', 'lm-ts-maps.v1.json');
+const VLQ_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const VLQ_VAL = Object.create(null);
+for (let vi = 0; vi < VLQ_CHARS.length; vi++)
+    VLQ_VAL[VLQ_CHARS.charAt(vi)] = vi;
+function vlqEncode(val) {
+    let v = val < 0 ? ((-val) << 1) + 1 : val << 1;
+    let out = '';
+    do {
+        let d = v & 31;
+        v >>>= 5;
+        if (v > 0)
+            d |= 32;
+        out += VLQ_CHARS.charAt(d);
+    } while (v > 0);
+    return out;
+}
+function compactVlqMappings(rawMappings) {
+    const lines = rawMappings.split(';');
+    let si = 0, sl = 0, sc = 0;
+    let psi = 0, psl = 0, psc = 0;
+    const outLines = [];
+    for (let li = 0; li < lines.length; li++) {
+        const line = lines[li] || '';
+        if (!line) {
+            outLines.push('');
+            continue;
+        }
+        let gc = 0, pgc = 0, i = 0, lineLastSl = -1;
+        const outSegs = [];
+        const segs = line.split(',');
+        for (let sj = 0; sj < segs.length; sj++) {
+            const seg = segs[sj] || '';
+            if (!seg)
+                continue;
+            i = 0;
+            const vals = [];
+            while (i < seg.length) {
+                let value = 0, shift = 0, more = true;
+                while (more && i < seg.length) {
+                    const d = VLQ_VAL[seg.charAt(i++)];
+                    if (d === undefined)
+                        return rawMappings;
+                    more = (d & 32) !== 0;
+                    value += (d & 31) * Math.pow(2, shift);
+                    shift += 5;
+                }
+                vals.push(value % 2 ? -Math.floor(value / 2) : value / 2);
+            }
+            gc += vals[0] || 0;
+            if (vals.length >= 4) {
+                si += vals[1] || 0;
+                sl += vals[2] || 0;
+                sc += vals[3] || 0;
+                if (sj === 0 || sl !== lineLastSl) {
+                    outSegs.push(vlqEncode(gc - pgc) + vlqEncode(si - psi) + vlqEncode(sl - psl) + vlqEncode(sc - psc));
+                    pgc = gc;
+                    psi = si;
+                    psl = sl;
+                    psc = sc;
+                    lineLastSl = sl;
+                }
+            }
+        }
+        outLines.push(outSegs.join(','));
+    }
+    return outLines.join(';');
+}
+function tsSourceMapsProduct(ts, rows, sources, outputs, toolKey) {
+    let cacheMap = {};
+    try {
+        if (fs.existsSync(TS_MAPS_CACHE)) {
+            const raw = JSON.parse(fs.readFileSync(TS_MAPS_CACHE, 'utf8'));
+            if (raw && raw.toolKey === toolKey && raw.files)
+                cacheMap = raw.files;
+        }
+    }
+    catch (_) {
+        cacheMap = {};
+    }
+    const nextCache = {};
+    const outFiles = {};
+    let dirty = false;
+    for (const row of [...rows].sort((a, b) => a.output.localeCompare(b.output, 'en'))) {
+        if (!/^(?:LMexpress|lib)\//.test(row.output) || !row.output.endsWith('.js') || /\.user\.js$/.test(row.output) || CORE_COMPOSED_OUTPUTS.includes(row.output) || row.module)
+            continue;
+        const source = sources.get(row.source);
+        const outBytes = outputs.get(row.output);
+        if (source === undefined || outBytes === undefined)
+            continue;
+        const srcSha = lfSha256(source), outSha = lfSha256(outBytes);
+        const hit = cacheMap[row.output];
+        if (hit && hit.ts === row.source && hit.sourceSha256 === srcSha && hit.outputSha256 === outSha && typeof hit.m === 'string') {
+            nextCache[row.output] = hit;
+            outFiles[row.output] = { ts: hit.ts, outputSha256: hit.outputSha256, m: hit.m };
+            continue;
+        }
+        const sf = ts.createSourceFile(row.source, source, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TS);
+        if (ts.isExternalModule(sf))
+            continue;
+        const res = ts.transpileModule(source, {
+            fileName: row.source,
+            compilerOptions: {
+                target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.None, moduleDetection: ts.ModuleDetectionKind.Legacy,
+                alwaysStrict: false, useDefineForClassFields: false, removeComments: false,
+                sourceMap: true, declaration: false, newLine: ts.NewLineKind.LineFeed, noEmit: false
+            }
+        });
+        if (!res.sourceMapText)
+            continue;
+        const mapObj = JSON.parse(res.sourceMapText);
+        const m = ';' + compactVlqMappings(String(mapObj.mappings || ''));
+        const entry = { ts: row.source, sourceSha256: srcSha, outputSha256: outSha, m };
+        nextCache[row.output] = entry;
+        outFiles[row.output] = { ts: row.source, outputSha256: outSha, m };
+        dirty = true;
+    }
+    if (dirty || Object.keys(nextCache).length !== Object.keys(cacheMap).length) {
+        try {
+            fs.mkdirSync(path.dirname(TS_MAPS_CACHE), { recursive: true });
+            fs.writeFileSync(TS_MAPS_CACHE, JSON.stringify({ toolKey, files: nextCache }) + '\n', 'utf8');
+        }
+        catch (_) { }
+    }
+    void zlib;
+    return {
+        source: 'developers/typescript.sources.json',
+        output: TS_SOURCE_MAPS,
+        bytes: JSON.stringify({ version: 1, files: outFiles }) + '\n'
+    };
+}
 const SOURCE_KNOWLEDGE = 'knowledge/source-index.json';
 function sourceKnowledgeProduct(ts, rows, sources, allowed = publicKnowledgePath) {
     const files = [];
@@ -1634,7 +1768,9 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     });
     const products = composeVendorArtifacts(composeCoreLoaderArtifacts(ts, [...rows], rawProducts));
     const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
-    const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, new Map(built.map(p => [p.output, p.bytes]))))];
+    const builtMap = new Map(built.map(p => [p.output, p.bytes]));
+    const toolKey = classicToolKey(ts, classicToolInputs());
+    const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, builtMap))];
     return { products, allProducts, stats: compiled.stats };
 }
 function main(argv) {
@@ -1648,9 +1784,13 @@ function main(argv) {
     if (mode === '--check-source-knowledge') {
         const ts = loadCompiler(), rows = manifest();
         const sources = new Map(rows.map(row => [row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8')]));
+        const outputs = new Map(rows.map(row => [row.output, fs.existsSync(path.join(ROOT, row.output)) ? fs.readFileSync(path.join(ROOT, row.output), 'utf8') : '']));
         const product = sourceKnowledgeProduct(ts, rows, sources);
         if (!fs.existsSync(path.join(ROOT, product.output)) || fs.readFileSync(path.join(ROOT, product.output), 'utf8') !== product.bytes)
             throw Error('Stale source knowledge; run build-typescript.js --write');
+        const tsMaps = tsSourceMapsProduct(ts, rows, sources, outputs, classicToolKey(ts, classicToolInputs()));
+        if (!fs.existsSync(path.join(ROOT, tsMaps.output)) || fs.readFileSync(path.join(ROOT, tsMaps.output), 'utf8') !== tsMaps.bytes)
+            throw Error('Stale TS source maps; run build-typescript.js --write');
         console.log('Public source knowledge verified');
         return;
     }
@@ -1668,7 +1808,7 @@ function main(argv) {
     const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
-    const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE) : withLedger;
+    const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE && p.output !== TS_SOURCE_MAPS) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
         const wanted = argv.slice(2);

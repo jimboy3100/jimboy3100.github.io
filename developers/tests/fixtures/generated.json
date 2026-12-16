@@ -2316,7 +2316,8 @@
     {
       "id": "developer-source-knowledge",
       "outputs": [
-        "knowledge/source-index.json"
+        "knowledge/source-index.json",
+        "knowledge/ts-source-maps.json"
       ],
       "inputs": [
         "developers/typescript.sources.json",

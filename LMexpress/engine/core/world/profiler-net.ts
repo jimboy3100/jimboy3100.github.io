@@ -670,6 +670,102 @@ window._lmProfilerNet = (function () {
     /* the open incident: its stall [pS0, pS1], window [pFrom, pUntil], stalls in it, by hand */
     var pOn = false, pS0 = 0, pS1 = 0, pFrom = 0, pUntil = 0, pN = 0, pMan = false;
     var incs: LmFreezeIncident[] = [], ltObs: PerformanceObserver | null = null, ltSup = false;
+    /* #264 DCE-22: opt-in bounded synchronous slow-scope ring (zero allocation when freeze recorder is off) */
+    var FZ_STAGES = [
+        'ws-receive.ts:onMessage', 'ws-receive.ts:worldApply', 'render-2d-overlays.ts:rafCallback',
+        'render-frame.ts:renderFrame', 'render-frame.ts:prepareScene', 'render-frame.ts:cellScene',
+        'render-2d-overlays.ts:overlays', 'render-2d-overlays.ts:pixiSubmit', 'render-2d-overlays.ts:afterFrame',
+        'unit-socket.ts:unitReceive', 'spect.ts:tileQueueSlice', 'net-tick.ts:unitTick',
+        'world-init.ts:inputTick', 'render-2d-overlays.ts:minimap',
+        'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
+        'render-frame.ts:grid', 'render-frame.ts:physics'
+    ];
+    var SC_MAX = 4096, SC_STK = 16;
+    var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;
+    var scId: Uint16Array | null = null, scPar: Int16Array | null = null, scRole: Uint8Array | null = null, scFail: Uint8Array | null = null;
+    var scH = 0, scW = 0, scDepth = 0;
+    var scIdxStk = new Int32Array(SC_STK), scChildMs = new Float64Array(SC_STK);
+    var jsProf: { stop?: () => Promise<{ frames?: unknown[]; stacks?: unknown[] }> } | null = null, jsProfState: 'sampled' | 'unavailable' = 'unavailable';
+    function scRecDur(stageId: number, t0: number, t1: number, roleId?: number, parentStageId?: number, failed?: boolean): void {
+        if (!fzOn || !scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail) return;
+        if (!(stageId >= 0 && stageId < FZ_STAGES.length) || !(t1 >= t0)) return;
+        var idx = scH;
+        scT0[idx] = t0; scT1[idx] = t1; scEx[idx] = t1 - t0;
+        scId[idx] = stageId; scPar[idx] = parentStageId !== undefined ? parentStageId : -1;
+        scRole[idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
+        scFail[idx] = failed ? 1 : 0;
+        scH = idx + 1 === SC_MAX ? 0 : idx + 1;
+        scW++;
+    }
+    function scEnter(stageId: number, roleId?: number): number {
+        if (!fzOn || !scT0 || scDepth >= SC_STK || !(stageId >= 0 && stageId < FZ_STAGES.length)) return 0;
+        var now = performance.now();
+        var parStage = scDepth > 0 ? scId![scIdxStk[scDepth - 1]!]! : -1;
+        var idx = scH;
+        scT0[idx] = now; scT1![idx] = now; scEx![idx] = 0;
+        scId![idx] = stageId; scPar![idx] = parStage;
+        scRole![idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
+        scFail![idx] = 0;
+        scIdxStk[scDepth] = idx;
+        scChildMs[scDepth] = 0;
+        scDepth++;
+        scH = idx + 1 === SC_MAX ? 0 : idx + 1;
+        scW++;
+        return scDepth;
+    }
+    function scLeave(tok: number, failed?: boolean): void {
+        if (!tok || !scT0 || !scT1 || !scEx || !scFail || tok !== scDepth) return;
+        var now = performance.now();
+        scDepth--;
+        var idx = scIdxStk[scDepth]!;
+        var dur = Math.max(0, now - scT0[idx]!);
+        scT1[idx] = now;
+        scEx[idx] = Math.max(0, dur - scChildMs[scDepth]!);
+        if (failed) scFail[idx] = 1;
+        if (scDepth > 0) scChildMs[scDepth - 1]! += dur;
+    }
+    function scAnalyzeRange(a: number, b: number, outCat: Record<string, number>, outIv: number[][]): LmFreezeScopeStat[] {
+        if (!scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail || !(scW > 0)) return [];
+        var m = scW < SC_MAX ? scW : SC_MAX, i = scW < SC_MAX ? 0 : scH;
+        var byStage: Record<number, { stageId: number; roleId: number; inc: number; ex: number; ov: number; par: number; fail: boolean }> = {};
+        for (var k = 0; k < m; k++, i = i + 1 === SC_MAX ? 0 : i + 1) {
+            var t0 = scT0[i]!, t1 = scT1[i]!;
+            if (t1 < a || t0 > b) continue;
+            var overlap = ov(t0, t1, a, b);
+            if (!(overlap > 0)) continue;
+            var sid = scId[i]!, dur = Math.max(0.001, t1 - t0), share = overlap / dur;
+            var exOverlap = (scEx[i]! || 0) * share;
+            outIv.push([Math.max(t0, a), Math.min(t1, b)]);
+            var nm = FZ_STAGES[sid] || ('stage-' + sid);
+            outCat['scope.' + nm] = (outCat['scope.' + nm] || 0) + exOverlap;
+            var agg = byStage[sid];
+            if (!agg) {
+                agg = byStage[sid] = { stageId: sid, roleId: scRole[i]!, inc: 0, ex: 0, ov: 0, par: scPar[i]!, fail: false };
+            }
+            agg.inc += dur;
+            agg.ex += exOverlap;
+            agg.ov += overlap;
+            if (scFail[i]) agg.fail = true;
+        }
+        var list: LmFreezeScopeStat[] = [];
+        for (var sk in byStage) {
+            if (!Object.prototype.hasOwnProperty.call(byStage, sk)) continue;
+            var g = byStage[sk]!;
+            var item: LmFreezeScopeStat = {
+                stage: FZ_STAGES[g.stageId] || ('stage-' + g.stageId),
+                stageId: g.stageId,
+                role: ROLES[g.roleId] || 'main',
+                inclusiveMs: r3(g.inc),
+                exclusiveMs: r3(g.ex),
+                overlapMs: r3(g.ov)
+            };
+            if (g.par >= 0 && FZ_STAGES[g.par]) item.parentStage = FZ_STAGES[g.par]!;
+            if (g.fail) item.failed = true;
+            list.push(item);
+        }
+        list.sort(function (x, y) { return y.overlapMs - x.overlapMs || y.exclusiveMs - x.exclusiveMs; });
+        return list.slice(0, 5);
+    }
     function texV() { var c = window.lmCounters; return c && typeof c.value === 'function' ? c.value('textureUploads') : -1; }
     /* an event of kind k from t0 for d ms with the number w (only while the recorder is on) */
     function ev(k: number, t0: number, d: number, w: number) {
@@ -781,6 +877,7 @@ window._lmProfilerNet = (function () {
             iv.push([Math.max(t, a), Math.min(t + d, b)]);
         }
         if (lastCm) cm.ageAtStallEndMs = b - lastCm;
+        var topScopes = scAnalyzeRange(a, b, cat, iv);
         /* the measured spans merged (never counted twice), the rest of the stall unattributed */
         iv.sort(function (p, q) { return p[0]! - q[0]!; });
         var measured = 0, ce = -Infinity;
@@ -802,7 +899,9 @@ window._lmProfilerNet = (function () {
             frames: fr, sockets: sock, commits: { count: cm.count, maxGapMs: r3(cm.maxGapMs), ageAtStallEndMs: cm.ageAtStallEndMs === null ? null : r3(cm.ageAtStallEndMs) },
             tileQueue: { slices: tq.slices, maxDepth: tq.maxDepth, maxMs: r3(tq.maxMs) }, input: { n: inp.n, maxDispatchMs: inp.maxDispatchMs === null ? null : r3(inp.maxDispatchMs), maxHandlerMs: r3(inp.maxHandlerMs) },
             outBufferedMaxKiB: obMax === null ? null : r3(obMax), visibilityChanges: vis,
-            longTasks: { supported: ltSup, count: lt.count, inStall: lt.inStall, ms: r3(lt.ms) }
+            longTasks: { supported: ltSup, count: lt.count, inStall: lt.inStall, ms: r3(lt.ms) },
+            topScopes: topScopes,
+            cpuProfiler: jsProfState
         };
     }
     function fzIncReport(inc: LmFreezeIncident): LmFreezeIncidentReport {
@@ -834,6 +933,9 @@ window._lmProfilerNet = (function () {
     function fzStop() {
         if (!fzOn) return;
         fzOn = false;
+        scDepth = 0;
+        if (jsProf && typeof jsProf.stop === 'function') { try { jsProf.stop().catch(function () { }); } catch (e) { } }
+        jsProf = null;
         if (pOn) { if (performance.now() >= pUntil) fzSeal(false); else fzSeal(true); }
         fzDisarm(); ltStop();
     }
@@ -844,13 +946,81 @@ window._lmProfilerNet = (function () {
             fzPre = clampN(o && o.preMs, 5000, 1000, 5000); fzPost = clampN(o && o.postMs, 2000, 500, 2000);
             fzCap();
             if (!frT) { frT = new Float64Array(FR); frIn = new Float64Array(FR); frD = new Float32Array(FR * FC); evT = new Float64Array(ER); evV = new Float32Array(ER); evW = new Float32Array(ER); evK = new Uint8Array(ER); }
+            if (!scT0) { scT0 = new Float64Array(SC_MAX); scT1 = new Float64Array(SC_MAX); scEx = new Float32Array(SC_MAX); scId = new Uint16Array(SC_MAX); scPar = new Int16Array(SC_MAX); scRole = new Uint8Array(SC_MAX); scFail = new Uint8Array(SC_MAX); }
             if (fzOn) return;
-            frH = 0; frW = 0; evH = 0; evW2 = 0; cuTex = -1; fzRuns++;
+            frH = 0; frW = 0; evH = 0; evW2 = 0; scH = 0; scW = 0; scDepth = 0; cuTex = -1; fzRuns++;
+            jsProfState = 'unavailable';
+            if (o && o.jsProfiler) {
+                try {
+                    var ProfCtor = (window as unknown as { Profiler?: new (cfg: { sampleInterval: number; maxBufferSize: number }) => { stop?: () => Promise<{ frames?: unknown[]; stacks?: unknown[] }> } }).Profiler;
+                    if (typeof ProfCtor === 'function') {
+                        jsProf = new ProfCtor({ sampleInterval: 10, maxBufferSize: 1024 });
+                        jsProfState = 'sampled';
+                    }
+                } catch (eProf) { jsProf = null; jsProfState = 'unavailable'; }
+            }
             /* the hooks run only while a capture is on: one by hand when none runs (stopped with the recorder) */
             fzOwn = !isOn();
             if (fzOwn) { fzStarting = true; try { api.start(); } finally { fzStarting = false; } }
             fzOn = true;
             ltStart();
+        },
+        enterScope: scEnter,
+        leaveScope: scLeave,
+        summarizeInterval: function (s0, s1) {
+            if (!fzOn || !(s1 > s0)) return null;
+            var a = s0, b = s1, D = b - a, cat: Record<string, number> = {}, iv: number[][] = [];
+            if (frT && frIn && frD) {
+                var fi: number[] = [];
+                slice(frT, null, FR, frH, frW, a - 1000, b, fi);
+                for (var j = 0; j < fi.length; j++) {
+                    var x = fi[j]!, o = x * FC, cpu = frD[o + 1]!, t0 = frIn[x]!;
+                    if (!(cpu >= 0)) continue;
+                    var ovMs = ov(t0, t0 + cpu, a, b);
+                    if (!ovMs) continue;
+                    iv.push([Math.max(t0, a), Math.min(t0 + cpu, b)]);
+                    for (var k = 0; k < EXN; k++) {
+                        var sv = frD[o + 4 + k]! * (cpu > 0 ? ovMs / cpu : 0);
+                        if (sv > 0) cat['frame.' + EXC[k]] = (cat['frame.' + EXC[k]] || 0) + sv;
+                    }
+                }
+            }
+            if (evT && evV && evK) {
+                var ei: number[] = [];
+                slice(evT, evV, ER, evH, evW2, a, b, ei);
+                for (var ej = 0; ej < ei.length; ej++) {
+                    var y = ei[ej]!, cName = evCat(evK[y]!);
+                    if (!cName) continue;
+                    var eOv = ov(evT[y]!, evT[y]! + evV[y]!, a, b);
+                    if (!eOv) continue;
+                    cat[cName] = (cat[cName] || 0) + eOv;
+                    iv.push([Math.max(evT[y]!, a), Math.min(evT[y]! + evV[y]!, b)]);
+                }
+            }
+            var topScopes = scAnalyzeRange(a, b, cat, iv);
+            iv.sort(function (p, q) { return p[0]! - q[0]!; });
+            var measured = 0, ce = -Infinity;
+            for (var ii = 0; ii < iv.length; ii++) {
+                var p0 = iv[ii]![0]!, p1 = iv[ii]![1]!;
+                if (p0 > ce) { measured += p1 - p0; ce = p1; } else if (p1 > ce) { measured += p1 - ce; ce = p1; }
+            }
+            var topMs = 0, contrib: Record<string, number> = {};
+            for (var n2 in cat) {
+                if (!Object.prototype.hasOwnProperty.call(cat, n2)) continue;
+                contrib[n2] = r3(cat[n2]!);
+                if (cat[n2]! > topMs) topMs = cat[n2]!;
+            }
+            var share = D > 0 ? topMs / D : 0;
+            var conf: LmFreezeAnalysis['confidence'] = !topMs ? 'none' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
+            return {
+                stallMs: r3(D),
+                measuredMs: r3(Math.min(measured, D)),
+                unattributedMs: r3(Math.max(0, D - measured)),
+                confidence: conf,
+                contributors: contrib,
+                topScopes: topScopes,
+                cpuProfiler: jsProfState
+            };
         },
         stop: function () {
             /* PROF-R15: only the capture the recorder started (a later start by hand, capture.start or the developer mode took it over) */
@@ -950,7 +1120,7 @@ window._lmProfilerNet = (function () {
             var r = role(c);
             var pn = performance.now(), nb = v && v.byteLength > 0 ? v.byteLength : 0;
             put(r * 3, pn - t0); bytes[r] += nb;
-            if (fzOn) ev(r, t0, pn - t0, 0);
+            if (fzOn) { ev(r, t0, pn - t0, 0); scRecDur(r === 0 ? 0 : 9, t0, pn, r, -1, false); }
             /* #225 3D: the slot's message, its CPU (active: while it was the player in control), bytes and generation */
             var s = slotOf(c);
             if (s >= 0) {
@@ -1005,7 +1175,7 @@ window._lmProfilerNet = (function () {
             if (r === 0 && cur !== c) return;
             var v = st(c, r), an = performance.now();
             put(r * 3 + 1, an - t0);
-            if (fzOn) ev(5 + r, t0, an - t0, 0);
+            if (fzOn) { ev(5 + r, t0, an - t0, 0); scRecDur(1, t0, an, r, r === 0 ? 0 : 9, false); }
             /* #225 3D: the slot's update and its CPU; a unit's applied world is its accepted one (the world-age rows) */
             var s = slotOf(c);
             if (s >= 0 && an - t0 >= 0) {
@@ -1089,6 +1259,7 @@ window._lmProfilerNet = (function () {
         frame: function (ms) {
             var now = performance.now();
             put(X + 4, ms);
+            if (fzOn && ms > 0) scRecDur(3, now - ms, now, 0, inF ? 2 : -1, false);
             if (inF) exRender = ms;
             if (lastFrame > since) put(X + 5, now - lastFrame);
             if (lastFrame > since && HS.a[(X + 8) * AW] > 0) put(X + 9, tqSlices);
@@ -1100,18 +1271,27 @@ window._lmProfilerNet = (function () {
             var i = PHI[name];
             if (i === undefined) return;
             put(Z + i, ms);
+            if (fzOn && ms > 0) { var nowP = performance.now(); scRecDur(14 + i, nowP - ms, nowP, 0, inF ? 3 : -1, false); }
             /* #225 3A: inside a frame callback, its exclusive scopes (the whole step apart) */
             if (inF) { if (i === 8) exStep += ms; else exA[i + 1] += ms; }
         },
         /* a renderFrame scope of a legacy row while a capture is on (0 grid, 1 physics, 2 cellScene: the
          * webgl row, 3 ringsHud: the minimap row; profiler.js record*): only its share of the frame (#225 3A) */
-        scope: function (k, ms) { if (inF && k >= 0 && k < 4 && ms >= 0 && ms < Infinity) exA[10 + k] += ms; },
+        scope: function (k, ms) {
+            if (fzOn && ms > 0) {
+                var nowS = performance.now();
+                var sMap = k === 0 ? 23 : k === 1 ? 24 : k === 2 ? 5 : k === 3 ? 13 : -1;
+                if (sMap >= 0) scRecDur(sMap, nowS - ms, nowS, 0, 3, false);
+            }
+            if (inF && k >= 0 && k < 4 && ms >= 0 && ms < Infinity) exA[10 + k] += ms;
+        },
         /* a problem: 0 prepSceneCaught, 1 prepNoContext, 2 invalidInputStamp */
         prob: function (i) { if (i >= 0 && i < 3) probs[i]++; },
         /* an outer scope of the frame (0 overlay, 1 pixiSubmit, 2 afterFrame) from t0 to t1 */
         span: function (k, t0, t1) {
             if (!(k >= 0 && k < 3 && t0 >= since)) return;
             put(SPAN + k, t1 - t0);
+            if (fzOn && t1 >= t0) scRecDur(6 + k, t0, t1, 0, 2, false);
             if (inF && t1 - t0 >= 0) exA[k === 2 ? 17 : 14 + k] += t1 - t0;
         },
         /* a frame callback's entry: ts its requestAnimationFrame time (0: no callback, a direct
@@ -1185,7 +1365,7 @@ window._lmProfilerNet = (function () {
             if (!(t0 >= since) || !isOn()) { inF = false; return; }
             /* a Replay Studio hold is an intentional gap: the foreground submission interval starts again after it */
             if (skipped) { rafSkip++; inF = false; if (skipped === 1) rafLim++; else if (skipped === 2) { rafHold++; fgSubTs = 0; } if (fzOn) frRec(t0, -1, skipped === 2 ? 2 : 1); }
-            else { var cb = performance.now() - t0; put(RCPU, cb); overBudget(-1, cb); excEnd(cb); if (fzOn) frRec(t0, cb, 0); }
+            else { var cb = performance.now() - t0; put(RCPU, cb); overBudget(-1, cb); excEnd(cb); if (fzOn) { frRec(t0, cb, 0); scRecDur(2, t0, t0 + cb, 0, -1, cuFail); } }
         },
         /* a drawn frame that failed (no prepared scene): no submission (#225 PROF-09) */
         rafFail: function () { rafFail++; if (inF) cuFail = true; },
@@ -1223,12 +1403,13 @@ window._lmProfilerNet = (function () {
         /* a tile queue slice: messages queued at its start, its ms, its overdue messages */
         tileQSlice: function (depth, ms, late) {
             put(X + 7, depth); put(X + 8, ms); tqSlices++; tqLate += late;
-            if (fzOn && ms >= 0) { var tn = performance.now(); ev(12, tn - ms, ms, depth); }
+            if (fzOn && ms >= 0) { var tn = performance.now(); ev(12, tn - ms, ms, depth); scRecDur(10, tn - ms, tn, 3, -1, false); }
         },
         /* the shared 40 ms net tick (net-tick.js, #136 LAT-00): a whole run's ms and one entry's ms (the
          * delay a later rank waits for, and which entry is expensive); called only while a capture is on */
         tickRun: function (ms) {
             put(TRUN, ms);
+            if (fzOn && ms > 0) { var tn = performance.now(); scRecDur(11, tn - ms, tn, 0, -1, false); }
             if (inF) { if (ms >= 0) exA[0] += ms; } else if (fzOn && ms >= 0) { var tn = performance.now(); ev(11, tn - ms, ms, 0); }
         },
         /* #225 3D: rank (net-tick.js: 0 the main connection, 2..54 a unit's slot, 100 the spectators, 200 the tiles) and
@@ -1395,6 +1576,7 @@ window._lmProfilerNet = (function () {
             exSum.fill(0); exMax.fill(0); exN = 0; exCb = 0; exClamp = 0; inF = false;
             actOut.fill(0); actSrc.fill(0); macOut.fill(0); frel.fill(0); feedMiss = 0; fsAt = 0; fsSeq = 0; fsN = 0; fsSup = 0; fsExp = 0; fsSrc.fill(0); aimCoal = 0;
             srcN.fill(0); tkClear(); aimDisc = 0; aimUnv = 0; aimPr = 0; prClear(); aimWhy.fill(0); i2sDisc = 0; prDisc = 0; inFocus = 0;
+            scH = 0; scW = 0; scDepth = 0;
         }
     };
     return api;

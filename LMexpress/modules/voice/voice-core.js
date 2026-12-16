@@ -303,6 +303,9 @@ var LmVoiceCoreLib = (function () {
             var videoWant = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } };
             if (video && facing)
                 videoWant.facingMode = { ideal: facing };
+            var mediaOrigin = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.asyncOrigin === 'function'
+                ? window.lmDiag.asyncOrigin('voice-core', 'mediaAcquire')
+                : null;
             var stream;
             try {
                 stream = await navigator.mediaDevices.getUserMedia(video ? {
@@ -327,7 +330,7 @@ var LmVoiceCoreLib = (function () {
                     var denied = err && err.name === 'NotAllowedError';
                     window.lmDiagCode(denied ? 'voice.media-denied' : 'voice.media-failed', undefined, undefined, {
                         stage: 'getUserMedia', outcome: denied ? 'denied' : 'error', obj: video ? 'video' : 'audio'
-                    });
+                    }, undefined, undefined, { error: err, asyncOrigin: mediaOrigin });
                 }
                 throw err;
             }

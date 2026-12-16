@@ -40,10 +40,10 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
         '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
         'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
-        'lmDiagHealthySnap',
+        'lmDiagHealthySnap', 'lmDiagBuildString', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
-    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) {
+    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -335,15 +335,15 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorCausesMeta', 'lmDiagCallerKeyFrames', 'lmErrorShape', 'lmErrorGroupSample',
         '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
         'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
-        'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCaptureCodeCallSite', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
-        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
+        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
+        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src = [];
     for (const n of names) {
         try {
@@ -944,10 +944,10 @@ async function senderChecks(mod, DatabaseSync) {
         const noRelease = await bodyFor([p.file + ':' + p.line + ':' + p.column + ' lmDiagCode'], mk(null, true));
         const moduleLink = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + pin + '/' + p.module + '#L' + p.mline;
         const tsLink = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + pin + '/LMexpress/engine/core/rooms/private-rooms.ts';
-        check('#264 DCE-02 source mapping: a core bundle frame maps with that bundle\'s own map of the release commit to its module file, line and column (every sampled function of every bundle maps to its own text), the module\'s .ts file from the registry of that commit, the TypeScript line said not available; a map of another file, a frame without column or an unresolved release maps nothing', !!probe && p.mline > 0 && okMaps >= 20 && badMaps === 0 && wrongFile === null &&
-            mapped.indexOf('-> module ' + moduleLink) >= 0 && mapped.indexOf('-> TypeScript file ' + tsLink) >= 0 &&
+        check('#264 DCE-02 source mapping: a core bundle frame maps with that bundle\'s own map of the release commit to its module file, line and column (every sampled function of every bundle maps to its own text), the module\'s .ts file and exact line:column from TS source maps of that commit; a map of another file, a frame without column or an unresolved release maps nothing', !!probe && p.mline > 0 && okMaps >= 20 && badMaps === 0 && wrongFile === null &&
+            mapped.indexOf('-> module ' + moduleLink) >= 0 && mapped.indexOf('-> TypeScript ' + tsLink + '#L') >= 0 &&
             /\| Source mapping \| verified: the frames of core bundle files are mapped/.test(mapped) && mapped.indexOf('| Module file:line:column (built .js) | ' + p.module + ':' + p.mline + ':') >= 0 &&
-            /\| TypeScript source \| LMexpress\/engine\/core\/rooms\/private-rooms\.ts \([^)]*\); TypeScript line not available: the classic build emits no TypeScript source map \|/.test(mapped) &&
+            /\| TypeScript source \| LMexpress\/engine\/core\/rooms\/private-rooms\.ts:\d+:\d+ \(https:\/\/github\.com\/jimboy3100\/jimboy3100\.github\.io\/blob\/b{40}\/LMexpress\/engine\/core\/rooms\/private-rooms\.ts#L\d+\) \|/.test(mapped) &&
             /\| Source mapping \| not available \(the bundle's source map/.test(noColumn) && noColumn.indexOf('-> module not available') >= 0 &&
             /\| Source mapping \| not available \(the release commit was not resolved/.test(noRelease) && noRelease.indexOf('-> module') < 0, JSON.stringify({ probe, okMaps, badMaps, wrongFile, mapped: mapped.slice(0, 3000), noColumn: noColumn.slice(0, 600), noRelease: noRelease.slice(0, 600) }));
     }
@@ -2372,8 +2372,11 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         wCtx.advance(60000);
         const f0 = wCtx.fetches[wCtx.fetches.length - 1];
         const afterWithdrawInc = JSON.parse(f0.body).incidents.find((x) => x.src === 'world.closed-abnormal');
-        /* Simulate older v1 VPS refusing v2 batch (400), triggering automatic v1 downgrade retry */
+        /* Simulate older v1 VPS refusing v3 then v2 batch (400), triggering automatic step-by-step v1 downgrade retry */
         f0.resolve(400);
+        await tick();
+        const fMid = wCtx.fetches[wCtx.fetches.length - 1];
+        fMid.resolve(400);
         await tick();
         const fDown = wCtx.fetches[wCtx.fetches.length - 1];
         const downParsed = JSON.parse(fDown.body);
@@ -2393,10 +2396,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const badOpTok = JSON.stringify({ v: 2, batchId: 'badoptoken00000001', session: 'sessionr21test02', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', ops: ['SecretNick:joined:room'], n: 1 }], dropped: 0 });
         const badDecTok = JSON.stringify({ v: 2, batchId: 'baddectok000000001', session: 'sessionr21test03', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'setting-writer', gate: 'lmSettingWrite', result: 'blocked', reason: 'override-active', settingKey: 'autoResp', override: 'SecretOverride' }, n: 1 }], dropped: 0 });
         const badCtxMode = JSON.stringify({ v: 2, batchId: 'badctxmode00000001', session: 'sessionr21test04', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'settings.save-failed', ctx: 'mode=SecretMode,state=menu,vis=visible,role=main', n: 1 }], dropped: 0 });
-        check('#264 DCE-R19 / DCE-R20 / DCE-R21 / DCE-R22: withdrawal wipes prior/off causal ops & decisions, state refreshes coherently on repeat, v2 auto-downgrades to v1 on 400 while server checks v1/v2 schemas & strict allowlists', !!afterWithdrawInc && !afterWithdrawInc.ops && !afterWithdrawInc.decision &&
+        check('#264 DCE-R19 / DCE-R20 / DCE-R21 / DCE-R22: withdrawal wipes prior/off causal ops & decisions, state refreshes coherently on repeat, v3/v2 auto-downgrades to v1 on 400 while server checks v1/v2/v3 schemas & strict allowlists', !!afterWithdrawInc && !afterWithdrawInc.ops && !afterWithdrawInc.decision &&
             downParsed.v === 1 && !downParsed.incidents[0]['ops'] && !downParsed.incidents[0]['state'] &&
             !!cohInc && cohInc.state?.['ownCellsB'] === '10-99' && !!cohInc.ops?.includes('ws-lifecycle:retry:connecting') &&
-            health21.schemaVersion === 2 && health21.minSchemaVersion === 1 && stV1Clean === 202 &&
+            health21.schemaVersion === 3 && health21.minSchemaVersion === 1 && stV1Clean === 202 &&
             srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badV1WithV2, ip: 'r21b' }).status === 400 &&
             srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badOpTok, ip: 'r22a' }).status === 400 &&
             srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badDecTok, ip: 'r22b' }).status === 400 &&
@@ -2442,6 +2445,9 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         dCtx21.advance(5000);
         const fV2 = dCtx21.fetches[dCtx21.fetches.length - 1];
         fV2.resolve(400);
+        await tick();
+        const fV2Mid = dCtx21.fetches[dCtx21.fetches.length - 1];
+        fV2Mid.resolve(400);
         await tick();
         const fV1 = dCtx21.fetches[dCtx21.fetches.length - 1];
         const v1Parsed = JSON.parse(fV1.body);
@@ -2656,10 +2662,11 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         dce18Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const cdnSrc = dce18Ctx.run('lmErrorSource("https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/LMexpress/engine/bundle/core-11.js", "agar.io").src');
         const builtV2 = JSON.parse(dce18Ctx.run('lmDiagBuild()').body);
+        const snap18 = builtV2.settings || builtV2.configuration?.settings;
         const wireV2 = JSON.parse(dce18Ctx.run('JSON.stringify(lmErrorWireOf(window._lmErrorGroups.list.map(function (g) { return { g: g, n: g.n }; }), false))'));
         const wireV1 = JSON.parse(dce18Ctx.run('JSON.stringify(lmErrorWireOf(window._lmErrorGroups.list.map(function (g) { return { g: g, n: g.n }; }), true))'));
         const srv18 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => dce18Ctx.clock });
-        const post18 = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000001', session: 'sessiond1800001', build: builtV2.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2, settings: builtV2.settings }) });
+        const post18 = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000001', session: 'sessiond1800001', build: builtV2.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2, settings: snap18 ? { effective: snap18.effective, ...(snap18.nonDefault ? { nonDefault: snap18.nonDefault } : {}), ...(snap18.savedDiff ? { savedDiff: snap18.savedDiff } : {}) } : undefined }) });
         const badSetPost = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000002', session: 'sessiond1800001', build: '3.710', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2, settings: { effective: { url: 'https://evil.invalid/nick' } } }) });
         const dropId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' });
         const perfId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' });
@@ -2677,8 +2684,8 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const w1 = wireV1.find((x) => x.src === 'world.closed-abnormal');
         check('#264 DCE-18 end-to-end: code events carry detection-site stack on v2 (perf.long-task omitted), full sanitized player settings JSON flows through batch/view/issueBody (unsafe URLs rejected), jsDelivr CDN frames stay first-party, and OgVer formats 3.710', post18.status === 202 && badSetPost.status === 400 && capCalls === 1 &&
             builtV2.build === '3.710' && cdnSrc === 'LMexpress/engine/bundle/core-11.js' &&
-            builtV2.settings?.effective?.['fpsLimit'] === 140 && builtV2.settings?.effective?.['FacebookIDs'] === undefined &&
-            builtV2.settings?.effective?.['customBgSectorsSymbol'] === undefined &&
+            snap18?.effective?.['fpsLimit'] === 140 && snap18?.effective?.['FacebookIDs'] === undefined &&
+            snap18?.effective?.['customBgSectorsSymbol'] === undefined &&
             w2?.at?.[0] === 'LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose' &&
             !p2?.at && !w1?.at &&
             dropView18.reportSchema === 2 && dropView18.quality?.['stack'] === 'observed' &&
@@ -2694,6 +2701,153 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (err) {
         check('#264 DCE-18 end-to-end', false, String(err));
+    }
+    /* #264 DCE-22 / DCE-21 Acceptance Tests: real caught stacks + causeFrames, async origin ep/gen isolation,
+     * sparse caller capture + 10k cap, freeze slow-scope attribution + long-task unavailability, v3 /report + /config + JS->TS maps */
+    try {
+        /* 1) Caught nested error: original caught stack != detector stack + causeFrames */
+        const t1Ctx = senderContext();
+        t1Ctx.run('legendmod = { serverType: "agario", play: true, isSocketOpen: function () { return true; }, cells: [1], playerCells: [1] }; lmDiagSetEnabled(true);');
+        t1Ctx.run('lmDiagCaptureCodeCallSite = function () { return ["LMexpress/engine/core/render/render-2d-overlays.js:612:9 render"]; };');
+        t1Ctx.run(`(function () {
+            var rootErr = new RangeError("bad packet length");
+            rootErr.stack = "RangeError: bad packet length\\n    at parseWorld (https://www.legendmod.ml/LMexpress/engine/core/world/ws-packet-guard.js:42:11)";
+            var wrapErr = new TypeError("render failed");
+            wrapErr.cause = rootErr;
+            wrapErr.stack = "TypeError: render failed\\n    at drawStep (https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js:88:5)\\n    at onFrame (https://www.legendmod.ml/LMexpress/engine/core/render/render-2d-overlays.js:605:7)";
+            lmDiagCode("caught.render", "render-catch", undefined, { stage: "render", outcome: "failed" }, undefined, undefined, { error: wrapErr });
+        })()`);
+        const g1 = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|caught.render|render-catch"]))');
+        /* 2) Async initiation stack + ep/gen isolation */
+        const t2Ctx = senderContext();
+        t2Ctx.run('legendmod = { serverType: "agario", play: false, isSocketOpen: function () { return false; } }; lmDiagSetEnabled(true);');
+        t2Ctx.run('lmParseStackMeta = function (raw) { if (String(raw).indexOf("diag-origin") >= 0) return { frames: ["LMexpress/engine/core/world/ws-client.js:625:18 _lmConnBind"], totalFrames: 1 }; return { frames: ["LMexpress/engine/core/world/ws-lifecycle.js:295:14 onClose"], totalFrames: 1 }; };');
+        t2Ctx.run('window._t2Ep = lmDiagBeginEp();');
+        t2Ctx.run('window._t2TokOk = lmDiagAsyncOrigin("ws-lifecycle", "connTransition", window._t2Ep);');
+        t2Ctx.run('window._t2TokWrongEp = lmDiagAsyncOrigin("ws-lifecycle", "connTransition", window._t2Ep + 99);');
+        t2Ctx.run('lmDiagSetEnabled(false); lmDiagSetEnabled(true); window._t2TokStaleGen = Object.assign({}, window._t2TokOk, { consentGen: window._t2TokOk.consentGen });');
+        t2Ctx.run('window._t2FreshTok = lmDiagAsyncOrigin("ws-lifecycle", "connTransition", window._t2Ep);');
+        t2Ctx.run('lmDiagCode("world.reconnect-gave-up", "active", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "no", tries: 5, max: 5, openS: 1, net: "online", vis: "visible", ren: "webgl2", next: "give-up" }, window._t2Ep, undefined, { asyncOrigin: window._t2FreshTok });');
+        t2Ctx.run('lmDiagCode("world.refused", "pre-241", undefined, { phase: "pre-241", close: "normal", clean: "yes", origin: "server", server: "agario", world: "no", tries: 1, max: 5, openS: 0, net: "online", vis: "visible", ren: "webgl2", next: "stop" }, window._t2Ep, undefined, { asyncOrigin: window._t2TokWrongEp });');
+        t2Ctx.run('lmDiagCode("caught.connect", "sync-throw", undefined, { stage: "connect", outcome: "failed" }, window._t2Ep, undefined, { asyncOrigin: window._t2TokStaleGen });');
+        const g2Ok = t2Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|world.reconnect-gave-up|active"].stackSample))');
+        const g2BadEp = t2Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|world.refused|pre-241"].stackSample))');
+        const g2BadGen = t2Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|caught.connect|sync-throw"].stackSample))');
+        /* 3) Sparse stack capture & caller identity preservation + 10k cap */
+        const t3Ctx = senderContext();
+        t3Ctx.run('lmDiagSetEnabled(true); window._t3Calls = 0; window._t3Site = "LMexpress/engine/core/world/ws-lifecycle.js:100:5 siteA"; lmDiagCaptureCodeCallSite = function () { window._t3Calls++; return [window._t3Site]; };');
+        t3Ctx.run('lmDiagCode("world.packet-rejected", "bad");');
+        t3Ctx.run('window._t3Site = "LMexpress/engine/core/world/ws-packet-guard.js:45:9 siteB"; lmDiagCode("world.packet-rejected", "bad");');
+        t3Ctx.run('window._t3Site = "LMexpress/engine/core/world/ws-client.js:10:1 siteC"; lmDiagCode("world.packet-rejected", "bad");');
+        t3Ctx.run('window._t3Site = "LMexpress/engine/core/world/ws-actions.js:20:1 siteD"; lmDiagCode("world.packet-rejected", "bad");');
+        t3Ctx.run('window._t3Site = "LMexpress/engine/core/world/ws-spawn.js:30:1 siteE"; lmDiagCode("world.packet-rejected", "bad"); lmDiagCode("world.packet-rejected", "bad");');
+        const t3CallsAfter6 = t3Ctx.run('window._t3Calls');
+        t3Ctx.run('window._lmErrorGroups.byKey["code|code|world.packet-rejected|bad"].n = 10000; lmDiagCode("world.packet-rejected", "bad");');
+        const t3CallsAfter10k = t3Ctx.run('window._t3Calls');
+        const t3SampleCount = t3Ctx.run('window._lmErrorGroups.byKey["code|code|world.packet-rejected|bad"].alt.length');
+        /* 4) Freeze slow-scope attribution + perf.long-task unavailable stack */
+        let fzClock = 1000;
+        const fzCtx = {
+            Math, Number, String, JSON, Object, Array, WeakMap, Uint8Array, Uint16Array, Int16Array, Int32Array, Float32Array, Float64Array,
+            Date: { now: () => fzClock },
+            performance: { now: () => fzClock },
+            setInterval: () => 1, clearInterval: () => undefined, setTimeout: () => 1, clearTimeout: () => undefined,
+            legendmod: { freeze: null, play: true },
+            window: null
+        };
+        fzCtx['window'] = fzCtx;
+        vm.createContext(fzCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/profiler-net.js'), 'utf8'), fzCtx);
+        const fzSummary = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet;
+            var fz = fzApi.freeze;
+            fz.start({ triggerMs: 250 });
+            fzApi.rafIn(1000, true);
+            var hPkt = fz.enterScope(0, 0);
+            var hApply = fz.enterScope(1, 0);
+            window._advance = 1080;
+            fz.leaveScope(hApply);
+            window._advance = 1140;
+            fz.leaveScope(hPkt);
+            fzApi.frame(120);
+            window._advance = 1260;
+            fzApi.rafOut(1140, false);
+            return fz.summarizeInterval(1000, 1260);
+        })()`, (() => {
+            Object.defineProperty(fzCtx, '_advance', { set(v) { fzClock = v; } });
+            return fzCtx;
+        })());
+        t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
+        const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))');
+        /* 5) DCE-21 + DCE-22 v3 end-to-end: full configuration snapshot + FNV-1a cache + /report & /config + private 400 + JS->TS source map + issueBody */
+        const c5 = senderContext();
+        c5.run('OgVer = 3.720;');
+        c5.run('LM_SETTINGS_DEFAULTS = { autoResp: true, fpsLimit: 60, cellPhysicsMode: "jelly", customBgSectorsSymbol: "sym", FacebookIDs: ["secret"] };');
+        c5.run('LM_SETTINGS_SCHEMA = { cellPhysicsMode: { choices: ["classic", "jelly", "liquid"] }, fpsLimit: { range: [0, 240, 10] } };');
+        c5.run('defaultmapsettings = { autoResp: false, fpsLimit: 140, cellPhysicsMode: "liquid", customBgSectorsSymbol: "priv-sym", FacebookIDs: ["secret"] };');
+        c5.run('lmSettingsUserView = function () { return { autoResp: true, fpsLimit: 140, cellPhysicsMode: "liquid" }; };');
+        c5.run('lmSettingsHeldSnapshot = function () { return { autoResp: { owner: "autoplay", forced: false, user: true, lock: true } }; };');
+        c5.run('LM_THEME_DEFAULTS = { darkTheme: false, menuBg: "", gridColor: "#112233" }; LM_THEME_SCHEMA = { gridColor: { color: true } };');
+        c5.run('defaultSettings = { darkTheme: true, menuBg: "https://evil.invalid/nick.png", gridColor: "#445566" };');
+        c5.run('hotkeys = { macroFeed: { label: "Feed", default: "E", type: "key", keys: ["W"], nick: "SecretNick" } }; hotkeysCommand = { attack: { default: "1" } };');
+        c5.run('LMGamepad = { getMap: function () { return { split: "Button0", url: "https://evil.invalid/leak" }; } };');
+        c5.run('localStorage.setItem("lmHudLayouts", JSON.stringify({ activeId: "custom", layouts: { custom: { name: "SecretProfileName", boxes: { minimap: { x: 10, y: 20, w: 200, h: 200, v: true } } } } }));');
+        c5.run('localStorage.setItem("lm-mobile-prefs", JSON.stringify({ mobileHudScale: 1.25 }));');
+        c5.run('localStorage.setItem("lang", "el"); localStorage.setItem("lmThemeWorkshop", JSON.stringify({ themes: [{}, {}] }));');
+        c5.run('lmDiagSetEnabled(true);');
+        c5.run('lmDiagCaptureCodeCallSite = function () { return ["LMexpress/engine/core/bundle/core-02.js:10:5 test"]; };');
+        c5.run('lmDiagCode("world.stall", "playing", undefined, { ms: 420, state: "playing", vis: "visible", ren: "webgl2" }, undefined, undefined, { freeze: { stallMs: 260, measuredMs: 200, unattributedMs: 60, confidence: "high", contributors: { frame: 120, packet: 80 }, topScopes: [{ stage: "frame", stageId: 0, role: "main", inclusiveMs: 120, exclusiveMs: 120, overlapMs: 0 }], cpuProfiler: "unavailable" } });');
+        const cfgPair1 = c5.run('lmBuildDiagnosticConfiguration()');
+        const cfgPair2 = c5.run('lmBuildDiagnosticConfiguration()');
+        const builtV3 = JSON.parse(c5.run('lmDiagBuild()').body);
+        const cfgJson = JSON.stringify(cfgPair1.config);
+        const tsMapsText = fs.readFileSync(path.join(root, 'knowledge/ts-source-maps.json'), 'utf8');
+        const sampleJsEntry = JSON.parse(tsMapsText);
+        const firstMappedJs = 'LMexpress/engine/core/world/ws-lifecycle.js';
+        const wsJsLines = fs.readFileSync(path.join(root, firstMappedJs), 'utf8').split('\n');
+        const wsCodeLine = wsJsLines.findIndex((x) => x.indexOf('LM#_lmConnTo') >= 0 || x.indexOf('onClose(') >= 0) + 1 || 50;
+        const wsCodeCol = Math.max(1, (wsJsLines[wsCodeLine - 1] || '').search(/\S/) + 1);
+        const mappedTsHit = mod.tsMapOf(tsMapsText, firstMappedJs, wsCodeLine, wsCodeCol);
+        const srv3 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c5.clock });
+        const cfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: cfgPair1.config }) });
+        const badCfgUpload = srv3.handle({ method: 'POST', path: '/diag/v1/config', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, session: builtV3.session, build: builtV3.build, configHash: cfgPair1.hash, configuration: Object.assign({}, cfgPair1.config, { extras: { url: 'https://evil.invalid/leak' } }) }) });
+        const repSplit = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000001', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, configHash: cfgPair1.hash, incidents: builtV3.incidents }) });
+        const repInline = srv3.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c5', body: JSON.stringify({ v: 3, batchId: 'd22batch0000000002', session: builtV3.session, build: builtV3.build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', why: 'dropped', at: [firstMappedJs + ':' + wsCodeLine + ':' + wsCodeCol + ' onClose'], n: 1 }], configuration: cfgPair1.config }) });
+        const stallId3 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' });
+        const closeId3 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' });
+        const stallView3 = srv3.view(stallId3);
+        const gh3 = Object.assign(fakeGithub(), {
+            findVersionCommit: async () => 'c'.repeat(40),
+            readFileAt: async (_sha, fp) => fp === 'knowledge/ts-source-maps.json' ? tsMapsText : null
+        });
+        await srv3.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + closeId3, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh3);
+        const closeView3 = srv3.view(closeId3);
+        await srv3.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + closeId3 + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh3);
+        const body3 = gh3.issues[0]?.body || '';
+        const d22Checks = {
+            g1Kind: g1.stackSample?.kind === 'caught-exception' && g1.stackSample.exceptionType === 'TypeError',
+            g1Exc: (g1.stackSample?.exceptionFrames?.[0] || '').indexOf('render-frame.js:88:5') >= 0,
+            g1Det: (g1.stackSample?.detectorFrames?.[0] || '').indexOf('render-2d-overlays.js:612:9') >= 0,
+            g1Cause: (g1.stackSample?.causeFrames?.[0]?.[0] || '').indexOf('ws-packet-guard.js:42:11') >= 0,
+            g2Ok: (g2Ok.asyncOriginFrames?.[0] || '').indexOf('ws-client.js:625:18') >= 0,
+            g2Isolated: !g2BadEp.asyncOriginFrames && !g2BadGen.asyncOriginFrames,
+            t3: t3CallsAfter6 === 4 && t3CallsAfter10k === 4 && t3SampleCount === 3,
+            fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1,
+            g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
+            cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
+                cfgPair1.config.settings?.effective?.['FacebookIDs'] === undefined &&
+                cfgJson.indexOf('SecretNick') < 0 && cfgJson.indexOf('SecretProfileName') < 0 && cfgJson.indexOf('evil.invalid') < 0 && cfgJson.indexOf('"secret"') < 0 &&
+                cfgJson.indexOf('"lang":"el"') >= 0 && cfgJson.indexOf('"themeWorkshopPresetCount":2') >= 0,
+            srvPosts: cfgUpload.status === 202 && badCfgUpload.status === 400 && repSplit.status === 202 && repInline.status === 202,
+            stallV3: stallView3.reportSchema === 3 && stallView3.freezeSummary?.stallMs === 260 && stallView3.configuration?.version === 1,
+            tsMapped: /:\d+:\d+$/.test(mappedTsHit) && /:\d+:\d+$/.test(closeView3.places?.[0]?.ts || ''),
+            bodyPin: body3.indexOf('https://github.com/jimboy3100/jimboy3100.github.io/blob/' + 'c'.repeat(40) + '/' + sampleJsEntry.files[firstMappedJs].ts + '#L') >= 0,
+            bodySafe: body3.indexOf('SecretNick') < 0 && body3.indexOf('"hud"') < 0
+        };
+        check('#264 DCE-22 / DCE-21 end-to-end: caught+cause+detector stacks split, asyncOrigin ep/gen isolated, sparse/10k stack cap enforced, freeze scopes attributed, full config JSON immutable & stripped of free strings, TS source map resolved', Object.keys(d22Checks).every((k) => d22Checks[k]), J2({ failed: Object.keys(d22Checks).filter((k) => !d22Checks[k]), fzSummary, builtV3V: builtV3.v, cfgExtras: cfgPair1.config.extras }));
+    }
+    catch (err) {
+        check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && err.stack || err));
     }
     void prSrc;
 }

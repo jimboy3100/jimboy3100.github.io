@@ -49,6 +49,7 @@ const MERGE_DRIVER = { key: 'merge.ours.driver', value: 'true', nameKey: 'merge.
    repository index last, because it hashes every tracked file */
 const KNOWLEDGE_REBUILDS: ReadonlyArray<{ output: string; run: readonly string[] | null }> = [
     { output: 'knowledge/source-index.json', run: null },
+    { output: 'knowledge/ts-source-maps.json', run: null },
     { output: 'knowledge/project-pages.json', run: ['developers/website/build-public-versions.cjs'] },
     { output: 'knowledge/repository-index.json', run: ['developers/tools/build-typescript.js', '--write-repository-knowledge'] },
 ];
