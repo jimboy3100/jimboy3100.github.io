@@ -149,8 +149,19 @@
             /* 54 is read as 53 (the leaderboard); then the method of the opcode (_lmOps* tables), any other: _lmOpDefault */
             if (opcode === 54) opcode = 53;
             var op = this._lmOpsAgar[opcode] || this._lmOpsPrivate[opcode];
-            if (op) this[op](data);
-            else this._lmOpDefault(data);
+            var _pktFz = window.clientProfiler && window.clientProfiler.freeze;
+            var _pktScId = op === '_lmOp53' || op === '_lmOp49' || op === '_lmOp69' || op === '_lmOp50' ? 58 :
+                (op === '_lmOp16' || op === '_lmOp255' || op === '_lmOp102' ? -1 : 59);
+            var _pktTok = 0;
+            if (_pktScId >= 0) {
+                try { if (_pktFz && (_pktFz.diagnosticOnly || _pktFz.on) && _pktFz.enterScope) _pktTok = _pktFz.enterScope(_pktScId, 0); } catch (eScP) { }
+            }
+            try {
+                if (op) this[op](data);
+                else this._lmOpDefault(data);
+            } finally {
+                if (_pktTok) { try { if (_pktFz && _pktFz.leaveScope) _pktFz.leaveScope(_pktTok); } catch (eScPEnd) { } }
+            }
         },
         /* opcode -> its _lmOp<N> method. Two families with disjoint keys: agar.io and the Ogar servers,
          * and the private servers (Imsolo, Agar2, Garix, the 2020 private ones) and Expanding Land. Each
@@ -1358,24 +1369,24 @@
                 if (this._lmIgnorePkt) this._lmIgnorePkt();
                 return;
             }
-            //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
-            var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
-            try {
-                this.onMobileData(msg);
-            } catch (e102) {
-                console.error('[LW 102 DBG] onMobileData error:', e102);
-            }
-            if (data.byteLength < 20) {
-                //this["loggedIn"] = ![];
-                //if (window["logout"]) {
-                //window["logout"]();
-                //}
-            }
-            /* a recording played back: its raw login text is another time's (or another player's) account, not
-             * this page's (the identity, level and skin it wrote); onMobileData reads only its gameplay types */
             var _opFz = window.clientProfiler && window.clientProfiler.freeze, _opTok = 0;
             try { if (_opFz && (_opFz.diagnosticOnly || _opFz.on) && _opFz.enterScope) _opTok = _opFz.enterScope(40, 0); } catch (eScopeOp) { }
             try {
+                //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
+                var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
+                try {
+                    this.onMobileData(msg);
+                } catch (e102) {
+                    console.error('[LW 102 DBG] onMobileData error:', e102);
+                }
+                if (data.byteLength < 20) {
+                    //this["loggedIn"] = ![];
+                    //if (window["logout"]) {
+                    //window["logout"]();
+                    //}
+                }
+                /* a recording played back: its raw login text is another time's (or another player's) account, not
+                 * this page's (the identity, level and skin it wrote); onMobileData reads only its gameplay types */
                 if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)) this._lmOp102Raw(data);
                 this._lmOp102Node(data);
             } finally {
