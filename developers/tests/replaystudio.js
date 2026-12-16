@@ -3515,9 +3515,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         throw new Error('library ownership helpers not found');
     const opens = [];
     const txs = [];
+    const openTimers = new Map();
+    let nextOpenTimer = 0;
     const c = {
         navigator: {}, validateRecord: (v) => v || null,
-        indexedDB: { open() { const rq = {}; opens.push(rq); return rq; } }
+        indexedDB: { open() { const rq = {}; opens.push(rq); return rq; } },
+        setTimeout(fn, ms) { openTimers.set(++nextOpenTimer, { fn, ms }); return nextOpenTimer; },
+        clearTimeout(id) { openTimers.delete(id); }
     };
     c.window = c;
     vm.createContext(c);
@@ -3624,6 +3628,30 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         const gone = await goneEdit;
         d1.transaction = original;
         check('#146 LM-PERSIST-04: a replay tags edit changes only the tags of the stored entry; an edit of a deleted replay writes nothing and fails (' + written + ')', tagOk && written === '[["meta",{"id":"r1","store":"meta","tags":["t"]}]]' && !gone.ok && tx.writes.length === 0);
+        /* DCE-25-A6-11: a browser that never terminates an open request
+         * must not leave the library permanently waiting on its cached promise. */
+        const oldConnection = d1;
+        oldConnection.onclose();
+        const stalled = result(c.db());
+        const stalledOpen = opens.at(-1);
+        const deadline = [...openTimers.entries()].find(([, t]) => t.ms === 10000);
+        if (!deadline) {
+            check('DCE-25-A6-11: library open deadline exists', false);
+            return; // baseline must fail rather than hang
+        }
+        openTimers.delete(deadline[0]);
+        deadline[1].fn();
+        const timedOut = await stalled;
+        const replacement = c.db(), latest = opens.at(-1);
+        const d2 = makeDb();
+        latest.result = d2;
+        latest.onsuccess();
+        await replacement;
+        const lateDb = makeDb();
+        stalledOpen.result = lateDb;
+        stalledOpen.onsuccess();
+        check('DCE-25-A6-11: library open timeout rejects, late success closes, replacement survives and timer is released', !timedOut.ok && /timed out/.test(timedOut.e.message) && latest !== stalledOpen &&
+            lateDb.closed && !d2.closed && c.db() === replacement && openTimers.size === 0);
     })());
 }
 /* #146 LM-C14, LM-C15: the Studio window above the replay bar as drawn (the phone draws it at 64px, 26px
@@ -3926,16 +3954,23 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         estimates[0].resolve({ usage: 9, quota: 100 });
         await tick();
         check('library UI: older list and quota results cannot overwrite the newest refresh', c.libCache[0].id === 'new' && c.W.usage.textContent === 'storage: 2 / 100' && c.libState === 'ok');
+        const priorNotices = notices.length;
         c.refreshLibrary();
         c.close();
         requests[2].reject(Error('obsolete'));
         estimates[2].resolve({ usage: 5, quota: 100 });
         await tick();
-        check('library UI: closed window rejects stale error and quota result', c.libState === 'loading' && c.W.usage.textContent === 'storage: 2 / 100');
+        check('library UI: closed window rejects stale error and quota result', c.libState === 'loading' && c.W.usage.textContent === 'storage: 2 / 100' && notices.length === priorNotices);
         c.refreshLibrary();
         check('library UI: hidden window does not query storage', requests.length === 3);
         c.W.style.display = 'flex';
         c.tab = 'library';
+        c.refreshLibrary();
+        const openError = new Error('IndexedDB open timed out');
+        requests[3].reject(openError);
+        estimates[3].resolve({ usage: 2, quota: 100 });
+        await tick();
+        check('DCE-25-A6-11: current list failure reaches existing library error owner once; obsolete failure remains silent', String(c.libState) === 'error' && notices.length === priorNotices + 1 && notices[priorNotices] === openError);
         playButton(c.libItem(metaRec('one'))).click();
         playButton(c.libItem(metaRec('two'))).click();
         gets[0].resolve({ meta: metaRec('one'), data: {} });
