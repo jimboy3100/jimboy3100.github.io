@@ -11716,6 +11716,19 @@ if (groups.on()) {
     check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame',
         ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
 
+    /* #276 THEME-R02: the Custom Cursor is set on the page root and inherited, never forced on every element, so
+     * the feature cursors (Multibox roster grip move, HUD Editor move/grab, Director text, minimap crosshair,
+     * links, resizers) keep theirs; text fields keep the text cursor; no cursor chosen writes no rule */
+    {
+        const keepCur = ds['customCursor'];
+        const cursorCss = (v: unknown) => { ds['customCursor'] = v; delete sheets['cursorCSS']; (S['setCustomCursor'] as () => void).call(S); return sheets['cursorCSS'] || ''; };
+        const on = cursorCss('https://cdn.example/cur.cur'), off = cursorCss('');
+        ds['customCursor'] = keepCur;
+        check('#276 THEME-R02: the Custom Cursor goes on html (inherited) without !important or a * rule, text fields keep the text cursor, no cursor chosen = no rule',
+            on.indexOf('html{cursor:url("https://cdn.example/cur.cur"), auto}') === 0 && !/!important/.test(on) && !/(^|[},])\s*\*/.test(on) &&
+            /textarea[^{]*\{cursor:auto\}/.test(on) && off === '', J({ on, off }));
+    }
+
     /* owner 2026-12-14 ("did you make the background of teamboard/leaderboard/minimap more dark than it was? this is a
      * mistake"): the Team list, leaderboard and minimap boxes keep their background as it was. The one HUD background
      * rule is the theme's: setHudColors gives .hud, .hud-b, .hud-c and the emoji picker the HUD colour (default theme

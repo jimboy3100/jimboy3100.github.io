@@ -49,7 +49,13 @@
         },
         setCustomCursor() {
             var url = _lmCssUrl(defaultSettings.customCursor);
-            var css = url !== 'none' ? '*{cursor:' + url + ', auto !important}' : '*{cursor: auto}';
+            /* #276 THEME-R02: the page root carries the cursor and every element inherits it, so a
+             * feature's own cursor (Multibox roster grip, HUD Editor move/grab, minimap crosshair,
+             * links, resizers, disabled buttons) keeps its cursor for itself and its children, which
+             * *{... !important} overrode; text fields go back to the browser's text cursor. No cursor
+             * chosen: no rule. */
+            var css = url !== 'none' ? 'html{cursor:' + url + ', auto}' +
+                ':where(input:not([type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=image]),textarea,[contenteditable]:not([contenteditable=false])){cursor:auto}' : '';
             this.addCustomCSS('cursorCSS', css);
             /* the cursor list marks the cursor in use (an address typed in the box, a profile): it
              * kept marking the one picked before */
