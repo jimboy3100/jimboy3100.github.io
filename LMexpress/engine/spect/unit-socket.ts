@@ -294,6 +294,7 @@
                 const view = this.createView(5);
                 view.setUint8(0, op);
                 view.setUint32(1, val, true);
+                this._lmLastTxOp = op;
                 return this.sendMessage(view);
             };
             if (!sendHandshake(254, this.integrity ? this.protocolVersion : 6) && el) {
@@ -343,6 +344,7 @@
                     for (let pi = 0; pi < packets.length; pi++) {
                         if (this._lmDl !== dlLink || this.socket !== sock || this.connectionGeneration !== gen) break;
                         const pk = packets[pi] as Uint8Array;
+                        if (pk && pk.byteLength >= 1) this._lmLastRxOp = pk[0];
                         this.handleMessage(new DataView(pk.buffer, pk.byteOffset, pk.byteLength));
                     }
                     if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, null);
@@ -356,6 +358,7 @@
                     /* its stage split: the view + shift (clientProfiler.net.stage) */
                     if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.stage(this, 0, t0);
                 }
+                if (message && message.byteLength >= 1) this._lmLastRxOp = message.getUint8(0);
                 dispatched = true;
                 this.handleMessage(message);
             } catch (e) {
@@ -391,6 +394,7 @@
         /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
         onerror(socket: WebSocket, generation: ConnectionGeneration) {
             if (this.socketErrorTimer) clearTimeout(this.socketErrorTimer);
+            if (this._lmRcEp) { this._lmRcEp.hadError = true; this._lmRcEp.errorAt = Date.now(); }
             /* #253 ROOT-A03: each timer callback of a unit first checks that it still owns its slot (a
              * newer timer replaced it: the slot and the unit are left alone), as the main retry timer
              * (ws-lifecycle.js); the generation and socket checks stay */
@@ -419,6 +423,23 @@
             /* #264 DCE-13: what this attempt reached and how it closed, read before the reset below clears it */
             const rcPhase = !socket ? 'not-created' : !openedAt ? 'never-opened' : this._lmWorldAt ? 'world' : this._lmHello ? 'hello' : 'opened';
             const rcWorldAt = this._lmWorldAt || 0, rcClose = this._lmCloseEv || null;
+            if (this._lmRcEp) {
+                this._lmRcEp.openedAt = openedAt || 0;
+                this._lmRcEp.lastRxOp = this._lmLastRxOp;
+                this._lmRcEp.lastTxOp = this._lmLastTxOp;
+                this._lmRcEp.protoVer = typeof this.protocolVersion === 'number' ? this.protocolVersion : undefined;
+                this._lmRcEp.clientVer = typeof this.clientVersion === 'number' ? this.clientVersion : undefined;
+                this._lmRcEp.tx254 = !!openedAt;
+                this._lmRcEp.tx255 = !!openedAt;
+                this._lmRcEp.rx241 = !!(this.protocolKey || this.clientKey);
+                this._lmRcEp.keyState = !this.integrity ? 'na' : (this.protocolKey || this.clientKey) ? 'ready' : 'none';
+                const uSrv = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.serverFamily === 'function' ? window.lmDiag.serverFamily(typeof legendmod !== 'undefined' ? legendmod : this) : 'other';
+                this._lmRcEp.server = uSrv;
+                this._lmRcEp.gameMode = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.gameMode === 'function' ? window.lmDiag.gameMode(typeof legendmod !== 'undefined' ? legendmod : this) : 'custom';
+                this._lmRcEp.endpointKind = String(this.ws || '').indexOf('/el-room/') !== -1 ? 'el-room' : uSrv === 'agario' ? 'agar-ws' : 'custom-ws';
+            }
+            this._lmLastRxOp = undefined;
+            this._lmLastTxOp = undefined;
             this._lmCloseEv = null;
             this.connectionOpened = false
             this.socket = null;
@@ -577,6 +598,7 @@
                 window.lmDiag.op(this.player ? 'mb-unit' : 'fullmap-tile', phase, refused ? 'refused' : 'failed', undefined, ep.diagEp || undefined);
             }
             const c = close ? close.code : -1;
+            if (c >= 0 && c <= 9999) ep.closeCode = Math.floor(c);
             ep.close = refused ? 'none' : c < 0 ? 'unknown' : c === 1000 ? 'normal' : c === 1001 ? 'away' : c === 1006 ? 'abnormal' : c === 1008 ? 'policy' : c === 1009 ? 'too-big'
                 : c === 1011 ? 'server-error' : c === 1012 ? 'restart' : c === 1013 ? 'try-later' : c >= 4000 && c <= 4999 ? 'app' : 'other';
             ep.clean = close ? (close.clean ? 'yes' : 'no') : 'unknown';
@@ -589,12 +611,27 @@
             const ev: Record<string, string | number | string[]> = {
                 obj: this.player ? 'player' : this.tile != null ? 'tile' : this._lmFollow !== undefined ? 'follow' : 'spectator',
                 tries: cap(Number(this._reconnectAttempts) || 0, 99), max: 8,
+                budgetKind: this.player ? 'game-socket' : 'private-retry',
+                stopBy: 'socket-budget',
                 net: Spect._lmOffline() ? 'offline' : 'online',
                 vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
                 next: this.player ? 'stop' : 'slow-retry'
             };
             if (ep) {
                 ev['close'] = ep.close; ev['clean'] = ep.clean; ev['phase'] = ep.phase;
+                if (typeof ep.closeCode === 'number' && ep.closeCode >= 0 && ep.closeCode <= 9999) ev['closeCode'] = ep.closeCode;
+                if (ep.server) ev['server'] = ep.server;
+                if (ep.gameMode) ev['gameMode'] = ep.gameMode;
+                if (ep.endpointKind) ev['endpointKind'] = ep.endpointKind;
+                if (ep.hadError !== undefined) ev['hadError'] = ep.hadError ? 'yes' : 'no';
+                if (ep.tx254 !== undefined) ev['tx254'] = ep.tx254 ? 'yes' : 'no';
+                if (ep.tx255 !== undefined) ev['tx255'] = ep.tx255 ? 'yes' : 'no';
+                if (ep.rx241 !== undefined) ev['rx241'] = ep.rx241 ? 'yes' : 'no';
+                if (ep.keyState) ev['keyState'] = ep.keyState;
+                if (typeof ep.protoVer === 'number' && ep.protoVer >= 0 && ep.protoVer <= 999999999) ev['protoVer'] = Math.floor(ep.protoVer);
+                if (typeof ep.clientVer === 'number' && ep.clientVer >= 0 && ep.clientVer <= 999999999) ev['clientVer'] = Math.floor(ep.clientVer);
+                if (typeof ep.lastRxOp === 'number' && ep.lastRxOp >= 0 && ep.lastRxOp <= 255) ev['lastRxOp'] = Math.floor(ep.lastRxOp);
+                if (typeof ep.lastTxOp === 'number' && ep.lastTxOp >= 0 && ep.lastTxOp <= 255) ev['lastTxOp'] = Math.floor(ep.lastTxOp);
                 ev['nRefused'] = cap(ep.nRefused, 99); ev['nNoOpen'] = cap(ep.nNoOpen, 99); ev['nOpen'] = cap(ep.nOpen, 99); ev['nWorld'] = cap(ep.nWorld, 99);
                 ev['episodeS'] = cap((now - ep.t0) / 1000, 86400);
                 if (ep.lastWorld) ev['worldAgeS'] = cap((now - ep.lastWorld) / 1000, 86400);

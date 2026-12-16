@@ -1193,6 +1193,8 @@ interface LmConnection {
     _lmWuIncomplete(server: string): void;
     _lmBadPktN?: number | undefined;
     _lmLastRxOp?: number | undefined;
+    _lmPrevRxOp?: number | undefined;
+    _lmPrevRxOp2?: number | undefined;
     _lmLastRxBytes?: number | undefined;
     _lmLastTxOp?: number | undefined;
     _lmRejectPkt?(): void;

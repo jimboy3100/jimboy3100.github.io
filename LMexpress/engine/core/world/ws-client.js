@@ -495,6 +495,16 @@
                 this._lmND.keyFailed = false;
                 this._lmND.keyReady = false;
                 this._lmND.worldApplied = false;
+                this._lmND.hadError = false;
+                this._lmND.errorAt = 0;
+            }
+            if (this === window.legendmod) {
+                var _mHist = window.master && typeof window.master.connectionGeneration === 'number' ? window.master.connectionGeneration : null;
+                var _hObj = this;
+                if (_hObj._lmAttemptHistGen !== _mHist || !Array.isArray(_hObj._lmAttemptHist)) {
+                    _hObj._lmAttemptHist = [];
+                    _hObj._lmAttemptHistGen = _mHist;
+                }
             }
             this.mapOffsetFixed = false;
             /* a new connection has no border yet: never re-apply the previous server's one */
@@ -695,7 +705,10 @@
                 if (!o.replay && typeof window.lmDiagCode === 'function')
                     window.lmDiagCode('caught.connect', 'socket-open', undefined, {
                         stage: 'connect', outcome: 'error', obj: 'main', state: this.play ? 'playing' : 'offline',
-                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
+                        vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
+                        errName: typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.errName === 'function' ? window.lmDiag.errName(e) : 'Error',
+                        errReason: typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.errReason === 'function' ? window.lmDiag.errReason(e) : 'security',
+                        server: typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.serverFamily === 'function' ? window.lmDiag.serverFamily(this) : 'other'
                     }, this._lmLastConnDiagEp || undefined, undefined, { error: e, asyncOrigin: _connAsyncOrigin });
                 if (!o.replay && this._connectSeq === seq && this._lmConnState === 'connecting')
                     this.onClose({ code: 1006, reason: why });
@@ -720,6 +733,14 @@
             sock.onopen = function () {
                 if (!live())
                     return;
+                if (app === window.legendmod) {
+                    var _oh = app._lmAttemptHist;
+                    if (Array.isArray(_oh)) {
+                        _oh.push('sock-open');
+                        if (_oh.length > 16)
+                            _oh.shift();
+                    }
+                }
                 app.onOpen();
                 if (o.opened)
                     o.opened();
@@ -732,6 +753,18 @@
             sock.onerror = function (t) {
                 if (o.replay || !live())
                     return;
+                if (app === window.legendmod) {
+                    if (app._lmND && (!app._lmND.seq || app._lmND.seq === seq)) {
+                        app._lmND.hadError = true;
+                        app._lmND.errorAt = Date.now();
+                    }
+                    var _eh = app._lmAttemptHist;
+                    if (Array.isArray(_eh)) {
+                        _eh.push('sock-err');
+                        if (_eh.length > 16)
+                            _eh.shift();
+                    }
+                }
                 if (o.failed)
                     o.failed('error', t);
                 app.onError(t);
@@ -739,6 +772,14 @@
             sock.onclose = function (t) {
                 if (o.replay || !live())
                     return;
+                if (app === window.legendmod) {
+                    var _ch = app._lmAttemptHist;
+                    if (Array.isArray(_ch)) {
+                        _ch.push('sock-close');
+                        if (_ch.length > 16)
+                            _ch.shift();
+                    }
+                }
                 if (o.failed)
                     o.failed('close', t);
                 app.onClose(t);

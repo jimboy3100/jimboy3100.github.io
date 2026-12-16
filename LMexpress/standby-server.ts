@@ -2175,10 +2175,12 @@ if (!(window as LmStandbyWindow).recovery) {
                         var _lmREv: Record<string, string | number> = {
                             role: isAlt ? 'agile' : 'primary', close: _lmRClose, clean: _lmRClean, origin: _lmROrigin,
                             by: _lmByTok, ready: wasReady ? 'yes' : 'no',
+                            server: typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.serverFamily === 'function' ? window.lmDiag.serverFamily(window.legendmod) : 'other',
                             tries: Math.max(0, Math.min(99, !isAlt ? primaryRefusedRun : 1)),
                             openS: _lmROpenS, retryS: _lmRRetryS, net: _lmRNet, vis: _lmRVis,
                             next: (!isAlt && primaryRefusedRun === 5) ? (altUrl ? 'agile-failover' : 'retry-5min') : 'retry-backoff'
                         };
+                        if (_lmRCode >= 0 && _lmRCode <= 9999) _lmREv['closeCode'] = Math.floor(_lmRCode);
                         var _lmRelayEp = so._lmDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
                         so._lmDiagEp = _lmRelayEp;
                         if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {

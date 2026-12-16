@@ -3005,6 +3005,20 @@ interface DrawRender {
     _lmFreezeLogged?: number;
     _lmWorldWatchSince?: number;
     _lmWorldWatchSock?: WebSocket | null;
+    /* #264 A2/A7: bounded stall cadence, exposure, recovery duration, and packet-counter deltas */
+    _lmStallLastGap?: number;
+    _lmStallLastCompletedMs?: number;
+    _lmStallRafPrev?: number;
+    _lmStallRafGapMax?: number;
+    _lmStallRafN?: number;
+    _lmStallExposureMs?: number;
+    _lmStallExposureLast?: number;
+    _lmStallBaseSock?: WebSocket | null;
+    _lmStallBaseSeq?: number;
+    _lmStallBaseBadPkt?: number;
+    _lmStallBaseIgnPkt?: number;
+    _lmStallBaseAbortedPkt?: number;
+    _lmStallBaseWuBad?: number;
     /* world/proto-account.js: the last pong round trip (ms), approximate, performance.now() of it */
     ping?: number;
     pingApprox?: boolean;

@@ -18,6 +18,14 @@
      * quiet retry per NET_OFFLINE_RETRY_MS, and the network coming back ('online', profiler.js ->
      * _lmNetworkBack) reconnects at once */
     var NET_OFFLINE_RETRY_MS = 15000;
+    function _lmRecordMasterHist(gen, tok) {
+        var lm = self.legendmod;
+        if (lm && Array.isArray(lm._lmAttemptHist) && (lm._lmAttemptHistGen == null || lm._lmAttemptHistGen === gen)) {
+            lm._lmAttemptHist.push(tok);
+            if (lm._lmAttemptHist.length > 16)
+                lm._lmAttemptHist.shift();
+        }
+    }
     self.master = {
         ws: null,
         serverIP: null,
@@ -503,6 +511,7 @@
             }
             this._lmFindAttempts = Number(this._lmFindAttempts) + 1;
             this._lmFindGaveUp = false;
+            _lmRecordMasterHist(generation, 'find-req');
             var picKey = "findServer";
             var source2;
             var container = this.setRequestMsg(id, params, null, source2);
@@ -531,6 +540,7 @@
                     }
                 }
                 if (!invalidClient && endpoint && endpoint !== "0.0.0.0:0") {
+                    _lmRecordMasterHist(requestGeneration, 'find-ok');
                     options.serverIP = endpoint;
                     if (response.token != null) {
                         options.partyToken = response.token;
@@ -539,6 +549,7 @@
                     options.connect(options.serverIP, requestGeneration);
                     return;
                 }
+                _lmRecordMasterHist(requestGeneration, 'find-fail');
                 if (options._lmFindGiveUp(requestGeneration))
                     return;
                 options.backoffPeriod = Math.min(Math.max(options.backoffPeriod, 500) * 2, 30000);
@@ -555,6 +566,7 @@
                     options._lmNetDown = true;
                     options._lmFindAttempts = Math.max(0, Number(options._lmFindAttempts) - 1);
                 }
+                _lmRecordMasterHist(requestGeneration, 'find-fail');
                 if (options._lmFindGiveUp(requestGeneration))
                     return;
                 options.backoffPeriod = Math.min(Math.max(options.backoffPeriod, 500) * 2, 30000);
@@ -572,10 +584,17 @@
             this.findServerTimer = null;
             this.backoffPeriod = 500;
             this._lmFindGaveUp = true;
-            var _fEv = self.legendmod && self.legendmod._lmLastConnDiagEv;
-            if (_fEv) {
-                _fEv['tries'] = Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3));
+            var _oLmF = self.legendmod;
+            var _fEv = _oLmF && _oLmF._lmLastConnDiagEv;
+            if (_fEv && this.connectionGeneration === generation && (_oLmF._lmLastConnDiagMasterGen === undefined || _oLmF._lmLastConnDiagMasterGen === generation)) {
+                var _dTries = Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3));
+                _fEv['discTries'] = _dTries;
+                _fEv['discMax'] = 3;
+                _fEv['tries'] = _dTries;
                 _fEv['max'] = 3;
+                _fEv['budgetKind'] = 'discovery';
+                _fEv['stopBy'] = 'discovery-budget';
+                _fEv['next'] = 'stop';
             }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
                 self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
@@ -1022,10 +1041,14 @@
             this.findServerTimer = null;
             this._lmFindGen = null;
             this._lmFindGaveUp = true;
-            var _rEv = self.legendmod && self.legendmod._lmLastConnDiagEv;
-            if (_rEv) {
+            var _oLmR = self.legendmod;
+            var _rEv = _oLmR && _oLmR._lmLastConnDiagEv;
+            if (_rEv && (_oLmR._lmLastConnDiagMasterGen === undefined || _oLmR._lmLastConnDiagMasterGen === this.connectionGeneration)) {
                 _rEv['tries'] = Math.max(1, Math.min(99, Number(this._lmRealmTries) || 1));
                 _rEv['max'] = 1;
+                _rEv['budgetKind'] = 'realm';
+                _rEv['stopBy'] = 'realm-budget';
+                _rEv['next'] = 'stop';
             }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function")
                 self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
@@ -1037,6 +1060,7 @@
          * 3 x 10 s + backoff, plus the socket open) */
         _lmRealmRecover() {
             var realmMaster = this, realmGeneration;
+            _lmRecordMasterHist(this.connectionGeneration, 'realm-recover');
             clearTimeout(this.findServerTimer);
             this.findServerTimer = null;
             this._lmFindGen = null;
@@ -1099,6 +1123,7 @@
             if (typeof window.lmDiagCode === "function")
                 window.lmDiagCode("login.failed", "server-refused", undefined, {
                     stage: 'login', outcome: 'server-refused', obj: 'account',
+                    provider: 'agario-realm', errReason: 'server-refused', server: 'agario',
                     state: lm && lm.play ? 'playing' : 'menu',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
                 });

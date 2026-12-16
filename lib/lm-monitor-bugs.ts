@@ -49,7 +49,7 @@
         stackSamplePlaces?: { exception?: StackPlace[]; detector?: StackPlace[]; asyncOrigin?: StackPlace[]; cause?: StackPlace[][] } | null;
         freezeSummary?: FreezeSummary | null;
         freezeScopePlaces?: StackPlace[];
-        sampleRevision?: string; metaRevision?: string; metaReleaseCommit?: string;
+        sampleRevision?: string; metaRevision?: string; metaReleaseCommit?: string; metaSourceMapping?: string;
         stateDto?: Record<string, string>; decision?: Record<string, string | boolean>;
         metaBuild?: string; metaContext?: string; metaAt?: string[];
         settings?: DiagnosticConfig['settings'] | null;
@@ -63,7 +63,11 @@
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
         /* #264 DCE-13 / DCE-R14: a code's registered call site and family-aggregated evidence */
         producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceIncomplete?: number; evidenceOther?: number;
-        evidence?: Array<{ ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number }>;
+        evidence?: Array<{
+            ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number;
+            ctx?: string; revision?: string; msMin?: number; msMax?: number; msBuckets?: Record<string, number>;
+            peak?: { ev: Record<string, string | number | string[]>; build: string; revision?: string; ctx?: string; at: number };
+        }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
     interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number; schemaVersion?: number; minSchemaVersion?: number; diagnosticsRevision?: string } }
@@ -574,10 +578,16 @@
         /* Older diagnostics services do not send a validated investigation lead. */
         if (!i.lead) {
             const causeBox = make('div');
+            const fz = i.freezeSummary;
+            const dominantScope = !!(fz && measured && measured.exclusiveMs > 0 &&
+                (fz.confidence === 'high' || fz.confidence === 'medium') &&
+                (fz.stallMs <= 0 || (fz.measuredMs >= fz.unattributedMs && measured.exclusiveMs / fz.stallMs >= 0.25)));
             if (hasExc || (first && frames.length)) causeBox.appendChild(make('div', 'Observed exception: throwing stack captured. Upstream cause still requires verification.'));
-            else if (measured && measured.exclusiveMs > 0) {
+            else if (dominantScope && measured) {
                 causeBox.appendChild(make('div', 'Largest measured contributor (exclusive overlap estimate): ' + measured.stage + ' (' + fmt(measured.exclusiveMs) + ' ms). This is a measured operation, not proof of the cause.'));
                 if (measured.measurementFrame) causeBox.appendChild(renderFrameList([measured.measurementFrame], i.freezeScopePlaces || []));
+            } else if (fz) {
+                causeBox.appendChild(make('div', 'Observed CPU work (' + fmt(fz.measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + fmt(fz.unattributedMs) + ' ms of ' + fmt(fz.stallMs) + ' ms; confidence=' + fz.confidence + '). Named scopes are not established as the culprit.'));
             } else causeBox.appendChild(make('div', 'Unattributed: no measured responsible operation or original exception.'));
             line(dl, 'Root-cause evidence', causeBox);
         }
@@ -642,7 +652,7 @@
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), NA + ' (no producer site registered)');
         }
         const metaTag = i.metaBuild && (i.metaBuild !== i.sampleBuild || (i.metaRevision || '') !== (i.sampleRevision || ''))
-            ? ' [snapshot ' + i.metaBuild + (i.metaRevision ? ' @ ' + i.metaRevision.slice(0, 12) : ' (revision unavailable)') + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
+            ? ' [snapshot ' + i.metaBuild + (i.metaRevision ? ' @ ' + i.metaRevision.slice(0, 12) : ' (revision unavailable)') + (i.metaSourceMapping ? ' [' + i.metaSourceMapping + ']' : '') + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
         line(dl, t('d.ops', 'Causal operation chain'), i.ops && i.ops.length ? i.ops.join(' -> ') + metaTag
             : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (no episode-scoped operation transitions recorded)');
         if (i.decision) {
@@ -727,10 +737,17 @@
             const samples = (i.evidence || []).slice(0, 6);
             if (samples.length) {
                 const det = make('details');
-                det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s)'));
+                det.appendChild(make('summary', fmt(samples.length) + ' episode sample(s) (latest representative values)'));
                 for (const s of samples) {
-                    det.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' +
-                        Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ')));
+                    const revTag = s.revision ? ' @ ' + s.revision.slice(0, 8) : '';
+                    const ctxTag = s.ctx ? ' [' + s.ctx + ']' : '';
+                    const distParts: string[] = [];
+                    if (s.msMin !== undefined && s.msMax !== undefined) distParts.push('range=' + fmt(s.msMin) + '..' + fmt(s.msMax) + ' ms');
+                    if (s.msBuckets) distParts.push('buckets=' + Object.keys(s.msBuckets).map((bk) => bk + ':' + fmt(s.msBuckets![bk] || 0)).join(', '));
+                    if (s.peak && typeof s.peak.ev['ms'] === 'number') distParts.push('peak=' + fmt(s.peak.ev['ms']) + ' ms (' + s.peak.build + (s.peak.revision ? ' @ ' + s.peak.revision.slice(0, 8) : '') + (s.peak.ctx ? ', ' + s.peak.ctx : '') + ')');
+                    const distSuffix = distParts.length ? ' — ' + distParts.join('; ') : '';
+                    det.appendChild(make('div', fmt(s.n) + '× ' + s.build + revTag + ctxTag + ' (' + when(s.last) + '): ' +
+                        Object.keys(s.ev).map((k) => k + '=' + (Array.isArray(s.ev[k]) ? (s.ev[k] as string[]).join(' -> ') : String(s.ev[k]))).join(', ') + distSuffix));
                 }
                 evBox.appendChild(det);
             }
@@ -781,10 +798,11 @@
                 releaseCommit: pin || '',
                 sourceMapping: i.sourceMapping || '',
                 metaBuild: i.metaBuild || '',
+                metaSourceMapping: i.metaSourceMapping || '',
                 sampleRevision: i.sampleRevision || '', metaRevision: i.metaRevision || '', metaReleaseCommit: i.metaReleaseCommit || '',
                 metaContext: i.metaContext || '',
                 sampleContext: i.sampleContext || '',
-                contexts: i.contexts || {},
+                contextReports: i.contexts || {},
                 builds: i.builds || {},
                 environments: i.environments || {},
                 counts: {

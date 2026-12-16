@@ -16,6 +16,8 @@
             var _lmRx = this.lastPacketReceived = Date.now();
             if (!data || typeof data.getUint8 !== 'function' || !(data.byteLength >= 1))
                 return;
+            this._lmPrevRxOp2 = this._lmPrevRxOp;
+            this._lmPrevRxOp = this._lmLastRxOp;
             this._lmLastRxOp = data.getUint8(0);
             this._lmLastRxBytes = data.byteLength;
             var _lmRxSeq = this._connectSeq, _lmRxSock = this.socket;
@@ -60,13 +62,24 @@
             /* #264 DCE-03 / DCE-14: registered packet rejection evidence (opcode & length only, never payload) */
             if (typeof window.lmDiagCode === 'function') {
                 var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
-                window.lmDiagCode('world.packet-rejected', 'handler', undefined, {
+                var pev = {
                     cause: 'handler',
                     op: Math.max(0, Math.min(255, Number(this._lmLastRxOp) || 0)),
                     bytes: Math.max(0, Math.min(1000000, Number(this._lmLastRxBytes) || 0)),
+                    compressed: this._lmLastRxOp === 255 ? 'yes' : 'no',
+                    role: this === window.legendmod ? 'main' : 'unit',
                     server: srv,
                     state: this.play ? 'playing' : 'menu'
-                });
+                };
+                if (typeof this._lmPrevRxOp === 'number' && this._lmPrevRxOp >= 0 && this._lmPrevRxOp <= 255)
+                    pev['opPrev'] = Math.floor(this._lmPrevRxOp);
+                if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255)
+                    pev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
+                if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999)
+                    pev['protoVer'] = Math.floor(this.protocolVersion);
+                if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999)
+                    pev['clientVer'] = Math.floor(this.clientVersion);
+                window.lmDiagCode('world.packet-rejected', 'handler', undefined, pev);
             }
         },
         _lmIgnorePkt() {
@@ -84,13 +97,25 @@
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             if (typeof window.lmDiagCode === 'function') {
                 var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
-                window.lmDiagCode('world.packet-rejected', 'truncated', undefined, {
+                var bev = {
                     cause: 'truncated',
                     op: Math.max(0, Math.min(255, Number(opcode) || 0)),
                     bytes: Math.max(0, Math.min(1000000, Number(bytes) || 0)),
+                    compressed: Number(opcode) === 255 ? 'yes' : 'no',
+                    errName: 'RangeError',
+                    role: this === window.legendmod ? 'main' : 'unit',
                     server: srv,
                     state: this.play ? 'playing' : 'menu'
-                }, undefined, undefined, { error: e });
+                };
+                if (typeof this._lmPrevRxOp === 'number' && this._lmPrevRxOp >= 0 && this._lmPrevRxOp <= 255)
+                    bev['opPrev'] = Math.floor(this._lmPrevRxOp);
+                if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255)
+                    bev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
+                if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999)
+                    bev['protoVer'] = Math.floor(this.protocolVersion);
+                if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999)
+                    bev['clientVer'] = Math.floor(this.clientVersion);
+                window.lmDiagCode('world.packet-rejected', 'truncated', undefined, bev, undefined, undefined, { error: e });
             }
             var _lmNow = Date.now();
             if (!( /** @type {number} */(this._lmBadPacketAt) > _lmNow - 5000)) { /* undefined: false, the first one logs */

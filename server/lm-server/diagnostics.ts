@@ -379,9 +379,9 @@ export function safeErrorText(norm: string): string {
 const REQUIRED_EVIDENCE: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'fullmap.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
   'multibox.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
-  'world.reconnect-gave-up': ['role', 'close', 'phase', 'tries', 'next'],
-  'world.refused': ['role', 'close', 'phase', 'tries', 'next'],
-  'world.closed-abnormal': ['role', 'close', 'phase', 'tries', 'next'],
+  'world.reconnect-gave-up': ['close', 'phase', 'tries', 'next'],
+  'world.refused': ['close', 'phase', 'tries', 'next'],
+  'world.closed-abnormal': ['close', 'phase', 'tries', 'next'],
   'relay.primary-refused': ['role', 'close', 'ready', 'tries', 'next'],
   'relay.agile-unready': ['role', 'close', 'ready', 'tries', 'next'],
   'loader.boot-failed': ['kind', 'stage', 'req'],
@@ -552,6 +552,16 @@ const EV_SERVER = Object.freeze(['agario', 'expandingland', 'deltio', 'senpa', '
 const EV_NET = Object.freeze(['online', 'offline']);
 const EV_VIS = Object.freeze(['visible', 'hidden']);
 const EV_REN = Object.freeze(['webgl2', 'webgpu', 'canvas', 'other']);
+const EV_ROLE = Object.freeze(['main', 'unit', 'spectator', 'fullmap', 'follow', 'other']);
+const EV_GAMEMODE = Object.freeze(['ffa', 'party', 'teams', 'exp', 'battleroyale', 'custom', 'private', 'other']);
+const EV_HOSTCLASS = Object.freeze(['first-party', 'jsdelivr', 'github', 'cloudflare', 'google', 'facebook', 'discord', 'imgur', 'skin-host', 'external', 'inline', 'extension', 'unknown']);
+const EV_ERRNAME = Object.freeze(['ReferenceError', 'TypeError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError', 'DOMException', 'NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError', 'SecurityError', 'AbortError', 'QuotaExceededError', 'TimeoutError', 'NetworkError', 'LmFeatureLoadTimeout', 'Error', 'other']);
+const EV_ERRREASON = Object.freeze(['popup-blocked', 'popup-closed', 'iframe-init', 'cookies-disabled', 'network', 'timeout', 'token-expired', 'token-missing', 'realm-11', 'realm-12', 'server-refused', 'server-5xx', 'server-4xx', 'quota', 'permission-denied', 'no-device', 'device-busy', 'overconstrained', 'corrupt-json', 'read-blocked', 'csp-blocked', 'security', 'other', 'unknown']);
+const EV_PROVIDER = Object.freeze(['google', 'facebook', 'discord', 'agario-realm', 'guest', 'deltio', 'indexeddb', 'localstorage', 'webrtc', 'other', 'na']);
+const EV_ASSETCLASS = Object.freeze(['core-bundle', 'feature-module', 'vendor', 'plugin', 'banned-list', 'skin-asset', 'external', 'unknown']);
+const EV_FAILKIND = Object.freeze(['network', 'timeout', 'exec', 'missing-url', 'missing-symbol', 'csp', 'unknown']);
+const EV_SLOWPHASE = Object.freeze(['scripts', 'execution', 'init', 'menu', 'auth', 'optional', 'none', 'unknown']);
+const EV_ENDPOINT = Object.freeze(['agar-ws', 'el-room', 'custom-ws', 'relay', 'unknown']);
 const RECONNECT_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   obj: ['tile', 'spectator', 'follow', 'player'],
   close: EV_CLOSE,
@@ -561,30 +571,66 @@ const RECONNECT_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze
   worldAgeS: EV_SECONDS, episodeS: EV_SECONDS,
   net: EV_NET, vis: EV_VIS, next: ['slow-retry', 'stop'], main: ['ok', 'down'],
   tiles: EV_COUNT, tilesOpen: EV_COUNT,
-  trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 }
+  trail: { seq: ['not-created', 'never-opened', 'opened', 'hello', 'world'], max: 16 },
+  closeCode: { min: 0, max: 9999 },
+  server: EV_SERVER,
+  gameMode: EV_GAMEMODE,
+  endpointKind: EV_ENDPOINT,
+  hadError: ['yes', 'no'],
+  errorMs: EV_MS,
+  tx254: ['yes', 'no', 'na'],
+  tx255: ['yes', 'no', 'na'],
+  rx241: ['yes', 'no', 'na'],
+  keyState: ['ready', 'failed', 'none', 'na'],
+  protoVer: { min: 0, max: 999999999 },
+  clientVer: { min: 0, max: 999999999 },
+  lastRxOp: { min: 0, max: 255 },
+  lastTxOp: { min: 0, max: 255 },
+  budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
+  stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none']
 });
 const WORLD_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   phase: ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active'],
   close: EV_CLOSE,
+  closeCode: { min: 0, max: 9999 },
   clean: ['yes', 'no', 'unknown'],
   origin: ['local-watchdog', 'local-overflow', 'local-throw', 'remote-or-net', 'unknown'],
   server: EV_SERVER,
+  gameMode: EV_GAMEMODE,
+  endpointKind: EV_ENDPOINT,
+  tokenState: ['present', 'none', 'na'],
   world: ['yes', 'no'],
+  tx254: ['yes', 'no', 'na'],
+  tx255: ['yes', 'no', 'na'],
+  rx241: ['yes', 'no', 'na'],
+  keyState: ['ready', 'failed', 'none', 'na'],
+  protoVer: { min: 0, max: 999999999 },
+  clientVer: { min: 0, max: 999999999 },
+  hadError: ['yes', 'no'],
+  errorMs: EV_MS,
   tries: EV_COUNT, max: EV_COUNT,
+  socketTries: EV_COUNT, discTries: EV_COUNT, discMax: EV_COUNT,
+  budgetKind: ['game-socket', 'discovery', 'realm', 'private-retry', 'none'],
+  stopBy: ['socket-budget', 'discovery-budget', 'realm-budget', 'timeout', 'outdated', 'server-reason', 'policy', 'none'],
   openS: EV_SECONDS, worldAgeS: EV_SECONDS,
   openMs: EV_MS, visAgeMs: EV_MS,
   lastRxOp: { min: 0, max: 255 }, lastTxOp: { min: 0, max: 255 },
   net: EV_NET, vis: EV_VIS, ren: EV_REN,
   next: ['retry', 'stop', 'outdated', 'none'],
-  trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
+  trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 },
+  attemptHist: { seq: ['sock-open', 'sock-err', 'sock-close', 'retry-sched', 'find-req', 'find-ok', 'find-fail', 'realm-recover', 'give-up'], max: 16 }
 });
 const RELAY_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   role: ['primary', 'agile'],
   close: EV_CLOSE,
+  closeCode: { min: 0, max: 9999 },
   clean: ['yes', 'no', 'unknown'],
   origin: ['local', 'policy', 'abnormal', 'remote', 'unknown'],
   by: ['stall', 'echo', 'id', 'send', 'retired', 'close', 'other', 'none'],
   ready: ['yes', 'no'],
+  server: EV_SERVER,
+  hadError: ['yes', 'no'],
+  errorMs: EV_MS,
   tries: EV_COUNT,
   openS: EV_SECONDS,
   retryS: { min: 0, max: 3600 },
@@ -595,6 +641,11 @@ const LOADER_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   kind: ['boot', 'feature'],
   stage: ['loading', 'ready', 'stalled', 'failed', 'download', 'timeout'],
   req: ['required', 'optional', 'feature'],
+  hostClass: EV_HOSTCLASS,
+  failKind: EV_FAILKIND,
+  slowPhase: EV_SLOWPHASE,
+  assetClass: EV_ASSETCLASS,
+  tries: EV_COUNT,
   ok: { min: 0, max: 500 }, fail: { min: 0, max: 500 }, pend: { min: 0, max: 500 }, rec: { min: 0, max: 500 },
   elapsedS: { min: 0, max: 3600 },
   net: EV_NET
@@ -603,6 +654,10 @@ const RENDER_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   from: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'pixi', 'unknown'],
   to: ['webgl', 'webgpu', 'canvas', 'canvas2d', 'none', 'unknown'],
   cause: ['library', 'timeout', 'unsupported', 'init', 'context-lost', 'frame-error', 'unknown'],
+  errName: EV_ERRNAME,
+  stage: ['prepare', 'scene', 'after-frame', 'present', 'init', 'library', 'context', 'other'],
+  cells: EV_COUNT,
+  state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
   rebuilt: ['yes', 'no', 'unknown'],
   step: { min: 0, max: 10 },
   vis: EV_VIS,
@@ -610,7 +665,11 @@ const RENDER_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
 });
 const PERF_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   kind: ['long-task', 'stall', 'major-stall'],
+  stallKind: ['packet-gap', 'packet-rejected', 'main-thread-freeze', 'render-slow', 'mixed', 'unknown'],
   ms: EV_MS,
+  server: EV_SERVER,
+  gameMode: EV_GAMEMODE,
+  role: EV_ROLE,
   state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
   vis: EV_VIS,
   ren: EV_REN,
@@ -619,6 +678,13 @@ const PERF_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   fz: ['on', 'off'],
   fzStalls: EV_COUNT,
   fzMaxMs: EV_MS,
+  ltAttr: ['self', 'same-origin', 'cross-origin', 'multiple', 'unknown', 'na'],
+  ltContainer: ['window', 'iframe', 'embed', 'object', 'unknown', 'na'],
+  ltSource: EV_HOSTCLASS,
+  rxOp: { min: 0, max: 255 },
+  ownCells: EV_COUNT,
+  mbUnits: EV_COUNT,
+  suppressor: ['yes', 'no', 'na'],
   packetHandledAgeMs: EV_MS,
   validPacketAgeMs: EV_MS,
   callbackAgeMs: EV_MS,
@@ -626,12 +692,23 @@ const PERF_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   packetIgnoredDelta: { min: 0, max: 500 },
   packetAbortedDelta: { min: 0, max: 500 },
   worldRejectedDelta: { min: 0, max: 500 },
+  rafGapMaxMs: EV_MS,
+  rafFrames: { min: 0, max: 500 },
+  exposureS: EV_SECONDS,
+  prevStallMs: EV_MS,
   visAgeMs: EV_MS
 });
 const PACKET_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   cause: ['handler', 'truncated', 'other'],
   op: { min: 0, max: 255 },
+  opPrev: { min: 0, max: 255 },
+  opPrev2: { min: 0, max: 255 },
   bytes: { min: 0, max: 1000000 },
+  compressed: ['yes', 'no', 'unknown'],
+  protoVer: { min: 0, max: 999999999 },
+  clientVer: { min: 0, max: 999999999 },
+  errName: EV_ERRNAME,
+  role: EV_ROLE,
   server: EV_SERVER,
   state: ['playing', 'menu', 'idle', 'offline', 'unknown']
 });
@@ -640,6 +717,13 @@ const OP_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   outcome: ['refused', 'quota', 'corrupt', 'denied', 'empty', 'error', 'captcha', 'server-refused', 'google', 'forbidden', 'unknown'],
   obj: ['main', 'unit', 'tile', 'spectator', 'storage', 'audio', 'video', 'library', 'clip', 'account', 'shop', 'deltio', 'settings', 'socket', 'ledger'],
   code: { min: 0, max: 9999 },
+  httpStatus: { min: 0, max: 999 },
+  provider: EV_PROVIDER,
+  errName: EV_ERRNAME,
+  errReason: EV_ERRREASON,
+  mediaKind: ['audio', 'video', 'both', 'na'],
+  server: EV_SERVER,
+  role: EV_ROLE,
   state: ['playing', 'menu', 'idle', 'offline', 'unknown'],
   vis: EV_VIS,
   applied: ['yes', 'no', 'na']
@@ -683,7 +767,7 @@ export const EVIDENCE: Readonly<Record<string, Readonly<Record<string, EvidenceR
   'fullmap.illegal-step': OP_EVIDENCE
 });
 /* the fields that make two episodes different samples (matches client LM_DIAG_EVIDENCE_SHAPE) */
-const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'req', 'state', 'ren', 'applied', 'ready']);
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'closeCode', 'clean', 'phase', 'next', 'net', 'vis', 'main', 'role', 'origin', 'server', 'gameMode', 'endpointKind', 'from', 'to', 'cause', 'stage', 'outcome', 'kind', 'stallKind', 'budgetKind', 'stopBy', 'req', 'state', 'ren', 'applied', 'ready', 'hostClass', 'failKind', 'slowPhase', 'assetClass', 'provider', 'errName', 'errReason', 'ltAttr', 'ltSource', 'mediaKind', 'compressed']);
 /* #264 DCE-14: registered call site for EVERY DIAG_CODES entry (trusted server table, never client-supplied strings) */
 export const PRODUCERS: Readonly<Record<string, string>> = Object.freeze({
   'render.context-lost': 'LMexpress/engine/core/render/render-pixi-init.ts DrawRender#_lmPixiMarkLost (PixiJS / raw GL context loss)',
@@ -751,15 +835,71 @@ export function cleanEvidence(src: string, raw: unknown): Evidence | null {
   return out;
 }
 const evidenceShape = (ev: Evidence): string => EVIDENCE_SHAPE.filter(k => ev[k] !== undefined).map(k => k + '=' + String(ev[k])).join(',');
-/** #264 DCE-13: the distinct evidence samples of an incident (at most EVIDENCE_MAX shapes, each with its own count and
- *  its latest values; more shapes are counted in `other`) */
-export interface EvidenceSample { ev: Evidence; n: number; build: string; first: number; last: number }
+/** #264 DCE-13: the distinct evidence samples of an incident (at most EVIDENCE_MAX shapes, each with its own count,
+ *  representative latest values, observed ms distribution/range, peak sample provenance, and context/revision;
+ *  more shapes are counted in `other`) */
+export interface EvidenceSample {
+  ev: Evidence; n: number; build: string; first: number; last: number;
+  ctx?: string; revision?: string; msMin?: number; msMax?: number;
+  msBuckets?: Record<string, number>;
+  peak?: { ev: Evidence; build: string; revision?: string; ctx?: string; at: number };
+}
 /** A bounded, evidence-derived investigation lead, not an asserted upstream root cause.
  * Computed after server validation and shared by the Monitor and manual GitHub report. */
 export interface ActionableLead {
   status: 'observed-local' | 'captured-exception' | 'measured-operation' | 'observed-boundary' | 'insufficient';
   finding: string;
   next: string;
+}
+function worldSampleLead(samples: readonly EvidenceSample[]): ActionableLead {
+  const byOriginPhase = new Map<string, { origin: string; phase: string; n: number; last: number }>();
+  let total = 0, watchdogN = 0, overflowN = 0, remoteN = 0, throwN = 0;
+  for (const s of samples) {
+    const origin = String(s.ev['origin'] || 'unknown');
+    const phase = String(s.ev['phase'] || 'unknown');
+    const count = Math.max(1, Number(s.n) || 1);
+    total += count;
+    if (origin === 'local-watchdog') watchdogN += count;
+    else if (origin === 'local-overflow') overflowN += count;
+    else if (origin === 'remote-or-net') remoteN += count;
+    else if (origin === 'local-throw') throwN += count;
+    const key = origin + '\u0000' + phase;
+    const cur = byOriginPhase.get(key);
+    if (cur) { cur.n += count; if (s.last > cur.last) cur.last = s.last; }
+    else byOriginPhase.set(key, { origin, phase, n: count, last: s.last });
+  }
+  const ranked = Array.from(byOriginPhase.values()).sort((a, b) => b.n - a.n || b.last - a.last);
+  const dom = ranked[0] || { origin: 'unknown', phase: 'unknown', n: total, last: 0 };
+  const multiPattern = ranked.length > 1;
+  const breakdown = ranked.slice(0, 4).map(r => r.origin + '/' + r.phase + ' (' + r.n + 'x)').join(', ');
+  if (dom.origin === 'local-watchdog' || dom.origin === 'local-overflow') {
+    const minorRemote = remoteN > 0 ? ' Separate remote-or-net closures (' + remoteN + 'x) also occurred; code 1006 cannot identify server versus network.' : '';
+    const patternNote = multiPattern ? ' Dominant pattern: ' + dom.origin + '/' + dom.phase + ' (' + dom.n + '/' + total + '); breakdown: ' + breakdown + '.' : '';
+    return {
+      status: 'observed-local',
+      finding: (dom.origin === 'local-watchdog'
+        ? 'The client watchdog initiated this socket close. Its trigger is observed; why world updates stopped is still unknown.'
+        : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.') + patternNote + minorRemote,
+      next: dom.origin === 'local-watchdog'
+        ? 'Compare last valid world-update age, connection phase, visibility, and measured packet/main-thread stalls before the watchdog fired.'
+        : 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
+    };
+  }
+  const minorityParts: string[] = [];
+  if (watchdogN > 0) minorityParts.push('local-watchdog (' + watchdogN + 'x)');
+  if (overflowN > 0) minorityParts.push('local-overflow (' + overflowN + 'x)');
+  if (throwN > 0) minorityParts.push('local-throw (' + throwN + 'x)');
+  const minorityNote = minorityParts.length
+    ? ' Separate client-triggered closures also present: ' + minorityParts.join(', ') + ' — inspect those samples separately.'
+    : '';
+  const patternPrefix = multiPattern
+    ? 'Dominant pattern: origin=' + dom.origin + ', phase=' + dom.phase + ' (' + dom.n + '/' + total + '; patterns: ' + breakdown + '). '
+    : '';
+  return {
+    status: 'observed-boundary',
+    finding: patternPrefix + 'The browser observed a game WebSocket closure (origin=' + dom.origin + '). No confirmed client watchdog/overflow trigger is present in the dominant pattern. Code 1006 cannot identify server versus network.' + minorityNote,
+    next: 'Correlate the close class, handshake flags (tx254/tx255/rx241/keyState), protocol/client versions, open duration, last valid world-update age, budgetKind/stopBy, and retry outcome with any independently available server-side logs.'
+  };
 }
 export function actionableLead(src: string, evidenceState: string, samples: readonly EvidenceSample[],
   stackSample?: CleanStackSample | null, freezeSummary?: CleanFreezeSummary | null): ActionableLead {
@@ -768,46 +908,70 @@ export function actionableLead(src: string, evidenceState: string, samples: read
     finding: 'A first-party throwing stack was captured. This identifies the failing code location, not necessarily its upstream cause.',
     next: 'Use the captured stack and exact matching build artifact to reproduce the exception in the owning offline regression test.'
   };
+  const last = samples.reduce<EvidenceSample | null>((best, sample) => !best || sample.last > best.last ? sample : best, null);
   /* A1: anonymous Long Tasks occupancy is measured browser timing, not a named culprit.
    * Do not present a tiny named scope as the principal explanation for a largely anonymous stall. */
   const anonymousTaskMs = freezeSummary?.contributors['browser.longtask'] || 0;
   if (anonymousTaskMs > 0) {
     const named = freezeSummary?.topScopes?.reduce((max, scope) => Math.max(max, scope.exclusiveMs), 0) || 0;
-    if (anonymousTaskMs >= named) return {
-      status: 'observed-boundary',
-      finding: 'Browser Long Tasks timing accounts for ' + Math.round(anonymousTaskMs) + ' ms of anonymous occupancy. It identifies no responsible JavaScript function; named scopes remain measured contributors only.',
-      next: 'Compare the overlapping named scopes and anonymous interval in the offline profiler fixture; obtain independent CPU attribution if available.'
-    };
+    if (anonymousTaskMs >= named) {
+      const ltAttr = last ? String(last.ev['ltAttr'] || 'na') : 'na';
+      const ltSrc = last ? String(last.ev['ltSource'] || 'na') : 'na';
+      const ltCtr = last ? String(last.ev['ltContainer'] || 'na') : 'na';
+      const attrNote = ltAttr !== 'na' && ltAttr !== 'unknown'
+        ? ' Browser attribution: ' + ltAttr + (ltCtr !== 'na' ? '/' + ltCtr : '') + (ltSrc !== 'na' ? ' (' + ltSrc + ').' : '.')
+        : '';
+      return {
+        status: 'observed-boundary',
+        finding: 'Browser Long Tasks timing accounts for ' + Math.round(anonymousTaskMs) + ' ms of anonymous occupancy. It identifies no responsible JavaScript function; named scopes remain measured contributors only.' + attrNote,
+        next: ltSrc !== 'na' && ltSrc !== 'first-party'
+          ? 'Check third-party/extension container attribution (' + ltSrc + ') alongside overlapping named profiler scopes.'
+          : 'Compare the overlapping named scopes and anonymous interval in the offline profiler fixture; obtain independent CPU attribution if available.'
+      };
+    }
   }
-  if (freezeSummary?.topScopes?.length) {
-    const measured = freezeSummary.topScopes.slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
-    if (measured && measured.exclusiveMs > 0) return {
+  if (freezeSummary) {
+    const stallMs = freezeSummary.stallMs || 0;
+    const measuredMs = freezeSummary.measuredMs || 0;
+    const unattributedMs = freezeSummary.unattributedMs || 0;
+    const conf = freezeSummary.confidence;
+    const measured = (freezeSummary.topScopes || []).slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
+    const dominantScope = !!(measured && measured.exclusiveMs > 0 && (conf === 'high' || conf === 'medium') &&
+      (stallMs <= 0 || (measuredMs >= unattributedMs && measured.exclusiveMs / stallMs >= 0.25)));
+    if (dominantScope && measured) return {
       status: 'measured-operation',
       finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap). The operation is a measured contributor, not proof of the upstream cause.',
       next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
     };
+    const stallKind = last ? String(last.ev['stallKind'] || '') : '';
+    const cbAge = last && typeof last.ev['callbackAgeMs'] === 'number' ? last.ev['callbackAgeMs'] : undefined;
+    const valAge = last && typeof last.ev['validPacketAgeMs'] === 'number' ? last.ev['validPacketAgeMs'] : undefined;
+    const rafGap = last && typeof last.ev['rafGapMaxMs'] === 'number' ? last.ev['rafGapMaxMs'] : undefined;
+    const detail = stallKind === 'packet-gap'
+      ? ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while no socket message callbacks arrived' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + '; this points to an upstream/transport packet gap rather than a client CPU freeze.'
+      : stallKind === 'packet-rejected'
+        ? ' Socket callbacks continued arriving' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + ' while valid world updates stalled' + (valAge !== undefined ? ' (validPacketAgeMs=' + Math.round(valAge) + ' ms)' : '') + '; check packet rejection/abort counters.'
+        : ' Elapsed wait (network/server gap, scheduling, or uninstrumented work) dominates observed client CPU work; named scopes' + (measured ? ' such as ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms)' : '') + ' are minor background work, not a demonstrated culprit.';
+    return {
+      status: 'observed-boundary',
+      finding: 'Observed CPU work (' + Math.round(measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + Math.round(unattributedMs) + ' ms of ' + Math.round(stallMs) + ' ms; confidence=' + conf + ').' + detail,
+      next: 'Separate server/transport packet gaps (callbackAgeMs, rafGapMaxMs, rafFrames) from packet rejections and main-thread freezes before optimizing rendering scopes.'
+    };
   }
-  const last = samples.reduce<EvidenceSample | null>((best, sample) => !best || sample.last > best.last ? sample : best, null);
   if (!last || !evidenceState || evidenceState === 'symptom-only') return {
     status: 'insufficient',
     finding: 'Only the symptom is known; no validated per-episode cause evidence was retained.',
     next: 'Obtain a report from a current v3 client and verify its evidence, pre-cleanup state, operation episode, and build revision survive API ingestion. Historical evidence cannot be reconstructed.'
   };
   if (/^world\.(closed-abnormal|refused|reconnect-gave-up)$/.test(src)) {
-    const origin = last.ev['origin'];
-    if (origin === 'local-watchdog' || origin === 'local-overflow') return {
-      status: 'observed-local',
-      finding: origin === 'local-watchdog'
-        ? 'The client watchdog initiated this socket close. Its trigger is observed; why world updates stopped is still unknown.'
-        : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.',
-      next: origin === 'local-watchdog'
-        ? 'Compare last valid world-update age, connection phase, visibility, and measured packet/main-thread stalls before the watchdog fired.'
-        : 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
-    };
+    return worldSampleLead(samples);
+  }
+  if (src === 'world.stall') {
+    const sk = String(last.ev['stallKind'] || 'unknown');
     return {
       status: 'observed-boundary',
-      finding: 'The browser observed a game WebSocket closure (origin=' + String(origin || 'unknown') + '). No confirmed client watchdog/overflow trigger is present. Code 1006 cannot identify server versus network.',
-      next: 'Correlate the close class, open duration, last valid world-update age, network/visibility flags and retry outcome with any independently available server-side logs.'
+      finding: 'World update stall observed (latest representative ' + String(last.ev['ms'] || '?') + ' ms, stallKind=' + sk + ', server=' + String(last.ev['server'] || 'unknown') + '). Elapsed gap alone does not prove a client CPU freeze.',
+      next: 'Compare callbackAgeMs, validPacketAgeMs, packetRejectedDelta/worldRejectedDelta, rafGapMaxMs/rafFrames, and freezeSummary to separate packet gaps from frame freezes.'
     };
   }
   if (src === 'render.fallback' || src === 'render.context-lost') return {
@@ -815,15 +979,69 @@ export function actionableLead(src: string, evidenceState: string, samples: read
     finding: 'The renderer reported a transition with cause=' + String(last.ev['cause'] || 'unknown') + '. This identifies the failing stage, not the underlying GPU/driver cause.',
     next: 'Replay the reported renderer transition and fallback reason in the focused PixiJS offline fixture, preserving the original backend.'
   };
-  if (src === 'perf.long-task') return {
-    status: 'observed-boundary',
-    finding: 'The browser reported a main-thread long task (' + String(last.ev['ms'] || '?') + ' ms while state=' + String(last.ev['state'] || 'unknown') + '), without synchronous scope attribution inside the frame loop.',
-    next: 'Check whether the long task occurred between frames (GC, script compilation, GPU shader warm-up, or DOM layout) using DevTools performance recording or extended profiler scopes.'
-  };
+  if (src === 'perf.long-task') {
+    const ltAttr = String(last.ev['ltAttr'] || 'na'), ltSrc = String(last.ev['ltSource'] || 'na'), ltCtr = String(last.ev['ltContainer'] || 'na');
+    const attrNote = ltAttr !== 'na' && ltAttr !== 'unknown' ? ' Browser attribution: ' + ltAttr + (ltCtr !== 'na' ? '/' + ltCtr : '') + (ltSrc !== 'na' ? ' (' + ltSrc + ').' : '.') : '';
+    return {
+      status: 'observed-boundary',
+      finding: 'The browser reported a main-thread long task (' + String(last.ev['ms'] || '?') + ' ms while state=' + String(last.ev['state'] || 'unknown') + ', role=' + String(last.ev['role'] || 'main') + ').' + attrNote,
+      next: ltSrc !== 'na' && ltSrc !== 'first-party'
+        ? 'Check third-party/extension container attribution (' + ltSrc + ') alongside named profiler scopes.'
+        : 'Compare overlapping freezeSummary scopes (if present) or determine whether work ran between frames (GC, script compilation, menu/DOM layout, or GPU shader warmup).'
+    };
+  }
+  if (/^(multibox|fullmap)\.reconnect-gave-up$/.test(src)) {
+    const closeInfo = (last.ev['closeCode'] !== undefined ? 'code=' + String(last.ev['closeCode']) + ', ' : '') + 'phase=' + String(last.ev['phase'] || 'unknown') + ', main=' + String(last.ev['main'] || 'unknown');
+    return {
+      status: 'observed-boundary',
+      finding: 'Secondary socket exhausted its reconnect budget (' + String(last.ev['obj'] || 'unit') + ', ' + closeInfo + ', tries=' + String(last.ev['tries'] ?? '?') + '/' + String(last.ev['max'] ?? '?') + ').',
+      next: 'Compare main connection health (main=' + String(last.ev['main'] || '?') + '), handshake flags (tx254/tx255/rx241/keyState), closeCode, and multibox/Full Map retry policy.'
+    };
+  }
+  if (/^relay\.(primary-refused|agile-unready)$/.test(src)) {
+    const closeInfo = (last.ev['closeCode'] !== undefined ? 'code=' + String(last.ev['closeCode']) : 'close=' + String(last.ev['close'] || 'unknown'));
+    return {
+      status: 'observed-boundary',
+      finding: 'Team relay socket (' + String(last.ev['role'] || 'primary') + ') closed before becoming ready (' + closeInfo + ', by=' + String(last.ev['by'] || 'none') + ', tries=' + String(last.ev['tries'] ?? '?') + ', next=' + String(last.ev['next'] || 'unknown') + ').',
+      next: 'Inspect relay process logs and TLS/proxy close events around closeCode and open duration (' + String(last.ev['openS'] ?? '?') + ' s).'
+    };
+  }
+  if (/^loader\.(feature-failed|boot-degraded|boot-failed)$/.test(src)) {
+    const lp: string[] = ['stage=' + String(last.ev['stage'] || 'unknown')];
+    for (const lk of ['failKind', 'assetClass', 'hostClass', 'slowPhase'] as const) {
+      const lv = last.ev[lk];
+      if (lv && lv !== 'unknown' && lv !== 'none') lp.push(lk + '=' + String(lv));
+    }
+    if (last.ev['elapsedS'] !== undefined) lp.push('elapsed=' + String(last.ev['elapsedS']) + ' s');
+    if (last.ev['ok'] !== undefined) lp.push('ok=' + String(last.ev['ok']));
+    if (last.ev['fail'] !== undefined) lp.push('fail=' + String(last.ev['fail']));
+    return {
+      status: 'observed-boundary',
+      finding: 'Asset loader boundary ' + src + ': ' + lp.join(', ') + '.',
+      next: 'Verify asset availability/caching and timeout handling for the failing hostClass/assetClass during boot or feature load.'
+    };
+  }
+  if (src === 'world.packet-rejected') {
+    return {
+      status: 'observed-boundary',
+      finding: 'Protocol guard rejected incoming packet: cause=' + String(last.ev['cause'] || 'unknown') + ', op=' + String(last.ev['op'] ?? '?') + (last.ev['opPrev'] !== undefined ? ' (prev=' + String(last.ev['opPrev']) + ')' : '') + ', bytes=' + String(last.ev['bytes'] ?? '?') + ', server=' + String(last.ev['server'] || 'unknown') + (last.ev['compressed'] ? ', compressed=' + String(last.ev['compressed']) : '') + '.',
+      next: 'Reproduce the opcode/byte layout against server family ' + String(last.ev['server'] || 'unknown') + ' (protoVer=' + String(last.ev['protoVer'] ?? '?') + ', clientVer=' + String(last.ev['clientVer'] ?? '?') + ').'
+    };
+  }
   if (src === 'login.failed') return {
     status: 'observed-boundary',
-    finding: 'Account authentication failed at stage=' + String(last.ev['stage'] || 'unknown') + ' with outcome=' + String(last.ev['outcome'] || 'unknown') + '.',
-    next: 'Inspect the captured detection-site caller chain against server auth response / OAuth token exchange.'
+    finding: 'Account authentication failed at stage=' + String(last.ev['stage'] || 'unknown') + ', outcome=' + String(last.ev['outcome'] || 'unknown') + ', provider=' + String(last.ev['provider'] || 'unknown') + (last.ev['errReason'] ? ', reason=' + String(last.ev['errReason']) : '') + (last.ev['httpStatus'] ? ', httpStatus=' + String(last.ev['httpStatus']) : '') + '.',
+    next: 'Inspect the captured detection-site caller chain against provider (' + String(last.ev['provider'] || 'unknown') + ') and server auth response.'
+  };
+  if (/^voice\.media-(denied|failed)$/.test(src)) return {
+    status: 'observed-boundary',
+    finding: 'Media capture failed at ' + String(last.ev['stage'] || 'getUserMedia') + ' (mediaKind=' + String(last.ev['mediaKind'] || last.ev['obj'] || 'audio') + ', errName=' + String(last.ev['errName'] || 'unknown') + ', errReason=' + String(last.ev['errReason'] || 'unknown') + ').',
+    next: 'Separate expected user permission denial (NotAllowedError) from hardware/device-in-use/constraint errors.'
+  };
+  if (/^caught\./.test(src)) return {
+    status: 'observed-boundary',
+    finding: 'Boundary catch survived exception (' + src + ': errName=' + String(last.ev['errName'] || 'unknown') + ', stage=' + String(last.ev['stage'] || last.ev['cause'] || 'unknown') + ').',
+    next: 'Check stackSample/detectorFrames and guard the uninitialized state before the boundary catch runs.'
   };
   return {
     status: 'observed-boundary',
@@ -842,13 +1060,50 @@ function parseEvidence(json: string | undefined): EvidenceStore {
     return { samples, other: typeof p['other'] === 'number' ? p['other'] : 0 };
   } catch (e) { return { samples: [], other: 0 }; }
 }
+function msBucketOf(ms: number): string {
+  if (ms < 200) return 'under-200';
+  if (ms < 500) return '200-499';
+  if (ms < 1000) return '500-999';
+  if (ms < 3000) return '1000-2999';
+  return '3000+';
+}
 /** The evidence store after a report of n occurrences with this evidence. */
-export function addEvidence(json: string | undefined, ev: Evidence, build: string, n: number, t: number): string {
+export function addEvidence(json: string | undefined, ev: Evidence, build: string, n: number, t: number, ctx?: string, revision?: string): string {
   const st = parseEvidence(json), shape = evidenceShape(ev);
   const same = st.samples.find(s => evidenceShape(s.ev) === shape);
-  if (same) { same.n += n; same.ev = ev; same.build = build; same.last = t; }
-  else if (st.samples.length < EVIDENCE_MAX) st.samples.push({ ev, n, build, first: t, last: t });
-  else st.other += n;
+  const msVal = typeof ev['ms'] === 'number' && Number.isFinite(ev['ms']) ? ev['ms'] : undefined;
+  if (same) {
+    if (msVal !== undefined) {
+      const prevMs = typeof same.ev['ms'] === 'number' && Number.isFinite(same.ev['ms']) ? same.ev['ms'] : undefined;
+      if (same.msMin === undefined && prevMs !== undefined) same.msMin = prevMs;
+      if (same.msMax === undefined && prevMs !== undefined) same.msMax = prevMs;
+      if (!same.msBuckets && prevMs !== undefined) same.msBuckets = { [msBucketOf(prevMs)]: Math.max(1, same.n) };
+      if (!same.peak && prevMs !== undefined) same.peak = { ev: same.ev, build: same.build, ...(same.revision ? { revision: same.revision } : {}), ...(same.ctx ? { ctx: same.ctx } : {}), at: same.last };
+      same.msMin = same.msMin !== undefined ? Math.min(same.msMin, msVal) : msVal;
+      same.msMax = same.msMax !== undefined ? Math.max(same.msMax, msVal) : msVal;
+      same.msBuckets = same.msBuckets || {};
+      const bk = msBucketOf(msVal);
+      same.msBuckets[bk] = (same.msBuckets[bk] || 0) + n;
+      const peakMs = same.peak && typeof same.peak.ev['ms'] === 'number' ? same.peak.ev['ms'] : -1;
+      if (!same.peak || msVal >= peakMs) {
+        same.peak = { ev, build, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}), at: t };
+      }
+    }
+    same.n += n; same.ev = ev; same.build = build; same.last = t;
+    if (ctx) same.ctx = ctx; else delete same.ctx;
+    if (revision) same.revision = revision; else delete same.revision;
+  } else if (st.samples.length < EVIDENCE_MAX) {
+    const sample: EvidenceSample = { ev, n, build, first: t, last: t };
+    if (ctx) sample.ctx = ctx;
+    if (revision) sample.revision = revision;
+    if (msVal !== undefined) {
+      sample.msMin = msVal;
+      sample.msMax = msVal;
+      sample.msBuckets = { [msBucketOf(msVal)]: n };
+      sample.peak = { ev, build, ...(revision ? { revision } : {}), ...(ctx ? { ctx } : {}), at: t };
+    }
+    st.samples.push(sample);
+  } else st.other += n;
   return JSON.stringify(st);
 }
 /** #264 DCE-R07: client-reported 5th+ overflow evidence shapes go directly to st.other without polluting primary samples. */
@@ -857,16 +1112,22 @@ export function addEvidenceOther(json: string | undefined, n: number): string {
   st.other += n;
   return JSON.stringify(st);
 }
-/** One sample as text: every field with its unit, "not available" for a field the report did not carry. */
-export function evidenceText(src: string, ev: Evidence): string {
+/** One sample as text: every field with its unit, "n/a" for a field the report did not carry. */
+export function evidenceText(src: string, ev: Evidence, sample?: EvidenceSample): string {
   const schema = EVIDENCE[src] || {};
-  return Object.keys(schema).map(k => {
+  const core = Object.keys(schema).map(k => {
     const v = ev[k];
     const label = k === 'bufKB' ? 'bufKB (TX bufferedAmount)' : k === 'callbackAgeMs' ? 'callbackAgeMs (local callback)' : k;
-    if (v === undefined) return label + '=n/a';
+    if (v === undefined) return '';
     if (Array.isArray(v)) return label + '=' + v.join(' -> ');
     return label + '=' + String(v) + (/S$/.test(k) ? ' s' : k === 'ms' || /Ms$/.test(k) ? ' ms' : k === 'bufKB' ? ' KiB' : '');
-  }).join(', ');
+  }).filter(Boolean).join(', ');
+  if (!sample || sample.msMin === undefined || sample.msMax === undefined) return core;
+  const bks = sample.msBuckets ? Object.keys(sample.msBuckets).map(k => k + ':' + sample.msBuckets![k]).join(', ') : '';
+  const peakTxt = sample.peak && typeof sample.peak.ev['ms'] === 'number'
+    ? '; peak=' + String(sample.peak.ev['ms']) + ' ms (build ' + sample.peak.build + (sample.peak.revision ? ' @ ' + sample.peak.revision.slice(0, 8) : '') + (sample.peak.ctx ? ', ' + sample.peak.ctx : '') + ')'
+    : '';
+  return core + ' [latest representative sample; observed range ' + sample.msMin + '..' + sample.msMax + ' ms' + (bks ? '; buckets: ' + bks : '') + peakTxt + ']';
 }
 /* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
  * or a small number; never a name, address or text of a player */
@@ -1597,7 +1858,7 @@ export function validateBatch(body: string, detail?: { invalidIncidents?: number
     let ctx: string = rawCtx;
     // Unknown claimed asset IDs are not retained or used in the group key.
     if (cls === 'resource') ctx = ctx.split(',').filter(x => {
-      if (x.startsWith('by=')) return !!resourceAssetOf(x);
+      if (x.startsWith('by=')) return !!resourceAssetOf(x) || /^by=host-(first-party|jsdelivr|github|cloudflare|google|facebook|discord|imgur|skin-host|external|inline|extension|unknown)$/.test(x);
       if (x.startsWith('stage=')) return /^stage=(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(online|offline|unknown)$/.test(x);
       return true;
     }).join(',');
@@ -2084,7 +2345,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
           r = row(id) || r;
         }
         /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
-        if (inc.ev) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
+        if (inc.ev) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t, inc.ctx, b.revision), id);
         else if (inc.evOther && EVIDENCE[inc.src]) db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
         if (inc.errType || inc.stackTotal || inc.cause || inc.stackSample || inc.freezeSummary || inc.ops || inc.state || inc.decision || b.settings || batchConfigHash || b.schemaVersion >= 2) {
           let prevMeta: Record<string, unknown> = {};
@@ -2187,6 +2448,19 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const allRows = [r, ...fam];
     const mergedSamples: EvidenceSample[] = [];
     let other = 0, totalOccurrences = 0;
+    const mergeMsBuckets = (dst: EvidenceSample, srcSample: EvidenceSample): void => {
+      if (srcSample.msMin !== undefined) dst.msMin = dst.msMin !== undefined ? Math.min(dst.msMin, srcSample.msMin) : srcSample.msMin;
+      if (srcSample.msMax !== undefined) dst.msMax = dst.msMax !== undefined ? Math.max(dst.msMax, srcSample.msMax) : srcSample.msMax;
+      if (srcSample.msBuckets) {
+        dst.msBuckets = dst.msBuckets || {};
+        for (const bk of Object.keys(srcSample.msBuckets)) dst.msBuckets[bk] = (dst.msBuckets[bk] || 0) + (srcSample.msBuckets[bk] || 0);
+      }
+      if (srcSample.peak) {
+        const curPeak = dst.peak && typeof dst.peak.ev['ms'] === 'number' ? dst.peak.ev['ms'] : -1;
+        const candPeak = typeof srcSample.peak.ev['ms'] === 'number' ? srcSample.peak.ev['ms'] : -1;
+        if (!dst.peak || candPeak >= curPeak) dst.peak = { ...srcSample.peak };
+      }
+    };
     for (const item of allRows) {
       totalOccurrences += item.occurrences;
       const st = parseEvidence(item.evidence);
@@ -2196,10 +2470,22 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         const existing = mergedSamples.find(x => evidenceShape(x.ev) === shape);
         if (existing) {
           existing.n += s.n;
-          if (s.last >= existing.last) { existing.ev = s.ev; existing.build = s.build; existing.last = s.last; }
+          if (s.last >= existing.last) {
+            existing.ev = s.ev; existing.build = s.build; existing.last = s.last;
+            if (s.ctx) existing.ctx = s.ctx; else delete existing.ctx;
+            if (s.revision) existing.revision = s.revision; else delete existing.revision;
+          }
           existing.first = Math.min(existing.first, s.first);
+          mergeMsBuckets(existing, s);
         } else if (mergedSamples.length < EVIDENCE_MAX) {
-          mergedSamples.push({ ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last });
+          const clone: EvidenceSample = { ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last };
+          if (s.ctx) clone.ctx = s.ctx;
+          if (s.revision) clone.revision = s.revision;
+          if (s.msBuckets) clone.msBuckets = { ...s.msBuckets };
+          if (s.msMin !== undefined) clone.msMin = s.msMin;
+          if (s.msMax !== undefined) clone.msMax = s.msMax;
+          if (s.peak) clone.peak = { ...s.peak };
+          mergedSamples.push(clone);
         } else {
           other += s.n;
         }
@@ -2284,9 +2570,14 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const legacyMeta = !metaInfo.metaBuild && !metaInfo.metaRevision;
     const metaContext = hasMeta ? (metaInfo.metaContext || (legacyMeta ? r.sample_ctx || '' : '')) : '';
     const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (legacyMeta ? at : [])) : [];
+    const metaSameBuildDiffRev = !!(metaBuild && r.sample_build && metaBuild === r.sample_build && metaInfo.metaRevision !== metaInfo.sampleRevision);
     const metaCrossBuild = !!(metaBuild && r.sample_build && (metaBuild !== r.sample_build || metaInfo.metaRevision !== metaInfo.sampleRevision));
     const stackSample = metaInfo.stackSample;
     const metaCached = releaseCache.get(releaseKey(metaBuild || r.sample_build || '', metaInfo.metaRevision));
+    const metaSourceMapping = !hasMeta ? 'not-applicable'
+      : metaCached && metaCached.artifactVerified ? 'verified-release'
+      : metaCached && metaCached.sha ? 'version-only-unverified'
+      : PRODUCERS[r.src] && r.cls === 'code' ? 'registered-producer' : 'unverified';
     const stackSamplePlaces = metaCached && metaCached.sha && stackSample ? {
       exception: stackSample.exceptionFrames && stackSample.exceptionFrames.length ? cachedPlacesFor(metaCached, stackSample.exceptionFrames) : [],
       detector: stackSample.detectorFrames && stackSample.detectorFrames.length ? cachedPlacesFor(metaCached, stackSample.detectorFrames) : [],
@@ -2297,14 +2588,18 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       ? cachedPlacesFor(metaCached, (metaInfo.freezeSummary.topScopes || []).map(sc => sc.measurementFrame || '').filter(Boolean)) : [];
     const evView = evidenceView(r, fam);
     const dec = metaInfo.decision;
-    const crossNote = metaCrossBuild ? ' [snapshot build ' + metaBuild + ' vs first sample ' + r.sample_build + ']' : '';
+    const crossNote = metaSameBuildDiffRev
+      ? ' [same build ' + metaBuild + ', different source revision: first ' + (metaInfo.sampleRevision ? metaInfo.sampleRevision.slice(0, 8) : 'unverified') + ' vs snapshot ' + (metaInfo.metaRevision ? metaInfo.metaRevision.slice(0, 8) : 'unverified') + ']'
+      : metaCrossBuild ? ' [snapshot build ' + metaBuild + ' vs first sample ' + r.sample_build + ']' : '';
     const differential = dec && dec['saved'] !== undefined && dec['effective'] !== undefined && dec['saved'] !== dec['effective']
       ? 'setting divergence: ' + String(dec['settingKey'] || '?') + ' saved=' + String(dec['saved']) + ' vs effective=' + String(dec['effective']) + (dec['override'] ? ' (override: ' + String(dec['override']) + ')' : '') + crossNote
-      : metaCrossBuild
-        ? 'cross-build metadata: first sample ' + r.sample_build + ' vs snapshot build ' + metaBuild
-        : variants.length > 0 && variants[0] && variants[0].build && r.sample_build && variants[0].build !== r.sample_build
-          ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
-          : 'unavailable (no paired healthy baseline)';
+      : metaSameBuildDiffRev
+        ? 'same build (' + metaBuild + '), different source revision (first ' + (metaInfo.sampleRevision ? metaInfo.sampleRevision.slice(0, 8) : 'unverified') + ' vs snapshot ' + (metaInfo.metaRevision ? metaInfo.metaRevision.slice(0, 8) : 'unverified') + '); not a healthy/failed comparison'
+        : metaCrossBuild
+          ? 'cross-build metadata: first sample ' + r.sample_build + ' vs snapshot build ' + metaBuild
+          : variants.length > 0 && variants[0] && variants[0].build && r.sample_build && variants[0].build !== r.sample_build
+            ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
+            : 'unavailable (no paired healthy baseline)';
     const stackRefLen = metaInfo.metaAt.length || (metaBuild === (r.sample_build || '') ? at.length : 0);
     const stDto = metaInfo.stateDto;
     const stNonMain = !!(stDto && stDto['subject'] && ['unit', 'spectator', 'fullmap', 'relay'].indexOf(stDto['subject']) >= 0);
@@ -2340,7 +2635,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
       sampleBuild: r.sample_build, releaseCommit, places, sourceMapping,
       sampleRevision: metaInfo.sampleRevision, metaRevision: metaInfo.metaRevision,
-      metaReleaseCommit: metaCached && metaCached.sha || '', freezeScopePlaces,
+      metaReleaseCommit: metaCached && metaCached.sha || '', metaSourceMapping, freezeScopePlaces,
       sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
       errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, stackSample, stackSamplePlaces,
       freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
@@ -2550,7 +2845,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
         : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
       '```',
-      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev))),
+      ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + (s.revision ? ' @ ' + codeSafe(s.revision.slice(0, 8)) : '') + (s.ctx ? ' (' + codeSafe(s.ctx) + ')' : '') + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev, s))),
       ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
       '```'
     ] : [];
@@ -2619,7 +2914,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       field('Build of the first sample', codeSafe(sample)),
       field('Browser / OS / device / renderer (reports)', envs),
       field('Game mode / state / tab visibility (first sample)', ctxOf('mode') ? codeSafe(ctxOf('mode')) + ' / ' + codeSafe(ctxOf('state') || NA) + ' / ' + codeSafe(ctxOf('vis') || NA) : ''),
-      field('Contexts seen (reports)', contexts),
+      field('Contexts seen (report counts, not occurrence counts)', contexts),
       field('Role in control (first sample; main, unit, spectator, -fullmap: Full Map on)', codeSafe(ctxOf('role'))),
       ...(/^loader\./.test(r.src) ? [field('Feature or file (by) / start time bucket', codeSafe(ctxOf('by') || NA) + ' / ' + codeSafe(ctxOf('took') || NA))] : []),
       '',

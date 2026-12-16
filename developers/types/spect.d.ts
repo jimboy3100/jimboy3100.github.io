@@ -495,8 +495,10 @@ interface Spect {
     onclose(socket: WebSocket | null, generation: ConnectionGeneration): void;
     /* #264 DCE-13: the last close event of this socket (read and cleared by onclose) and the reconnect episode the
      * give-up's diagnostic code describes (_lmRcNote per close, _lmRcEvidence at the give-up) */
-    _lmCloseEv?: { code: number; clean: boolean } | null;
-    _lmRcEp?: { t0: number; nRefused: number; nNoOpen: number; nOpen: number; nWorld: number; lastWorld: number; close: string; clean: string; phase: string; trail: string[]; diagEp?: number };
+    _lmCloseEv?: { code: number; clean: boolean } | null | undefined;
+    _lmRcEp?: { t0: number; nRefused: number; nNoOpen: number; nOpen: number; nWorld: number; lastWorld: number; close: string; clean: string; phase: string; trail: string[]; diagEp?: number | undefined; closeCode?: number | undefined; hadError?: boolean | undefined; errorAt?: number | undefined; openedAt?: number | undefined; lastRxOp?: number | undefined; lastTxOp?: number | undefined; protoVer?: number | undefined; clientVer?: number | undefined; tx254?: boolean | undefined; tx255?: boolean | undefined; rx241?: boolean | undefined; keyState?: string | undefined; server?: string | undefined; gameMode?: string | undefined; endpointKind?: string | undefined } | undefined;
+    _lmLastRxOp?: number | undefined;
+    _lmLastTxOp?: number | undefined;
     _lmRcNote(phase: string, worldAt: number, close: { code: number; clean: boolean } | null, refused: boolean): void;
     _lmRcEvidence(): Record<string, string | number | string[]>;
     /* #137 gap 1: the main connection moved to another server of the same game: the unit's socket is
