@@ -819,7 +819,10 @@
             var _lmFzPrep = 0;
             try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzPrep = _lmFz.enterScope(4, 0); } catch (e) { }
             try {
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
+            var _lmFzStep = 0;
+            try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzStep = _lmFz.enterScope(22, 0); } catch (e) { }
+            try { lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt); }
+            finally { try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzStep); } catch (e) { } }
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
             /* Reuse the same object instead of allocating a new one every frame */

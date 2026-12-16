@@ -2984,9 +2984,11 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const rfSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-frame.ts'), 'utf8');
         const ovSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.ts'), 'utf8');
         const wsLifeSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.ts'), 'utf8');
-        const subScopesWired = [4, 5, 23, 24].every((sid) => rfSrc.includes('enterScope(' + sid + ', 0)')) &&
+        const subScopesWired = [4, 5, 22, 23, 24].every((sid) => rfSrc.includes('enterScope(' + sid + ', 0)')) &&
             [6, 8].every((sid) => ovSrc.includes('enterScope(' + sid + ', 0)')) &&
-            wsLifeSrc.includes("'openMs'") && wsLifeSrc.includes("'visAgeMs'") && wsLifeSrc.includes("'lastRxOp'") && wsLifeSrc.includes("'lastTxOp'");
+            wsLifeSrc.includes('_lmCloseLastRxOp') && wsLifeSrc.includes('_lmCloseLastTxOp') &&
+            ovSrc.includes('window._tabShownAt && _fl._lmLastWorldUpdate < window._tabShownAt') &&
+            ovSrc.includes('_flHasWorld');
         const telCtx = senderContext();
         telCtx.run('OgVer = 3.720; lmDiagSetEnabled(true);');
         telCtx.run('lmDiagCode("world.refused", "pre-241", undefined, { phase: "pre-241", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "no", tries: 0, max: 8, openS: 0, openMs: 42, visAgeMs: 1250, lastRxOp: 241, lastTxOp: 255, net: "online", vis: "visible", ren: "webgl2", next: "none" });');
@@ -3004,16 +3006,54 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const mergeBatch = JSON.parse(telCtx.run('lmDiagBuild()').body);
         const mergePost = srvTel.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 't5', body: JSON.stringify({ ...mergeBatch, batchId: 'telmerge0000000001' }) });
         const mergeInc = mergeBatch.incidents.find((x) => x.src === 'storage.merge-conflict');
-        check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp), storage.merge-conflict, and server rejectedReasons counters', subScopesWired &&
+        /* Behavioral verification: real ws-lifecycle.js onClose() must preserve lastRxOp/lastTxOp past _lmResetFreezeDetector() */
+        const wsCalls = [];
+        const lmCloseCtx = {
+            console, Math, Date, Object, Array, Number, String, JSON,
+            setTimeout: () => 0, clearTimeout: () => { },
+            navigator: { onLine: true },
+            document: { visibilityState: 'visible' },
+            consoleMsgLM: '[LM]',
+            _lmMergeDescriptors: (t, s) => Object.assign(t, s),
+            lmStateTable: () => ({ to: (_obj, next) => next }), _lmAddrHostIs: () => true, _lmAddrParts: () => ({ host: 'live-arena.agar.io', path: '' }), _lmHostOnly: () => 'live-arena.agar.io',
+            lmSetRecLive: () => { }, lmSetLegendWorld: () => { },
+            application: { _lmCancelPendingJoin: () => { }, showMenu: () => { } },
+            LM: { loginConfirmed: false }, LMEvents: { _has: () => false }, master: { onDisconnect: () => null },
+            window: null,
+            legendmod: null
+        };
+        const lmObj = {
+            ws: 'wss://live-arena.agar.io:443', serverType: 'agario', connectionIntegrity: true,
+            _connectSeq: 1, _connOpenTime: Date.now() - 500, _lmLastWorldUpdate: 0,
+            _lmLastRxOp: 241, _lmLastTxOp: 255, clientKey: 0, play: false, cells: [], playerCells: [],
+            _lmND: { seq: 1, sent254: true, sent255: true, rx241: false, keyReady: false, worldApplied: false },
+            _clearKeepalives: () => { }, flushCellsData: () => { }, _lmClearServerCounts: () => { },
+            _lmMbMainLost: () => false
+        };
+        lmCloseCtx['legendmod'] = lmObj;
+        lmCloseCtx['window'] = lmCloseCtx;
+        lmCloseCtx['lmDiagCode'] = (code, _why, _ctx, ev) => { wsCalls.push(ev ? { code, ev } : { code }); };
+        lmCloseCtx['lmDiagBucketCount'] = (n) => String(n);
+        lmCloseCtx['lmDiagBucketMs'] = (ms) => String(ms);
+        vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.js'), 'utf8'), lmCloseCtx);
+        lmObj['onClose']({ code: 1006, wasClean: false });
+        const closeOpCall = wsCalls.find((x) => x.code === 'world.refused');
+        const ltLead = mod.actionableLead('perf.long-task', 'complete', [{ ev: { ms: 644, state: 'playing' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        const loginLead = mod.actionableLead('login.failed', 'complete', [{ ev: { stage: 'login', outcome: 'server-refused' }, n: 1, build: '3.710', first: 1, last: 2 }]);
+        check('#264 render sub-scopes, world/stall timing & opcodes (openMs, visAgeMs, lastRxOp, lastTxOp preserved in onClose), storage.merge-conflict, actionableLead, and server rejectedReasons', subScopesWired &&
             telPost.status === 202 &&
             mergePost.status === 202 &&
+            closeOpCall?.ev?.['lastRxOp'] === 241 && closeOpCall?.ev?.['lastTxOp'] === 255 &&
+            lmObj['_lmLastRxOp'] === undefined && lmObj['_lmLastTxOp'] === undefined &&
+            ltLead.status === 'observed-boundary' && /between frames|compositor|GC/i.test(ltLead.next) &&
+            loginLead.status === 'observed-boundary' && /server-refused/.test(loginLead.finding) &&
             mergeInc?.ev?.['stage'] === 'write' && mergeInc?.ev?.['outcome'] === 'refused' && mergeInc?.ev?.['obj'] === 'storage' &&
             refInc?.ev?.['openMs'] === 42 && refInc?.ev?.['visAgeMs'] === 1250 && refInc?.ev?.['lastRxOp'] === 241 && refInc?.ev?.['lastTxOp'] === 255 &&
             stallTelInc?.ev?.['visAgeMs'] === 900 &&
             telAdmin.summary?.rejected === 3 &&
             telAdmin.summary?.rejectedReasons?.['report.schema'] === 1 &&
             telAdmin.summary?.rejectedReasons?.['report.settings'] === 1 &&
-            telAdmin.summary?.rejectedReasons?.['config.schema'] === 1, { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
+            telAdmin.summary?.rejectedReasons?.['config.schema'] === 1, { subScopesWired, telPost: telPost.status, mergePost: mergePost.status, closeOpEv: closeOpCall?.ev, ltLead, loginLead, mergeInc, refEv: refInc?.ev, stallEv: stallTelInc?.ev, summary: telAdmin.summary });
     }
     catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && err.stack || err));
