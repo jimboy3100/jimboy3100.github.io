@@ -19,6 +19,8 @@
             this._lmLastRxBytes = data.byteLength;
             var _lmRxSeq = this._connectSeq, _lmRxSock = this.socket;
             var _lmWuBad = this._lmWuBadN, _lmPktBad = this._lmBadPktN || 0, _lmPktIgn = this._lmIgnPktN || 0, _lmPktAborted = this._lmAbortedPktN || 0;
+            var _lmFz = window.clientProfiler && window.clientProfiler.freeze, _lmFs = 0;
+            try { if (_lmFz && _lmFz.diagnosticOnly && _lmFz.enterScope) _lmFs = _lmFz.enterScope(25, 0); } catch (e) { }
             try {
                 this._lmHandlePacket(data);
                 /* a world update read only in part (_lmWuIncomplete), an aborted/superseded update (_lmAbortPkt),
@@ -36,6 +38,8 @@
                     return;
                 }
                 this._lmBadPacket('Protocol', data.getUint8(0), data.byteLength, e);
+            } finally {
+                try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFs); } catch (e) { }
             }
         },
         _lmRejectPkt() {

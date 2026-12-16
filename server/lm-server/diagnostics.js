@@ -209,7 +209,7 @@ exports.ENV_VALUES = Object.freeze({
 });
 const BATCH_FIELDS_V1 = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
 const BATCH_FIELDS_V2 = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'settings']);
-const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'configHash', 'configuration', 'settings']);
+const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped', 'configHash', 'configuration', 'settings', 'revision']);
 const INCIDENT_FIELDS_V1 = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'n']);
 const INCIDENT_FIELDS_V2 = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'ops', 'state', 'decision', 'n']);
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'stackSample', 'freezeSummary', 'ops', 'state', 'decision', 'n']);
@@ -484,7 +484,9 @@ const PERF_EVIDENCE = Object.freeze({
     bufKB: { min: 0, max: 65536 },
     fz: ['on', 'off'],
     fzStalls: EV_COUNT,
-    fzMaxMs: EV_MS
+    fzMaxMs: EV_MS,
+    packetHandledAgeMs: EV_MS,
+    validPacketAgeMs: EV_MS
 });
 const PACKET_EVIDENCE = Object.freeze({
     cause: ['handler', 'truncated', 'other'],
@@ -1391,7 +1393,7 @@ function cleanFreezeSummary(raw) {
             return null;
         const scopes = [];
         for (const sc of raw['topScopes']) {
-            if (!isRecord(sc) || !onlyFields(sc, ['stage', 'stageId', 'role', 'inclusiveMs', 'exclusiveMs', 'overlapMs', 'parentStage', 'failed']))
+            if (!isRecord(sc) || !onlyFields(sc, ['stage', 'stageId', 'role', 'inclusiveMs', 'exclusiveMs', 'overlapMs', 'parentStage', 'failed', 'measurementFrame']))
                 return null;
             if (typeof sc['stage'] !== 'string' || !/^[a-zA-Z0-9_.:-]{1,48}$/.test(sc['stage']))
                 return null;
@@ -1415,6 +1417,12 @@ function cleanFreezeSummary(raw) {
                     return null;
                 if (sc['failed'])
                     item.failed = true;
+            }
+            if (sc['measurementFrame'] !== undefined) {
+                const frame = cleanStackFramesList([sc['measurementFrame']], 1);
+                if (!frame || !frame[0])
+                    return null;
+                item.measurementFrame = frame[0];
             }
             scopes.push(item);
         }
@@ -1663,6 +1671,11 @@ function validateBatch(body) {
         out.configHash = configHash;
     if (configuration)
         out.configuration = configuration;
+    if (v3 && data['revision'] !== undefined) {
+        if (typeof data['revision'] !== 'string' || !/^[0-9a-f]{64}$/.test(data['revision']))
+            return 'revision';
+        out.revision = data['revision'];
+    }
     return out;
 }
 /** The stable identity of an incident: normalization version + kind + class + source + top function + text,
@@ -1896,34 +1909,96 @@ function createDiagnostics(db, opts) {
         return true;
     }
     const releaseCache = new Map();
-    async function ensureReleaseProvenance(github, r) {
-        const build = r.sample_build || '';
-        if (!build || !github)
-            return { sha: '', places: [] };
-        let entry = releaseCache.get(build);
+    const releaseKey = (build, revision) => revision || 'legacy:' + build;
+    async function ensureArtifactProvenance(github, build, revision, frames) {
+        const key = releaseKey(build, revision);
+        let entry = releaseCache.get(key);
         if (!entry || (!entry.sha && entry.gh !== github)) {
             let sha = '';
-            if (typeof github.findVersionCommit === 'function') {
-                try {
+            try {
+                if (revision) {
+                    if (github.findRevisionCommit)
+                        sha = (await github.findRevisionCommit(revision)) || '';
+                }
+                else if (github.findVersionCommit)
                     sha = (await github.findVersionCommit(build)) || '';
-                }
-                catch (e) {
-                    sha = '';
-                }
             }
-            if (!releaseCache.has(build) && releaseCache.size >= 16) {
+            catch (e) { }
+            if (!/^[0-9a-f]{40}$/.test(sha))
+                sha = '';
+            if (!releaseCache.has(key) && releaseCache.size >= 8) {
                 const firstKey = releaseCache.keys().next().value;
                 if (firstKey !== undefined)
                     releaseCache.delete(firstKey);
             }
-            entry = { sha, registry: null, tsMaps: null, maps: {}, gh: github };
-            releaseCache.set(build, entry);
+            entry = { sha, registry: null, tsMaps: null, maps: {}, gh: github, revision, artifactVerified: false, mapHashes: {} };
+            releaseCache.set(key, entry);
         }
-        if (!entry.sha || (r.cls !== 'first' && r.cls !== 'code'))
-            return { sha: entry.sha, places: [] };
         const read = github.readFileAt;
-        if (typeof read !== 'function')
-            return { sha: entry.sha, places: [] };
+        if (!entry.sha || typeof read !== 'function' || !frames.length)
+            return entry;
+        if (entry.tsMaps === null) {
+            try {
+                entry.tsMaps = await read.call(github, entry.sha, 'knowledge/ts-source-maps.json');
+            }
+            catch (e) {
+                entry.tsMaps = '';
+            }
+            if (revision) {
+                try {
+                    let raw = await read.call(github, entry.sha, 'LMexpress/engine/bundle/revision.json');
+                    let manifest = JSON.parse(raw || '{}');
+                    if (!isRecord(manifest) || manifest['revision'] !== revision) {
+                        const alt = await read.call(github, entry.sha, 'LMexpress/engine/bundle/revision-' + revision + '.json');
+                        if (alt)
+                            manifest = JSON.parse(alt);
+                    }
+                    if (isRecord(manifest) && manifest['version'] === 1 && manifest['revision'] === revision &&
+                        typeof manifest['tsMapsSha256'] === 'string' && entry.tsMaps &&
+                        crypto.createHash('sha256').update(entry.tsMaps.replace(/\r\n/g, '\n')).digest('hex') === manifest['tsMapsSha256'] &&
+                        isRecord(manifest['mapHashes'])) {
+                        for (const file of Object.keys(manifest['mapHashes'])) {
+                            const hash = manifest['mapHashes'][file];
+                            if (BUNDLE_FILE.test(file) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash))
+                                entry.mapHashes[file] = hash;
+                        }
+                        entry.artifactVerified = Object.keys(entry.mapHashes).length > 0;
+                    }
+                }
+                catch (e) { }
+                /* Never fall back to another build's map for a stamped report. */
+                if (!entry.artifactVerified) {
+                    entry.sha = '';
+                    entry.tsMaps = '';
+                    return entry;
+                }
+            }
+        }
+        if (entry.registry === null) {
+            try {
+                entry.registry = await read.call(github, entry.sha, 'developers/typescript.sources.json');
+            }
+            catch (e) {
+                entry.registry = '';
+            }
+        }
+        for (const f of frames) {
+            const file = (/^([^: ]+):/.exec(f) || [])[1] || '';
+            if (!BUNDLE_FILE.test(file) || Object.prototype.hasOwnProperty.call(entry.maps, file))
+                continue;
+            try {
+                const map = await read.call(github, entry.sha, file + '.map');
+                entry.maps[file] = !revision || (map && crypto.createHash('sha256').update(map.replace(/\r\n/g, '\n')).digest('hex') === entry.mapHashes[file]) ? map : null;
+            }
+            catch (e) {
+                entry.maps[file] = null;
+            }
+        }
+        return entry;
+    }
+    async function ensureReleaseProvenance(github, r) {
+        if (!r.sample_build || !github || (r.cls !== 'first' && r.cls !== 'code'))
+            return { sha: '', places: [] };
         let frames = [];
         try {
             const parsed = JSON.parse(r.sample_at);
@@ -1933,48 +2008,28 @@ function createDiagnostics(db, opts) {
         catch (e) {
             frames = [];
         }
-        const metaInfo = parseIncidentMeta(r.meta_json);
-        const allFrames = frames.slice();
-        if (metaInfo.stackSample) {
-            for (const arr of [metaInfo.stackSample.exceptionFrames, metaInfo.stackSample.detectorFrames, metaInfo.stackSample.asyncOriginFrames, ...(metaInfo.stackSample.causeFrames || [])]) {
+        const meta = parseIncidentMeta(r.meta_json);
+        const primary = await ensureArtifactProvenance(github, r.sample_build, meta.sampleRevision, frames);
+        const extra = [];
+        if (meta.stackSample) {
+            for (const arr of [meta.stackSample.exceptionFrames, meta.stackSample.detectorFrames, meta.stackSample.asyncOriginFrames, ...(meta.stackSample.causeFrames || [])]) {
                 if (Array.isArray(arr))
                     for (const f of arr)
-                        if (allFrames.indexOf(f) < 0)
-                            allFrames.push(f);
+                        if (extra.indexOf(f) < 0)
+                            extra.push(f);
             }
         }
-        for (const f of allFrames) {
-            const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
-            const file = (m && m[1]) || '';
-            if (file && BUNDLE_FILE.test(file) && !Object.prototype.hasOwnProperty.call(entry.maps, file)) {
-                try {
-                    entry.maps[file] = await read.call(github, entry.sha, file + '.map');
-                }
-                catch (e) {
-                    entry.maps[file] = null;
-                }
-            }
-        }
-        if (entry.tsMaps === null && allFrames.length) {
-            try {
-                entry.tsMaps = await read.call(github, entry.sha, 'knowledge/ts-source-maps.json');
-            }
-            catch (e) {
-                entry.tsMaps = '';
-            }
-        }
-        if (entry.registry === null && allFrames.length) {
-            try {
-                entry.registry = await read.call(github, entry.sha, 'developers/typescript.sources.json');
-            }
-            catch (e) {
-                entry.registry = '';
-            }
-        }
-        return { sha: entry.sha, places: cachedPlacesFor(entry, frames) };
+        for (const sc of meta.freezeSummary?.topScopes || [])
+            if (sc.measurementFrame && extra.indexOf(sc.measurementFrame) < 0)
+                extra.push(sc.measurementFrame);
+        if (extra.length)
+            await ensureArtifactProvenance(github, meta.metaBuild || r.sample_build, meta.metaRevision, extra);
+        return { sha: primary.sha, places: cachedPlacesFor(primary, frames) };
     }
     function cachedPlacesFor(entry, frames) {
         const out = [];
+        if (!entry.sha)
+            return out;
         for (const f of frames.slice(0, MAX_FRAMES)) {
             const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
             if (!m)
@@ -1989,9 +2044,10 @@ function createDiagnostics(db, opts) {
                 jsCol = hit ? hit.column : 0;
                 module = hit ? hit.path + ':' + hit.line + ':' + hit.column : '';
             }
-            const ts = js && entry.tsMaps && jsLine >= 1 ? tsMapOf(entry.tsMaps, js, jsLine, jsCol) || (entry.registry ? tsSourceOf(entry.registry, js) : '')
+            const ts = js && entry.tsMaps && jsLine >= 1 && jsCol >= 1 ? tsMapOf(entry.tsMaps, js, jsLine, jsCol) || (entry.registry ? tsSourceOf(entry.registry, js) : '')
                 : js && entry.registry ? tsSourceOf(entry.registry, js) : '';
-            out.push({ frame: f, module, ts });
+            const artifactVerified = !!(entry.artifactVerified && BUNDLE_FILE.test(file) && module && /:\d+:\d+$/.test(ts));
+            out.push({ frame: f, module, ts, commit: entry.sha, artifactVerified });
         }
         return out;
     }
@@ -2044,6 +2100,7 @@ function createDiagnostics(db, opts) {
                 addMeta('events', inc.n);
                 const id = incidentId(inc);
                 let r = row(id);
+                let sampleUpdated = !r;
                 if (!r) {
                     if (!makeRoom()) {
                         overflow++;
@@ -2077,6 +2134,7 @@ function createDiagnostics(db, opts) {
                 if (inc.cls === 'code' && inc.at.length && r.sample_at === '[]' && compareBuilds(b.build, r.sample_build || '') >= 0) {
                     db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?')
                         .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx || r.sample_ctx, id);
+                    sampleUpdated = true;
                     r = row(id) || r;
                 }
                 /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
@@ -2099,7 +2157,17 @@ function createDiagnostics(db, opts) {
                     /* Do not let an older build overwrite a newer build's metadata snapshot, and keep richer snapshot fields when a v2/v3 ping has no extra snapshot */
                     if (!prevBuild || (hasSnapshot && compareBuilds(b.build, prevBuild) >= 0)) {
                         const nextMeta = hasSnapshot ? { metaBuild: b.build, schema: b.schemaVersion } : { ...prevMeta, schema: b.schemaVersion };
+                        if (sampleUpdated) {
+                            if (b.revision)
+                                nextMeta['sampleRevision'] = b.revision;
+                            else
+                                delete nextMeta['sampleRevision'];
+                        }
+                        else if (prevMeta['sampleRevision'])
+                            nextMeta['sampleRevision'] = prevMeta['sampleRevision'];
                         if (hasSnapshot) {
+                            if (b.revision)
+                                nextMeta['metaRevision'] = b.revision;
                             if (inc.ctx)
                                 nextMeta['metaCtx'] = inc.ctx;
                             if (inc.at.length)
@@ -2127,8 +2195,17 @@ function createDiagnostics(db, opts) {
                         }
                         db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
                     }
-                    else if (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion) {
-                        db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify({ ...prevMeta, schema: b.schemaVersion }), id);
+                    else if (sampleUpdated || (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion)) {
+                        const updMeta = { ...prevMeta };
+                        if (compareBuilds(b.build, prevBuild) >= 0)
+                            updMeta['schema'] = b.schemaVersion;
+                        if (sampleUpdated) {
+                            if (b.revision)
+                                updMeta['sampleRevision'] = b.revision;
+                            else
+                                delete updMeta['sampleRevision'];
+                        }
+                        db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(updMeta), id);
                     }
                 }
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
@@ -2249,7 +2326,7 @@ function createDiagnostics(db, opts) {
     function parseIncidentMeta(json) {
         let errType = '', stackTotal = 0, cause = [], ops = [], stateDto = null, decision = null;
         let settings = null, stackSample = null, freezeSummary = null, configHash = '';
-        let metaBuild = '', metaContext = '', metaAt = [], schema = 0;
+        let metaBuild = '', metaContext = '', metaAt = [], schema = 0, sampleRevision = '', metaRevision = '';
         try {
             const p = JSON.parse(json || '{}');
             if (isRecord(p)) {
@@ -2281,10 +2358,14 @@ function createDiagnostics(db, opts) {
                     decision = p['decision'];
                 if (isRecord(p['settings']) && isRecord(p['settings']['effective']))
                     settings = p['settings'];
+                if (typeof p['sampleRevision'] === 'string' && /^[0-9a-f]{64}$/.test(p['sampleRevision']))
+                    sampleRevision = p['sampleRevision'];
+                if (typeof p['metaRevision'] === 'string' && /^[0-9a-f]{64}$/.test(p['metaRevision']))
+                    metaRevision = p['metaRevision'];
             }
         }
         catch (e) { /* invalid meta json */ }
-        return { errType, stackTotal, cause, ops, stateDto, decision, settings, stackSample, freezeSummary, configHash, metaBuild, metaContext, metaAt, schema };
+        return { errType, stackTotal, cause, ops, stateDto, decision, settings, stackSample, freezeSummary, configHash, metaBuild, metaContext, metaAt, schema, sampleRevision, metaRevision };
     }
     function view(r, t = now()) {
         const ev = evaluate(r, t);
@@ -2311,7 +2392,8 @@ function createDiagnostics(db, opts) {
                     variants.push(mv);
         }
         const at = JSON.parse(r.sample_at);
-        const cached = r.sample_build ? releaseCache.get(r.sample_build) : undefined;
+        const metaInfo = parseIncidentMeta(r.meta_json);
+        const cached = r.sample_build ? releaseCache.get(releaseKey(r.sample_build, metaInfo.sampleRevision)) : undefined;
         const releaseCommit = cached && cached.sha ? cached.sha : '';
         const places = cached && releaseCommit && (r.cls === 'first' || r.cls === 'code') && at.length ? cachedPlacesFor(cached, at) : [];
         const sourceMapping = r.cls === 'code'
@@ -2321,7 +2403,6 @@ function createDiagnostics(db, opts) {
             : r.cls !== 'first' ? 'not-applicable'
                 : !releaseCommit ? 'unverified'
                     : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
-        const metaInfo = parseIncidentMeta(r.meta_json);
         const configuration = metaInfo.configHash ? loadConfigRecord(metaInfo.configHash) : null;
         const settingsSnap = metaInfo.settings || (configuration ? configuration.settings : null);
         const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.stackSample || metaInfo.freezeSummary || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision || settingsSnap || metaInfo.configHash);
@@ -2329,14 +2410,17 @@ function createDiagnostics(db, opts) {
         const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
         const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
         const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (metaBuild === (r.sample_build || '') ? at : [])) : [];
-        const metaCrossBuild = !!(metaBuild && r.sample_build && metaBuild !== r.sample_build);
+        const metaCrossBuild = !!(metaBuild && r.sample_build && (metaBuild !== r.sample_build || metaInfo.metaRevision !== metaInfo.sampleRevision));
         const stackSample = metaInfo.stackSample;
-        const stackSamplePlaces = cached && releaseCommit && stackSample ? {
-            exception: stackSample.exceptionFrames && stackSample.exceptionFrames.length ? cachedPlacesFor(cached, stackSample.exceptionFrames) : [],
-            detector: stackSample.detectorFrames && stackSample.detectorFrames.length ? cachedPlacesFor(cached, stackSample.detectorFrames) : [],
-            asyncOrigin: stackSample.asyncOriginFrames && stackSample.asyncOriginFrames.length ? cachedPlacesFor(cached, stackSample.asyncOriginFrames) : [],
-            cause: stackSample.causeFrames && stackSample.causeFrames.length ? stackSample.causeFrames.map(cf => cachedPlacesFor(cached, cf)) : []
+        const metaCached = releaseCache.get(releaseKey(metaBuild || r.sample_build || '', metaInfo.metaRevision));
+        const stackSamplePlaces = metaCached && metaCached.sha && stackSample ? {
+            exception: stackSample.exceptionFrames && stackSample.exceptionFrames.length ? cachedPlacesFor(metaCached, stackSample.exceptionFrames) : [],
+            detector: stackSample.detectorFrames && stackSample.detectorFrames.length ? cachedPlacesFor(metaCached, stackSample.detectorFrames) : [],
+            asyncOrigin: stackSample.asyncOriginFrames && stackSample.asyncOriginFrames.length ? cachedPlacesFor(metaCached, stackSample.asyncOriginFrames) : [],
+            cause: stackSample.causeFrames && stackSample.causeFrames.length ? stackSample.causeFrames.map(cf => cachedPlacesFor(metaCached, cf)) : []
         } : null;
+        const freezeScopePlaces = metaCached && metaCached.sha && metaInfo.freezeSummary
+            ? cachedPlacesFor(metaCached, (metaInfo.freezeSummary.topScopes || []).map(sc => sc.measurementFrame || '').filter(Boolean)) : [];
         const evView = evidenceView(r, fam);
         const dec = metaInfo.decision;
         const crossNote = metaCrossBuild ? ' [snapshot build ' + metaBuild + ' vs first sample ' + r.sample_build + ']' : '';
@@ -2366,11 +2450,14 @@ function createDiagnostics(db, opts) {
             evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
             stateDto: !stDto ? 'missing' : (stNonMain && stDto['scope'] !== 'affected-owner' ? 'main-summary' : 'observed'),
             decision: dec ? 'observed' : 'missing',
-            sourceMap: sourceMapping
+            sourceMap: places.some(p => p.artifactVerified) || freezeScopePlaces.some(p => p.artifactVerified) || !!stackSamplePlaces?.exception.some(p => p.artifactVerified) ? 'artifact-verified' : releaseCommit ? 'version-only-unverified' : sourceMapping
         };
         return {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
-            sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
+            sampleBuild: r.sample_build, releaseCommit, places, sourceMapping,
+            sampleRevision: metaInfo.sampleRevision, metaRevision: metaInfo.metaRevision,
+            metaReleaseCommit: metaCached && metaCached.sha || '', freezeScopePlaces,
+            sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
             errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, stackSample, stackSamplePlaces,
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
             settings: settingsSnap, configHash: metaInfo.configHash, configuration,
@@ -2683,7 +2770,7 @@ function createDiagnostics(db, opts) {
                         ? 'Normalized message and up to ' + MAX_FRAMES + ' first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + (v.stackTotal && v.stackTotal > v.at.length ? '; total stack frames: ' + v.stackTotal : '') + '):'
                         : 'Verified first-party detection-site call chain (up to ' + MAX_FRAMES + ' frames; boundary detection site, not an uncaught Error):'),
                     '```', ...(first ? [codeSafe(r.text)] : []), ...v.at.map(codeSafe), '```',
-                    ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => {
+                    ...(pin ? [(places.some(p => p.artifactVerified) ? 'Artifact-verified source commit ' : 'Version-only source commit (executed artifact unverified) ') + pin + ':', ...v.at.map(f => {
                             const pl = places.find(p => p.frame === f);
                             const link = linkOf(f);
                             if (!link)
@@ -2691,7 +2778,7 @@ function createDiagnostics(db, opts) {
                             /* a core bundle frame: its module place through the bundle's map of that release, and the module's .ts file */
                             const tsPin = pl && pl.ts ? (/:\d+(?::\d+)?$/.test(pl.ts) ? linkOf(pl.ts) : fileLink(pl.ts)) : '';
                             return '- ' + link + (pl && pl.module ? ' -> module ' + linkOf(pl.module) + ' (' + codeSafe(pl.module) + ')' : BUNDLE_FILE.test(f.split(':')[0] || '') ? ' -> module ' + NA : '') +
-                                (pl && pl.ts ? ' -> TypeScript ' + (tsPin || codeSafe(pl.ts)) : '');
+                                (pl && pl.ts ? ' -> TypeScript ' + (tsPin || codeSafe(pl.ts)) + (pl.artifactVerified ? ' (artifact verified)' : ' (unverified)') : '');
                         }).filter(x => x !== '')] : []),
                     ...(stackS && stackS.detectorFrames && stackS.detectorFrames.length && stackS.exceptionFrames && stackS.exceptionFrames.length ? ['', 'Detection-site stack (where the failure was caught/detected):', '```', ...stackS.detectorFrames.map(codeSafe), '```'] : []),
                     ...(stackS && stackS.causeFrames && stackS.causeFrames.length ? ['', 'Cause stack frames:', ...stackS.causeFrames.flatMap(cf => ['```', ...cf.map(codeSafe), '```'])] : []),
@@ -2708,7 +2795,12 @@ function createDiagnostics(db, opts) {
             '### How to check (a suggestion, not a reproduction)',
             howTo,
             '',
-            'Cause and reproduction: not known from the reports; no reproduction was run. Where it was noticed is not proof of the cause.',
+            ...(v.freezeScopePlaces.length ? ['Measured slow-operation boundaries (not throwing locations):', ...v.freezeScopePlaces.map(p => {
+                    const m = /^(.*\.ts):(\d+):\d+$/.exec(p.ts);
+                    return '- ' + codeSafe(p.frame) + (p.artifactVerified && p.commit && m
+                        ? ' -> [TypeScript ' + codeSafe(p.ts) + '](https://github.com/' + exports.ISSUE_REPOSITORY + '/blob/' + p.commit + '/' + m[1] + '#L' + m[2] + ')' : ' (unverified map)');
+                })] : []),
+            'Cause and reproduction: an observed exception or measured operation is evidence, not proof of an upstream cause. No reproduction was run.',
             'Acceptance: a targeted reproduction or regression test of the failing case passes on the build with the fix. Fewer or no new reports after the fix is only an observation (the reports come from opt-in players), never proof that the fault is fixed.'
         ].join('\n');
     }

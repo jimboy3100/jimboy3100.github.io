@@ -28,6 +28,7 @@
 'use strict';
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const ROOT = path.resolve(__dirname, '..', '..');
 const ENGINE = 'LMexpress/engine/ogario.v4.ts';
 const LMX = 'LMexpress/LMexpress.ts';
@@ -257,6 +258,7 @@ function render(read) {
         throw new Error(CORE + 'stats/history-badges.ts: no window.OgVer literal');
     const release = relMatch[1];
     const files = new Map();
+    const stamp = '0'.repeat(64);
     const lines = [
         START,
         '    <!-- the engine core modules (LMexpress/engine/ogario.v4.ts lm-core-modules) as a few files without comments, written by',
@@ -276,7 +278,8 @@ function render(read) {
         n++;
         const name = 'core-' + String(n).padStart(2, '0') + '.js';
         /* the file's first statement: it ran (core-bundle-fallback.ts writes the modules' tags only for files that never started) */
-        const started = 'window._lmCoreBundleRan = window._lmCoreBundleRan || {}; window._lmCoreBundleRan[' + JSON.stringify(name) + '] = true;';
+        const started = 'window._lmCoreBundleRan = window._lmCoreBundleRan || {}; window._lmCoreBundleRan[' + JSON.stringify(name) + '] = true;' +
+            ' window._lmDiagBundleRevision = window._lmDiagBundleRevision || {}; window._lmDiagBundleRevision[' + JSON.stringify(name) + '] = ' + JSON.stringify(stamp) + ';';
         const input = {};
         for (const m of part.modules)
             input['../core/' + m.path] = read(CORE + m.path).replace(/\r\n/g, '\n');
@@ -298,6 +301,32 @@ function render(read) {
         lines.push('    <script src="https://www.legendmod.ml/' + OUT_DIR + name + '" charset="utf-8" data-optional data-lm-core="' +
             part.modules.map(m => m.flag + ':' + m.path).join(' ') + '" data-lm-release="' + release + '"></script>');
     }
+    /* A version number can be reused by an intervening master build. Stamp
+     * the actual generated core JS/maps and the TS map registry instead.
+     * Replacing the fixed-width placeholder preserves every mapped offset. */
+    const tsMaps = read('knowledge/ts-source-maps.json').replace(/\r\n/g, '\n');
+    const digest = crypto.createHash('sha256');
+    digest.update(JSON.stringify([release, tsMaps]));
+    for (const [file, text] of files)
+        digest.update(JSON.stringify([file, text]));
+    const revision = digest.digest('hex');
+    const bundles = [];
+    for (const [file, text] of files) {
+        if (!file.endsWith('.js'))
+            continue;
+        const needle = JSON.stringify(stamp);
+        if (!text.includes(needle))
+            throw new Error(file + ': missing diagnostic revision placeholder');
+        files.set(file, text.replace(needle, JSON.stringify(revision)));
+        bundles.push(file);
+    }
+    /* Write a single stable manifest path overwritten in-place on rebuilds so deletion-guard
+     * never blocks commits that regenerate core bundles. */
+    files.set(OUT_DIR + 'revision.json', JSON.stringify({
+        version: 1, build: release, revision, bundles,
+        mapHashes: Object.fromEntries(bundles.map(file => [file, crypto.createHash('sha256').update(files.get(file + '.map')).digest('hex')])),
+        tsMapsSha256: crypto.createHash('sha256').update(tsMaps).digest('hex')
+    }) + '\n');
     /* the modules LMexpress.js adds at the end of the page (L.add, the same URL: its folder + modules/ + path, no query):
      * requested now instead of when LMexpress.js runs; they still run where LMexpress.js adds them */
     const lmx = read(LMX), list = /var MODULES[^=]*=\s*\[([\s\S]*?)\];/.exec(lmx);
@@ -371,7 +400,7 @@ function main() {
     const page = readRoot(PAGE), next = replaceRegion(page, r.region);
     if (next !== page)
         fs.writeFileSync(path.join(ROOT, PAGE), next);
-    console.log('wrote ' + r.files.size / 2 + ' core bundle files (' + r.parts.filter(p => p.kind === 'bundle').reduce((a, p) => a + p.modules.length, 0) + ' modules) and the play.html region');
+    console.log('wrote ' + r.parts.filter(p => p.kind === 'bundle').length + ' core bundle files (' + r.parts.filter(p => p.kind === 'bundle').reduce((a, p) => a + p.modules.length, 0) + ' modules) and the play.html region');
 }
 const api = { coreModules, plan, render, check, replaceRegion, START, END };
 Object.assign(module.exports, api);

@@ -2138,7 +2138,9 @@ var LM_DIAG_PERF_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     bufKB: [0, 65536],
     fz: ['on', 'off'],
     fzStalls: LM_DIAG_EV_COUNT,
-    fzMaxMs: LM_DIAG_EV_MS
+    fzMaxMs: LM_DIAG_EV_MS,
+    packetHandledAgeMs: LM_DIAG_EV_MS,
+    validPacketAgeMs: LM_DIAG_EV_MS
 };
 var LM_DIAG_PACKET_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     cause: ['handler', 'truncated', 'other'],
@@ -2878,6 +2880,15 @@ function lmDiagBuild(): LmDiagBatch | null {
     var encodeBatch = function (incList: unknown[], cfgObj?: LmDiagConfiguration, cfgHash?: string, setLegacy?: LmDiagSettingsSnapshot): string {
         var payload: Record<string, unknown> = { v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: incList, dropped: dropped };
         if (wireVer >= 3) {
+            /* Every executed core bundle must carry the same generated build
+             * stamp. Mixed or legacy cached bundles are deliberately unverified. */
+            var ids = window as unknown as { _lmCoreBundleRan?: Record<string, boolean>; _lmDiagBundleRevision?: Record<string, string> };
+            var ran = ids._lmCoreBundleRan, stamps = ids._lmDiagBundleRevision;
+            if (ran && stamps) {
+                var names = Object.keys(ran).filter(function (k) { return ran![k] === true; });
+                var rev = names.length ? stamps[names[0]!] : '';
+                if (rev && /^[0-9a-f]{64}$/.test(rev) && names.every(function (k) { return stamps![k] === rev; })) payload['revision'] = rev;
+            }
             if (cfgHash) payload['configHash'] = cfgHash;
             if (cfgObj) payload['configuration'] = cfgObj;
         } else if (wireVer === 2 && setLegacy) {
@@ -3051,7 +3062,14 @@ function lmDiagFlush(): void {
 }
 /* long main-thread tasks (100 ms or more, plus repeated 50-99 ms short-freeze bursts, visible page) while on;
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
-var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0 };
+var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0, maxStart: 0 };
+function lmDiagMeasuredTask(start: number, ms: number): LmDiagOrigin | undefined {
+    try {
+        var fz = window.clientProfiler && window.clientProfiler.freeze;
+        var summary = fz && (fz.on || fz.diagnosticOnly) && fz.summarizeInterval ? fz.summarizeInterval(start, start + ms) : null;
+        return summary ? { freeze: summary } : undefined;
+    } catch (e) { return undefined; }
+}
 function lmDiagPerfSnap(ms: number): LmDiagEvidenceMap {
     var lm = window.legendmod as unknown as { play?: unknown; isSocketOpen?: () => boolean } | undefined;
     var ev: LmDiagEvidenceMap = {
@@ -3064,9 +3082,9 @@ function lmDiagPerfSnap(ms: number): LmDiagEvidenceMap {
     };
     try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
+        if (fz && (fz.on || fz.diagnosticOnly)) ev['fz'] = 'on';
         if (fz && fz.on) {
             var rep = fz.report();
-            ev['fz'] = 'on';
             if (rep && Array.isArray(rep.incidents)) {
                 ev['fzStalls'] = Math.max(0, Math.min(99, rep.incidents.length));
                 var fmax = 0;
@@ -3083,7 +3101,7 @@ function lmDiagPerfSnap(ms: number): LmDiagEvidenceMap {
 function lmDiagLongTasks(on: boolean): void {
     var st = lmDiagState;
     if (!on) {
-        lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0;
+        lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0; lmDiagShortBurst.maxStart = 0;
         if (st.longTasks) { try { st.longTasks.disconnect(); } catch (e) { } st.longTasks = null; }
         return;
     }
@@ -3098,17 +3116,18 @@ function lmDiagLongTasks(on: boolean): void {
             for (var i = 0; i < es.length; i++) {
                 var en = es[i], ms = en ? en.duration : 0;
                 if (ms >= 100) {
-                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms));
+                    lmDiagCode('perf.long-task', ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms', undefined, lmDiagPerfSnap(ms), undefined, undefined, lmDiagMeasuredTask(en!.startTime, ms));
                 } else if (ms >= 50) {
                     if (!lmDiagShortBurst.start || tNow - lmDiagShortBurst.start > 10000) {
                         lmDiagShortBurst.start = tNow; lmDiagShortBurst.count = 1; lmDiagShortBurst.maxMs = ms;
+                        lmDiagShortBurst.maxStart = en!.startTime;
                     } else {
                         lmDiagShortBurst.count++;
-                        if (ms > lmDiagShortBurst.maxMs) lmDiagShortBurst.maxMs = ms;
+                        if (ms > lmDiagShortBurst.maxMs) { lmDiagShortBurst.maxMs = ms; lmDiagShortBurst.maxStart = en!.startTime; }
                         if (lmDiagShortBurst.count >= 3) {
                             var maxBurst = lmDiagShortBurst.maxMs;
                             lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0;
-                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst));
+                            lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst), undefined, undefined, lmDiagMeasuredTask(lmDiagShortBurst.maxStart, maxBurst));
                         }
                     }
                 }
@@ -3125,6 +3144,8 @@ function lmDiagSetEnabled(on: boolean): boolean {
     if (st.on) return true;
     st.on = true;
     st.schemaCap = 3;
+    var fz = window.clientProfiler && window.clientProfiler.freeze;
+    if (fz && fz.setDiagnosticEnabled) { try { fz.setDiagnosticEnabled(true); } catch (e) { } }
     lmDiagLongTasks(true);
     /* only what happens from now on is sent: earlier counts/samples and causal rings are cleared from pending baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
@@ -3140,6 +3161,8 @@ function lmDiagStop(): void {
     var st = lmDiagState;
     st.gen++;
     st.on = false;
+    var fz = window.clientProfiler && window.clientProfiler.freeze;
+    if (fz && fz.setDiagnosticEnabled) { try { fz.setDiagnosticEnabled(false); } catch (e) { } }
     if (st.timer !== null) clearTimeout(st.timer);
     st.timer = null;
     st.timerAt = 0;
@@ -3194,6 +3217,11 @@ window.lmDiag = {
     bucketMs: lmDiagBucketMs,
     stateDto: lmDiagStateDto,
     asyncOrigin: lmDiagAsyncOrigin,
+    scopeFrame: function () {
+        if (!lmDiagState.on) return '';
+        var frames = lmDiagCaptureCodeCallSite('scope');
+        return frames.find(function (s) { return !/(?:^|[ .])(?:scopeFrame|scLeave|leaveScope)$/.test(s); }) || '';
+    },
     buildConfig: function () { var c = lmBuildDiagnosticConfiguration(); if (c) return c.config; return { version: 1, captureSource: { settings: 'unavailable', theme: 'unavailable', hotkeys: 'unavailable', gamepad: 'unavailable', hud: 'unavailable', mobile: 'unavailable', extras: 'unavailable' }, settings: { effective: {} } }; },
     exportReport: function (directCopy?: boolean) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting

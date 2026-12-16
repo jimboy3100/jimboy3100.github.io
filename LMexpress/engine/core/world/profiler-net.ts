@@ -678,18 +678,26 @@ window._lmProfilerNet = (function () {
         'unit-socket.ts:unitReceive', 'spect.ts:tileQueueSlice', 'net-tick.ts:unitTick',
         'world-init.ts:inputTick', 'render-2d-overlays.ts:minimap',
         'phase:move', 'phase:camera', 'phase:cursor', 'phase:sort', 'phase:hide', 'phase:dl', 'phase:compare', 'phase:chat', 'phase:step',
-        'render-frame.ts:grid', 'render-frame.ts:physics'
+        'render-frame.ts:grid', 'render-frame.ts:physics', 'ws-packet-guard.ts:handlePacket'
     ];
     var SC_MAX = 4096, SC_STK = 16;
     var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;
     var scId: Uint16Array | null = null, scPar: Int16Array | null = null, scRole: Uint8Array | null = null, scFail: Uint8Array | null = null;
     var scH = 0, scW = 0, scDepth = 0;
+    var diagScopeOn = false;
+    var scFrames: (string | undefined)[] = new Array(SC_MAX);
+    var scFrameAt = new Float64Array(64 * ROLES.length);
+    function scEnsure() {
+        if (!scT0) { scT0 = new Float64Array(SC_MAX); scT1 = new Float64Array(SC_MAX); scEx = new Float32Array(SC_MAX); scId = new Uint16Array(SC_MAX); scPar = new Int16Array(SC_MAX); scRole = new Uint8Array(SC_MAX); scFail = new Uint8Array(SC_MAX); }
+    }
+    function scReset() { scH = 0; scW = 0; scDepth = 0; scFrames.fill(undefined); scFrameAt.fill(0); }
     var scIdxStk = new Int32Array(SC_STK), scChildMs = new Float64Array(SC_STK);
     var jsProf: { stop?: () => Promise<{ frames?: unknown[]; stacks?: unknown[] }> } | null = null, jsProfState: 'sampled' | 'unavailable' = 'unavailable';
     function scRecDur(stageId: number, t0: number, t1: number, roleId?: number, parentStageId?: number, failed?: boolean): void {
         if (!fzOn || !scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail) return;
         if (!(stageId >= 0 && stageId < FZ_STAGES.length) || !(t1 >= t0)) return;
         var idx = scH;
+        scFrames[idx] = undefined;
         scT0[idx] = t0; scT1[idx] = t1; scEx[idx] = t1 - t0;
         scId[idx] = stageId; scPar[idx] = parentStageId !== undefined ? parentStageId : -1;
         scRole[idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
@@ -698,10 +706,11 @@ window._lmProfilerNet = (function () {
         scW++;
     }
     function scEnter(stageId: number, roleId?: number): number {
-        if (!fzOn || !scT0 || scDepth >= SC_STK || !(stageId >= 0 && stageId < FZ_STAGES.length)) return 0;
+        if ((!fzOn && (!diagScopeOn || hidden())) || !scT0 || scDepth >= SC_STK || !(stageId >= 0 && stageId < FZ_STAGES.length)) return 0;
         var now = performance.now();
         var parStage = scDepth > 0 ? scId![scIdxStk[scDepth - 1]!]! : -1;
         var idx = scH;
+        scFrames[idx] = undefined;
         scT0[idx] = now; scT1![idx] = now; scEx![idx] = 0;
         scId![idx] = stageId; scPar![idx] = parStage;
         scRole![idx] = roleId !== undefined && roleId >= 0 && roleId < ROLES.length ? roleId : 0;
@@ -723,11 +732,19 @@ window._lmProfilerNet = (function () {
         scEx[idx] = Math.max(0, dur - scChildMs[scDepth]!);
         if (failed) scFail[idx] = 1;
         if (scDepth > 0) scChildMs[scDepth - 1]! += dur;
+        /* Capture a measurement-site frame only for slow completed scopes. */
+        if (diagScopeOn && dur >= 50 && scId && scRole) {
+            var key = scId[idx]! * ROLES.length + scRole[idx]!;
+            if (!scFrameAt[key] || now - scFrameAt[key]! >= 1000) {
+                scFrameAt[key] = now;
+                try { var d = window.lmDiag; if (d && d.scopeFrame) scFrames[idx] = d.scopeFrame() || undefined; } catch (e) { }
+            }
+        }
     }
     function scAnalyzeRange(a: number, b: number, outCat: Record<string, number>, outIv: number[][]): LmFreezeScopeStat[] {
         if (!scT0 || !scT1 || !scEx || !scId || !scPar || !scRole || !scFail || !(scW > 0)) return [];
         var m = scW < SC_MAX ? scW : SC_MAX, i = scW < SC_MAX ? 0 : scH;
-        var byStage: Record<number, { stageId: number; roleId: number; inc: number; ex: number; ov: number; par: number; fail: boolean }> = {};
+        var byStage: Record<number, { stageId: number; roleId: number; inc: number; ex: number; ov: number; par: number; fail: boolean; frame?: string; frameMs?: number }> = {};
         for (var k = 0; k < m; k++, i = i + 1 === SC_MAX ? 0 : i + 1) {
             var t0 = scT0[i]!, t1 = scT1[i]!;
             if (t1 < a || t0 > b) continue;
@@ -738,10 +755,13 @@ window._lmProfilerNet = (function () {
             outIv.push([Math.max(t0, a), Math.min(t1, b)]);
             var nm = FZ_STAGES[sid] || ('stage-' + sid);
             outCat['scope.' + nm] = (outCat['scope.' + nm] || 0) + exOverlap;
-            var agg = byStage[sid];
+            var stageRole = sid * ROLES.length + scRole[i]!;
+            var agg = byStage[stageRole];
             if (!agg) {
-                agg = byStage[sid] = { stageId: sid, roleId: scRole[i]!, inc: 0, ex: 0, ov: 0, par: scPar[i]!, fail: false };
+                agg = byStage[stageRole] = { stageId: sid, roleId: scRole[i]!, inc: 0, ex: 0, ov: 0, par: scPar[i]!, fail: false };
             }
+            var measurementFrame = scFrames[i];
+            if (measurementFrame && overlap > (agg.frameMs || 0)) { agg.frame = measurementFrame; agg.frameMs = overlap; }
             agg.inc += dur;
             agg.ex += exOverlap;
             agg.ov += overlap;
@@ -761,9 +781,10 @@ window._lmProfilerNet = (function () {
             };
             if (g.par >= 0 && FZ_STAGES[g.par]) item.parentStage = FZ_STAGES[g.par]!;
             if (g.fail) item.failed = true;
+            if (g.frame) item.measurementFrame = g.frame;
             list.push(item);
         }
-        list.sort(function (x, y) { return y.overlapMs - x.overlapMs || y.exclusiveMs - x.exclusiveMs; });
+        list.sort(function (x, y) { return y.exclusiveMs - x.exclusiveMs || y.overlapMs - x.overlapMs; });
         return list.slice(0, 5);
     }
     function texV() { var c = window.lmCounters; return c && typeof c.value === 'function' ? c.value('textureUploads') : -1; }
@@ -938,17 +959,26 @@ window._lmProfilerNet = (function () {
         jsProf = null;
         if (pOn) { if (performance.now() >= pUntil) fzSeal(false); else fzSeal(true); }
         fzDisarm(); ltStop();
+        if (diagScopeOn) scReset();
     }
     var freeze: LmFreezeRecorder = {
         get on() { return fzOn; },
+        get diagnosticOnly() { return diagScopeOn && !fzOn; },
+        setDiagnosticEnabled: function (on) {
+            if (on === diagScopeOn) return;
+            diagScopeOn = on;
+            if (on) scEnsure();
+            if (!fzOn) scReset();
+            else if (!on) { scFrames.fill(undefined); scFrameAt.fill(0); }
+        },
         start: function (o) {
             fzTrig = clampN(o && o.triggerMs, 250, 50, 5000); fzMax = clampN(o && o.maxIncidents, 4, 1, 8);
             fzPre = clampN(o && o.preMs, 5000, 1000, 5000); fzPost = clampN(o && o.postMs, 2000, 500, 2000);
             fzCap();
             if (!frT) { frT = new Float64Array(FR); frIn = new Float64Array(FR); frD = new Float32Array(FR * FC); evT = new Float64Array(ER); evV = new Float32Array(ER); evW = new Float32Array(ER); evK = new Uint8Array(ER); }
-            if (!scT0) { scT0 = new Float64Array(SC_MAX); scT1 = new Float64Array(SC_MAX); scEx = new Float32Array(SC_MAX); scId = new Uint16Array(SC_MAX); scPar = new Int16Array(SC_MAX); scRole = new Uint8Array(SC_MAX); scFail = new Uint8Array(SC_MAX); }
+            scEnsure();
             if (fzOn) return;
-            frH = 0; frW = 0; evH = 0; evW2 = 0; scH = 0; scW = 0; scDepth = 0; cuTex = -1; fzRuns++;
+            frH = 0; frW = 0; evH = 0; evW2 = 0; scReset(); cuTex = -1; fzRuns++;
             jsProfState = 'unavailable';
             if (o && o.jsProfiler) {
                 try {
@@ -968,9 +998,9 @@ window._lmProfilerNet = (function () {
         enterScope: scEnter,
         leaveScope: scLeave,
         summarizeInterval: function (s0, s1) {
-            if (!fzOn || !(s1 > s0)) return null;
+            if ((!fzOn && !diagScopeOn) || !(s1 > s0)) return null;
             var a = s0, b = s1, D = b - a, cat: Record<string, number> = {}, iv: number[][] = [];
-            if (frT && frIn && frD) {
+            if (fzOn && frT && frIn && frD) {
                 var fi: number[] = [];
                 slice(frT, null, FR, frH, frW, a - 1000, b, fi);
                 for (var j = 0; j < fi.length; j++) {
@@ -985,7 +1015,7 @@ window._lmProfilerNet = (function () {
                     }
                 }
             }
-            if (evT && evV && evK) {
+            if (fzOn && evT && evV && evK) {
                 var ei: number[] = [];
                 slice(evT, evV, ER, evH, evW2, a, b, ei);
                 for (var ej = 0; ej < ei.length; ej++) {
@@ -1005,10 +1035,11 @@ window._lmProfilerNet = (function () {
                 if (p0 > ce) { measured += p1 - p0; ce = p1; } else if (p1 > ce) { measured += p1 - ce; ce = p1; }
             }
             var topMs = 0, contrib: Record<string, number> = {};
-            for (var n2 in cat) {
-                if (!Object.prototype.hasOwnProperty.call(cat, n2)) continue;
-                contrib[n2] = r3(cat[n2]!);
-                if (cat[n2]! > topMs) topMs = cat[n2]!;
+            var keys = Object.keys(cat).filter(function (k) { return /^[a-zA-Z0-9._:-]{1,48}$/.test(k); });
+            keys.sort(function (x, y) { return cat[y]! - cat[x]!; });
+            for (var n2 of keys.slice(0, 24)) {
+                contrib[n2] = r3(Math.min(D, cat[n2]!));
+                if (cat[n2]! > topMs) topMs = Math.min(D, cat[n2]!);
             }
             var share = D > 0 ? topMs / D : 0;
             var conf: LmFreezeAnalysis['confidence'] = !topMs ? 'none' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
@@ -1019,7 +1050,7 @@ window._lmProfilerNet = (function () {
                 confidence: conf,
                 contributors: contrib,
                 topScopes: topScopes,
-                cpuProfiler: jsProfState
+                cpuProfiler: fzOn ? jsProfState : 'unavailable'
             };
         },
         stop: function () {

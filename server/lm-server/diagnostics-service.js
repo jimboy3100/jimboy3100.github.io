@@ -99,6 +99,32 @@ async function publicReadFileAt(sha, file) {
     const text = await r.text();
     return text.length > 4000000 ? null : text;
 }
+/* Find the commit that actually contains the content-addressed generated
+ * manifest, rather than assuming a mutable version label identifies JS. */
+async function publicFindRevisionCommit(revision) {
+    if (!/^[0-9a-f]{64}$/.test(revision))
+        return null;
+    for (const file of ['LMexpress/engine/bundle/revision.json', 'LMexpress/engine/bundle/revision-' + revision + '.json']) {
+        const limit = file.endsWith('revision.json') ? 15 : 6;
+        const commits = await publicGithubJson('/repos/' + REPO + '/commits?per_page=' + limit + '&path=' + encodeURIComponent(file));
+        if (!Array.isArray(commits))
+            continue;
+        for (const c of commits.slice(0, limit)) {
+            if (!/^[0-9a-f]{40}$/.test(c.sha))
+                continue;
+            const raw = await publicReadFileAt(c.sha, file);
+            if (!raw)
+                continue;
+            try {
+                const m = JSON.parse(raw);
+                if (m.version === 1 && m.revision === revision)
+                    return c.sha;
+            }
+            catch (e) { }
+        }
+    }
+    return null;
+}
 /* Read-only release provenance resolver (uses public GitHub commits/raw fallback when LM_DIAG_GITHUB_TOKEN is unset);
  * write actions (POST /issue) still require `github` with GITHUB_TOKEN. */
 const publicReleaseReader = {
@@ -106,6 +132,7 @@ const publicReleaseReader = {
     createIssue: async () => { throw Error('read-only'); },
     upsertComment: async () => { throw Error('read-only'); },
     findVersionCommit: publicFindVersionCommit,
+    findRevisionCommit: publicFindRevisionCommit,
     readFileAt: publicReadFileAt
 };
 const github = !GITHUB_TOKEN ? null : {
@@ -120,6 +147,7 @@ const github = !GITHUB_TOKEN ? null : {
     },
     /* #264 DCE-02: the release commit of a build ("Version <build>", the release order of developers/RELEASE.md) */
     findVersionCommit: publicFindVersionCommit,
+    findRevisionCommit: publicFindRevisionCommit,
     /* #264 DCE-02: a file at the release commit (a core bundle's source map, the TypeScript registry): a checked path,
      * at most 4 MB, the same 8 s bound; a read only, on an admin's Create click */
     readFileAt: publicReadFileAt,
