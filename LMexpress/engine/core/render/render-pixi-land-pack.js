@@ -616,8 +616,12 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
             var halfViewH = this.canvasHeight *
                 0.5 /
                 viewScale;
+            /* the deformation moves a line before it is drawn: the raw bounds also take the shared
+             * deformation pad (_lmDeformCullPad, as the deformed food, drawCachedFood and the cell
+             * passes), so a line it moves onto the screen is not culled (#276 A2-GFX-09 grid) */
             var viewMargin = 300 /
-                Math.max(viewScale, 0.001);
+                Math.max(viewScale, 0.001) +
+                this._lmDeformCullPad();
             var viewMinX = Math.max(mapMinX, (this.camX ||
                 0) -
                 halfViewW -

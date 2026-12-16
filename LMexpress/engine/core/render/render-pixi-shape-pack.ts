@@ -354,6 +354,11 @@
                     colorHex,
                     '#ffffff'
                 );
+            /* the colour's own alpha (#RGBA, #RRGGBBAA, rgba()), once, times the batch alpha, as the
+             * Canvas fallback's strokeStyle draws it (_lmPixiRgba; parseWebGLOverlayColor is RGB only,
+             * #276 A2-GFX-06b); a colour it cannot read is opaque, as its RGB fallback */
+            var cssRgba = this._lmPixiRgba(colorHex);
+            var colorA = cssRgba ? cssRgba[3]! : 1;
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
             if (!this._lmGridGlView(viewScale, width, height)) {
                 return -1;
@@ -474,7 +479,7 @@
                 data[index + 5] =
                     color[2];
                 data[index + 6] =
-                    color[3] *
+                    colorA *
                     (urgent ? this._lmThreatAlpha(player, alpha) : alpha) * pointAlpha;
                 data[index + 7] =
                     Math.max(
