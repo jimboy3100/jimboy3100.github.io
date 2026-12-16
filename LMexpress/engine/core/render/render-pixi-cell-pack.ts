@@ -1112,12 +1112,16 @@ ${add(`                    if (lm3dVir) {
                         skinUrl
                     )
             ) {
+                var _fzLsJ = window.clientProfiler && window.clientProfiler.freeze, _fzLsJTok = 0;
+                try { if (_fzLsJ && (_fzLsJ.diagnosticOnly || _fzLsJ.on) && _fzLsJ.enterScope) _fzLsJTok = _fzLsJ.enterScope(53, 0); } catch (eSc) { }
+                try {
                 application.loadSkin(
                     application.customSkinsCache,
                     skinUrl,
                     undefined,
                     true
                 );
+                } finally { try { if (_fzLsJTok && _fzLsJ && _fzLsJ.leaveScope) _fzLsJ.leaveScope(_fzLsJTok); } catch (eScEnd) { } }
             }
             /*
              * The frame and its layer as the instanced path (_lmSkinFrame: 'url' the first frame,
@@ -1461,17 +1465,19 @@ ${add(`                    if (lm3dVir) {
                 }
                 /* (no reference kept past the cells of this frame) */
                 if (_jcC.length > _jcN) { _jcC.length = _jcN; _jcI.length = _jcN; }
-                if (
-                    !this
-                        .ensureWebGLJellyCapacity(
-                            needFill,
-                            needStroke,
-                            needDraws,
-                            needFillIdx,
-                            needStrokeIdx,
-                            true
-                        )
-                ) {
+                var _fzJCap = window.clientProfiler && window.clientProfiler.freeze, _fzJCapTok = 0, _fzJCapOk = false;
+                try { if (_fzJCap && (_fzJCap.diagnosticOnly || _fzJCap.on) && _fzJCap.enterScope) _fzJCapTok = _fzJCap.enterScope(54, 0); } catch (eSc) { }
+                try {
+                _fzJCapOk = !!this.ensureWebGLJellyCapacity(
+                    needFill,
+                    needStroke,
+                    needDraws,
+                    needFillIdx,
+                    needStrokeIdx,
+                    true
+                );
+                } finally { try { if (_fzJCapTok && _fzJCap && _fzJCap.leaveScope) _fzJCap.leaveScope(_fzJCapTok); } catch (eScEnd) { } }
+                if (!_fzJCapOk) {
                     return this._lmAbortCellBatch(cellsArray);
                 }
                 /* #222 Legend 3D: the fill's orientations, in a frame the 3D fill draws (_lm3dPrep) */
@@ -2147,7 +2153,10 @@ ${add(`                    if (lm3dVir) {
                  * Indices of the cells that differ from the uploaded ones (all
                  * of them after a resize or context restore).
                  */
-                var idxRange =
+                var _fzJIdx = window.clientProfiler && window.clientProfiler.freeze, _fzJIdxTok = 0, idxRange;
+                try { if (_fzJIdx && (_fzJIdx.diagnosticOnly || _fzJIdx.on) && _fzJIdx.enterScope) _fzJIdxTok = _fzJIdx.enterScope(54, 0); } catch (eSc) { }
+                try {
+                idxRange =
                     this._lmJellyBuildIndices(
                         Math.min(
                             jellyIdxValid,
@@ -2156,6 +2165,7 @@ ${add(`                    if (lm3dVir) {
                         jellyDrawCount,
                         this._lmJellyU && this._lmJellyU.idx
                     );
+                } finally { try { if (_fzJIdxTok && _fzJIdx && _fzJIdx.leaveScope) _fzJIdx.leaveScope(_fzJIdxTok); } catch (eScEnd) { } }
                 var JU = this._lmJellyU || (this._lmJellyU = { idx: idxRange, viewScale: 1, draws: 0 });
                 JU.idx = idxRange;
                 JU.viewScale = jellyViewScale;
@@ -2583,7 +2593,10 @@ ${add(`                    if (lm3dVir) {
                         } else {
                             skinRequested = true;
                             if (!application.customSkinsCache.hasOwnProperty(skinUrl)) {
-                                application.loadSkin(application.customSkinsCache, skinUrl, undefined, true);
+                                var _fzLsC = window.clientProfiler && window.clientProfiler.freeze, _fzLsCTok = 0;
+                                try { if (_fzLsC && (_fzLsC.diagnosticOnly || _fzLsC.on) && _fzLsC.enterScope) _fzLsCTok = _fzLsC.enterScope(53, 0); } catch (eSc) { }
+                                try { application.loadSkin(application.customSkinsCache, skinUrl, undefined, true); }
+                                finally { try { if (_fzLsCTok && _fzLsC && _fzLsC.leaveScope) _fzLsC.leaveScope(_fzLsCTok); } catch (eScEnd) { } }
                             }
                             /* The frame from its key (_lmSkinFrame, the lookup of the jelly
                              * resolver and Canvas2D too): "url" the first frame, "url_cached3"

@@ -741,62 +741,77 @@
             var P = this._lmPixi, O = this._lmPxO;
             if (!P || !O || O.to <= O.from)
                 return;
-            var pool = P.textPool;
-            if (O.shN) {
-                var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiOrdShRun(P));
-                O.sdN++;
-                b.base = this._lmPxArenaPut(b.A, O.shD, 0, O.shN);
-                b.n = O.shN;
-                /* (the y flipped view in the replay filter) */
-                b.shader = P.ordShSh[this._lmPxFlip ? 1 : 0];
-                this._lmPixiFxView(P);
-                this._lmPxAdd(pool, b.rc);
-                O.shN = 0;
+            var _fzEm = window.clientProfiler && window.clientProfiler.freeze, _fzEmTok = 0;
+            try {
+                if (_fzEm && (_fzEm.diagnosticOnly || _fzEm.on) && _fzEm.enterScope)
+                    _fzEmTok = _fzEm.enterScope(50, 0);
             }
-            /* the virus shadow pictures (_lmPixiVirusShadowPic) */
-            for (var vi = 0; vi < (O.vsN || 0); vi++)
-                this._lmPxAdd(pool, O.vs[vi]);
-            O.vsN = 0;
-            /* their glow is in the pictures: no glow pass when every virus of the run has one */
-            var vGlow = !(O.vPic && !O.vDisc);
-            O.vPic = O.vDisc = 0;
-            if (O.jelly) {
-                /* jelly: the fill and band indices of the run's bodies (_lmJellyBuildIndices ranges) */
-                var J = this._lmPixiOrdJSeg(P, O.segN++), l = O.to - 1, cn = this.glJellyDrawCounts;
-                var fa = this.glJellyFillIdxStarts, sa = this.glJellyStrokeIdxStarts;
-                J.fill.base = fa[O.from];
-                J.fill.n = fa[l] + cn[l] * (3 + 6 * this.glJellyDrawRings[l]) - J.fill.base;
-                J.band.base = sa[O.from];
-                J.band.n = sa[l] + cn[l] * this.glJellyDrawBands[l] * 6 - J.band.base;
-                if (J.fill.n > 0)
-                    this._lmPxAdd(pool, J.fill.rc);
-                if (J.band.n > 0 && this._glJellyStrokeVertexCount > 0)
-                    this._lmPxAdd(pool, J.band.rc);
-            }
-            else {
-                /* the run's bodies: instances from .. to of the frame's instance buffer (P.cellBuf) */
-                var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
-                S.body.base = S.glow.base = O.from;
-                S.body.n = S.glow.n = n;
-                this._lmPxAdd(pool, S.body.rc);
-                var U = this._lmCellU;
-                /* the glow draws only virus instances (packed a_skinLayer < -1.5, _lmGlslCell):
-                 * none in the run, no draw; else from the run's first to its last virus */
-                if (U && U.virusGlowOn && U.virusGlowSize > 0 && vGlow) {
-                    var first = O.from, last = O.to - 1, data = P.cellData;
-                    while (first <= last && !(data[first * 10 + 7] < -1.5))
-                        first++;
-                    while (last >= first && !(data[last * 10 + 7] < -1.5))
-                        last--;
-                    if (first <= last) {
-                        S.glow.base = first;
-                        S.glow.n = last - first + 1;
-                        this._lmPxAdd(pool, S.glow.rc);
+            catch (eSc) { }
+            try {
+                var pool = P.textPool;
+                if (O.shN) {
+                    var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiOrdShRun(P));
+                    O.sdN++;
+                    b.base = this._lmPxArenaPut(b.A, O.shD, 0, O.shN);
+                    b.n = O.shN;
+                    /* (the y flipped view in the replay filter) */
+                    b.shader = P.ordShSh[this._lmPxFlip ? 1 : 0];
+                    this._lmPixiFxView(P);
+                    this._lmPxAdd(pool, b.rc);
+                    O.shN = 0;
+                }
+                /* the virus shadow pictures (_lmPixiVirusShadowPic) */
+                for (var vi = 0; vi < (O.vsN || 0); vi++)
+                    this._lmPxAdd(pool, O.vs[vi]);
+                O.vsN = 0;
+                /* their glow is in the pictures: no glow pass when every virus of the run has one */
+                var vGlow = !(O.vPic && !O.vDisc);
+                O.vPic = O.vDisc = 0;
+                if (O.jelly) {
+                    /* jelly: the fill and band indices of the run's bodies (_lmJellyBuildIndices ranges) */
+                    var J = this._lmPixiOrdJSeg(P, O.segN++), l = O.to - 1, cn = this.glJellyDrawCounts;
+                    var fa = this.glJellyFillIdxStarts, sa = this.glJellyStrokeIdxStarts;
+                    J.fill.base = fa[O.from];
+                    J.fill.n = fa[l] + cn[l] * (3 + 6 * this.glJellyDrawRings[l]) - J.fill.base;
+                    J.band.base = sa[O.from];
+                    J.band.n = sa[l] + cn[l] * this.glJellyDrawBands[l] * 6 - J.band.base;
+                    if (J.fill.n > 0)
+                        this._lmPxAdd(pool, J.fill.rc);
+                    if (J.band.n > 0 && this._glJellyStrokeVertexCount > 0)
+                        this._lmPxAdd(pool, J.band.rc);
+                }
+                else {
+                    /* the run's bodies: instances from .. to of the frame's instance buffer (P.cellBuf) */
+                    var S = this._lmPixiOrdSeg(P, O.segN++), n = O.to - O.from;
+                    S.body.base = S.glow.base = O.from;
+                    S.body.n = S.glow.n = n;
+                    this._lmPxAdd(pool, S.body.rc);
+                    var U = this._lmCellU;
+                    /* the glow draws only virus instances (packed a_skinLayer < -1.5, _lmGlslCell):
+                     * none in the run, no draw; else from the run's first to its last virus */
+                    if (U && U.virusGlowOn && U.virusGlowSize > 0 && vGlow) {
+                        var first = O.from, last = O.to - 1, data = P.cellData;
+                        while (first <= last && !(data[first * 10 + 7] < -1.5))
+                            first++;
+                        while (last >= first && !(data[last * 10 + 7] < -1.5))
+                            last--;
+                        if (first <= last) {
+                            S.glow.base = first;
+                            S.glow.n = last - first + 1;
+                            this._lmPxAdd(pool, S.glow.rc);
+                        }
                     }
                 }
+                O.from = O.to;
+                O.bn = 0;
             }
-            O.from = O.to;
-            O.bn = 0;
+            finally {
+                try {
+                    if (_fzEmTok && _fzEm && _fzEm.leaveScope)
+                        _fzEm.leaveScope(_fzEmTok);
+                }
+                catch (eScEnd) { }
+            }
         },
         /* the run is drawn: its bodies, then its labels queued so far */
         _lmPixiOrdFlush() {
@@ -1171,71 +1186,86 @@
             var P = this._lmPixi, O = this._lmPxO, X = window.PIXI;
             if (!P || !O || !O.t)
                 throw new Error('Pixi ordered slot: missing ordered state');
-            var box = O.slotBox || (O.slotBox = new Float64Array(4));
-            if (!this._lmPixiSlotBounds(c, P, O, box))
-                return;
-            var x0 = box[0], y0 = box[1], bw = box[2] - x0, bh = box[3] - y0;
-            var W = P.canvas.width, f = this._glSkinFrame, slots = P.slots || (P.slots = []), k = c._lmPxSlotK;
-            /* #225: the slot this cell had last, while no other cell had it since: its canvas and texture
-             * keep their size. Else the first slot no cell had in this frame or the last one with slots
-             * (O.slotPrevF; _glSkinFrame does not count frames one by one), so no slot is taken from a
-             * cell that may still come; else a new one while there are fewer slots than cells in a frame
-             * so far (P.slotHigh), else the first slot no cell had in this frame: never more slots than
-             * handing them out in draw order made. That way a slot went to a cell of another size every
-             * frame and was made again (_lmPixiRasterResize: about 90 new canvases and textures a frame
-             * with 500 accessory wearers) */
-            if (O.slotCurF !== f) {
-                O.slotPrevF = O.slotCurF || 0;
-                O.slotCurF = f;
+            var _fzSl = window.clientProfiler && window.clientProfiler.freeze, _fzSlTok = 0;
+            try {
+                if (_fzSl && (_fzSl.diagnosticOnly || _fzSl.on) && _fzSl.enterScope)
+                    _fzSlTok = _fzSl.enterScope(51, 0);
             }
-            if (O.slotN + 1 > (P.slotHigh || 0))
-                P.slotHigh = O.slotN + 1;
-            var Sp = c._lmPxSlotF > 0 ? slots[k] : undefined;
-            if (!Sp || Sp.lastF !== c._lmPxSlotF || Sp.lastF === f) {
-                var prev = O.slotPrevF || 0;
-                /* (the cursors stay within the slots: a new one goes at the end, never past it) */
-                k = Math.min(O.slotK || 0, slots.length);
-                while (k < slots.length && ((slots[k].lastF || 0) === f || (prev > 0 && (slots[k].lastF || 0) >= prev)))
-                    k++;
-                O.slotK = k + 1;
-                if (k >= slots.length && slots.length >= (P.slotHigh || 0)) {
-                    /* (its cell, if it comes later in this frame, takes the next one) */
-                    k = Math.min(O.slotK2 || 0, slots.length);
-                    while (k < slots.length && (slots[k].lastF || 0) === f)
-                        k++;
-                    O.slotK2 = k + 1;
+            catch (eSc) { }
+            try {
+                var box = O.slotBox || (O.slotBox = new Float64Array(4));
+                if (!this._lmPixiSlotBounds(c, P, O, box))
+                    return;
+                var x0 = box[0], y0 = box[1], bw = box[2] - x0, bh = box[3] - y0;
+                var W = P.canvas.width, f = this._glSkinFrame, slots = P.slots || (P.slots = []), k = c._lmPxSlotK;
+                /* #225: the slot this cell had last, while no other cell had it since: its canvas and texture
+                 * keep their size. Else the first slot no cell had in this frame or the last one with slots
+                 * (O.slotPrevF; _glSkinFrame does not count frames one by one), so no slot is taken from a
+                 * cell that may still come; else a new one while there are fewer slots than cells in a frame
+                 * so far (P.slotHigh), else the first slot no cell had in this frame: never more slots than
+                 * handing them out in draw order made. That way a slot went to a cell of another size every
+                 * frame and was made again (_lmPixiRasterResize: about 90 new canvases and textures a frame
+                 * with 500 accessory wearers) */
+                if (O.slotCurF !== f) {
+                    O.slotPrevF = O.slotCurF || 0;
+                    O.slotCurF = f;
                 }
+                if (O.slotN + 1 > (P.slotHigh || 0))
+                    P.slotHigh = O.slotN + 1;
+                var Sp = c._lmPxSlotF > 0 ? slots[k] : undefined;
+                if (!Sp || Sp.lastF !== c._lmPxSlotF || Sp.lastF === f) {
+                    var prev = O.slotPrevF || 0;
+                    /* (the cursors stay within the slots: a new one goes at the end, never past it) */
+                    k = Math.min(O.slotK || 0, slots.length);
+                    while (k < slots.length && ((slots[k].lastF || 0) === f || (prev > 0 && (slots[k].lastF || 0) >= prev)))
+                        k++;
+                    O.slotK = k + 1;
+                    if (k >= slots.length && slots.length >= (P.slotHigh || 0)) {
+                        /* (its cell, if it comes later in this frame, takes the next one) */
+                        k = Math.min(O.slotK2 || 0, slots.length);
+                        while (k < slots.length && (slots[k].lastF || 0) === f)
+                            k++;
+                        O.slotK2 = k + 1;
+                    }
+                }
+                O.slotN++;
+                var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0, paintF: -1, lowFrame: 0 });
+                var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
+                if (this._lmPixiSlotShouldResize(S, bw, bh, nw, nh, f, P.slotBytes || 0)) {
+                    this._lmPixiRasterResize(S, X, nw, nh);
+                }
+                S.lastF = f;
+                S.paintF = -1;
+                S.bodyAcquireF = -1;
+                S.nativeBodyF = -1;
+                S.uw = bw;
+                S.uh = bh;
+                var ctx = S.ctx;
+                ctx._lmPxSlot = true;
+                ctx._lmPxOx = x0;
+                ctx._lmPxOy = y0;
+                S.ox = x0;
+                S.oy = y0;
+                var dp = W / (this.canvasWidth || W);
+                S.sprite.x = x0 / dp;
+                S.sprite.y = y0 / dp;
+                S.sprite.width = S.cw / dp;
+                S.sprite.height = S.ch / dp;
+                /* Reserve hidden; first acquisition in _lmPixiSlotOf performs full clear and exposes sprite. */
+                this._lmPixiOrdFlush();
+                this._lmPxAdd(P.textPool, S.sprite);
+                S.sprite.visible = false;
+                S.used = true;
+                c._lmPxSlotF = f;
+                c._lmPxSlotK = k;
             }
-            O.slotN++;
-            var S = slots[k] || (slots[k] = { canvas: null, ctx: null, src: null, sprite: null, cw: 0, ch: 0, uw: 0, uh: 0, paintF: -1, lowFrame: 0 });
-            var nw = Math.ceil(bw / 64) * 64, nh = Math.ceil(bh / 64) * 64;
-            if (this._lmPixiSlotShouldResize(S, bw, bh, nw, nh, f, P.slotBytes || 0)) {
-                this._lmPixiRasterResize(S, X, nw, nh);
+            finally {
+                try {
+                    if (_fzSlTok && _fzSl && _fzSl.leaveScope)
+                        _fzSl.leaveScope(_fzSlTok);
+                }
+                catch (eScEnd) { }
             }
-            S.lastF = f;
-            S.paintF = -1;
-            S.bodyAcquireF = -1;
-            S.nativeBodyF = -1;
-            S.uw = bw;
-            S.uh = bh;
-            var ctx = S.ctx;
-            ctx._lmPxSlot = true;
-            ctx._lmPxOx = x0;
-            ctx._lmPxOy = y0;
-            S.ox = x0;
-            S.oy = y0;
-            var dp = W / (this.canvasWidth || W);
-            S.sprite.x = x0 / dp;
-            S.sprite.y = y0 / dp;
-            S.sprite.width = S.cw / dp;
-            S.sprite.height = S.ch / dp;
-            /* Reserve hidden; first acquisition in _lmPixiSlotOf performs full clear and exposes sprite. */
-            this._lmPixiOrdFlush();
-            this._lmPxAdd(P.textPool, S.sprite);
-            S.sprite.visible = false;
-            S.used = true;
-            c._lmPxSlotF = f;
-            c._lmPxSlotK = k;
         },
         /* renderFrame's cell loop: the canvas of this cell's place (the frame's transform, moved to
          * the box), or null */

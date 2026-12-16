@@ -647,6 +647,9 @@
         _lmPixiOrdEmit() {
             var P = this._lmPixi as LmPixiCellState, O = this._lmPxO;
             if (!P || !O || O.to <= O.from) return;
+            var _fzEm = window.clientProfiler && window.clientProfiler.freeze, _fzEmTok = 0;
+            try { if (_fzEm && (_fzEm.diagnosticOnly || _fzEm.on) && _fzEm.enterScope) _fzEmTok = _fzEm.enterScope(50, 0); } catch (eSc) { }
+            try {
             var pool = P.textPool;
             if (O.shN) {
                 var sp = P.ordSh || (P.ordSh = []), b = sp[O.sdN] || (sp[O.sdN] = this._lmPixiOrdShRun(P));
@@ -697,6 +700,7 @@
             }
             O.from = O.to;
             O.bn = 0;
+            } finally { try { if (_fzEmTok && _fzEm && _fzEm.leaveScope) _fzEm.leaveScope(_fzEmTok); } catch (eScEnd) { } }
         },
         /* the run is drawn: its bodies, then its labels queued so far */
         _lmPixiOrdFlush() {
@@ -1010,6 +1014,9 @@
         _lmPixiSlotAdd(c) {
             var P = this._lmPixi as LmPixiCellState, O = this._lmPxO, X = window.PIXI as LmPixiApi;
             if (!P || !O || !O.t) throw new Error('Pixi ordered slot: missing ordered state');
+            var _fzSl = window.clientProfiler && window.clientProfiler.freeze, _fzSlTok = 0;
+            try { if (_fzSl && (_fzSl.diagnosticOnly || _fzSl.on) && _fzSl.enterScope) _fzSlTok = _fzSl.enterScope(51, 0); } catch (eSc) { }
+            try {
             var box = O.slotBox || (O.slotBox = new Float64Array(4));
             if (!this._lmPixiSlotBounds(c, P, O, box)) return;
             var x0 = box[0], y0 = box[1], bw = box[2] - x0, bh = box[3] - y0;
@@ -1071,6 +1078,7 @@
             S.used = true;
             c._lmPxSlotF = f;
             c._lmPxSlotK = k;
+            } finally { try { if (_fzSlTok && _fzSl && _fzSl.leaveScope) _fzSl.leaveScope(_fzSlTok); } catch (eScEnd) { } }
         },
         /* renderFrame's cell loop: the canvas of this cell's place (the frame's transform, moved to
          * the box), or null */

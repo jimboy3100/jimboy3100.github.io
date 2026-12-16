@@ -90,6 +90,9 @@
              * upload that takes its layer, not for a skin that is not admitted (#74 PX-SKIN-BANK-RESIDENCY) */
             if (this._lmSkinLayerFree(true) < 0) return -1;
 
+            var _fzSk = window.clientProfiler && window.clientProfiler.freeze, _fzSkTok = 0;
+            try { if (_fzSk && (_fzSk.diagnosticOnly || _fzSk.on) && _fzSk.enterScope) _fzSkTok = _fzSk.enterScope(53, 0); } catch (eSc) { }
+            try {
             /* Decoded skin images and canvases go the async way: a canvas as texSubImage3D source
              * is read back from the GPU synchronously (15-65 ms main-thread stall per new skin).
              * Only a node without a size stays here (_lmQueueSkinUpload). */
@@ -144,6 +147,7 @@
 
                 return -1;
             }
+            } finally { try { if (_fzSkTok && _fzSk && _fzSk.leaveScope) _fzSk.leaveScope(_fzSkTok); } catch (eScEnd) { } }
         },
         /* node at size x size: itself, or drawn scaled onto one reused scratch canvas instead of a
          * new canvas per skin (stutter when many skins load at once). Cleared first (transparent

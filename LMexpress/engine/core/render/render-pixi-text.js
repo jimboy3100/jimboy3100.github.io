@@ -182,60 +182,75 @@
                 !(e.w > 0 && e.h > 0 && hw > 0 && hh > 0))
                 return false;
             var T = P.textTo, owner = P.textOwner;
-            var a = alpha >= 0 ? alpha :
-                owner ? owner.tAlpha :
-                    defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1;
-            if (this._lmTextBatchN)
-                this._lmTextFlush(owner ? owner.tAlpha : undefined);
-            if (!T)
-                this._lmPixiOrdBefore();
-            var pool, at;
-            if (T) {
-                pool = T.ownSegs || (T.ownSegs = []);
-                at = T.ownN || 0;
-                T.ownN = at + 1;
+            var _fzOq = window.clientProfiler && window.clientProfiler.freeze, _fzOqTok = 0;
+            try {
+                if (_fzOq && (_fzOq.diagnosticOnly || _fzOq.on) && _fzOq.enterScope)
+                    _fzOqTok = _fzOq.enterScope(50, 0);
             }
-            else {
-                pool = P.textOwnSegs || (P.textOwnSegs = []);
-                at = P.textOwnN || 0;
-                P.textOwnN = at + 1;
+            catch (eSc) { }
+            try {
+                var a = alpha >= 0 ? alpha :
+                    owner ? owner.tAlpha :
+                        defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1;
+                if (this._lmTextBatchN)
+                    this._lmTextFlush(owner ? owner.tAlpha : undefined);
+                if (!T)
+                    this._lmPixiOrdBefore();
+                var pool, at;
+                if (T) {
+                    pool = T.ownSegs || (T.ownSegs = []);
+                    at = T.ownN || 0;
+                    T.ownN = at + 1;
+                }
+                else {
+                    pool = P.textOwnSegs || (P.textOwnSegs = []);
+                    at = P.textOwnN || 0;
+                    P.textOwnN = at + 1;
+                }
+                var S = pool[at] || (pool[at] = this._lmPixiTextMesh(P, !T, e.pxSrc));
+                var D = P.textOwnData || (P.textOwnData = new Float32Array(11));
+                D[0] = x;
+                D[1] = y;
+                D[2] = hw;
+                D[3] = hh;
+                D[4] = oy;
+                D[5] = z;
+                D[6] = 0;
+                D[7] = 0;
+                D[8] = e.w;
+                D[9] = e.h;
+                D[10] = e.premul ? -1 : 0;
+                S.base = this._lmPxArenaPut(S.A, D, 0, 1);
+                S.n = 1;
+                var u = S.u.uniforms, s = this.scale || 1;
+                u.u_viewCenter[0] = this.camX;
+                u.u_viewCenter[1] = this.camY;
+                u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+                u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
+                u.u_res[0] = P.canvas.width;
+                u.u_res[1] = P.canvas.height;
+                u.u_atlasInv[0] = 1 / e.w;
+                u.u_atlasInv[1] = 1 / e.h;
+                u.u_alpha = a;
+                S.u.update();
+                if (S.shader.resources['u_own'] !== e.pxSrc)
+                    S.shader.resources['u_own'] = e.pxSrc;
+                e.pxPinned = P.frameN;
+                this._lmPxAdd(T ? T.into : P.textPool, S.rc);
+                if (!T && this._lmPxOrdOn && this._lmPxO) {
+                    var O = this._lmPxO, pad = 2 / (O.px || 1);
+                    O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x - hw - pad, y + oy - hh - pad, x + hw + pad, y + oy + hh + pad);
+                    O.tn++;
+                }
+                return true;
             }
-            var S = pool[at] || (pool[at] = this._lmPixiTextMesh(P, !T, e.pxSrc));
-            var D = P.textOwnData || (P.textOwnData = new Float32Array(11));
-            D[0] = x;
-            D[1] = y;
-            D[2] = hw;
-            D[3] = hh;
-            D[4] = oy;
-            D[5] = z;
-            D[6] = 0;
-            D[7] = 0;
-            D[8] = e.w;
-            D[9] = e.h;
-            D[10] = e.premul ? -1 : 0;
-            S.base = this._lmPxArenaPut(S.A, D, 0, 1);
-            S.n = 1;
-            var u = S.u.uniforms, s = this.scale || 1;
-            u.u_viewCenter[0] = this.camX;
-            u.u_viewCenter[1] = this.camY;
-            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
-            u.u_res[0] = P.canvas.width;
-            u.u_res[1] = P.canvas.height;
-            u.u_atlasInv[0] = 1 / e.w;
-            u.u_atlasInv[1] = 1 / e.h;
-            u.u_alpha = a;
-            S.u.update();
-            if (S.shader.resources['u_own'] !== e.pxSrc)
-                S.shader.resources['u_own'] = e.pxSrc;
-            e.pxPinned = P.frameN;
-            this._lmPxAdd(T ? T.into : P.textPool, S.rc);
-            if (!T && this._lmPxOrdOn && this._lmPxO) {
-                var O = this._lmPxO, pad = 2 / (O.px || 1);
-                O.tb = this._lmPxBoxPut(O.tb, O.tn, O.tu, x - hw - pad, y + oy - hh - pad, x + hw + pad, y + oy + hh + pad);
-                O.tn++;
+            finally {
+                try {
+                    if (_fzOqTok && _fzOq && _fzOq.leaveScope)
+                        _fzOq.leaveScope(_fzOqTok);
+                }
+                catch (eScEnd) { }
             }
-            return true;
         },
         _lmPixiTextReady() {
             var P = this._lmPixi;
@@ -298,50 +313,65 @@
             var P = this._lmPixi, a = this._lmTextAtlas;
             if (!(n > 0))
                 return;
-            /* a positive batch needs the current atlas of PixiJS's live context with a source for
-             * every bank its labels can name; else it fails closed (a miss, and a throw for the
-             * scene's abort or the frame recovery) before any mesh, arena write or counter */
-            var bks = a && a.banks, bad = bks ? bks.length : 0;
-            while (bad > 0 && bks[bad - 1] && bks[bad - 1].src)
-                bad--;
-            if (!P || !P.text || P.lost || !a || !a.layers || a.gl !== P.gl || !a.banks.length || bad) {
-                this._lmPixiTextMiss = true;
-                throw new Error('native text atlas unavailable');
+            var _fzSg = window.clientProfiler && window.clientProfiler.freeze, _fzSgTok = 0;
+            try {
+                if (_fzSg && (_fzSg.diagnosticOnly || _fzSg.on) && _fzSg.enterScope)
+                    _fzSgTok = _fzSg.enterScope(50, 0);
             }
-            var T = P.textTo, S;
-            if (T) {
-                S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));
-                T.n++;
-                this._lmPxAdd(T.into, S.rc);
+            catch (eSc) { }
+            try {
+                /* a positive batch needs the current atlas of PixiJS's live context with a source for
+                 * every bank its labels can name; else it fails closed (a miss, and a throw for the
+                 * scene's abort or the frame recovery) before any mesh, arena write or counter */
+                var bks = a && a.banks, bad = bks ? bks.length : 0;
+                while (bad > 0 && bks[bad - 1] && bks[bad - 1].src)
+                    bad--;
+                if (!P || !P.text || P.lost || !a || !a.layers || a.gl !== P.gl || !a.banks.length || bad) {
+                    this._lmPixiTextMiss = true;
+                    throw new Error('native text atlas unavailable');
+                }
+                var T = P.textTo, S;
+                if (T) {
+                    S = T.segs[T.n] || (T.segs[T.n] = this._lmPixiTextMesh(P, false));
+                    T.n++;
+                    this._lmPxAdd(T.into, S.rc);
+                }
+                else {
+                    var k = P.textN++;
+                    S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
+                    /* ordered mode (P7): the bodies of the run before these labels */
+                    this._lmPixiOrdBefore();
+                    this._lmPxAdd(P.textPool, S.rc);
+                }
+                S.base = this._lmPxArenaPut(S.A, this.glTextAtlasData, 0, n);
+                S.n = n;
+                var u = S.u.uniforms, s = this.scale || 1;
+                u.u_viewCenter[0] = this.camX;
+                u.u_viewCenter[1] = this.camY;
+                u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
+                /* (the replay filter of the ordered mode: into a texture, y up) */
+                u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
+                u.u_res[0] = P.canvas.width;
+                u.u_res[1] = P.canvas.height;
+                u.u_atlasInv[0] = 1 / a.w;
+                u.u_atlasInv[1] = 1 / a.h;
+                /* none: undefined >= 0 is false */
+                u.u_alpha = alpha >= 0 ? alpha : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
+                S.u.update();
+                var res = S.shader.resources;
+                for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
+                    var bk = a.banks[b] || a.banks[0];
+                    var want = (bk && bk.src) || P.textNone;
+                    if (res['u_atlas' + b] !== want)
+                        res['u_atlas' + b] = want;
+                }
             }
-            else {
-                var k = P.textN++;
-                S = P.textSegs[k] || (P.textSegs[k] = this._lmPixiTextMesh(P, true));
-                /* ordered mode (P7): the bodies of the run before these labels */
-                this._lmPixiOrdBefore();
-                this._lmPxAdd(P.textPool, S.rc);
-            }
-            S.base = this._lmPxArenaPut(S.A, this.glTextAtlasData, 0, n);
-            S.n = n;
-            var u = S.u.uniforms, s = this.scale || 1;
-            u.u_viewCenter[0] = this.camX;
-            u.u_viewCenter[1] = this.camY;
-            u.u_viewScale[0] = 2.0 * s / this.canvasWidth;
-            /* (the replay filter of the ordered mode: into a texture, y up) */
-            u.u_viewScale[1] = (!T && this._lmPxFlip ? -2.0 : 2.0) * s / this.canvasHeight;
-            u.u_res[0] = P.canvas.width;
-            u.u_res[1] = P.canvas.height;
-            u.u_atlasInv[0] = 1 / a.w;
-            u.u_atlasInv[1] = 1 / a.h;
-            /* none: undefined >= 0 is false */
-            u.u_alpha = alpha >= 0 ? alpha : defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1.0;
-            S.u.update();
-            var res = S.shader.resources;
-            for (var b = 0, nb = this.glTextAtlasBanks || 8; b < nb; b++) {
-                var bk = a.banks[b] || a.banks[0];
-                var want = (bk && bk.src) || P.textNone;
-                if (res['u_atlas' + b] !== want)
-                    res['u_atlas' + b] = want;
+            finally {
+                try {
+                    if (_fzSgTok && _fzSg && _fzSg.leaveScope)
+                        _fzSg.leaveScope(_fzSgTok);
+                }
+                catch (eScEnd) { }
             }
         },
         /* Run shared atlas maintenance at most once per frame epoch before the first FX or cell atlas producer. */
@@ -539,8 +569,24 @@
                 }
                 /* #252: only opaque/batched frames admit printed nicks. Ordered names stay upright
                  * in the existing per-cell text runs so later translucent bodies composite over them. */
-                if (this._lm3dNickN)
-                    this._lm3dNickFlush(P);
+                if (this._lm3dNickN) {
+                    var _fz3d = window.clientProfiler && window.clientProfiler.freeze, _fz3dTok = 0;
+                    try {
+                        if (_fz3d && (_fz3d.diagnosticOnly || _fz3d.on) && _fz3d.enterScope)
+                            _fz3dTok = _fz3d.enterScope(50, 0);
+                    }
+                    catch (eSc) { }
+                    try {
+                        this._lm3dNickFlush(P);
+                    }
+                    finally {
+                        try {
+                            if (_fz3dTok && _fz3d && _fz3d.leaveScope)
+                                _fz3d.leaveScope(_fz3dTok);
+                        }
+                        catch (eScEnd) { }
+                    }
+                }
             }
             finally {
                 this._lmPxOrdOn = false;
@@ -553,7 +599,22 @@
                     this._lmTextBatchN = 0;
                 }
                 /* the atlas uploads were raw GL calls on PixiJS's context */
-                this._lmPixiRawReset(P);
+                var _fzRr = window.clientProfiler && window.clientProfiler.freeze, _fzRrTok = 0;
+                try {
+                    if (_fzRr && (_fzRr.diagnosticOnly || _fzRr.on) && _fzRr.enterScope)
+                        _fzRrTok = _fzRr.enterScope(52, 0);
+                }
+                catch (eSc) { }
+                try {
+                    this._lmPixiRawReset(P);
+                }
+                finally {
+                    try {
+                        if (_fzRrTok && _fzRr && _fzRr.leaveScope)
+                            _fzRr.leaveScope(_fzRrTok);
+                    }
+                    catch (eScEnd) { }
+                }
             }
             if (this._lmPixiTextMiss || P.textBadFrame === P.frameN) {
                 this._lmPxRestart(P, P.textPool);
