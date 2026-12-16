@@ -632,6 +632,12 @@ function lmMassTexDue(entry, text, style, now, spentMs, budgetMs, forced, maxFor
 function lmMassDue(now, lagMs, rnd) {
     return now + lagMs * (1 + 0.5 * rnd);
 }
+/* Display only: the glyph atlas must not expose every interpolated mass. A zero
+ * interval keeps the classic calm player-label cadence (150 ms); explicit
+ * intervals remain selectable and virus counters retain their existing policy. */
+function lmMassDisplayInterval(configured, isVirus) {
+    return configured > 0 ? configured : isVirus ? 0 : 150;
+}
 /* lag for that deadline: minLagMs, or while redraws wait (deferred in the last frame, drawn
  * of them per frame) about one round through all waiting cells, so the cells first in draw
  * order do not fall due again before the others had their turn; at most 2 s */
