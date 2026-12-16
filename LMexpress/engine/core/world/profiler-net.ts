@@ -709,12 +709,19 @@ window._lmProfilerNet = (function () {
         if (s === 'classic-script' || s === 'module-script' || s === 'event-listener' || s === 'user-callback' || s === 'resolve-promise' || s === 'reject-promise' || s === 'layout-only') return s;
         return 'other';
     }
+    function sanitizeLoafInvoker(rawInvoker: unknown, invokerType: LmDiagLoafInvokerType): string | undefined {
+        if (invokerType === 'classic-script' || invokerType === 'module-script' || invokerType === 'layout-only') return undefined;
+        var s = typeof rawInvoker === 'string' ? rawInvoker.trim() : '';
+        if (!s || s.indexOf('://') >= 0) return undefined;
+        s = s.replace(/\[[^\]]*\]/g, '').replace(/#[^.\s:]+/g, '').replace(/\s+/g, '');
+        return /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(s) ? s : undefined;
+    }
     function loafRemember(entries: PerformanceEntry[]) {
         if (!fzOn && !diagScopeOn) return;
         for (var i = 0; i < entries.length; i++) {
             var e = entries[i] as unknown as {
                 startTime?: number; duration?: number; renderStart?: number; styleAndLayoutStart?: number;
-                scripts?: Array<{ startTime?: number; executionStart?: number; duration?: number; forcedStyleAndLayoutDuration?: number; invokerType?: string; sourceURL?: string; sourceFunctionName?: string; sourceCharPosition?: number }>;
+                scripts?: Array<{ startTime?: number; executionStart?: number; duration?: number; forcedStyleAndLayoutDuration?: number; invokerType?: string; invoker?: string; sourceURL?: string; sourceFunctionName?: string; sourceCharPosition?: number }>;
             };
             var st = e && e.startTime, dur = e && e.duration;
             if (typeof st !== 'number' || !Number.isFinite(st) || typeof dur !== 'number' || !Number.isFinite(dur) || dur < 50 || st < ltSince) continue;
@@ -727,7 +734,10 @@ window._lmProfilerNet = (function () {
                 var sdur = Number(sc.duration) || 0;
                 if (!(sdur > 0)) continue;
                 var sSrc = sanitizeLoafSrc(sc.sourceURL);
-                var item: LmDiagLoafScript = { src: sSrc.src, hostClass: sSrc.hostClass, invokerType: sanitizeLoafType(sc.invokerType), ms: r3(Math.min(300000, sdur)) };
+                var sType = sanitizeLoafType(sc.invokerType);
+                var item: LmDiagLoafScript = { src: sSrc.src, hostClass: sSrc.hostClass, invokerType: sType, ms: r3(Math.min(300000, sdur)) };
+                var sInv = sanitizeLoafInvoker(sc.invoker, sType);
+                if (sInv) item.invoker = sInv;
                 var sfn = typeof sc.sourceFunctionName === 'string' ? sc.sourceFunctionName.trim() : '';
                 if (/^[A-Za-z_$][A-Za-z0-9_$.]{0,48}$/.test(sfn)) item.fn = sfn;
                 if (typeof sc.sourceCharPosition === 'number' && Number.isInteger(sc.sourceCharPosition) && sc.sourceCharPosition >= 0 && sc.sourceCharPosition <= 100000000) item.pos = sc.sourceCharPosition;
@@ -826,7 +836,8 @@ window._lmProfilerNet = (function () {
         'render-pixi-text.ts:textMesh', 'render-pixi-cells.ts:ordSlot',
         'render-pixi-gl.ts:textRawReset', 'render-pixi-cell-pack.ts:packSkin',
         'render-pixi-cell-pack.ts:packGeom', 'render-pixi-skin-gpu.ts:skinUploadTick',
-        'render-frame.ts:underCells', 'render-frame.ts:removedCompact'
+        'render-frame.ts:underCells', 'render-frame.ts:removedCompact',
+        'packet-dispatcher.ts:opBoard', 'packet-dispatcher.ts:recCheck'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0: Float64Array | null = null, scT1: Float64Array | null = null, scEx: Float32Array | null = null;

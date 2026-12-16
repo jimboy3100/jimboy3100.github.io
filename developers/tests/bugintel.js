@@ -3198,6 +3198,17 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(6875, false);
             return fz.summarizeInterval(6850, 6875);
         })()`, fzCtx);
+        const fzSubPktDetails = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 6900;
+            fzApi.rafIn(6900, true);
+            var hPkt = fz.enterScope(25, 0);
+            var hBrd = fz.enterScope(58, 0); window._advance = 6922; fz.leaveScope(hBrd, false);
+            var hRec = fz.enterScope(59, 0); window._advance = 6935; fz.leaveScope(hRec, false);
+            fz.leaveScope(hPkt, false);
+            fzApi.rafOut(6935, false);
+            return fz.summarizeInterval(6900, 6935);
+        })()`, fzCtx);
         const fzSubTickGhost = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
             window._advance = 7000;
@@ -3361,6 +3372,8 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
                 (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:underCells' && sc.exclusiveMs === 15) &&
                 (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:removedCompact' && sc.exclusiveMs === 10) &&
+                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opBoard' && sc.exclusiveMs === 22) &&
+                (fzSubPktDetails?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:recCheck' && sc.exclusiveMs === 13) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiTick' && sc.exclusiveMs === 45) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-fx.ts:ghostMask' && sc.exclusiveMs === 30) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-skin-gpu.ts:skinUploadTick' && sc.exclusiveMs === 25) &&
@@ -4129,6 +4142,56 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             iconPost.status === 202 && iconView?.lead?.status === 'observed-boundary' && /first-party <img> asset failed/.test(iconView?.lead?.finding || '') &&
             /Persistent ledger boundary failed/.test(chLead.finding) && /reason=corrupt-json/.test(chLead.finding) &&
             /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, minorLoafLead, renderPhaseSum, hugePauseSum, hugePauseWire, majorGapLead, iconView, chLead, rpLead });
+        obsCbs['long-animation-frame']?.({
+            getEntries: () => [{
+                    entryType: 'long-animation-frame',
+                    startTime: 460000,
+                    duration: 210,
+                    scripts: [{
+                            duration: 195,
+                            invokerType: 'event-listener',
+                            invoker: 'HTMLButtonElement#secretBtn[data-user=bob].onclick',
+                            sourceURL: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-10.js'
+                        }]
+                }]
+        });
+        const invSum = cp.freeze.summarizeInterval(460000, 460210);
+        const invDb = new DatabaseSync(':memory:');
+        const invSrv = mod.createDiagnostics(invDb, { adminKey: 'k', now: () => 500000 });
+        const invFreeze = invSum ? { ...invSum, measuredMs: 210, unattributedMs: 0, contributors: { ...(invSum.contributors || {}), 'browser.longtask': 210 } } : null;
+        const invPost = invSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c1',
+            body: JSON.stringify({
+                v: 3, batchId: 'invokerloaf00001', session: 'invokersess00001', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{
+                        kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-100ms',
+                        ev: { kind: 'long-task', ms: 210, state: 'menu', vis: 'visible', ren: 'webgl2', fz: 'on' },
+                        freezeSummary: invFreeze, n: 1
+                    }]
+            })
+        });
+        const invBadPost = invSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'c1',
+            body: JSON.stringify({
+                v: 3, batchId: 'invokerloafbad01', session: 'invokersess00002', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: [{
+                        kind: 'code', cls: 'code', src: 'perf.long-task', why: 'over-100ms',
+                        freezeSummary: {
+                            stallMs: 210, measuredMs: 210, unattributedMs: 0, confidence: 'none',
+                            contributors: { 'browser.longtask': 210 },
+                            loafScripts: [{ src: 'LMexpress/engine/bundle/core-10.js', hostClass: 'first-party', invokerType: 'event-listener', invoker: 'HTMLButtonElement#leak', ms: 195 }]
+                        },
+                        n: 1
+                    }]
+            })
+        });
+        const invView = invSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' }));
+        check('LoAF sanitized invoker preserves DOM target/event without IDs/attrs and surfaces in lead', invSum?.loafScripts?.[0]?.invoker === 'HTMLButtonElement.onclick' &&
+            invPost.status === 202 && invBadPost.status === 400 &&
+            invView?.freezeSummary?.loafScripts?.[0]?.invoker === 'HTMLButtonElement.onclick' &&
+            /HTMLButtonElement\.onclick/.test(invView?.lead?.finding || ''), { invLoaf: invSum?.loafScripts, invStatus: invPost.status, invBadStatus: invBadPost.status, invViewLoaf: invView?.freezeSummary?.loafScripts, invLead: invView?.lead });
     }
     catch (errL) {
         check('LoAF attribution checks ran', false, String(errL && errL.stack || errL));

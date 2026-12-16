@@ -175,16 +175,47 @@
                 //window.RecordedProtocolArenas[legendmod.ws][]
                 //window.RecordedProtocolArenas[window.specificRecordedProtocol[legendmod.ws]] = window.RecordedProtocol[window.catholicCalculator] 
                 window.catholicCalculator++;
-                /* past the 10 packets a replay needs to be listed: this recording is a game now,
+                /* pass the 10 packets a replay needs to be listed: this recording is a game now,
                  * so only it stays in memory (the playing and the saving one stay too) */
-                if (window.catholicCalculator === 11)
-                    window._lmRecKeepLatest();
+                if (window.catholicCalculator === 11) {
+                    var _rcFz1 = window.clientProfiler && window.clientProfiler.freeze, _rcTok1 = 0;
+                    try {
+                        if (_rcFz1 && (_rcFz1.diagnosticOnly || _rcFz1.on) && _rcFz1.enterScope)
+                            _rcTok1 = _rcFz1.enterScope(59, 0);
+                    }
+                    catch (eScopeRc1) { }
+                    try {
+                        window._lmRecKeepLatest();
+                    }
+                    finally {
+                        try {
+                            if (_rcFz1 && _rcFz1.leaveScope)
+                                _rcFz1.leaveScope(_rcTok1);
+                        }
+                        catch (eScopeRc1End) { }
+                    }
+                }
                 /* all kept recordings within the memory budget, checked once per MiB from the 11th packet
                  * on (right after the keep-latest): before it this connection is no game yet (a failed
                  * connect or reconnect), and a check then freed the last game that had reached the budget */
                 if (window.catholicCalculator > 10 && !(window._lmRecSlotBytes < window._lmRecChkAt)) {
                     window._lmRecChkAt = window._lmRecSlotBytes + 1048576;
-                    window._lmRecBudgetCheck();
+                    var _rcFz2 = window.clientProfiler && window.clientProfiler.freeze, _rcTok2 = 0;
+                    try {
+                        if (_rcFz2 && (_rcFz2.diagnosticOnly || _rcFz2.on) && _rcFz2.enterScope)
+                            _rcTok2 = _rcFz2.enterScope(59, 0);
+                    }
+                    catch (eScopeRc2) { }
+                    try {
+                        window._lmRecBudgetCheck();
+                    }
+                    finally {
+                        try {
+                            if (_rcFz2 && _rcFz2.leaveScope)
+                                _rcFz2.leaveScope(_rcTok2);
+                        }
+                        catch (eScopeRc2End) { }
+                    }
                 }
             }
             /*
@@ -577,9 +608,24 @@
             lmGhostRowsBoard(this);
             /* live daily trophies (#140, challenges/core/live-game.js): the own row of this committed
              * board (flag 8), main connection only; one check while no day is tracked */
-            if (window._lmLive && this === window.legendmod)
-                window._lmLive.board(this);
-            this.handleLeaderboard();
+            var _op53Fz = window.clientProfiler && window.clientProfiler.freeze, _op53Tok = 0;
+            try {
+                if (_op53Fz && (_op53Fz.diagnosticOnly || _op53Fz.on) && _op53Fz.enterScope)
+                    _op53Tok = _op53Fz.enterScope(58, 0);
+            }
+            catch (eScope53) { }
+            try {
+                if (window._lmLive && this === window.legendmod)
+                    window._lmLive.board(this);
+                this.handleLeaderboard();
+            }
+            finally {
+                try {
+                    if (_op53Fz && _op53Fz.leaveScope)
+                        _op53Fz.leaveScope(_op53Tok);
+                }
+                catch (eScope53End) { }
+            }
         },
         //leaderboard for specific private servers
         _lmOp49(data) {
@@ -624,8 +670,23 @@
                 this.leaderboard = _lbGRows;
                 this.playerPosition = _lbGPos;
                 /* Ghost cells section (u16 count) is read past but not shown yet. */
-                lmGhostRowsBoard(this);
-                this.handleLeaderboard();
+                var _op49GFz = window.clientProfiler && window.clientProfiler.freeze, _op49GTok = 0;
+                try {
+                    if (_op49GFz && (_op49GFz.diagnosticOnly || _op49GFz.on) && _op49GFz.enterScope)
+                        _op49GTok = _op49GFz.enterScope(58, 0);
+                }
+                catch (eScope49G) { }
+                try {
+                    lmGhostRowsBoard(this);
+                    this.handleLeaderboard();
+                }
+                finally {
+                    try {
+                        if (_op49GFz && _op49GFz.leaveScope)
+                            _op49GFz.leaveScope(_op49GTok);
+                    }
+                    catch (eScope49GEnd) { }
+                }
                 return;
             }
             /* A board cut short (count, a row or a name terminator missing) or with more
@@ -672,12 +733,27 @@
                     });
                 }
             } // end non-garix
-            lmGhostRowsBoard(this);
-            /* live daily trophies (contract 1.10.0, #223, challenges/core/live-game.js): the own row of the
-             * official Expanding Land board, main connection only, as opcode 53 does for Agar.io; read only */
-            if (window._lmLive && this === window.legendmod && this.isLegendWorld === true)
-                window._lmLive.board(this);
-            this.handleLeaderboard();
+            var _op49Fz = window.clientProfiler && window.clientProfiler.freeze, _op49Tok = 0;
+            try {
+                if (_op49Fz && (_op49Fz.diagnosticOnly || _op49Fz.on) && _op49Fz.enterScope)
+                    _op49Tok = _op49Fz.enterScope(58, 0);
+            }
+            catch (eScope49) { }
+            try {
+                lmGhostRowsBoard(this);
+                /* live daily trophies (contract 1.10.0, #223, challenges/core/live-game.js): the own row of the
+                 * official Expanding Land board, main connection only, as opcode 53 does for Agar.io; read only */
+                if (window._lmLive && this === window.legendmod && this.isLegendWorld === true)
+                    window._lmLive.board(this);
+                this.handleLeaderboard();
+            }
+            finally {
+                try {
+                    if (_op49Fz && _op49Fz.leaveScope)
+                        _op49Fz.leaveScope(_op49Tok);
+                }
+                catch (eScope49End) { }
+            }
         },
         _lmOp69(data) {
             var s = 1;
@@ -742,20 +818,35 @@
                 window.legendmod.bgpi = 4;
             }
             this.ghostCellsTime = Date.now();
-            /* the board rows of this list (lmGhostRowLevel) */
-            lmGhostRowsList(this);
-            /* Refresh the leaderboard data column immediately so newly available
-             * ghost mass/sector data shows without waiting for the next opcode 53. */
-            if (this === window.legendmod) {
-                this._lmRefreshLbGhostData();
+            var _op69Fz = window.clientProfiler && window.clientProfiler.freeze, _op69Tok = 0;
+            try {
+                if (_op69Fz && (_op69Fz.diagnosticOnly || _op69Fz.on) && _op69Fz.enterScope)
+                    _op69Tok = _op69Fz.enterScope(58, 0);
             }
-            /* Bots on FFA/EXP find their own map orientation by comparing their ghost
-               cells with the player's (as multibox units do in spect.js): send the
-               player's ghost cells, centred like the mouse, about once a second. */
-            if (this === window.legendmod && window.userBots && window.userBots.startedBots && window.userBots.offsetFixed &&
-                this.ghostCells.length && !(this._lmBotGhostSentAt > this.ghostCellsTime - 1000)) {
-                this._lmBotGhostSentAt = this.ghostCellsTime;
-                window.connectionBots.send(window.buffers.ghostRef(this.ghostCells, window.userBots.offsetX, window.userBots.offsetY, window.userBots.scaleX, window.userBots.scaleY));
+            catch (eScope69) { }
+            try {
+                /* the board rows of this list (lmGhostRowLevel) */
+                lmGhostRowsList(this);
+                /* Refresh the leaderboard data column immediately so newly available
+                 * ghost mass/sector data shows without waiting for the next opcode 53. */
+                if (this === window.legendmod) {
+                    this._lmRefreshLbGhostData();
+                }
+                /* Bots on FFA/EXP find their own map orientation by comparing their ghost
+                   cells with the player's (as multibox units do in spect.js): send the
+                   player's ghost cells, centred like the mouse, about once a second. */
+                if (this === window.legendmod && window.userBots && window.userBots.startedBots && window.userBots.offsetFixed &&
+                    this.ghostCells.length && !(this._lmBotGhostSentAt > this.ghostCellsTime - 1000)) {
+                    this._lmBotGhostSentAt = this.ghostCellsTime;
+                    window.connectionBots.send(window.buffers.ghostRef(this.ghostCells, window.userBots.offsetX, window.userBots.offsetY, window.userBots.scaleX, window.userBots.scaleY));
+                }
+            }
+            finally {
+                try {
+                    if (_op69Fz && _op69Fz.leaveScope)
+                        _op69Fz.leaveScope(_op69Tok);
+                }
+                catch (eScope69End) { }
             }
         },
         _lmOp85(data) {
@@ -1500,21 +1591,6 @@
                 return;
             }
             //console.log('[LW 102 DBG] case 102 ENTERED, byteLength:', data.byteLength, 'buffer.byteLength:', data.buffer.byteLength);
-            var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
-            try {
-                this.onMobileData(msg);
-            }
-            catch (e102) {
-                console.error('[LW 102 DBG] onMobileData error:', e102);
-            }
-            if (data.byteLength < 20) {
-                //this["loggedIn"] = ![];
-                //if (window["logout"]) {
-                //window["logout"]();
-                //}
-            }
-            /* a recording played back: its raw login text is another time's (or another player's) account, not
-             * this page's (the identity, level and skin it wrote); onMobileData reads only its gameplay types */
             var _opFz = window.clientProfiler && window.clientProfiler.freeze, _opTok = 0;
             try {
                 if (_opFz && (_opFz.diagnosticOnly || _opFz.on) && _opFz.enterScope)
@@ -1522,6 +1598,21 @@
             }
             catch (eScopeOp) { }
             try {
+                var msg = new Uint8Array(data.buffer, data.byteOffset + 1, data.byteLength - 1);
+                try {
+                    this.onMobileData(msg);
+                }
+                catch (e102) {
+                    console.error('[LW 102 DBG] onMobileData error:', e102);
+                }
+                if (data.byteLength < 20) {
+                    //this["loggedIn"] = ![];
+                    //if (window["logout"]) {
+                    //window["logout"]();
+                    //}
+                }
+                /* a recording played back: its raw login text is another time's (or another player's) account, not
+                 * this page's (the identity, level and skin it wrote); onMobileData reads only its gameplay types */
                 if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1))
                     this._lmOp102Raw(data);
                 this._lmOp102Node(data);
