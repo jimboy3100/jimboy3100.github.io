@@ -18,6 +18,9 @@ interface Window {
         mesh: InstanceType<typeof LmVoiceCoreLib.LegendVoiceMesh>;
         status: () => string;
         connected: () => boolean;
+        /* #246 V246-R25: the embedded panel (legend-voice.user.js) retired: the room left, its listeners removed, no new
+         * connection afterwards (idempotent) */
+        dispose: () => void;
     };
 }
 
@@ -197,7 +200,7 @@ interface Window {
 
     /* ---- the relay connection ---- */
     function connect(): void {
-        if (!room) return;
+        if (!room || retired) return;
         clearReconnect();
         var gen = ++wsGen;
         var s: WebSocket;
@@ -882,15 +885,21 @@ interface Window {
         if (el) el.addEventListener('click', function (ev) { ev.preventDefault(); fn(); });
     }
 
+    // V246-R25: set once the embedded panel is retired (dispose): nothing connects again
+    var retired = false;
+
     function init(): void {
-        readInvite();
+        var formEl = byId<HTMLFormElement>('vp-form');
+        // V246-R25: no form (the userscript's panel was removed before this script ran): nothing is set up
+        if (!formEl) return;
+        // V246-R26: the userscript's panel (data-embedded) leaves the game page's address alone; invitations are the page's
+        if (formEl.getAttribute('data-embedded') === null) readInvite();
         try {
             var saved = localStorage.getItem(NICK_KEY);
             var nickEl = byId<HTMLInputElement>('vp-nick');
             if (saved && nickEl && !nickEl.value) nickEl.value = saved.slice(0, 24);
         } catch (_) { }
-        var formEl = byId<HTMLFormElement>('vp-form');
-        if (formEl) formEl.addEventListener('submit', function (ev) { ev.preventDefault(); joinRoom(); });
+        formEl.addEventListener('submit', function (ev) { ev.preventDefault(); if (!retired) joinRoom(); });
         bind('vp-leave-room', function () { leaveRoom(); });
         bind('vp-listen', pressListen);
         bind('vp-mic', pressMic);
@@ -922,20 +931,31 @@ interface Window {
                 if (id && target) mesh.setPeerVolume(id, Number(target.value) / 100);
             });
         }
-        document.addEventListener('pointerdown', function () { if (mesh.playbackBlocked) mesh.retryPlayback(); });
+        var onPointer = function (): void { if (mesh.playbackBlocked) mesh.retryPlayback(); };
+        document.addEventListener('pointerdown', onPointer);
         // Closing the page ends the voice membership and stops the microphone and the camera at once. V246-R19: the
         // controls and the status show the room left (a page kept in the back-forward cache comes back that way); a
         // restored page shows it again without the old error, and joins or captures nothing by itself.
-        window.addEventListener('pagehide', function () { leaveRoom(); });
-        window.addEventListener('pageshow', function (ev: PageTransitionEvent) {
+        var onHide = function (): void { leaveRoom(); };
+        var onShow = function (ev: PageTransitionEvent): void {
             if (!ev.persisted) return;
             lastError = '';
             leaveRoom();
-        });
+        };
+        window.addEventListener('pagehide', onHide);
+        window.addEventListener('pageshow', onShow);
         window._lmVoicePage = {
             mesh: mesh,
             status: function () { return statusKey; },
-            connected: function () { return connected; }
+            connected: function () { return connected; },
+            dispose: function () {
+                if (retired) return;
+                leaveRoom();
+                retired = true;
+                document.removeEventListener('pointerdown', onPointer);
+                window.removeEventListener('pagehide', onHide);
+                window.removeEventListener('pageshow', onShow);
+            }
         };
         // the status and button texts again once the language file has arrived (a panel opened before it did)
         var i18n = window.LMi18n;

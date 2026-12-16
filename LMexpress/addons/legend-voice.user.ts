@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Voice
 // @namespace    https://www.legendmod.ml/voice/
-// @version      1.1
+// @version      2.0
 // @description  Legend Voice inside agar.io for players without Legend Mod: voice rooms with other players and with Legend Mod players. Microphone off until you turn it on.
 // @homepage     https://www.legendmod.ml/voice/
 // @author       Jimboy3100
@@ -12,7 +12,10 @@
 // @downloadURL  https://jimboy3100.github.io/LMexpress/addons/legend-voice.user.js
 // @run-at       document-start
 // @noframes
-// @grant        none
+// @grant        GM_registerMenuCommand
+// @grant        unsafeWindow
+// @sandbox      JavaScript
+// @inject-into  page
 // ==/UserScript==
 
 /*MIT License
@@ -63,7 +66,8 @@ SOFTWARE.
     var NICK_KEY = 'lmVoicePageNick';
     var ROOT_ID = 'lm-voice-us';
     var BUTTON_ID = 'lm-voice-us-btn';
-    var MAX_CHECKS = 20;
+    // the bounded watch: 200 checks of 1.5 s (5 minutes) put the button back if the page takes it out
+    var MAX_CHECKS = 200;
     var CHECK_MS = 1500;
 
     // agar.io's party address is agar.io/#CODE; the code as Legend Mod sends it (upper case)
@@ -131,8 +135,10 @@ SOFTWARE.
     var derive: Derive | null = null;
     var joinedServer = '';
     var joinedParty = '';
-    var NativeSocket = window.WebSocket;
-    var socketProxy = wrapSocket(window as unknown as { WebSocket: typeof WebSocket }, function (url) {
+    // the page's own window (the userscript manager may run this script in a sandbox with its own window object)
+    var pageWin = (typeof unsafeWindow !== 'undefined' && unsafeWindow ? unsafeWindow : window) as unknown as Window;
+    var NativeSocket = pageWin.WebSocket;
+    var socketProxy = wrapSocket(pageWin as unknown as { WebSocket: typeof WebSocket }, function (url) {
         if (!gameSocketUrl(url)) return;
         gameUrl = url;
         followServer();
@@ -153,13 +159,16 @@ SOFTWARE.
     // Legend Mod on this page (its loader or its key handler marks the page): it has its own voice
     function legendModPage(): boolean {
         var de = document.documentElement;
-        return !!(window.legendmod || document.getElementById('server-token') ||
+        return !!(pageWin.legendmod || document.getElementById('server-token') ||
             (de && (de.hasAttribute('data-lm-loader') || de.hasAttribute('data-lm-hotkeys'))));
     }
 
-    var CSS = '#' + BUTTON_ID + '{position:fixed;left:8px;top:50%;z-index:2147483000;width:34px;height:34px;margin-top:-17px;' +
-        'border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(124,58,237,.9);color:#fff;cursor:pointer;' +
-        'padding:0;line-height:0;box-shadow:0 2px 6px rgba(0,0,0,.4)}' +
+    // the button's place and look win over the game page's own button styles (!important)
+    var CSS = '#' + BUTTON_ID + '{position:fixed!important;left:8px!important;top:50%!important;z-index:2147483000!important;' +
+        'display:block!important;visibility:visible!important;opacity:1!important;width:34px!important;height:34px!important;' +
+        'margin:-17px 0 0 0!important;border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(124,58,237,.9);color:#fff;' +
+        'cursor:pointer;padding:0!important;line-height:0;box-shadow:0 2px 6px rgba(0,0,0,.4)}' +
+        '#' + BUTTON_ID + ' svg{display:inline-block!important;width:16px;height:16px;vertical-align:middle}' +
         '#' + ROOT_ID + '{position:fixed;left:50px;top:50%;transform:translateY(-50%);z-index:2147483000;width:270px;max-height:80vh;' +
         'overflow:auto;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(20,23,31,.94);color:#e7eaf0;' +
         'font:13px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.5);text-align:left}' +
@@ -190,7 +199,7 @@ SOFTWARE.
 
     // The page's controls with the page's ids and texts (data-i18n: translated once lib/lm-i18n.js has the language)
     var HTML = '<h3 data-i18n="site.voice.title">Legend Voice</h3>' +
-        '<form id="vp-form" data-listen-on-join autocomplete="off">' +
+        '<form id="vp-form" data-listen-on-join data-embedded autocomplete="off">' +
         '<fieldset id="vp-room">' +
         '<input id="vp-nick" type="text" maxlength="24" placeholder="Your name" data-i18n-placeholder="site.voice.nick">' +
         '<input id="vp-party" type="text" maxlength="16" placeholder="Party code" data-i18n-placeholder="site.voice.party">' +
@@ -198,12 +207,14 @@ SOFTWARE.
         '<input id="lmvu-room" type="text" maxlength="120" placeholder="Room name or server token" data-i18n-placeholder="site.voice.room">' +
         '<input id="vp-server" type="hidden">' +
         '</fieldset>' +
-        '<div class="row"><button id="vp-join" class="primary" type="submit" data-i18n="site.voice.join">Join room</button>' +
+        // Join stays off until the page adapter has bound it (its first render turns it on)
+        '<div class="row"><button id="vp-join" class="primary" type="submit" data-i18n="site.voice.join" disabled>Join room</button>' +
         '<button id="vp-leave-room" type="button" data-i18n="site.voice.leaveRoom" disabled>Leave room</button></div>' +
         '</form>' +
         '<p id="vp-status" role="status" aria-live="polite"></p>' +
         '<p id="vp-privacy"></p>' +
-        '<div class="row"><button id="vp-mic" type="button" aria-pressed="false" data-i18n="site.voice.micOn" disabled>Turn microphone on</button>' +
+        '<div class="row"><button id="vp-listen" type="button" data-i18n="site.voice.listen" disabled>Listen</button>' +
+        '<button id="vp-mic" type="button" aria-pressed="false" data-i18n="site.voice.micOn" disabled>Turn microphone on</button>' +
         '<button id="vp-deafen" type="button" aria-pressed="false" data-i18n="site.voice.deafen" disabled>Mute all sound</button>' +
         '<button id="vp-unlock" type="button" data-i18n="site.voice.unlockAudio" disabled>Enable audio playback</button></div>' +
         '<label class="vol"><span data-i18n="site.voice.speakerVolume">Speaker volume</span><input id="vp-volume" type="range" min="0" max="100" value="100"></label>' +
@@ -213,7 +224,13 @@ SOFTWARE.
 
     var btn: HTMLButtonElement | null = null;
     var root: HTMLElement | null = null;
+    var style: HTMLStyleElement | null = null;
+    // V246-R23/R25: one ordered loader: the next script to load (a failed one is tried again at the next open), the
+    // load running, and its generation (retiring the panel ends a load in flight: its late onload loads nothing more)
+    var nextScript = 0;
     var loading = false;
+    var loadGen = 0;
+    var retired = false;
 
     function byId<T extends HTMLElement>(id: string): T | null {
         return document.getElementById(id) as T | null;
@@ -222,11 +239,21 @@ SOFTWARE.
         var leave = byId<HTMLButtonElement>('vp-leave-room');
         return !!leave && !leave.disabled;
     }
+    // the page adapter (lib/lm-voice-page.js) has bound the panel's controls
+    function adapterReady(): boolean {
+        return !!pageWin._lmVoicePage;
+    }
 
     // the room fields before the page adapter reads them (this listener is added before the adapter's); the form is
-    // never sent as a page request, also while the adapter is still loading
+    // never sent as a page request. V246-R23/R25: before the adapter is ready, or on a Legend Mod page, a submit does
+    // nothing (Join is shown off until then)
     function fillRoom(e: Event): void {
         e.preventDefault();
+        if (!adapterReady() || legendModPage()) {
+            e.stopImmediatePropagation();
+            if (legendModPage()) retire();
+            return;
+        }
         var server = byId<HTMLInputElement>('vp-server');
         if (server) server.value = joinedServer = wantedServer();
         var party = byId<HTMLInputElement>('vp-party');
@@ -257,26 +284,50 @@ SOFTWARE.
         });
     }
 
-    function loadScripts(i: number): void {
-        if (i >= SCRIPTS.length) return;
+    function showError(text: string): void {
+        var err = byId('vp-error');
+        if (err) err.textContent = text;
+    }
+
+    function loadScripts(gen: number): void {
+        if (gen !== loadGen || retired) return;
+        if (nextScript >= SCRIPTS.length) {
+            loading = false;
+            // V246-R23: every script ran but the adapter did not start (an older or broken copy): said, not hidden
+            // i18n-ok: the language files may be what failed
+            if (!adapterReady()) showError('Legend Voice could not be started. Reload the page to try again.');
+            return;
+        }
         var s = document.createElement('script');
-        s.src = HOST + SCRIPTS[i];
+        s.src = HOST + SCRIPTS[nextScript];
         s.charset = 'utf-8';
         s.async = false;
-        if (i === 0) s.setAttribute('data-areas', 'site-voice');
-        s.onload = function () { loadScripts(i + 1); };
+        if (nextScript === 0) s.setAttribute('data-areas', 'site-voice');
+        s.onload = function () {
+            if (gen !== loadGen) return;
+            nextScript++;
+            loadScripts(gen);
+        };
         s.onerror = function () {
-            var err = byId('vp-error');
+            if (gen !== loadGen) return;
+            loading = false;
+            if (s.parentNode) s.parentNode.removeChild(s);
             // i18n-ok: the language files may be the part that did not load
-            if (err) err.textContent = 'Legend Voice could not be loaded. Reload the page to try again.';
+            showError('Legend Voice could not be loaded. Press the voice button again to retry.');
         };
         (document.head || document.documentElement).appendChild(s);
     }
 
-    function buildPanel(): HTMLElement {
-        var style = document.createElement('style');
+    // the button's and the panel's look, once (again if the page took it out)
+    function ensureStyle(): void {
+        if (style && style.isConnected) return;
+        style = document.createElement('style');
         style.textContent = CSS;
         (document.head || document.documentElement).appendChild(style);
+    }
+
+    function buildPanel(): HTMLElement {
+        ensureStyle();
         var el = document.createElement('div');
         el.id = ROOT_ID;
         el.hidden = true;
@@ -293,29 +344,44 @@ SOFTWARE.
         if (!saved && gameNick && nick && gameNick.value) nick.value = gameNick.value.slice(0, 24);
         var form = byId<HTMLFormElement>('vp-form');
         if (form) form.addEventListener('submit', fillRoom);
-        // no game socket seen yet (the script started late): the party of the page address, followed as it changes
-        window.addEventListener('hashchange', function () {
-            if (gameUrl) return;
-            var code = partyFromHash(location.hash);
-            var p = byId<HTMLInputElement>('vp-party');
-            if (!p || p.value === code) return;
-            p.value = code;
-            var f = byId<HTMLFormElement>('vp-form');
-            if (f && inRoom()) f.dispatchEvent(new Event('submit', { cancelable: true }));
-        });
+        window.addEventListener('hashchange', onHash);
         return el;
     }
 
-    function toggle(): void {
-        if (!root) {
+    // no game socket seen yet (the script started late): the party of the page address, followed as it changes
+    function onHash(): void {
+        if (gameUrl || retired) return;
+        var code = partyFromHash(location.hash);
+        var p = byId<HTMLInputElement>('vp-party');
+        if (!p || p.value === code) return;
+        p.value = code;
+        var f = byId<HTMLFormElement>('vp-form');
+        if (f && inRoom()) f.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+
+    function openPanel(show?: boolean): void {
+        if (retired) return;
+        if (legendModPage()) { retire(); return; }
+        if (!root || !root.isConnected) {
+            if (root) root.remove();
             root = buildPanel();
-            if (!loading) { loading = true; loadScripts(0); loadCodec(); }
+            if (!adapterReady() && nextScript === 0 && !loading) loadCodec();
         }
-        root.hidden = !root.hidden;
+        // V246-R23: a load that failed (or never started) is tried from the script that failed
+        if (!loading && nextScript < SCRIPTS.length) {
+            loading = true;
+            showError('');
+            loadScripts(++loadGen);
+        }
+        root.hidden = show === true ? false : !root.hidden;
     }
 
     function mount(): void {
-        if (btn || !document.body || legendModPage() || document.getElementById(BUTTON_ID)) return;
+        if (retired || !document.body || legendModPage()) return;
+        ensureStyle();
+        if (btn && btn.isConnected) return;
+        var old = document.getElementById(BUTTON_ID);
+        if (old) old.remove();
         var b = document.createElement('button');
         b.type = 'button';
         b.id = BUTTON_ID;
@@ -328,28 +394,44 @@ SOFTWARE.
         b.addEventListener('click', function (e: Event) {
             e.preventDefault();
             e.stopPropagation();
-            toggle();
+            openPanel();
             b.blur();
         });
         document.body.appendChild(b);
         btn = b;
     }
 
-    // Legend Mod may start after this script: a bounded number of checks, then nothing runs any more. Legend Mod
-    // found: the voice joined here is left and the button and panel go (Legend Mod's own voice takes over).
+    // V246-R25: Legend Mod found on the page (it has its own voice): the room left, the adapter disposed (its
+    // listeners and any later connection), a load in flight ended, the button, panel and style removed and the
+    // WebSocket constructor given back when nothing wrapped it after this script. Once; nothing runs afterwards.
+    function retire(): void {
+        if (retired) return;
+        retired = true;
+        loadGen++;
+        loading = false;
+        var api = pageWin._lmVoicePage;
+        if (api && typeof api.dispose === 'function') { try { api.dispose(); } catch (_) { } }
+        window.removeEventListener('hashchange', onHash);
+        if (root) { root.remove(); root = null; }
+        if (btn) { btn.remove(); btn = null; }
+        if (style) { style.remove(); style = null; }
+        if (pageWin.WebSocket === socketProxy) pageWin.WebSocket = NativeSocket;
+        gameUrl = '';
+        if (timer) { clearInterval(timer); timer = null; }
+    }
+
+    // a second way to open the panel: the userscript manager's menu
+    if (typeof GM_registerMenuCommand === 'function') {
+        // i18n-ok: the userscript manager's menu, before any language file
+        try { GM_registerMenuCommand('Open Legend Voice', function () { if (!document.body) return; mount(); openPanel(true); }); } catch (_) { }
+    }
+
+    // Bounded watch (MAX_CHECKS x CHECK_MS): the button is put back when the game page takes it (or its style) out, and
+    // a Legend Mod that starts later retires everything. Opening the panel and joining check for Legend Mod too.
     var checks = 0;
     var timer: ReturnType<typeof setInterval> | null = setInterval(function () {
         checks++;
-        if (legendModPage()) {
-            if (inRoom()) { var leave = byId<HTMLButtonElement>('vp-leave-room'); if (leave) leave.click(); }
-            if (root) { root.remove(); root = null; }
-            if (btn) { btn.remove(); btn = null; }
-            // the constructor given back when nothing wrapped it after this script
-            if (window.WebSocket === socketProxy) window.WebSocket = NativeSocket;
-            gameUrl = '';
-            if (timer) { clearInterval(timer); timer = null; }
-            return;
-        }
+        if (legendModPage()) { retire(); return; }
         mount();
         if (checks >= MAX_CHECKS && timer) { clearInterval(timer); timer = null; }
     }, CHECK_MS);

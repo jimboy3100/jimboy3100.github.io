@@ -14348,6 +14348,18 @@ groups.on() && (function teamRelayTransports(): void {
                 us.partyFromHash('#ab12cd') === 'AB12CD' && us.partyFromHash('#join=xyz') === '' && us.partyFromHash('') === '' &&
                 us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ', 'zzz') === '6aav8jr' && us.roomServer('', 'abc1234') === 'abc1234',
                 JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
+            /* 2.0: the button gets its style when it is mounted (1.x styled it only with the panel: an unstyled button at the
+             * end of agar.io's body was out of sight); a bounded watch puts it back; the manager's menu opens the panel too;
+             * Join is off until the adapter binds it (V246-R23); Listen is there (R24); the panel is embedded (R26: no
+             * invitation read from the game's address); Legend Mod retires the adapter (R25); 2.0 > the legacy 1.5 (R22) */
+            const mountSrc = usSrc.slice(usSrc.indexOf('function mount()'), usSrc.indexOf('function retire()'));
+            const pageSrc = rdv('lib/lm-voice-page.js');
+            check('#246 Legend Voice userscript 2.0: the button is styled when mounted and put back, the menu command opens the panel, Join waits for the adapter, Listen, embedded mode, dispose',
+                /ensureStyle\(\)/.test(mountSrc) && /isConnected/.test(mountSrc) && /\/\/ @version\s+2\.0\n/.test(usSrc) && /\/\/ @grant\s+GM_registerMenuCommand\n/.test(usSrc) &&
+                /GM_registerMenuCommand\('Open Legend Voice'/.test(usSrc) && /id="vp-join"[^>]*disabled/.test(usSrc) && /id="vp-listen"/.test(usSrc) &&
+                /data-embedded/.test(usSrc) && /api\.dispose\(\)/.test(usSrc) && /getAttribute\('data-embedded'\) === null\)\s*readInvite\(\)/.test(pageSrc) &&
+                /dispose: function \(\)/.test(pageSrc) && /if \(!room \|\| retired\)\s*return;/.test(pageSrc),
+                'static source checks');
             /* the room's server token: Legend Mod's own codec (cut from the two scripts by address), the same token as Legend
              * Mod's deriveServerIdentity; only agar.io game sockets count; the party as createServerToken reads it */
             const derive = us.makeDerive(us.codecSource(rdv(us.CODEC_FILES[0]!), rdv(us.CODEC_FILES[1]!)));
