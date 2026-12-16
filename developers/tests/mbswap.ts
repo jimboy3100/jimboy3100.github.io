@@ -8357,10 +8357,11 @@ if (groups.on()) {
             const sceneErr = new Error('test scene preparation');
             let mode = 'missing', fps = 0, submits = 0, fails = 0, restores = 0, resets = 0;
             const outcomes: string[] = [];
-            const ctx = { clearRect() {}, save() {}, restore() { restores++; }, scale() {}, translate() {}, reset() { resets++; } };
+            let depth = 0;
+            const ctx = { clearRect() {}, save() { depth++; }, restore() { restores++; depth--; }, scale() {}, translate() {}, reset() { resets++; depth = 0; } };
             Object.assign(r, {
                 _lmPixi: P, _lmGlFrameStart() {}, _lmFrameHours() {}, _lmSkinSheetClock() {},
-                _lmFrameShake: () => '', _lmFrameEntrance: () => false, _elEntranceAlpha: 1, _lmFrameLayerCss() {},
+                _lmFrameShake: () => { if (mode === 'early-throw') throw sceneErr; return ''; }, _lmFrameEntrance: () => false, _elEntranceAlpha: 1, _lmFrameLayerCss() {},
                 _lmFrameGrid() { if (mode === 'throw') throw sceneErr; return false; },
                 _lmFrameBackground() {}, _lmPixiCtxFor: () => null, _lmFrameMapLines() {},
                 _lmFrameUnderCells() {}, _lmFrameRemoved() {}, _lmFrameCompact() {}, _lmFrameJelly() {},
@@ -8400,6 +8401,17 @@ if (groups.on()) {
             check('DCE-25-A4: due-frame CPU scope distinguishes missing/throwing/preparation and presentation failure from clean submission; after-frame throw marks outer only',
                 outer.join() === 'true,true,true,true,true,false,true,true' && present.join() === 'false,true,false',
                 JSON.stringify({ outer, present }));
+            // Older Canvas2D implementations have setTransform but no reset(). A transform
+            // reset alone cannot pop save() entries when preparation throws before grid painting.
+            r['ctx'] = { ...ctx, reset: undefined, setTransform() {} };
+            mode = 'early-throw';
+            for (let i = 0; i < 2; i++) raf.shift()!(9 + i);
+            const balanced = depth === 0;
+            mode = 'ok';
+            raf.shift()!(11);
+            check('DCE-25-A4: pre-scene exceptions unwind both Canvas save entries even without native reset; next frame draws with balanced state',
+                balanced && depth === 0 && outcomes[outcomes.length - 1] === 'submitted' && raf.length === 1,
+                JSON.stringify({ balanced, depth, restores, outcomes }));
         }
         // DCE-25-A4 frame preparation end
         // DCE-25-A4 skin queue: bounded admission and allocation retirement with late native completion.

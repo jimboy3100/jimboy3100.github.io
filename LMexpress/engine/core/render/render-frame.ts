@@ -819,7 +819,10 @@
             var _lmFzPrep = 0;
             try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzPrep = _lmFz.enterScope(4, 0); } catch (e) { }
             try {
-            lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
+            var _lmFzStep = 0;
+            try { if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope) _lmFzStep = _lmFz.enterScope(22, 0); } catch (e) { }
+            try { lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt); }
+            finally { try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzStep); } catch (e) { } }
             /* Precompute per-frame constants for cell draw (#2, #3) */
             this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
             /* Reuse the same object instead of allocating a new one every frame */
@@ -836,9 +839,14 @@
             var _lmClrW = this.canvasWidth * (this.dpr || 1), _lmClrH = this.canvasHeight * (this.dpr || 1);
             if (typeof this._lmPixiInkClear === 'function') this._lmPixiInkClear(_lmClrW, _lmClrH);
             else this.ctx.clearRect(0, 0, _lmClrW, _lmClrH);
-            this.ctx.save();
-            this.ctx.scale(this.dpr || 1, this.dpr || 1);
-            this.ctx.save();
+            /* Retain the context that owns the saves, including when preparation replaces it.
+             * Enter cleanup before the first save: a pre-grid throw must unwind the stack even
+             * on browsers without CanvasRenderingContext2D.reset(). */
+            var _lmSavedCtx = this.ctx, _lmSaveDepth = 0;
+            try {
+            _lmSavedCtx.save(); _lmSaveDepth++;
+            _lmSavedCtx.scale(this.dpr || 1, this.dpr || 1);
+            _lmSavedCtx.save(); _lmSaveDepth++;
             this.ctx.translate((this.canvasWidth / 2) -
                     (this.camX * this.scale), (this.canvasHeight / 2) -
                     (this.camY * this.scale)
@@ -869,7 +877,6 @@
                     performance.now()
                 );
             }
-            try {
                 var _tGrid = performance.now();
                 /* part timers of the dense-world bench (developers/tests/lib/bench-scene.js; null in play) */
                 var _lmScGrid = window._lmScope ? window._lmScope.b('grid') : -1;
@@ -920,8 +927,7 @@
                 if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.prob(0);
                 throw eRenderScene;
             } finally {
-                this.ctx.restore();
-                this.ctx.restore(); // restore DPR scale
+                while (_lmSaveDepth > 0) { _lmSaveDepth--; _lmSavedCtx.restore(); }
             }
             } finally {
                 try { if (_lmFzPrep && _lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFzPrep); } catch (e) { }
