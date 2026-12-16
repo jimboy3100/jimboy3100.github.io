@@ -345,127 +345,17 @@ ${add(`                        vec3 lm3dRgb = v_color.rgb;
             this._writeLegendWorldMapVertex(dx2, dy2, rgba);
         },
         /*
-         * Parse:
-         *
-         *      #RGB
-         *      #RRGGBB
-         *      #RRGGBBAA
-         *      rgb(...)
-         *      rgba(...)
-         *
-         * into normalized RGBA.
+         * [r, g, b, a * alphaMultiplier] 0..1 of a CSS colour (#RGB, #RGBA, #RRGGBB, #RRGGBBAA, rgb(),
+         * rgba(), names): the one full-RGBA owner _lmPixiRgba (render-2d-pixi-ctx.js, cached), then the
+         * fallback, then opaque white (#276 A2-GFX-07: its own parser refused #RGBA and names).
          */
         _legendWorldMapParseRGBA(value, fallback, alphaMultiplier) {
-            var source = typeof value ===
-                'string'
-                ? value.trim()
-                : '';
-            var fallbackSource = typeof fallback ===
-                'string'
-                ? fallback.trim()
-                : '#ffffff';
             var multiplier = Number(alphaMultiplier);
-            if (!Number.isFinite(multiplier)) {
-                multiplier =
-                    1;
-            }
-            multiplier =
-                Math.max(0, Math.min(1, multiplier));
-            /*
-             * rgb()/rgba().
-             */
-            var rgbaMatch = source.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
-            if (rgbaMatch) {
-                var rr = Math.max(0, Math.min(255, Number(rgbaMatch[1]) ||
-                    0)) /
-                    255;
-                var rg = Math.max(0, Math.min(255, Number(rgbaMatch[2]) ||
-                    0)) /
-                    255;
-                var rb = Math.max(0, Math.min(255, Number(rgbaMatch[3]) ||
-                    0)) /
-                    255;
-                var ra = rgbaMatch[4] !==
-                    undefined
-                    ? Number(rgbaMatch[4])
-                    : 1;
-                if (!Number.isFinite(ra)) {
-                    ra =
-                        1;
-                }
-                return [
-                    rr,
-                    rg,
-                    rb,
-                    Math.max(0, Math.min(1, ra)) *
-                        multiplier
-                ];
-            }
-            /*
-             * Hex.
-             */
-            function parseHex(stringValue) {
-                var hex = String(stringValue ||
-                    '')
-                    .trim()
-                    .replace(/^#/, '');
-                if (hex.length ===
-                    3) {
-                    hex =
-                        hex[0] +
-                            hex[0] +
-                            hex[1] +
-                            hex[1] +
-                            hex[2] +
-                            hex[2];
-                }
-                var alpha = 1;
-                if (hex.length ===
-                    8) {
-                    var alphaByte = parseInt(hex.slice(6, 8), 16);
-                    if (Number.isFinite(alphaByte)) {
-                        alpha =
-                            alphaByte /
-                                255;
-                    }
-                    hex =
-                        hex.slice(0, 6);
-                }
-                if (!/^[0-9a-f]{6}$/i
-                    .test(hex)) {
-                    return null;
-                }
-                var color = parseInt(hex, 16);
-                return [
-                    ((color >>
-                        16) &
-                        255) /
-                        255, ((color >>
-                        8) &
-                        255) /
-                        255, (color &
-                        255) /
-                        255,
-                    alpha
-                ];
-            }
-            var parsed = parseHex(source);
-            if (!parsed) {
-                parsed =
-                    parseHex(fallbackSource);
-            }
-            if (!parsed) {
-                parsed =
-                    [
-                        1,
-                        1,
-                        1,
-                        1
-                    ];
-            }
-            parsed[3] *=
-                multiplier;
-            return parsed;
+            multiplier = Number.isFinite(multiplier) ? Math.max(0, Math.min(1, multiplier)) : 1;
+            var c = this._lmPixiRgba(typeof value === 'string' ? value : '') ||
+                this._lmPixiRgba(typeof fallback === 'string' ? fallback : '#ffffff') || [1, 1, 1, 1];
+            /* a new array: the owner's cached one is shared */
+            return [c[0], c[1], c[2], c[3] * multiplier];
         },
         /*
          * Draw the currently-written triangle stream (the PixiJS land meshes).

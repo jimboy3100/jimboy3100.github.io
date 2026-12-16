@@ -819,44 +819,20 @@
                     '#ffffff'
                 );
 
-            var alpha =
-                1.0;
-
             /*
-             * Preserve explicit rgba() alpha.
-             * Hex colors remain full alpha exactly like Canvas strokeStyle.
+             * The colour's own alpha as Canvas strokeStyle draws it (#RGBA, #RRGGBBAA, rgba(), names):
+             * the one full-RGBA owner _lmPixiRgba (render-2d-pixi-ctx.js, cached). A colour it cannot read
+             * takes the opaque fallback, as its RGB does (#276 A2-GFX-06).
              */
-            if (
-                typeof gridColor ===
-                'string'
-            ) {
-                var alphaMatch =
-                    gridColor.match(
-                        /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i
-                    );
+            var full =
+                this._lmPixiRgba(
+                    gridColor
+                );
 
-                if (alphaMatch) {
-                    var parsedAlpha =
-                        Number(
-                            alphaMatch[1]
-                        );
-
-                    if (
-                        Number.isFinite(
-                            parsedAlpha
-                        )
-                    ) {
-                        alpha =
-                            Math.max(
-                                0,
-                                Math.min(
-                                    1,
-                                    parsedAlpha
-                                )
-                            );
-                    }
-                }
-            }
+            var alpha =
+                full
+                    ? full[3]!
+                    : 1.0;
 
             /*
              * gridScreenSpacing was already calculated by the WebGL LOD
