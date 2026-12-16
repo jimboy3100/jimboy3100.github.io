@@ -318,6 +318,9 @@
                     } else if (_dr && _dr._lmPixiOff) _lmRen = 'canvas';
                 } catch (eR) { }
                 var _lmNowMs = _lmCloseAt;
+                var _lmM = !_isPrivateServer && window.master ? window.master : null;
+                var _lmMasterTries = _lmM ? (Number(_lmM._unexpectedFails) || Number(_lmM._lmFindAttempts) || Number(_lmM._lmRealmTries) || 0) : 0;
+                var _lmMasterMax = _lmM && (_lmM._lmFindAttempts || 0) > 0 && !(_lmM._unexpectedFails || 0) ? 3 : 8;
                 var _lmConnEv: Record<string, string | number | string[]> = {
                     phase: _closePhase,
                     close: _lmCloseCls,
@@ -325,8 +328,8 @@
                     origin: _lmOrigin,
                     server: _lmSrvFam,
                     world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
-                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || 0)),
-                    max: this.serverType === 'deltio' ? 10 : 8,
+                    tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterTries || 0)),
+                    max: this.serverType === 'deltio' ? 10 : _lmMasterMax,
                     openS: _lmCloseOpenAt ? Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseOpenAt) / 1000))) : 0,
                     net: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'online',
                     vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible',
@@ -371,6 +374,28 @@
                     socket: (t && (t.currentTarget || t.target)) || this.socket || null,
                     clientOutdated: _lmOutdated
                 });
+                /* Keep world.reconnect-gave-up's event-time evidence in sync with master's own counters
+                 * (master resets _unexpectedFails before returning 'gave-up'). */
+                var _lmGaveEv = (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]> })._lmLastConnDiagEv;
+                if (this === window.legendmod && _lmGaveEv) {
+                    var _mNow = window.master;
+                    if (_lmMasterRecovery === 'gave-up') {
+                        if ((_mNow._lmFindAttempts || 0) >= 3) {
+                            _lmGaveEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmFindAttempts) || 3));
+                            _lmGaveEv['max'] = 3;
+                        } else if ((_mNow._lmRealmTries || 0) >= 1) {
+                            _lmGaveEv['tries'] = Math.max(1, Math.min(99, Number(_mNow._lmRealmTries) || 1));
+                            _lmGaveEv['max'] = 1;
+                        } else {
+                            _lmGaveEv['tries'] = 8;
+                            _lmGaveEv['max'] = 8;
+                        }
+                    } else if (_lmMasterRecovery === 'reconnect') {
+                        var _mTries = Number(_mNow._unexpectedFails) || Number(_mNow._lmFindAttempts) || Number(_mNow._lmRealmTries) || 0;
+                        if (_mTries > 0) _lmGaveEv['tries'] = Math.min(99, _mTries);
+                        if ((_mNow._lmFindAttempts || 0) > 0 && !(_mNow._unexpectedFails || 0)) _lmGaveEv['max'] = 3;
+                    }
+                }
             }
 
             /* ── Private server auto-reconnect with proper backoff ── */

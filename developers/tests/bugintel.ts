@@ -3300,6 +3300,69 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
     } catch (err) {
         check('#264 DCE-22 / DCE-21 end-to-end', false, String(err && (err as Error).stack || err));
     }
+    /* Real ws-lifecycle.js + lmStateTable: master reconnect give-up must preserve real attempt counts instead of 0. */
+    try {
+        const gCalls: Array<{ code: string; ev?: Record<string, unknown> }> = [];
+        const guardJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/lib-guard.js'), 'utf8');
+        const lcJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.js'), 'utf8');
+        const gCtx: Record<string, unknown> = {
+            console, Math, Date, Object, Array, Number, String, JSON,
+            setTimeout: () => 0, clearTimeout: () => { },
+            navigator: { onLine: true }, document: { visibilityState: 'visible' },
+            consoleMsgLM: '[LM]',
+            _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s),
+            _lmAddrHostIs: (_u: string, hosts: string[]) => Array.isArray(hosts) && hosts.indexOf('agar.io') >= 0, _lmAddrParts: () => ({ host: 'live-arena.agar.io', path: '' }), _lmHostOnly: () => 'live-arena.agar.io',
+            lmSetRecLive: () => { }, lmSetLegendWorld: () => { },
+            application: { _lmCancelPendingJoin: () => { }, showMenu: () => { } },
+            LM: { loginConfirmed: false }, LMEvents: { _has: () => false },
+            master: {
+                _unexpectedFails: 8, _lmFindAttempts: 0, _lmRealmTries: 0,
+                onDisconnect: function (this: Record<string, unknown>) {
+                    if (Number(this['_unexpectedFails']) >= 8) { this['_unexpectedFails'] = 0; return 'gave-up'; }
+                    if (Number(this['_lmFindAttempts']) >= 3) return 'gave-up';
+                    if (Number(this['_lmRealmTries']) >= 1) return 'gave-up';
+                    return 'reconnect';
+                }
+            },
+            window: null as unknown, legendmod: null as unknown
+        };
+        const gLm: Record<string, unknown> = {
+            ws: 'wss://live-arena.agar.io:443', serverType: 'agario', connectionIntegrity: true, integrity: true,
+            _connectSeq: 1, _connOpenTime: Date.now() - 200, _lmLastWorldUpdate: 0,
+            _lmConnState: 'connecting', _lmConnLog: ['connecting'],
+            _lmLastRxOp: 241, _lmLastTxOp: 255, clientKey: 0, play: false, cells: [], playerCells: [],
+            _lmND: { seq: 1, sent254: true, sent255: true, rx241: false, keyReady: false, worldApplied: false },
+            _clearKeepalives: () => { }, flushCellsData: () => { }, _lmClearServerCounts: () => { }, _lmMbMainLost: () => false
+        };
+        gCtx['legendmod'] = gLm; gCtx['window'] = gCtx;
+        gCtx['lmDiagCode'] = (code: string, _why?: string, _ctx?: unknown, ev?: Record<string, unknown>) => { gCalls.push(ev ? { code, ev } : { code }); };
+        gCtx['lmDiagBucketCount'] = (n: number) => String(n); gCtx['lmDiagBucketMs'] = (ms: number) => String(ms);
+        vm.runInNewContext(guardJs + '\n' + lcJs, gCtx);
+        // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8.
+        (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
+        const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
+        // Case 2: 3 findServer attempts exhausted -> tries=3, max=3.
+        gLm['_lmConnState'] = 'connecting';
+        gLm['_lmConnLog'] = ['connecting'];
+        (gCtx['master'] as Record<string, unknown>)['_unexpectedFails'] = 0;
+        (gCtx['master'] as Record<string, unknown>)['_lmFindAttempts'] = 3;
+        (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
+        const gu2 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
+        // Case 3: 1 realm refusal exhausted -> tries=1, max=1.
+        gLm['_lmConnState'] = 'connecting';
+        gLm['_lmConnLog'] = ['connecting'];
+        (gCtx['master'] as Record<string, unknown>)['_lmFindAttempts'] = 0;
+        (gCtx['master'] as Record<string, unknown>)['_lmRealmTries'] = 1;
+        (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
+        const gu3 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
+        check('#264 world.reconnect-gave-up reports real master attempt counts (8 fails, 3 findServer, 1 realm) instead of tries=0',
+            gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 &&
+            gu2?.ev?.['tries'] === 3 && gu2?.ev?.['max'] === 3 &&
+            gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 1,
+            { gu1: gu1?.ev, gu2: gu2?.ev, gu3: gu3?.ev });
+    } catch (errG) {
+        check('#264 world.reconnect-gave-up master attempt counts check ran', false, String(errG && (errG as Error).stack || errG));
+    }
     try {
         const wsStallCalls: Array<{ why: string; ev: Record<string, unknown> }> = [];
         let fakeNow = 100000;

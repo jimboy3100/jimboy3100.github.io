@@ -3790,8 +3790,8 @@
          * cell (_lm3dRoll: angle = distance / radius); the nick is printed on the ball and rolls with
          * it (_lm3dNick, the 3D label program on the label atlas), mass and every other label and
          * mark stay upright. The requested setting and what is drawn are kept apart: a frame the mode
-         * cannot draw (not PixiJS WebGL2, programs still linking or not linked, an ordered frame) is
-         * drawn classic as a whole and lm3dState tells why; the setting is never changed by it.
+         * cannot draw (not PixiJS WebGL2, programs still linking or not linked, no packed bodies) is
+         * drawn classic as a whole and lm3dState tells why (ordered frames draw 3D when bodies pack); the setting is never changed by it.
          * Off: one read of the setting per cell scene, no state, no orientation written or uploaded. */
         lm3dState(): LmLegend3dState {
             var N = this._lm3dN, f = this._jellyFrameId || 0, on = !!this._lm3dDrawnF && this._lm3dDrawnF === f;

@@ -520,6 +520,11 @@
             this.findServerTimer = null;
             this.backoffPeriod = 500;
             this._lmFindGaveUp = true;
+            var _fEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
+            if (_fEv) {
+                _fEv['tries'] = Math.max(1, Math.min(99, Number(this._lmFindAttempts) || 3));
+                _fEv['max'] = 3;
+            }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
             if (this._lmRealmTimer) { clearTimeout(this._lmRealmTimer); this._lmRealmTimer = null; }
             console.warn("[Master] No server found after 3 attempts");
@@ -992,6 +997,11 @@
             this.findServerTimer = null;
             this._lmFindGen = null;
             this._lmFindGaveUp = true;
+            var _rEv = self.legendmod && (self.legendmod as unknown as { _lmLastConnDiagEv?: Record<string, unknown> })._lmLastConnDiagEv;
+            if (_rEv) {
+                _rEv['tries'] = Math.max(1, Math.min(99, Number(this._lmRealmTries) || 1));
+                _rEv['max'] = 1;
+            }
             if (self.legendmod && typeof self.legendmod._lmConnTo === "function") self.legendmod._lmConnTo('gave-up', 'master gave up', 'reconnect-wait');
             ++this.connectionGeneration;
             this._lmShowRealmStopToast(!!(this.accessToken || this.context || window.loggedIn));
