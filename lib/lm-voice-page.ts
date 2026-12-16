@@ -593,7 +593,10 @@ interface Window {
         mesh.passphrase = spec.pass;
         reconnects = 0;
         lastError = '';
-        want = 'off';
+        // #246 userscript (legend-voice.user.js): its form listens as soon as the room is joined (the connection's
+        // open resumes this intent); the page waits for Listen. The microphone stays off until pressed in both.
+        var formEl = byId<HTMLFormElement>('vp-form');
+        want = formEl && formEl.getAttribute('data-listen-on-join') !== null ? 'listen' : 'off';
         connect();
     }
 
@@ -897,6 +900,13 @@ interface Window {
         bind('vp-leave-voice', leaveVoice);
         bind('vp-invite', copyInvite);
         bind('vp-unlock', function () { mesh.retryPlayback(); });
+        // the speaker volume of everyone (the userscript's panel has it; the page has one per person)
+        var speaker = byId<HTMLInputElement>('vp-volume');
+        if (speaker) {
+            var setSpeaker = function (): void { mesh.setOutputVolume(Number(speaker!.value) / 100); };
+            speaker.addEventListener('input', setSpeaker);
+            setSpeaker();
+        }
         var people = byId('vp-people');
         if (people) {
             people.addEventListener('click', function (ev) {
@@ -927,6 +937,11 @@ interface Window {
             status: function () { return statusKey; },
             connected: function () { return connected; }
         };
+        // the status and button texts again once the language file has arrived (a panel opened before it did)
+        var i18n = window.LMi18n;
+        if (i18n && typeof i18n.load === 'function') {
+            try { i18n.load(i18n.lang(), render); } catch (_) { }
+        }
         render();
     }
 
