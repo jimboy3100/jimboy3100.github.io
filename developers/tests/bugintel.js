@@ -889,7 +889,7 @@ async function senderChecks(mod, DatabaseSync) {
         const body = (gh.issues[0] || { body: '' }).body;
         const monitor = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
         check('#264 DCE-02 role: the role in control at the first occurrence comes from its owners (main, a multibox unit, the main connection spectating, -fullmap while Full Map is on); the server accepts the six words only; the issue body and the Monitor show it', J(roles) === J(['main', 'unit', 'spectator', 'main-fullmap', 'unit-fullmap']) && J(st) === J([202, 400, 202]) &&
-            /\| Role in control \(first sample[^|]*\| unit-fullmap \|/.test(body) && body.indexOf('Close code or category') < 0 && /ctx\['role'\] \|\| NA/.test(monitor), JSON.stringify({ roles, st, body: body.slice(0, 1500) }));
+            /\| Role in control \(first sample[^|]*\| unit-fullmap \|/.test(body) && body.indexOf('Close code or category') < 0 && /if \(ctx\['role'\]\) line\(dl, t\('d\.role'/.test(monitor), JSON.stringify({ roles, st, body: body.slice(0, 1500) }));
     }
     catch (err) {
         check('#264 DCE-02 role', false, String(err));
@@ -1233,7 +1233,7 @@ async function senderChecks(mod, DatabaseSync) {
         const codeOn = !byId('lm-bugs-create').disabled;
         /* #264 DCE-04: the details carry the evidence and say not available for the rest */
         const dd = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
-        const evid = /Reason or stage\|webgl2-failed/.test(dd) && /Role \(main player, multibox unit, Full Map\)\|not available/.test(dd) && /First-party stack\|not available/.test(dd);
+        const evid = /Reason or stage\|webgl2-failed/.test(dd) && !dd.includes('Role (main player, multibox unit, Full Map)') && /First-party stack\|not available/.test(dd);
         check('Bugs page actions: counts are incidents / without an issue / with an issue; nothing is sent before a row is chosen; a double click on Create GitHub issue sends one request to that incident\'s issue route (both buttons off meanwhile); a refusal shows in plain words with no reload; a created issue shows its number and reloads; a linked incident cannot be created again; Delete asks first (cancel sends nothing), sends delete, reloads and closes the details; an answer after a sign-out changes nothing', J(counts) === J(['2', '1', '1']) && before.hidden && before.posts === 0 && twice === 1 && /\/incidents\/aaaa\/issue$/.test(firstPost.url) && busyDisabled &&
             refused.reloads === 0 && refused.warn && /not set up on the server/.test(refused.text) && refused.enabled &&
             created.reloads === 1 && /#1234 created/.test(created.text) && !created.warn && linkedDisabled &&
@@ -1454,7 +1454,8 @@ async function senderChecks(mod, DatabaseSync) {
         await flush();
         rows()[0].click();
         pend[pend.length - 1].res({
-            incident: { ...inc('dce18', 9), kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', at: ['LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose'], stateDto: { subject: 'world', scope: 'affected-owner', life: 'playing', cfgAutoResp: 'on', cfgRender: 'webgl2' }, settings: { effective: { autoResp: false, fpsLimit: 120, cellPhysicsMode: 'liquid' }, nonDefault: { fpsLimit: 120, cellPhysicsMode: 'liquid' }, savedDiff: { autoResp: true } }, serverSchemaVersion: 2, reportSchema: 2, sampleBuild: '3.71', producer: 'LMexpress/engine/core/world/ws-lifecycle.js onClose' },
+            incident: { ...inc('dce18', 9), kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', at: ['LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose'], stateDto: { subject: 'world', scope: 'affected-owner', life: 'playing', cfgAutoResp: 'on', cfgRender: 'webgl2' }, settings: { effective: { autoResp: false, fpsLimit: 120, cellPhysicsMode: 'liquid' }, nonDefault: { fpsLimit: 120, cellPhysicsMode: 'liquid' }, savedDiff: { autoResp: true } }, serverSchemaVersion: 2, reportSchema: 2, sampleBuild: '3.71', producer: 'LMexpress/engine/core/world/ws-lifecycle.js onClose',
+                lead: { status: 'observed-local', finding: 'The client watchdog initiated this socket close.', next: 'Inspect the last valid world update and packet processing age.' } },
             schemaVersion: 2, minSchemaVersion: 1, diagnosticsRevision: 'dce-18', audit: [{ at: 1000, action: 'delete', detail: 'synthetic' }]
         });
         await flush();
@@ -1480,6 +1481,10 @@ async function senderChecks(mod, DatabaseSync) {
             dce18Labels.includes('Detection-site call chain') &&
             dce18Labels.includes('Exact TypeScript location') &&
             dce18Labels.includes('Root-cause evidence') &&
+            dce18Labels.includes('Next focused verification') &&
+            dce18Json.lead?.status === 'observed-local' &&
+            !dce18Labels.includes('Other caller chains') &&
+            !dce18Labels.includes('Player configuration JSON') &&
             dce18Labels.includes('Player settings JSON') &&
             copiedText === byId('lm-bugs-json').textContent &&
             byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.', JSON.stringify({ dce18Json, copiedLen: copiedText.length, act: byId('lm-bugs-act-status').textContent }));
@@ -1508,6 +1513,39 @@ async function senderChecks(mod, DatabaseSync) {
         post(999);
         const afterRetry = (bs.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'render.fallback', fn: '', text: '' })) || { occurrences: 0 }).occurrences;
         check('#254 volume: the batch ids kept for the duplicate test stay bounded (1000 batches, limit 100: 100 kept, the oldest gone), a retry of a recent batch is still counted once', ok === 1000 && rows === 100 && oldest > 'cap000000000000800' && before === 1000 && afterRetry === 1000, JSON.stringify({ ok, rows, oldest, before, afterRetry }));
+    }
+    /* #264 Actionable 01: a batch over the single-incident wire budget
+     * must shed only what is needed; do not strip the entire causal dossier. */
+    {
+        const c = senderContext();
+        c.run('legendmod = { serverType: "agario", play: true, isSocketOpen: function () { return true; }, socket: { readyState: 1 }, cells: [1], playerCells: [1] }; lmDiagSetEnabled(true);');
+        c.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "local-watchdog", server: "agario", world: "yes", tries: 0, max: 8, openS: 60, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        const full = c.run('lmDiagBuild()');
+        const fullBody = full ? JSON.parse(full.body) : null;
+        const reference = fullBody ? { ...fullBody } : null;
+        if (reference)
+            delete reference.configuration;
+        const tightCap = reference ? JSON.stringify(reference).length - 1 : 0;
+        const tight = tightCap > 0 ? c.run('LM_DIAG_MAX_BYTES=' + tightCap + '; lmDiagBuild()') : null;
+        const tightBody = tight ? JSON.parse(tight.body) : null;
+        const before = fullBody?.incidents[0] || {}, after = tightBody?.incidents[0] || {};
+        check('#264 actionable: wire-budget trimming preserves state and episode evidence instead of removing the entire diagnostic dossier at once', !!full && !!tight && tight.body.length <= tightCap && !!before['state'] && !!after['state'] &&
+            !!before['ev'] && !!after['ev'] && after['src'] === 'world.closed-abnormal', { cap: tightCap, full: full?.body.length, tight: tight?.body.length, before: Object.keys(before), after: Object.keys(after) });
+    }
+    {
+        const evidence = (origin) => [{ ev: { origin, close: 'abnormal', server: 'agario', phase: 'active' }, n: 1, build: '3.710', first: 1, last: 2 }];
+        const old = mod.actionableLead('world.closed-abnormal', 'symptom-only', []);
+        const local = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-watchdog'));
+        const overflow = mod.actionableLead('world.closed-abnormal', 'complete', evidence('local-overflow'));
+        const remote = mod.actionableLead('world.closed-abnormal', 'complete', evidence('remote-or-net'));
+        const throwSite = mod.actionableLead('caught.render', '', [], { kind: 'caught-exception', exceptionFrames: ['LMexpress/engine/core/render/render-frame.js:10:2 render'] });
+        const stall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 300, measuredMs: 210, unattributedMs: 90, confidence: 'medium', contributors: { render: 210 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 210, exclusiveMs: 210, overlapMs: 210 }] });
+        check('#264 actionable: validated source fields produce specific investigation paths; historical and remote-network evidence never assert an unobserved root cause', old.status === 'insufficient' && /current v3/.test(old.next) &&
+            local.status === 'observed-local' && /watchdog initiated/.test(local.finding) &&
+            overflow.status === 'observed-local' && /overflow/.test(overflow.finding) &&
+            remote.status === 'observed-boundary' && /cannot identify server versus network/.test(remote.finding) &&
+            throwSite.status === 'captured-exception' && stall.status === 'measured-operation' &&
+            /not proof/.test(stall.finding), { old, local, overflow, remote, throwSite, stall });
     }
     await closingAuditChecks(mod, DatabaseSync);
 }

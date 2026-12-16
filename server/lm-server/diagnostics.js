@@ -60,6 +60,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.safeErrorText = safeErrorText;
 exports.cleanEvidence = cleanEvidence;
+exports.actionableLead = actionableLead;
 exports.addEvidence = addEvidence;
 exports.addEvidenceOther = addEvidenceOther;
 exports.evidenceText = evidenceText;
@@ -623,6 +624,59 @@ function cleanEvidence(src, raw) {
     return out;
 }
 const evidenceShape = (ev) => EVIDENCE_SHAPE.filter(k => ev[k] !== undefined).map(k => k + '=' + String(ev[k])).join(',');
+function actionableLead(src, evidenceState, samples, stackSample, freezeSummary) {
+    if (stackSample?.exceptionFrames?.length)
+        return {
+            status: 'captured-exception',
+            finding: 'A first-party throwing stack was captured. This identifies the failing code location, not necessarily its upstream cause.',
+            next: 'Use the captured stack and exact matching build artifact to reproduce the exception in the owning offline regression test.'
+        };
+    if (freezeSummary?.topScopes?.length) {
+        const measured = freezeSummary.topScopes.slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
+        if (measured && measured.exclusiveMs > 0)
+            return {
+                status: 'measured-operation',
+                finding: 'A slow operation was measured at ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms exclusive overlap). The operation is a measured contributor, not proof of the upstream cause.',
+                next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
+            };
+    }
+    const last = samples.reduce((best, sample) => !best || sample.last > best.last ? sample : best, null);
+    if (!last || !evidenceState || evidenceState === 'symptom-only')
+        return {
+            status: 'insufficient',
+            finding: 'Only the symptom is known; no validated per-episode cause evidence was retained.',
+            next: 'Obtain a report from a current v3 client and verify its evidence, pre-cleanup state, operation episode, and build revision survive API ingestion. Historical evidence cannot be reconstructed.'
+        };
+    if (/^world\.(closed-abnormal|refused|reconnect-gave-up)$/.test(src)) {
+        const origin = last.ev['origin'];
+        if (origin === 'local-watchdog' || origin === 'local-overflow')
+            return {
+                status: 'observed-local',
+                finding: origin === 'local-watchdog'
+                    ? 'The client watchdog initiated this socket close. Its trigger is observed; why world updates stopped is still unknown.'
+                    : 'The client detected a protocol queue overflow and initiated this socket close. The upstream source of the backlog is not established.',
+                next: origin === 'local-watchdog'
+                    ? 'Compare last valid world-update age, connection phase, visibility, and measured packet/main-thread stalls before the watchdog fired.'
+                    : 'Inspect the protocol queue bound, packet processing age, and last valid world update in a focused offline overload fixture.'
+            };
+        return {
+            status: 'observed-boundary',
+            finding: 'The browser observed a game WebSocket closure (origin=' + String(origin || 'unknown') + '). No confirmed client watchdog/overflow trigger is present. Code 1006 cannot identify server versus network.',
+            next: 'Correlate the close class, open duration, last valid world-update age, network/visibility flags and retry outcome with any independently available server-side logs.'
+        };
+    }
+    if (src === 'render.fallback' || src === 'render.context-lost')
+        return {
+            status: 'observed-boundary',
+            finding: 'The renderer reported a transition with cause=' + String(last.ev['cause'] || 'unknown') + '. This identifies the failing stage, not the underlying GPU/driver cause.',
+            next: 'Replay the reported renderer transition and fallback reason in the focused PixiJS offline fixture, preserving the original backend.'
+        };
+    return {
+        status: 'observed-boundary',
+        finding: 'Validated episode evidence is available for this failure boundary (' + src + '); the upstream cause is not yet demonstrated.',
+        next: 'Reproduce the registered producer condition using the latest episode sample and matching source revision; compare a healthy case.'
+    };
+}
 const EVIDENCE_MAX = 6;
 function parseEvidence(json) {
     try {
@@ -2444,6 +2498,7 @@ function createDiagnostics(db, opts) {
                     : !at.length ? 'missing'
                         : (r.cls === 'first' && stackRefLen > 0 && metaInfo.stackTotal > stackRefLen) ? 'truncated'
                             : 'observed';
+        const lead = actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
         const quality = {
             message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
             stack: qualityStack,
@@ -2462,7 +2517,7 @@ function createDiagnostics(db, opts) {
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
             settings: settingsSnap, configHash: metaInfo.configHash, configuration,
             metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: exports.SCHEMA_VERSION,
-            quality, differential,
+            quality, differential, lead,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
             producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evView,
@@ -2669,7 +2724,6 @@ function createDiagnostics(db, opts) {
         const versionSearch = sample ? 'https://github.com/' + exports.ISSUE_REPOSITORY + '/search?q=%22Version+' + encodeURIComponent(sample) + '%22&type=commits' : '';
         const envs = Object.keys(v.environments).sort((a, b) => (v.environments[b] || 0) - (v.environments[a] || 0)).slice(0, 5)
             .map(k => codeSafe(k) + ': ' + (v.environments[k] || 0)).join(', ');
-        const renderers = Object.keys(v.environments).map(k => k.split('/')[3] || '').filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
         const code = r.cls === 'code' ? exports.DIAG_CODES[r.src] : undefined;
         /* #264 DCE-13: the newest evidence sample, and every sample as one line */
         const lastEv = v.evidence.slice().sort((a, b) => b.last - a.last)[0]?.ev;
@@ -2691,6 +2745,8 @@ function createDiagnostics(db, opts) {
         const stackS = v.stackSample;
         const freezeS = v.freezeSummary;
         const dossierRows = [
+            field('Diagnostic evidence status', codeSafe(v.lead.status)),
+            field('What the evidence establishes', codeSafe(v.lead.finding)),
             ...(v.metaBuild && v.metaBuild !== sample ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
             ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
@@ -2700,16 +2756,9 @@ function createDiagnostics(db, opts) {
             ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto[k]).join(', ')) + metaTag)] : []),
             ...(v.settings ? [field('Player settings snapshot', codeSafe(Object.keys(v.settings.effective).length + ' safe settings captured' + (v.settings.coverage ? ' (' + v.settings.coverage.included + '/' + v.settings.coverage.schemaKeys + ' keys)' : '') + (v.settings.nonDefault && Object.keys(v.settings.nonDefault).length ? '; customized: ' + Object.keys(v.settings.nonDefault).map(k => k + '=' + String(v.settings.nonDefault[k])).join(', ') : '') + (v.settings.savedDiff && Object.keys(v.settings.savedDiff).length ? '; saved!=effective: ' + Object.keys(v.settings.savedDiff).map(k => k + '=' + String(v.settings.savedDiff[k])).join(', ') : '') + (v.configuration ? '; private full config sections stored in Monitor only' : '')) + metaTag)] : []),
             field('Evidence quality matrix', 'msg=' + v.quality.message + ', stack=' + v.quality.stack + ', evidence=' + v.quality.evidence + ', state=' + v.quality.stateDto + ', decision=' + v.quality.decision + ', map=' + v.quality.sourceMap),
-            field('Healthy-vs-failed differential', codeSafe(v.differential))
+            ...(v.differential && !v.differential.startsWith('unavailable') ? [field('Healthy-vs-failed differential', codeSafe(v.differential))] : [])
         ];
-        const howTo = first
-            ? 'Open ' + (place0 && place0.module ? codeSafe(place0.module.replace(/:(\d+):\d+$/, '')) + ' near line ' + codeSafe(place0.module.split(':')[1] || '') + (place0.ts ? ' (its source: ' + codeSafe(place0.ts) + ')' : '')
-                : codeSafe(r.src) + (top ? ' near line ' + top[2] : '')) + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
-            : r.cls === 'code'
-                ? 'Find the call lmDiagCode(\'' + codeSafe(r.src) + '\'' + (r.fn ? ', \'' + codeSafe(r.fn) + '\'' : '') + ') in the source (LM_DIAG_CODES in private-rooms.ts lists the owners); its comment there names the condition. Reproduce that condition offline with the owner\'s existing node test.'
-                : r.cls === 'resource'
-                    ? 'Check which ' + codeSafe(r.src) + ' element of kind ' + codeSafe(r.fn || '?') + ' the builds above load (an "external" file is not ours; a first-party file may be missing from the release or blocked by the Content Security Policy).'
-                    : 'Not ours to fix unless it repeats with a Legend Mod frame: compare the builds and environments above.';
+        const howTo = codeSafe(v.lead.next);
         return [
             '<!-- ' + marker + ' -->',
             'Automatic report of the Legend Mod diagnostics (opt-in players only), created after an admin chose it in the Monitor. Machine-owned summary; the values below are untrusted client data.',
@@ -2751,7 +2800,6 @@ function createDiagnostics(db, opts) {
             field('Affected builds (occurrences)', builds.map(b => codeSafe(b) + ': ' + (v.builds[b] || 0)).join(', ')),
             field('Build of the first sample', codeSafe(sample)),
             field('Browser / OS / device / renderer (reports)', envs),
-            field('Renderer backends', renderers),
             field('Game mode / state / tab visibility (first sample)', ctxOf('mode') ? codeSafe(ctxOf('mode')) + ' / ' + codeSafe(ctxOf('state') || NA) + ' / ' + codeSafe(ctxOf('vis') || NA) : ''),
             field('Contexts seen (reports)', contexts),
             field('Role in control (first sample; main, unit, spectator, -fullmap: Full Map on)', codeSafe(ctxOf('role'))),
@@ -2760,9 +2808,8 @@ function createDiagnostics(db, opts) {
             '### How often',
             '| | |', '|---|---|',
             field('Occurrences / reports / reporting sessions in 24 h', v.occurrences + ' / ' + v.reports + ' / ' + v.reportingSessions24h + ' (opt-in reports only, not a count of affected players; sessions are random short-lived ids, not people)'),
-            field('Players', NA + ' (never counted: no player identity is collected)'),
             field('First seen / last seen', new Date(r.first_seen).toISOString() + ' / ' + new Date(r.last_seen).toISOString()),
-            field('Variants (merged incidents)', v.members ? v.members + ' merged: ' + v.memberIds.join(', ') + ' (own occurrences ' + v.ownOccurrences + ')' : 'none'),
+            ...(v.members ? [field('Variants (merged incidents)', v.members + ' merged: ' + v.memberIds.join(', ') + ' (own occurrences ' + v.ownOccurrences + ')')] : []),
             '',
             '### Message and first-party stack',
             ...((first || (r.cls === 'code' && v.at.length > 0))

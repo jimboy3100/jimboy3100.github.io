@@ -2924,9 +2924,41 @@ function lmDiagBuild(): LmDiagBatch | null {
                 if (body.length <= LM_DIAG_MAX_BYTES) return { id: id, body: body, parts: parts, dropped: dropped };
             }
             if (incidents[0]) {
+                /* Do not discard every diagnostic field at once. For a rare oversized
+                 * single incident, remove only as much as the wire cap requires.
+                 * Exception stacks are the strongest code-location evidence, freeze
+                 * measurements are the strongest stall evidence, and a connection
+                 * state's phase/guard is more useful than its detection-site stack.
+                 * The registered typed event and safe episode evidence always remain. */
                 var slim = incidents[0] as Record<string, unknown>;
-                delete slim['ops']; delete slim['state']; delete slim['decision']; delete slim['stackSample']; delete slim['freezeSummary'];
-                body = encodeBatch([slim], undefined, wireVer >= 3 && cfgPair ? cfgPair.hash : undefined, undefined);
+                var isPerf = slim['src'] === 'perf.long-task' || slim['src'] === 'world.stall';
+                var sample = slim['stackSample'] as { kind?: string } | undefined;
+                var hasThrow = !!sample && sample.kind === 'caught-exception';
+                var trimOrder = isPerf
+                    ? ['stackSample', 'ops', 'decision', 'state', 'freezeSummary']
+                    : hasThrow
+                        ? ['freezeSummary', 'ops', 'decision', 'state', 'stackSample']
+                        : ['freezeSummary', 'stackSample', 'ops', 'decision', 'state'];
+                for (var ti = 0; ti < trimOrder.length && body.length > LM_DIAG_MAX_BYTES; ti++) {
+                    var tk = trimOrder[ti]!;
+                    if (tk === 'state' && slim['state'] && typeof slim['state'] === 'object') {
+                        /* State DTO fields are individually validated by the receiver.
+                         * Drop redundant configuration first, preserving the affected
+                         * owner's lifecycle, socket state and last world age when possible.
+                         * Copy first: the wire must not mutate the retained local sample. */
+                        var stateSlim = Object.assign({}, slim['state']) as Record<string, unknown>;
+                        slim['state'] = stateSlim;
+                        var stateDrop = ['cfgChat', 'cfgHighDpi', 'cfgPhysics', 'cfgWebgl2', 'cfgRender',
+                            'cfgMbAutoResp', 'cfgAutoResp', 'mbUnitsB', 'fullMap', 'ren', 'cellsB', 'ownCellsB', 'vis', 'mode'];
+                        for (var si = 0; si < stateDrop.length && body.length > LM_DIAG_MAX_BYTES; si++) {
+                            delete stateSlim[stateDrop[si]!];
+                            body = encodeBatch([slim], undefined, wireVer >= 3 && cfgPair ? cfgPair.hash : undefined, undefined);
+                        }
+                        if (body.length <= LM_DIAG_MAX_BYTES) break;
+                    }
+                    delete slim[tk];
+                    body = encodeBatch([slim], undefined, wireVer >= 3 && cfgPair ? cfgPair.hash : undefined, undefined);
+                }
             }
             if (body.length > LM_DIAG_MAX_BYTES) return null;
             return { id: id, body: body, parts: parts, dropped: dropped, ...(wireVer >= 3 && cfgPair ? { configHash: cfgPair.hash, configuration: cfgPair.config } : {}) };
