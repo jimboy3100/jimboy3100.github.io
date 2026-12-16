@@ -7163,6 +7163,24 @@
     "ja": "",
     "it": ""
   },
+  "site.monitor.history.bugs.d.unkResource": {
+    "en": "Resource error event carries no HTTP status code, response body, or call stack; online/offline reflects navigator.onLine at event time.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
   "site.monitor.history.bugs.d.unkBuild": {
     "en": "Release commit unverified; classic build emits built .js line numbers only (no TS line map).",
     "el": "",

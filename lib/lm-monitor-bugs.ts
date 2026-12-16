@@ -42,7 +42,7 @@
         status: string; component: string; severity?: string; candidate?: boolean; issue?: number | null; publish?: string;
         at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
         sampleContext?: string; contexts?: Record<string, number>; expected?: string; observed?: string;
-        resourceAsset?: string; resourceStage?: string;
+        resourceAsset?: string; resourcePolicy?: string; resourceStage?: string;
         releaseCommit?: string; sourceMapping?: string;
         errType?: string; stackTotal?: number; cause?: string[]; ops?: string[];
         stackSample?: StackSample | null;
@@ -468,7 +468,7 @@
         const isCode = i.cls === 'code';
         const frames = Array.isArray(i.at) ? i.at : [];
         const srvSchema = i.serverSchemaVersion || serverDiagMeta.schemaVersion || 1;
-        const incSchema = i.reportSchema || ((i.ops && i.ops.length) || i.stateDto || i.decision || i.metaBuild ? 2 : 1);
+        const incSchema = i.reportSchema || ((i.configuration || i.stackSample || i.freezeSummary) ? 3 : ((i.ops && i.ops.length) || i.stateDto || i.decision || i.metaBuild) ? 2 : 1);
         const provParts = [
             'Monitor: dce-25-a7',
             'API schema: v' + String(srvSchema) + (serverDiagMeta.diagnosticsRevision ? ' (' + serverDiagMeta.diagnosticsRevision + ')' : ''),
@@ -615,7 +615,7 @@
         for (const part of (i.sampleContext || '').split(',')) { const kv = part.split('='); if (kv[0] && kv[1]) ctx[kv[0]] = kv[1]; }
         line(dl, t('d.context', 'Mode / state / tab'), ctx['mode'] ? ctx['mode'] + ' / ' + (ctx['state'] || NA) + ' / ' + (ctx['vis'] || NA) : NA);
         if (i.kind === 'resource') {
-            line(dl, 'Registered static asset', i.resourceAsset || NA);
+            line(dl, 'Registered static asset', i.resourceAsset ? i.resourceAsset + (i.resourcePolicy ? ' (' + i.resourcePolicy + ')' : '') : NA);
             line(dl, 'Resource relation / browser network status', i.resourceStage || NA);
             if (!i.resourceAsset && ctx['by']) line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by']);
         }
@@ -752,8 +752,9 @@
                 : i.src === 'world.stall' ? t('d.unkWorldStall', 'World update gap; separating server pause, transport queueing, and main-thread freeze requires paired packet and profiler evidence.')
                     : (first || hasExc) && !pin ? t('d.unkBuild', 'Release commit unverified; source lines refer to built .js output.')
                         : (first || hasExc) ? (unknownHasTsLine ? t('d.unkFirstMapped', 'Cause must be verified offline; release TypeScript line:column map is attached.') : t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).'))
-                            : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
-                                : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
+                            : i.kind === 'resource' ? t('d.unkResource', 'Resource error event carries no HTTP status code, response body, or call stack; online/offline reflects navigator.onLine at event time.')
+                                : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
+                                    : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
         line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
         /* #264 DCE-18: collapsible complete sanitized diagnostic JSON dossier */
         const stateSettings: Record<string, string> = {};
@@ -805,7 +806,7 @@
                 producer: i.producer || '',
                 missingReason: frames.length || hasExc || hasDet ? '' : missingStackReason
             },
-            resource: i.kind === 'resource' ? { asset: i.resourceAsset || '', stage: i.resourceStage || '' } : null,
+            resource: i.kind === 'resource' ? { asset: i.resourceAsset || '', policy: i.resourcePolicy || '', stage: i.resourceStage || '' } : null,
             freezeSummary: i.freezeSummary || null,
             freezeScopePlaces: i.freezeScopePlaces || [],
             state: Object.keys(stateRuntime).length ? stateRuntime : null,

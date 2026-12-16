@@ -1954,7 +1954,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
      * the last parse is reused, so a burst costs a string compare per error, not a stack parse */
     var raw = kind + '\u0000' + String(msg == null ? '' : msg).slice(0, 300) + '\u0000' + String(file == null ? '' : file).slice(0, 300) + '\u0000' + line +
         '\u0000' + String(stack == null ? '' : stack).slice(0, 4000) + '\u0000' + String(tag == null ? '' : tag) + '\u0000' + host;
-    if (kind === 'resource') raw += '\\u0000' + String(by || '');
+    if (kind === 'resource') raw += '\u0000' + String(by || '');
     var last = lmErrorGroupMemo.last;
     if (last && last.raw === raw) {
         var lg = store.byKey[last.key];

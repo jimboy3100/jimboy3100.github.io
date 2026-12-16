@@ -57,7 +57,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_ASSETS = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RECOVERABLE_RESOURCE_ASSETS = exports.OPTIONAL_RESOURCE_ASSETS = exports.RESOURCE_ASSETS = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_CONFIG_BYTES = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.MIN_SCHEMA_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.safeErrorText = safeErrorText;
 exports.cleanEvidence = cleanEvidence;
 exports.actionableLead = actionableLead;
@@ -334,6 +334,33 @@ exports.RESOURCE_ASSETS = Object.freeze({
 function resourceAssetOf(ctx) {
     const match = /(?:^|,)by=(asset-[A-Za-z0-9_-]+)(?:,|$)/.exec(ctx);
     return match && match[1] && Object.prototype.hasOwnProperty.call(exports.RESOURCE_ASSETS, match[1]) ? match[1] : '';
+}
+exports.OPTIONAL_RESOURCE_ASSETS = Object.freeze([
+    'asset-DisMojiPicker', 'asset-ProLicenceUsersTableJS', 'asset-agar-versions', 'asset-button-hover',
+    'asset-camera-skins', 'asset-chat-translation', 'asset-copy-tools',
+    'asset-core-01', 'asset-core-02', 'asset-core-03', 'asset-core-04', 'asset-core-05',
+    'asset-core-06', 'asset-core-07', 'asset-core-08', 'asset-core-09', 'asset-core-10',
+    'asset-core-11', 'asset-core-12', 'asset-core-13', 'asset-core-14', 'asset-core-15',
+    'asset-dyinglight', 'asset-effects', 'asset-foggy', 'asset-leaderboard-skins',
+    'asset-lm-web-analytics', 'asset-mergetimer', 'asset-post-boot', 'asset-promo',
+    'asset-quadtree', 'asset-shop-loader', 'asset-skin-changer', 'asset-skinregistry',
+    'asset-skinresolver', 'asset-voice-chat', 'asset-voice-core', 'asset-voice-room', 'asset-wasm_quadtree'
+]);
+exports.RECOVERABLE_RESOURCE_ASSETS = Object.freeze([
+    'asset-bootstrap-3-4-1-min', 'asset-bootstrap-colorpicker-min',
+    'asset-perfect-scrollbar-jquery-min', 'asset-rangeslider-min',
+    'asset-switchery-min', 'asset-toastr-min'
+]);
+const OPTIONAL_RESOURCE_SET = new Set(exports.OPTIONAL_RESOURCE_ASSETS);
+const RECOVERABLE_RESOURCE_SET = new Set(exports.RECOVERABLE_RESOURCE_ASSETS);
+function resourcePolicyOf(assetId) {
+    if (!assetId || !Object.prototype.hasOwnProperty.call(exports.RESOURCE_ASSETS, assetId))
+        return '';
+    if (OPTIONAL_RESOURCE_SET.has(assetId))
+        return 'optional';
+    if (RECOVERABLE_RESOURCE_SET.has(assetId))
+        return 'recoverable';
+    return 'required';
 }
 const EXT_SOURCES = Object.freeze(['extension', 'userscript', 'other-origin', 'cross-origin']);
 const RESOURCE_SOURCES = Object.freeze(['img', 'script', 'link', 'audio', 'video', 'source', 'iframe', 'other']);
@@ -2732,8 +2759,14 @@ function createDiagnostics(db, opts) {
                             : 'observed';
         const assetId = r.cls === 'resource' ? r.fn.split(':')[1] || '' : '';
         const resourceAsset = Object.prototype.hasOwnProperty.call(exports.RESOURCE_ASSETS, assetId) ? exports.RESOURCE_ASSETS[assetId] || '' : '';
+        const resourcePolicy = resourcePolicyOf(assetId);
         const resourceStage = r.cls === 'resource' ? /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/.exec(r.sample_ctx || '')?.[1] || '' : '';
-        const lead = r.cls === 'resource' ? { status: 'observed-boundary', finding: resourceAsset ? 'A registered static resource failed to load; this does not establish HTTP status or a gameplay defect.' : 'A resource error was observed; the resource identity is unavailable.', next: resourceAsset ? 'Inspect the registered asset at the matching release and the observed loader stage.' : 'Reproduce with a current collector and check the resource category and loader evidence.' } : actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
+        const offlineHint = /-offline$/.test(resourceStage) ? ' Event recorded while navigator.onLine was false (client network offline), not proof of a missing server file.' : '';
+        const resourceFinding = !resourceAsset ? 'A resource error was observed; the resource identity is unavailable.' + offlineHint
+            : resourcePolicy === 'optional' ? 'An optional registered static resource failed to load (fallback/degraded path exists); this does not establish HTTP status or a gameplay defect.' + offlineHint
+                : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
+                    : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint;
+        const lead = r.cls === 'resource' ? { status: 'observed-boundary', finding: resourceFinding, next: resourceAsset ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.' : 'Reproduce with a current collector and check the resource category and loader evidence.' } : actionableLead(r.src, evView.evidenceState, evView.evidence, stackSample, metaInfo.freezeSummary);
         const quality = {
             message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
             stack: qualityStack,
@@ -2752,7 +2785,7 @@ function createDiagnostics(db, opts) {
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
             settings: settingsSnap, configHash: metaInfo.configHash, configuration,
             metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: exports.SCHEMA_VERSION,
-            quality, differential, lead, resourceAsset, resourceStage,
+            quality, differential, lead, resourceAsset, resourcePolicy, resourceStage,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
             producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evView,
@@ -3024,16 +3057,17 @@ function createDiagnostics(db, opts) {
             field('Module file:line:column (built .js)', moduleAt),
             field('TypeScript source', tsAt),
             field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn.split(':')[0] || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(v.resourceAsset ? NA : ctxOf('by') || NA) : ''),
-            ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset || NA)), field('Resource relation / browser network status', codeSafe(v.resourceStage || NA))] : []),
+            ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset ? v.resourceAsset + (v.resourcePolicy ? ' (' + v.resourcePolicy + ')' : '') : NA)), field('Resource relation / browser network status', codeSafe(v.resourceStage || NA))] : []),
             ...(/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(r.src)
                 ? [field('Close code or category / attempt / next step', !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
                         : codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)))]
                 : []),
             field('Producer (registered code site, not a stack)', v.producer ? codeSafe(v.producer) + (pin && v.producer.split(' ')[0] ? ' (' + fileLink(v.producer.split(' ')[0] || '') + ')' : '') : ''),
-            field('What is unknown / evidence limits', r.src === 'perf.long-task' ? 'Browser Long Tasks API exposes duration & visibility only (not the blocking JS function without an opt-in profiler trace)'
-                : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(r.src) ? 'WebSocket close 1006 is an abnormal closure (network drop, proxy, or remote abort) and is not proof of server refusal; client telemetry cannot observe server internals'
-                    : first && !pin ? 'Release commit not resolved; lines refer to the built file of build ' + codeSafe(sample || '?') + ' and TypeScript line mapping is unavailable'
-                        : first ? 'Exact cause must be verified offline; first-party frame lines follow classic build output (no TS line map)' : 'Counted boundary event; full runtime state outside registered schema fields is unavailable'),
+            field('What is unknown / evidence limits', r.cls === 'resource' ? 'Resource load error events carry no HTTP status code, response body, or call stack; online/offline tag reflects navigator.onLine at event time, and source mapping is not applicable.'
+                : r.src === 'perf.long-task' ? 'Browser Long Tasks API exposes duration & visibility only (not the blocking JS function without an opt-in profiler trace)'
+                    : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(r.src) ? 'WebSocket close 1006 is an abnormal closure (network drop, proxy, or remote abort) and is not proof of server refusal; client telemetry cannot observe server internals'
+                        : first && !pin ? 'Release commit not resolved; lines refer to the built file of build ' + codeSafe(sample || '?') + ' and TypeScript line mapping is unavailable'
+                            : first ? 'Exact cause must be verified offline; first-party frame lines follow classic build output (no TS line map)' : 'Counted boundary event; full runtime state outside registered schema fields is unavailable'),
             ...dossierRows,
             ...evidenceRows,
             '',

@@ -834,32 +834,136 @@ async function senderChecks(mod, DatabaseSync) {
     catch (err) {
         check('#264 DCE-02/03 reasons, resource kinds and the new codes', false, String(err));
     }
-    /* #278: fixed resource identity survives existing schema, private/unknown paths do not. */
+    /* #278: fixed resource identity survives existing schema, private/unknown paths do not; policy & offline/v3 render checks. */
     try {
         const c = senderContext();
         c.run('lmDiagSetEnabled(true);');
         const base = 'https://www.legendmod.ml/LMexpress/modules/ui/';
-        for (const file of [base + 'menu.js?secret=private', base + 'effects.js', base + 'private-player.js', 'https://external.invalid/menu.js']) {
+        for (const file of [base + 'menu.js?secret=private', base + 'effects.js', base + 'effects.js', base + 'private-player.js', 'https://external.invalid/menu.js']) {
             c.run('lmNoteErrorGroup("resource","",' + JSON.stringify(file) + ',0,"","LINK",Date.now(),"preload-online")');
         }
+        /* offline vs online distinction for same registered asset keeps distinct local groups */
+        c.run('lmNoteErrorGroup("resource","", ' + JSON.stringify(base + 'menu.js') + ',0,"","LINK",Date.now(),"preload-offline")');
+        c.run('lmNoteErrorGroup("resource","", "https://www.legendmod.ml/LMexpress/engine/bundle/core-02.js",0,"","SCRIPT",Date.now(),"script-online")');
+        c.run('lmNoteErrorGroup("resource","", "https://www.legendmod.ml/LMexpress/vendor/toastr.min.js",0,"","SCRIPT",Date.now(),"script-online")');
         const wire = JSON.parse(c.run('lmDiagBuild()').body);
         const registry = JSON.parse(String(c.run('JSON.stringify(LM_DIAG_RESOURCE_ASSETS)')));
         const srv = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c.clock });
-        const post = (v, batchId, incidents) => srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'resource-test', body: JSON.stringify({ v, batchId, session: 'sessionasset001', build: '3.710', env: { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' }, incidents }) }).status;
+        const post = (v, batchId, incidents) => srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'resource-test-' + batchId, body: JSON.stringify({ v, batchId, session: 'sessionasset001', build: '3.710', env: { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' }, incidents }) }).status;
         const clean = wire.incidents.map(x => ({ kind: x['kind'], cls: x['cls'], src: x['src'], why: x['why'], ctx: x['ctx'], n: x['n'] }));
         const ok = [1, 2, 3].every(v => post(v, 'resourcebatch000' + v, clean) === 202);
         const id = (fn) => mod.incidentId({ kind: 'resource', cls: 'resource', src: 'link', fn, text: '' });
+        const idScript = (fn) => mod.incidentId({ kind: 'resource', cls: 'resource', src: 'script', fn, text: '' });
         const view = srv.view(id('script:asset-menu'));
+        const viewEffects = srv.view(id('script:asset-effects'));
+        const viewCore2 = srv.view(idScript('script:asset-core-02'));
+        const viewToastr = srv.view(idScript('library:asset-toastr-min'));
+        /* Offline sample on dedicated store preserves preload-offline note in view lead & issue body */
+        const srvOff = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c.clock });
+        const offInc = wire.incidents.find((x) => String(x['ctx'] || '').includes('stage=preload-offline'));
+        const offOk = !!offInc && srvOff.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'resource-offline', body: JSON.stringify({ v: 3, batchId: 'resoffline000001', session: 'sessionoffline1', build: '3.710', env: { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: offInc['kind'], cls: offInc['cls'], src: offInc['src'], why: offInc['why'], ctx: offInc['ctx'], n: offInc['n'] }] }) }).status === 202;
+        const viewOff = srvOff.view(id('script:asset-menu'));
+        const ghOff = fakeGithub();
+        await srvOff.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id('script:asset-menu') + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, ghOff);
         const bad = post(3, 'resourcebatchbad1', [{ kind: 'resource', cls: 'resource', src: 'link', why: 'script', ctx: 'by=asset-private-player,stage=preload-offline', n: 1 }]);
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/engine/bundle/revision.json'), 'utf8'));
         const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
         const preloads = Array.from(page.matchAll(/<link rel="preload" as="script" href="https:\/\/www\.legendmod\.ml\/([^"]+)">/g)).map(m => m[1]);
         const staticScripts = Array.from(page.matchAll(/<script\b[^>]*\bsrc="https:\/\/www\.legendmod\.ml\/([^"?#]+)"/g)).map(m => m[1]);
-        check('#278 registered resource identity, legacy wire compatibility, category-only fallback and manifest parity', ok && bad === 202 && clean.length === 4 && !!view && view.resourceAsset === 'LMexpress/modules/ui/menu.js' &&
+        const polFnM = /function lmScriptPolicy[\s\S]*?return 'required';\s*\}/.exec(page);
+        const lmScriptPolicy = polFnM ? vm.runInNewContext('(' + polFnM[0] + ')') : null;
+        const dataOptSet = new Set(Array.from(page.matchAll(/<script\b([^>]*)>/g)).map(x => x[1] || '').filter(a => /data-optional/.test(a)).map(a => /src="https:\/\/(?:www\.)?legendmod\.ml\/([^"?#]+)"/.exec(a)?.[1] || '').filter(Boolean));
+        const expOpt = [], expRec = [];
+        for (const [aid, rel] of Object.entries(mod.RESOURCE_ASSETS || {})) {
+            const p = dataOptSet.has(rel) ? 'optional' : (lmScriptPolicy ? lmScriptPolicy('www.legendmod.ml', '/' + rel) : 'required');
+            if (p === 'optional')
+                expOpt.push(aid);
+            else if (p === 'recoverable')
+                expRec.push(aid);
+        }
+        /* Monitor DOM render: v3 missing state vs v3 resource vs v1 historical report */
+        const mEl = () => {
+            const listeners = {};
+            const o = {
+                textContent: '', hidden: false, disabled: false, className: '', tabIndex: 0, attrs: {}, children: [],
+                listeners,
+                classList: { add: () => undefined, toggle: () => undefined },
+                appendChild(ch) { this['children'].push(ch); return ch; },
+                replaceChildren(...items) {
+                    const arr = this['children'];
+                    arr.length = 0;
+                    for (const it of items)
+                        arr.push(it);
+                },
+                setAttribute(k, v) { this['attrs'][k] = v; },
+                getAttribute(k) { return this['attrs'][k] || ''; },
+                addEventListener(n, f) { (listeners[n] = listeners[n] || []).push(f); },
+                click() { for (const f of listeners['click'] || [])
+                    f({ target: this }); },
+                focus() { }, contains() { return false; }, closest() { return this; }
+            };
+            return o;
+        };
+        const txtOf = (node) => String(node['textContent'] || '') + (node['children'] || []).map(txtOf).join(' | ');
+        const mStore = {};
+        let rGate = null;
+        const rPend = [];
+        const rCtx = {
+            document: { activeElement: null, getElementById: (eid) => mStore[eid] || (mStore[eid] = mEl()), createElement: () => mEl() },
+            URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
+            LMMonitorCommon: { translate: (_k, en) => en, createGate: (g) => { rGate = g; return { bind: () => undefined, isAuthorized: () => true, checkAuth: () => false, apiJson: () => new Promise((res) => { rPend.push(res); }), apiFetch: () => new Promise(() => undefined), readJson: () => Promise.resolve({}) }; } },
+            HTMLInputElement: Object, HTMLSelectElement: Object, HTMLButtonElement: Object, confirm: () => false
+        };
+        rCtx['window'] = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.js'), 'utf8'), rCtx);
+        rGate.onAuthorized();
+        const rTick = () => new Promise((r) => setImmediate(r));
+        const rIncidents = [
+            { id: 'v3-res', kind: 'resource', cls: 'resource', src: 'link', fn: 'script:asset-effects', text: 'failed to load', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'ui', issue: null, reportSchema: 3, serverSchemaVersion: 3, resourceAsset: 'LMexpress/modules/ui/effects.js', resourcePolicy: 'optional', resourceStage: 'preload-offline' },
+            { id: 'v3-miss', kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'f', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 3, serverSchemaVersion: 3 },
+            { id: 'v1-old', kind: 'error', cls: 'first', src: 'LMexpress/b.js', fn: 'g', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.500': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 1, serverSchemaVersion: 3 }
+        ];
+        rPend[rPend.length - 1]({
+            incidents: rIncidents,
+            summary: { incidents: 3, linked: 0, schemaVersion: 3, minSchemaVersion: 1, diagnosticsRevision: 'dce-25-a7' }
+        });
+        for (let k = 0; k < 5; k++)
+            await rTick();
+        const clickRow = async (incId) => {
+            const rows = mStore['lm-bugs-rows']['children'];
+            const tr = rows.find((r) => r['getAttribute']('data-id') === incId);
+            const before = rPend.length;
+            tr['click']();
+            const inc = rIncidents.find((x) => x.id === incId);
+            if (rPend.length > before)
+                rPend[rPend.length - 1]({ incident: inc, schemaVersion: 3, minSchemaVersion: 1, diagnosticsRevision: 'dce-25-a7' });
+            for (let k = 0; k < 5; k++)
+                await rTick();
+            return txtOf(mStore['lm-bugs-detail-fields']);
+        };
+        const domRes = await clickRow('v3-res');
+        const dossierRes = JSON.parse(String(mStore['lm-bugs-json']['textContent'] || '{}'));
+        const domV3Miss = await clickRow('v3-miss');
+        const domV1Old = await clickRow('v1-old');
+        const effectsWire = wire.incidents.find((x) => String(x['ctx'] || '').includes('by=asset-effects'));
+        check('#278 registered resource identity, policy (required/optional/recoverable), offline/online, legacy wire, v3 missing-state render & manifest parity', ok && bad === 202 && clean.length === 7 && !!effectsWire && effectsWire['n'] === 2 &&
+            !!view && view.resourceAsset === 'LMexpress/modules/ui/menu.js' && view.resourcePolicy === 'required' &&
             view.resourceStage === 'preload-online' && view.quality?.['sourceMap'] === 'not-applicable' &&
-            srv.view(id('script:asset-effects'))?.occurrences === 3 && !srv.view(id('script:asset-private-player')) &&
+            viewEffects?.occurrences === 6 && viewEffects?.resourcePolicy === 'optional' &&
+            viewCore2?.resourcePolicy === 'optional' && viewToastr?.resourcePolicy === 'recoverable' &&
+            offOk && viewOff?.resourceStage === 'preload-offline' && /navigator\.onLine was false/.test(viewOff?.lead?.finding || '') &&
+            (ghOff.issues[0]?.body || '').includes('LMexpress/modules/ui/menu.js (required)') &&
+            (ghOff.issues[0]?.body || '').includes('Resource load error events carry no HTTP status code') &&
+            !srv.view(id('script:asset-private-player')) &&
             J(registry) === J(mod.RESOURCE_ASSETS) && J(Object.values(registry).sort()) === J(Array.from(new Set([...preloads, ...staticScripts, ...manifest.bundles])).sort()) &&
-            !J(wire).includes('secret=') && !J(wire).includes('private-player') && !J(wire).includes('external.invalid'), J({ wire, view, ok, bad }));
+            J([...(mod.OPTIONAL_RESOURCE_ASSETS || [])].sort()) === J(expOpt.sort()) &&
+            J([...(mod.RECOVERABLE_RESOURCE_ASSETS || [])].sort()) === J(expRec.sort()) &&
+            domRes.includes('LMexpress/modules/ui/effects.js (optional)') && domRes.includes('preload-offline') && domRes.includes('not applicable to resource errors') && domRes.includes('no HTTP status code') &&
+            dossierRes.resource?.policy === 'optional' &&
+            domV3Miss.includes('not included in this sample') && domV3Miss.includes('no blocking decision captured') && !domV3Miss.includes('historical v1 report') &&
+            domV1Old.includes('historical v1 report') &&
+            !J(wire).includes('secret=') && !J(wire).includes('private-player') && !J(wire).includes('external.invalid'), J({ wireLen: clean.length, effectsN: effectsWire?.['n'], view, viewEffects: viewEffects?.resourcePolicy, viewCore2: viewCore2?.resourcePolicy, viewToastr: viewToastr?.resourcePolicy, offOk, viewOff: viewOff?.lead, dossierRes, ok, bad }));
     }
     catch (err) {
         check('#278 registered resource identity', false, String(err));
