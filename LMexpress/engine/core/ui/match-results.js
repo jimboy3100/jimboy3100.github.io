@@ -44,7 +44,6 @@
             function lmMakeGameOverCard(conn) {
                 var seq = conn._connectSeq, sock = conn.socket, creationLife = conn._lmLife;
                 var card = null;
-                var timer = null;
                 var revision = 0;
                 var phase = 'idle';
                 var sameSession = function () {
@@ -62,16 +61,7 @@
                     return sameSession() && conn._lmLife === creationLife && !!card && !!card.parentNode &&
                         document.getElementById('lm-gameover-modal') === card;
                 };
-                function invalidate() {
-                    ++revision;
-                    var old = timer;
-                    timer = null;
-                    if (old !== null && conn._lmGameOverCard === control &&
-                        conn._gameOverDismissTimer === old) {
-                        clearTimeout(old);
-                        conn._gameOverDismissTimer = null;
-                    }
-                }
+                function invalidate() { ++revision; }
                 var retired = [];
                 function retire() {
                     invalidate();
@@ -127,22 +117,6 @@
                         retire();
                     }, 350);
                 }
-                function schedule(ms) {
-                    var el = card;
-                    if (!el || !isCurrent() || phase === 'fading' ||
-                        (el.dataset && el.dataset['lmInteracted'] === '1'))
-                        return;
-                    invalidate();
-                    phase = 'waiting';
-                    var token = revision;
-                    var id = setTimeout(function () {
-                        if (revision !== token || phase !== 'waiting' || timer !== id)
-                            return;
-                        dismiss();
-                    }, ms);
-                    timer = id;
-                    conn._gameOverDismissTimer = id;
-                }
                 function interact() {
                     var el = card;
                     if (!el || !isCurrent())
@@ -160,25 +134,11 @@
                     return true;
                 }
                 function onSpawn() {
-                    var el = card;
-                    if (!el || !isCurrent()) {
-                        retire();
-                        return;
-                    }
-                    if (phase === 'fading') {
-                        retire();
-                        return;
-                    }
-                    if (el.dataset && el.dataset['lmInteracted'] === '1')
-                        return;
-                    el.style.pointerEvents = 'none';
-                    var x = typeof el.querySelector === 'function' ? el.querySelector('#lm-go-close') : document.getElementById('lm-go-close');
-                    if (x)
-                        x.style.pointerEvents = 'auto';
-                    schedule(3000);
+                    // A new game retires the previous result immediately.
+                    retire();
                 }
                 var control = {
-                    canBuild: canBuild, attach: attach, isCurrent: isCurrent, schedule: schedule,
+                    canBuild: canBuild, attach: attach, isCurrent: isCurrent,
                     dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire, onRetire: onRetire
                 };
                 return control;
@@ -812,7 +772,7 @@
                 ctx.quadraticCurveTo(x, y, x + r, y);
                 ctx.closePath();
             }
-            /* Auto-dismiss via single LmGameOverCardControl owner (#179 POST-03). */
+            /* Keep the result until an explicit close or a new game. */
             var goUnits = typeof lmMbLiving === 'function' && lmMbLiving() - (lmMbAlive(window.legendmod) ? 1 : 0) > 0;
             if (!goControl.canBuild()) {
                 goControl.retire();
@@ -823,7 +783,6 @@
                 if (closeBtn)
                     closeBtn.style.pointerEvents = 'auto';
             }
-            goControl.schedule(goUnits ? 3000 : 12000);
         }
     });
     /* The page's side of the protobuf responses (event-driven EV-8, ARCH-A7): world/proto-*.js do not

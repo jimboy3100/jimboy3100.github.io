@@ -29,7 +29,6 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    schedule(ms: number): void;
     dismiss(): void;
     interact(): boolean;
     onSpawn(): void;
@@ -278,7 +277,6 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    schedule(ms: number): void;
     dismiss(): void;
     interact(): boolean;
     onSpawn(): void;
@@ -321,7 +319,6 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    schedule(ms: number): void;
     dismiss(): void;
     interact(): boolean;
     onSpawn(): void;
@@ -787,7 +784,6 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    schedule(ms: number): void;
     dismiss(): void;
     interact(): boolean;
     onSpawn(): void;
@@ -1016,7 +1012,6 @@ interface LmConnection {
     _lmSpecLocal(): boolean;
     addSpect(): void;
     /* LMexpress/engine/core/ui/match-results.ts */
-    _gameOverDismissTimer?: number | null | undefined;
     _lmGameOverCard?: LmGameOverCardControl | null | undefined;
     showSessionStats(u: LmSessionStats | null | undefined): void;
     /* LMexpress/engine/core/ui/server-browser.ts */
