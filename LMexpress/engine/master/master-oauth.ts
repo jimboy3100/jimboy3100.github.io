@@ -176,12 +176,17 @@
 					if (!(typeof window.lmMbLoginDone === "function" && window.lmMbLoginDone(req))) console.warn("[Master] Late multibox Facebook login kept for multibox only");
 				}
 				else{
-					/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
+				if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('facebook', accessToken, response.authResponse.userID)) {
+					if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+					return;
+				}
+				/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
 					var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
 					/* saved only now, with a token (clear() saves nothing before the popup answers) */
 					options.loginIntent = "1";
 					options.context = "facebook";
 					self.updateStorage();
+					paccMainForget();
 					master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
 					window.lmIdentitySet({ loggedIn: true }, 'facebook login');
 					self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function(images: LmFbPicture | null | undefined) {
@@ -465,11 +470,17 @@
             }
             if (asked && gisAttemptGen !== liveAuthGen) return;
             if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google")) return;
+            if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
+                if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+                if (fallbackBox) fallbackBox.style.display = "none";
+                return;
+            }
             if (fallbackBox) fallbackBox.style.display = "none";
             if (typeof master !== "undefined" && master) gisAttemptGen = master.authGeneration = liveAuthGen + 1;
             else gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
             options.loginIntent = "1";
             options.context = "google";
+            paccMainForget();
             master.doLoginWithGPlus(idToken);
             var profile = _lmDecodeJwtPayload(idToken) || {};
             if ((profile as LmGoogleIdProfile).picture) options.userInfo.picture = (profile as {picture: string}).picture;
@@ -813,9 +824,20 @@
 			}
 			else{
 				if (gapiAttemptGen !== liveAuthGen) return;
-				gapiPrevLogin = null;
 				var idToken = event.getAuthResponse().id_token;
+                if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
+                    if (gapiPrevLogin) {
+                        options.loginIntent = gapiPrevLogin.loginIntent;
+                        options.context = gapiPrevLogin.context;
+                        self.updateStorage();
+                    }
+                    gapiPrevLogin = null;
+                    if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
+                    return;
+                }
+				gapiPrevLogin = null;
 				var attrVal = event.getBasicProfile().getImageUrl();
+				paccMainForget();
 				master.doLoginWithGPlus(idToken);
 				if (attrVal) {
 					options.userInfo.picture = attrVal;
@@ -851,6 +873,247 @@
             loggedIn: "0",
             socialId: ""
         }
+    };
+    /* Profile selection uses the existing main login owner. Keep its manually selected
+     * account in memory while an explicit profile is in effect; never persist another token
+     * or replace the saved Auto login intent in storeObjectInfo. */
+    type PaccMainCredential = { id: string; provider: 'google' | 'facebook'; token: string; exp: number; picture: string; name: string; banked?: boolean };
+    var paccMainBase: PaccMainCredential | null | undefined;
+    var paccMainChanging = false;
+    var paccMainSeq = -1;
+    var paccMainWs = '';
+    var paccMainBlockedPlay = false;
+    var paccMainActiveId = '';
+    var paccMainActiveRev: number | undefined;
+    var paccMainRetiring: { socket: WebSocket; id: string } | null = null;
+    self.lmMbPaccMainRetiringId = function (): string {
+        if (paccMainRetiring && paccMainRetiring.socket.readyState >= 3) paccMainRetiring = null;
+        return paccMainRetiring ? paccMainRetiring.id : '';
+    };
+    // A user login or logout supersedes a temporary profile choice.
+    function paccMainForget(): void {
+        paccMainBase = undefined;
+        paccMainSeq = -1;
+        paccMainActiveId = '';
+        paccMainActiveRev = undefined;
+        paccMainBlockedPlay = false;
+    }
+    // Removing a saved account must not resurrect its earlier Auto snapshot. The current
+    // connection still owns its login; this only changes the future Auto choice.
+    self.lmMbPaccMainRemoved = function (id: string): void {
+        if (paccMainBase && paccMainBase.id === id) paccMainBase = null;
+    };
+    function paccMainCredential(): PaccMainCredential | null {
+        var id = lmMbAccMainId(), token = master.accessToken;
+        if (!id || !token || (master.context !== 'google' && master.context !== 'facebook')) return null;
+        var provider: 'google' | 'facebook' = master.context === 'google' ? 'google' : 'facebook', p = provider === 'google' ? lmMbAccJwt(token) : null;
+        var exp = p && typeof p.exp === 'number' ? p.exp * 1000 : master._lmFbExpiresAt || (master._tokenTime || 0) + LM_MB_ACC_OLD_AGE;
+        return { id: id, provider: provider, token: token, exp: exp, banked: !!lmMbAccById(id),
+            picture: options.userInfo && options.userInfo.picture || '', name: options.userInfo && typeof options.userInfo['name'] === 'string' ? options.userInfo['name'] : '' };
+    }
+    function paccMainBank(id: string): PaccMainCredential | null {
+        var a = lmMbAccById(id);
+        if (!a || !lmMbAccValid(a, Date.now())) return null;
+        var p = a.provider === 'google' ? lmMbAccJwt(a.token) : null;
+        return { id: a.id, provider: a.provider, token: a.token, exp: a.exp,
+            picture: p && typeof p.picture === 'string' ? p.picture : '', name: a.name || '' };
+    }
+    // Reuse the existing Quick Respawn request/timer, even when its optional hotkey
+    // feature is disabled: this is an explicitly requested Play, not a new setting.
+    function paccMainPlanPlay(lm: LmConnection, idx: number, ws: string, generation: number, pending: boolean): LmQuickRequest | null {
+        var app = window.application;
+        if (!app || typeof app._lmQuickStart !== 'function' || typeof app._lmQuickCancel !== 'function') return null;
+        var old = app._lmQuickReq;
+        if (old && old.profileLogin && old.target === lm && old.generation === generation && app._lmQuickValid(old)) return old;
+        var now = Date.now(), b = lmMbPaccGet(idx);
+        if (old && (old.target !== lm || old.deadline <= now || old.profileLogin)) old = null;
+        var r: LmQuickRequest = {
+            id: app._lmQuickSeq = (app._lmQuickSeq || 0) + 1,
+            reason: 'profile-login', target: lm, socket: pending ? null : lm.socket,
+            generation: generation, life: +lm._lmLife || 0, sourceUrl: ws,
+            pendingConnect: pending, phase: pending ? 'waiting-connection' : 'waiting-ready',
+            startedAt: now, deadline: old ? Math.min(old.deadline, now + 15000) : now + 15000,
+            profileLogin: { idx: idx, binding: b ? b.k === 'acc' ? 'acc:' + b.id : 'guest' : 'auto',
+                auth: master.authGeneration || 0, account: lmMbAccMainId(),
+                selection: typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.selectCount || 0 : 0,
+                background: !!app._lmBackgroundPlayDispatch, auto: !!app._lmAutoRespDispatch,
+                quick: !!old && (!old.profileLogin || old.profileLogin.quick) }
+        };
+        app._lmQuickCancel('profile-login');
+        app._lmQuickStart(r);
+        return app._lmQuickReq === r ? r : null;
+    }
+    function paccMainReady(): boolean {
+        var lm = window.legendmod;
+        if (!lm || paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws) return false;
+        // A failed/retired transition must not disable the normal Play/reconnect recovery.
+        return ((lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
+            (!lm.isSocketOpen() || !lm.clientKey)) ||
+            (!!master.accessToken && lm.isSocketOpen() && !!lm.clientKey && !lm.loginConfirmed);
+    }
+    self.lmMbPaccMainChanging = function (): boolean {
+        var blocked = paccMainBlockedPlay;
+        paccMainBlockedPlay = false;
+        return blocked || paccMainChanging || paccMainReady();
+    };
+    self.lmMbPaccMainApply = function (fromPlay?: boolean): boolean {
+        var lm = window.legendmod;
+        if (fromPlay) paccMainBlockedPlay = false;
+        if (!lm || lm.serverType !== 'agario' || lm.isLegendWorld || lm.play ||
+            typeof lmMbPaccGet !== 'function' || typeof lmMbProfileIdx !== 'function' ||
+            !self.core || typeof self.core.connect !== 'function' || !lm.ws ||
+            typeof window._clearAccountDomainRuntime !== 'function') return false;
+        var app = window.application;
+        if (fromPlay && app && app._lmQuickReq && app._lmQuickReq.profileLogin && !app._lmProfilePlayDispatch &&
+            app._lmQuickValid(app._lmQuickReq)) {
+            paccMainBlockedPlay = true;
+            return true;
+        }
+        if (paccMainChanging || paccMainReady()) {
+            if (fromPlay) {
+                paccMainBlockedPlay = true;
+                var at = lmMbProfileIdx(lm);
+                if (!paccMainChanging && at >= 0) paccMainPlanPlay(lm, at, lm.ws, lm._connectSeq || 0, !lm.socket);
+            }
+            return true;
+        }
+        var idx = lmMbProfileIdx(lm);
+        if (idx < 0) return false;
+        var b = lmMbPaccGet(idx), base = paccMainBase;
+        if (!b && base === undefined) return false;
+        // Never retire a live cell or a Play already on its way because a profile was browsed.
+        if (!fromPlay && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+            typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight()) return false;
+        if (!lm.isSocketOpen() || !lm.clientKey) return false;
+        var current = paccMainCredential(), next: PaccMainCredential | null = null;
+        // Unknown current identity is not a safe candidate for a profile-driven transfer.
+        if ((master.accessToken || lm.loginConfirmed) && !current) return false;
+        if (b && b.k === 'acc') {
+            next = current && current.id === b.id ? current : paccMainBank(b.id);
+        } else if (!b && base) {
+            // An existing bank record is authoritative, including its invalidation.
+            // Only a genuinely unbanked main login may use the retained snapshot.
+            next = paccMainBank(base.id) || (!base.banked && !lmMbAccById(base.id) && base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
+        }
+        // The saved assignment survives a Guest fallback. Do not displace any live owner.
+        if (next && lmMbAccSecondaryUser(next.id)) next = null;
+        var sentId = lmMbAccMainSentId();
+        if ((current ? current.id : '') === (next ? next.id : '') &&
+            ((!lm.accessTokenSent && !lm.loginConfirmed && !sentId) || sentId === (next ? next.id : ''))) {
+            if (!b && (next || base === null)) paccMainForget();
+            return false;
+        }
+        // A pending login owns its callbacks; retry the profile choice at the next safe
+        // user action instead of cancelling somebody else's login.
+        if (window.MultiPending || (typeof _lmMbAccReq !== 'undefined' && _lmMbAccReq) || master._lmTokenDropped || self.lmMbPaccMainRetiringId!()) {
+            if (fromPlay) paccMainBlockedPlay = true;
+            return !!fromPlay;
+        }
+        // A same-arena reconnect may keep the other players; refuse any transition that
+        // would move or remove them (for example after a handshake-version change).
+        if (typeof lmMbUnits === 'function' && lmMbUnits().length &&
+            (typeof lm._lmMbCarryFor !== 'function' || lm._lmMbCarryFor(lm.ws, 'agario') !== 'keep')) {
+            if (fromPlay) paccMainBlockedPlay = true;
+            return !!fromPlay;
+        }
+        var ws = lm.ws, seq = lm._connectSeq || 0, auth = master.authGeneration || 0;
+        paccMainChanging = true;
+        if (fromPlay) paccMainBlockedPlay = true;
+        try {
+            // Reserve the original Auto preference only after the safe boundary is known.
+            if (base === undefined) paccMainBase = current;
+            // Do not display or operate on a previous account while the new socket authenticates.
+            lm.loginConfirmed = false;
+            window._clearAccountDomainRuntime('official');
+            if (window.legendmod !== lm || (lm._connectSeq || 0) !== seq || lm.ws !== ws ||
+                (master.authGeneration || 0) !== auth) return true;
+            master.authGeneration = auth + 1;
+            master.fbUsers = [];
+            delete master._lmFbFriendsGen;
+            master._lmMonitorProfile = null;
+            master._lmTokenDropped = null;
+            master._lmFbScheduleRefresh(0);
+            master._lmFbUserId = '';
+            gapiPrevLogin = null;
+            if (typeof self._lmGisReset === 'function') self._lmGisReset();
+            continuelogout();
+            $("#helloContainer").attr("data-logged-in", "0");
+            $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+            if (next) {
+                if (next.provider === 'google') master.doLoginWithGPlus(next.token, true);
+                else master.doLoginWithFB(next.token, Math.max(1, Math.floor((next.exp - Date.now()) / 1000)), next.id.slice(2), true);
+                _lmSetProfileName(next.name);
+                if (next.picture) $(".agario-profile-picture").attr("src", next.picture);
+                $(next.provider === 'google' ? "#login-google" : "#login-facebook").attr("class", "menu-bar-button barf");
+            } else {
+                master.context = '';
+                master.accessToken = null;
+                master._tokenTime = 0;
+            }
+            paccMainActiveId = next ? next.id : '';
+            paccMainActiveRev = next ? lmMbAccById(next.id)?.rev : undefined;
+            if (!b && (next || base === null)) { paccMainBase = undefined; paccMainActiveId = ''; paccMainActiveRev = undefined; }
+            // The core's close-wait can finish before the native socket actually closes.
+            // Keep the retiring identity reserved until real closure, not just a generation change.
+            if (sentId && lm.socket && lm.socket.readyState < 3) paccMainRetiring = { socket: lm.socket, id: sentId };
+            // Do not send an account token to the old authenticated connection. The existing
+            // connect() close-wait and handshake/login route owns all network activity.
+            var deferred = fromPlay ? paccMainPlanPlay(lm, idx, ws, seq + 1, true) : null;
+            var wasQuick = app && app._lmQuickConnecting;
+            if (deferred && app) app._lmQuickConnecting = true;
+            try { self.core.connect(ws); }
+            finally { if (deferred && app) app._lmQuickConnecting = !!wasQuick; }
+            // If connect was superseded before its own generation committed, retire the
+            // request; never adopt an unrelated arena or later generation.
+            if (deferred && app && app._lmQuickReq === deferred) {
+                if ((lm._connectSeq || 0) !== deferred.generation || (lm.ws && lm.ws !== ws)) app._lmQuickCancel('superseded-connect');
+                else if (deferred.profileLogin && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
+                    lmMbPlayers.selectWhy === 'session' && lmMbPlayers.selectCount === deferred.profileLogin.selection + 1 &&
+                    typeof lmMbUnits === 'function' && !lmMbUnits().length) {
+                    // The solo connection reset selects P1 automatically, once. This is
+                    // not a newer user choice; do not cancel the original explicit Play.
+                    deferred.profileLogin.selection = lmMbPlayers.selectCount;
+                }
+            }
+            if ((lm._connectSeq || 0) === seq + 1 && (!lm.ws || lm.ws === ws)) {
+                paccMainSeq = seq + 1;
+                paccMainWs = ws;
+            } else paccMainSeq = -1;
+            if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
+            return true;
+        } catch (e) {
+            console.error('[Master] Profile account transition failed:', e);
+            return true;
+        } finally {
+            paccMainChanging = false;
+        }
+    };
+    /* Refusing a profile's temporary account must not clear the original saved login.
+     * The existing realm recovery owns the following guest connection, not this helper. */
+    self.lmMbPaccMainRefused = function (): boolean {
+        if (paccMainBase === undefined || !paccMainActiveId ||
+            typeof window._clearAccountDomainRuntime !== 'function') return false;
+        var a = lmMbAccById(paccMainActiveId);
+        if (a && a.rev === paccMainActiveRev) { a.exp = 0; a.failAt = Date.now(); }
+        paccMainActiveId = '';
+        paccMainActiveRev = undefined;
+        paccMainSeq = -1;
+        window._clearAccountDomainRuntime('official');
+        master.authGeneration = (master.authGeneration || 0) + 1;
+        master._lmFbScheduleRefresh(0);
+        master._lmFbUserId = '';
+        master.fbUsers = [];
+        delete master._lmFbFriendsGen;
+        master._lmMonitorProfile = null;
+        master._lmTokenDropped = null;
+        master.context = '';
+        master.accessToken = null;
+        master._tokenTime = 0;
+        continuelogout();
+        $("#helloContainer").attr("data-logged-in", "0");
+        $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+        if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
+        return true;
     };
     function _lmLsGet(key: string): string | null {
         try { return self.localStorage ? self.localStorage.getItem(key) : null; }
@@ -905,6 +1168,7 @@
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }
+        paccMainForget();
         /* The account's data goes through its one reset (agar-auth.js _clearAccountDomainRuntime: user, level, XP,
          * rewards, quests, potions, leagues). On Legend Mod's own sites agar-auth.js's logout wrapper runs it before
          * this; on agar.io that wrapper is not installed, so this logout runs it, once (owner 2026-12-16: logged

@@ -990,17 +990,20 @@
                  * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
                  * player held for its account is never green) */
                 /* PACC-R09: a Guest choice shows Guest also while P1 still plays its main login (said in the tooltip) */
-                var prov = v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider;
+                // An active duplicate falls back to Guest, but its stored account remains
+                // selected in the same badge menu. An inactive card still shows its preference.
+                var guestNow = v.slot >= 1 && v.state === 'guest' && !v.acc;
+                var prov = guestNow ? '' : v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider;
                 var letter = prov === 'discord' ? 'D' : (prov === 'google' || prov === 'facebook') ? '' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
-                var p1Other = v.slot === 1 && v.policy !== 'auto';
+                var p1Other = v.slot === 1 && v.policy !== 'auto' && (v.pending || v.policy === 'guest' || !v.acc || v.acc.id !== v.wantId);
                 var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
-                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, prov || 'google');
+                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, v.wantProvider || 'google');
                 var parts = [who];
                 if (v.acc && (v.policy === 'auto' || v.pending))
                     parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
                 else if (p1Other && v.provider && v.state === 'signedIn')
-                    parts.push(L('game2.pacc.nowAs', [nameOf(null, v.provider)]));
+                    parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider)]));
                 if (v.anon)
                     parts.push(L('game2.pacc.st.anon'));
                 parts.push(window.lmMbPaccStateText(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
@@ -1009,7 +1012,7 @@
                 /* owner report 2026-12-15: why "sign-in needed" and what one click does (mb-login.js lmMbPaccNeedsClick) */
                 if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v))
                     parts.push(L('game2.pacc.reauthTip', [v.wantProvider === 'facebook' ? 'Facebook' : 'Google']));
-                if (v.slot === 1 && v.policy !== 'auto')
+                if (p1Other && typeof legendmod !== 'undefined' && legendmod && legendmod.serverType !== 'agario')
                     parts.push(L('game2.pacc.st.p1'));
                 var label = L('game2.pacc.badge', [parts.join(' · ')]);
                 var el = $box.find('.lm-pacc')[0];
@@ -1094,6 +1097,8 @@
             finally {
                 this._lmMbWas = prevWas !== undefined ? prevWas : null;
             }
+            if ((slot === 1 || holder === 0) && typeof window.lmMbPaccMainApply === 'function')
+                window.lmMbPaccMainApply();
             if (defaultmapsettings.multiBoxShadow)
                 this.setProfileboxShadow();
             else
@@ -1156,8 +1161,11 @@
             if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length))
                 return false;
             var old = Array.isArray(this.mbSlots) && this.mbSlots.length ? this.mbSlots : [this.selectedProfile, this.selectedOldProfile];
-            if (old[0] === idx)
+            if (old[0] === idx) {
+                if (typeof window.lmMbPaccMainApply === 'function')
+                    window.lmMbPaccMainApply();
                 return true;
+            }
             var nProf = profiles.length;
             /** @param {unknown} p @returns {boolean} */
             var okP = function (p) { return typeof p === 'number' && p % 1 === 0 && p >= 0 && p < nProf; };
@@ -1211,6 +1219,8 @@
             finally {
                 this._lmMbWas = prevWas !== undefined ? prevWas : null;
             }
+            if (typeof window.lmMbPaccMainApply === 'function')
+                window.lmMbPaccMainApply();
             if (defaultmapsettings.multiBoxShadow)
                 this.setProfileboxShadow();
             else

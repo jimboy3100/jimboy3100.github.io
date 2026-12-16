@@ -193,6 +193,218 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     r.advance(10000);
     check('    ... the SDK there after 10 s without calling our fbAsyncInit: our init runs, no "blocked", the saved login is checked', r.fb.inits.length === 1 && !warned(r, /blocked/i) && r.fb.statuses.length === 1 && hello(r) === '1', JSON.stringify({ inits: r.fb.inits.length, toasts: r.toasts, statuses: r.fb.statuses.length }));
 }
+/* A real main provider callback must respect the current secondary ownership check
+ * before writing P1's provider, credentials, login intent or account UI. */
+{
+    const p = page({ fb: 'before' });
+    let reserved = true, seen = '';
+    p.s['lmMbAccMainAllowed'] = (provider, token, id) => {
+        seen = [provider, token, id].join(':');
+        return !reserved;
+    };
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB login').cb(ok('reserved'));
+    const blocked = seen === 'facebook:reserved:42' && !p.m().accessToken && !p.m().context &&
+        hello(p) === '0' && p.sent.length === 0 && p.fb.apis.length === 0 && p.stored()['loginIntent'] !== '1';
+    reserved = false;
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 1, 'FB login').cb(ok('free'));
+    check('Profile login queue: main Facebook callback refuses a reserved secondary account before any main mutation, then signs in normally after release', blocked && p.m().accessToken === 'free' && p.m().context === 'facebook' && hello(p) === '1', JSON.stringify({ blocked, context: p.m().context, hello: hello(p) }));
+}
+/* Profile-driven P1 transitions exercise the real OAuth and master owners against a
+ * deterministic same-arena transport. No provider requests beyond the stub SDK. */
+{
+    const p = page({ fb: 'before' });
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'FB login').cb(ok('base-fb', 3600));
+    const m = p.m();
+    const lm = p.s['legendmod'], core = p.s['core'];
+    const ws = 'wss://arena.agar.io', sockets = [{ readyState: 1 }];
+    const connections = [];
+    let binding = { k: 'acc', id: 'g:b' };
+    let otherOwns = true, carry = 'keep', resets = 0;
+    const account = { id: 'g:b', provider: 'google', name: 'B', token: 'jwt.b', exp: 4.6e6, rev: 1 };
+    let baseBank = null;
+    const actualId = () => m.context === 'facebook' && m.accessToken ? 'f:42' : m.context === 'google' && m.accessToken ? 'g:b' : '';
+    Object.assign(lm, { ws, socket: sockets[0], _connectSeq: 1, _lmConnState: 'live', clientKey: 1, play: false,
+        loginConfirmed: true, accessTokenSent: true, _lmAuthAccountId: 'f:42',
+        isSocketOpen: () => lm['socket'].readyState === 1,
+        _lmMbCarryFor: () => carry });
+    Object.assign(p.s, {
+        lmMbAccMainId: actualId,
+        lmMbAccMainSentId: () => lm['isSocketOpen'] instanceof Function && lm['isSocketOpen']() ? lm['_lmAuthAccountId'] || '' : '',
+        lmMbAccJwt: () => ({ sub: 'b', exp: 4600, picture: '' }),
+        lmMbAccById: (id) => id === account.id ? account : baseBank && id === baseBank.id ? baseBank : null,
+        lmMbAccValid: (a, now) => a.exp - 120000 > now,
+        lmMbAccSecondaryUser: (id) => id === account.id && otherOwns ? 'P2' : '',
+        lmMbProfileIdx: () => 0,
+        lmMbPaccGet: () => binding,
+        lmMbUnits: () => [{}],
+        LM_MB_ACC_OLD_AGE: 2700000, LM_MB_ACC_SKEW: 120000,
+        _clearAccountDomainRuntime: () => { resets++; p.s['loggedIn'] = false; },
+        lmMbPaccRefresh() { }
+    });
+    const send = (token) => { p.sent.push(token); lm['accessTokenSent'] = true; lm['_lmAuthAccountId'] = actualId(); };
+    Object.assign(core, {
+        connect(url) {
+            connections.push({ url, token: m.accessToken, context: m.context });
+            lm['socket'].readyState = 2;
+            const sock = { readyState: 0 };
+            sockets.push(sock);
+            Object.assign(lm, { socket: sock, _connectSeq: Number(lm['_connectSeq']) + 1, _lmConnState: 'connecting',
+                clientKey: null, loginConfirmed: false, accessTokenSent: false, _lmAuthAccountId: '' });
+        }, sendFbToken: send, sendGplusToken: send
+    });
+    const apply = (play = false) => call(p, 'lmMbPaccMainApply', play) === true;
+    const ready = () => {
+        for (const sock of sockets)
+            sock.readyState = 3;
+        lm['socket'].readyState = 1;
+        lm['_lmConnState'] = 'live';
+        lm['clientKey'] = 1;
+        m.login();
+        lm['loginConfirmed'] = !!m.accessToken;
+    };
+    p.sent.length = 0;
+    const storageBefore = JSON.stringify(p.stored());
+    lm['play'] = true;
+    const living = !apply() && connections.length === 0 && m.accessToken === 'base-fb';
+    lm['play'] = false;
+    carry = 'move';
+    const unsafe = !apply() && apply(true) && connections.length === 0 && call(p, 'lmMbPaccMainChanging') === true;
+    carry = 'keep';
+    const guest = apply() && connections.length === 1 && m.accessToken === null && hello(p) === '0' && p.sent.length === 0 &&
+        call(p, 'lmMbPaccMainRetiringId') === 'f:42';
+    const waiting = m.setNick() === false && call(p, 'lmMbPaccMainChanging') === true && connections.length === 1;
+    ready();
+    const released = call(p, 'lmMbPaccMainRetiringId') === '' && p.sent.length === 0;
+    check('Profile P1 transition: live cell and unsafe carry stay untouched; occupied account becomes Guest, retiring account stays reserved, Play waits without another reconnect', living && unsafe && guest && waiting && released, JSON.stringify({ living, unsafe, guest, waiting, released, connections: connections.length }));
+    otherOwns = false;
+    const chosen = apply() && Number(connections.length) === 2 && m.accessToken === 'jwt.b' && p.sent.length === 0 && hello(p) === '0';
+    // Browsing another card while this socket opens is a pending choice, not a second connection.
+    binding = null;
+    const rapid = apply() && Number(connections.length) === 2;
+    ready();
+    const bSent = p.sent.join() === 'jwt.b';
+    const auto = apply() && Number(connections.length) === 3 && m.accessToken === 'base-fb' && p.sent.join() === 'jwt.b';
+    ready();
+    check('Profile P1 transition: free assigned Google account uses its own token only on new socket; Auto restores the original Facebook login without rewriting the saved preference', chosen && rapid && bSent && auto && p.sent.join() === 'jwt.b,base-fb' &&
+        JSON.stringify(p.stored()) === storageBefore && connections.every((c) => c.url === ws) && resets === 3, JSON.stringify({ chosen, rapid, bSent, auto, resets, connections: connections.length }));
+    binding = { k: 'acc', id: 'g:b' };
+    const again = apply();
+    ready();
+    const beforeRefusal = connections.length;
+    m._lmRefusedLogout(11);
+    const refused = m.accessToken === null && account.exp === 0 && hello(p) === '0' && JSON.stringify(p.stored()) === storageBefore;
+    lm['loginConfirmed'] = false;
+    lm['accessTokenSent'] = false;
+    lm['_lmAuthAccountId'] = '';
+    const noLoop = !apply() && connections.length === beforeRefusal;
+    binding = null;
+    const restore = apply() && m.accessToken === 'base-fb';
+    ready();
+    check('Profile P1 transition: refused temporary credential falls back to Guest without erasing Auto, cannot immediately resend, and Auto can restore the original account', again && refused && noLoop && restore && JSON.stringify(p.stored()) === storageBefore, JSON.stringify({ again, refused, noLoop, restore }));
+    const app = { _lmBackgroundPlayDispatch: true };
+    const reg = { selectCount: 9, selectWhy: 'switch-respawn', noteP1Focus() { focusMarks++; }, clearP1Focus() { focusMarks = 0; } };
+    let spawns = 0, onPlays = 0, focusMarks = 0, solo = false;
+    Object.assign(app, { onPlay() { onPlays++; }, showMenu() { }, unlockButtons() { } });
+    Object.assign(p.s, { application: app, ogario: lm, defaultmapsettings: { quickResp: false, autoResp: false },
+        lmMbPlayers: reg, lmMbUnits: () => solo ? [] : [{}], lmMbLiving: () => !solo,
+        _lmMergeDescriptors: Object.assign, lmT: (k) => k });
+    const respawnSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-respawn.js'), 'utf8');
+    const scope = new Proxy(p.s, { has: () => true, get: (t, k) => k === Symbol.unscopables ? undefined :
+            typeof k === 'string' && k in t ? t[k] : Reflect.get(globalThis, k) });
+    Reflect.apply(new Function('scope', 'with (scope) {\n' + respawnSrc + '\n}'), undefined, [scope]);
+    const oldConnect = core['connect'];
+    core['connect'] = (url) => {
+        app._lmQuickOnConnect(lm, Number(lm['_connectSeq']) + 1, url);
+        oldConnect(url);
+        if (solo) {
+            reg.selectWhy = 'session';
+            reg.selectCount++;
+        }
+        app._lmQuickOnSocket(lm, Number(lm['_connectSeq']), lm['socket']);
+    };
+    core['sendNick'] = () => {
+        spawns++;
+        lm['_lmLastSpawnDispatch'] = { kind: 'sent' };
+        return true;
+    };
+    core['sendFbToken'] = core['sendGplusToken'] = (token) => { if (!lm['accessTokenSent'])
+        send(token); };
+    lm['_lmSpawnReady'] = () => lm['isSocketOpen']() && !!lm['clientKey'];
+    lm['_lmLife'] = 1;
+    account.exp = 4.6e6;
+    binding = { k: 'acc', id: 'g:b' };
+    const deferred = m.setNick() === false && !!app._lmQuickReq && spawns === 0;
+    const joined = m.setNick() === false && spawns === 0;
+    ready();
+    lm['loginConfirmed'] = false;
+    app._lmQuickWake(lm);
+    const beforeConfirm = spawns === 0 && !!app._lmQuickReq;
+    lm['loginConfirmed'] = true;
+    app._lmQuickWake(lm);
+    app._lmQuickWake(lm);
+    const exactlyOnce = Number(spawns) === 1 && onPlays === 1 && focusMarks === 1;
+    lm['play'] = true;
+    lm['_lmLife'] = 2;
+    app._lmQuickNotifySpawn(lm);
+    const settled = !app._lmQuickReq;
+    check('Profile P1 continuation: explicit Tab/Play with Quick Respawn disabled waits for confirmed login, joins duplicate presses and spawns exactly once with the survivor focus mark', deferred && joined && beforeConfirm && exactlyOnce && settled, JSON.stringify({ deferred, joined, beforeConfirm, exactlyOnce, settled, spawns, focusMarks, onPlays }));
+    lm['play'] = false;
+    binding = null;
+    app._lmBackgroundPlayDispatch = false;
+    solo = true;
+    const soloPlanned = m.setNick() === false && !!app._lmQuickReq;
+    ready();
+    app._lmQuickWake(lm);
+    const soloOnce = Number(spawns) === 2 && onPlays === 2;
+    lm['play'] = true;
+    lm['_lmLife'] = 3;
+    app._lmQuickNotifySpawn(lm);
+    check('Profile P1 continuation: solo reconnect automatic session focus reset preserves the user Play', soloPlanned && soloOnce && !app._lmQuickReq, JSON.stringify({ soloPlanned, soloOnce, spawns }));
+    lm['play'] = false;
+    binding = { k: 'acc', id: 'g:b' };
+    const stalePlanned = m.setNick() === false && !!app._lmQuickReq;
+    binding = null;
+    ready();
+    app._lmQuickWake(lm);
+    const staleCancelled = !app._lmQuickReq && Number(spawns) === 2;
+    check('Profile P1 continuation: a newer profile policy cancels the queued Play before spawn', stalePlanned && staleCancelled);
+    // Return to the original login, then create a fresh deferred request.
+    apply();
+    ready();
+    binding = { k: 'acc', id: 'g:b' };
+    const focusPlanned = m.setNick() === false && !!app._lmQuickReq;
+    reg.selectWhy = 'switch';
+    reg.selectCount++;
+    ready();
+    app._lmQuickWake(lm);
+    check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
+    // Auto's original snapshot must not override a newer bank invalidation.
+    baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 0, rev: 2 };
+    binding = null;
+    const invalidGuest = apply() && m.accessToken === null;
+    ready();
+    check('Profile P1 Auto: an invalidated bank account cannot be restored from an older retained credential', invalidGuest && m.accessToken === null && hello(p) === '0');
+    // A real renewed bank record is usable. Explicit removal invalidates only the
+    // future Auto choice, not a live socket or an unrelated assigned account.
+    baseBank.exp = 4.6e6;
+    const renewed = apply() && m.accessToken === 'base-fb';
+    ready();
+    binding = { k: 'acc', id: 'g:b' };
+    const temporary = apply() && m.accessToken === 'jwt.b';
+    ready();
+    const beforeRemove = connections.length;
+    baseBank = null;
+    if (typeof p.s['lmMbPaccMainRemoved'] === 'function')
+        call(p, 'lmMbPaccMainRemoved', 'f:42');
+    const untouched = connections.length === beforeRemove && m.accessToken === 'jwt.b' && lm['loginConfirmed'] === true;
+    binding = null;
+    const removedGuest = apply() && m.accessToken === null;
+    ready();
+    check('Profile P1 Auto: removal does not disconnect the current account and cannot revive the removed saved login', renewed && temporary && untouched && removedGuest && m.accessToken === null);
+}
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */
 {

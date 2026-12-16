@@ -245,14 +245,46 @@ function lmMbAccMainId(): string {
 function lmMbAccLive(u: Spect): boolean {
     return !u.closedByUser && !u._lmRemoved && (!u.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(u));
 }
-/** @param {LmMbAccount | null} a @param {Spect | null} [unit] @returns {string} the player other than unit
- * that plays with this account ('P1', 'P3' ...), '' none */
+/** Current Agar.io socket's recorded social identity (not the next login's credential). */
+function lmMbAccMainSentId(): string {
+    var lm = window.legendmod;
+    return lm && lm.serverType === 'agario' && lm._lmAuthSentSeq === (lm._connectSeq || 0) &&
+        typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? lm._lmAuthAccountId || '' : '';
+}
+/* The current socket and the next main login can differ. Keep both reserved until the
+ * former socket closes, rather than giving its authenticated account to a secondary. */
 function lmMbAccUser(a: LmMbAccount | null, unit?: Spect | null): string {
     if (!a) return '';
-    if (a.id === lmMbAccMainId()) return 'P1';
-    var u = a.unit;
+    if (a.id === lmMbAccMainSentId() || (typeof window.lmMbPaccMainRetiringId === 'function' && a.id === window.lmMbPaccMainRetiringId())) return 'P1';
+    // A next-login preference never overrides a secondary's existing reservation.
+    return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ? 'P1' : '');
+}
+function lmMbAccSecondaryUser(id: string, unit?: Spect | null): string {
+    if (!id) return '';
+    var a = lmMbAccById(id), u = a && a.unit;
     if (u && u !== unit && lmMbAccLive(u)) return 'P' + (u.slotId || u.number);
+    // Removing a bank entry does not log its player out. A later sign-in of the same
+    // account must still respect the live socket's recorded identity.
+    if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.get === 'function') {
+        var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+        for (var sl = 2; sl <= max; sl++) {
+            var other = lmMbPlayers.get(sl) as Spect | null;
+            if (other && other !== unit && lmMbAccLive(other) && other.accessTokenSent &&
+                other._lmAccId === id && other._lmAccIdGen === other.connectionGeneration) return 'P' + sl;
+        }
+    }
     return '';
+}
+/* An ordinary main provider answer must not take another player's live/reserved account.
+ * Fail before changing main identity or provider storage. No credential or account id in the notice. */
+function lmMbAccMainAllowed(provider: string, token: string, fbId?: string): boolean {
+    // The Agar.io account bank is not the Expanding Land authentication owner.
+    var lm = window.legendmod;
+    if (lm && (lm.serverType === 'expandingland' || lm.isLegendWorld === true)) return true;
+    var id = lmMbAccIdOf(provider, token, fbId), user = lmMbAccSecondaryUser(id);
+    if (!user) return true;
+    lmMbAccToast('warning', lmT('game2.mbAcc.taken', [user]));
+    return false;
 }
 /** @param {LmMbAccount} a @param {number} now @returns {boolean} */
 function lmMbAccValid(a: LmMbAccount, now: number): boolean {
@@ -334,6 +366,7 @@ function lmMbAccRemove(id: string) {
     for (var i = 0; i < list.length; i++) if (list[i].id === id) {
         var tok = list[i].token;
         list.splice(i, 1);
+        if (typeof window.lmMbPaccMainRemoved === 'function') window.lmMbPaccMainRemoved(id);
         if (tok && typeof master !== 'undefined' && master) {
             if (master.accessTokenGPlus === tok) master.accessTokenGPlus = null;
             if (master.accessTokenFB === tok) master.accessTokenFB = null;
@@ -919,7 +952,12 @@ function lmMbAccAddDone(req: LmMbLoginReq): boolean {
     else lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
     lmMbAccRender();
     /* #240 review PACC-R02: a player held for this account decides again now */
-    if (a) lmMbPaccResume(-1, a.id);
+    if (a) {
+        lmMbPaccResume(-1, a.id);
+        var idx = typeof lmMbProfileIdx === 'function' && window.legendmod ? lmMbProfileIdx(window.legendmod) : -1;
+        var b = idx >= 0 ? lmMbPaccGet(idx) : null;
+        if (b && b.k === 'acc' && b.id === a.id && typeof window.lmMbPaccMainApply === 'function') window.lmMbPaccMainApply();
+    }
     return true;
 }
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} the "Add account" request req still waits for its popup */
@@ -929,8 +967,8 @@ function lmMbAccAddOpen(req: LmMbLoginReq | null | undefined): boolean {
 window.lmMbAccAddOpen = lmMbAccAddOpen;
 
 /* ---- #240: the account of a profile (the account badge of the profile circles) -------------------
- * A profile may name how its Multibox player logs in: Automatic (nothing stored: the four steps of
- * spect.js getTheOppositeSocialToken, as before), Guest (no login) or one saved account of this bank,
+ * A profile may name how its Multibox player logs in: Automatic (nothing stored: inherit the main
+ * login or Guest if occupied/unavailable), Guest (no login) or one saved account of this bank,
  * by its id only (never a token or a copy of the account). Kept on this device only, in localStorage
  * 'lmMbProfileAcc' (no settings export or import, cloud sync, Workshop or debug info lists it, as
  * lmMbAccounts). The key of a profile is its place in the whole list, the visible profiles then the
@@ -938,8 +976,9 @@ window.lmMbAccAddOpen = lmMbAccAddOpen;
  * binding; this device's own rewrite of the list leaves the bound profiles: lmMbPaccLocalStep). A list that
  * another one replaces (application._lmImportProfilesLive) keeps no binding of an
  * import or a cloud pull (lmMbPaccRemap: a same-looking profile is no proof); the others are left
- * unassigned (Automatic). An account given that cannot be used holds its player unspawned until the
- * user chooses (lmMbPaccHold), never a guest in its place. P1 keeps its own main
+ * unassigned (Automatic). Auto on a profile follows the main account (owned by P1), so the additional
+ * player is Guest; an explicit duplicate is also Guest without changing its binding. Other explicit
+ * credential failures retain the sign-in-again path (lmMbPaccHold). P1 keeps its own main
  * login: a binding acts only while its profile plays as P2-P6, read at the login of each socket of that
  * player (lmMbPaccLogin), never in the middle of a life. An account given to a profile is not taken
  * by an Automatic player (lmMbAccPick) and is not dropped when the bank is full (lmMbAccSave). */
@@ -1095,6 +1134,8 @@ function lmMbPaccSet(idx: number, v: LmMbProfAcc | null): boolean {
     }
     lmMbPaccRefresh();
     lmMbPaccResume(idx, '');
+    if (typeof window.lmMbPaccMainApply === 'function' && typeof lmMbProfileIdx === 'function' &&
+        window.legendmod && lmMbProfileIdx(window.legendmod) === idx) window.lmMbPaccMainApply();
     return true;
 }
 window.lmMbPaccSet = lmMbPaccSet;
@@ -1241,10 +1282,11 @@ function lmMbPaccIdxOf(unit: Spect): number {
 function lmMbPaccFreeFor(unit: Spect, a: LmMbAccount): boolean {
     return !lmMbPaccRefs(a.id, lmMbPaccIdxOf(unit));
 }
-/** @param {Spect} unit @returns {boolean} the profile unit plays is given Guest or an account (not Automatic) */
+/** @param {Spect} unit @returns {boolean} the unit has a profile whose login policy owns its login */
 function lmMbPaccBound(unit: Spect): boolean {
-    var idx = lmMbPaccIdxOf(unit);
-    return idx >= 0 && !!lmMbPaccGet(idx);
+    // A real profile owns its login decision, including Auto. A late legacy popup must not
+    // send another account after a profile was assigned to its waiting unit.
+    return lmMbPaccIdxOf(unit) >= 0;
 }
 /** @param {Spect} unit @returns {boolean} true: an Automatic login request that completes now (a popup's
  * answer, a click's sign-in) is obsolete, and the profile's own choice decided this socket's login instead */
@@ -1267,7 +1309,9 @@ function lmMbPaccTold(unit: Spect, reason: string, a: LmMbAccount | null) {
     lmMbAccToast('warning', lmT('game2.pacc.held', [who, name, why]));
 }
 /** @param {Spect} unit @param {string} why missing / inUse / reauth / send @param {LmMbAccount | null} a @returns {boolean} true */
-/* #240 review PACC-R02: the account given to unit's profile cannot be used on this socket. The unit does not
+/* An account already occupied is resolved as Guest before this function. For a missing,
+ * expired or rejected explicit credential the existing sign-in-again path remains available.
+ * #240 review PACC-R02: the account given to unit's profile cannot be used on this socket. The unit does not
  * play as a guest in its place (an explicit account is never replaced without the user's choice): it stays
  * connected and unspawned (_lmPaccHold: this socket; its spawns and respawns wait, unit-spawn.js
  * _lmLoginWaits / _lmSpawnOk) until the user chooses on the profile's badge (lmMbPaccSet) or signs that
@@ -1327,26 +1371,55 @@ function lmMbPaccNeedsClick(v: LmMbProfAccView): boolean {
 /* Step 0 of a unit socket's login (spect.js getTheOppositeSocialToken, before lmMbAccLogin). Guest: no
  * login, no prompt. An account: only that one, never another account in its place: free and valid it
  * is reserved (acc.unit) and sent; expired it is refreshed silently (one at a time, bounded:
- * lmMbAccRefresh); missing, in use by another player (P1's own included), refused by its refresh or by
- * the server on the last socket (refused: spect.js _lmGuestNext), or not sent on this socket, the player
- * is held unspawned and says why (#240 review PACC-R02: lmMbPaccHold; never a guest in its place). The
+ * lmMbAccRefresh); an account occupied by another player (P1 included) becomes Guest without erasing its binding;
+ * missing, refused by its refresh or by the server on the last socket (refused: spect.js _lmGuestNext),
+ * or not sent on this socket, the player is held unspawned and says why (lmMbPaccHold). The
  * refresh's answer is used only while the profile still names that account (PACC-R04: a choice on the
  * badge, another tab or a new profile list meanwhile: decided again). Nothing waits longer than the
  * refresh's own bound (LM-R01). Only on agar.io (a token goes nowhere else). */
+/* Earlier eligible units have priority even while their hello is still on the way.
+ * Do not reserve for inactive cards, or displace an already authenticated later socket. */
+function lmMbPaccOccupied(unit: Spect, a: LmMbAccount): boolean {
+    if (lmMbAccUser(a, unit)) return true;
+    if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers || typeof lmMbPlayers.get !== 'function') return false;
+    for (var sl = 2; sl < (unit.slotId || 2); sl++) {
+        var u = lmMbPlayers.get(sl) as Spect | null;
+        if (!u || u === unit || !u.integrity || !lmMbAccLive(u) || u.accessTokenSent ||
+            u._lmSpawnGen === u.connectionGeneration) continue;
+        var idx = lmMbPaccIdxOf(u), b = idx >= 0 ? lmMbPaccGet(idx) : null;
+        if (b && b.k === 'acc' && b.id === a.id) return true;
+    }
+    return false;
+}
+/* Do not release anyone else's reservation, overwrite the saved assignment, or hold the spawn
+ * when the chosen account belongs to an earlier/current player. */
+function lmMbPaccGuest(unit: Spect): boolean {
+    var all = lmMbAccList();
+    for (var i = 0; i < all.length; i++) if (all[i].unit === unit) all[i].unit = null;
+    unit._lmPaccHold = -1;
+    unit._lmPaccHoldWhy = '';
+    unit._lmPaccGen = -1;
+    unit._lmSpawn('hello');
+    lmMbPaccRefresh();
+    return true;
+}
 function lmMbPaccLogin(unit: Spect, refused?: boolean): boolean {
     var idx = lmMbPaccIdxOf(unit);
     var b = idx >= 0 ? lmMbPaccGet(idx) : null;
-    if (!b || !unit.integrity) return false;
+    if (idx < 0 || !unit.integrity) return false;
     var gen = unit.connectionGeneration;
-    if (unit._lmPaccGen === gen || unit._lmPaccHold === gen) return true;
+    if (unit.accessTokenSent || unit._lmSpawnGen === gen || unit._lmPaccGen === gen || unit._lmPaccHold === gen) return true;
+    // Auto follows the main login: P1 owns its credential, not an arbitrary bank entry.
+    // With no main account there is nothing to inherit. The unit plays as Guest in either case.
+    if (!b || b.k === 'guest') return lmMbPaccGuest(unit);
     /* #240 review PACC-R13: a new connection of this unit: an account it held before that the profile no
      * longer names (A -> B, account -> Guest) is released here (free for another player; this unit's earlier
      * connection is over), never another player's */
     var all = lmMbAccList();
-    for (var ri = 0; ri < all.length; ri++) if (all[ri].unit === unit && (b.k === 'guest' || all[ri].id !== b.id)) all[ri].unit = null;
-    if (b.k === 'guest') { unit._lmSpawn('hello'); lmMbPaccRefresh(); return true; }
+    for (var ri = 0; ri < all.length; ri++) if (all[ri].unit === unit && all[ri].id !== b.id) all[ri].unit = null;
     var a = lmMbAccById(b.id), now = Date.now();
-    var why = !a ? 'missing' : lmMbAccUser(a, unit) ? 'inUse' : refused || (!lmMbAccValid(a, now) && !lmMbAccCanRefresh(a)) ? 'reauth' : '';
+    if (a && lmMbPaccOccupied(unit, a)) return lmMbPaccGuest(unit);
+    var why = !a ? 'missing' : refused || (!lmMbAccValid(a, now) && !lmMbAccCanRefresh(a)) ? 'reauth' : '';
     if (why || !a) return lmMbPaccHold(unit, why || 'missing', a);
     var acc = a, prevUnit = acc.unit || null, wantId = b.id;
     acc.unit = unit;
@@ -1367,7 +1440,8 @@ function lmMbPaccLogin(unit: Spect, refused?: boolean): boolean {
             unit.getTheOppositeSocialToken();
             return;
         }
-        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit) && lmMbAccSend(unit, acc)) { lmMbPaccRefresh(); return; }
+        if (lmMbPaccOccupied(unit, acc)) { lmMbPaccGuest(unit); return; }
+        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && lmMbAccSend(unit, acc)) { lmMbPaccRefresh(); return; }
         if (acc.unit === unit) acc.unit = null;
         lmMbPaccHold(unit, 'reauth', acc);
     }, true);
@@ -1425,7 +1499,18 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             return v;
         }
         v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';
-        v.state = !v.provider ? 'guest' : lm && lm.serverType === 'agario' && lm.loginConfirmed === true && open ? 'signedIn' : 'inactive';
+        var mainId = lmMbAccMainId();
+        var sentId = lmMbAccMainSentId();
+        var live = !!lm && lm.serverType === 'agario' && open && (lm.loginConfirmed === true || lm.accessTokenSent === true);
+        if (live) {
+            v.state = lm!.loginConfirmed === true ? 'signedIn' : 'connecting';
+            // Provider and account are from the socket's actual send. Master may already point
+            // at a different account. Unknown identity stays unknown rather than being guessed.
+            v.provider = lm!._lmAuthSentSeq === (lm!._connectSeq || 0) ? lm!._lmAuthAccountProvider || '' : '';
+            v.acc = sentId ? lmMbAccById(sentId) : null;
+            v.anon = !v.acc && !sentId;
+        } else v.state = v.provider ? 'inactive' : 'guest';
+        v.pending = !!b && (b.k === 'guest' ? live || !!v.provider : b.id !== (live ? sentId : mainId));
         return v;
     }
     if (v.slot >= 2) {

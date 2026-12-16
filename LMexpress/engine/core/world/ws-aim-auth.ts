@@ -355,6 +355,17 @@
             if (!oW) {
                 oW = 102;
             }
+            // Identify the exact credential before the send, never the mutable main login after it.
+            // Only official social login uses this provenance; no raw credential is retained here.
+            var accountProvider: 'google' | 'facebook' | '' = this.serverType === 'agario' && oW === 102
+                ? options === 4 ? 'google' : options === 2 ? 'facebook' : '' : '';
+            var accountId = '';
+            if (accountProvider && typeof lmMbAccIdOf === 'function') {
+                var fbId = accountProvider === 'facebook' && typeof master !== 'undefined' && master && master.accessToken === shapes ? master._lmFbUserId || '' : '';
+                accountId = lmMbAccIdOf(accountProvider, shapes, fbId);
+                // A saved account already owned by a secondary connection cannot be sent by P1.
+                if (accountId && typeof lmMbAccSecondaryUser === 'function' && lmMbAccSecondaryUser(accountId)) return false;
+            }
             /* Expanding Land keys the account on a "SID:" prefix and otherwise hashes the
              * token itself. A Google id_token is reissued every session/hour, so Google
              * progress was stored under a new account each time. Send the token's stable
@@ -418,6 +429,8 @@
             if (this.sendMessage(raw_basefont) === false) return false;
             this.accessTokenSent = true;
             this._lmAuthSentSeq = _authSeq;
+            this._lmAuthAccountId = accountId;
+            this._lmAuthAccountProvider = accountProvider;
             /* which login this socket answers: a type-11 reply inflating across a newer send belongs to the older one */
             this._lmAuthSendSerial = (this._lmAuthSendSerial || 0) + 1;
             return true;

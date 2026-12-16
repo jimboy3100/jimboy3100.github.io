@@ -525,6 +525,9 @@ interface LmConnection {
     _lmOwnForgetId?(id: CellId): boolean;
     _lmConsumeFaultDeath(): boolean;
     _lmAuthSentSeq?: number;
+    /** Social identity of the token actually sent on the main Agar.io socket (in memory only). */
+    _lmAuthAccountId?: string;
+    _lmAuthAccountProvider?: 'google' | 'facebook' | '';
     /* sendAccessToken: +1 per login token sent (proto-account.js tells a type-11 reply's login from a newer one) */
     _lmAuthSendSerial?: number;
     _resumeAccountDomainSwitchTarget?: string;
