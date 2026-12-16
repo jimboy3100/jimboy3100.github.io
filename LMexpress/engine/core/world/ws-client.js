@@ -478,6 +478,8 @@
                 return;
             this.accessTokenSent = false;
             this._lmAuthSentSeq = seq;
+            this._lmLastRxOp = undefined;
+            this._lmLastTxOp = undefined;
             /* Account requests wait for this connection's login response (type 11). */
             this.loginConfirmed = false;
             this._questActivationSent = {};

@@ -22,9 +22,15 @@
          * of a bigger buffer is sliced (same as Spect.sendBuffer). */
         sendBuffer(data) {
             if (!this.socket || this.socket.readyState !== 1) return false;
+            if (!this.connectionOpened && data && data.byteLength >= 1 && typeof (data as DataView).getUint8 === 'function') {
+                this._lmLastTxOp = (data as DataView).getUint8(0);
+            }
             return lmSendViewBytes(this.socket, data);
         },
         sendMessage(message) {
+            if (message && message.byteLength >= 1 && typeof message.getUint8 === 'function') {
+                this._lmLastTxOp = message.getUint8(0);
+            }
             /* delt.io: Delta's own protocol (protocols/deltio.js): the packet as Delta's, xored with its key;
              * only the player's spawn, spectate, mouse, split and feed go there (no bots, no autoplay) */
             if (this.serverType === 'deltio') {
