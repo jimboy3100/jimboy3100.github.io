@@ -466,7 +466,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
-    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
+    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['render-frame', 'render-pixi-label-atlas', 'render-pixi-cell-pack', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
     virMassType: { owner: 'mass', choices: [0, 1, 2, 3], menu: { 0: 'settings.virMassOff', 1: 'settings.virMassFull', 2: 'settings.virMassShort', 3: 'settings.virMassSimple' }, consumers: ['app-menu', 'app-menu-build', 'cell-labels'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
