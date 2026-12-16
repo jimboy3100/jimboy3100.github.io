@@ -6302,7 +6302,7 @@ async function verifyUserscriptBatch3b(): Promise<void> {
 
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions: ReadonlyArray<readonly [string, string]> = [
-        ['LMexpress/LMexpress.user.js', '1.9.6'],
+        ['LMexpress/LMexpress.user.js', '1.9.7'],
         ['LMexpress/addons/Voicechat.user.js', '3.0'],
         ['LMexpress/addons/gamepad.user.js', '2.2'],
         ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],

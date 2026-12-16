@@ -6075,7 +6075,7 @@ async function verifyUserscriptBatch3b() {
     assert.match(taMain, /_lmGrabGen[\s\S]*_lmMinimapGen/, 'G8: LMtoAgartool scopes socket callbacks by generation');
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions = [
-        ['LMexpress/LMexpress.user.js', '1.9.6'],
+        ['LMexpress/LMexpress.user.js', '1.9.7'],
         ['LMexpress/addons/Voicechat.user.js', '3.0'],
         ['LMexpress/addons/gamepad.user.js', '2.2'],
         ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],
