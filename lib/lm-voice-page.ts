@@ -1,8 +1,9 @@
 // @ts-check
-/* voice-page.js — the standalone Legend Voice page /voice/ (#246): voice and camera rooms for players of Vanilla
- * agar.io, Delta and other mods, with no Legend Mod install and no account. A thin adapter of the shared core
+/* lm-voice-page.js — the Legend Voice adapter (#246) of the userscript LMexpress/addons/legend-voice.user.js: voice
+ * rooms inside agar.io for players without Legend Mod (its speaker and microphone buttons use window._lmVoicePage; the
+ * vp-* form controls below remain for a form, as the retired page had). A thin adapter of the shared core
  * LMexpress/modules/voice/voice-core.js (the same WebRTC mesh, capture and opcode 48 codecs as Legend Mod's in-game
- * voice) on its own connection to the Agile relay (server/lm-team-relay, wss://api.legendmod.ml/team-ws). The page
+ * voice) on its own connection to the Agile relay (server/lm-team-relay, wss://api.legendmod.ml/team-ws). It
  * joins a team room with the relay's room registration (opcode 10 nick, opcode 9 room, the codec of
  * LMexpress/engine/core/protocols/ppv7.js) and uses only opcode 48 (voice): it sends no position, no player record
  * and no chat, so Legend Mod's team lists never show it, and it ignores every other frame of the room.
@@ -18,8 +19,17 @@ interface Window {
         mesh: InstanceType<typeof LmVoiceCoreLib.LegendVoiceMesh>;
         status: () => string;
         connected: () => boolean;
-        /* #246 V246-R25: the embedded panel (legend-voice.user.js) retired: the room left, its listeners removed, no new
-         * connection afterwards (idempotent) */
+        /* #246 the userscript's buttons (legend-voice.user.js): join a room (no tag, no password) listening, leave it */
+        join: (server: string, party: string, nick: string) => void;
+        leave: () => void;
+        /* the microphone on (the permission asked at the first press) or off; the speaker muted (deafened) or not */
+        setMic: (on: boolean) => void;
+        setDeafened: (on: boolean) => void;
+        state: () => { inRoom: boolean; mic: boolean; deafened: boolean; status: string; error: string };
+        /* one listener, called after every render (null removes it) */
+        watch: (fn: (() => void) | null) => void;
+        /* #246 V246-R25: the userscript retired: the room left, its listeners removed, no new connection afterwards
+         * (idempotent) */
         dispose: () => void;
     };
 }
@@ -95,6 +105,9 @@ interface Window {
     var listenTimer: ReturnType<typeof setTimeout> | null = null;
     var listenRetries = 0;
     var statusKey = 'stIdle';
+    // the status last shown (render) and the one listener of the userscript's buttons, called after each render
+    var shownStatus = 'stIdle';
+    var watcher: (() => void) | null = null;
     var lastError = '';
     var tiles = new Map<string, HTMLElement>();
     // V246-R06: one row per participant (by the relay's participant id), kept while the participant stays; only
@@ -575,17 +588,19 @@ interface Window {
         render();
     }
 
-    function joinRoom(): void {
-        var server = inputValue('vp-server').slice(0, 120);
-        var nick = inputValue('vp-nick').slice(0, 24);
+    // given: the room of the userscript's buttons (legend-voice.user.js, window._lmVoicePage.join): no clan tag, no
+    // password, listening at once; else the room of the form's fields
+    function joinRoom(given?: { server: string; party: string; nick: string }): void {
+        var server = (given ? String(given.server || '').trim() : inputValue('vp-server')).slice(0, 120);
+        var nick = (given ? String(given.nick || '').trim() : inputValue('vp-nick')).slice(0, 24);
         if (!server) { showError(t('needRoom')); return; }
         if (!nick) { showError(t('needNick')); return; }
-        var directBox = byId<HTMLInputElement>('vp-direct');
+        var directBox = given ? null : byId<HTMLInputElement>('vp-direct');
         var spec: RoomSpec = {
             server: server,
-            tag: inputValue('vp-tag').slice(0, 16),
-            party: inputValue('vp-party').slice(0, 16),
-            pass: inputValue('vp-pass').slice(0, 64),
+            tag: given ? '' : inputValue('vp-tag').slice(0, 16),
+            party: (given ? String(given.party || '').trim() : inputValue('vp-party')).slice(0, 16),
+            pass: given ? '' : inputValue('vp-pass').slice(0, 64),
             nick: nick,
             direct: !!(directBox && directBox.checked)
         };
@@ -599,7 +614,7 @@ interface Window {
         // #246 userscript (legend-voice.user.js): its form listens as soon as the room is joined (the connection's
         // open resumes this intent); the page waits for Listen. The microphone stays off until pressed in both.
         var formEl = byId<HTMLFormElement>('vp-form');
-        want = formEl && formEl.getAttribute('data-listen-on-join') !== null ? 'listen' : 'off';
+        want = given || (formEl && formEl.getAttribute('data-listen-on-join') !== null) ? 'listen' : 'off';
         connect();
     }
 
@@ -754,6 +769,7 @@ interface Window {
             else if (phase === 'waiting') key = 'stWaitSpeaker';
             else key = 'stConnected';
         }
+        shownStatus = key;
         setText('vp-status', t(key));
         setText('vp-error', lastError);
         setText('vp-privacy', inRoom ? t(trusted() ? (relayOnly() ? 'privateRelay' : 'privateDirect') : 'publicRelay') : '');
@@ -788,6 +804,7 @@ interface Window {
             if (fig) fig.classList.toggle('vp-off', !stream);
         }
         renderPeople();
+        if (watcher) { try { watcher(); } catch (_) { } }
     }
 
     function renderPeople(): void {
@@ -890,16 +907,17 @@ interface Window {
 
     function init(): void {
         var formEl = byId<HTMLFormElement>('vp-form');
-        // V246-R25: no form (the userscript's panel was removed before this script ran): nothing is set up
-        if (!formEl) return;
-        // V246-R26: the userscript's panel (data-embedded) leaves the game page's address alone; invitations are the page's
-        if (formEl.getAttribute('data-embedded') === null) readInvite();
+        // V246-R25: neither a form nor the userscript's buttons (data-vp-embedded; removed before this script ran):
+        // nothing is set up
+        if (!formEl && !document.querySelector('[data-vp-embedded]')) return;
+        // V246-R26: an embedded form (data-embedded) leaves the game page's address alone; invitations are the form's
+        if (formEl && formEl.getAttribute('data-embedded') === null) readInvite();
         try {
             var saved = localStorage.getItem(NICK_KEY);
             var nickEl = byId<HTMLInputElement>('vp-nick');
             if (saved && nickEl && !nickEl.value) nickEl.value = saved.slice(0, 24);
         } catch (_) { }
-        formEl.addEventListener('submit', function (ev) { ev.preventDefault(); if (!retired) joinRoom(); });
+        if (formEl) formEl.addEventListener('submit', function (ev) { ev.preventDefault(); if (!retired) joinRoom(); });
         bind('vp-leave-room', function () { leaveRoom(); });
         bind('vp-listen', pressListen);
         bind('vp-mic', pressMic);
@@ -948,8 +966,35 @@ interface Window {
             mesh: mesh,
             status: function () { return statusKey; },
             connected: function () { return connected; },
+            /* #246 the userscript's two buttons (legend-voice.user.js): the room joined listening, the microphone and
+             * the speaker set, read and watched without a form */
+            join: function (server: string, party: string, nick: string) {
+                if (!retired) joinRoom({ server: server, party: party, nick: nick });
+            },
+            leave: function () { leaveRoom(); },
+            setMic: function (on: boolean) {
+                if (retired) return;
+                if (on) {
+                    if (mesh.mode === 'speak' || speakPending() || want === 'speak') return;
+                    if (connected) startSpeak();
+                    // still connecting: the microphone starts with the connection (the reconnect resume of onopen)
+                    else if (room) { speakFrom = want; want = 'speak'; render(); }
+                } else if (speakPending()) cancelSpeak();
+                else if (mesh.mode === 'speak') micOff();
+                else if (want === 'speak') { want = speakFrom === 'listen' ? 'listen' : 'off'; render(); }
+            },
+            setDeafened: function (on: boolean) {
+                if (mesh.deafened !== on) mesh.setDeafened(on);
+                render();
+            },
+            state: function () {
+                return { inRoom: !!room, mic: mesh.mode === 'speak' || want === 'speak' || speakPending(), deafened: mesh.deafened,
+                    status: t(shownStatus), error: lastError };
+            },
+            watch: function (fn: (() => void) | null) { watcher = fn; },
             dispose: function () {
                 if (retired) return;
+                watcher = null;
                 leaveRoom();
                 retired = true;
                 document.removeEventListener('pointerdown', onPointer);

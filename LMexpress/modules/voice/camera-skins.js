@@ -233,7 +233,7 @@
     });
     mesh.passphrase = CAMERA_SCOPE;
     // The relay's TURN credentials renewed before they expire while the camera membership is on (the core's renewal,
-    // as in game voice and on the /voice/ page): peers made later (a new member, a rebuilt connection) get valid ones.
+    // as in game voice and in the Legend Voice userscript): peers made later (a new member, a rebuilt connection) get valid ones.
     // Bounded; a failure is told only to a sender. It never starts the camera again.
     var turnRenewal = new C.VoiceTurnRenewal({
         needed: function () { return connected && mesh.mode !== 'off' && !!serverTurn && typeof serverTurn.expiresAt === 'number'; },

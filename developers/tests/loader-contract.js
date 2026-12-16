@@ -5782,9 +5782,10 @@ function verifyUserscriptBatch3a() {
     for (const f of c4Intervals.slice())
         f();
     assert.ok(c4Dom['lm-discord-post-server'], 'C4: button mounted again after a menu redraw dropped it');
-    /* #246: Voicechat.user.js 3.0 only opens the standalone Legend Voice page; talky.io is retired */
+    /* #246: Voicechat.user.js 3.1 is retired (the Legend Voice page it opened is deleted): it names the Legend Voice
+     * userscript's install address */
     const voiceMod = require(path.join(root, 'LMexpress/addons/Voicechat.user.js'));
-    assert.equal(voiceMod.VOICE_URL, 'https://www.legendmod.ml/voice/', '#246: the launcher opens the Legend Voice page');
+    assert.equal(voiceMod.INSTALL_URL, 'https://www.legendmod.ml/LMexpress/addons/legend-voice.user.js', '#246: the retired launcher names the Legend Voice userscript');
     /* D3, L9: BleedingMod serializes valid page JS and restores Canvas2D fillStyle/prototypes on disable */
     const bleedSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/BleedingMod.user.js'), 'utf8');
     let injectedJs = '';
@@ -6184,7 +6185,7 @@ async function verifyUserscriptBatch3b() {
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions = [
         ['LMexpress/LMexpress.user.js', '1.10.0'],
-        ['LMexpress/addons/Voicechat.user.js', '3.0'],
+        ['LMexpress/addons/Voicechat.user.js', '3.1'],
         ['LMexpress/addons/gamepad.user.js', '2.2'],
         ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],
         ['LMexpress/addons/compatibility/LMAgartool.user.js', '0.13'],
@@ -6307,58 +6308,25 @@ async function verifyUserscriptBatch3b() {
         libCtx.setTimeout = prevLibSetTo;
         libCtx['document'].createElement = prevCreateEl;
     }
-    /* #246 (the real Voicechat.user.js 3.0): the launcher adds one button on agar.io that opens the Legend Voice
-     * page in a new tab without an opener; it wraps no socket, opens no talky.io room, adds nothing on a Legend
-     * Mod page (and takes its button away when Legend Mod starts later), and its checks stop after a bounded number */
+    /* #246 (the real Voicechat.user.js 3.1, retired): on agar.io it adds no button, no menu command and no timer, opens
+     * nothing and wraps no socket; it only names the Legend Voice userscript once in the console */
     {
         const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
-        assert.doesNotMatch(vcCode, /https?:\/\/talky\.io|WebSocket\.prototype|\.send\s*=/, '#246: no talky.io room and no socket hook');
-        const mkVc = (lm) => {
-            const opened = [], menu = [], ticks = [];
-            let made = null;
-            let inDom = false, cleared = false, lmNow = lm;
-            const ctx = {
-                document: {
-                    body: { appendChild() { inDom = true; } },
-                    createElement: () => {
-                        made = { id: '', removed: false, listeners: [] };
-                        const el = made;
-                        return Object.assign(el, { style: {}, addEventListener: (_t, fn) => { el.listeners.push(fn); }, blur() { }, remove() { el.removed = true; inDom = false; } });
-                    },
-                    getElementById: (id) => id === 'server-token' ? (lmNow ? {} : null) : (id === 'lm-legend-voice-launch' && inDom ? made : null)
-                },
-                location: { href: 'https://agar.io/', host: 'agar.io' },
-                open: (...a) => { opened.push(a); return null; },
-                GM_registerMenuCommand: (caption) => { menu.push(caption); },
-                setInterval: (fn) => { ticks.push(fn); return 1; }, clearInterval: () => { cleared = true; },
-                console: { warn() { }, log() { } }
-            };
-            ctx['window'] = ctx;
-            vm.runInNewContext(vcCode, ctx);
-            return {
-                tick: () => { if (!cleared && ticks[0])
-                    ticks[0](); },
-                click: () => { if (made)
-                    for (const fn of made.listeners)
-                        fn({ preventDefault() { }, stopPropagation() { } }); },
-                opened, menu, button: () => made, stopped: () => cleared,
-                set lm(v) { lmNow = v; }
-            };
+        assert.doesNotMatch(vcCode, /https?:\/\/talky\.io|WebSocket\.prototype|\.send\s*=|legendmod\.ml\/voice\//, '#246: no talky.io room, no socket hook, no deleted page');
+        const logged = [];
+        let touched = 0;
+        const ctx = {
+            document: { body: { appendChild() { touched++; } }, createElement: () => { touched++; return {}; }, getElementById: () => null },
+            location: { href: 'https://agar.io/', host: 'agar.io' },
+            open: () => { touched++; return null; },
+            GM_registerMenuCommand: () => { touched++; },
+            setInterval: () => { touched++; return 1; }, setTimeout: () => { touched++; return 1; },
+            console: { warn() { }, log(m) { logged.push(m); } }
         };
-        const vc = mkVc(false);
-        assert.ok(vc.button() !== null, '#246: the launcher button is added on agar.io');
-        assert.deepEqual(vc.menu, ['Open Legend Voice'], '#246: and one userscript menu command');
-        vc.click();
-        assert.deepEqual(vc.opened, [['https://www.legendmod.ml/voice/', '_blank', 'noopener']], '#246: a click opens the Legend Voice page with noopener');
-        for (let i = 0; i < 25; i++)
-            vc.tick();
-        assert.ok(vc.stopped(), '#246: the launcher checks stop after a bounded number');
-        const vcLm = mkVc(true);
-        assert.equal(vcLm.button(), null, '#246: no launcher button on a Legend Mod page');
-        const vcLate = mkVc(false);
-        vcLate.lm = true;
-        vcLate.tick();
-        assert.ok(vcLate.button() !== null && vcLate.button().removed && vcLate.stopped(), '#246: Legend Mod starting later takes the launcher button away and stops the checks');
+        ctx['window'] = ctx;
+        vm.runInNewContext(vcCode, ctx);
+        assert.equal(touched, 0, '#246: the retired launcher adds and opens nothing');
+        assert.deepEqual(logged, ['Agario Voice Chat Rooms is retired. Legend Voice (voice inside agar.io): https://www.legendmod.ml/LMexpress/addons/legend-voice.user.js'], '#246: one console note with the install address');
     }
     /* R05 (#132 WEB-R01): shared.js lmxAddInitCall waits through pageBoot.stage === 'stalled' and emits lmx-init-ok on recovery */
     {

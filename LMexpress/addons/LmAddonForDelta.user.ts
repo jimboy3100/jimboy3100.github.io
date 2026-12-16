@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.8
-// @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
+// @version      1.10.9
+// @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
 // @updateURL    https://jimboy3100.github.io/LMexpress/addons/LmAddonForDelta.user.js
@@ -90,7 +90,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
 }
 // lm-delta-presence:end
 // lm-delta-companion:start (developers/tests/public-url-contract.js runs this part on synthetic Delta APIs and a fake document, #258)
-/* Legend Companion (#258): one compact entry in Delta's menu and its panel (Team, Voice, History, Challenges,
+/* Legend Companion (#258): one compact entry in Delta's menu and its panel (Team, History, Challenges,
  * Skins, Cloud, Stats). It reads Delta only through Delta's public userscript API: the app's spawn and death
  * events, app.server's ws / connected / gameMode events and getters, and the active unit's mass and cells. It
  * also reads the player's own visible leaderboard row. It changes nothing of Delta's files, protocol, renderer
@@ -98,7 +98,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
  * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
  * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
  * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-const LDA_VERSION = "1.10.8";
+const LDA_VERSION = "1.10.9";
 const LDA_HISTORY_MAX = 10;
 const LDA_FAV_MAX = 20;
 const LDA_NOTE_MAX = 120;
@@ -119,22 +119,16 @@ const LDA_STATS_GEN_KEY = "LM_Delta_Stats_Gen";
 const LDA_STATS_OFF_KEY = "LM_Delta_Stats_Off";
 const LDA_VIDEO_KEY = "LM_Delta_VideoSkins";
 const LDA_CHALLENGE_BASE = "https://www.legendmod.ml/LMexpress/challenges/";
-const LDA_VOICE_URL = "https://www.legendmod.ml/voice/";
 const LDA_THEMES_URL = "https://www.legendmod.ml/themes/";
 const LDA_SKINS_URL = "https://www.legendmod.ml/skins";
 const LDA_VIDEO_GUIDE_URL = "https://www.legendmod.ml/developers/videoskins.html";
 const LDA_T = {
     launcher: "Legend Companion",
     close: "Close",
-    tabs: { team: "Team", voice: "Voice", history: "History", challenges: "Challenges", skins: "Skins", cloud: "Cloud", stats: "Stats" },
+    tabs: { team: "Team", history: "History", challenges: "Challenges", skins: "Skins", cloud: "Cloud", stats: "Stats" },
     teamIntro: "Find Legend Mod and Delta players on the Legend network and share servers through your Discord webhooks.",
     teamSearch: "Open player search",
     teamHint: "Shortcut: Backspace in the menu.",
-    voiceIntro: "Legend Voice for Delta players runs on its own page, in the same rooms as Legend Mod's voice. Nothing joins and your microphone stays off until you press the buttons there.",
-    voiceOpen: "Open Legend Voice",
-    voiceRoom: "The room is this server's token. Enter your clan tag on the voice page if your team uses one.",
-    voiceNoRoom: "Not connected to a server: choose the room on the voice page.",
-    voiceWhy: "Voice is not built into Delta's page: the microphone permission would belong to agar.io, and Delta controls the page's connections.",
     historyEmpty: "No sessions yet.",
     current: "Current",
     allModes: "All modes",
@@ -254,7 +248,7 @@ const LDA_CSS = `
 .lm-cmp-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
 @media (max-width: 480px) { .lm-cmp-win { top: 3%; } .lm-cmp-tab { padding: 7px 9px; } }
 `;
-type LdaTab = "team" | "voice" | "history" | "challenges" | "skins" | "cloud" | "stats";
+type LdaTab = "team" | "history" | "challenges" | "skins" | "cloud" | "stats";
 type LdaHow = "death" | "connection" | "server" | "stopped";
 type LdaFn = (...args: unknown[]) => void;
 type LdaVideoProblem = "" | "empty" | "invalid" | "https" | "format" | "length";
@@ -892,19 +886,11 @@ function ldaApplySkin(env: LdaEnv, which: "skinA" | "skinB", url: string): "appl
     return "applied";
 }
 
-/* ---- LDA-03 voice: the standalone page (the #246 core's own Delta adapter), room = server token, no tag ---- */
-function ldaVoiceLink(key: string): string {
-    const k = String(key || "").trim().slice(0, 120);
-    if (!k) return LDA_VOICE_URL;
-    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ s: k })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    return LDA_VOICE_URL + "#join=" + b64;
-}
-
 /* ---- LDA-01 the toolbar entry and its panel ---- */
 function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     const doc = env.doc;
     const ID = { root: "lm-cmp-root", win: "lm-cmp-win", body: "lm-cmp-body", tabs: "lm-cmp-tabs", btn: "lm-cmp-btn", style: "lm-cmp-style" };
-    const TABS: LdaTab[] = ["team", "voice", "history", "challenges", "skins", "cloud", "stats"];
+    const TABS: LdaTab[] = ["team", "history", "challenges", "skins", "cloud", "stats"];
     const store = env.store();
     /* undefined: the read failed, which is not an absent value (#258 LDA-R41/R42) */
     const readOk = (k: string): string | null | undefined => { try { return store ? store.getItem(k) : null; } catch (_) { return undefined; } };
@@ -1090,11 +1076,11 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         connected(key: string): void {
             session = ldaSessionEmpty();
             if (ldaHistoryConfirm(env.session(), key, env.now())) saveSession();
-            refresh(["history", "voice", "stats"]);
+            refresh(["history", "stats"]);
         },
         ended(key: string): void {
             if (ldaHistoryEnd(env.session(), key, env.now())) saveSession();
-            refresh(["history", "voice"]);
+            refresh(["history"]);
         },
         began(): void { refresh(["challenges"]); },
         sampled(): void {
@@ -1252,7 +1238,6 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         practiceEl = null;
         clear(body);
         if (tab === "team") renderTeam(body);
-        else if (tab === "voice") renderVoice(body);
         else if (tab === "history") renderHistory(body);
         else if (tab === "challenges") renderChallenges(body);
         else if (tab === "skins") renderSkins(body);
@@ -1264,14 +1249,6 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         add(body, el("p", "lm-cmp-p", LDA_T.teamIntro));
         btn(body, LDA_T.teamSearch, () => { close(); env.search(); });
         add(body, el("p", "lm-cmp-hint", LDA_T.teamHint));
-    }
-    function renderVoice(body: HTMLElement): void {
-        add(body, el("p", "lm-cmp-p", LDA_T.voiceIntro));
-        const room = (): string => observer.connection() || ldaServerKey(env.token());
-        add(body, el("p", "lm-cmp-hint", room() ? LDA_T.voiceRoom : LDA_T.voiceNoRoom));
-        /* the room as it is at the press, not when the tab was drawn (#258 LDA-R29) */
-        btn(body, LDA_T.voiceOpen, () => env.open(ldaVoiceLink(room())));
-        add(body, el("p", "lm-cmp-hint", LDA_T.voiceWhy));
     }
     function renderHistory(body: HTMLElement): void {
         const s = env.session();

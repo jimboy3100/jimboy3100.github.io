@@ -2438,8 +2438,7 @@
         "skins/index.html",
         "skins/skinchecker.html",
         "terms.html",
-        "themes/index.html",
-        "voice/index.html"
+        "themes/index.html"
       ],
       "inputs": [
         "developers/website/build-public-versions.cts",

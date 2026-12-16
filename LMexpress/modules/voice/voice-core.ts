@@ -3,8 +3,8 @@
  * camera capture, the bounded per-peer signal queue, the speaking poll and the opcode 48 frame codecs of the
  * Agile relay (server/lm-team-relay/src/voice.rs). It reads no game state, no setting and no page element.
  * Two thin adapters use it: modules/voice/voice-room.js (Legend Mod in game: the HUD buttons, the settings,
- * the relay wrapper of standby-server.js) and lib/lm-voice-page.js (the standalone page /voice/ for Vanilla,
- * Delta and other mods). One engine, one signaling protocol: media runs peer to peer, or through TURN in
+ * the relay wrapper of standby-server.js) and lib/lm-voice-page.js (the Legend Voice userscript legend-voice.user.js inside
+ * agar.io for players without Legend Mod). One engine, one signaling protocol: media runs peer to peer, or through TURN in
  * relay-only mode, and never through the WebSocket.
  */
 

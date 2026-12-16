@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Agario Voice Chat Rooms
 // @namespace    Agar.io Voice, Camera, Text Chat Rooms per server (ip/token), per password/clanTag
-// @version      3.0
-// @description  Opens Legend Voice (https://www.legendmod.ml/voice/): voice and camera rooms in the browser for Vanilla agar.io and mods without a voice button. Replaces the retired talky.io rooms.
-// @homepage     https://www.legendmod.ml/voice/
+// @version      3.1
+// @description  Retired. Legend Voice now runs inside agar.io as its own script: https://www.legendmod.ml/LMexpress/addons/legend-voice.user.js
+// @homepage     https://www.legendmod.ml/
 // @author       Jimboy3100
 // @license      MIT
 // @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
@@ -12,10 +12,10 @@
 // @downloadURL  https://jimboy3100.github.io/LMexpress/addons/Voicechat.user.js
 // @run-at       document-idle
 // @noframes
-// @grant        GM_registerMenuCommand
+// @grant        none
 // ==/UserScript==
 
-// Agario Voice Chat Rooms by Jimboy3100: since 3.0 a launcher of Legend Voice
+// Agario Voice Chat Rooms by Jimboy3100: retired (3.1), see legend-voice.user.js
 
 /*MIT License
 
@@ -41,65 +41,17 @@ SOFTWARE.
 */
 // Start of script
 
-/* #246: the talky.io rooms are retired. This script only opens the standalone Legend Voice page
- * (voice/index.html) in a new tab, from a small button at the top left of agar.io or from the userscript
- * manager's menu. It reads no game socket, wraps nothing and sends nothing; on a Legend Mod page (which has
- * its own voice buttons) it adds no button. The address stays the same for installed copies (@updateURL). */
+/* #246: the talky.io rooms are retired, and so is the Legend Voice page this script opened until 3.0 (deleted on the
+ * owner's order, 2026-12-16). Legend Voice now runs inside agar.io as its own userscript (legend-voice.user.js, a
+ * different script: installed copies of this one keep updating from this address). This script adds nothing to the
+ * page: it only says once in the console where Legend Voice is installed from. */
 (function () {
     'use strict';
-    var VOICE_URL = 'https://www.legendmod.ml/voice/';
-    var BUTTON_ID = 'lm-legend-voice-launch';
-    var MAX_CHECKS = 20;
-    var CHECK_MS = 1500;
+    var INSTALL_URL = 'https://www.legendmod.ml/LMexpress/addons/legend-voice.user.js';
 
-    // A new tab without access back to agar.io (noopener).
-    function openVoice(): void {
-        try { window.open(VOICE_URL, '_blank', 'noopener'); } catch (_e) { }
-    }
-
-    if (typeof module === 'object' && module && module.exports) { module.exports = { VOICE_URL: VOICE_URL, BUTTON_ID: BUTTON_ID }; return; }
+    if (typeof module === 'object' && module && module.exports) { module.exports = { INSTALL_URL: INSTALL_URL }; return; }
     if (location.host !== 'agar.io') return;
-
-    function legendModPage(): boolean { return !!(window.legendmod || document.getElementById('server-token')); }
-
-    if (typeof GM_registerMenuCommand === 'function') {
-        try { GM_registerMenuCommand('Open Legend Voice', openVoice); } catch (_e) { }
-    }
-
-    var btn: HTMLButtonElement | null = null;
-    function mount(): void {
-        if (btn || !document.body || legendModPage() || document.getElementById(BUTTON_ID)) return;
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.id = BUTTON_ID;
-        // i18n-ok: a standalone userscript on agar.io has no language packs (a product name and its tooltip)
-        b.textContent = 'Legend Voice';
-        b.title = 'Open Legend Voice (voice and camera rooms) in a new tab'; // i18n-ok: as above
-        b.style.cssText = 'position:fixed;left:8px;top:8px;z-index:2147483000;padding:3px 10px;border:0;border-radius:12px;' +
-            'font:12px/1.4 system-ui,sans-serif;background:rgba(124,58,237,.85);color:#fff;opacity:.75;cursor:pointer';
-        b.addEventListener('click', function (e: Event) {
-            e.preventDefault();
-            e.stopPropagation();
-            openVoice();
-            b.blur();
-        });
-        document.body.appendChild(b);
-        btn = b;
-    }
-
-    // Legend Mod may start after this script: a bounded number of checks, then nothing runs any more.
-    var checks = 0;
-    var timer: ReturnType<typeof setInterval> | null = setInterval(function () {
-        checks++;
-        if (legendModPage()) {
-            if (btn) { btn.remove(); btn = null; }
-            if (timer) { clearInterval(timer); timer = null; }
-            return;
-        }
-        mount();
-        if (checks >= MAX_CHECKS && timer) { clearInterval(timer); timer = null; }
-    }, CHECK_MS);
-    mount();
+    console.log('Agario Voice Chat Rooms is retired. Legend Voice (voice inside agar.io): ' + INSTALL_URL);
 })();
 //End of Script
 declare var module: { exports: unknown } | undefined;
