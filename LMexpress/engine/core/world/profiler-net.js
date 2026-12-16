@@ -1058,7 +1058,9 @@ window._lmProfilerNet = (function () {
         'render-pixi-init.ts:presentPrep', 'render-pixi-init.ts:presentBridge',
         'render-pixi-init.ts:pixiStageRender',
         'proto-arena.ts:decompress', 'packet-dispatcher.ts:op102',
-        'render-frame.ts:sectors', 'render-frame.ts:borders'
+        'render-frame.ts:sectors', 'render-frame.ts:borders',
+        'render-pixi-world.ts:gridDraw', 'render-pixi-init.ts:bridgeSync', 'render-frame-layers.ts:pixiOverlay',
+        'render-scene-gate.ts:canScene', 'render-pixi-cells.ts:cellEffects'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;

@@ -1874,16 +1874,29 @@
                     var _fzBrTok = 0, _fzBrFail = false;
                     try { if (_fzPr && (_fzPr.diagnosticOnly || _fzPr.on) && _fzPr.enterScope) _fzBrTok = _fzPr.enterScope(37, 0); } catch (eScB) { }
                     try {
-                        if (P.gridGroup) this._lmPixiGridDraw(P as unknown as LmPixiWorldState);
-                        if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function') this._lmPixiGhostMaskPresent(P);
+                        var _fzGdTok = 0;
+                        try { if (_fzBrTok && _fzPr && _fzPr.enterScope) _fzGdTok = _fzPr.enterScope(43, 0); } catch (eScGd) { }
+                        try {
+                            if (P.gridGroup) this._lmPixiGridDraw(P as unknown as LmPixiWorldState);
+                            if (P.ghostMask && typeof this._lmPixiGhostMaskPresent === 'function') this._lmPixiGhostMaskPresent(P);
+                        } finally { try { if (_fzGdTok && _fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzGdTok); } catch (eScGde) { } }
                         /* #canvas: only a frame that drew on it (the canvas backend: every frame) */
                         var inked = !!P.ink || this._lmPixiBackendOf(P) === 'canvas';
                         P.bridge!.sprite.visible = inked;
-                        if (inked) this._lmPixiBridgeSync(P.bridge!);
+                        if (inked) {
+                            var _fzBsTok = 0;
+                            try { if (_fzBrTok && _fzPr && _fzPr.enterScope) _fzBsTok = _fzPr.enterScope(44, 0); } catch (eScBs) { }
+                            try { this._lmPixiBridgeSync(P.bridge!); }
+                            finally { try { if (_fzBsTok && _fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzBsTok); } catch (eScBse) { } }
+                        }
                         else P.bridgeSkip = (P.bridgeSkip || 0) + 1;
                         /* the overlays modules put at #canvas's place (Practice, Replay Studio); the overlay on top */
-                        this._lmPixiExtras(P, true);
-                        if (typeof this._lmPixiOverlay === 'function') this._lmPixiOverlay(P);
+                        var _fzOvTok = 0;
+                        try { if (_fzBrTok && _fzPr && _fzPr.enterScope) _fzOvTok = _fzPr.enterScope(45, 0); } catch (eScOv) { }
+                        try {
+                            this._lmPixiExtras(P, true);
+                            if (typeof this._lmPixiOverlay === 'function') this._lmPixiOverlay(P);
+                        } finally { try { if (_fzOvTok && _fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzOvTok); } catch (eScOve) { } }
                     } catch (eBr) { _fzBrFail = true; throw eBr; }
                     finally { try { if (_fzPr && _fzPr.leaveScope) _fzPr.leaveScope(_fzBrTok, _fzBrFail); } catch (eScBe) { } }
                     if (P.textBadFrame === P.frameN) throw new Error('Pixi staged text upload failed');

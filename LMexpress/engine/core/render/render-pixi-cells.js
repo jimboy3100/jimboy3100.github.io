@@ -1435,17 +1435,32 @@
             /* #222 Legend 3D: the classic shaders first too (_lm3dPut); the packers write orientations
              * only in a frame the 3D variants can draw (_lm3dPrep; off: one read) */
             var S3 = P.lm3d;
-            if (S3 && (S3.cellOn || S3.jellyOn))
-                this._lm3dPut(P);
-            if (defaultmapsettings.graphics3d)
-                this._lm3dPrep(P, !!(defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid'));
-            else if (this._lm3dOnF)
-                this._lm3dOnF = this._lm3dText = 0;
-            var t0 = performance.now();
-            /* what the stand-in contexts drew under the cells is complete (its labels are queued in
-             * the same label batch the cell pass uses) */
-            if (P.fx)
-                this._lmPixiFxClose();
+            var _lmFzCe0 = 0;
+            try {
+                if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope)
+                    _lmFzCe0 = _lmFzSc.enterScope(47, 0);
+            }
+            catch (e) { }
+            try {
+                if (S3 && (S3.cellOn || S3.jellyOn))
+                    this._lm3dPut(P);
+                if (defaultmapsettings.graphics3d)
+                    this._lm3dPrep(P, !!(defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid'));
+                else if (this._lm3dOnF)
+                    this._lm3dOnF = this._lm3dText = 0;
+                var t0 = performance.now();
+                /* what the stand-in contexts drew under the cells is complete (its labels are queued in
+                 * the same label batch the cell pass uses) */
+                if (P.fx)
+                    this._lmPixiFxClose();
+            }
+            finally {
+                try {
+                    if (_lmFzCe0 && _lmFzSc && _lmFzSc.leaveScope)
+                        _lmFzSc.leaveScope(_lmFzCe0);
+                }
+                catch (e) { }
+            }
             /* jelly bodies (P4): the jelly pack (_lmJellyPack), its meshes here */
             if (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') {
                 if (!P.jelly)
@@ -1522,18 +1537,33 @@
                     this._glJellyIdxCells = 0;
                     return false;
                 }
-                if (this._lm3dOnF)
-                    this._lm3dFrame(P, true, ordJ, jn);
-                if (jn > 0)
-                    this._lmPixiJellySubmit(P, ordJ);
-                /* (#233: the cell shadows and glows by depth) */
-                if (!ordJ && jn > 0)
-                    this._lmPixiShadowPass(cellsArray, true);
-                this._lmPixiBands(cellsArray, true);
-                if (P.fx && !ordJ)
-                    this._lmPixiMbRings();
-                if (ordJ)
-                    this._lmPixiReplay(P);
+                var _lmFzCeJ = 0;
+                try {
+                    if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope)
+                        _lmFzCeJ = _lmFzSc.enterScope(47, 0);
+                }
+                catch (e) { }
+                try {
+                    if (this._lm3dOnF)
+                        this._lm3dFrame(P, true, ordJ, jn);
+                    if (jn > 0)
+                        this._lmPixiJellySubmit(P, ordJ);
+                    /* (#233: the cell shadows and glows by depth) */
+                    if (!ordJ && jn > 0)
+                        this._lmPixiShadowPass(cellsArray, true);
+                    this._lmPixiBands(cellsArray, true);
+                    if (P.fx && !ordJ)
+                        this._lmPixiMbRings();
+                    if (ordJ)
+                        this._lmPixiReplay(P);
+                }
+                finally {
+                    try {
+                        if (_lmFzCeJ && _lmFzSc && _lmFzSc.leaveScope)
+                            _lmFzSc.leaveScope(_lmFzCeJ);
+                    }
+                    catch (e) { }
+                }
                 if (window.clientProfiler)
                     window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
@@ -1651,34 +1681,49 @@
             /* (u_glowShift: _lmPixiCellsBuild's uniform group, the C1 glow shift of _lmGlslCell) */
             this._lmPixiVirusGlowShift(u.u_glowShift, s * (P.canvas.width / (this.canvasWidth || P.canvas.width)));
             P.cellU.update();
-            if (this._lm3dOnF)
-                this._lm3dFrame(P, false, ord, n);
-            /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
-            var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
-            for (var k = 0; k < 2; k++) {
-                var res = (k ? P.cellsGlow : P.cells).shader.resources;
-                if (res['u_skinArray'] !== s0)
-                    res['u_skinArray'] = s0;
-                if (res['u_skinArray2'] !== s1)
-                    res['u_skinArray2'] = s1;
+            var _lmFzCeC = 0;
+            try {
+                if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope)
+                    _lmFzCeC = _lmFzSc.enterScope(47, 0);
             }
-            /* (the ordered runs draw from it too: _lmPixiOrdSeg) */
-            if (n > 0)
-                P.cellBuf.update(n * 40);
-            if (!ord) {
-                P.cellGeom.instanceCount = n;
-                P.cells.visible = true;
-                /* (#233: the cell shadows and glows by depth; the virus pictures hold the glow when they draw) */
-                var picGlow = this._lmPixiShadowPass(cellsArray, false);
-                P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0) && !picGlow;
+            catch (e) { }
+            try {
+                if (this._lm3dOnF)
+                    this._lm3dFrame(P, false, ord, n);
+                /* the skin arrays as the two samplers of both meshes (a placeholder while there is none) */
+                var ss = this._lmSkinSrc, s0 = (ss && ss[0]) || P.skinNone, s1 = (ss && ss[1]) || s0;
+                for (var k = 0; k < 2; k++) {
+                    var res = (k ? P.cellsGlow : P.cells).shader.resources;
+                    if (res['u_skinArray'] !== s0)
+                        res['u_skinArray'] = s0;
+                    if (res['u_skinArray2'] !== s1)
+                        res['u_skinArray2'] = s1;
+                }
+                /* (the ordered runs draw from it too: _lmPixiOrdSeg) */
+                if (n > 0)
+                    P.cellBuf.update(n * 40);
+                if (!ord) {
+                    P.cellGeom.instanceCount = n;
+                    P.cells.visible = true;
+                    /* (#233: the cell shadows and glows by depth; the virus pictures hold the glow when they draw) */
+                    var picGlow = this._lmPixiShadowPass(cellsArray, false);
+                    P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0) && !picGlow;
+                }
+                this._lmPixiBands(cellsArray, false);
+                /* the multibox rings over the GPU bodies, under the labels (_lmPixiMbRings; the
+                 * ordered pass draws each with its cell) */
+                if (P.fx && !ord)
+                    this._lmPixiMbRings();
+                if (ord)
+                    this._lmPixiReplay(P);
             }
-            this._lmPixiBands(cellsArray, false);
-            /* the multibox rings over the GPU bodies, under the labels (_lmPixiMbRings; the
-             * ordered pass draws each with its cell) */
-            if (P.fx && !ord)
-                this._lmPixiMbRings();
-            if (ord)
-                this._lmPixiReplay(P);
+            finally {
+                try {
+                    if (_lmFzCeC && _lmFzSc && _lmFzSc.leaveScope)
+                        _lmFzSc.leaveScope(_lmFzCeC);
+                }
+                catch (e) { }
+            }
             if (window.clientProfiler)
                 window.clientProfiler.recordWebGL(performance.now() - t0);
             return true;

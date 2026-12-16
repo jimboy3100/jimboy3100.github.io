@@ -3171,6 +3171,22 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(6435, false);
             return fz.summarizeInterval(6000, 6435);
         })()`, fzCtx);
+        const fzSubPresentCellDetails = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 6500;
+            fzApi.rafIn(6500, true);
+            var hCell = fz.enterScope(5, 0);
+            var hCg = fz.enterScope(46, 0); window._advance = 6530; fz.leaveScope(hCg, false);
+            var hCe = fz.enterScope(47, 0); window._advance = 6610; fz.leaveScope(hCe, false);
+            fz.leaveScope(hCell, false);
+            var tBr = fz.enterScope(37, 0);
+            var tGd = fz.enterScope(43, 0); window._advance = 6650; fz.leaveScope(tGd, false);
+            var tBs = fz.enterScope(44, 0); window._advance = 6740; fz.leaveScope(tBs, false);
+            var tOv = fz.enterScope(45, 0); window._advance = 6785; fz.leaveScope(tOv, false);
+            fz.leaveScope(tBr, false);
+            fzApi.rafOut(6785, false);
+            return fz.summarizeInterval(6500, 6785);
+        })()`, fzCtx);
         const fzSubWorld = fzCtx['_fzSubWorld'];
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))');
@@ -3296,6 +3312,11 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
                 (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiStageRender' && sc.exclusiveMs === 350) &&
                 (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentBridge' && sc.exclusiveMs === 60) &&
                 (fzSubPresent?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:presentPrep' && sc.exclusiveMs === 25) &&
+                (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:bridgeSync' && sc.exclusiveMs === 90) &&
+                (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:cellEffects' && sc.exclusiveMs === 80) &&
+                (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame-layers.ts:pixiOverlay' && sc.exclusiveMs === 45) &&
+                (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-pixi-world.ts:gridDraw' && sc.exclusiveMs === 40) &&
+                (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&

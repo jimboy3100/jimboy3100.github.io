@@ -1664,13 +1664,14 @@
             /* PixiJS draws the cells (drawPixiCellScene, render-pixi-cells.js; its gate
              * _lmPixiCanScene asks canUseWebGLScene and _lmPixiCan) */
             var _pixiScene = !!this._lmPixi;
-            var unifiedWebGLAllowed =
-                !!(_pixiScene &&
-                    typeof this
-                        .canUseWebGLScene ===
-                        'function' &&
-                    this._lmPixiCanScene(LM.cells)
-                );
+            var unifiedWebGLAllowed = false;
+            if (_pixiScene && typeof this.canUseWebGLScene === 'function') {
+                var _lmFzCg = 0;
+                var _lmFzSc = window.clientProfiler && window.clientProfiler.freeze;
+                try { if (_lmFzSc && (_lmFzSc.diagnosticOnly || _lmFzSc.on) && _lmFzSc.enterScope) _lmFzCg = _lmFzSc.enterScope(46, 0); } catch (e) { }
+                try { unifiedWebGLAllowed = !!this._lmPixiCanScene(LM.cells); }
+                finally { try { if (_lmFzCg && _lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCg); } catch (e) { } }
+            }
             if (
                 unifiedWebGLAllowed
             ) {
