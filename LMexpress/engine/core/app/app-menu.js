@@ -1034,8 +1034,10 @@
             var restore = function () {
                 var failed = false;
                 removed.slice().reverse().forEach(function (k) {
+                    /* #276 A5-PERSIST-12: only a key still removed comes back: one another tab wrote meanwhile is newer */
                     try {
-                        (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ (backup[k]));
+                        if ((window.lmStore || window.localStorage).getItem(k) === null)
+                            (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ (backup[k]));
                     }
                     catch (eR) {
                         failed = true;

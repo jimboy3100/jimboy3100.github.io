@@ -1515,6 +1515,12 @@ function lmBagTouch(name, keys) {
 function lmBagMine(seen, rows, k) {
     return rows[k] !== seen.rows[k] || seen.touch === true || (!!seen.touch && seen.touch[k] === true);
 }
+/* #276 A5-PERSIST-14: the row was written by an explicit action (lmBagTouch) not saved yet; for a key an owner keeps
+ * beside the store (settings-theme.js _lmHudKeep, the HUD pictures' own keys) */
+function lmBagTouched(name, k) {
+    var seen = _lmBagSeen[name];
+    return !!seen && (seen.touch === true || (!!seen.touch && seen.touch[k] === true));
+}
 /** The text a save writes (null: nothing to write). raw: the store as just read; view: this tab's object and
  * rows its rows; merge: the owner's own (the hotkeys), else the flat one: a row this tab changed is its own,
  * another the stored one; a key the stored copy lacks (a version without it) this tab's, unless a removal
