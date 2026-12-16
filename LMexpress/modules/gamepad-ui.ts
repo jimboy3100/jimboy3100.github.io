@@ -117,7 +117,12 @@
         previewed = null;
         if (p && g && Object.keys(p).length) g.setOpts(p);
     }
-    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', settlePreview);
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', function () {
+        if (!previewed || !Object.keys(previewed).length) return;
+        /* #264: the store's earlier pagehide flush cannot include this newly staged tuning value. */
+        try { settlePreview(); }
+        finally { if (window.lmStore) window.lmStore.flush(); }
+    });
 
     /** @param {string} [text] */
     function note(text?: string) {

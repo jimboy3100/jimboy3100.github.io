@@ -409,6 +409,14 @@ function senderContext(): SenderCtx {
     vm.runInContext(src.join('\n'), ctx);
     return s;
 }
+/* Advance the fake clock only until a request begins. The real sender now settles
+ * a hung request at its deadline even when abort does not reject the fetch.
+ * Tests intending an immediate HTTP response must not cross that deadline first. */
+function advanceToNextRequest(s: SenderCtx, maxMs: number): boolean {
+    const n = s.fetches.length, end = s.clock + maxMs;
+    while (s.fetches.length === n && s.clock < end) s.advance(Math.min(1000, end - s.clock));
+    return s.fetches.length === n + 1;
+}
 async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:sqlite').DatabaseSync): Promise<void> {
     const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
     const lmF = 'https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999';
@@ -479,21 +487,21 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => s.clock });
     const intake = (body: string): number => store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.5' }).status;
     for (let i = 0; i < 7; i++) note("Cannot read properties of undefined (reading 'retry')", 'drawRetry');
-    s.advance(60000);
     const tries: string[] = [];
-    const handled = new Set<unknown>();
-    for (let k = 0; k < 8; k++) {
-        const f = s.fetches[s.fetches.length - 1];
-        if (f && !handled.has(f)) { handled.add(f); tries.push(f.body); intake(f.body); f.resolve(503); }
+    for (let k = 0; k < 4; k++) {
+        if (!advanceToNextRequest(s, 70000)) break;
+        const f = s.fetches[s.fetches.length - 1]!;
+        tries.push(f.body); intake(f.body); f.resolve(503);
         await tick();
-        s.advance(70000);
     }
+    const attemptsBeforeQuiet = s.fetches.length;
+    s.advance(70000);
     const ids = tries.map((b) => (JSON.parse(b) as { batchId: string }).batchId);
     const retriedId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawRetry', text: 'Cannot read properties of undefined (reading `retry`)' });
     const rv = store.view(retriedId);
     const st = JSON.parse(String(s.run('JSON.stringify(lmDiagState.stats)'))) as Record<string, number>;
     check('BGI-03 a failing batch is sent again with the same batch id at most 3 times (4 requests), then dropped and counted; the server, which got every copy, counts it once (7, not 28)',
-        tries.length === 4 && new Set(ids).size === 1 && !!rv && rv.occurrences === 7 && st['lost'] === 1 && st['retried'] === 3 &&
+        tries.length === 4 && s.fetches.length === attemptsBeforeQuiet && new Set(ids).size === 1 && !!rv && rv.occurrences === 7 && st['lost'] === 1 && st['retried'] === 3 &&
         s.run('lmDiagState.pending') === null, [tries.length, ids, rv && rv.occurrences, st]);
 
     /* opt-out while a request is in flight: it is aborted, nothing pending stays, nothing is sent later */
@@ -582,7 +590,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const last = (): { incidents: WireIncident[]; dropped: number } => JSON.parse((d.fetches[d.fetches.length - 1] || { body: '{"incidents":[],"dropped":0}' }).body) as { incidents: WireIncident[]; dropped: number };
         d.run('lmDiagSetEnabled(true)');
         for (let i = 0; i < 50; i++) noteD("Cannot read properties of undefined (reading '" + tag(i) + "')");
-        d.advance(60000);
+        if (!advanceToNextRequest(d, 60000)) throw new Error('expected next diagnostic request');
         const f1 = d.fetches[d.fetches.length - 1];
         const sent1 = last().incidents.length;
         d.run('lmDiagCode("render.fallback")');
@@ -591,21 +599,21 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         await tick();
         d.run('lmDiagCode("render.fallback")');
         const retryKept = !has('code|code|render.fallback');
-        d.advance(70000);
+        if (!advanceToNextRequest(d, 70000)) throw new Error('expected next diagnostic request');
         const f2 = d.fetches[d.fetches.length - 1];
         const retrySame = f2 !== f1 && !!f2 && last().incidents.length === 50;
         f2?.resolve(202);
         await tick();
         d.run('lmDiagCode("render.context-lost")');
         const afterAck = { listed: has('code|code|render.context-lost'), list: list() };
-        d.advance(60000);
+        if (!advanceToNextRequest(d, 60000)) throw new Error('expected next diagnostic request');
         const b3 = last();
         const late = b3.incidents.find((x) => x.src === 'render.context-lost');
         d.fetches[d.fetches.length - 1]?.resolve(202);
         await tick();
         noteD("Cannot read properties of undefined (reading '" + tag(0) + "')");
         noteD("Cannot read properties of undefined (reading '" + tag(0) + "')");
-        d.advance(60000);
+        if (!advanceToNextRequest(d, 60000)) throw new Error('expected next diagnostic request');
         const back = last().incidents.find((x) => x.text === 'Cannot read properties of undefined (reading `' + tag(0) + '`)');
         d.fetches[d.fetches.length - 1]?.resolve(202);
         await tick();
@@ -613,7 +621,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         for (let k = 0; k < 6; k++) {
             for (let i = 0; i < 50; i++) noteD("Cannot set properties of undefined (setting '" + tag(100 + k * 50 + i) + "')");
             maxList = Math.max(maxList, list());
-            d.advance(60000);
+            if (!advanceToNextRequest(d, 60000)) throw new Error('expected next diagnostic request');
             d.fetches[d.fetches.length - 1]?.resolve(202);
             await tick();
         }
@@ -1595,14 +1603,15 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const remote = mod.actionableLead('world.closed-abnormal', 'complete', evidence('remote-or-net'));
         const throwSite = mod.actionableLead('caught.render', '', [], { kind: 'caught-exception', exceptionFrames: ['LMexpress/engine/core/render/render-frame.js:10:2 render'] });
         const stall = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 300, measuredMs: 210, unattributedMs: 90, confidence: 'medium', contributors: { render: 210 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 210, exclusiveMs: 210, overlapMs: 210 }] });
+        const anonymous = mod.actionableLead('world.stall', 'complete', evidence('unknown'), null, { stallMs: 250, measuredMs: 200, unattributedMs: 50, confidence: 'low', contributors: { 'browser.longtask': 190, render: 10 }, topScopes: [{ stage: 'render', stageId: 2, role: 'main', inclusiveMs: 10, exclusiveMs: 10, overlapMs: 10 }] });
         check('#264 actionable: validated source fields produce specific investigation paths; historical and remote-network evidence never assert an unobserved root cause',
             old.status === 'insufficient' && /current v3/.test(old.next) &&
             local.status === 'observed-local' && /watchdog initiated/.test(local.finding) &&
             overflow.status === 'observed-local' && /overflow/.test(overflow.finding) &&
             remote.status === 'observed-boundary' && /cannot identify server versus network/.test(remote.finding) &&
             throwSite.status === 'captured-exception' && stall.status === 'measured-operation' &&
-            /not proof/.test(stall.finding),
-            { old, local, overflow, remote, throwSite, stall });
+            /not proof/.test(stall.finding) && anonymous.status === 'observed-boundary' && /no responsible JavaScript function/.test(anonymous.finding),
+            { old, local, overflow, remote, throwSite, stall, anonymous });
     }
     await closingAuditChecks(mod, DatabaseSync);
 }
@@ -1671,11 +1680,11 @@ async function closingAuditChecks(mod: DiagModule, DatabaseSync: typeof import('
     check('BGI-R15 a count above the schema\'s 1,000,000 (alone or added up with an equal incident) is settled only as far as it was sent: 1,500,000 goes as 1,000,000 now and 500,000 in the next batch, two 700,000 inline faults as 1,000,000 then 400,000 (before, the rest was marked sent and lost)',
         b1 === J([1000000, 1000000]) && b2 === J([500000, 400000]), J({ b1, b2 }));
 
-    /* BGI-R16: no AbortController and a request that never settles: the 15 s timeout still ends it, the batch is tried again
-     * (same id) and a late answer of the first request changes nothing */
-    try {
+    /* BGI-R16 / DCE-25-A7-02: the deadline settles hung requests with or without AbortController.
+     * Abort may not settle an outstanding response/body promise; a late response must not alter a newer attempt. */
+    for (const withAbort of [false, true]) try {
         const t = senderContext();
-        t.run('AbortController = undefined');
+        if (!withAbort) t.run('AbortController = undefined');
         t.run('lmDiagSetEnabled(true)');
         t.run('lmNoteErrorGroup("error", "hang", ' + JSON.stringify(lmF) + ', 10, "TypeError: x\\n    at drawHang (' + lmF + ':10:3)", "", Date.now())');
         t.advance(5000);
@@ -1688,7 +1697,7 @@ async function closingAuditChecks(mod: DiagModule, DatabaseSync: typeof import('
         t.fetches[0]!.resolve(202);
         await tick();
         const late = t.run('lmDiagState.stats.sent');
-        check('BGI-R16 without AbortController a request that never answers is ended by the 15 s timeout (the request slot is free, the same batch id is sent again) and its late answer changes nothing',
+        check('BGI-R16 / DCE-25-A7-02 request deadline releases the slot with AbortController=' + withAbort + ', retries same id, ignores late response',
             n1 === 1 && ctrlDuring === true && after.ctrl === null && after.retried === 1 && n2 === 2 && ids[0] === ids[1] && late === 0,
             J({ n1, ctrlDuring, after, n2, ids, late }));
     } catch (e) { check('BGI-R16 sender timeout', false, String(e)); }
@@ -2167,7 +2176,7 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         s32.run('lmDiagSetEnabled(true)');
         s32.run('lmNoteErrorGroup("error", "boom", ' + J2(fUrl) + ', 99, "Error: boom\\n    at fn32 (' + fUrl + ':99:4)", "", Date.now())');
         s32.run('lmDiagCode("fullmap.reconnect-gave-up")');
-        s32.advance(60000);
+        if (!advanceToNextRequest(s32, 60000)) throw new Error('expected initial consent request');
         const sent32 = JSON.parse(s32.fetches[s32.fetches.length - 1]!.body).incidents as Array<{ src: string; at?: string[]; ev?: unknown; n: number }>;
         const first32 = sent32.find((x) => x.src === 'LMexpress/r32.js');
         const code32 = sent32.find((x) => x.src === 'fullmap.reconnect-gave-up');
@@ -2175,7 +2184,7 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         const totalLocal = Number(s32.run('_lmErrorGroups.byKey["error|first|LMexpress/r32.js|fn32|boom"].n'));
         s32.run('lmDiagSetEnabled(false); lmDiagSetEnabled(true)');
         s32.run('lmNoteErrorGroup("error", "boom", ' + J2(fUrl) + ', 123, "Error: boom\\n    at fn32 (' + fUrl + ':123:8)", "", Date.now())');
-        s32.advance(5000);
+        if (!advanceToNextRequest(s32, 65000)) throw new Error('expected new consent-generation request');
         const sentRe = JSON.parse(s32.fetches[s32.fetches.length - 1]!.body).incidents.find((x: { src: string }) => x.src === 'LMexpress/r32.js');
         check('#254 BGI-R32 pre-enablement sample (stack line 10, pre-enable code ev) never leaks into post-enable batch (line 99, no ev); OFF->ON->OFF->ON captures line 123; local Copy debug info keeps total counts',
             !!first32 && first32.n === 1 && first32.at?.[0] === 'LMexpress/r32.js:99:4 fn32' &&
@@ -2799,6 +2808,41 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
     } catch (err) {
         check('#264 DCE-R23 / DCE-R24 / DCE-R25', false, String(err));
     }
+    /* DCE-25-A7: never merge distinct retained operation/freeze evidence. */
+    try {
+        const c = senderContext();
+        const wire = JSON.parse(c.run('JSON.stringify(lmErrorWireOf([' +
+            '{g:{kind:"code",cls:"code",src:"world.stall",text:"",at:[],ops:["ws-spawn:spawn:completed"],freezeSummary:{stallMs:100}},n:1},' +
+            '{g:{kind:"code",cls:"code",src:"world.stall",text:"",at:[],ops:["ws-spawn:spawn:refused"],freezeSummary:{stallMs:100}},n:1},' +
+            '{g:{kind:"code",cls:"code",src:"world.stall",text:"",at:[],ops:["ws-spawn:spawn:completed"],freezeSummary:{stallMs:200}},n:1},' +
+            '{g:{kind:"code",cls:"code",src:"world.stall",text:"",at:[],ops:["ws-spawn:spawn:completed"],freezeSummary:{stallMs:100}},n:1}' +
+            '],3))') as string) as Array<{n:number;ops?:string[];freezeSummary?:{stallMs:number}}>;
+        check('#264 DCE-25 A7: wire deduplication retains distinct operation/freeze samples and aggregates identical evidence',
+            wire.length === 3 && wire[0]!.n === 2 && wire[1]!.ops?.[0] === 'ws-spawn:spawn:refused' && wire[2]!.freezeSummary?.stallMs === 200,
+            JSON.stringify(wire));
+    } catch (err) {
+        check('#264 DCE-25 A7: wire deduplication', false, String(err));
+    }
+    /* DCE-25-A7: different artifact revision under the same build must not inherit the first sample. */
+    try {
+        const srv = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => Date.UTC(2026, 11, 16) });
+        const env = { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' };
+        const common = { kind: 'code', cls: 'code', src: 'world.stall', why: 'playing', n: 1 };
+        const post = (batchId: string, revision: string, inc: Record<string, unknown>): number => srv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'a7-test',
+            body: JSON.stringify({ v: 3, batchId, session: 'sessiontest0001', build: '3.7100', revision, env, incidents: [inc] })
+        }).status;
+        const a = 'a'.repeat(64), b = 'b'.repeat(64);
+        const first = post('a700000000000001', a, { ...common, at: ['LMexpress/a.js:10:2 draw'], ctx: 'mode=agario,state=playing,vis=visible,role=main' });
+        const second = post('a700000000000002', b, { ...common, state: { subject: 'main', mode: 'agario', life: 'playing', vis: 'hidden' } });
+        const id = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '' });
+        const v = srv.view(id) as DiagView & { sampleRevision?: string; metaRevision?: string; metaAt?: string[]; metaContext?: string; at?: string[] };
+        check('#264 DCE-25 A7: modern snapshot preserves absent caller/context and independent revision',
+            first === 202 && second === 202 && v?.at?.[0] === 'LMexpress/a.js:10:2 draw' && v.metaAt?.length === 0 &&
+            v.metaContext === '' && v.sampleRevision === a && v.metaRevision === b, JSON.stringify(v));
+    } catch (err) {
+        check('#264 DCE-25 A7: independent snapshot provenance', false, String(err));
+    }
     /* #264 DCE-18: typed boundary events capture a bounded verified detection-site stack once per sample (perf.long-task omitted),
      * carry safe settings in state DTO, respect v1 omission on downgrade, and resolve/display through v2 view(), issueBody(), and diagnostics-service */
     try {
@@ -2991,6 +3035,15 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const rejected = actual.fetches[actual.fetches.length - 1]!;
         rejected.resolve(400, { error: 'invalid report', reason: 'configuration' });
         await new Promise<void>((r) => setImmediate(r));
+        const recovered = actual.fetches[actual.fetches.length - 1]!;
+        const rejectedBody = JSON.parse(rejected.body) as Record<string, unknown>;
+        const recoveredBody = JSON.parse(recovered.body) as Record<string, unknown>;
+        const cfgRefusalRecovered = recovered !== rejected && rejectedBody['batchId'] === recoveredBody['batchId'] &&
+            J(rejectedBody['incidents']) === J(recoveredBody['incidents']) &&
+            recoveredBody['configuration'] === undefined && recoveredBody['configHash'] === undefined &&
+            actual.run('lmDiagState.stats.configOmitted') === 1;
+        recovered.resolve(202);
+        await new Promise<void>((r) => setImmediate(r));
         const splitCtx = senderContext();
         splitCtx.run('OgVer = 3.720; hotkeys = {}; lmDiagSetEnabled(true);');
         splitCtx.run('LM_SETTINGS_DEFAULTS = {}; defaultmapsettings = {}; LM_SETTINGS_SCHEMA = {};');
@@ -3004,10 +3057,11 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         if (splitCtx.fetches[0]) splitCtx.fetches[0].resolve(202, { ok: true });
         await new Promise<void>((r) => setImmediate(r));
         const repReqAfterAck = splitCtx.fetches.length === 2 && /\/diag\/v1\/report$/.test(splitCtx.fetches[1]!.url) && splitCtx.fetches[1]!.body.indexOf('"configuration":') < 0 && splitCtx.fetches[1]!.body.indexOf('"configHash":') >= 0;
-        check('#264 real clock choices pass configuration validation; ordinary 400 cannot downgrade; split config ACK before report',
+        check('#264 clock choices validate; configuration-only refusal preserves incident batch without downgrading; split config ACK before report',
             acceptedClockChoices &&
             actual.run('lmDiagState.schemaCap') === 3 &&
-            actual.fetches.length === 1 &&
+            actual.fetches.length === 2 && cfgRefusalRecovered &&
+            actual.run('lmDiagState.pending') === null &&
             badTimeTpl.status === 400 && (badTimeTpl.body as { error?: string; reason?: string }).error === 'invalid report' && (badTimeTpl.body as { reason?: string }).reason === 'settings' &&
             badSchemaRes.status === 400 && (badSchemaRes.body as { error?: string; supportedSchema?: number }).error === 'unsupported schema' && (badSchemaRes.body as { supportedSchema?: number }).supportedSchema === 3 &&
             cfgReqBeforeAck && repReqAfterAck,

@@ -3429,8 +3429,27 @@ if (groups.on()) {
         ['E unbound, pressed, bound to a hold command while held, the window loses focus: no release', (h) => { delete h.c.hotkeys['E']; h.down(69); h.c.hotkeys['E'] = 'hk-other'; h.fire('win:blur'); h.up(69); }, ''],
         /* #276 A6-IN-07: both Ctrl keys (one keyCode, one binding): the hold ends at the release of the last one */
         ['left Ctrl on a hold command held, right Ctrl pressed and let go: the hold stays until left Ctrl goes', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); const rUp: IhEv = { keyCode: 17, code: 'ControlRight', ctrlKey: true, target: { tagName: 'CANVAS', className: '' }, preventDefault() { } }; h.fire('win:keyup', rUp); h.c.document.onkeyup!(rUp); h.flush(); h.log.push('|'); h.up(17, { code: 'ControlLeft' }); }, 'other:down,|,other:up'],
+        /* DCE-25-A3-01: an intercepted physical modifier keyup may be deferred past the next press
+         * of that same physical key while the other modifier keeps the logical hold alive. */
+        ['deferred right Ctrl release cannot retire the new right Ctrl press while left Ctrl is held', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight', ctrlKey: true }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.flush(); h.up(17, { code: 'ControlLeft' }); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,|,other:up'],
+        ['untracked right Ctrl release cannot end left Ctrl hold', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.up(17, { code: 'ControlRight' }); h.log.push('|'); h.up(17, { code: 'ControlLeft' }); }, 'other:down,|,other:up'],
+        ['deferred untracked right Ctrl release cannot end a subsequent right Ctrl press', (h) => { h.c.hotkeys['CTRL'] = 'hk-other'; h.down(17, { code: 'ControlLeft' }); h.fire('win:keyup', { keyCode: 17, code: 'ControlRight' }); h.down(17, { code: 'ControlRight', ctrlKey: true }); h.flush(); h.up(17, { code: 'ControlLeft' }); h.log.push('|'); h.up(17, { code: 'ControlRight' }); }, 'other:down,|,other:up'],
         /* #276 A6-IN-12: a tap's emulated mousedown / mouseup (touch controls on) keeps a real held mouse button's press */
         ['MOUSE 1 on a hold command held by the real mouse, a tap\'s emulated mousedown and mouseup, the real mouseup: one release at the real one', (h) => { (h.c as unknown as Record<string, unknown>)['LM_TOUCH_CONTROLS'] = true; h.c.hotkeys['MOUSE 1'] = 'hk-other'; const m = (down: boolean, emu: boolean) => (down ? h.c.onmousedown! : h.c.onmouseup!)({ which: 1, emu, target: { tagName: 'CANVAS' }, preventDefault() { } }); m(true, false); m(true, true); m(false, true); h.log.push('|'); m(false, false); }, 'other:down,|,other:up'],
+        /* DCE-25-A3-05: the pointer classifier uses mutable touch/pointer state, so capture must own
+         * its original result even if the pointer source changes before the deferred release runs. */
+        ...[true, false].map((emulated): [string, (h: ReturnType<typeof ih>) => void, string] => [
+            'deferred mouseup retains capture-time source, emulated=' + emulated,
+            (h) => {
+                const c = h.c as unknown as Record<string, unknown>;
+                c['LM_TOUCH_CONTROLS'] = true; h.c.hotkeys['MOUSE 1'] = 'hk-other';
+                let classified = false; c['lmIsEmulatedMouse'] = () => classified;
+                const e = { which: 1, target: { tagName: 'CANVAS' }, preventDefault() { } };
+                h.c.onmousedown!(e); classified = emulated; h.fire('win:mouseup', e);
+                classified = !emulated; h.flush(); h.log.push('|');
+                classified = false; h.c.onmouseup!(e);
+            }, emulated ? 'other:down,|,other:up' : 'other:down,other:up,|'
+        ]),
         /* #276 A6-IN-16: a bare Ctrl on a hotkey field is bound when it is let go alone: Alt pressed meanwhile ends that */
         ['Ctrl then Alt on a hotkey field, Alt let go first, then Ctrl: nothing bound; Ctrl alone: CTRL bound', (h) => { const fld = { tagName: 'INPUT', className: 'custom-key-in', id: 'hk-other' }; h.down(17, { target: fld, code: 'ControlLeft' }); h.down(18, { target: fld, ctrlKey: true, altKey: true, code: 'AltLeft' }); h.up(18, { target: fld, ctrlKey: true, code: 'AltLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); h.log.push('|'); h.down(17, { target: fld, code: 'ControlLeft' }); h.up(17, { target: fld, code: 'ControlLeft' }); }, '|,bind:CTRL']
     ];
@@ -3980,6 +3999,42 @@ if (groups.on()) {
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once',
             !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* DCE-25-A6-03: exercise the manual recovery entry point using the real
+         * passive retry owner. Failure must replace, not remove, its slow timer. */
+        {
+            const tile = mkN({ number: 16, player: false, tile: 6, socket: null });
+            const oldTimer = st(() => { throw new Error('retired retry'); }, 180000);
+            tile.reconnectTimer = oldTimer;
+            Object.assign(tile, {
+                _lmTileState: 'failed',
+                connect() { throw new Error('synthetic socket failure'); },
+                _lmDropSocket() {
+                    ct(tile.reconnectTimer);
+                    tile.reconnectTimer = null;
+                    tile.connectionGeneration++;
+                    return null;
+                }
+            });
+            const w = {
+                lmSpecMode: 'full', spects: [tile, healthy],
+                legendmod: {
+                    _lmSpecLocal: () => false, isSocketOpen: () => true,
+                    _lmConnIs: () => true, _lmFullMapModeOff: () => false, integrity: true,
+                    _lmLbSeq: 1, _connectSeq: 1, _lmFullMapCrowd: false,
+                    mapOffsetFixed: true, _lmFullMapMissing: () => false
+                }
+            };
+            const fc = vm.createContext({ window: w });
+            vm.runInContext(read('LMexpress/engine/spect/fullmap-health.js'), fc);
+            const restarted = (w as unknown as { lmFullMapRetry(): number }).lmFullMapRetry();
+            const t = timers.find((x) => x.id === tile.reconnectTimer);
+            check('DCE-25-A6-03: failed manual Full Map retry retains one slow retry, leaves healthy player alone',
+                restarted === 0 && !!t && t.ms === 180000 && t.id !== oldTimer &&
+                !timers.some((x) => x.id === oldTimer) && tile.log.join() === 'failed' && healthy.socket === healthySock,
+                JSON.stringify({ restarted, timer: tile.reconnectTimer, log: tile.log }));
+            ct(tile.reconnectTimer);
+            tile.reconnectTimer = null;
+        }
         /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
          * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
          * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
@@ -8253,6 +8308,73 @@ if (groups.on()) {
         const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
         check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page',
             chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+        // DCE-25-A4: real renderer methods with controlled native init and submit boundaries.
+        {
+            const out: unknown[][] = [];
+            const scope: Record<string, unknown> = {
+                drawRender: {}, lmRenderBackendPref: () => 'webgpu',
+                setTimeout: () => 1, clearTimeout: () => {}, console: { warn() {} },
+                lmDiagCode: (...args: unknown[]) => out.push(args),
+                _lmMergeDescriptors: (o: object, p: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(p))
+            };
+            scope['window'] = scope;
+            vm.createContext(scope);
+            vm.runInContext(piSrc, scope);
+            type Fixture = Record<string, unknown>;
+            const r = scope['drawRender'] as Fixture & {
+                _lmPixiInitBegin(p: Fixture, renderer: object | null): void;
+                _lmPixiWaitEnd(p: Fixture): void;
+                _lmPixiFlightBlocks(p: Fixture | null, kind: string): boolean;
+                _lmPixiFailStep(p: Fixture): string;
+                _lmPixiTick(now: number): void;
+                _lmPixiKind(): string;
+                _lmPixiPresent(): boolean;
+                _lmPixiFail(e: unknown, reason?: string): void;
+            };
+            r['_lmGl2Has'] = true;
+            const gpu: Fixture = { state: 'loading', kind: 'webgpu', libOk: true, canvas: {} };
+            r['_lmPixiWait'] = gpu;
+            r._lmPixiInitBegin(gpu, null);
+            const probeReserved = r['_lmPixiInitFlight'] === gpu;
+            r._lmPixiInitBegin(gpu, {});
+            gpu['timedOut'] = true;
+            const timedOutNext = r._lmPixiFailStep(gpu) === 'next' && r._lmPixiKind() === 'canvas';
+            delete gpu['timedOut'];
+            r._lmPixiWaitEnd(gpu);
+            const releasedOther = !r._lmPixiFlightBlocks(null, 'canvas') && r._lmPixiFlightBlocks(null, 'webgl');
+            r['_lmPixiStep'] = 0;
+            r['_lmPixiSetCanvas'] = () => { r['_lmPixiWait'] = { state: 'idle', kind: r._lmPixiKind() }; return true; };
+            r['_lmPixiStart'] = () => r._lmPixiInitBegin(r['_lmPixiWait'] as Fixture, {});
+            r._lmPixiTick(10);
+            const canvas = r['_lmPixiWait'] as Fixture | null;
+            const independent = !!canvas && canvas['kind'] === 'canvas' && r['_lmPixiInitFlight'] === gpu &&
+                r['_lmPixiCanvasFlight'] === canvas && r._lmPixiFlightBlocks(null, 'webgl') && r._lmPixiFlightBlocks(null, 'canvas');
+            check('DCE-25-A4: hung probe/init retains its native reservation; cancelled or timed-out GPU cannot strand Canvas or start another GPU', probeReserved && timedOutNext && releasedOther && independent,
+                JSON.stringify({ probeReserved, timedOutNext, releasedOther, independent }));
+            const parent = {};
+            const surface = { parentNode: parent, style: { filter: '' } };
+            const pixiCanvas = { parentNode: parent as object | null, style: { display: '' } };
+            let submits = 0, drops = 0;
+            const err = new Error('test submit failure');
+            const P: Fixture = { state: 'ready', kind: 'webgl', libOk: true, frameN: 1, frames: 4, canvas: pixiCanvas,
+                bridge: { sprite: {} }, stage: {}, renderer: { render() { submits++; throw err; } } };
+            Object.assign(r, { canvas: surface, _lmPixi: P, _lmPixiWait: null, _lmPixiStep: 1, _lmPixiRebuilt: true,
+                _lmPixiPollLost: () => false, _lmPixiActive: () => true, _lmPxSettle: () => {}, _lmPixiExtras: () => {},
+                _lmPixiDrop: () => { drops++; r['_lmPixi'] = null; }, _lmPixiNotice: () => {} });
+            const caught = !r._lmPixiPresent() && submits === 1 && P['frames'] === 4 &&
+                out.some(a => a[0] === 'caught.render' && a[1] === 'present' && (a[6] as Fixture)['error'] === err) &&
+                out.some(a => a[0] === 'render.fallback' && a[1] === 'webgl-frame-error' && (a[3] as Fixture)['rebuilt'] === 'yes');
+            check('DCE-25-A4: submission exception keeps original error and runtime fallback reason, not initialization', caught);
+            out.length = 0;
+            Object.assign(P, { state: 'ready', renderer: { render() { submits++; } } });
+            pixiCanvas.parentNode = null;
+            Object.assign(r, { _lmPixi: P, _lmPixiStep: 1, _lmPixiRebuilt: false });
+            const detached = !r._lmPixiPresent() && submits === 1 && P['frames'] === 4 && surface.style.filter === '' &&
+                drops === 2 && out.some(a => a[0] === 'render.fallback' && a[1] === 'webgl-canvas-detached' && (a[3] as Fixture)['cause'] === 'frame-error') &&
+                !out.some(a => a[0] === 'caught.render');
+            check('DCE-25-A4: detached Pixi canvas is a silent submission failure, leaves Canvas visible and triggers one recovery', detached);
+        }
+        // DCE-25-A4 end
         /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
          * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */
         {

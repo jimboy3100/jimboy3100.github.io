@@ -152,6 +152,9 @@
                 : (typeof this._lmConnIntent === 'function' ? this._lmConnIntent() : null);
             /* the closed life and pre-reset diagnostic snapshot, read before hooks/resets clear them */
             var _lmClosedAlive = !!this.play;
+            /* Freeze reset and synchronous cleanup hooks must not erase or age the closing socket's evidence. */
+            var _lmCloseAt = Date.now(), _lmCloseRx = this._lmLastRxOp, _lmCloseTx = this._lmLastTxOp;
+            var _lmCloseVisAt = window._tabShownAt;
             var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
             var _lmCloseOpenAt = this._connOpenTime || 0;
             var _lmCloseSock = (t && (t.currentTarget || t.target)) || this.socket || null;
@@ -169,7 +172,7 @@
                         scope: 'affected-owner',
                         life: this.play ? 'playing' : this.isSpectateEnabled === true ? 'spectating' : _preRs === 1 ? 'menu' : 'offline',
                         sockState: _preRs === 0 ? 'connecting' : _preRs === 1 ? 'open' : _preRs === 2 ? 'closing' : _preRs === 3 ? 'closed' : 'none',
-                        worldAgeB: _preLw > 0 && _preBMs ? _preBMs(Math.max(0, Date.now() - _preLw)) : 'none',
+                        worldAgeB: _preLw > 0 && _preBMs ? _preBMs(Math.max(0, _lmCloseAt - _preLw)) : 'none',
                         cellsB: Array.isArray(this.cells) && _preBCount ? _preBCount(this.cells.length) : 'unknown',
                         ownCellsB: Array.isArray(this.playerCells) && _preBCount ? _preBCount(this.playerCells.length) : 'unknown'
                     };
@@ -300,7 +303,7 @@
                         _lmRen = _rk === 'webgpu' ? 'webgpu' : _rk === 'canvas' ? 'canvas' : 'webgl2';
                     } else if (_dr && _dr._lmPixiOff) _lmRen = 'canvas';
                 } catch (eR) { }
-                var _lmNowMs = Date.now();
+                var _lmNowMs = _lmCloseAt;
                 var _lmConnEv: Record<string, string | number | string[]> = {
                     phase: _closePhase,
                     close: _lmCloseCls,
@@ -317,9 +320,9 @@
                     next: _lmOutdated ? 'outdated' : (_isPrivateServer && _lmCloseOwned) ? 'retry' : 'none'
                 };
                 if (_lmCloseOpenAt) _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
-                if (window._tabShownAt) _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - window._tabShownAt));
-                if (typeof this._lmLastRxOp === 'number' && this._lmLastRxOp >= 0 && this._lmLastRxOp <= 255) _lmConnEv['lastRxOp'] = Math.floor(this._lmLastRxOp);
-                if (typeof this._lmLastTxOp === 'number' && this._lmLastTxOp >= 0 && this._lmLastTxOp <= 255) _lmConnEv['lastTxOp'] = Math.floor(this._lmLastTxOp);
+                if (_lmCloseVisAt) _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - _lmCloseVisAt));
+                if (typeof _lmCloseRx === 'number' && _lmCloseRx >= 0 && _lmCloseRx <= 255) _lmConnEv['lastRxOp'] = Math.floor(_lmCloseRx);
+                if (typeof _lmCloseTx === 'number' && _lmCloseTx >= 0 && _lmCloseTx <= 255) _lmConnEv['lastTxOp'] = Math.floor(_lmCloseTx);
                 if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 var _lmDiagEp = (this as unknown as { _lmLastConnDiagEp?: number })._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);

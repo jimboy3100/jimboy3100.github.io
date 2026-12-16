@@ -4721,6 +4721,7 @@ let fmInflateProbe = () => Promise.resolve();
         spConn['_senpaPlayers'][1].color === 1 && spConn['badPkts'] === 2;
     // Senpa case 20 fault during add/transform still applies removal of ID 7
     const w20 = writer().u8(20).u16(0).u16(1).u32(8).u32(100).u32(100).u16(50).u8(1).u16(0).u16(1).u32(7).b;
+    spConn['_lmLastWorldUpdate'] = 7;
     let b22Caught = '';
     try {
         spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
@@ -4729,6 +4730,10 @@ let fmInflateProbe = () => Promise.resolve();
         b22Caught = e.message;
     }
     check('#134 LM-B21/B22: Senpa metadata atomic rejection and world fault deletion recovery', b21Ok && b22Caught === 'injected transform fault' && !spConn['indexedCells'][7] && !!vic.removed);
+    const failedWorldStamp = spConn['_lmLastWorldUpdate'];
+    spConn['translateX'] = (v) => v;
+    spAd.onMessage(spConn, { data: new Uint8Array(w20).buffer });
+    check('DCE-25-A2-02 Senpa commit advances freshness; aborted apply does not', failedWorldStamp === 7 && Number(spConn['_lmLastWorldUpdate']) > 7);
     /* LM-B26: Spect._lmAdoptOwn rejects virus & ejected mass + LM-B23 flush fault isolation */
     const uCtx = {
         window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: { indexedCells: {}, viruses: [], playerCellsMulti: [] }, profiles: [{ nick: 'P', color: '#111' }] },

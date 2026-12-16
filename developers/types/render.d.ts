@@ -1975,9 +1975,10 @@ interface DrawRender {
     /* the PixiJS candidate loading (the Canvas2D painters draw), until it is adopted (_lmPixiAdopt) */
     _lmPixiWait: LmPixiState | null | undefined;
     _lmPixiInitFlight?: LmPixiState | null;
+    _lmPixiCanvasFlight?: LmPixiState | null;
     /* another init in flight holds a candidate of kind back (a timed-out one: not the canvas backend) */
     _lmPixiFlightBlocks(P: LmPixiInitState | null, kind: LmPixiBackendKind | ''): boolean;
-    _lmPixiFail(e: unknown): void;
+    _lmPixiFail(e: unknown, reason?: 'canvas-detached'): void;
     _lmPixiDisposeInit(P: LmPixiState): void;
     _lmPixiMarkLost(P: LmPixiState): boolean;
     _lmPixiPollLost(P: LmPixiState): boolean;

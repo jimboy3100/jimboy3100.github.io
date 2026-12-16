@@ -561,6 +561,9 @@
         /* both skin texture arrays freed (PixiJS let go, _lmPixiDrop): the skins are uploaded again
          * once a PixiJS GPU backend draws them (_lmPixiSkinsMake) */
         _lmGlSkinRelease() {
+            /* This fence belongs to the released skin arrays, not a future upload RAF.
+             * Free it even if no upload frame will run again (backend switch / hidden tab). */
+            this._lmSkinQuietFree();
             var ps = this._lmSkinSrc;
             this._lmSkinSrc = null;
             this.glSkinArray = null;

@@ -6329,6 +6329,14 @@ function skinBudgetChecks(check) {
     R.glSkinArray._lmSeen = true;
     const fTrusted = fences, qt = R._lmSkinQuietWait(stat);
     check('#214 skin uploads wait for a fence while the array is not trusted: asked, waited, used once signalled, asked again; videos, a trusted array and a lost context never wait; at most _lmSkinQuietMs', order === 'true,true,false,true,2,1' && !qv && afterVid === 2 && qd1 && !qd2 && qg && genNew && !ql && lostFreeSkipped && !qt && fences === fTrusted, 'order ' + order + ', video ' + qv + '/' + afterVid + ', deadline ' + qd1 + '/' + qd2 + ', generation ' + qg + '/' + genNew + ', lost ' + ql + '/' + lostFreeSkipped + ', trusted ' + qt);
+    /* DCE-25-A4: the skin-array owner releases its pending fence without another upload RAF. */
+    build({ gb: 8 });
+    signalled = false;
+    const beforeRelease = freed;
+    const queuedFence = R._lmSkinQuietWait(stat);
+    R._lmGlSkinRelease();
+    R._lmGlSkinRelease();
+    check('DCE-25-A4 skin array release frees the pending verification fence exactly once, without another upload frame', queuedFence && freed === beforeRelease + 1 && !R._lmSkinQuiet && !R.glSkinArray && !R.glSkinArray2, 'queued=' + queuedFence + ', freed=' + (freed - beforeRelease));
     /* #214 review MS-R02: a queue with static and video jobs while the static ones wait for a fence:
      * the video jobs run in the frame job (the real _lmScheduleSkinUploads tick, its real budget and
      * pick), the static ones only once the fence is signalled or its deadline passed */

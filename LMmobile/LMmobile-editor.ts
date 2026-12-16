@@ -1090,6 +1090,11 @@
             store.active = prevActive;
             return null;
         }
+        /* #264: Save As is explicit, like close(true): only acknowledge a durable write.
+         * On physical refusal the staged edit stays pending and Save As can be tried again. */
+        var flushed = true;
+        try { flushed = !W.lmStore || W.lmStore.flush() === true; } catch (eF) { flushed = false; }
+        if (!flushed) { toast('error', T('misc.editor.saveFailed')); return null; }
         /* n is the active one now: a Load before it is not recorded again at the Save */
         loadedName = null;
         toast('success', T('misc.editor.namedSaved', [n]));

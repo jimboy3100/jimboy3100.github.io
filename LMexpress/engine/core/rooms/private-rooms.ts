@@ -1970,19 +1970,11 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         var frames = (first || (!isV1 && cls === 'code')) ? sampleAt.filter(cleanFrame).slice(0, maxFrames) : [];
         var text = first ? lmSafeErrorText(g.text) : '';
         var why = rawWhy;
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '') + '|' + (sampleState ? JSON.stringify(sampleState) : '') + '|' + (sampleDec ? JSON.stringify(sampleDec) : '') + '|' + (sampleStack ? JSON.stringify(sampleStack) : '');
-        var known = seen[key];
-        if (known) {
-            e.n = Math.min(e.n, 1000000 - known.n);
-            known.n += e.n;
-            continue;
-        }
-        e.n = Math.min(1000000, e.n);
         var inc: {
             kind: string; cls: string; src: string; text?: string; at?: string[]; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; evOther?: boolean;
             errType?: string; stackTotal?: number; cause?: string[]; stackSample?: LmDiagStackSample; freezeSummary?: LmDiagFreezeSummary;
             ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; n: number;
-        } = { kind: g.kind, cls: cls, src: src, n: e.n };
+        } = { kind: g.kind, cls: cls, src: src, n: 0 };
         if (first) {
             inc.text = text; inc.at = frames;
             var sErrType = e.alt ? e.alt.errType : g.errType;
@@ -2022,6 +2014,17 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         if (sampleOps && sampleOps.length) inc.ops = sampleOps.slice(-12);
         if (sampleState) inc.state = sampleState;
         if (sampleDec) inc.decision = sampleDec;
+        // A wire-equivalent incident alone may absorb another occurrence.
+        // Include all retained evidence, including causal operations and freeze measurements.
+        var key = JSON.stringify(inc);
+        var known = seen[key];
+        if (known) {
+            e.n = Math.min(e.n, 1000000 - known.n);
+            known.n += e.n;
+            continue;
+        }
+        e.n = Math.min(1000000, e.n);
+        inc.n = e.n;
         seen[key] = inc;
         out.push(inc);
     }
@@ -2424,7 +2427,7 @@ var LM_DIAG_RETRIES = 3;
 var LM_DIAG_TIMEOUT_MS = 15000;
 var lmDiagState: LmDiagState = {
     on: false, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
-    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 3, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
+    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 3, stats: { sent: 0, refused: 0, lost: 0, retried: 0, configOmitted: 0 }, longTasks: null, gen: 0
 };
 var _lmDiagCfgCache: { hash: string; config: LmDiagConfiguration } | null = null;
 var _lmDiagSentConfigs: Record<string, number> = {};
@@ -3020,11 +3023,13 @@ function lmDiagFlush(): void {
     var gen = st.gen, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     st.ctrl = ctrl || { abort: function () { } };
     st.lastAt = Date.now();
-    /* #254 BGI-R16: after 15 s the abort rejects the fetch (the Fetch standard: an aborted request settles at once);
-     * without AbortController the timeout itself ends the request (it kept the one request slot for good). done runs
-     * once, a late answer changes nothing (a retry has the same batch id, which the server counts once) */
+    /* DCE-25-A7-02: the deadline owns completion, even if abort or body decoding never settles.
+     * done runs once; a late response cannot settle a newer attempt. Retries keep the same batch id. */
     var finished = false;
-    var timeout = setTimeout(function () { if (ctrl) ctrl.abort(); else done(0); }, LM_DIAG_TIMEOUT_MS);
+    var timeout = setTimeout(function () {
+        try { if (ctrl) ctrl.abort(); } catch (e) { }
+        done(0);
+    }, LM_DIAG_TIMEOUT_MS);
     var done = function (status: number, supportedSchema?: number) {
         if (finished) return;
         finished = true;
@@ -3064,14 +3069,39 @@ function lmDiagFlush(): void {
         headers: { 'content-type': 'text/plain' }
     };
     if (ctrl) init.signal = ctrl.signal;
+    /* A definite config-only refusal did not ingest the incident batch. Preserve its safe incident
+     * evidence and id; remove only the refused optional attachment, once. Never downgrade on a generic 400. */
+    var omitConfiguration = function (): boolean {
+        if (!b || finished || gen !== st.gen || !st.on) return false;
+        try {
+            var payload = JSON.parse(b.body) as Record<string, unknown>;
+            if (!Object.prototype.hasOwnProperty.call(payload, 'configuration') &&
+                !Object.prototype.hasOwnProperty.call(payload, 'configHash') &&
+                !Object.prototype.hasOwnProperty.call(payload, 'settings')) return false;
+            delete payload['configuration'];
+            delete payload['configHash'];
+            delete payload['settings'];
+            b.body = JSON.stringify(payload);
+            delete b.configHash;
+            delete b.configuration;
+            init.body = b.body;
+            st.stats.configOmitted++;
+            return true;
+        } catch (e) { return false; }
+    };
     var sendReport = function () {
         if (finished || gen !== st.gen || !st.on || !b) return;
         if (!lmDiagSettingOn()) { lmDiagStop(); return; }
         try {
             fetch(LM_DIAG_ENDPOINT, init).then(function (r) {
                 if (r.status !== 400 || typeof r.json !== 'function') { done(r.status); return; }
-                r.json().then(function (raw: unknown) {
-                    var msg = raw as { error?: unknown; supportedSchema?: unknown } | null;
+                Promise.resolve().then(function () { return r.json(); }).then(function (raw: unknown) {
+                    if (finished || gen !== st.gen) return;
+                    var msg = raw as { error?: unknown; supportedSchema?: unknown; reason?: unknown } | null;
+                    if (msg && msg.error === 'invalid report' && (msg.reason === 'configuration' || msg.reason === 'settings') && omitConfiguration()) {
+                        sendReport();
+                        return;
+                    }
                     var cap = msg && msg.error === 'unsupported schema' ? msg.supportedSchema : undefined;
                     done(r.status, typeof cap === 'number' ? cap : undefined);
                 }, function () { done(r.status); });
@@ -3083,11 +3113,18 @@ function lmDiagFlush(): void {
     if (st.schemaCap === 3 && b.configHash && b.configuration && b.body.indexOf('"configuration":') < 0 && !_lmDiagSentConfigs[b.configHash]) {
         var cfgHash = b.configHash;
         var cfgPayload = JSON.stringify({ v: 3, session: st.session, build: lmDiagBuildString(), configHash: cfgHash, configuration: b.configuration });
-        if (cfgPayload.length > 32000) { done(413); return; }
+        if (cfgPayload.length > 32000) {
+            if (omitConfiguration()) sendReport(); else done(413);
+            return;
+        }
         try {
             fetch(LM_DIAG_CONFIG_ENDPOINT, { ...init, body: cfgPayload }).then(function (r) {
                 if (finished || gen !== st.gen || !st.on) return;
-                if (r.status !== 202) { done(r.status); return; }
+                if (r.status !== 202) {
+                    if ((r.status === 400 || r.status === 413) && omitConfiguration()) sendReport();
+                    else done(r.status);
+                    return;
+                }
                 if (Object.keys(_lmDiagSentConfigs).length >= 64) {
                     for (var dk in _lmDiagSentConfigs) delete _lmDiagSentConfigs[dk];
                 }
@@ -3146,7 +3183,10 @@ function lmDiagLongTasks(on: boolean): void {
     try {
         var types = PerformanceObserver.supportedEntryTypes || [];
         if (types.indexOf('longtask') < 0) return;
+        var observerGen = st.gen;
         var obs = new PerformanceObserver(function (list) {
+            /* DCE-25-A7-05: ignore queued callbacks of a retired consent generation/observer. */
+            if (!st.on || st.gen !== observerGen || st.longTasks !== obs) return;
             if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
             var es = list.getEntries(), tNow = Date.now();
             /* #264 DCE-03 / DCE-R03: >=100 ms long tasks AND >=3 short 50-99 ms stalls within 10 s */

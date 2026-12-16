@@ -77,6 +77,9 @@
                             var _lmFolded = JSON.stringify(settings);
                             (window.lmStore || window.localStorage).setItem('ogarioSettings', _lmFolded);
                             _lmRead.raw = _lmFolded;
+                            /* #264: keep the old performance backup until the migrated settings reach physical storage. */
+                            if (window.lmStore && window.lmStore.flush() !== true)
+                                _lmMigrationSaved = false;
                         }
                         catch (e) {
                             _lmMigrationSaved = false;
@@ -156,7 +159,18 @@
             }, 400);
             if (!app._lmSettingsSaveHook) {
                 app._lmSettingsSaveHook = true;
-                window.addEventListener('pagehide', function () { app._lmSettingsSaveFlush(); });
+                window.addEventListener('pagehide', function () {
+                    if (app._lmSettingsSaveT == null)
+                        return;
+                    /* #264: lmStore's pagehide listener may have run before this deferred save. */
+                    try {
+                        app._lmSettingsSaveFlush();
+                    }
+                    finally {
+                        if (window.lmStore)
+                            window.lmStore.flush();
+                    }
+                });
             }
         },
         /* the pending save (_lmSettingsSaveSoon) now; none pending: nothing */

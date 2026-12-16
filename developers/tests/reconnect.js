@@ -5328,6 +5328,7 @@ groups.on() && (() => {
     installAdapters(scope);
     const parts = [
         srcAst.members('LM/onOpen', 'onError'),
+        block(src, '        _lmResetFreezeDetector() {'),
         block(src, '        _lmNetDiagStart() {'),
         block(src, '        _lmNetDiagEnd() {'),
         block(src, '        _lmWuRx() {'),
@@ -5338,7 +5339,7 @@ groups.on() && (() => {
     ];
     const lm = Object.assign(new Function('scope', 'with (scope) { return ({' + parts.join(',\n') + '}); }')(scope), {
         _connectSeq: 1, serverType: 'agario', integrity: true, connectionIntegrity: true, protocolVersion: 23, clientVersion: 31200,
-        _lmConnTo() { }, _lmConnWatch() { }, _lmConnCloseStart() { }, _lmResetFreezeDetector() { }, flushCellsData() { }, _clearKeepalives() { },
+        _lmConnTo() { }, _lmConnWatch() { }, _lmConnCloseStart() { }, flushCellsData() { }, _clearKeepalives() { },
         createView: (n) => new DataView(new ArrayBuffer(n)), isSocketOpen() { return !!(this.socket && this.socket.readyState === 1); }
     });
     win['legendmod'] = lm;
@@ -5388,7 +5389,19 @@ groups.on() && (() => {
     lm._connectSeq = 4;
     lm.onOpen();
     lm._lmND.rx241 = false;
+    /* DCE-25-A2-01: use the real reset and a slow cleanup callback; pre-close evidence is immutable. */
+    const closeEvidence = [];
+    win['lmDiagCode'] = (_code, _why, _ctx, ev) => { closeEvidence.push(ev); };
+    nowRef.ms = 26750;
+    win['_tabShownAt'] = 25750;
+    Object.assign(lm, { _lmLastRxOp: 16, _lmLastTxOp: 17 });
+    lm.flushCellsData = () => { nowRef.ms += 2500; win['_tabShownAt'] = nowRef.ms; };
     lm.onClose({ code: 1006, wasClean: false });
+    const closeEv = closeEvidence[0];
+    check('DCE-25-A2-01 close evidence retains pre-reset opcode and elapsed time', closeEvidence.length === 1 && closeEv?.['lastRxOp'] === 16 && closeEv?.['lastTxOp'] === 17 &&
+        closeEv?.['openMs'] === 750 && closeEv?.['visAgeMs'] === 1000 &&
+        lm['_lmLastRxOp'] === undefined &&
+        lm['_lmLastTxOp'] === undefined, JSON.stringify(closeEv));
     const closeLogOk = logs.some((l) => /phase=pre-241/.test(l) && /seq=4/.test(l) && /tx254=true/.test(l) && /rx241=false/.test(l) && !/token/i.test(l));
     check('#81 CE-11: phase classification, non-secret close log, stability readiness gate and deferred world reset', phConnecting === 'connecting' && phHandshakeFail === 'handshake-sends-failed' && phPre241 === 'pre-241' &&
         phKeyFail === 'key-generation-failed' && phPreWorld === 'pre-world' && phActive === 'active' &&
@@ -5624,7 +5637,7 @@ groups.on() && (() => {
     lm._sp = [];
     const waitKeyOk = lm.sendNick('Nick') === false && lm._lmSpawnReady() === false &&
         lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'waiting-ready' &&
-        !lm._lmSpawnRetrySeq && timers.length === 0;
+        lm._lmSpawnRetrySeq === 1 && timers.length === 0;
     lm.clientKey = 42;
     const readyOk = lm._lmSpawnReady() === true && lm.sendNick('Nick') === true &&
         lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'sent' &&
@@ -5637,6 +5650,42 @@ groups.on() && (() => {
     lm._lmSpawnRetrySeq++;
     timers[0].fn();
     const ackCancelOk = lm._sent.length === sentBeforeRetry && lm._sp.length === 0 && lm._n2.length === 0;
+    /* DCE-25-A3-02: even a newer refused spawn request retires the earlier fallback.
+     * Restoring readiness must not let that old callback dispatch the newer nickname. */
+    timers.length = 0;
+    lm._sent.length = 0;
+    const firstSentA3 = lm.sendNick('First');
+    const obsoleteRetryA3 = timers[0].fn;
+    lm.clientKey = 0;
+    const newerRefusedA3 = lm.sendNick('Newer') === false;
+    lm.clientKey = 42;
+    obsoleteRetryA3();
+    check('DCE-25-A3-02: superseded spawn fallback is cancelled even after a newer refused request', firstSentA3 && newerRefusedA3 && lm._sent.length === 1 && timers.length === 1, JSON.stringify({ firstSentA3, newerRefusedA3, sent: lm._sent.length, timers: timers.length }));
+    /* DCE-25-A3-04: focus selection can synchronously replace the connection via a multiboxSwap listener. */
+    {
+        const owner = lm;
+        const beforeSocket = owner.socket, beforeSeq = owner._connectSeq, select = ctx.lmMbPlayers.selectPlayer;
+        const replacement = { readyState: 1 };
+        timers.length = 0;
+        lm._sent.length = 0;
+        ctx.lmMbPlayers.selectPlayer = () => {
+            owner.socket = replacement;
+            owner._connectSeq = (beforeSeq || 0) + 1;
+            owner._lmLastSpawnDispatch = { kind: 'new-owner' };
+        };
+        try {
+            const refused = lm.sendNick('Obsolete') === false;
+            check('DCE-25-A3-04: focus hook replacement cancels the old spawn before send or retry', refused && lm._sent.length === 0 && timers.length === 0 && owner._lmLastSpawnDispatch?.kind === 'new-owner', JSON.stringify({ refused, sent: lm._sent.length, timers: timers.length, dispatch: owner._lmLastSpawnDispatch }));
+        }
+        finally {
+            ctx.lmMbPlayers.selectPlayer = select;
+            owner.socket = beforeSocket;
+            if (beforeSeq === undefined)
+                delete owner._connectSeq;
+            else
+                owner._connectSeq = beforeSeq;
+        }
+    }
     /* active 1800ms timer fires sendSpawn once when still dead on same seq */
     timers.length = 0;
     lm._sent.length = 0;
@@ -5742,7 +5791,7 @@ groups.on() && (() => {
         const thrown = lm.sendNick('Nick4');
         const d0 = lm._lmLastSpawnDispatch;
         const throwOk = thrown === false && !!d0 && d0.kind === 'refused' && d0.reason === 'send-failed' &&
-            lr.clientKey === 0x1234567 && timers.length === 0 && lm._lmSpawnRetrySeq === seq0;
+            lr.clientKey === 0x1234567 && timers.length === 0 && lm._lmSpawnRetrySeq === (seq0 || 0) + 1;
         lr.socket.send = (d) => { wire.push(d); };
         const nextKey = ctx.lmShiftKey(0x1234567);
         const sentOk = lm.sendNick('Nick4') === true && wire.length === 1 && lr.clientKey === nextKey &&
@@ -14102,6 +14151,39 @@ groups.on() && (function teamRelayTransports() {
             const currentBlocked = pm.playbackBlocked && p2.playbackBlocked;
             pm.leave();
             check('#192 VR-N11: a stale play() rejection after the peer left or after a newer attempt changes nothing; the current attempt still reports blocked playback', afterLeaveIgnored && supersededIgnored && currentBlocked && plays.length === 4, JSON.stringify({ afterLeaveIgnored, supersededIgnored, currentBlocked, plays: plays.length }));
+        }
+        /* DCE-25-A6-02: no-live-track is a typed capture failure; cancelled
+         * requests remain silent, and returned tracks are retired. */
+        {
+            const events = [];
+            let stopped = 0;
+            const ended = { readyState: 'ended', stop() { stopped++; } };
+            const captureWindow = {
+                lmDiagCode(code, why, _ctx, ev) {
+                    events.push({ code, why, obj: ev.obj });
+                }
+            };
+            const cc = vm.createContext({ window: captureWindow, console, navigator: { mediaDevices: {
+                        getUserMedia: async () => ({ getTracks: () => [ended], getAudioTracks: () => [ended], getVideoTracks: () => [] })
+                    } } });
+            vm.runInContext(rd('LMexpress/modules/voice/voice-core.js'), cc);
+            const VoiceCapture = captureWindow.LmVoiceCore.VoiceCapture;
+            let failures = 0;
+            for (const kind of ['audio', 'video']) {
+                try {
+                    await new VoiceCapture(kind).open(() => { });
+                }
+                catch (_) {
+                    failures++;
+                }
+            }
+            const stale = new VoiceCapture('audio');
+            const pendingCapture = stale.open(() => { });
+            stale.close();
+            const staleResult = await pendingCapture;
+            check('DCE-25-A6-02: missing live mic/camera tracks are reported once per current capture; retired capture stays quiet', failures === 2 && stopped === 3 && staleResult === null &&
+                events.length === 2 && events.every((e) => e.code === 'voice.media-failed' && e.why === 'no-live-track') &&
+                events.map((e) => e.obj).join() === 'audio,video', JSON.stringify({ events, failures, stopped, staleResult }));
         }
         /* VR-N02: the old room's OFF roster keeps the stale epoch rejected until a new epoch is accepted */
         const mkMesh = (signals, errors) => new NV._room.LegendVoiceMesh({

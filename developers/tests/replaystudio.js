@@ -4910,6 +4910,7 @@ const directLmStore = (ls) => ({
     const uiAst = sourceAst.symbols(_lmReadSource('LMexpress/modules/replaystudio/replaystudio-ui.js').replace(/\r\n/g, '\n'), 'replaystudio-ui.js');
     const recs = [];
     const live = new Set();
+    const deadlines = new Map();
     let tid = 0, downloads = 0, toasts = 0;
     class MockCanvasElement {
         constructor() {
@@ -4940,12 +4941,12 @@ const directLmStore = (ls) => ({
             createElement: () => ({ style: {}, click() { downloads++; }, remove() { } }), body: { appendChild() { } }
         },
         /* the clip's timers come from window.setTimeout / setInterval and are cleared by the globals */
-        setTimeout: () => 0, clearTimeout: (h) => { live.delete(h); }, clearInterval: (h) => { live.delete(h); },
+        setTimeout: () => 0, clearTimeout: (h) => { live.delete(h); deadlines.delete(h); }, clearInterval: (h) => { live.delete(h); },
         toast: () => { toasts++; }, T: (k) => k, ui() { }, paint() { }
     };
-    cx['window'] = { setTimeout: () => { live.add(++tid); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
+    cx['window'] = { setTimeout: (run, ms) => { live.add(++tid); deadlines.set(tid, { run, ms }); return tid; }, setInterval: () => { live.add(++tid); return tid; } };
     vm.createContext(cx);
-    vm.runInContext('var W = null, clipCap = null, clipStopping = [], CLIP_MAX_MS = 15000;\n' + uiAst.symbol('pickVideoMime') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
+    vm.runInContext('var W = null, clipCap = null, clipStopping = [], CLIP_MAX_MS = 15000, CLIP_STOP_MS = 5000, CLIP_PENDING_MAX = 2;\n' + uiAst.symbol('pickVideoMime') + '\n' + ['takeClipStop', 'clearActiveClip', 'disposeClipRecorder', 'failClip'].map(n => uiAst.symbol(n)).join('\n') + '\n' + uiAst.symbol('stopVideoClip') + '\n' +
         uiAst.symbol('presentedClipCanvas') + '\n' + uiAst.symbol('toggleVideoClip') + '\nfunction busy() { return !!clipCap; }', cx, { filename: 'replaystudio-ui.js#clip' });
     const toggle = cx['toggleVideoClip'], stopClip = cx['stopVideoClip'], busy = cx['busy'];
     toggle(); /* A records */
@@ -4954,7 +4955,7 @@ const directLmStore = (ls) => ({
     toggle(); /* B records */
     const B = recs[1];
     A.onerror(); /* A's late error */
-    const ownerOk = busy() && B.state === 'recording' && B.tracks[0].stopped === 0 && live.size === 2 && toasts === 0;
+    const ownerOk = busy() && B.state === 'recording' && B.tracks[0].stopped === 0 && live.size === 2 && toasts === 1;
     if (B.ondataavailable)
         B.ondataavailable({ data: { size: 5 } });
     B.state = 'inactive';
@@ -5015,6 +5016,40 @@ const directLmStore = (ls) => ({
             console.log('  ' + JSON.stringify({ empty, failed, saved, codes }));
         cx['toast'] = prevToast;
         delete cx['window'].lmDiagCode;
+    }
+    /* DCE-25-A6-01: no terminal stop event, late callback and independent newer recorder. */
+    {
+        const said = [], codes = [];
+        const oldToast = cx['toast'];
+        cx['toast'] = (_kind, msg) => { said.push(msg); };
+        const win = cx['window'];
+        win.lmDiagCode = (c, w) => { codes.push(c + ':' + w); };
+        const dl0 = downloads;
+        toggle();
+        const missing = recs[recs.length - 1];
+        toggle();
+        const staleStop = missing.onstop;
+        const deadline = Array.from(deadlines.values()).find(d => d.ms === 5000);
+        toggle(); /* newer clip may record while the earlier save finalizes */
+        const newer = recs[recs.length - 1];
+        deadline?.run();
+        staleStop(); /* queued callback must not create another terminal outcome */
+        const timeoutOK = !!deadline && busy() && missing.tracks[0].stopped === 1 &&
+            newer.tracks[0].stopped === 0 && !missing.onstop && downloads === dl0 &&
+            said.join(',') === 'recFailed' && codes.join(',') === 'replay.clip-failed:stop-timeout';
+        toggle(); /* newer becomes pending */
+        toggle();
+        const third = recs[recs.length - 1];
+        third.onerror(); /* this error must not discard newer's pending save */
+        const isolated = !busy() && third.tracks[0].stopped === 1 && newer.tracks[0].stopped === 0 && !!newer.onstop;
+        newer.ondataavailable({ data: { size: 5 } });
+        newer.onstop();
+        check('DCE-25-A6-01: pending stop timeout frees tracks, ignores obsolete event; current error leaves prior pending save intact', timeoutOK && isolated && downloads === dl0 + 1 &&
+            said.join(',') === 'recFailed,recFailed,recSaved' &&
+            codes.join(',') === 'replay.clip-failed:stop-timeout,replay.clip-failed:recorder-error');
+        stopClip(true);
+        cx['toast'] = oldToast;
+        delete win.lmDiagCode;
     }
     /* #146 RA-11-02/R1: presentedClipCanvas picks Pixi canvas only when bridge has opacity(0) and ready/non-lost, and stops clip cleanly when presented canvas switches or tracks end */
     let usePixi = true, pxLost = false;

@@ -315,6 +315,30 @@ async function runtimeTests() {
     await sched4.flush();
     check('T14 the retry commits the award once', aw4.length === 1 && st4.awardMap.size === 1 && t4.view().status === 'tracking', [aw4.length, t4.view().status]);
     await t4.stop();
+    /* DCE-25-A6-05: an unsuccessful final write is not a clean stop.
+     * Its retired owner must never write under a released lease. */
+    {
+        const c = fixtureContext(), rt = runtimeOf(c), day = await loadFixture(c);
+        const st = memoryStore(), sched = scheduler(), shown = [];
+        const reports = [];
+        c['lmDiagCode'] = (code, why) => reports.push(code + ':' + why);
+        let attempts = 0;
+        const write = st.write.bind(st);
+        st.write = async (w) => { attempts++; return write(w); };
+        const tracker = trackerFor(rt, day, st, sched, shown);
+        await tracker.ready;
+        st.mode = 'throw';
+        for (let i = 0; i < 10; i++)
+            tracker.push(ev({ kind: 'eat', target: 'food', id: i, mass: 1, eater: 1 }));
+        await tracker.stop();
+        const final = tracker.view(), at = attempts;
+        st.mode = 'ok';
+        await tracker.save();
+        await sched.flush();
+        check('DCE-25-A6-05: final write failure stays explicit and retired tracker cannot write or award after lease release', final.status === 'saveFailed' && final.reason === 'storage' && at > 0 && attempts === at &&
+            st.awardMap.size === 0 && shown.length === 0 && sched.tasks.length === 0 &&
+            reports.join() === 'challenges.ledger-failed:final-write', { final: final.status, reason: final.reason, attempts, at, reports });
+    }
     /* two writers (two tabs): the stale one stops, no lost update */
     const tA = trackerFor(L4, day4, st4, sched4, []), tB = trackerFor(L4, day4, st4, sched4, []);
     await tA.ready;

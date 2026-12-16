@@ -345,7 +345,13 @@ var LmVoiceCoreLib = (function () {
                 var badTracks = stream.getTracks();
                 for (var j = 0; j < badTracks.length; j++)
                     badTracks[j].stop();
-                throw new Error(tr('noLiveTrack'));
+                var noTrackError = new Error(tr('noLiveTrack'));
+                if (typeof window.lmDiagCode === 'function') {
+                    window.lmDiagCode('voice.media-failed', 'no-live-track', undefined, {
+                        stage: 'getUserMedia', outcome: 'error', obj: video ? 'video' : 'audio'
+                    }, undefined, undefined, { error: noTrackError, asyncOrigin: mediaOrigin });
+                }
+                throw noTrackError;
             }
             this.stream = stream;
             track.onended = () => {

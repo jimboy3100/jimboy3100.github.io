@@ -611,8 +611,8 @@
         } else if (isCode) {
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), NA + ' (no producer site registered)');
         }
-        const metaTag = i.metaBuild && i.metaBuild !== i.sampleBuild
-            ? ' [' + i.metaBuild + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
+        const metaTag = i.metaBuild && (i.metaBuild !== i.sampleBuild || (i.metaRevision || '') !== (i.sampleRevision || ''))
+            ? ' [snapshot ' + i.metaBuild + (i.metaRevision ? ' @ ' + i.metaRevision.slice(0, 12) : ' (revision unavailable)') + (i.metaAt && i.metaAt[0] ? ', ' + i.metaAt[0] : '') + ']' : '';
         line(dl, t('d.ops', 'Causal operation chain'), i.ops && i.ops.length ? i.ops.join(' -> ') + metaTag
             : srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (no episode-scoped operation transitions recorded)');
         if (i.decision) {
@@ -631,7 +631,7 @@
             stBox.appendChild(make('div', Object.keys(i.stateDto).map((k) => k + '=' + i.stateDto![k]).join(', ')));
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), stBox);
         } else {
-            line(dl, t('d.stateDto', 'Failure-time state snapshot'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : NA + ' (historical v1 report)');
+            line(dl, t('d.stateDto', 'Failure-time state snapshot'), srvSchema < 2 ? NA + ' (VPS diagnostics service is pre-v2)' : incSchema < 2 ? NA + ' (historical v1 report)' : NA + ' (not included in this sample)');
         }
         if (i.freezeSummary) {
             const fz = i.freezeSummary;

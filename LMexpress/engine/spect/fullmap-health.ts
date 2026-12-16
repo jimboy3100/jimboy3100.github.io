@@ -108,7 +108,9 @@ window.lmFullMapRetry = function (): number {
         if (!s || s.player || s._lmFollow !== undefined || s._lmTileState !== 'failed' || s.socket ||
             (mode === 'full' ? s.tile == null : s.tile != null)) continue;
         s._reconnectAttempts = 0;
-        if (s._lmRetryPassiveConnect('retry', false)) n++;
+        /* A failed manual attempt also needs the existing slow recovery path.
+         * connect/drop cleanup retires the previous timer even when connect throws. */
+        if (s._lmRetryPassiveConnect('retry', true)) n++;
     }
     if (mode === 'full' && window.lmSpecMode === 'full' && LM._lmFullMapMissing()) {
         LM._lmSpecRetryAt = 0;

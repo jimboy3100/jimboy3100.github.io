@@ -593,6 +593,8 @@
                         if (typeof lmFmFault === 'function') lmFmFault('delta-apply-fault', 0, self._connectSeq || 0, 0, senpaLeft);
                         throw senpaApplyErr;
                     }
+                    /* Keep the same committed-world clock as the other main protocol owners. */
+                    self._lmLastWorldUpdate = Date.now();
                     if (self._lmND) self._lmWuRx();
                     if (window.clientProfiler && window.clientProfiler.netOn) window.clientProfiler.net.commit(self); /* an accepted world update in the role timing (profiler-net.js) */
                     /* the whole packet is applied, an accepted update: the merge timing follows it (mergetimer.js) */

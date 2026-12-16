@@ -657,6 +657,8 @@
                                 lmFmFault('delta-apply-fault', 0, self._connectSeq || 0, 0, senpaLeft);
                             throw senpaApplyErr;
                         }
+                        /* Keep the same committed-world clock as the other main protocol owners. */
+                        self._lmLastWorldUpdate = Date.now();
                         if (self._lmND)
                             self._lmWuRx();
                         if (window.clientProfiler && window.clientProfiler.netOn)

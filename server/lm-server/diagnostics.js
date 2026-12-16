@@ -188,7 +188,7 @@ const EXPECT = Object.freeze({
     'caught.connect': ['new WebSocket(...) succeeds and opens', 'WebSocket constructor threw before opening'],
     'caught.settings': ['saved settings read back and migrate', 'stored ogarioSettings was non-object/corrupt JSON or legacy migration threw'],
     'replay.clip-empty': ['a stopped video clip produces encoded chunks', 'MediaRecorder stopped with zero non-empty chunks (nothing saved)'],
-    'replay.clip-failed': ['a stopped video clip finalizes and saves', 'MediaRecorder.stop threw before finishing'],
+    'replay.clip-failed': ['a stopped video clip finalizes and saves', 'MediaRecorder.stop threw, a recorder error occurred, or finalization did not complete before its deadline'],
     'loader.boot-failed': ['the page boot completes and displays the menu', 'boot stopped in failed or stalled stage before ready'],
     'loader.boot-degraded': ['the page boots within 30 s without fallback or failed optional bundles', 'boot succeeded after recovery fallback, optional bundle failure, or >30 s elapsed'],
     'world.illegal-step': ['main connection transitions follow ws-lifecycle.ts _lmConnTable', 'an out-of-table step was rejected at _lmConnTo'],
@@ -582,7 +582,7 @@ exports.PRODUCERS = Object.freeze({
     'caught.connect': 'LMexpress/engine/core/world/ws-client.ts LM#_lmConnBind (new WebSocket threw synchronously)',
     'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts application#loadSettings (broken ogarioSettings JSON or migration catch)',
     'replay.clip-empty': 'LMexpress/modules/replaystudio/replaystudio-ui.ts MediaRecorder#onstop (video clip ended with zero non-empty chunks)',
-    'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts stopVideoClip (MediaRecorder.stop threw on explicit save)',
+    'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts stopVideoClip / recorder terminal event (stop failure, recorder error or finalization timeout)',
     'loader.boot-failed': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus failed/stalled)',
     'loader.boot-degraded': 'LMexpress/engine/core/rooms/private-rooms.ts lmDiagBootNote (from boot-screen.ts window._lmBootStatus fallback/optional-failed/slow)',
     'world.illegal-step': 'LMexpress/engine/core/boot/lib-guard.ts lmStateTable / LMexpress/engine/core/world/ws-lifecycle.ts _lmConnTo',
@@ -638,6 +638,18 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
             finding: 'A first-party throwing stack was captured. This identifies the failing code location, not necessarily its upstream cause.',
             next: 'Use the captured stack and exact matching build artifact to reproduce the exception in the owning offline regression test.'
         };
+    /* A1: anonymous Long Tasks occupancy is measured browser timing, not a named culprit.
+     * Do not present a tiny named scope as the principal explanation for a largely anonymous stall. */
+    const anonymousTaskMs = freezeSummary?.contributors['browser.longtask'] || 0;
+    if (anonymousTaskMs > 0) {
+        const named = freezeSummary?.topScopes?.reduce((max, scope) => Math.max(max, scope.exclusiveMs), 0) || 0;
+        if (anonymousTaskMs >= named)
+            return {
+                status: 'observed-boundary',
+                finding: 'Browser Long Tasks timing accounts for ' + Math.round(anonymousTaskMs) + ' ms of anonymous occupancy. It identifies no responsible JavaScript function; named scopes remain measured contributors only.',
+                next: 'Compare the overlapping named scopes and anonymous interval in the offline profiler fixture; obtain independent CPU attribution if available.'
+            };
+    }
     if (freezeSummary?.topScopes?.length) {
         const measured = freezeSummary.topScopes.slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
         if (measured && measured.exclusiveMs > 0)
@@ -2199,7 +2211,7 @@ function createDiagnostics(db, opts) {
                 /* #264 DCE-18: upgrade historical stackless code row when a newer/equal build delivers a detection-site stack */
                 if (inc.cls === 'code' && inc.at.length && r.sample_at === '[]' && compareBuilds(b.build, r.sample_build || '') >= 0) {
                     db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?')
-                        .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx || r.sample_ctx, id);
+                        .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx, id);
                     sampleUpdated = true;
                     r = row(id) || r;
                 }
@@ -2474,8 +2486,11 @@ function createDiagnostics(db, opts) {
         const hasMeta = !!(metaInfo.errType || metaInfo.stackTotal || metaInfo.cause.length || metaInfo.stackSample || metaInfo.freezeSummary || metaInfo.ops.length || metaInfo.stateDto || metaInfo.decision || settingsSnap || metaInfo.configHash);
         const reportSchema = metaInfo.schema || (hasMeta ? 2 : 1);
         const metaBuild = hasMeta ? (metaInfo.metaBuild || r.sample_build || '') : '';
-        const metaContext = hasMeta ? (metaInfo.metaContext || (metaBuild === (r.sample_build || '') ? r.sample_ctx || '' : '')) : '';
-        const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (metaBuild === (r.sample_build || '') ? at : [])) : [];
+        // Modern snapshots carry their own provenance. Missing values are not evidence
+        // that the first sample's context or stack belonged to the snapshot.
+        const legacyMeta = !metaInfo.metaBuild && !metaInfo.metaRevision;
+        const metaContext = hasMeta ? (metaInfo.metaContext || (legacyMeta ? r.sample_ctx || '' : '')) : '';
+        const metaAt = hasMeta ? (metaInfo.metaAt.length ? metaInfo.metaAt : (legacyMeta ? at : [])) : [];
         const metaCrossBuild = !!(metaBuild && r.sample_build && (metaBuild !== r.sample_build || metaInfo.metaRevision !== metaInfo.sampleRevision));
         const stackSample = metaInfo.stackSample;
         const metaCached = releaseCache.get(releaseKey(metaBuild || r.sample_build || '', metaInfo.metaRevision));
@@ -2755,15 +2770,16 @@ function createDiagnostics(db, opts) {
             ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
             '```'
         ] : [];
-        const metaTag = v.metaBuild && v.metaBuild !== sample
-            ? ' [snapshot from build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ', top frame ' + codeSafe(v.metaAt[0]) : '') + (v.metaContext ? ', ' + codeSafe(v.metaContext) : '') + '; first sample ' + codeSafe(sample || '?') + ']'
+        const snapshotDiffers = !!v.metaBuild && (v.metaBuild !== sample || v.metaRevision !== v.sampleRevision);
+        const metaTag = snapshotDiffers
+            ? ' [snapshot from build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ', top frame ' + codeSafe(v.metaAt[0]) : '') + (v.metaContext ? ', ' + codeSafe(v.metaContext) : '') + '; first sample ' + codeSafe(sample || '?') + ' revision ' + codeSafe(v.sampleRevision || 'unavailable') + ']'
             : '';
         const stackS = v.stackSample;
         const freezeS = v.freezeSummary;
         const dossierRows = [
             field('Diagnostic evidence status', codeSafe(v.lead.status)),
             field('What the evidence establishes', codeSafe(v.lead.finding)),
-            ...(v.metaBuild && v.metaBuild !== sample ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
+            ...(snapshotDiffers ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + ' revision ' + codeSafe(v.metaRevision || 'unavailable') + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
             ...(v.errType || (stackS && stackS.exceptionType) ? [field('Exception class / cause chain', codeSafe((stackS && stackS.exceptionType) || v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(stackS ? [field('Stack origin classification', codeSafe(stackS.kind) + (stackS.unavailableReason ? ' (' + codeSafe(stackS.unavailableReason) + ')' : '') + metaTag)] : []),
             ...(freezeS ? [field('Freeze attribution (' + freezeS.confidence + ')', codeSafe('stall=' + Math.round(freezeS.stallMs) + ' ms, measured=' + Math.round(freezeS.measuredMs) + ' ms, unattributed=' + Math.round(freezeS.unattributedMs) + ' ms' + (freezeS.cpuProfiler ? ', profiler=' + freezeS.cpuProfiler : '') + (freezeS.topScopes && freezeS.topScopes.length ? '; topScopes: ' + freezeS.topScopes.map(sc => sc.stage + '(' + Math.round(sc.exclusiveMs) + 'ms/' + sc.role + ')').join(', ') : '')) + metaTag)] : []),
