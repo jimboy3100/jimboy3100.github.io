@@ -458,7 +458,7 @@
             return null;
         var m = S.members.get(id);
         if (!m && S.members.size < MAX_MEMBERS) {
-            m = { id: id, nick: '', skin: '', alive: false, x: 0, y: 0, mass: 0, og: null, hasPos: false };
+            m = { id: id, nick: '', skin: '', skinName: '', alive: false, x: 0, y: 0, mass: 0, og: null, hasPos: false };
             S.members.set(id, m);
         }
         return m || null;
@@ -468,10 +468,9 @@
      * to its end (RangeError) changes nothing. */
     /** @param {Reader} r @returns {AtMember} a player as read (not yet in S.members) */
     function readPlayer(r) {
-        var id = r.str(), name = r.str(), skin = r.str();
-        r.str(); /* agar.io skin name */
+        var id = r.str(), name = r.str(), skin = r.str(), skinName = r.str(); /* skinName: its agar.io skin */
         var alive = r.u8() !== 0, x = r.i32(), y = r.i32(), mass = r.u32(), og = parseOg(r.str());
-        return { id: id, nick: name, skin: skin, alive: alive, x: x, y: y, mass: mass, og: og, hasPos: alive };
+        return { id: id, nick: name, skin: skin, skinName: skinName, alive: alive, x: x, y: y, mass: mass, og: og, hasPos: alive };
     }
     /** @param {AtMember} p */
     function applyPlayer(p) {
@@ -480,6 +479,7 @@
             return;
         m.nick = p.nick;
         m.skin = p.skin;
+        m.skinName = p.skinName;
         m.alive = p.alive;
         m.x = p.x;
         m.y = p.y;
@@ -501,7 +501,7 @@
         if (f & 2)
             t.skin = r.str();
         if (f & 4)
-            r.str();
+            t.skinName = r.str();
         if (f & 8) {
             t.alive = r.u8() !== 0;
             if (!t.alive)
@@ -532,6 +532,8 @@
             m.nick = t.nick;
         if (t.skin !== undefined)
             m.skin = t.skin;
+        if (t.skinName !== undefined)
+            m.skinName = t.skinName;
         if (t.alive !== undefined)
             m.alive = t.alive;
         if (t.x !== undefined)
@@ -688,6 +690,69 @@
             out.push(m); });
         return out;
     }
+    /* the agar.io skin name AgarTool sent ("%doge", "skin_custom_x"), '' for a value that is no skin identifier in
+     * the skin resolver's own syntax (LMSkinResolver.classify: a URL, data:, a path, spaces, too long) */
+    function skinNameOf(v) {
+        return v && v.length <= 255 && !/^(https?:)?\/\//i.test(v) && !/^(data|blob):/i.test(v) && !/[\/\\?#\s\u0000-\u001f]|\.\./.test(v) ? v : '';
+    }
+    /* the nick entries cacheCustomSkin wrote for url (nick, clean nick, their "#000000" and colour forms) go while
+     * they still hold that url; an agar.io skin a configuration mapped there (vanillaSkinKeys) stays */
+    function dropNickSkin(a, nick, color, url) {
+        var map = a.customSkinsMap, vk = a.vanillaSkinKeys;
+        if (!nick || !url || !map || typeof a._lmSkinKeys !== 'function')
+            return;
+        var k = a._lmSkinKeys(nick, color, color.toLowerCase());
+        var keys = [nick, k.n0, nick + color, k.cn, k.c0];
+        for (var i = 0; i < keys.length; i++) {
+            var key = keys[i];
+            if (key && map[key] === url && !(vk && vk[key] === url))
+                delete map[key];
+        }
+    }
+    /*
+     * AgarTool's skin on team list row p: its own row (fill false), or the relay row of a player on both (fill true),
+     * where the relay's own skin wins and AgarTool's is given only while the row has none (or still the one given here:
+     * _lmAtSkin / _lmAtGame). The skin URL passes the team relay's one test (_lmTeamSkinUrl: http(s) with a host that
+     * has a dot, not cut, not found blank); a value that is no loadable URL ("doge", data:) keeps the last good one, an
+     * empty one clears it and the nick entries given for it. The skin name is the row's game skin (_lmGameSkin, as the
+     * relay's flag 16), which the teamboard and the target panel give to the cells' own resolver (customSkinKey)
+     */
+    function giveSkin(a, p, m, fill) {
+        var given = p._lmAtSkin || '', color = p.color || '#000000';
+        if (!fill || !p.skinURL || p.skinURL === given) {
+            if (!m.skin) {
+                if (given)
+                    dropNickSkin(a, p.nick, color, given);
+                p.skinURL = '';
+                p._lmAtSkin = '';
+            }
+            else {
+                var url = typeof a._lmTeamSkinUrl === 'function' ? a._lmTeamSkinUrl(m.skin) : '';
+                if (url && (url !== p.skinURL || url !== given)) {
+                    p.skinURL = url;
+                    p._lmAtSkin = url;
+                    if (p.nick && typeof a.cacheCustomSkin === 'function') {
+                        try {
+                            a.cacheCustomSkin(p.nick, color, url);
+                        }
+                        catch (e) { }
+                    }
+                }
+            }
+        }
+        var givenName = p._lmAtGame || '';
+        if (!fill || !p._lmGameSkin || p._lmGameSkin === givenName) {
+            var name = skinNameOf(m.skinName);
+            if (!m.skinName) {
+                p._lmGameSkin = '';
+                p._lmAtGame = '';
+            }
+            else if (name) {
+                p._lmGameSkin = name;
+                p._lmAtGame = name;
+            }
+        }
+    }
     function syncTeam() {
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers))
@@ -707,10 +772,14 @@
                 return; /* our own echo (dropOwnEcho) */
             var onRelay = ogRelayId(m.og, relay, route);
             if (onRelay) {
+                /* on the relay too: shown from there, with AgarTool's skin while the relay row has none of its own */
+                var ri = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(onRelay) : null;
+                if (ri !== null && list[ri])
+                    giveSkin(a, list[ri], m, true);
                 if (a.targetID && String(a.targetID) === KEY + m.id)
                     moveTo = onRelay;
                 return;
-            } /* on the relay too: shown from there */
+            }
             /* the same player as a row of another network by its name and place in either frame (team-frames.js
              * twinOf; owner report 2026-12-14, and again in #255: "why are you showing it twice for each?"): shown from
              * there, once, no row and no dot here. Not an identity (the ids above are): looked at again on every sync,
@@ -734,20 +803,7 @@
                 p.nick = m.nick;
                 p.skinID = m.nick;
             }
-            /* a skin URL another player sent: the team relay's one test (_lmTeamSkinUrl: http(s) with a host
-             * that has a dot, not cut, not found blank). checkSkinURL alone let any data: URL and a value that
-             * is no address ("doge" -> https://doge) replace the teammate's good skin and its nick's skin entry
-             * with one loadSkin never loads (its cells drew no skin); such a value now keeps the last good one */
-            var url = m.skin && typeof a._lmTeamSkinUrl === 'function' ? a._lmTeamSkinUrl(m.skin) : '';
-            if (url && url !== p.skinURL) {
-                p.skinURL = url;
-                if (m.nick && typeof a.cacheCustomSkin === 'function') {
-                    try {
-                        a.cacheCustomSkin(m.nick, p.color || '#000000', url);
-                    }
-                    catch (e) { }
-                }
-            }
+            giveSkin(a, p, m, false);
             if (m.alive && m.hasPos) {
                 /* the player's frame turned into ours (team-frames.js); as sent while not found */
                 if (f)

@@ -512,20 +512,17 @@
             }
             var cell = function (s: string) { return '<span class="hud-main-color">[' + s + ']</span>'; };
             if (mateCount <= 1 && found === 1 && ghost) return cell(this.calculateMapSector(ghost.x + legendmod.mapOffsetX, ghost.y + legendmod.mapOffsetY));
-            /* #255 R37: a place whose frame is not verified (AgarTool / Agarbot.ovh, _lmNoDot: no minimap dot, no Team
-             * Target place) gives no sector either; the row and its mass stay */
-            if (p._lmNoDot) return '';
+            /* temporary socket 3 */
+            if (p.lbgpi === -2 && p.temp === true) return cell('Temp. Socket');
+            /* the place the minimap draws the teammate's dot from (_lmTgSeen, the one rule of the minimap dot and Team
+             * Target: observed, not a frame AgarTool / Agarbot.ovh has not verified, #255 R37) gives the row its sector;
+             * none without it, the row and its mass stay. Owner screenshot 2026-12-16: two rows of one nick (no ghost
+             * of their own) with an unknown quadrant (lbgpi -1) had their minimap dots but no sector on the list */
+            if (!this._lmTgSeen(p)) return '';
             /* #270: Expanding Land's raw centred coordinates (a negative one, or a teammate the minimap marked _elRawCoords)
              * are local ones, as the minimap, the arrows and Team Target take them (_lmTargetLocal): his row showed a
              * sector half a map off (or A1) */
-            var sec = this.calculateMapSector(p.x, p.y, !!legendmod.isLegendWorld && (p.x < 0 || p.y < 0 || !!p._elRawCoords));
-            /* no lbgpi: undefined >= 0 is false */
-            /* #255 R46: an AgarTool / Agarbot.ovh place whose frame is verified counts as a known quadrant (its lbgpi stays -1) */
-            if (((p.lbgpi as number) >= 0) || p._lmFrameVerified === true || !LM.integrity) return cell(sec);
-            if (sec === "C3" || legendmod.gameMode === ":party") return cell(sec);
-            /* temporary socket 3 */
-            if (p.lbgpi === -2) return cell(p.temp === true ? 'Temp. Socket' : sec);
-            return '';
+            return cell(this.calculateMapSector(p.x, p.y, !!legendmod.isLegendWorld && (p.x < 0 || p.y < 0 || !!p._elRawCoords)));
         },
         /* Legend Voice, show who is speaking: a small mark after a teammate's nick while voice-room.js
          * publishes that nick as speaking (received audio level only; muted, chat-muted and deafened

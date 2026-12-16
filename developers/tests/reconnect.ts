@@ -5943,7 +5943,7 @@ groups.on() && (() => {
     const S = (rel: string) => sourceAst.symbols(rd(rel), path.basename(rel));
     const wcu = S('LMexpress/engine/core/world/world-cell-updates.js'), pd = S('LMexpress/engine/core/world/packet-dispatcher.js');
     const pp = S('LMexpress/engine/core/app/app-ppv7.js'), mmS = S('LMexpress/engine/core/app/app-minimap.js');
-    const hud = S('LMexpress/engine/core/app/app-hud.js'), lbS = S('LMexpress/engine/core/world/leaderboard.js');
+    const hud = S('LMexpress/engine/core/app/app-hud.js'), lbS = S('LMexpress/engine/core/world/leaderboard.js'), tgS = S('LMexpress/engine/core/app/app-targeting.js');
     const rf = S('LMexpress/engine/core/render/render-frame.js'), mg = S('LMexpress/engine/core/multibox/mb-ghosts.js');
     interface G { x: number; y: number; mass: number; size: number; nick?: string }
     interface SecLm {
@@ -5984,7 +5984,7 @@ groups.on() && (() => {
         vm.createContext(ctx); testHelpers.loadCoordSpaces(ctx);
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
-                .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
+                .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml'), tgS.symbol('_lmTgSeen')]).join(',\n') + '});\n' +
             'Object.assign(drawRender, {' + rf.symbol('setView') + ',\n' + rf.symbol('_lmCamFrame') + '});\n' +
             'var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;\n' + mg.symbol('lmGhostObsAtRow'), ctx);
         const L2 = lm as unknown as SecLm, A = app as unknown as SecApp;
@@ -6044,7 +6044,7 @@ groups.on() && (() => {
         const app: Record<string, unknown> = { top5: [] };
         ctx['application'] = app;
         vm.createContext(ctx);
-        vm.runInContext('Object.assign(application, {' + [mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')].join(',\n') + '});', ctx);
+        vm.runInContext('Object.assign(application, {' + [mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml'), tgS.symbol('_lmTgSeen')].join(',\n') + '});', ctx);
         const A = app as unknown as { top5: unknown[]; calculateMapSector(x: number, y: number, c?: boolean): string; _lmTop5SectorHtml(p: Record<string, unknown>, e: boolean): string };
         const secOf = (html: string) => { const m = /\[([A-Z]\d)\]/.exec(html); return m ? m[1] : ''; };
         const rows = [{ nick: 'r1', x: 3000, y: 2000, lbgpi: 0, _elRawCoords: true }, { nick: 'r2', x: -5000, y: -6000, lbgpi: 0 }, { nick: 'abs', x: 3000, y: 2000, lbgpi: 0 }];
@@ -17700,7 +17700,9 @@ groups.on() && (function teamRelayTransports(): void {
                 ppv7CodecJs + '\nwindow.lmPpv7Codec = lmPpv7Codec;\n' + standbyJs + '\n' + partyStateJs + '\n' + ppv7Js + '\n' + lifeJs + '\n' + hudJs +
                 /* the feed and aim mode owner (app-input-actions.js _lmStopFeed, _lmAimEnd: #266 FX-INPUT-09, FX-INPUT-08) is
                  * not loaded here: no feed or aim mode runs */
-                '\napplication._lmStopFeed = function () { };\napplication._lmAimEnd = function () { };', ctx);
+                '\napplication._lmStopFeed = function () { };\napplication._lmAimEnd = function () { };' +
+                /* the minimap dot's rule, which the list's sector shares (app-targeting.js) */
+                '\napplication._lmTgSeen = ({' + sourceAst.symbols(rd('LMexpress/engine/core/app/app-targeting.js'), 'app-targeting.js').symbol('_lmTgSeen') + '})._lmTgSeen;', ctx);
             const runMs = (ms: number) => {
                 const limit = nowMs + ms;
                 for (;;) {
@@ -19280,6 +19282,8 @@ groups.on() && (function teamboardIdentity(): void {
         g['LM'] = LMc; g['_RE_CLAN_TAG'] = /\{[^}]*\}/g;
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         vm.runInContext('application.updateTeamPlayers = ({' + ppv7.symbol('application/updateTeamPlayers') + '}).updateTeamPlayers;', ctx);
+        /* the minimap dot's rule, which the list's sector shares (app-targeting.js _lmTgSeen) */
+        vm.runInContext('application._lmTgSeen = ({' + sourceAst.symbols(rd('LMexpress/engine/core/app/app-targeting.js'), 'app-targeting.js').symbol('_lmTgSeen') + '})._lmTgSeen;', ctx);
         const app = g['application'] as HudApp;
         Object.assign(app, {
             top5: [], teamPlayers: [], targetStatus: 0, targetID: 0, targeting: false,
@@ -19517,13 +19521,20 @@ groups.on() && (function teamboardIdentity(): void {
             ghosts.length = 0;
             a.top5 = [{ ...one(), _lmNoDot: true } as unknown as Row]; app.displayTop5();
             res[tag + 'NoDot'] = sectorOf();
-            /* #255 R46: an AgarTool / Agarbot.ovh place with a verified frame (no lbgpi) shows its sector on agar.io; unverified-quadrant relay rows still not */
+            /* #255 R46 / owner screenshot 2026-12-16 (agar.io): the minimap's dot rule is the sector's (_lmTgSeen): an AgarTool /
+             * Agarbot.ovh place with a verified frame (no lbgpi), a relay row with an unknown quadrant (lbgpi -1) and two such
+             * rows of one nick (no ghost of their own: "PSL or Appeal?" had both dots and no sector) show their sectors; a row
+             * with no observed place (positionInitialized false) has no dot and no sector */
             const integ = (g['LM'] as Record<string, unknown>)['integrity'];
             (g['LM'] as Record<string, unknown>)['integrity'] = true;
-            a.top5 = [{ ...one(), lbgpi: -1, _lmFrameVerified: true } as unknown as Row]; app.displayTop5();
+            a.top5 = [{ ...one(), lbgpi: -1, _lmNoDot: false } as unknown as Row]; app.displayTop5();
             res[tag + 'Verified'] = sectorOf();
             a.top5 = [{ ...one(), lbgpi: -1 } as unknown as Row]; app.displayTop5();
             res[tag + 'NoQuad'] = sectorOf();
+            a.top5 = [{ ...one(), lbgpi: -1 }, { ...one(), id: 8, x: -100, mass: 187, lbgpi: -1 }] as unknown as Row[]; app.displayTop5();
+            res[tag + 'SameNick'] = ((rows[rows.length - 1] || '').match(/\[(A1|E5)\]/g) || []).join('');
+            a.top5 = [{ ...one(), lbgpi: -1, positionInitialized: false } as unknown as Row]; app.displayTop5();
+            res[tag + 'NoPlace'] = sectorOf();
             (g['LM'] as Record<string, unknown>)['integrity'] = integ;
             /* R29: row limit 2 with mass-1 rows */
             settings['teamboardlimit'] = 2;
@@ -19579,9 +19590,9 @@ groups.on() && (function teamboardIdentity(): void {
             ap.top5 = [];
             ap._lmTeamDerivedSync();
         }
-        check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
+        check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector, every place the minimap draws a dot from shows its sector (an unknown quadrant, two rows of one nick), no observed place none; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
             ['p', 's'].every((t) => res[t + 'Both'] === '2000/2' && res[t + 'P2'] === '1400/2' && res[t + 'None'] === '1000/1' && res[t + 'Temp'] === '1' && res[t + 'Multi'] === 'E5' &&
-                res[t + 'NoDot'] === '-' && res[t + 'Verified'] === 'E5' && res[t + 'NoQuad'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
+                res[t + 'NoDot'] === '-' && res[t + 'Verified'] === 'E5' && res[t + 'NoQuad'] === 'E5' && res[t + 'SameNick'] === '[E5][A1]' && res[t + 'NoPlace'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
             res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false' &&
             /* #266 FX-CHAT-03: built where the list is built */
             res['derived'] === 'Mate+MateP2/true/true',
