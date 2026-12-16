@@ -2248,6 +2248,8 @@ var LM_DIAG_WORLD_EVIDENCE: Record<string, LmDiagEvidenceRule> = {
     next: ['retry', 'stop', 'outdated', 'none'],
     stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
     discTries: LM_DIAG_EV_COUNT, discMax: LM_DIAG_EV_COUNT,
+    pver: [0, 999],
+    hadErr: ['yes', 'no'],
     hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
     trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
 };

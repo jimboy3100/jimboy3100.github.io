@@ -496,6 +496,7 @@
                 this._lmND.rx241 = false;
                 this._lmND.keyFailed = false;
                 this._lmND.keyReady = false;
+                this._lmND.hadErr = false;
                 this._lmND.worldApplied = false;
             }
             this.mapOffsetFixed = false;

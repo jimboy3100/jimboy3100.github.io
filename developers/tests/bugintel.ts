@@ -3520,11 +3520,13 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
         const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
         const wr1 = gCalls.filter((x) => x.code === 'world.refused').pop();
-        // Case 2: 3 findServer attempts exhausted after 2 socket failures -> socket tries=2, max=8 stays distinct from discTries=3, discMax=3, stop='find-budget'.
+        // Case 2: 3 findServer attempts exhausted after 2 socket failures -> socket tries=2, max=8 stays distinct from discTries=3, discMax=3, stop='find-budget'; onError + pver exported safely.
+        gLm['protocolVersion'] = 23;
         gLm['_lmConnState'] = 'connecting';
         gLm['_lmConnLog'] = ['connecting'];
         (gCtx['master'] as Record<string, unknown>)['_unexpectedFails'] = 2;
         (gCtx['master'] as Record<string, unknown>)['_lmFindAttempts'] = 3;
+        (gLm['onError'] as (e: unknown) => void)({});
         (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
         const gu2 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
         // Case 3: 1 realm refusal exhausted -> socket max=8 stays distinct from discTries=1, discMax=1, stop='realm-budget'.
@@ -3544,16 +3546,17 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
                 incidents: [
                     { kind: 'code', cls: 'code', src: 'world.refused', why: 'pre-241', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: wr1?.ev, n: 1 },
-                    { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: gu1?.ev, n: 1 }
+                    { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', ctx: 'mode=agario,state=offline,vis=visible,role=main', ev: gu2?.ev, n: 1 }
                 ]
             })
         });
         const wrView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.refused', fn: 'pre-241', text: '' })) as { evidenceState?: string; evidenceIncomplete?: number } | null;
         const guView = srvWorld.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' })) as { evidenceState?: string; evidenceIncomplete?: number } | null;
-        check('#264 world.reconnect-gave-up keeps socket vs discovery budgets separate, exports bounded hs flags, and satisfies REQUIRED_EVIDENCE cleanly',
+        check('#264 world.reconnect-gave-up keeps socket vs discovery budgets separate, exports bounded hs/pver/hadErr flags, and satisfies REQUIRED_EVIDENCE cleanly',
             gu1?.ev?.['tries'] === 8 && gu1?.ev?.['max'] === 8 && gu1?.ev?.['stop'] === 'socket-budget' &&
-            J(gu1?.ev?.['hs']) === J(['tx254', 'tx255']) &&
+            gu1?.ev?.['hadErr'] === 'no' && J(gu1?.ev?.['hs']) === J(['tx254', 'tx255']) &&
             gu2?.ev?.['tries'] === 2 && gu2?.ev?.['max'] === 8 && gu2?.ev?.['discTries'] === 3 && gu2?.ev?.['discMax'] === 3 && gu2?.ev?.['stop'] === 'find-budget' &&
+            gu2?.ev?.['hadErr'] === 'yes' && gu2?.ev?.['pver'] === 23 &&
             gu3?.ev?.['tries'] === 1 && gu3?.ev?.['max'] === 8 && gu3?.ev?.['discTries'] === 1 && gu3?.ev?.['discMax'] === 1 && gu3?.ev?.['stop'] === 'realm-budget' &&
             postW.status === 202 && wrView?.evidenceState === 'complete' && wrView?.evidenceIncomplete === 0 &&
             guView?.evidenceState === 'complete' && guView?.evidenceIncomplete === 0,

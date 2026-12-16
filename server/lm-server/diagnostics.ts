@@ -578,6 +578,8 @@ const WORLD_EVIDENCE: Readonly<Record<string, EvidenceRule>> = Object.freeze({
   next: ['retry', 'stop', 'outdated', 'none'],
   stop: ['socket-budget', 'find-budget', 'realm-budget', 'master-stopped', 'private-budget', 'outdated', 'no-reconnect', 'unknown'],
   discTries: EV_COUNT, discMax: EV_COUNT,
+  pver: { min: 0, max: 999 },
+  hadErr: ['yes', 'no'],
   hs: { seq: ['tx254', 'tx255', 'rx241', 'key-ok', 'key-fail', 'world'], max: 6 },
   trail: { seq: ['idle', 'connecting', 'replay', 'handshaking', 'open', 'closing', 'reconnect-wait', 'gave-up', 'outdated', 'practice'], max: 16 }
 });
