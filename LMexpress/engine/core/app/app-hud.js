@@ -339,7 +339,9 @@
                 st.id = 'lm-hud-blur';
                 document.head.appendChild(st);
             }
-            st.textContent = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+            var css = '.hud,.hud-b,.hud-c{-webkit-backdrop-filter:blur(' + px + 'px);backdrop-filter:blur(' + px + 'px)}';
+            if (st.textContent !== css)
+                st.textContent = css;
         },
         displayTime() {
             if (defaultmapsettings.showTime) {

@@ -1079,9 +1079,54 @@
                         }
                         catch (e) { }
                     }
-                    this._lmFrameUnderCells(_pxU);
-                    this._lmFrameRemoved();
-                    this._lmFrameCompact();
+                    var _lmFzUnder = 0;
+                    try {
+                        if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                            _lmFzUnder = _lmFz.enterScope(56, 0);
+                    }
+                    catch (e) { }
+                    try {
+                        this._lmFrameUnderCells(_pxU);
+                    }
+                    finally {
+                        try {
+                            if (_lmFzUnder && _lmFz && _lmFz.leaveScope)
+                                _lmFz.leaveScope(_lmFzUnder);
+                        }
+                        catch (e) { }
+                    }
+                    var _lmFzRem = 0;
+                    try {
+                        if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                            _lmFzRem = _lmFz.enterScope(57, 0);
+                    }
+                    catch (e) { }
+                    try {
+                        var _lmFzRemCell = 0;
+                        try {
+                            if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
+                                _lmFzRemCell = _lmFz.enterScope(61, 0);
+                        }
+                        catch (e) { }
+                        try {
+                            this._lmFrameRemoved();
+                        }
+                        finally {
+                            try {
+                                if (_lmFzRemCell && _lmFz && _lmFz.leaveScope)
+                                    _lmFz.leaveScope(_lmFzRemCell);
+                            }
+                            catch (e) { }
+                        }
+                        this._lmFrameCompact();
+                    }
+                    finally {
+                        try {
+                            if (_lmFzRem && _lmFz && _lmFz.leaveScope)
+                                _lmFz.leaveScope(_lmFzRem);
+                        }
+                        catch (e) { }
+                    }
                     this._lmFrameJelly();
                     try {
                         if (_lmFz && _lmFz.leaveScope)
@@ -1407,7 +1452,22 @@
             /* (its Canvas2D parts: the opponent bubbles and the fallbacks) */
             if (!(_pxU && this._lmPixiWith(2, 'drawHelpers')))
                 this.drawHelpers();
-            this.drawFood();
+            var _lmFzFd = window.clientProfiler && window.clientProfiler.freeze, _lmFzFdTok = 0;
+            try {
+                if (_lmFzFd && (_lmFzFd.diagnosticOnly || _lmFzFd.on) && _lmFzFd.enterScope)
+                    _lmFzFdTok = _lmFzFd.enterScope(60, 0);
+            }
+            catch (e) { }
+            try {
+                this.drawFood();
+            }
+            finally {
+                try {
+                    if (_lmFzFdTok && _lmFzFd && _lmFzFd.leaveScope)
+                        _lmFzFd.leaveScope(_lmFzFdTok);
+                }
+                catch (e) { }
+            }
             /*
              * ============================================================
              * EXPANDING LAND — GPU WORLD-MATERIAL DEBRIS

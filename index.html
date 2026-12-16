@@ -778,12 +778,22 @@ body {
         border-radius: var(--radius-xs); border: 1px solid rgba(220,38,38,0.15); font-size: 0.85rem;
     }
 
-    /* TEXTAREAS */
-    textarea {
+    /* Text fields: keep the installation address styled with its markup, even
+       when a cached copy of the external homepage stylesheet is still in use. */
+    textarea, .lm-permission-address {
         font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace !important;
         font-size: 0.82rem; background: var(--bg-subtle); border: 1px solid var(--border-strong);
         border-radius: var(--radius-sm); padding: 12px 14px; max-width: 100%;
         color: var(--text-secondary); line-height: 1.5;
+    }
+    .lm-public-home .lm-permission-address {
+        display: block; width: 100%; min-width: 0; min-height: 44px;
+        box-sizing: border-box; margin-top: 6px; font-size: 1rem;
+        color: var(--text); -webkit-text-fill-color: currentColor;
+        opacity: 1; appearance: none;
+    }
+    .lm-public-home .lm-permission-address:focus-visible {
+        outline: 2px solid var(--accent); outline-offset: 2px;
     }
 
     /* IMAGES */
@@ -1210,7 +1220,7 @@ window.LMPublicTheme?.subscribe(function (dark) { document.body.classList.toggle
                 <div class="lm-install-steps" id="lm-install-steps">
 
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">1</span><div><h3><i class="fas fa-puzzle-piece lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installManager">Install Tampermonkey</span></h3><p><span data-i18n="site.index.installManagerDesc">Choose your browser. If you already have Tampermonkey, continue to step 2.</span></p><div class="lm-browser-links"><a class="lm-action" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener"><i class="fab fa-chrome lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserChrome">Chrome / Brave / Vivaldi</span></a><a class="lm-action" href="https://addons.mozilla.org/en-US/firefox/addon/tampermonkey/" target="_blank" rel="noopener"><i class="fab fa-firefox-browser lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserFirefox">Firefox</span></a><a class="lm-action" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd" target="_blank" rel="noopener"><i class="fab fa-edge lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserEdge">Edge</span></a><a class="lm-action" href="https://addons.opera.com/en/extensions/details/tampermonkey-beta" target="_blank" rel="noopener"><i class="fab fa-opera lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserOpera">Opera</span></a><a class="lm-action" href="https://www.tampermonkey.net/" target="_blank" rel="noopener"><i class="fab fa-safari lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.browserSafari">Safari / mobile</span></a></div></div></div>
-                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">2</span><div><h3><i class="fas fa-shield-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissions">Enable Developer Mode or Allow User Scripts</span></h3><p><span data-i18n="site.index.installPermissionsDesc">Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge.</span></p><p class="lm-permission-note"><span data-i18n-html="site.index.installPermissionModern">Chrome 138 and newer: open Tampermonkey Details and turn on <strong>Allow User Scripts</strong>.</span></p><p class="lm-permission-note"><span data-i18n-html="site.index.installPermissionLegacy">Older Chrome and other Chromium browsers without that toggle: turn on <strong>Developer Mode</strong> at the top right of the extensions page.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionFinish">If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.</span></p><div class="lm-actions"><a class="lm-action" href="https://www.tampermonkey.net/faq.php?locale=en&amp;q=Q209" target="_blank" rel="noopener"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissionHelp">Permission help</span></a></div></div></div>
+                <div class="lm-install-step"><span class="step-badge" aria-hidden="true">2</span><div><h3><i class="fas fa-shield-alt lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissions">Enable Developer Mode or Allow User Scripts</span></h3><p><span data-i18n="site.index.installPermissionsDesc">Open your browser extensions page: chrome://extensions in Chrome or edge://extensions in Edge.</span></p><p class="lm-permission-note"><span data-i18n-html="site.index.installPermissionModern">Chrome 138 and newer: open Tampermonkey Details and turn on <strong>Allow User Scripts</strong>.</span></p><p class="lm-permission-note"><label for="lm-tm-chrome-address" data-i18n="site.index.installChromeDirect">Chrome: paste this address into the browser address bar, then enable Allow User Scripts.</label><input id="lm-tm-chrome-address" class="lm-permission-address" type="text" dir="ltr" readonly value="chrome://extensions/?id=dhdgffkkebhmkfjojejmpbldmpobfkfo" spellcheck="false"></p><div aria-live="polite" class="lm-permission-note"><span id="lm-tm-copy-ok" hidden data-i18n="site.index.installChromeCopied">Copied. Paste the address into Chrome.</span><span id="lm-tm-copy-manual" hidden data-i18n="site.index.installChromeManual">Copy the selected address manually.</span></div><p class="lm-permission-note"><span data-i18n-html="site.index.installPermissionLegacy">Older Chrome and other Chromium browsers without that toggle: turn on <strong>Developer Mode</strong> at the top right of the extensions page.</span></p><p class="lm-permission-note"><span data-i18n="site.index.installPermissionFinish">If Tampermonkey asks for additional permission to run userscripts, approve it. Firefox does not require the Chromium Developer Mode setting.</span></p><div class="lm-actions"><a class="lm-action" href="https://www.tampermonkey.net/faq.php?locale=en&amp;q=Q209" target="_blank" rel="noopener"><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPermissionHelp">Permission help</span></a><a class="lm-action" href="/extras/website/tampermonkey-allow-user-scripts-en.webp" target="_blank" rel="noopener noreferrer"><i class="fas fa-image lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installChromeScreenshot">Chrome setup screenshot</span></a><button type="button" class="lm-action" id="lm-tm-copy-address"><span data-i18n="site.index.installChromeCopy">Copy Chrome settings</span></button></div></div></div>
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">3</span><div><h3><i class="fas fa-file-code lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installMainScript">Install Legend Express</span></h3><p><span data-i18n-html="site.index.installMainScriptDesc">Open the main userscript and confirm <strong>Install or Update</strong> in Tampermonkey. Disable competing main Agar.io mods or extensions to avoid conflicts.</span></p><div class="lm-actions"><a class="lm-action lm-install-primary" href="/LMexpress/LMexpress.user.js"><img class="lm-product-mark" src="/LMexpress/assets/icons/icon32croped.ico.gif" width="25" height="25" alt=""><span data-i18n="site.index.installMainButton">Install / update Legend Mod</span></a></div></div></div>
                 <div class="lm-install-step"><span class="step-badge" aria-hidden="true">4</span><div><h3><i class="fas fa-play-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installPlay">Open Agar.io</span></h3><p><span data-i18n-html="site.index.installPlayDesc">Open or reload Agar.io. Make sure <strong>Legend Express is enabled</strong> in Tampermonkey. You do not need to install the optional scripts below.</span></p><div class="lm-actions"><a class="lm-action" href="https://agar.io/" target="_blank" rel="noopener"><i class="fas fa-play lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.installOpenGame">Open Agar.io</span></a></div></div></div></div><div class="lm-install-help"><span data-i18n-html="site.index.installTroubleDesc">Check that <strong>Tampermonkey and Legend Express are enabled</strong>, check the permissions above, and reload the page.</span> <a href="https://www.youtube.com/watch?v=vuRK1qUnSKY" target="_blank" rel="noopener" data-i18n="site.index.watchVideo">Watch video</a> ? <a href="/#lm-faq-setup" data-i18n="site.faq.howDoIInstall">How do I install Legend Mod?</a></div></div>
             <div class="lm-launch"><div class="lm-faq-block" id="lm-faq-setup"><h2><i class="fas fa-question-circle lm-glyph" aria-hidden="true"></i><span data-i18n="site.index.launchInstructions">Installation guide</span></h2>
@@ -2091,7 +2101,35 @@ function JoinLcPartyMode() {
                 show('Scripts', defaultScroll);
         }
     }
-    function initialize() { syncRoute(false); }
+    function initialize() {
+        syncRoute(false);
+        const copy = document.getElementById('lm-tm-copy-address');
+        const address = document.getElementById('lm-tm-chrome-address');
+        const ok = document.getElementById('lm-tm-copy-ok');
+        const manual = document.getElementById('lm-tm-copy-manual');
+        if (!copy || !(address instanceof HTMLInputElement) || !ok || !manual)
+            return;
+        copy.addEventListener('click', async function () {
+            let copied = false;
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                    await navigator.clipboard.writeText(address.value);
+                    copied = true;
+                }
+            }
+            catch (_) { /* The visible address is still available for manual copying. */ }
+            if (!copied) {
+                address.focus();
+                address.select();
+                try {
+                    copied = document.execCommand('copy');
+                }
+                catch (_) { }
+            }
+            ok.hidden = !copied;
+            manual.hidden = copied;
+        });
+    }
     function onHistoryChange() { syncRoute(true); }
     if (document.readyState === 'loading')
         document.addEventListener('DOMContentLoaded', initialize, { once: true });

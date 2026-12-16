@@ -1020,7 +1020,8 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
         const conf = freezeSummary.confidence;
         const measured = (freezeSummary.topScopes || []).slice().sort((a, b) => b.exclusiveMs - a.exclusiveMs)[0];
         const dominantScope = !!(measured && measured.exclusiveMs > 0 &&
-            (measured.exclusiveMs >= 50 || ((conf === 'high' || conf === 'medium') && measuredMs >= unattributedMs)));
+            ((measured.exclusiveMs >= Math.max(50, stallMs * 0.15) && (measured.exclusiveMs >= 100 || conf === 'high' || conf === 'medium' || measuredMs >= unattributedMs)) ||
+                ((conf === 'high' || conf === 'medium') && measuredMs >= unattributedMs)));
         if (dominantScope && measured)
             return {
                 status: 'measured-operation',
@@ -3198,7 +3199,9 @@ function createDiagnostics(db, opts) {
                 : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
                     : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
             : r.src === 'img'
-                ? 'An external or user-configured <img> failed to load' + (resourceBy ? ' (by=' + resourceBy + ')' : '') + (resourceStage ? ' [' + resourceStage + ']' : '') + ', typically an unreachable/blocked avatar or custom skin URL.' + offlineHint
+                ? (resourceBy === 'host-first-party'
+                    ? 'A first-party <img> asset failed to load (' + (r.fn || 'img') + ', by=host-first-party)' + (resourceStage ? ' [' + resourceStage + ']' : '') + '.' + offlineHint
+                    : 'An external or user-configured <img> failed to load' + (resourceBy ? ' (by=' + resourceBy + ')' : '') + (resourceStage ? ' [' + resourceStage + ']' : '') + ', typically an unreachable/blocked avatar or custom skin URL.' + offlineHint)
                 : r.src === 'script'
                     ? 'An external or unregistered <script> resource failed to load' + (resourceBy ? ' (by=' + resourceBy + ')' : '') + (resourceStage ? ' [' + resourceStage + ']' : '') + '.' + offlineHint
                     : 'A resource error was observed; the resource identity is unavailable.' + (resourceStage ? ' [' + resourceStage + ']' : '') + offlineHint;

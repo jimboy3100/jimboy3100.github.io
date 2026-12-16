@@ -71,7 +71,30 @@
                     if (!show(requested, Boolean(requested))) show('Scripts', defaultScroll);
                 }
             }
-            function initialize(): void { syncRoute(false); }
+            function initialize(): void {
+                syncRoute(false);
+                const copy = document.getElementById('lm-tm-copy-address');
+                const address = document.getElementById('lm-tm-chrome-address');
+                const ok = document.getElementById('lm-tm-copy-ok');
+                const manual = document.getElementById('lm-tm-copy-manual');
+                if (!copy || !(address instanceof HTMLInputElement) || !ok || !manual) return;
+                copy.addEventListener('click', async function () {
+                    let copied = false;
+                    try {
+                        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                            await navigator.clipboard.writeText(address.value);
+                            copied = true;
+                        }
+                    } catch (_) { /* The visible address is still available for manual copying. */ }
+                    if (!copied) {
+                        address.focus();
+                        address.select();
+                        try { copied = document.execCommand('copy'); } catch (_) { }
+                    }
+                    ok.hidden = !copied;
+                    manual.hidden = copied;
+                });
+            }
             function onHistoryChange(): void { syncRoute(true); }
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initialize, {once:true});
             else initialize();

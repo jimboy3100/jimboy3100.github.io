@@ -3187,6 +3187,17 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             fzApi.rafOut(6785, false);
             return fz.summarizeInterval(6500, 6785);
         })()`, fzCtx);
+        const fzSubPrepDetails = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 6850;
+            fzApi.rafIn(6850, true);
+            var hPrep = fz.enterScope(4, 0);
+            var hUnd = fz.enterScope(56, 0); window._advance = 6865; fz.leaveScope(hUnd, false);
+            var hRem = fz.enterScope(57, 0); window._advance = 6875; fz.leaveScope(hRem, false);
+            fz.leaveScope(hPrep, false);
+            fzApi.rafOut(6875, false);
+            return fz.summarizeInterval(6850, 6875);
+        })()`, fzCtx);
         const fzSubTickGhost = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
             window._advance = 7000;
@@ -3198,7 +3209,22 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             var tGh = fz.enterScope(49, 0); window._advance = 7075; fz.leaveScope(tGh, false);
             fz.leaveScope(tGd, false);
             fzApi.rafOut(7075, false);
-            return fz.summarizeInterval(7000, 7075);
+            /* Async RAF skinUploadTick outside rafIn/rafOut: must still summarize by [a, b] */
+            var tSu = fz.enterScope(55, 0); window._advance = 7100; fz.leaveScope(tSu, false);
+            return fz.summarizeInterval(7000, 7100);
+        })()`, fzCtx);
+        const fzSubPktPrep = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 7400;
+            var tLb = fz.enterScope(58, 0); window._advance = 7430; fz.leaveScope(tLb, false);
+            var tOt = fz.enterScope(59, 0); window._advance = 7465; fz.leaveScope(tOt, false);
+            fzApi.rafIn(7465, true);
+            var tUn = fz.enterScope(56, 0); window._advance = 7485;
+            var tFd = fz.enterScope(60, 0); window._advance = 7505; fz.leaveScope(tFd, false);
+            fz.leaveScope(tUn, false);
+            var tRm = fz.enterScope(61, 0); window._advance = 7530; fz.leaveScope(tRm, false);
+            fzApi.rafOut(7530, false);
+            return fz.summarizeInterval(7400, 7530);
         })()`, fzCtx);
         const fzSubTextPack = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
@@ -3346,8 +3372,16 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame-layers.ts:pixiOverlay' && sc.exclusiveMs === 45) &&
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-pixi-world.ts:gridDraw' && sc.exclusiveMs === 40) &&
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
+                (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:underCells' && sc.exclusiveMs === 15) &&
+                (fzSubPrepDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:removedCompact' && sc.exclusiveMs === 10) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiTick' && sc.exclusiveMs === 45) &&
                 (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-fx.ts:ghostMask' && sc.exclusiveMs === 30) &&
+                (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-skin-gpu.ts:skinUploadTick' && sc.exclusiveMs === 25) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opLb' && sc.exclusiveMs === 30) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:opOther' && sc.exclusiveMs === 35) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:underCells' && sc.exclusiveMs === 20) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-2d-borders-food.ts:drawFood' && sc.exclusiveMs === 20) &&
+                (fzSubPktPrep?.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:removedCells' && sc.exclusiveMs === 25) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textMesh' && sc.exclusiveMs === 40) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:ordSlot' && sc.exclusiveMs === 30) &&
                 (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-gl.ts:textRawReset' && sc.exclusiveMs === 25) &&
@@ -4076,7 +4110,28 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         }));
         const chLead = mod.actionableLead('challenges.ledger-corrupt', 'complete', [{ ev: { stage: 'load', outcome: 'corrupt', obj: 'ledger', provider: 'indexeddb', errName: 'Error', errReason: 'corrupt-json' }, n: 1, build: '3.710', first: 1, last: 2 }]);
         const rpLead = mod.actionableLead('replay.storage-full', 'complete', [{ ev: { stage: 'open', outcome: 'quota', obj: 'library', provider: 'indexeddb', errName: 'QuotaExceededError', errReason: 'quota' }, n: 1, build: '3.710', first: 1, last: 2 }]);
-        check('LoAF attribution & remaining storage/ledger leads: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, minor LoAF scripts do not steal attribution, over-300s pause freeze summaries clamp cleanly, and Monitor actionableLead covers LoAF, render phase, challenges ledger, and replay library', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
+        const majorGapLead = mod.actionableLead('world.stall', 'complete', [{
+                ev: { kind: 'major-stall', stallKind: 'packet-gap', ms: 3001, server: 'agario', callbackAgeMs: 2922, validPacketAgeMs: 2921, rafGapMaxMs: 96, rafFrames: 315 },
+                n: 1, build: '3.710', first: 1, last: 2
+            }], null, {
+            stallMs: 3001, measuredMs: 531.5, unattributedMs: 2469.5, confidence: 'low',
+            contributors: { 'scope.render-frame.ts:physics': 132 },
+            topScopes: [{ stage: 'render-frame.ts:physics', stageId: 24, role: 'main', inclusiveMs: 132, exclusiveMs: 132, overlapMs: 132 }]
+        });
+        const iconCtx = senderContext();
+        iconCtx.run('lmDiagSetEnabled(true)');
+        iconCtx.run('lmNoteErrorGroup("resource", "", "https://www.legendmod.ml/favicon.ico", 0, "", "IMG", Date.now())');
+        const iconWire = JSON.parse(iconCtx.run('lmDiagBuild()').body);
+        const iconPost = ptSrv.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'lficon',
+            body: JSON.stringify({
+                v: 3, batchId: 'icon000000000001', session: 'sessionicon01', build: '3.710',
+                env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+                incidents: iconWire.incidents
+            })
+        });
+        const iconView = ptSrv.view(mod.incidentId({ kind: 'resource', cls: 'resource', src: 'img', fn: 'icon', text: '' }));
+        check('LoAF attribution & remaining storage/ledger leads: third-party URLs sanitize strictly, async LoAF enriches unsent perf.long-task samples, minor LoAF scripts do not steal attribution, over-300s pause freeze summaries clamp cleanly, multi-second packet gaps do not blame minor background physics, first-party icon img loads distinguish first-party assets, and Monitor actionableLead covers LoAF, render phase, challenges ledger, and replay library', !!lSum?.loafScripts && lSum.loafScripts.length === 2 &&
             lSum.loafScripts[0]?.src === 'LMexpress/engine/bundle/core-10.js' && lSum.loafScripts[0]?.fn === 'applyThemePanel' && lSum.loafScripts[0]?.styleMs === 44 &&
             lSum.loafScripts[1]?.src === 'external' && lSum.loafScripts[1]?.hostClass === 'external' && !lSum.loafScripts[1]?.fn &&
             !JSON.stringify(lSum).includes('secretUser123') && !JSON.stringify(lSum).includes('SecretToken') &&
@@ -4088,8 +4143,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             minorLoafLead.status === 'observed-boundary' && /1019 ms of anonymous occupancy/.test(minorLoafLead.finding) && /largest LoAF script was 18 ms/.test(minorLoafLead.finding) &&
             renderPhaseSum?.loafScripts?.[0]?.src === 'browser-render' && renderPhaseSum?.loafScripts?.[0]?.invokerType === 'layout-only' && Math.round(renderPhaseSum?.loafScripts?.[0]?.ms || 0) === 480 &&
             hugePauseSum?.stallMs === 300000 && hugePauseSum?.unattributedMs === 300000 && typeof hugePauseWire === 'object' && !!hugePauseWire && hugePauseWire.batchId === 'hugefreeze000001' &&
+            majorGapLead.status === 'observed-boundary' && /upstream\/transport packet gap/.test(majorGapLead.finding) &&
+            iconPost.status === 202 && iconView?.lead?.status === 'observed-boundary' && /first-party <img> asset failed/.test(iconView?.lead?.finding || '') &&
             /Persistent ledger boundary failed/.test(chLead.finding) && /reason=corrupt-json/.test(chLead.finding) &&
-            /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, minorLoafLead, renderPhaseSum, hugePauseSum, hugePauseWire, chLead, rpLead });
+            /Persistent library boundary failed/.test(rpLead.finding) && /reason=quota/.test(rpLead.finding), { lSum, ptStatus: ptPost.status, ptEv: ptView?.evidence?.[0]?.ev, ptLoaf: ptView?.freezeSummary?.loafScripts, ptLead: ptView?.lead, minorLoafLead, renderPhaseSum, hugePauseSum, hugePauseWire, majorGapLead, iconView, chLead, rpLead });
     }
     catch (errL) {
         check('LoAF attribution checks ran', false, String(errL && errL.stack || errL));

@@ -267,52 +267,82 @@
                 }
             }, 15000);
             P.promise = load.then(function () {
-                clearT('loadTimer');
-                if (stale())
-                    return null;
-                var X = window.PIXI;
-                if (X && X.VERSION !== ver)
-                    throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
-                if (!X || typeof X.WebGLRenderer !== 'function')
-                    throw new Error('PIXI has no WebGLRenderer');
-                /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
-                P.libOk = true;
-                return self._lmPixiCreate(P, X, stale);
-            }).then(function (R) {
-                clearT('initTimer');
-                settle();
-                if (!R) {
-                    disposeCand();
-                    if (self._lmPixiWait === P)
-                        self._lmPixiWaitEnd(P);
-                    return null;
-                }
-                if (stale()) {
-                    disposeCand();
-                    if (self._lmPixiWait === P)
-                        self._lmPixiWaitEnd(P);
-                    return null;
-                }
-                var bad = self._lmPixiBackendBad(P, R);
-                if (bad) {
-                    disposeCand();
-                    throw new Error(bad);
-                }
-                P.initCandidate = null;
-                P.initContext = null;
-                P.renderer = R;
-                P.backend = R.name;
-                if (R.name === 'webgpu')
-                    self._lmPixiGpuWatch(P);
+                var _fzPi0 = window.clientProfiler && window.clientProfiler.freeze, _fzPi0Tok = 0;
                 try {
-                    var ca = R.gl && self._lmRawGlAttribs(R.gl);
-                    if (ca && typeof ca.antialias === 'boolean')
-                        P.aaGot = ca.antialias;
+                    if (_fzPi0 && (_fzPi0.diagnosticOnly || _fzPi0.on) && _fzPi0.enterScope)
+                        _fzPi0Tok = _fzPi0.enterScope(48, 0);
                 }
-                catch (e) { }
-                P.state = 'made';
-                self._lmPixiAdopt(P);
-                return R;
+                catch (eSc) { }
+                try {
+                    clearT('loadTimer');
+                    if (stale())
+                        return null;
+                    var X = window.PIXI;
+                    if (X && X.VERSION !== ver)
+                        throw new Error('PIXI ' + String(X.VERSION).slice(0, 24) + ' on the page, not ' + ver);
+                    if (!X || typeof X.WebGLRenderer !== 'function')
+                        throw new Error('PIXI has no WebGLRenderer');
+                    /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
+                    P.libOk = true;
+                    return self._lmPixiCreate(P, X, stale);
+                }
+                finally {
+                    try {
+                        if (_fzPi0Tok && _fzPi0 && _fzPi0.leaveScope)
+                            _fzPi0.leaveScope(_fzPi0Tok);
+                    }
+                    catch (eScEnd) { }
+                }
+            }).then(function (R) {
+                var _fzPi1 = window.clientProfiler && window.clientProfiler.freeze, _fzPi1Tok = 0;
+                try {
+                    if (_fzPi1 && (_fzPi1.diagnosticOnly || _fzPi1.on) && _fzPi1.enterScope)
+                        _fzPi1Tok = _fzPi1.enterScope(48, 0);
+                }
+                catch (eSc) { }
+                try {
+                    clearT('initTimer');
+                    settle();
+                    if (!R) {
+                        disposeCand();
+                        if (self._lmPixiWait === P)
+                            self._lmPixiWaitEnd(P);
+                        return null;
+                    }
+                    if (stale()) {
+                        disposeCand();
+                        if (self._lmPixiWait === P)
+                            self._lmPixiWaitEnd(P);
+                        return null;
+                    }
+                    var bad = self._lmPixiBackendBad(P, R);
+                    if (bad) {
+                        disposeCand();
+                        throw new Error(bad);
+                    }
+                    P.initCandidate = null;
+                    P.initContext = null;
+                    P.renderer = R;
+                    P.backend = R.name;
+                    if (R.name === 'webgpu')
+                        self._lmPixiGpuWatch(P);
+                    try {
+                        var ca = R.gl && self._lmRawGlAttribs(R.gl);
+                        if (ca && typeof ca.antialias === 'boolean')
+                            P.aaGot = ca.antialias;
+                    }
+                    catch (e) { }
+                    P.state = 'made';
+                    self._lmPixiAdopt(P);
+                    return R;
+                }
+                finally {
+                    try {
+                        if (_fzPi1Tok && _fzPi1 && _fzPi1.leaveScope)
+                            _fzPi1.leaveScope(_fzPi1Tok);
+                    }
+                    catch (eScEnd) { }
+                }
             }).catch(function (e) {
                 clearT('loadTimer');
                 clearT('initTimer');
@@ -1117,14 +1147,14 @@
             if ((step !== 'rebuild' || reason) && typeof window.lmDiagCode === 'function') {
                 var rFrom = P.kind === 'webgl' || P.kind === 'webgpu' || P.kind === 'canvas' ? P.kind : 'pixi';
                 var rTo = step === 'next' ? (next === 'webgl' || next === 'webgpu' || next === 'canvas' ? next : 'canvas2d') : 'canvas2d';
-                var _rEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                 try {
+                    var _rEp = window.lmDiag && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                     if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
                         window.lmDiag.decision('render-pixi', 'pixiFail', 'failed', rCause === 'context-lost' || rCause === 'frame-error' ? 'unknown' : rCause, undefined, undefined, _rEp || undefined);
                     }
+                    window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (reason || rCause), { next: step === 'next' ? String(next) : 'canvas2d' }, { from: rFrom, to: rTo, cause: rCause, rebuilt: hadRebuild ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
                 }
                 catch (eD) { }
-                window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (reason || rCause), { next: step === 'next' ? String(next) : 'canvas2d' }, { from: rFrom, to: rTo, cause: rCause, rebuilt: hadRebuild ? 'yes' : 'no', step: Math.max(0, Math.min(10, this._lmPixiStep || 0)), vis: visNow }, _rEp || undefined);
             }
             if (step !== 'rebuild')
                 this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');

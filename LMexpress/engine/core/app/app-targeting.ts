@@ -269,7 +269,7 @@
             var was = el.style.marginTop;
             /* hidden (jQuery's hide) with nothing to undo: no measurement */
             if (el.style.display === 'none' && !was) return;
-            el.style.marginTop = '';
+            if (was) el.style.marginTop = '';
             var he = window.LMHudEditor;
             var placed = !!el.getClientRects().length && !(he && typeof he.owns === 'function' && he.owns('target'));
             var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
