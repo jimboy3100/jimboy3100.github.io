@@ -1373,8 +1373,14 @@
             }
             /* a recording played back: its raw login text is another time's (or another player's) account, not
              * this page's (the identity, level and skin it wrote); onMobileData reads only its gameplay types */
-            if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)) this._lmOp102Raw(data);
-            this._lmOp102Node(data);
+            var _opFz = window.clientProfiler && window.clientProfiler.freeze, _opTok = 0;
+            try { if (_opFz && (_opFz.diagnosticOnly || _opFz.on) && _opFz.enterScope) _opTok = _opFz.enterScope(33, 0); } catch (eScopeOp) { }
+            try {
+                if (!(typeof lmIsReplayConn === 'function' ? lmIsReplayConn(this) : String(this.ws || '').indexOf('imsolo.pro.replay') !== -1)) this._lmOp102Raw(data);
+                this._lmOp102Node(data);
+            } finally {
+                try { if (_opFz && _opFz.leaveScope) _opFz.leaveScope(_opTok); } catch (eScopeOpEnd) { }
+            }
         },
         /* opcode 102: the raw-text agar.io login parse (UID, level, picture) */
         _lmOp102Raw(data) {

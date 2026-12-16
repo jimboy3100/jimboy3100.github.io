@@ -3074,11 +3074,31 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             window._advance = 2045;
             fz.leaveScope(hBg);
             var hMap = fz.enterScope(27, 0);
+            var hSec = fz.enterScope(34, 0);
+            window._advance = 2095;
+            fz.leaveScope(hSec);
+            var hBrd = fz.enterScope(35, 0);
             window._advance = 2165;
+            fz.leaveScope(hBrd);
             fz.leaveScope(hMap);
             fz.leaveScope(hGrid);
             fzApi.rafOut(2165, false);
             return fz.summarizeInterval(2000, 2165);
+        })()`, fzCtx);
+        const fzPktSubStages = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 2800;
+            fzApi.rafIn(2800, true);
+            var hPkt = fz.enterScope(25, 0);
+            var hDec = fz.enterScope(32, 0);
+            window._advance = 2845;
+            fz.leaveScope(hDec);
+            var h102 = fz.enterScope(33, 0);
+            window._advance = 2925;
+            fz.leaveScope(h102);
+            fz.leaveScope(hPkt);
+            fzApi.rafOut(2925, false);
+            return fz.summarizeInterval(2800, 2925);
         })()`, fzCtx);
         const fzCellSubStages = vm.runInContext(`(function () {
             var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
@@ -3232,7 +3252,10 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
             t3: t3CallsAfter6 === 4 && t3CallsAfter10k === 4 && t3SampleCount === 3,
             fz: fzSummary.stallMs === 260 && fzSummary.measuredMs > 0 && fzSummary.cpuProfiler === 'unavailable' && (fzSummary.topScopes?.length || 0) >= 1 &&
                 (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:background' && sc.exclusiveMs === 45) &&
-                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:mapLines' && sc.exclusiveMs === 120) &&
+                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:sectors' && sc.exclusiveMs === 50) &&
+                (fzSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:borders' && sc.exclusiveMs === 70) &&
+                (fzPktSubStages.topScopes || []).some((sc) => sc.stage === 'proto-arena.ts:decompress' && sc.exclusiveMs === 45) &&
+                (fzPktSubStages.topScopes || []).some((sc) => sc.stage === 'packet-dispatcher.ts:op102' && sc.exclusiveMs === 80) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:pack' && sc.exclusiveMs === 35) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:textPass' && sc.exclusiveMs === 155) &&
                 (fzCellSubStages.topScopes || []).some((sc) => sc.stage === 'render-frame.ts:cellDraw2d' && sc.exclusiveMs === 50) &&

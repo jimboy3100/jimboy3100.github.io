@@ -1051,6 +1051,10 @@
          * area and the map border; handled: the Expanding Land material drew them (_lmFrameGrid),
          * _pxU: the PixiJS layer under the cells (null: #canvas). */
         _lmFrameMapLines(this: DrawRender2D, _elMapMaterialHandled, _pxU) {
+            var _lmFzM = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFzSec = 0;
+            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzSec = _lmFzM.enterScope(34, 0); } catch (e) { }
+            try {
             /*
              * ============================================================
              * SECTORS
@@ -1092,6 +1096,10 @@
                     true
                 );
             }
+            } finally { try { if (_lmFzM && _lmFzM.leaveScope) _lmFzM.leaveScope(_lmFzSec); } catch (e) { } }
+            var _lmFzBrd = 0;
+            try { if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope) _lmFzBrd = _lmFzM.enterScope(35, 0); } catch (e) { }
+            try {
             /*
              * Battle Royale remains completely unrelated.
              */
@@ -1167,6 +1175,7 @@
                 if (_bBorderCtx) _bDraw(_bBorderCtx);
                 else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw))) _bDraw(this.ctx);
             }
+            } finally { try { if (_lmFzM && _lmFzM.leaveScope) _lmFzM.leaveScope(_lmFzBrd); } catch (e) { } }
         },
         /* renderFrame's phase under the cells: virus ranges, waves, calMinMax, helpers, food, the
          * Expanding Land debris and the ghost cells (_pxU as in _lmFrameMapLines). */

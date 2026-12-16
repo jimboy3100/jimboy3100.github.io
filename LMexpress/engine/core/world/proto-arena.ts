@@ -61,10 +61,13 @@
         handleSubmessage(message: DataView | LmPacketBuffer) {
             var e = 0;
 
+            var _dmFz = window.clientProfiler && window.clientProfiler.freeze, _dmTok = 0, _dmFail = false;
+            try { if (_dmFz && (_dmFz.diagnosticOnly || _dmFz.on) && _dmFz.enterScope) _dmTok = _dmFz.enterScope(32, 0); } catch (eScopeD) { }
             try {
                 message =
                     this.decompressMessage(/** @type {DataView} */ ((message) as DataView));
             } catch (error) {
+                _dmFail = true;
                 console.warn(
                     "[LM] Rejected invalid compressed packet:",
                     error
@@ -73,6 +76,8 @@
                 window.lmCounters && window.lmCounters.inc('invalidPackets');
                 this._lmWuBadN = (this._lmWuBadN || 0) + 1;
                 return;
+            } finally {
+                try { if (_dmFz && _dmFz.leaveScope) _dmFz.leaveScope(_dmTok, _dmFail); } catch (eScopeDEnd) { }
             }
 
             if (!message || message.length < 1) {

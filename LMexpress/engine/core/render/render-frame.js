@@ -1272,80 +1272,111 @@
          * area and the map border; handled: the Expanding Land material drew them (_lmFrameGrid),
          * _pxU: the PixiJS layer under the cells (null: #canvas). */
         _lmFrameMapLines(_elMapMaterialHandled, _pxU) {
-            /*
-             * ============================================================
-             * SECTORS
-             * ============================================================
-             *
-             * Expanding Land GPU material:
-             *
-             *      lines  -> already rendered by the PixiJS land meshes
-             *      labels -> draw only the text at deformed positions
-             *
-             * All other cases retain existing drawSectors().
-             */
-            if (_elMapMaterialHandled) {
-                if (defaultmapsettings.showBgSectors) {
-                    this.drawLegendWorldSectorLabelsOnly(_pxU || this.ctx);
+            var _lmFzM = window.clientProfiler && window.clientProfiler.freeze;
+            var _lmFzSec = 0;
+            try {
+                if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope)
+                    _lmFzSec = _lmFzM.enterScope(34, 0);
+            }
+            catch (e) { }
+            try {
+                /*
+                 * ============================================================
+                 * SECTORS
+                 * ============================================================
+                 *
+                 * Expanding Land GPU material:
+                 *
+                 *      lines  -> already rendered by the PixiJS land meshes
+                 *      labels -> draw only the text at deformed positions
+                 *
+                 * All other cases retain existing drawSectors().
+                 */
+                if (_elMapMaterialHandled) {
+                    if (defaultmapsettings.showBgSectors) {
+                        this.drawLegendWorldSectorLabelsOnly(_pxU || this.ctx);
+                    }
+                }
+                else if (defaultmapsettings.showBgSectors) {
+                    this.drawSectors(_pxU || this.ctx, LM.mapOffsetFixed, defaultSettings.sectorsX, defaultSettings.sectorsY, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.gridColor, defaultSettings.sectorsColor, defaultSettings.sectorsWidth, true);
                 }
             }
-            else if (defaultmapsettings.showBgSectors) {
-                this.drawSectors(_pxU || this.ctx, LM.mapOffsetFixed, defaultSettings.sectorsX, defaultSettings.sectorsY, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.gridColor, defaultSettings.sectorsColor, defaultSettings.sectorsWidth, true);
-            }
-            /*
-             * Battle Royale remains completely unrelated.
-             */
-            if (LM.gameMode ===
-                ':battleroyale') {
-                var _pxBr = typeof this._lmPixiBattleCtx === 'function' ? this._lmPixiBattleCtx() : null;
-                this.drawBattleArea(_pxBr || this.ctx);
-            }
-            /*
-             * ============================================================
-             * MAP BORDER
-             * ============================================================
-             *
-             * When the Expanding Land material renderer succeeded,
-             * the border has ALREADY been rendered as deformable
-             * geometry by the PixiJS land meshes.
-             *
-             * Do not paint a second rigid Canvas rectangle over it.
-             */
-            if (!_elMapMaterialHandled &&
-                defaultmapsettings.showMapBorders) {
-                var tempborderwidthradius = (defaultSettings.bordersWidth ||
-                    20) /
-                    2;
-                var _bMinX = LM.mapMinX -
-                    tempborderwidthradius;
-                var _bMinY = LM.mapMinY -
-                    tempborderwidthradius;
-                var _bMaxX = LM.mapMaxX +
-                    tempborderwidthradius;
-                var _bMaxY = LM.mapMaxY +
-                    tempborderwidthradius;
-                var _bBorderColor = _lmBorderColorNow();
-                /* #252: exterior slab, on the same under-cell map pass, before the
-                 * authoritative border. Deformed EL geometry belongs to its material pass. */
-                if (this._lmArena3dReady() && LM.mapOffsetFixed &&
-                    !(LM.isLegendWorld && this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible())) {
-                    var _bDepthDraw = (bc) => this._lmArena3dBorder(bc, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, _bBorderColor, defaultSettings.bordersWidth || 20, !!LM.isLegendWorld);
-                    if (_pxU)
-                        _bDepthDraw(_pxU);
-                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDepthDraw)))
-                        _bDepthDraw(this.ctx);
+            finally {
+                try {
+                    if (_lmFzM && _lmFzM.leaveScope)
+                        _lmFzM.leaveScope(_lmFzSec);
                 }
-                var _bBorderCtx = defaultmapsettings.borderGlow
-                    ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
-                    : (this._lmPixi && this._lmPixiCtxFor(1));
-                var _bDraw = (bc) => this.drawMapBorders(bc, LM.mapOffsetFixed, _bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth);
-                /* PixiJS: a glow its map layer cannot draw (imported blur above 40, a deformed
-                 * border) in that layer all the same (_lmPxRasterIn), not over the virus
-                 * ranges, helpers and ghosts drawn after it */
-                if (_bBorderCtx)
-                    _bDraw(_bBorderCtx);
-                else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw)))
-                    _bDraw(this.ctx);
+                catch (e) { }
+            }
+            var _lmFzBrd = 0;
+            try {
+                if (_lmFzM && (_lmFzM.diagnosticOnly || _lmFzM.on) && _lmFzM.enterScope)
+                    _lmFzBrd = _lmFzM.enterScope(35, 0);
+            }
+            catch (e) { }
+            try {
+                /*
+                 * Battle Royale remains completely unrelated.
+                 */
+                if (LM.gameMode ===
+                    ':battleroyale') {
+                    var _pxBr = typeof this._lmPixiBattleCtx === 'function' ? this._lmPixiBattleCtx() : null;
+                    this.drawBattleArea(_pxBr || this.ctx);
+                }
+                /*
+                 * ============================================================
+                 * MAP BORDER
+                 * ============================================================
+                 *
+                 * When the Expanding Land material renderer succeeded,
+                 * the border has ALREADY been rendered as deformable
+                 * geometry by the PixiJS land meshes.
+                 *
+                 * Do not paint a second rigid Canvas rectangle over it.
+                 */
+                if (!_elMapMaterialHandled &&
+                    defaultmapsettings.showMapBorders) {
+                    var tempborderwidthradius = (defaultSettings.bordersWidth ||
+                        20) /
+                        2;
+                    var _bMinX = LM.mapMinX -
+                        tempborderwidthradius;
+                    var _bMinY = LM.mapMinY -
+                        tempborderwidthradius;
+                    var _bMaxX = LM.mapMaxX +
+                        tempborderwidthradius;
+                    var _bMaxY = LM.mapMaxY +
+                        tempborderwidthradius;
+                    var _bBorderColor = _lmBorderColorNow();
+                    /* #252: exterior slab, on the same under-cell map pass, before the
+                     * authoritative border. Deformed EL geometry belongs to its material pass. */
+                    if (this._lmArena3dReady() && LM.mapOffsetFixed &&
+                        !(LM.isLegendWorld && this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible())) {
+                        var _bDepthDraw = (bc) => this._lmArena3dBorder(bc, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, _bBorderColor, defaultSettings.bordersWidth || 20, !!LM.isLegendWorld);
+                        if (_pxU)
+                            _bDepthDraw(_pxU);
+                        else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDepthDraw)))
+                            _bDepthDraw(this.ctx);
+                    }
+                    var _bBorderCtx = defaultmapsettings.borderGlow
+                        ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
+                        : (this._lmPixi && this._lmPixiCtxFor(1));
+                    var _bDraw = (bc) => this.drawMapBorders(bc, LM.mapOffsetFixed, _bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth);
+                    /* PixiJS: a glow its map layer cannot draw (imported blur above 40, a deformed
+                     * border) in that layer all the same (_lmPxRasterIn), not over the virus
+                     * ranges, helpers and ghosts drawn after it */
+                    if (_bBorderCtx)
+                        _bDraw(_bBorderCtx);
+                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDraw)))
+                        _bDraw(this.ctx);
+                }
+            }
+            finally {
+                try {
+                    if (_lmFzM && _lmFzM.leaveScope)
+                        _lmFzM.leaveScope(_lmFzBrd);
+                }
+                catch (e) { }
             }
         },
         /* renderFrame's phase under the cells: virus ranges, waves, calMinMax, helpers, food, the
