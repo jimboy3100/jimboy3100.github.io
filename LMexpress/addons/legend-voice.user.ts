@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Voice
 // @namespace    https://www.legendmod.ml/voice/
-// @version      3.1
+// @version      3.2
 // @description  Legend Voice inside agar.io for players without Legend Mod: speaker, microphone and camera buttons at the bottom right, in the same voice and camera rooms as Legend Mod players; cameras show on the players' cells. Microphone and camera off until you turn them on.
 // @homepage     https://www.legendmod.ml/
 // @author       Jimboy3100
@@ -60,10 +60,10 @@ SOFTWARE.
  * Cameras (#245, owner 2026-12-16): Legend Mod's live camera skins, LMexpress/modules/voice/camera-skins.js, loaded with
  * this script's host (window.LmCameraSkinsHost: the same server token and party, the nick of the last spawn): the same
  * camera room as Legend Mod players, who see this player's camera on his cells, and receiving always on. The pictures
- * are drawn on agar.io's own cells the way the Video Skins userscript (VidMod.user.js) draws its video: agar.io's
- * core.registerSkin gives a cell nick a placeholder skin (a per-nick address), and the game canvas's drawImage of that
- * placeholder draws the camera's latest frame instead (copied only when a new frame came; a camera without frames
- * draws nothing over the cell's colour). No game traffic is changed. */
+ * are drawn on agar.io's own cells, found by their nick where agar.io draws it on the game canvas (3.2: also cells
+ * without a skin), clipped to the cell's circle under the nick. No game traffic is changed.
+ * The buttons sit over the game view (above the bottom of agar.io's canvas); agar.io's bottom ad strip (#adsBottom)
+ * is hidden (owner 2026-12-16), so the game uses the whole height. */
 (function () {
     'use strict';
     var HOST = 'https://www.legendmod.ml/';
@@ -78,11 +78,8 @@ SOFTWARE.
     var SPEAKER_ID = 'lm-voice-us-speaker';
     var MIC_ID = 'lm-voice-us-mic';
     var CAM_ID = 'lm-voice-us-cam';
-    // the camera skins: the placeholder picture (one address per nick: SKIN_BASE#lmcam<n>), at most MAX_SKINS nicks a
-    // page (agar.io has no way to take a registered skin back), checked every SKIN_MS
-    var SKIN_BASE = HOST + 'LMexpress/assets/icons/icon48.png';
-    var MAX_SKINS = 64;
-    var SKIN_MS = 1000;
+    // the cameras' nicks, the hooks and the buttons' place checked every CAM_MS
+    var CAM_MS = 1000;
     // the bounded watch: 200 checks of 1.5 s (5 minutes) put the buttons back if the page takes them out
     var MAX_CHECKS = 200;
     var CHECK_MS = 1500;
@@ -278,6 +275,8 @@ SOFTWARE.
         var cs = c ? c.state() : null;
         var camOn = cs ? cs.sending || cs.starting : camWanted;
         setLook(document.getElementById(CAM_ID), camOn, text(camOn ? 'camOff' : 'camOn'));
+        camList();
+        place();
     }
 
     function toggleSpeaker(): void {
@@ -297,83 +296,111 @@ SOFTWARE.
         render();
     }
 
-    /* ---- the cameras on agar.io's cells (the Video Skins userscript's way: registerSkin and drawImage) ---- */
-    type AgarCore = { registerSkin?: (nick: string, name: string, url: string, kind: number, color: string) => unknown };
-    // a placeholder address and the nick whose camera it draws (null: this player's own camera)
-    var skinNick = new Map<string, string | null>();
-    // the nicks with a placeholder (own: '\u0000' + nick)
-    var skinOf = new Map<string, string>();
-    interface Stage { cv: HTMLCanvasElement; ctx: CanvasRenderingContext2D; video: HTMLVideoElement | null; time: number }
-    var stages = new Map<string, Stage>();
-    var drawProto: { drawImage: (...a: unknown[]) => unknown } | null = null;
-    var drawOrig: ((...a: unknown[]) => unknown) | null = null;
-    var drawWrap: ((...a: unknown[]) => unknown) | null = null;
+    /* ---- the cameras on agar.io's cells ---- */
+    // A cell is found by its nick where agar.io draws that nick on the game canvas (#canvas): fillText or strokeText of
+    // the nick there, or drawImage of a canvas the nick was written on (a cached nick picture). Its circle is the last
+    // arc drawn on the game canvas before the nick, when the nick's centre lies inside it (agar.io fills a cell's circle,
+    // then its skin, then its nick). The camera's latest frame is drawn there, clipped to that circle, just before the
+    // nick (which stays readable), with or without a skin. Own cells: the nick of the last spawn (or the menu's) while
+    // this player's camera is live; other cells: the nicks whose camera camera-skins.js shows. While no camera is shown
+    // each hooked call costs one check; no game traffic is touched.
+    // a cell nick and its camera (null: this player's own)
+    var camNicks = new Map<string, string | null>();
+    // the last text written on each other canvas (agar.io's cached nick pictures)
+    var canvasText = new WeakMap<object, string>();
+    // the last arc on the game canvas (the circle of the cell drawn now)
+    var arcX = 0, arcY = 0, arcR = 0, arcOn = false;
+    // one picture per drawn nick (strokeText and fillText of one nick draw it once)
+    var lastKey = '', lastAt = 0;
+    interface Hook { proto: Record<string, unknown>; name: string; orig: unknown; wrap: unknown }
+    var hooks: Hook[] = [];
     var mcProto: Record<string, unknown> | null = null;
     var spawnOrig: ((...a: unknown[]) => unknown) | null = null;
     var spawnWrap: ((...a: unknown[]) => unknown) | null = null;
     var gameCanvas: HTMLElement | null = null;
-    var skinTimer: ReturnType<typeof setInterval> | null = null;
+    var camTimer: ReturnType<typeof setInterval> | null = null;
 
-    // the camera's latest frame on the placeholder's canvas (cover-scaled), copied only when a new frame came; a camera
-    // without fresh frames leaves it empty (the cell's colour shows)
-    function frameFor(src: string, img: { naturalWidth?: number; naturalHeight?: number }): HTMLCanvasElement | null {
-        var nick = skinNick.get(src);
-        if (nick === undefined) return null;
-        var st = stages.get(src);
-        if (!st) {
-            var cv = document.createElement('canvas');
-            var ctx = cv.getContext('2d');
-            if (!ctx) return null;
-            st = { cv: cv, ctx: ctx, video: null, time: -1 };
-            stages.set(src, st);
-        }
-        var w = img.naturalWidth || 256, h = img.naturalHeight || 256;
-        if (st.cv.width !== w || st.cv.height !== h) { st.cv.width = w; st.cv.height = h; st.time = -1; }
-        var c = cams();
-        var v = c ? c.videoFor(nick) : null;
-        if (!v || !(v.videoWidth > 0 && v.videoHeight > 0)) {
-            if (st.time !== -2) { st.ctx.clearRect(0, 0, w, h); st.time = -2; st.video = null; }
-            return st.cv;
-        }
-        if (v !== st.video || v.currentTime !== st.time) {
-            var vw = v.videoWidth, vh = v.videoHeight;
-            var scale = Math.max(w / vw, h / vh);
-            var dw = vw * scale, dh = vh * scale;
-            st.ctx.clearRect(0, 0, w, h);
-            st.ctx.drawImage(v, 0, 0, vw, vh, (w - dw) / 2, (h - dh) / 2, dw, dh);
-            st.video = v;
-            st.time = v.currentTime;
-        }
-        return st.cv;
+    function isGame(ctx: { canvas?: unknown }): boolean {
+        if (!gameCanvas || !gameCanvas.isConnected) gameCanvas = document.getElementById('canvas');
+        return !!gameCanvas && ctx.canvas === gameCanvas;
     }
 
-    // drawImage of the game canvas (#canvas) wrapped once: a placeholder picture is drawn as the camera's frame; any
-    // other draw, and every draw while no placeholder exists, goes through unchanged
+    // the camera of a nick drawn at (cx, cy) on the game canvas, inside the last arc when that arc holds the point
+    function drawCam(ctx: CanvasRenderingContext2D, nick: string, cx: number, cy: number): void {
+        if (!arcOn || !(arcR > 0)) return;
+        var dx = cx - arcX, dy = cy - arcY;
+        if (dx * dx + dy * dy > arcR * arcR) return;
+        var who = camNicks.get(nick);
+        if (who === undefined) return;
+        var key = nick + '|' + arcX + '|' + arcY + '|' + arcR;
+        var now = performance.now();
+        if (key === lastKey && now - lastAt < 8) return;
+        var c = cams();
+        var v = c ? c.videoFor(who) : null;
+        // only a frame that is ready; else agar.io's own cell stays as it is (its colour is never changed)
+        if (!v || !(v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0)) return;
+        lastKey = key;
+        lastAt = now;
+        var vw = v.videoWidth, vh = v.videoHeight, d = arcR * 2;
+        var scale = Math.max(d / vw, d / vh);
+        var w = vw * scale, h = vh * scale;
+        ctx.save();
+        try {
+            ctx.beginPath();
+            ctx.arc(arcX, arcY, arcR, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(v, 0, 0, vw, vh, arcX - w / 2, arcY - h / 2, w, h);
+        } catch (_) { }
+        ctx.restore();
+    }
+
+    // one method of CanvasRenderingContext2D wrapped once (given back by retire when nothing wrapped it after us)
+    function hook(proto: Record<string, unknown>, name: string, before: (ctx: CanvasRenderingContext2D, args: unknown[]) => void): void {
+        var orig = proto[name];
+        if (typeof orig !== 'function') return;
+        var o = orig as (...a: unknown[]) => unknown;
+        var wrap = function (this: CanvasRenderingContext2D, ...args: unknown[]): unknown {
+            try { before(this, args); } catch (_) { }
+            return o.apply(this, args);
+        };
+        proto[name] = wrap;
+        hooks.push({ proto: proto, name: name, orig: orig, wrap: wrap });
+    }
+
+    function onText(ctx: CanvasRenderingContext2D, args: unknown[]): void {
+        var text = args[0];
+        if (typeof text !== 'string') return;
+        if (!isGame(ctx)) { if (ctx.canvas) canvasText.set(ctx.canvas, text); return; }
+        if (camNicks.size && camNicks.has(text)) drawCam(ctx, text, +(args[1] as number), +(args[2] as number));
+    }
+
     function installDraw(): void {
-        if (drawWrap || retired) return;
+        if (hooks.length || retired) return;
         var Ctx = (pageWin as unknown as { CanvasRenderingContext2D?: { prototype: unknown } }).CanvasRenderingContext2D;
         if (!Ctx) return;
-        var proto = Ctx.prototype as { drawImage: (...a: unknown[]) => unknown };
-        var orig = proto.drawImage;
-        if (typeof orig !== 'function') return;
-        var wrap = function (this: { canvas?: unknown }, ...args: unknown[]): unknown {
-            if (skinNick.size) {
-                var first = args[0] as { src?: unknown; naturalWidth?: number; naturalHeight?: number } | null;
-                var src = first && typeof first === 'object' ? first.src : undefined;
-                if (typeof src === 'string' && skinNick.has(src)) {
-                    if (!gameCanvas || !gameCanvas.isConnected) gameCanvas = document.getElementById('canvas');
-                    if (gameCanvas && this.canvas === gameCanvas) {
-                        var frame = frameFor(src, first!);
-                        if (frame) args[0] = frame;
-                    }
-                }
-            }
-            return orig.apply(this, args);
-        };
-        proto.drawImage = wrap;
-        drawProto = proto;
-        drawOrig = orig;
-        drawWrap = wrap;
+        var proto = Ctx.prototype as Record<string, unknown>;
+        hook(proto, 'arc', function (ctx, args) {
+            if (!camNicks.size || !isGame(ctx)) return;
+            arcX = +(args[0] as number);
+            arcY = +(args[1] as number);
+            arcR = +(args[2] as number);
+            arcOn = true;
+        });
+        hook(proto, 'fillText', onText);
+        hook(proto, 'strokeText', onText);
+        hook(proto, 'drawImage', function (ctx, args) {
+            if (!camNicks.size) return;
+            var src = args[0];
+            if (!src || typeof src !== 'object') return;
+            var text = canvasText.get(src);
+            if (text === undefined || !camNicks.has(text) || !isGame(ctx)) return;
+            var s = src as { width?: number; height?: number };
+            var n = args.length, x: number, y: number, w: number, h: number;
+            if (n >= 9) { x = +(args[5] as number); y = +(args[6] as number); w = +(args[7] as number); h = +(args[8] as number); }
+            else if (n >= 5) { x = +(args[1] as number); y = +(args[2] as number); w = +(args[3] as number); h = +(args[4] as number); }
+            else { x = +(args[1] as number); y = +(args[2] as number); w = +(s.width || 0); h = +(s.height || 0); }
+            drawCam(ctx, text, x + w / 2, y + h / 2);
+        });
     }
 
     // agar.io's onPlayerSpawn (its MC object, as the Video Skins userscript hooks it) wrapped once: the nick the cells
@@ -397,39 +424,48 @@ SOFTWARE.
         spawnWrap = wrap;
     }
 
-    // a placeholder skin for a nick with a camera (own: nick null), once; at most MAX_SKINS a page; never for an
-    // empty nick (it would name every unnamed cell)
-    function ensureSkin(nick: string | null, name: string): void {
-        var id = nick === null ? '\u0000' + name : name;
-        if (!name || skinOf.has(id) || skinOf.size >= MAX_SKINS) return;
-        var core = (pageWin as unknown as { core?: AgarCore }).core;
-        if (!core || typeof core.registerSkin !== 'function') return;
-        var n = skinOf.size + 1;
-        var src = SKIN_BASE + '#lmcam' + n;
-        try { core.registerSkin(name, '%lmcam' + n, src, 3, '0xFFFFFF'); } catch (_) { return; }
-        skinOf.set(id, src);
-        skinNick.set(src, nick);
+    // the nicks with a camera now: this player's own (as soon as his camera is live) and the ones camera-skins.js shows
+    // (at most its camera room's size); never an empty nick
+    function camList(): void {
+        camNicks.clear();
+        var c = cams();
+        if (!c || retired) return;
+        var st = c.state();
+        for (var i = 0; i < st.shown.length; i++) if (st.shown[i]) camNicks.set(st.shown[i]!, st.shown[i]!);
+        var mine = cellNick();
+        if (st.sending && mine) camNicks.set(mine, null);
+        if (!camNicks.size) arcOn = false;
     }
 
-    // every SKIN_MS: the hooks once agar.io has them, a placeholder for every camera shown (and the own one while it
-    // is live), the camera button's look
-    function syncSkins(): void {
+    // every CAM_MS: the hooks once agar.io has them, a camera pressed before the camera skins loaded, the nicks
+    function syncCams(): void {
         if (retired) return;
         installDraw();
         installSpawn();
         var c = cams();
-        if (c) {
-            if (camWanted) { camWanted = false; c.start(); }
-            var st = c.state();
-            if (st.sending) ensureSkin(null, playNick);
-            for (var i = 0; i < st.shown.length; i++) ensureSkin(st.shown[i]!, st.shown[i]!);
-        }
+        if (c && camWanted) { camWanted = false; c.start(); }
         render();
     }
 
-    // the buttons' place and look win over the game page's own button styles (!important); a line crosses the icon out
-    // while off
-    var CSS = '#' + ROOT_ID + '{position:fixed!important;right:10px!important;bottom:10px!important;z-index:2147483000!important;' +
+    // the buttons sit inside the game view: above the bottom and left of the right edge of agar.io's canvas
+    function place(): void {
+        if (!root) return;
+        var cv = document.getElementById('canvas');
+        var below = 0, beside = 0;
+        if (cv) {
+            var r = cv.getBoundingClientRect();
+            below = Math.max(0, window.innerHeight - r.bottom);
+            beside = Math.max(0, window.innerWidth - r.right);
+        }
+        var b = (below + 12) + 'px', s = (beside + 12) + 'px';
+        if (root.style.bottom !== b) root.style.setProperty('bottom', b, 'important');
+        if (root.style.right !== s) root.style.setProperty('right', s, 'important');
+    }
+
+    // the buttons' place and look win over the game page's own button styles (!important; place() moves them inside the
+    // game view); a line crosses the icon out while off. agar.io's bottom ad strip is hidden (owner 2026-12-16).
+    var CSS = '#adsBottom{display:none!important}' +
+        '#' + ROOT_ID + '{position:fixed!important;right:12px!important;bottom:12px!important;z-index:2147483000!important;' +
         'display:flex!important;gap:6px;visibility:visible!important;opacity:1!important;margin:0!important;padding:0!important}' +
         '#' + ROOT_ID + ' button{display:block!important;width:36px!important;height:36px!important;margin:0!important;padding:0!important;' +
         'border:1px solid rgba(255,255,255,.25);border-radius:50%;background:rgba(124,58,237,.9);color:#fff;cursor:pointer;line-height:0;' +
@@ -465,8 +501,8 @@ SOFTWARE.
             if (!a) { loadError = 'Legend Voice could not be started. Reload the page to try again.'; render(); return; }
             a.watch(render);
             follow();
-            if (skinTimer === null) skinTimer = setInterval(syncSkins, SKIN_MS);
-            syncSkins();
+            if (camTimer === null) camTimer = setInterval(syncCams, CAM_MS);
+            syncCams();
             return;
         }
         var s = document.createElement('script');
@@ -538,6 +574,10 @@ SOFTWARE.
         document.body.appendChild(el);
         root = el;
         render();
+        place();
+        window.addEventListener('resize', place);
+        // the canvas takes the height the hidden ad strip had
+        try { pageWin.dispatchEvent(new Event('resize')); } catch (_) { }
         // camera-skins.js reads its host when it loads
         pageWin.LmCameraSkinsHost = camHost;
         // the speaker is on by default: the voice starts with the page
@@ -558,12 +598,13 @@ SOFTWARE.
         // the camera stops now; receiving ends at camera-skins' next tick (its host says no)
         var c = cams();
         if (c) { try { c.stop(); } catch (_) { } }
-        if (skinTimer) { clearInterval(skinTimer); skinTimer = null; }
-        if (drawProto && drawWrap && drawProto.drawImage === drawWrap && drawOrig) drawProto.drawImage = drawOrig;
+        if (camTimer) { clearInterval(camTimer); camTimer = null; }
+        for (var i = 0; i < hooks.length; i++) { var h = hooks[i]!; if (h.proto[h.name] === h.wrap) h.proto[h.name] = h.orig; }
+        hooks = [];
         if (mcProto && spawnWrap && mcProto['onPlayerSpawn'] === spawnWrap && spawnOrig) mcProto['onPlayerSpawn'] = spawnOrig;
-        drawWrap = spawnWrap = null;
-        skinNick.clear();
-        stages.clear();
+        spawnWrap = null;
+        camNicks.clear();
+        window.removeEventListener('resize', place);
         if (root) { root.remove(); root = null; }
         if (style) { style.remove(); style = null; }
         if (pageWin.WebSocket === socketProxy) pageWin.WebSocket = NativeSocket;

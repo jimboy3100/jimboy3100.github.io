@@ -1,9 +1,9 @@
 // @ts-check
 /* camera-skins.js — Live camera skins (#245): a player's camera picture as his cell skin, seen by the Legend Mod
- * players on the same server (and party) who turned on Settings > Skins "Show teammates' live camera skins". No clan
- * tag is needed or used (owner 2026-12-14: "make it no need tag to work", "there is no need for tag"): one camera room
- * per game server, always relay-only through the relay's TURN (no direct route, no IP address shown), the same cap,
- * consent and opt-in.
+ * players and the Legend Voice userscript players on the same server (and party): always shown (owner 2026-12-16: no
+ * opt-in), while Video skins are on and No skins is off. No clan tag is needed or used (owner 2026-12-14: "make it no
+ * need tag to work", "there is no need for tag"): one camera room per game server, always relay-only through the
+ * relay's TURN (no direct route, no IP address shown), the same cap and consent.
  *
  * One engine: the shared Legend Voice core (modules/voice/voice-core.js, #246): its mesh (LegendVoiceMesh), the camera
  * capture (VoiceCapture('video'), never a microphone), the bounded signal queue and the opcode 48 codecs of the Agile
@@ -22,7 +22,7 @@
  * connectStarted / connectionClosed hooks): a change of either while the browser asks for the camera or while it is
  * live ends it (a camera granted late is stopped by the core before any connection gets it). Stop also cancels a
  * pending camera request.
- * Receiving needs no camera or microphone permission; it needs the setting (off by default) and Video skins on. Stop,
+ * Receiving needs no camera or microphone permission; it needs Video skins on and No skins off. Stop,
  * a lost relay connection, a server, party, nick or game connection change, the page going away (pagehide
  * suspends the reconciler until pageshow; only receiving comes back) and a revoked or ended camera end the capture and
  * the publication at once. A hidden tab keeps them (the game connection stays too).
@@ -124,14 +124,14 @@
     function warn(msg: string): void {
         if (window.toastr && msg) window.toastr.warning(esc(msg));
     }
-    // CAM-R08: receiving needs the opt-in and Video skins on (without them no camera skin is drawn: no membership,
+    // CAM-R08: receiving needs Video skins on (without them no camera skin is drawn: no membership,
     // decoding or timers for nothing). Sending does not depend on Video skins: the camera row and the toolbar's camera button
     // keep showing that the camera is live and stop it. #270 VIS-06: "No skins" (no skin drawn at all) suspends receiving
-    // the same way; the opt-in stays, and receiving resumes when No skins goes off.
+    // the same way; receiving resumes when No skins goes off.
     function receiveOn(): boolean {
         if (host) return receiveSupported && host.receive();
         var s = window.defaultmapsettings;
-        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins && !s.noSkins;
+        return receiveSupported && !!s && !!s.videoSkins && !s.noSkins;
     }
     // #245 A04: Practice and Replay draw no camera (keyFor), so receiving is suspended there the same way (membership,
     // decoding and the relay connection end at the next tick); the reconciler keeps ticking and back in live play the
@@ -956,9 +956,10 @@
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
         window.LMEvents.on('settingsChange', function (d) {
-            // CAM-R08: Video skins off (also a Battery preset) or No skins on (#270 VIS-06) ends receiving like the opt-in off
-            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins' && d.key !== 'noSkins')) return;
-            if (d.key === 'cameraSkinsReceive') gaveUp = null;
+            // CAM-R08: Video skins off (also a Battery preset) or No skins on (#270 VIS-06) ends receiving
+            if (!d || (d.key !== 'videoSkins' && d.key !== 'noSkins')) return;
+            // a change of either is a new choice: a room given up on is tried again
+            gaveUp = null;
             refresh();
             sync();
             render();

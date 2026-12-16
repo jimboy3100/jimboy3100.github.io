@@ -109,7 +109,6 @@ var defaultmapsettings = {
     videoDestorted: false,
     videoSkinsMusic2: true,
     videoOthersSkinSoundLevelproportion: true,
-    cameraSkinsReceive: false, /* #245: teammates' live camera skins are shown only after this opt-in (voice/camera-skins.js) */
     imgurProxy: false, /* i.imgur.com skins and chat pictures through wsrv.nl first (Imgur is blocked in some countries, e.g. the UK); off: no skin goes to a third party */
     myTransparentSkin: false,
     myCustomColor: true,
@@ -480,7 +479,6 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     videoDestorted: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-skin-gpu', 'cell-model'] },
     videoSkinsMusic2: { owner: 'skins', consumers: ['app-menu-build', 'video-skins'] },
     videoOthersSkinSoundLevelproportion: { owner: 'skins', consumers: ['app-menu-build', 'video-skins'] },
-    cameraSkinsReceive: { owner: 'skins', consumers: ['app-menu-build', 'camera-skins'] },
     imgurProxy: { owner: 'skins', consumers: ['skinresolver', 'app-chat-upload'] },
     myTransparentSkin: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     myCustomColor: { owner: 'cells', consumers: ['app-menu', 'runtime-globals', 'agar-world-updates', 'own-cell-lifecycle', 'spect'] },
@@ -877,6 +875,12 @@ function lmFoldLegacySettings(s, undo) {
     // Retired transport: discard old settings on load/import.
     if (has('relayDeltaV7')) {
         delete s['relayDeltaV7'];
+        changed = true;
+    }
+    /* Live camera skins are always shown (owner 2026-12-16): the old opt-in "Show teammates' live camera skins"
+     * (cameraSkinsReceive) is dropped quietly from a stored, imported or profile set */
+    if (has('cameraSkinsReceive')) {
+        delete s['cameraSkinsReceive'];
         changed = true;
     }
     /* AgarTool team is always on (on agar.io, with or without a clan tag, modules/agartool.js): the old switch
