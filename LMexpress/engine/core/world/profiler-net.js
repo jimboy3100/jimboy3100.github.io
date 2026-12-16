@@ -1212,9 +1212,9 @@ window._lmProfilerNet = (function () {
                 continue;
             var g = byStage[sk];
             /* Reentrant/nested samples of the same stage and role share elapsed time. Count the union, not the sum of inclusive durations. */
-            var covered = intervalUnion(g.spans), exclusive = Math.min(covered, g.ex);
+            var covered = Math.min(300000, intervalUnion(g.spans)), exclusive = Math.min(covered, g.ex, 300000);
             var name = FZ_STAGES[g.stageId] || ('stage-' + g.stageId);
-            outCat['scope.' + name] = (outCat['scope.' + name] || 0) + exclusive;
+            outCat['scope.' + name] = Math.min(300000, (outCat['scope.' + name] || 0) + exclusive);
             var item = {
                 stage: FZ_STAGES[g.stageId] || ('stage-' + g.stageId),
                 stageId: g.stageId,
@@ -1704,20 +1704,21 @@ window._lmProfilerNet = (function () {
             var loafScripts = loafForRange(a, b);
             var measured = intervalUnion(iv);
             var anonymousTaskMs = Math.max(0, measured - scopedMs);
+            var capD = Math.min(300000, Math.max(0, D)), capM = Math.min(capD, Math.max(0, measured));
             var topMs = 0, contrib = {};
             var keys = Object.keys(cat).filter(function (k) { return /^[a-zA-Z0-9._:-]{1,48}$/.test(k); });
             keys.sort(function (x, y) { return cat[y] - cat[x]; });
             for (var n2 of keys.slice(0, 24)) {
-                contrib[n2] = r3(Math.min(D, cat[n2]));
+                contrib[n2] = r3(Math.min(capD, Math.max(0, cat[n2])));
                 if (cat[n2] > topMs)
-                    topMs = Math.min(D, cat[n2]);
+                    topMs = Math.min(capD, Math.max(0, cat[n2]));
             }
             /* A browser long task establishes main-thread occupancy, not its JS caller.
              * Report only coverage outside named spans, without increasing causal confidence. */
             if (anonymousTaskMs > 0) {
                 if (Object.keys(contrib).length >= 24)
                     delete contrib[keys[23]];
-                contrib['browser.longtask'] = r3(Math.min(D, anonymousTaskMs));
+                contrib['browser.longtask'] = r3(Math.min(capD, anonymousTaskMs));
             }
             var exactTopMs = 0;
             for (var ti = 0; ti < topScopes.length; ti++)
@@ -1725,9 +1726,9 @@ window._lmProfilerNet = (function () {
             var share = D > 0 ? exactTopMs / D : 0;
             var conf = !exactTopMs ? 'none' : scDroppedUntil > a || ltDroppedUntil > a ? 'low' : share >= 0.5 ? 'high' : share >= 0.25 ? 'medium' : 'low';
             var res = {
-                stallMs: r3(D),
-                measuredMs: r3(Math.min(measured, D)),
-                unattributedMs: r3(Math.max(0, D - measured)),
+                stallMs: r3(capD),
+                measuredMs: r3(capM),
+                unattributedMs: r3(Math.max(0, capD - capM)),
                 confidence: conf,
                 contributors: contrib,
                 topScopes: topScopes,
