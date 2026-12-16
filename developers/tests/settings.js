@@ -3224,8 +3224,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* what a dimmed option really draws */
 if (groups.on()) {
     vm.runInContext(mainAst.span('_lmBorderColorNow'), ctx);
-    const bm = /!_elMapMaterialHandled &&\s*defaultmapsettings\.showMapBorders[\s\S]*?(?=\n {8}\},)/.exec(main); /* the last block of renderFrame's _lmFrameMapLines */
-    const border = bm ? 'if (' + bm[0] : '';
+    const border = mainAst.symbol('if(!_elMapMaterialHandled&&defaultmapsettings.showMapBorders)'); /* the last block of renderFrame's _lmFrameMapLines */
     check('the Canvas map border block found', border.indexOf('this.drawMapBorders(') > 0);
     const rings = mainAst.span('if(defaultmapsettings.oppRings)');
     const run = (src, set) => {

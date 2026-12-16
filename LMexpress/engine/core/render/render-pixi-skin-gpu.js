@@ -88,62 +88,77 @@
              * upload that takes its layer, not for a skin that is not admitted (#74 PX-SKIN-BANK-RESIDENCY) */
             if (this._lmSkinLayerFree(true) < 0)
                 return -1;
-            /* Decoded skin images and canvases go the async way: a canvas as texSubImage3D source
-             * is read back from the GPU synchronously (15-65 ms main-thread stall per new skin).
-             * Only a node without a size stays here (_lmQueueSkinUpload). */
-            if (this._lmQueueSkinUpload(node, typeof sourceNode === 'string' ? sourceNode : null, own)) {
-                return -1;
-            }
-            var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
-            var size = this.glSkinTexSize || 512;
-            var gen = this._lmGlGen || 0, base = this.glSkinArray;
+            var _fzSk = window.clientProfiler && window.clientProfiler.freeze, _fzSkTok = 0;
             try {
-                var srcCanvas = this._lmSkinSized(node, size);
-                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray)
-                    return -1;
-                /* the destination once the source is ready (a second array may be made for it now);
-                 * no layer or no array for it: nothing is reserved or written, the next draw asks again */
-                var layer = this._lmSkinLayerFree();
-                var dst = this._lmSkinArrayOf(layer);
-                if (!dst)
-                    return -1;
-                /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
-                 * this layer loses its keys now, so a throw from here on leaves no old key pointing at
-                 * pixels that may be overwritten (a failed source above keeps the old skin) */
-                this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
-                this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, srcCanvas);
-                this._lmSkinMips(layer);
-                /* #214: read back once per array (_lmSkinVerify); no pictures kept: the arrays go */
-                if (!this._lmSkinVerify(gl, dst, layer, srcCanvas, false)) {
-                    if (this._lmSkinPutSame(gl, gen, base, dst, layer))
-                        this._lmGlSkinRelease();
-                    return -1;
-                }
-                /* a context lost or a skin array replaced meanwhile: nothing is published */
-                if (!this._lmSkinPutSame(gl, gen, base, dst, layer))
-                    return -1;
-                /* published only after the upload and the unbind */
-                this.glSkinNodeMap.set(node, layer);
-                if (typeof sourceNode === 'string' && this.glSkinMap) {
-                    this.glSkinMap[sourceNode] = layer;
-                }
-                return layer;
+                if (_fzSk && (_fzSk.diagnosticOnly || _fzSk.on) && _fzSk.enterScope)
+                    _fzSkTok = _fzSk.enterScope(53, 0);
             }
-            catch (error) {
-                /* Failure belongs to the allocation that attempted the upload, never its replacement. */
-                if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl))
+            catch (eSc) { }
+            try {
+                /* Decoded skin images and canvases go the async way: a canvas as texSubImage3D source
+                 * is read back from the GPU synchronously (15-65 ms main-thread stall per new skin).
+                 * Only a node without a size stays here (_lmQueueSkinUpload). */
+                if (this._lmQueueSkinUpload(node, typeof sourceNode === 'string' ? sourceNode : null, own)) {
                     return -1;
-                /* a tainted scratch canvas would fail every later upload: start a fresh one */
-                this._lmSkinScratch = null;
+                }
+                var gl = /** @type {WebGL2RenderingContext} */ (this._lmSkinGl());
+                var size = this.glSkinTexSize || 512;
+                var gen = this._lmGlGen || 0, base = this.glSkinArray;
                 try {
-                    this._lmRawGlArrayUnbind(gl);
+                    var srcCanvas = this._lmSkinSized(node, size);
+                    if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray)
+                        return -1;
+                    /* the destination once the source is ready (a second array may be made for it now);
+                     * no layer or no array for it: nothing is reserved or written, the next draw asks again */
+                    var layer = this._lmSkinLayerFree();
+                    var dst = this._lmSkinArrayOf(layer);
+                    if (!dst)
+                        return -1;
+                    /* reserve before the first write (#74 PX-STATIC-SKIN-OWNERSHIP): the skin that had
+                     * this layer loses its keys now, so a throw from here on leaves no old key pointing at
+                     * pixels that may be overwritten (a failed source above keeps the old skin) */
+                    this._lmSkinLayerStore(layer, node, typeof sourceNode === 'string' ? [sourceNode] : []);
+                    this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, srcCanvas);
+                    this._lmSkinMips(layer);
+                    /* #214: read back once per array (_lmSkinVerify); no pictures kept: the arrays go */
+                    if (!this._lmSkinVerify(gl, dst, layer, srcCanvas, false)) {
+                        if (this._lmSkinPutSame(gl, gen, base, dst, layer))
+                            this._lmGlSkinRelease();
+                        return -1;
+                    }
+                    /* a context lost or a skin array replaced meanwhile: nothing is published */
+                    if (!this._lmSkinPutSame(gl, gen, base, dst, layer))
+                        return -1;
+                    /* published only after the upload and the unbind */
+                    this.glSkinNodeMap.set(node, layer);
+                    if (typeof sourceNode === 'string' && this.glSkinMap) {
+                        this.glSkinMap[sourceNode] = layer;
+                    }
+                    return layer;
                 }
-                catch (unbindError) { }
-                if (typeof sourceNode === 'string' && this.glSkinMap) {
-                    this.glSkinMap[sourceNode] = -1;
+                catch (error) {
+                    /* Failure belongs to the allocation that attempted the upload, never its replacement. */
+                    if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl))
+                        return -1;
+                    /* a tainted scratch canvas would fail every later upload: start a fresh one */
+                    this._lmSkinScratch = null;
+                    try {
+                        this._lmRawGlArrayUnbind(gl);
+                    }
+                    catch (unbindError) { }
+                    if (typeof sourceNode === 'string' && this.glSkinMap) {
+                        this.glSkinMap[sourceNode] = -1;
+                    }
+                    this.glSkinNodeMap.set(node, -1);
+                    return -1;
                 }
-                this.glSkinNodeMap.set(node, -1);
-                return -1;
+            }
+            finally {
+                try {
+                    if (_fzSkTok && _fzSk && _fzSk.leaveScope)
+                        _fzSk.leaveScope(_fzSkTok);
+                }
+                catch (eScEnd) { }
             }
         },
         /* node at size x size: itself, or drawn scaled onto one reused scratch canvas instead of a
@@ -626,8 +641,28 @@
             /* the frame age (#253 A4-R02): one per rendered frame, however often the scene gate is
              * asked in it (_glSkinFrame stays the attempt identity) */
             this._lmGlAge = (this._lmGlAge || 0) + 1;
-            if (this._lmPixiTick)
-                this._lmPixiTick(now);
+            if (this._lmPixiTick) {
+                var _fzTk = window.clientProfiler && window.clientProfiler.freeze, _fzTkTok = 0, _fzTkFail = false;
+                try {
+                    if (_fzTk && (_fzTk.diagnosticOnly || _fzTk.on) && _fzTk.enterScope)
+                        _fzTkTok = _fzTk.enterScope(48, 0);
+                }
+                catch (eSc) { }
+                try {
+                    this._lmPixiTick(now);
+                }
+                catch (eTk) {
+                    _fzTkFail = true;
+                    throw eTk;
+                }
+                finally {
+                    try {
+                        if (_fzTk && _fzTk.leaveScope)
+                            _fzTk.leaveScope(_fzTkTok, _fzTkFail);
+                    }
+                    catch (eScE) { }
+                }
+            }
         },
         /* src (size x size) into the layer; copy: src is a CPU canvas (copied onto a GPU canvas
          * first). False when the program is missing or the layer cannot be drawn into (then the

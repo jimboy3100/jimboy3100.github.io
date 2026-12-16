@@ -137,6 +137,9 @@
             if (!P || !P.textOwnProg || !e.pxSrc || !e.tex || e.pxGen !== (this._lmGlGen || 0) ||
                 !(e.w > 0 && e.h > 0 && hw > 0 && hh > 0)) return false;
             var T = P.textTo, owner = P.textOwner;
+            var _fzOq = window.clientProfiler && window.clientProfiler.freeze, _fzOqTok = 0;
+            try { if (_fzOq && (_fzOq.diagnosticOnly || _fzOq.on) && _fzOq.enterScope) _fzOqTok = _fzOq.enterScope(50, 0); } catch (eSc) { }
+            try {
             var a = alpha >= 0 ? alpha :
                 owner ? owner.tAlpha :
                     defaultSettings.textAlpha != null ? defaultSettings.textAlpha : 1;
@@ -176,6 +179,7 @@
                 O.tn++;
             }
             return true;
+            } finally { try { if (_fzOqTok && _fzOq && _fzOq.leaveScope) _fzOq.leaveScope(_fzOqTok); } catch (eScEnd) { } }
         },
         _lmPixiTextReady() {
             var P = this._lmPixi as LmPixiTextState | null | undefined;
@@ -227,6 +231,9 @@
         _lmPixiTextSeg(n, alpha) {
             var P = this._lmPixi as LmPixiTextState | null | undefined, a = this._lmTextAtlas;
             if (!(n > 0)) return;
+            var _fzSg = window.clientProfiler && window.clientProfiler.freeze, _fzSgTok = 0;
+            try { if (_fzSg && (_fzSg.diagnosticOnly || _fzSg.on) && _fzSg.enterScope) _fzSgTok = _fzSg.enterScope(50, 0); } catch (eSc) { }
+            try {
             /* a positive batch needs the current atlas of PixiJS's live context with a source for
              * every bank its labels can name; else it fails closed (a miss, and a throw for the
              * scene's abort or the frame recovery) before any mesh, arena write or counter */
@@ -269,6 +276,7 @@
                 var want = (bk && bk.src) || P.textNone;
                 if (res['u_atlas' + b] !== want) res['u_atlas' + b] = want;
             }
+            } finally { try { if (_fzSgTok && _fzSg && _fzSg.leaveScope) _fzSg.leaveScope(_fzSgTok); } catch (eScEnd) { } }
         },
         /* Run shared atlas maintenance at most once per frame epoch before the first FX or cell atlas producer. */
         _lmPixiTextBeginOnce() {
@@ -425,7 +433,12 @@
                 }
                 /* #252: only opaque/batched frames admit printed nicks. Ordered names stay upright
                  * in the existing per-cell text runs so later translucent bodies composite over them. */
-                if (this._lm3dNickN) this._lm3dNickFlush(P as LmPixiCellState);
+                if (this._lm3dNickN) {
+                    var _fz3d = window.clientProfiler && window.clientProfiler.freeze, _fz3dTok = 0;
+                    try { if (_fz3d && (_fz3d.diagnosticOnly || _fz3d.on) && _fz3d.enterScope) _fz3dTok = _fz3d.enterScope(50, 0); } catch (eSc) { }
+                    try { this._lm3dNickFlush(P as LmPixiCellState); }
+                    finally { try { if (_fz3dTok && _fz3d && _fz3d.leaveScope) _fz3d.leaveScope(_fz3dTok); } catch (eScEnd) { } }
+                }
             } finally {
                 this._lmPxOrdOn = false;
                 /* (after a throw: what was staged still goes into its slots; batch flags always clear even if flush throws) */
@@ -436,7 +449,10 @@
                     this._lmTextBatchN = 0;
                 }
                 /* the atlas uploads were raw GL calls on PixiJS's context */
-                this._lmPixiRawReset(P);
+                var _fzRr = window.clientProfiler && window.clientProfiler.freeze, _fzRrTok = 0;
+                try { if (_fzRr && (_fzRr.diagnosticOnly || _fzRr.on) && _fzRr.enterScope) _fzRrTok = _fzRr.enterScope(52, 0); } catch (eSc) { }
+                try { this._lmPixiRawReset(P); }
+                finally { try { if (_fzRrTok && _fzRr && _fzRr.leaveScope) _fzRr.leaveScope(_fzRrTok); } catch (eScEnd) { } }
             }
             if (this._lmPixiTextMiss || P!.textBadFrame === P!.frameN) {
                 this._lmPxRestart(P!, P!.textPool);

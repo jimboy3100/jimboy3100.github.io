@@ -3300,6 +3300,35 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             fzApi.rafOut(6785, false);
             return fz.summarizeInterval(6500, 6785);
         })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
+        const fzSubTickGhost = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 7000;
+            fzApi.rafIn(7000, true);
+            var tRf = fz.enterScope(3, 0);
+            var tTk = fz.enterScope(48, 0); window._advance = 7045; fz.leaveScope(tTk, false);
+            fz.leaveScope(tRf, false);
+            var tGd = fz.enterScope(43, 0);
+            var tGh = fz.enterScope(49, 0); window._advance = 7075; fz.leaveScope(tGh, false);
+            fz.leaveScope(tGd, false);
+            fzApi.rafOut(7075, false);
+            return fz.summarizeInterval(7000, 7075);
+        })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
+        const fzSubTextPack = vm.runInContext(`(function () {
+            var fzApi = window._lmProfilerNet, fz = fzApi.freeze;
+            window._advance = 7200;
+            fzApi.rafIn(7200, true);
+            var tTp = fz.enterScope(29, 0);
+            var tMs = fz.enterScope(50, 0); window._advance = 7240; fz.leaveScope(tMs, false);
+            var tOs = fz.enterScope(51, 0); window._advance = 7270; fz.leaveScope(tOs, false);
+            var tRr = fz.enterScope(52, 0); window._advance = 7295; fz.leaveScope(tRr, false);
+            fz.leaveScope(tTp, false);
+            var tPk = fz.enterScope(28, 0);
+            var tSk = fz.enterScope(53, 0); window._advance = 7335; fz.leaveScope(tSk, false);
+            var tGm = fz.enterScope(54, 0); window._advance = 7355; fz.leaveScope(tGm, false);
+            fz.leaveScope(tPk, false);
+            fzApi.rafOut(7355, false);
+            return fz.summarizeInterval(7200, 7355);
+        })()`, fzCtx) as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         const fzSubWorld = fzCtx['_fzSubWorld'] as { topScopes?: Array<{ stage: string; exclusiveMs: number }> };
         t1Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 240, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
         const g4Lt = t1Ctx.run('JSON.parse(JSON.stringify(window._lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].stackSample))') as { kind: string; unavailableReason?: string };
@@ -3433,6 +3462,13 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-frame-layers.ts:pixiOverlay' && sc.exclusiveMs === 45) &&
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-pixi-world.ts:gridDraw' && sc.exclusiveMs === 40) &&
                 (fzSubPresentCellDetails?.topScopes || []).some((sc) => sc.stage === 'render-scene-gate.ts:canScene' && sc.exclusiveMs === 30) &&
+                (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-init.ts:pixiTick' && sc.exclusiveMs === 45) &&
+                (fzSubTickGhost?.topScopes || []).some((sc) => sc.stage === 'render-pixi-fx.ts:ghostMask' && sc.exclusiveMs === 30) &&
+                (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-text.ts:textMesh' && sc.exclusiveMs === 40) &&
+                (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cells.ts:ordSlot' && sc.exclusiveMs === 30) &&
+                (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-gl.ts:textRawReset' && sc.exclusiveMs === 25) &&
+                (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cell-pack.ts:packSkin' && sc.exclusiveMs === 40) &&
+                (fzSubTextPack?.topScopes || []).some((sc) => sc.stage === 'render-pixi-cell-pack.ts:packGeom' && sc.exclusiveMs === 20) &&
                 (fzSubWorld.topScopes || []).some((sc) => sc.stage === 'ws-receive.ts:worldApply' && sc.exclusiveMs === 70),
             g4Lt: g4Lt.kind === 'unavailable' && g4Lt.unavailableReason === 'long-task-api',
             cfgSafe: cfgPair1.hash === cfgPair2.hash && builtV3.v === 3 &&
@@ -3968,6 +4004,15 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         clDr.render(clNow);
         clNow += 260; clDr.render(clNow);
         const frzCall = clCalls[2];
+        // Resume, then Case D: clean non-world opcode (rxOp 69) with zero rejections + regular RAF -> packet-gap (never packet-rejected)
+        clLm['_lmLastWorldUpdate'] = clNow; clLm['lastValidPacket'] = clNow; clNd.msgAt = clNow; clLm['lastPacketReceived'] = clNow;
+        clDr.render(clNow);
+        clLm['_lmLastRxOp'] = 69;
+        for (let fi = 0; fi < 14; fi++) { clNow += 16; clNd.msgAt = clNow; clLm['lastPacketReceived'] = clNow; clDr.render(clNow); }
+        const nonWorldGapCall = clCalls[3];
+        const nonWorldGapLead = mod.actionableLead('world.stall', 'complete', [{ ev: (nonWorldGapCall?.ev || {}) as Record<string, string | number | string[]>, n: 1, build: '3.710', first: 1, last: 2 }], null, {
+            stallMs: 224, measuredMs: 12, unattributedMs: 212, confidence: 'low', contributors: { 'scope.render-frame.ts:cellScene': 12 }
+        });
 
         check('#264 handoff (#7774703417 & #7775267313): world.* schema completeness, handshake/budget evidence, stale-gen guard, minority watchdog & non-culprit stall leads, distribution/provenance separation, and stallKind classification',
             hPost.status === 202 &&
@@ -3986,7 +4031,9 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             dView?.lead?.status === 'observed-boundary' &&
             gapCall?.ev['stallKind'] === 'packet-gap' && Number(gapCall?.ev['rafFrames']) >= 6 && Number(gapCall?.ev['rafGapMaxMs']) < 150 &&
             rejCall?.ev['stallKind'] === 'packet-rejected' && rejCall?.ev['packetRejectedDelta'] === 2 && Number(rejCall?.ev['prevStallMs']) >= 240 &&
-            frzCall?.ev['stallKind'] === 'main-thread-freeze' && Number(frzCall?.ev['rafGapMaxMs']) >= 260,
+            frzCall?.ev['stallKind'] === 'main-thread-freeze' && Number(frzCall?.ev['rafGapMaxMs']) >= 260 &&
+            nonWorldGapCall?.ev['stallKind'] === 'packet-gap' && nonWorldGapCall?.ev['rxOp'] === 69 && nonWorldGapCall?.ev['packetRejectedDelta'] === 0 &&
+            nonWorldGapLead.status === 'observed-boundary' && /zero rejections/i.test(nonWorldGapLead.finding),
             {
                 dView0: dView?.evidence?.[0] ? { min: dView.evidence[0].msMin, max: dView.evidence[0].msMax, rev: dView.evidence[0].revision?.slice(0, 4) } : null,
                 dView1: dView?.evidence?.[1] ? { srv: dView.evidence[1].ev['server'], rev: dView.evidence[1].revision?.slice(0, 4) } : null,

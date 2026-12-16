@@ -991,8 +991,8 @@
                             var _cbStalled = _cbAge !== undefined ? _cbAge >= 150 : ((_fl.lastPacketReceived || 0) > 0 && _stNow - (_fl.lastPacketReceived || 0) >= 150);
                             _stEv['stallKind'] = (_mainFrozen && _cbStalled && _rafN <= 1) ? 'main-thread-freeze'
                                 : _renderSlow ? 'render-slow'
-                                    : (_rejTotal > 0 || _cbRecent) ? 'packet-rejected'
-                                        : (_cbStalled && _rafN >= 2 && _rafGapMax < 150) ? 'packet-gap'
+                                    : _rejTotal > 0 ? 'packet-rejected'
+                                        : ((_cbStalled || _cbRecent) && _rafN >= 2 && _rafGapMax < 150) ? 'packet-gap'
                                             : _mainFrozen ? 'main-thread-freeze' : 'unknown';
                             var _stOwner = {
                                 subject: 'world',

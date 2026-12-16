@@ -90,6 +90,9 @@
              * upload that takes its layer, not for a skin that is not admitted (#74 PX-SKIN-BANK-RESIDENCY) */
             if (this._lmSkinLayerFree(true) < 0) return -1;
 
+            var _fzSk = window.clientProfiler && window.clientProfiler.freeze, _fzSkTok = 0;
+            try { if (_fzSk && (_fzSk.diagnosticOnly || _fzSk.on) && _fzSk.enterScope) _fzSkTok = _fzSk.enterScope(53, 0); } catch (eSc) { }
+            try {
             /* Decoded skin images and canvases go the async way: a canvas as texSubImage3D source
              * is read back from the GPU synchronously (15-65 ms main-thread stall per new skin).
              * Only a node without a size stays here (_lmQueueSkinUpload). */
@@ -144,6 +147,7 @@
 
                 return -1;
             }
+            } finally { try { if (_fzSkTok && _fzSk && _fzSk.leaveScope) _fzSk.leaveScope(_fzSkTok); } catch (eScEnd) { } }
         },
         /* node at size x size: itself, or drawn scaled onto one reused scratch canvas instead of a
          * new canvas per skin (stutter when many skins load at once). Cleared first (transparent
@@ -537,7 +541,13 @@
             /* the frame age (#253 A4-R02): one per rendered frame, however often the scene gate is
              * asked in it (_glSkinFrame stays the attempt identity) */
             this._lmGlAge = (this._lmGlAge || 0) + 1;
-            if (this._lmPixiTick) this._lmPixiTick(now);
+            if (this._lmPixiTick) {
+                var _fzTk = window.clientProfiler && window.clientProfiler.freeze, _fzTkTok = 0, _fzTkFail = false;
+                try { if (_fzTk && (_fzTk.diagnosticOnly || _fzTk.on) && _fzTk.enterScope) _fzTkTok = _fzTk.enterScope(48, 0); } catch (eSc) { }
+                try { this._lmPixiTick(now); }
+                catch (eTk) { _fzTkFail = true; throw eTk; }
+                finally { try { if (_fzTk && _fzTk.leaveScope) _fzTk.leaveScope(_fzTkTok, _fzTkFail); } catch (eScE) { } }
+            }
         },
         /* src (size x size) into the layer; copy: src is a CPU canvas (copied onto a GPU canvas
          * first). False when the program is missing or the layer cannot be drawn into (then the

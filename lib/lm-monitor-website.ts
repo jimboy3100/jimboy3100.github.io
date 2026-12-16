@@ -26,6 +26,7 @@
     }
     interface Measured {
         ok: boolean; range: { from: string; to: string }; sessions: number;
+        dataSince?: string | null;
         /* the counters of the period the intake could not keep (its daily key cap, web-events.ts) */
         overflow?: number;
         engagement: { sessions: number; visible: Array<{ seconds: number; sessions: number }> };
@@ -77,8 +78,8 @@
         s.textContent = text;
         s.classList.toggle('lm-web-warn', warn);
     }
-    let cfError = '', waError = '';
-    function showErrors(): void { status([cfError, waError].filter(Boolean).join(' · '), !!(cfError || waError)); }
+    let cfError = '', waError = '', waNote = '';
+    function showErrors(): void { status([cfError, waError, waNote].filter(Boolean).join(' · '), !!(cfError || waError)); }
     function errorText(code: string): string {
         const known: Record<string, string> = {
             'not-configured': t('err.notConfigured', 'Cloudflare analytics is not configured on the server yet (read-only token missing). Nothing else is affected.'),
@@ -118,6 +119,7 @@
     }
     function measuredFailed(): void {
         measured = null;
+        waNote = '';
         clearMeasured();
         waError = t('wa.notDeployed', 'The opt-in measurement service is not available on the server.');
         showErrors();
@@ -160,9 +162,40 @@
     function renderMeasured(): void {
         const m = measured;
         if (!m) return;
+        const partial = typeof m.dataSince === 'string' && !!m.dataSince && m.dataSince > m.range.from;
+        const noHistory = m.dataSince === null;
+        /* WA-R14: dataSince is the earliest stored UTC day (not proof all later days are complete).
+         * Qualify estimates and zero/empty states whenever the period extends earlier or no days are stored. */
+        waNote = noHistory
+            ? t('noRecordedHistory', 'No recorded opt-in history yet.')
+            : partial
+                ? t('historyFromStatus', 'Opt-in history recorded from {date}; earlier days have no stored record.').replace('{date}', String(m.dataSince))
+                : '';
         const time = timeOnSite(m);
-        if (!time) { clearMeasured(); return; }
-        const from = t('fromVisitors', 'estimate from daily totals ({n} opted-in entries)').replace('{n}', fmt(m.engagement.sessions));
+        if (!time) {
+            clearMeasured();
+            if (m.dataSince !== undefined) {
+                let sub = '';
+                if (noHistory) sub = t('noRecordedHistory', 'No recorded opt-in history yet.');
+                else if (partial) {
+                    if ((m.overflow || 0) > 0) sub = t('overflowPartial', 'unavailable (counter cap reached); recorded from {date}').replace('{date}', String(m.dataSince));
+                    else if (m.engagement.sessions === 0) sub = t('zeroPartial', '0 opted-in entries; recorded from {date}').replace('{date}', String(m.dataSince));
+                    else if (m.engagement.sessions < MIN_TIME_SAMPLE) sub = t('fewPartial', 'under 20 opted-in entries ({n}); recorded from {date}').replace('{n}', fmt(m.engagement.sessions)).replace('{date}', String(m.dataSince));
+                    else sub = t('recordedFromShort', 'recorded from {date} (earliest stored day; earlier days unrecorded)').replace('{date}', String(m.dataSince));
+                } else if (m.engagement.sessions === 0) {
+                    sub = t('zeroVerified', '0 opted-in entries recorded in period');
+                }
+                if (sub) {
+                    el('lm-web-avg-sub').textContent = sub;
+                    el('lm-web-median-sub').textContent = sub;
+                }
+            }
+            return;
+        }
+        const fromBase = t('fromVisitors', 'estimate from daily totals ({n} opted-in entries)').replace('{n}', fmt(m.engagement.sessions));
+        const from = partial
+            ? fromBase + ' · ' + t('recordedFromShort', 'recorded from {date} (earliest stored day; earlier days unrecorded)').replace('{date}', String(m.dataSince))
+            : fromBase;
         el('lm-web-avg').textContent = time.average;
         el('lm-web-median').textContent = time.median;
         el('lm-web-avg-sub').textContent = from;
@@ -175,7 +208,7 @@
         const mine = ++generation;
         controller?.abort();
         controller = typeof AbortController === 'function' ? new AbortController() : null;
-        cfError = waError = '';
+        cfError = waError = waNote = '';
         /* WA-R06: the panels of the period shown before are emptied at once: until each answer arrives they show "—",
          * never another period's values under this one */
         report = null;
@@ -221,7 +254,7 @@
         measuredController = null;
         report = null;
         measured = null;
-        cfError = waError = '';
+        cfError = waError = waNote = '';
         clearReport();
         clearMeasured();
         status('', false);
@@ -269,6 +302,6 @@
     });
     gate.bind();
     el('lm-web-range').addEventListener('change', () => { load(); });
-    if (window.LMi18n) LMi18n.onChange(() => { if (report) render(); if (measured) renderMeasured(); });
+    if (window.LMi18n) LMi18n.onChange(() => { if (report) render(); if (measured) { renderMeasured(); showErrors(); } });
     if (gate.checkAuth()) load();
 })();
