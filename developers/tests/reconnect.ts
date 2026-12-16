@@ -14335,14 +14335,49 @@ groups.on() && (function teamRelayTransports(): void {
              * page's own adapter and core by URL (no second voice), listens on join (data-listen-on-join), picks the room from
              * the party address, and never touches the game's socket */
             const usSrc = rdv('LMexpress/addons/legend-voice.user.js');
-            const us = require(path.join(root, 'LMexpress/addons/legend-voice.user.js')) as { HOST: string; SCRIPTS: string[]; DEFAULT_ROOM: string; partyFromHash(h: string): string; roomServer(s: string): string };
-            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the page adapter and shared core by URL, the party of the address as the room, no game socket',
+            const us = require(path.join(root, 'LMexpress/addons/legend-voice.user.js')) as {
+                HOST: string; SCRIPTS: string[]; DEFAULT_ROOM: string; CODEC_FILES: string[]; partyFromHash(h: string): string; roomServer(s: string, token?: string): string;
+                gameSocketUrl(u: string): boolean; partyFromSocket(u: string): string; codecSource(rg: string, ss: string): string;
+                makeDerive(src: string): ((ws: string, r: undefined) => { text: string | null | undefined }) | null;
+                wrapSocket(win: { WebSocket: unknown }, onUrl: (u: string) => void): unknown;
+            };
+            check('#246 Legend Voice userscript: agar.io only, off on Legend Mod pages, the page adapter and shared core by URL, the party of the address as the room',
                 /\/\/ @match\s+https:\/\/agar\.io\/\*\n/.test(usSrc) && /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/legend-voice\.user\.js\n/.test(usSrc) &&
-                /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/WebSocket|\?v=/.test(usSrc) && /data-listen-on-join/.test(usSrc) &&
+                /\/\/ @run-at\s+document-start\n/.test(usSrc) && /data-lm-loader/.test(usSrc) && /data-lm-hotkeys/.test(usSrc) && !/\?v=/.test(usSrc) && /data-listen-on-join/.test(usSrc) &&
                 us.HOST === 'https://www.legendmod.ml/' && us.SCRIPTS.join(',') === 'lib/lm-i18n.js,LMexpress/engine/core/protocols/ppv7.js,LMexpress/modules/voice/voice-core.js,lib/lm-voice-page.js' &&
                 us.partyFromHash('#ab12cd') === 'AB12CD' && us.partyFromHash('#join=xyz') === '' && us.partyFromHash('') === '' &&
-                us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ') === '6aav8jr',
+                us.roomServer('  ') === us.DEFAULT_ROOM && us.roomServer(' 6aav8jr ', 'zzz') === '6aav8jr' && us.roomServer('', 'abc1234') === 'abc1234',
                 JSON.stringify({ host: us.HOST, scripts: us.SCRIPTS }));
+            /* the room's server token: Legend Mod's own codec (cut from the two scripts by address), the same token as Legend
+             * Mod's deriveServerIdentity; only agar.io game sockets count; the party as createServerToken reads it */
+            const derive = us.makeDerive(us.codecSource(rdv(us.CODEC_FILES[0]!), rdv(us.CODEC_FILES[1]!)));
+            const arena = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/1-2-3-4?party_id=AB12CD';
+            const lmCtx = vm.createContext({ Math, parseInt, Array, String, Object });
+            const rgS = rdv('LMexpress/engine/core/boot/runtime-globals.js'), ssS = rdv('LMexpress/engine/core/app/app-server-session.js');
+            vm.runInContext(rgS.slice(rgS.indexOf('const ranges'), rgS.indexOf('];', rgS.indexOf('const awsRegions')) + 2) + '\n' +
+                ssS.slice(ssS.indexOf('/* lm-server-codec:begin */'), ssS.indexOf('/* lm-server-codec:end */')) + '\nthis.d = deriveServerIdentity;', lmCtx);
+            const lmTok = ((lmCtx as Record<string, unknown>)['d'] as (w: string, r: undefined) => { text: string }).call(null, arena, undefined).text;
+            const usTok = derive ? derive(arena, undefined).text : null;
+            check('#246 Legend Voice userscript: the server token is Legend Mod\'s own (its codec, by address), the party is the game socket\'s, only game sockets count',
+                !!derive && typeof lmTok === 'string' && lmTok.length === 7 && usTok === lmTok && us.partyFromSocket(arena) === 'AB12CD' && us.partyFromSocket('wss://x.agar.io/') === '' &&
+                us.gameSocketUrl(arena) && us.gameSocketUrl('wss://live-arena-abc.agar.io:443') && !us.gameSocketUrl('wss://api.legendmod.ml/team-ws') &&
+                !us.gameSocketUrl('wss://agar.io.evil.example/') && us.codecSource('', '') === '' && us.makeDerive('') === null,
+                JSON.stringify({ lmTok, usTok }));
+            /* the WebSocket wrap only reads the URL: the same arguments to the real constructor, instanceof, constants and
+             * prototype unchanged, the socket itself untouched */
+            const made: unknown[][] = [];
+            class RealWs { static OPEN = 1; url: string; args: unknown[]; constructor(...a: unknown[]) { this.args = a; this.url = String(a[0]); made.push(a); } send(): void { } }
+            const fakeWin: { WebSocket: unknown } = { WebSocket: RealWs };
+            const seen: string[] = [];
+            const Wrapped = us.wrapSocket(fakeWin, (u) => { seen.push(u); }) as new (...a: unknown[]) => RealWs;
+            const s1 = new Wrapped(arena, ['p1']);
+            const s2 = new Wrapped('wss://api.legendmod.ml/team-ws');
+            check('#246 Legend Voice userscript: the WebSocket wrap passes every argument through and keeps instanceof, constants and prototype; it only reads the URL',
+                fakeWin.WebSocket === Wrapped && s1 instanceof RealWs && s1 instanceof Wrapped && (Wrapped as unknown as { OPEN: number }).OPEN === 1 &&
+                Wrapped.prototype === RealWs.prototype && made.length === 2 && made[0]!.length === 2 && made[0]![0] === arena && JSON.stringify(made[0]![1]) === '["p1"]' &&
+                made[1]!.length === 1 && s2.url === 'wss://api.legendmod.ml/team-ws' && seen.join(' ') === arena + ' wss://api.legendmod.ml/team-ws' &&
+                Object.getPrototypeOf(s1) === RealWs.prototype,
+                JSON.stringify({ made: made.length, seen }));
         }
 
         const ops = (w: FakeWs): number[] => w.sent.map((b) => b[0]!);
