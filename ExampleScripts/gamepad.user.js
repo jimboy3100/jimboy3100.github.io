@@ -349,6 +349,10 @@
                 sendCommand(cmd, 'up');
                 return;
             }
+            /* #272 HK-272-R04: a release whose press this add-on no longer holds (a late or second touchend / touchcancel after
+             * blur, a hidden tab or pagehide released it) sends nothing: it would end another hold of that key */
+            if (!activeKeys[code])
+                return;
             dispatchKey('keyup', code);
         }
         var ownedButtons = buttons.querySelectorAll('[key]');

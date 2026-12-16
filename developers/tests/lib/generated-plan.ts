@@ -34,7 +34,7 @@ interface PlanOptions {
 }
 type Matcher = (patterns: string[]) => (p: string) => unknown;
 
-const SHARED_OUTPUT = 'LMexpress/LMexpress.user.js';
+const SHARED_OUTPUT = 'LMexpress/userscript-loader.js';
 const SHARED_OWNERS = ['i18n-extension', 'loader-shared'];
 function isShared(p: string, ids: readonly string[]): boolean {
     return p === SHARED_OUTPUT && ids.length === SHARED_OWNERS.length &&

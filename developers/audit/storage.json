@@ -667,6 +667,13 @@
       "note": "userscript for Delta, its own page: the key that opens the player search (#272)"
     },
     {
+      "key": "lmVoicePageNick",
+      "owner": "LMexpress/addons/legend-voice.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "Legend Voice userscript on plain agar.io and the /voice/ page (#246), outside the game and its one store: the voice nickname"
+    },
+    {
       "key": "mystery-skin-maker-lang",
       "owner": "tools/mystery-skin-maker/skin-maker.ts",
       "domain": "addon",
@@ -1471,7 +1478,7 @@
     },
     {
       "key": "lmx-late-noreload",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1485,7 +1492,7 @@
     },
     {
       "key": "lmx-recover",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1499,14 +1506,14 @@
     },
     {
       "key": "lmxUserCacheRecoveryPending",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
     },
     {
       "key": "lmxUserCacheReload",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1978,7 +1985,7 @@
   "dynamicAccess": {
     "changelog.html": "release notes text only (the Version 3.710 notes quote setItem(null)); the page reads no storage",
     "releases/v3710.html": "release notes text only (quotes setItem(null)); the page reads no storage",
-    "LMexpress/LMexpress.user.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
+    "LMexpress/userscript-loader.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
     "LMexpress/extension/content.js": "the extension loader's helpers over its 'lmx-' / lmExpress keys",
     "LMexpress/addons/LMTiny.user.ts": "userscript helper over its own keys",
     "LMexpress/addons/LmAddonForDelta.user.ts": "discwebhook1-2 by index",
@@ -2451,6 +2458,18 @@
     },
     {
       "backend": "GM storage (GM_setValue / GM.setValue)",
+      "key": "loader-1",
+      "owner": "developers/loader/userscript-stub.ts",
+      "readers": [],
+      "domain": "cache",
+      "schema": "{ code, time }: the last downloaded hosted loader LMexpress/userscript-loader.js (its first line the GENERATED marker, its last // lmx-loader:end) and when it was saved",
+      "version": "the 1 of the key",
+      "size": "one hosted loader (about 125 KB)",
+      "export": "no",
+      "note": "the userscript starter (1.10.0 and later) runs it at document-start and replaces it with a newer download; no localStorage fallback"
+    },
+    {
+      "backend": "GM storage (GM_setValue / GM.setValue)",
       "key": "io_nickname",
       "owner": "LMexpress/addons/expanding-land.user.ts",
       "readers": [],
@@ -2475,7 +2494,8 @@
     }
   ],
   "backendOutputs": {
-    "LMexpress/LMexpress.user.js": "developers/loader/userscript.ts",
+    "LMexpress/LMexpress.user.js": "developers/loader/userscript-stub.ts",
+    "LMexpress/userscript-loader.js": "developers/loader/userscript.ts",
     "LMexpress/extension/content.js": "developers/loader/extension-content.ts"
   },
   "backendExternal": {
@@ -2731,6 +2751,7 @@
       "LM_Server_History": "a public add-on userscript reads and writes it by name",
       "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
       "lmDeltaSearchKey": "a public add-on userscript reads and writes it by name",
+      "lmVoicePageNick": "a userscript on plain agar.io and a standalone page, where no Legend Mod store runs: the voice nickname",
       "mystery-skin-maker-lang": "a standalone tool page outside the game (no one store there): its EN / FR choice",
       "lm-stale-page-reload": "read before the one store exists (first core file): the reload-once guard of an old saved page",
       "lmBadges": "retired: only removed by the cleanup, never written",

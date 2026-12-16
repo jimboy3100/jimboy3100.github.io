@@ -542,7 +542,10 @@
         nextTrack(g, 0);
         return true;
     }
+    /* #243 MFX-R26: the switch's newest change (a toggle, from the player or from code); a stop retires any older one */
+    var switchRev = 0;
     function stop() {
+        switchRev++;
         halt('off');
     }
     function credit() {
@@ -1298,10 +1301,11 @@
             var box = sw;
             box._lmMfx = true;
             box.addEventListener('change', function () {
-                var byPlayer = !box._lmShown && !!box.checked;
+                /* MFX-R26: only the newest change may start it (a later change of either kind, or a stop, retires it) */
+                var byPlayer = !box._lmShown && !!box.checked, mine = ++switchRev;
                 root.setTimeout(function () { if (!enabled())
                     stop();
-                else if (byPlayer)
+                else if (byPlayer && mine === switchRev)
                     start(); renderPanel(); }, 0);
             });
         }

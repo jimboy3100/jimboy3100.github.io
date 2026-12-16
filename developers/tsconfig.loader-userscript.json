@@ -28,6 +28,7 @@
   "files": [
     "loader/env.d.ts",
     "loader/shared.ts",
-    "loader/userscript.ts"
+    "loader/userscript.ts",
+    "loader/userscript-stub.ts"
   ]
 }

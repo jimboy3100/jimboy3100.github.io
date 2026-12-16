@@ -50,11 +50,12 @@ const COMPONENTS: Record<string, ComponentSpec> = {
             'LMexpress/utils/legendhelper.js',
             'LMexpress/utils/dyinglight.js',
             'LMexpress/LMexpress.user.js',
+            'LMexpress/userscript-loader.js',
             'play.html'
         ],
         dirs: ['LMexpress/engine/master', 'LMexpress/engine/core', 'LMexpress/modules']
     },
-    userscript: { file: 'client.js', from: 'repo', list: ['LMexpress/LMexpress.user.js'], raw: true },
+    userscript: { file: 'client.js', from: 'repo', list: ['LMexpress/LMexpress.user.js', 'LMexpress/userscript-loader.js'], raw: true },
     render: {
         file: 'render.js',
         from: 'repo',

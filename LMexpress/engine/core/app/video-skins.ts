@@ -300,8 +300,10 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
             /* #255 R16 / R42: the row's first player is unnamed (opcode 30 has no nick of his), so his mass is nobody's
              * known mass. The row's nick stays heard (as a row without players is) with an unknown mass, also when a
              * named player of the row or another row has that nick: the largest player of that nick is not known.
-             * R43: so is a row marked _lmMassUnknown (an external row: its mass 1 only keeps it listed, as the HUD shows ?) */
-            if (own && (p._lmMassUnknown || (slots[0] && !slots[0].nick))) unknown.push(own);
+             * R43: so is a row marked _lmMassUnknown (an external row: its mass 1 only keeps it listed, as the HUD shows ?).
+             * R45: and a Multibox owner's row that is not exact (_lmAggExact false: R44, his blocks lost, the row is his
+             * record's player alone, who is not known to be the one with his nick); a named player keeps his own mass */
+            if (own && (p._lmMassUnknown || p._lmAggExact === false || (slots[0] && !slots[0].nick))) unknown.push(own);
         }
         /* an unknown mass is 0: the proportional volume does not apply (the level, as for a player without mass) */
         for (var u = 0; u < unknown.length; u++) top5.set(unknown[u]!, 0);

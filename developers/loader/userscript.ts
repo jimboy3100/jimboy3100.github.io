@@ -1,39 +1,12 @@
-// ==UserScript==
-// @name         Legend Express Agar.io Extension
-// @namespace    Legend Express Agario Mod
-// @version      1.9.7
-// @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
-// @homepage     https://jimboy3100.github.io
-// @author       Jimboy3100
-// @license      MIT
-// @icon         https://jimboy3100.github.io/LMexpress/assets/icons/CropedImage128.gif
-// @match        https://agar.io/*
-// @downloadURL  https://jimboy3100.github.io/LMexpress/LMexpress.user.js
-// @updateURL    https://jimboy3100.github.io/LMexpress/LMexpress.user.js
-// @run-at       document-start
-// @inject-into  auto
-// @grant        GM_xmlhttpRequest
-// @grant        GM.xmlHttpRequest
-// @grant        GM_registerMenuCommand
-// @grant        GM_getValue
-// @grant        GM_setValue
-// @grant        GM_deleteValue
-// @grant        GM.getValue
-// @grant        GM.setValue
-// @grant        GM.deleteValue
-// @grant        GM_addValueChangeListener
-// @grant        GM_removeValueChangeListener
-// @connect      hslo.io
-// @connect      agartool.io
-// @connect      jimboy3100.github.io
-// @connect      legendmod.ml
-// ==/UserScript==
-
 // Legend Mod by Jimboy3100
 /*MIT License*/
 
 /*
- * Legend Express loader (bootstrap controller).
+ * Legend Express loader (bootstrap controller), hosted: developers/loader/build.js writes it to
+ * LMexpress/userscript-loader.js, which the userscript LMexpress/LMexpress.user.js (1.10.0 and later, a small
+ * starter: developers/loader/userscript-stub.ts) downloads, keeps and runs with its grants (GM_*, GM). Its
+ * metadata (@grant, @connect, @version) is the starter's. Installed userscripts up to 1.9.x hold their own
+ * copy of this loader and never load this file.
  *
  * agar.io/<mode> picks what runs in place of agar.io's own page: Legend Mod's play.html (agar.io/,
  * /legendmod, /neo, /mobile and unknown paths), another page (/captcha), a userscript (/hslo,
@@ -239,10 +212,10 @@ function setLoadingText(id: string, text: string): void {
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj: LmxGmApi | null = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.7' } };
+var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.10.0' } };
 var gmXhr: LmxGmXhrFn | null = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o: LmxGmXhrRequest) { return gmObj!.xmlHttpRequest!(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.7');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.10.0');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;

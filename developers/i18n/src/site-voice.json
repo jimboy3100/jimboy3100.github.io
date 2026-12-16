@@ -176,6 +176,9 @@
   "site.voice.volume": {
     "en": "Volume"
   },
+  "site.voice.speakerVolume": {
+    "en": "Speaker volume"
+  },
   "site.voice.relayUnavailable": {
     "en": "The relay server is not connected."
   },

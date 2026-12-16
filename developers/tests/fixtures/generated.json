@@ -38,7 +38,7 @@
       "outputs": [
         "LMexpress/extension/texts.js",
         "LMexpress/extension/_locales/**",
-        "LMexpress/LMexpress.user.js",
+        "LMexpress/userscript-loader.js",
         "developers/i18n/generated/extension-texts.ts"
       ],
       "inputs": [
@@ -57,6 +57,7 @@
       "id": "loader-shared",
       "outputs": [
         "LMexpress/LMexpress.user.js",
+        "LMexpress/userscript-loader.js",
         "LMexpress/extension/content.js",
         "developers/loader/shared.js"
       ],
@@ -74,7 +75,7 @@
         "developers/loader/build.js",
         "--check"
       ],
-      "fix": "edit developers/loader/shared.ts and run: node developers/loader/build.js"
+      "fix": "edit developers/loader/shared.ts, userscript.ts or userscript-stub.ts and run: node developers/loader/build.js"
     },
     {
       "id": "skin-registry",
@@ -745,6 +746,7 @@
         "LMexpress/addons/LmAddonForDelta.user.js",
         "LMexpress/addons/VidMod.user.js",
         "LMexpress/addons/Voicechat.user.js",
+        "LMexpress/addons/legend-voice.user.js",
         "LMexpress/addons/expanding-land.user.js",
         "LMexpress/addons/gamepad.user.js",
         "LMexpress/addons/compatibility/LMAgartool.js",
@@ -1342,6 +1344,7 @@
         "LMexpress/addons/LmAddonForDelta.user.ts",
         "LMexpress/addons/VidMod.user.ts",
         "LMexpress/addons/Voicechat.user.ts",
+        "LMexpress/addons/legend-voice.user.ts",
         "LMexpress/addons/expanding-land.user.ts",
         "LMexpress/addons/gamepad.user.ts",
         "LMexpress/addons/compatibility/LMAgartool.ts",
