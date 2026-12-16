@@ -630,6 +630,7 @@ var LmVoiceCoreLib = (function () {
             this.sendSignalFn = opts.sendSignal;
             this.isRelayOnlyFn = opts.isRelayOnly;
             this.isBlockedNickFn = opts.isBlockedNick;
+            this.isPeerBlockedFn = opts.isPeerBlocked;
             var update = opts.onUpdate;
             // Every peer, mode, mute and deafen change ends in onUpdate: the speaking poll follows it.
             this.onUpdateFn = () => {
@@ -1304,11 +1305,23 @@ var LmVoiceCoreLib = (function () {
                 this.onUpdateFn();
                 return;
             }
+            this.reconcileRoster(next);
+            this.onUpdateFn();
+        }
+        /* Re-evaluates active peers against the current roster and per-peer block policy. */
+        syncPeerPolicy() {
+            if (this.mode === 'off' || !this.roster || !this.roster.active)
+                return;
+            this.reconcileRoster(this.roster);
+            this.onUpdateFn();
+        }
+        reconcileRoster(next) {
             var wanted = new Map();
             for (var i = 0; i < next.peers.length; i++) {
                 var item = next.peers[i];
-                if (item.id !== next.self)
+                if (item.id !== next.self && !(this.isPeerBlockedFn && this.isPeerBlockedFn(item))) {
                     wanted.set(item.id, item);
+                }
             }
             var existingIds = Array.from(this.peers.keys());
             for (var eIdx = 0; eIdx < existingIds.length; eIdx++) {
@@ -1357,12 +1370,21 @@ var LmVoiceCoreLib = (function () {
                     this.createPeer(peerInfo, next);
                 }
             }.bind(this));
-            this.onUpdateFn();
         }
         receive(signal, retriedStale) {
             var roster = this.roster;
             if (!roster || !roster.active || signal.epoch !== roster.epoch)
                 return;
+            if (this.isPeerBlockedFn) {
+                for (var bi = 0; bi < roster.peers.length; bi++) {
+                    var bInfo = roster.peers[bi];
+                    if (bInfo.id === signal.peer && this.isPeerBlockedFn(bInfo)) {
+                        if (this.peers.has(signal.peer))
+                            this.closePeer(signal.peer);
+                        return;
+                    }
+                }
+            }
             var peerEntry = this.peers.get(signal.peer);
             var pendingRetry = this.peerRetryTimers.get(signal.peer);
             if (!peerEntry && pendingRetry !== undefined && signal.description &&
@@ -1845,8 +1867,9 @@ var LmVoiceCoreLib = (function () {
             var peerStillPresent = null;
             if (currentRoster && currentRoster.active && this.mode !== 'off') {
                 for (var pi = 0; pi < currentRoster.peers.length; pi++) {
-                    if (currentRoster.peers[pi].id === id) {
-                        peerStillPresent = currentRoster.peers[pi];
+                    var cand = currentRoster.peers[pi];
+                    if (cand.id === id && !(this.isPeerBlockedFn && this.isPeerBlockedFn(cand))) {
+                        peerStillPresent = cand;
                         break;
                     }
                 }

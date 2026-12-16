@@ -15871,8 +15871,8 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(rdc('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdc('LMexpress/modules/voice/voice-core.js') + '\n' +
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
-            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void;
-            state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
+            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
+            state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
         const players = win['videoSkinPlayer'] as Record<string, FEl | undefined>;
@@ -16519,6 +16519,34 @@ groups.on() && (function teamRelayTransports(): void {
         const gum9 = gumCalls.length;
         check('#245 camera skins: the relay\'s TURN credentials are renewed before they expire in the camera scope (the core\'s bounded renewal), with no camera started',
             !!renewT && asks() === ask0 + 1 && gumCalls.length === gum9 && !cam!.state().sending, JSON.stringify({ renew: renewT && renewT.ms, asks: asks() - ask0 }));
+        /* #245 A01-1: per-sender media block closes the peer connection immediately, releases tracks, refuses offers/rebuilds
+         * while blocked, and reconciles back from the active roster when unblocked. */
+        const pcsBeforeBlk = FakePc.all.length;
+        const wBlk = await openJoin([['p1_60', 'Me2'], ['p2_61', 'Bob']]);
+        await flush();
+        const pcBlk = FakePc.all[pcsBeforeBlk];
+        const rBlk = mkTr('video');
+        if (pcBlk && pcBlk.ontrack) pcBlk.ontrack({ track: rBlk });
+        const kBlk = Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '';
+        const elBlk = kBlk ? players[kBlk] : null;
+        if (elBlk) { elBlk.readyState = 4; elBlk.videoWidth = 320; for (const cb of elBlk.rvfc.splice(0)) cb(); }
+        const hadKeyBeforeBlk = !!cam!.keyFor(bob) && cam!.state().peers === 1 && !!pcBlk && !pcBlk.closed;
+        cam!.setBlocked('Bob', true);
+        const pcsAtBlk = FakePc.all.length;
+        const blockedClosed = !!pcBlk && pcBlk.closed && cam!.state().peers === 0 && cam!.mesh.peers.size === 0 &&
+            cam!.keyFor(bob) === null && rBlk.listenerCount() === 0 && (cam!.state().blocked || []).indexOf('Bob') >= 0;
+        wBlk.recv(frame48(2, { epoch: (cam!.mesh as unknown as { roster?: { epoch?: string; revision?: number } }).roster?.epoch || 'c1', revision: 99, self: 'p1_60', active: true, phase: 'active', trusted: true, peers: [{ id: 'p1_60', mode: 'speak', nick: 'Me2', video: true }, { id: 'p2_61', mode: 'speak', nick: 'Bob', video: true }] }));
+        wBlk.recv(frame48(3, { epoch: 'c1', peer: 'p2_61', description: { type: 'offer', sdp: 'x' } }));
+        await flush();
+        const stayedBlocked = cam!.state().peers === 0 && FakePc.all.length === pcsAtBlk;
+        cam!.setBlocked('Bob', false);
+        await flush();
+        const unblockedPeer = cam!.state().peers === 1 && FakePc.all.length === pcsAtBlk + 1;
+        cam!.setBlocked('Bob', true);
+        cam!.setBlocked('Bob', false);
+        check('#245 camera skins (A01-1): setBlocked tears down the peer RTCPeerConnection, clears track listeners/keys, blocks roster/signal rebuilds while active, and restores cleanly on unblock',
+            hadKeyBeforeBlk && blockedClosed && stayedBlocked && unblockedPeer,
+            JSON.stringify({ hadKeyBeforeBlk, blockedClosed, stayedBlocked, unblockedPeer, st: cam!.state() }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */

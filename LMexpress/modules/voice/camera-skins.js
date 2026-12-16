@@ -104,6 +104,7 @@
     // the senders hidden in this session (by nick), for one room only (CAM-R09: a room change clears it) and at most
     // MAX_HIDDEN (the oldest go first)
     var hidden = new Set();
+    var blocked = new Set();
     var hiddenRoom = '';
     var MAX_HIDDEN = 64;
     // CAM-R09: the mute/unmute/ended listeners of each received track, removed with it (by peer)
@@ -237,6 +238,7 @@
         isRelayOnly: relayOnly,
         // no sound of camera skins: every peer's audio element stays muted
         isBlockedNick: function () { return true; },
+        isPeerBlocked: function (info) { return !!info.nick && blocked.has(info.nick); },
         onUpdate: onMeshUpdate,
         onError: function (msg) {
             if (starting)
@@ -446,7 +448,7 @@
         remoteTracks.forEach(function (track, peer) {
             var nick = peerNick(peer);
             var show = showAny && !!nick && nick !== me && inRoom.get(nick) === 1 && (mates.get(nick) || 0) <= 1 &&
-                !hidden.has(nick) && !chatMuted(nick) && track.readyState === 'live';
+                !hidden.has(nick) && !blocked.has(nick) && !chatMuted(nick) && track.readyState === 'live';
             var cam = cams.get(peer);
             if (show && (!cam || cam.track !== track)) {
                 dropCam(cam || null);
@@ -839,9 +841,10 @@
             stopCamera();
             warn(tr('lmx.cam.stoppedRoom'));
         }
-        // CAM-R09: the senders hidden in this session belong to their room
+        // CAM-R09: the senders hidden or blocked in this session belong to their room
         if (room && room.id !== hiddenRoom) {
             hidden.clear();
+            blocked.clear();
             hiddenRoom = room.id;
         }
         if (joinedRoom && (!room || room.id !== joinedRoom.id)) {
@@ -1127,15 +1130,25 @@
             })(nicks[i]);
         }
     }
+    function updateNickSet(set, nick, on) {
+        set.delete(nick);
+        if (on) {
+            set.add(nick);
+            while (set.size > MAX_HIDDEN)
+                set.delete(set.values().next().value);
+        }
+    }
     // A sender hidden (or shown again) in this session: at most MAX_HIDDEN nicks, the oldest forgotten first.
     function setHide(nick, off) {
-        hidden.delete(nick);
-        if (off) {
-            hidden.add(nick);
-            while (hidden.size > MAX_HIDDEN)
-                hidden.delete(hidden.values().next().value);
-        }
+        updateNickSet(hidden, nick, off);
         refresh();
+        render();
+    }
+    // Recipient-side media-level sender block: tears down the peer connection immediately and stops receiving media.
+    function setBlocked(nick, off) {
+        updateNickSet(blocked, nick, off);
+        refresh();
+        mesh.syncPeerPolicy();
         render();
     }
     /* ---- the page and the setting ---- */
@@ -1239,10 +1252,11 @@
             return {
                 connected: connected, sending: !!own, starting: starting, receiving: receiveWanted(),
                 room: joinedRoom ? joinedRoom.id : '', gaveUp: gaveUp, peers: mesh.peers.size,
-                shown: Array.from(byNick.keys()), hidden: Array.from(hidden)
+                shown: Array.from(byNick.keys()), hidden: Array.from(hidden), blocked: Array.from(blocked)
             };
         },
         setHidden: setHide,
+        setBlocked: setBlocked,
         mesh: mesh
     };
     window.LmCameraSkins = api;
