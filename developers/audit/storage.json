@@ -1478,7 +1478,7 @@
     },
     {
       "key": "lmx-late-noreload",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1492,7 +1492,7 @@
     },
     {
       "key": "lmx-recover",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1506,14 +1506,14 @@
     },
     {
       "key": "lmxUserCacheRecoveryPending",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
     },
     {
       "key": "lmxUserCacheReload",
-      "owner": "LMexpress/LMexpress.user.js",
+      "owner": "LMexpress/userscript-loader.js",
       "domain": "boot",
       "export": "no",
       "note": "loader recovery state (sessionStorage / localStorage of the loaders)"
@@ -1985,7 +1985,7 @@
   "dynamicAccess": {
     "changelog.html": "release notes text only (the Version 3.710 notes quote setItem(null)); the page reads no storage",
     "releases/v3710.html": "release notes text only (quotes setItem(null)); the page reads no storage",
-    "LMexpress/LMexpress.user.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
+    "LMexpress/userscript-loader.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
     "LMexpress/extension/content.js": "the extension loader's helpers over its 'lmx-' / lmExpress keys",
     "LMexpress/addons/LMTiny.user.ts": "userscript helper over its own keys",
     "LMexpress/addons/LmAddonForDelta.user.ts": "discwebhook1-2 by index",
