@@ -1298,8 +1298,11 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                             -2.5
                         ) {
                             float vLayer =
-                                -v_skinLayer -
-                                3.0;
+                                floor(
+                                    -v_skinLayer -
+                                    3.0 +
+                                    0.001
+                                );
                             vec2 vUV =
                                 clamp(
                                     v_localWorld /
@@ -1370,7 +1373,52 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
                         }
 
-`)}                        premultiplied =
+`)}                        /*
+                         * #275 Simple fill ring (Cell.draw's fill, lmVirusFill): a disc
+                         * in the stroke colour at 0.45 inside the body; its share of the
+                         * radius is 0.49 x it below the sentinel -2 (a Dying Light
+                         * virus: below -3 - its layer), 0 without it.
+                         */
+                        float lmFillE =
+                            -v_skinLayer -
+                            2.0;
+                        float lmFillR =
+                            (lmFillE < 0.75 ? lmFillE : fract(lmFillE)) /
+                            0.49 *
+                            v_radius;
+                        if (
+                            lmFillR >
+                            0.0
+                        ) {
+                            float lmFillA =
+                                0.45 *
+                                (
+                                    1.0 -
+                                    smoothstep(
+                                        lmFillR - aa,
+                                        lmFillR + aa,
+                                        radial
+                                    )
+                                ) *
+                                bodyCoverage;
+                            premultiplied =
+                                strokeRgb *
+                                lmFillA +
+                                premultiplied *
+                                (
+                                    1.0 -
+                                    lmFillA
+                                );
+                            outAlpha =
+                                lmFillA +
+                                outAlpha *
+                                (
+                                    1.0 -
+                                    lmFillA
+                                );
+                        }
+
+                        premultiplied =
                             u_virusGlowColor *
                             glowAlpha +
                             premultiplied *

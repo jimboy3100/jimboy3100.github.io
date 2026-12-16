@@ -3894,12 +3894,23 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         const uses = (src.match(/lmVirusLabel\(lmVirusMassMode\(this\.virMassShots\)/g) || []).length + '/' +
             (src.match(/lmVirusLabel\(lmVirusMassMode\(defaultmapsettings\.virMassShots\)/g) || []).length + '/' +
             (/\(\s*200\s*-\s*rawVirusMass\s*\)|cellSize < 148|this\.size < 148/.test(src) ? 'copy' : 'none');
-        eRes = rows.join(' | ') + ' | ' + fedTxt + ' ' + band + ' | ' + fills + ' | ' + uses;
+        /* the PixiJS GPU virus (render-pixi-cell-pack slot 7, _lmGlslCell): the fill's share packed below the
+         * sentinel -2 (a Dying Light virus below -3 - its layer), decoded as the shader does, in float32 */
+        const gpu = /lmVirusFill\(cell\.size, ~~\(cell\.size \* cell\.size \/ 100\), cell\._lmMotherVirus === true\) \/ cell\.size/.test(src) &&
+            /- 0\.49 \* _vFillShare/.test(src) && /\(lmFillE < 0\.75 \? lmFillE : fract\(lmFillE\)\)/.test(src);
+        let codec = true;
+        for (const layer of [-1, 0, 5, 200]) for (const f of [0, 0.25, 0.5, 1]) {
+            const v = Math.fround((layer >= 0 ? -3 - layer : -2) - 0.49 * f), e = -v - 2;
+            const share = (e < 0.75 ? e : e - Math.floor(e)) / 0.49;
+            const dl = v < -2.5, vLayer = Math.floor(-v - 3 + 0.001);
+            if (!(v < -1.5) || dl !== (layer >= 0) || (dl && vLayer !== layer) || Math.abs(share - f) > 1e-3) codec = false;
+        }
+        eRes = rows.join(' | ') + ' | ' + fedTxt + ' ' + band + ' | ' + fills + ' | ' + uses + ' | gpu ' + gpu + ',' + codec;
     } catch (e) { eRes = String(e); }
     const M = '100=7,114=6,184=1,198=0,200=0,222M=0,225M=0,250M=2';
     check('#275 one virus mass policy: Off none, Full mass raw, Shots normal down / mothercell feeds up, Simple fill ring none; bounded fills; both renderers use it (' + eRes + ')',
         eRes === M.replace(/=\d+/g, '=-1') + ' | ' + '100=100,114=114,184=184,198=198,200=200,222M=222,225M=225,250M=250' + ' | ' + M + ' | ' + M.replace(/=\d+/g, '=-1') +
-        ' | 2 true:0 | 60,123,true,true,true | 1/1/none');
+        ' | 2 true:0 | 60,123,true,true,true | 1/1/none | gpu true,true');
 }
 
 /* ---- 14. #134 Batch 1 (LM-B08, LM-B09, LM-B11, LM-B12, LM-B15, LM-B16) ---- */
