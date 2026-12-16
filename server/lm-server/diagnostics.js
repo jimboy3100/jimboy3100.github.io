@@ -982,9 +982,10 @@ function actionableLead(src, evidenceState, samples, stackSample, freezeSummary)
                 const dominates = topLoaf.ms >= Math.max(50, anonymousTaskMs * 0.25);
                 if (dominates) {
                     const isRenderPhase = topLoaf.invokerType === 'layout-only' && topLoaf.src === 'browser-render';
+                    const invPart = topLoaf.invoker ? ' ' + topLoaf.invoker : '';
                     return {
                         status: topLoaf.hostClass === 'first-party' ? 'measured-operation' : 'observed-boundary',
-                        finding: 'Browser Long Animation Frame timing measured ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + ' (invoker=' + topLoaf.invokerType + layPart + '; browser.longtask=' + Math.round(anonymousTaskMs) + ' ms).',
+                        finding: 'Browser Long Animation Frame timing measured ' + Math.round(topLoaf.ms) + ' ms at ' + topLoaf.src + fnPart + ' (invoker=' + topLoaf.invokerType + invPart + layPart + '; browser.longtask=' + Math.round(anonymousTaskMs) + ' ms).',
                         next: isRenderPhase
                             ? 'Browser style/layout/paint/compositing work blocked the frame outside JavaScript execution; check DOM layout invalidations or GPU surface flush waits.'
                             : topLoaf.hostClass === 'first-party'
@@ -2069,7 +2070,7 @@ function cleanFreezeSummary(raw) {
         const INVOKER_TYPES = ['classic-script', 'module-script', 'event-listener', 'user-callback', 'resolve-promise', 'reject-promise', 'layout-only', 'other'];
         const loafs = [];
         for (const ls of raw['loafScripts']) {
-            if (!isRecord(ls) || !onlyFields(ls, ['src', 'hostClass', 'fn', 'pos', 'invokerType', 'ms', 'styleMs']))
+            if (!isRecord(ls) || !onlyFields(ls, ['src', 'hostClass', 'fn', 'pos', 'invokerType', 'invoker', 'ms', 'styleMs']))
                 return null;
             if (typeof ls['src'] !== 'string' || !/^[a-zA-Z0-9._\/:-]{1,96}$/.test(ls['src']))
                 return null;
@@ -2080,6 +2081,11 @@ function cleanFreezeSummary(raw) {
             if (!numOk(ls['ms']))
                 return null;
             const item = { src: ls['src'], hostClass: ls['hostClass'], invokerType: ls['invokerType'], ms: ls['ms'] };
+            if (ls['invoker'] !== undefined) {
+                if (typeof ls['invoker'] !== 'string' || !/^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(ls['invoker']))
+                    return null;
+                item.invoker = ls['invoker'];
+            }
             if (ls['fn'] !== undefined) {
                 if (typeof ls['fn'] !== 'string' || !/^[A-Za-z_$][A-Za-z0-9_$.]{0,48}$/.test(ls['fn']))
                     return null;

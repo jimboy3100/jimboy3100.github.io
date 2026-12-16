@@ -123,13 +123,19 @@
                 window.catholicCalculator++
                 /* past the 10 packets a replay needs to be listed: this recording is a game now,
                  * so only it stays in memory (the playing and the saving one stay too) */
-                if (window.catholicCalculator === 11) window._lmRecKeepLatest();
+                if (window.catholicCalculator === 11) {
+                    var _rcFz1 = window.clientProfiler && window.clientProfiler.freeze, _rcTok1 = 0;
+                    try { if (_rcFz1 && (_rcFz1.diagnosticOnly || _rcFz1.on) && _rcFz1.enterScope) _rcTok1 = _rcFz1.enterScope(62, 0); } catch (eScopeRc1) { }
+                    try { window._lmRecKeepLatest(); } finally { try { if (_rcFz1 && _rcFz1.leaveScope) _rcFz1.leaveScope(_rcTok1); } catch (eScopeRc1End) { } }
+                }
                 /* all kept recordings within the memory budget, checked once per MiB from the 11th packet
                  * on (right after the keep-latest): before it this connection is no game yet (a failed
                  * connect or reconnect), and a check then freed the last game that had reached the budget */
                 if (window.catholicCalculator > 10 && !(window._lmRecSlotBytes < window._lmRecChkAt)) {
                     window._lmRecChkAt = window._lmRecSlotBytes + 1048576;
-                    window._lmRecBudgetCheck();
+                    var _rcFz2 = window.clientProfiler && window.clientProfiler.freeze, _rcTok2 = 0;
+                    try { if (_rcFz2 && (_rcFz2.diagnosticOnly || _rcFz2.on) && _rcFz2.enterScope) _rcTok2 = _rcFz2.enterScope(62, 0); } catch (eScopeRc2) { }
+                    try { window._lmRecBudgetCheck(); } finally { try { if (_rcFz2 && _rcFz2.leaveScope) _rcFz2.leaveScope(_rcTok2); } catch (eScopeRc2End) { } }
                 }
             }
             /*

@@ -99,6 +99,7 @@ interface LmDiagLoafScript {
     fn?: string;
     pos?: number;
     invokerType: LmDiagLoafInvokerType;
+    invoker?: string;
     ms: number;
     styleMs?: number;
 }

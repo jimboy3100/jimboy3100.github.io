@@ -912,6 +912,15 @@ window._lmProfilerNet = (function () {
             return s;
         return 'other';
     }
+    function sanitizeLoafInvoker(rawInvoker, invokerType) {
+        if (invokerType === 'classic-script' || invokerType === 'module-script' || invokerType === 'layout-only')
+            return undefined;
+        var s = typeof rawInvoker === 'string' ? rawInvoker.trim() : '';
+        if (!s || s.indexOf('://') >= 0)
+            return undefined;
+        s = s.replace(/\[[^\]]*\]/g, '').replace(/#[^.\s:]+/g, '').replace(/\s+/g, '');
+        return /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/.test(s) ? s : undefined;
+    }
     function loafRemember(entries) {
         if (!fzOn && !diagScopeOn)
             return;
@@ -931,7 +940,11 @@ window._lmProfilerNet = (function () {
                 if (!(sdur > 0))
                     continue;
                 var sSrc = sanitizeLoafSrc(sc.sourceURL);
-                var item = { src: sSrc.src, hostClass: sSrc.hostClass, invokerType: sanitizeLoafType(sc.invokerType), ms: r3(Math.min(300000, sdur)) };
+                var sType = sanitizeLoafType(sc.invokerType);
+                var item = { src: sSrc.src, hostClass: sSrc.hostClass, invokerType: sType, ms: r3(Math.min(300000, sdur)) };
+                var sInv = sanitizeLoafInvoker(sc.invoker, sType);
+                if (sInv)
+                    item.invoker = sInv;
                 var sfn = typeof sc.sourceFunctionName === 'string' ? sc.sourceFunctionName.trim() : '';
                 if (/^[A-Za-z_$][A-Za-z0-9_$.]{0,48}$/.test(sfn))
                     item.fn = sfn;
@@ -1067,7 +1080,8 @@ window._lmProfilerNet = (function () {
         'render-pixi-cell-pack.ts:packGeom', 'render-pixi-skin-gpu.ts:skinUploadTick',
         'render-frame.ts:underCells', 'render-frame.ts:removedCompact',
         'packet-dispatcher.ts:opLb', 'packet-dispatcher.ts:opOther',
-        'render-2d-borders-food.ts:drawFood', 'render-frame.ts:removedCells'
+        'render-2d-borders-food.ts:drawFood', 'render-frame.ts:removedCells',
+        'packet-dispatcher.ts:recCheck'
     ];
     var SC_MAX = 8192, SC_STK = 16;
     var scT0 = null, scT1 = null, scEx = null;
