@@ -5131,6 +5131,7 @@ const VIDEO_PAGE = String.raw `
          * frame draws under / over the cells (the food, the stand-in layers) */
         w.frame = function (cells, o) {
             o = o || {};
+            R._lmGlAge = (R._lmGlAge || 0) + 1;
             R._lmPixiFrameStart();
             if (o.before) o.before();
             var gate = false, ok = false, err = '';
