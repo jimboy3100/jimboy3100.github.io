@@ -178,6 +178,9 @@
                     previousAlpha;
             }
             }
+            /* no picture, only the logo: a scene that was shown is let go as without the logo
+             * (render-frame-layers.js), so it is never drawn again later (#276 A2-GFX-03) */
+            else this._lmMapBg.letGoScene();
             if (logoUrl) {
                 var logo = this._lmMapLogoPic || null;
                 if (!logo || logo._src !== logoUrl) {

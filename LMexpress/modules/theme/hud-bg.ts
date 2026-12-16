@@ -31,8 +31,8 @@
     function hudBgImage(sel: string, url: string) {
         if (window.lmHudBg) return window.lmHudBg.apply(sel, url);
         var css = typeof _lmCssUrl === 'function' ? _lmCssUrl(url) : 'none';
-        if (css !== 'none') $(sel).css('background-image', css).css({ opacity: 0.8 });
-        else $(sel).css({ 'background-image': '', opacity: '' });
+        /* #276 THEME-R01: the picture only; the panel's opacity is the HUD Transparency setting's */
+        $(sel).css('background-image', css !== 'none' ? css : '');
     }
 
     /**

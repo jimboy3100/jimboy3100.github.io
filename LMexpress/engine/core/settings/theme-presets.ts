@@ -662,6 +662,54 @@ var escapeChar = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': 
 /* ═══════════════════════════════════════════════════════════════════════════════
  * §3  DEFAULT SETTINGS
  * ═══════════════════════════════════════════════════════════════════════════════ */
+/* lm-color-value:begin */
+/* #276 THEME-R03: the one colour contract of Legend Mod. The theme import and storage (lmThemeValue), the runtime
+ * CSS (_lmCssVal), the Theme Workshop and this bridge take exactly: #RGB, #RGBA, #RRGGBB, #RRGGBBAA; a CSS colour
+ * name of LM_COLOR_NAMES (any letter case); rgb() / rgba() with three numbers 0-255 or three percentages 0-100%
+ * and an optional alpha 0-1 or 0%-100% (comma form, or space form with / before the alpha). Anything else
+ * (#12345, #1234567, notacolor, rgb(1,2), rgb(300,0,0), hsl()) is no colour: the caller keeps its current value
+ * or default and never reads it as another colour. Canonical here (the web pages and the game load no common
+ * file): node developers/loader/build.js --core copies this region into engine/core/settings/theme-presets.ts. */
+var LM_COLOR_NAMES: readonly string[] = ('transparent aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown ' +
+    'burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray ' +
+    'darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue ' +
+    'darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite ' +
+    'forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory ' +
+    'khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen ' +
+    'lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime ' +
+    'limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue ' +
+    'mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive ' +
+    'olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
+    'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue ' +
+    'slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke ' +
+    'yellow yellowgreen').split(' ');
+function lmIsColor(v: unknown): boolean {
+    if (typeof v !== 'string' || v.length > 64) return false;
+    if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return true;
+    if (/^[a-z]{3,20}$/i.test(v)) return LM_COLOR_NAMES.indexOf(v.toLowerCase()) >= 0;
+    var m = /^rgba?\(\s*([^()]*?)\s*\)$/i.exec(v);
+    if (!m) return false;
+    var body = m[1]!, parts: string[], alpha: string | undefined;
+    if (body.indexOf(',') >= 0) {
+        parts = body.split(/\s*,\s*/);
+        if (parts.length === 4) alpha = parts.pop();
+    } else {
+        var slash = body.split(/\s*\/\s*/);
+        if (slash.length > 2) return false;
+        parts = slash[0]!.split(/\s+/);
+        alpha = slash[1];
+    }
+    if (parts.length !== 3) return false;
+    var pct = /%$/.test(parts[0]!);
+    for (var i = 0; i < 3; i++) {
+        var c = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(parts[i]!);
+        if (!c || (c[2] === '%') !== pct || +c[1]! > (pct ? 100 : 255)) return false;
+    }
+    if (alpha === undefined) return true;
+    var a = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(alpha);
+    return !!a && +a[1]! <= (a[2] === '%' ? 100 : 1);
+}
+/* lm-color-value:end */
 /* Theme values as CSS custom properties: windows and modules use var(--lm-x, fallback) so they
  * follow the theme and update live when it changes. This is the one set, all on :root, written by
  * the Settings setters below (setMenu..., setHud...):
@@ -671,10 +719,11 @@ var escapeChar = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': 
  *   corners: --lm-radius (windows, panels), --lm-radius-s (their buttons, fields): Theme > HUD
  *         "Rounded corners" (hudRoundedCorners; rounded, 10px, by default), setHudCorners
  * lib/lm-theme-bridge.js uses the same names on Legend web pages.
- * Values come from imported settings, so only colour characters pass. */
+ * Values come from imported settings, so only a colour of the one colour contract (lmIsColor) passes; any other
+ * value gives the default d as it is, never a colour made of its remaining characters (#276 THEME-R03). */
 function _lmCssVal(v: unknown, d: string): string {
-    var s = String(v == null ? '' : v).replace(/[^#a-zA-Z0-9(),.%\s+-]/g, '').trim();
-    return s || d;
+    var s = String(v == null ? '' : v).trim();
+    return lmIsColor(s) ? s : d;
 }
 function _lmCssNum(v: unknown, lo: number, hi: number, d: number): number {
     /* parseFloat reads any value as its text */
@@ -986,9 +1035,10 @@ var LM_THEME_HUD_KEYS: Readonly<Record<string, string>> = Object.freeze({
     hudMinimapImage: 'minimapbckimg', hudLeaderboardImage: 'leadbimg', hudTeamboardImage: 'teambimg',
     hudScreenImage: 'canvasbimg', hudLeaderboardTitle: 'leadbtext', hudTeamboardTitle: 'teambtext'
 });
-/* A colour value as the colour boxes store it (#hex, rgb()/rgba() or a colour name): colours end
- * up in CSS and in inline style attributes of HTML strings (shop, chat, extended UI). */
-var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
+/* A colour value as the colour boxes store it (#hex, rgb()/rgba() or a colour name; lmIsColor above, generated
+ * from lib/lm-theme-bridge.ts): colours end up in CSS and in inline style attributes of HTML strings (shop, chat,
+ * extended UI). The .test(value) form the HUD, targeting and Theme Workshop callers use. */
+var LM_THEME_COLOR: { readonly test: (value: string) => boolean } = Object.freeze({ test: function (value: string): boolean { return lmIsColor(value); } });
 /* The theme fonts, the one list of the font selects (addFontBox), setFontFamily and LM_THEME_SCHEMA: key is the
  * select value ('<key>' is weight 400, '<key>-bold' 700 when bold), family the CSS family setFont stores (quoted
  * when its name is no CSS identifier, so canvas font strings and the HUD CSS take it as it is), label the

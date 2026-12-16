@@ -294,19 +294,18 @@ function lmVirusTextShown(mode) {
 }
 /* the existing normal / mother split by mass with its 201-220 hysteresis (a visual estimate, not a
  * species the protocol reports): at most 200 normal, above 220 mother, in between as it was (a
- * virus first seen in between is normal). Sets the virus's colours as before and returns the class. */
+ * virus first seen in between is normal). Sets the virus's colours from the class's current theme
+ * colours on every call (inside the band too, so a theme edit applies at once: #276 A2-GFX-04) and
+ * returns the class. */
 function lmVirusMother(cell, mass) {
-    if (mass <= LM_VIRUS_SPLIT_MASS) {
+    if (mass <= LM_VIRUS_SPLIT_MASS)
         cell._lmMotherVirus = false;
-        cell.virusColor = defaultSettings.virusColor;
-        cell.virusStroke = defaultSettings.virusStrokeColor;
-    }
-    else if (mass > 220) {
+    else if (mass > 220)
         cell._lmMotherVirus = true;
-        cell.virusColor = defaultSettings.mVirusColor;
-        cell.virusStroke = defaultSettings.mVirusStrokeColor;
-    }
-    return cell._lmMotherVirus === true;
+    var mother = cell._lmMotherVirus === true;
+    cell.virusColor = mother ? defaultSettings.mVirusColor : defaultSettings.virusColor;
+    cell.virusStroke = mother ? defaultSettings.mVirusStrokeColor : defaultSettings.virusStrokeColor;
+    return mother;
 }
 /* the number a virus of this raw mass and class shows in this mode; -1: none */
 function lmVirusLabel(mode, mass, mother) {

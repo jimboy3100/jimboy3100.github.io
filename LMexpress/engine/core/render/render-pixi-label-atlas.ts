@@ -1768,6 +1768,10 @@
                         if (shownNow - shown.at < massMu && shownNow >= shown.at) massStr = shown.txt;
                         else { shown.txt = massStr; shown.at = shownNow; }
                     }
+                } else if (this._lmMassShown) {
+                    /* unthrottled: forget the last shown text, so a later positive interval starts
+                     * from the current one and never rolls back to a superseded text (#276 A2-GFX-05) */
+                    this._lmMassShown.delete(cell);
                 }
                 /*
                  * Stack mass below nickname without any circle-chord fit.

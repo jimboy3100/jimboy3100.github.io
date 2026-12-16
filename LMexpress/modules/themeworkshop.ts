@@ -115,7 +115,8 @@
 
     /* ── Validation ── */
     var COLOR_DEFAULT = /^(#|rgba?\()/i;
-    var COLOR_VALUE = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
+    /* the one colour contract (#276 THEME-R03): the game's LM_THEME_COLOR (settings/theme-presets.js, lmIsColor) */
+    var COLOR_VALUE = { test: function (v: string): boolean { return typeof LM_THEME_COLOR !== 'undefined' && LM_THEME_COLOR.test(v); } };
     /* https only; no quotes, brackets, spaces or backslashes (the URLs end up in CSS url(...)
      * and src attributes), no user:password@ part */
     var URL_RE = /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+(?::\d{1,5})?(?:[\/?#][A-Za-z0-9\-._~%!$&*+,;=:@\/?#]*)?$/i;

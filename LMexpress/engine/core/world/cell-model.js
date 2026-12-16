@@ -1333,6 +1333,9 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                             .virusStrokeColor ||
                                         "#2ca52c";
                             }
+                            /* the visible stroke colour (dynamic Virus Colors included): the Simple
+                             * fill ring below is drawn in it, as the GPU body shader does (#276 A2-GFX-06) */
+                            var _lmVirStroke = style.strokeStyle;
                             /*
                              * Fill the SAME path constructed above.
                              */
@@ -1450,7 +1453,7 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                     style.save();
                                     style.beginPath();
                                     style.arc(this.x, this.y, _lmFillR, 0, this.pi2, false);
-                                    style.fillStyle = this.virusStroke || defaultSettings.virusStrokeColor;
+                                    style.fillStyle = _lmVirStroke;
                                     style.globalAlpha = 0.45 * value;
                                     style.fill();
                                     style.restore();

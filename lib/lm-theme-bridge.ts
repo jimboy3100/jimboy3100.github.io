@@ -78,10 +78,15 @@
     var GAME = LEGEND.concat(['https://agar.io', 'https://www.agar.io']);
     /* the longest #lm= value read (base64url characters), checked before decoding */
     var MAX_TOKEN = 4096;
-    var HEX_RE = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-    var FN_RE = /^(rgba?|hsla?)\(\s*-?[0-9.]+(deg|%)?(\s*,\s*-?[0-9.]+%?|\s+-?[0-9.]+%?){2}(\s*[,\/]\s*[0-9.]+%?)?\s*\)$/;
-    /* the CSS colour names; any other word is not a colour */
-    var NAMED = ('transparent aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown ' +
+    /* lm-color-value:begin */
+    /* #276 THEME-R03: the one colour contract of Legend Mod. The theme import and storage (lmThemeValue), the runtime
+     * CSS (_lmCssVal), the Theme Workshop and this bridge take exactly: #RGB, #RGBA, #RRGGBB, #RRGGBBAA; a CSS colour
+     * name of LM_COLOR_NAMES (any letter case); rgb() / rgba() with three numbers 0-255 or three percentages 0-100%
+     * and an optional alpha 0-1 or 0%-100% (comma form, or space form with / before the alpha). Anything else
+     * (#12345, #1234567, notacolor, rgb(1,2), rgb(300,0,0), hsl()) is no colour: the caller keeps its current value
+     * or default and never reads it as another colour. Canonical here (the web pages and the game load no common
+     * file): node developers/loader/build.js --core copies this region into engine/core/settings/theme-presets.ts. */
+    var LM_COLOR_NAMES: readonly string[] = ('transparent aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown ' +
         'burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray ' +
         'darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue ' +
         'darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite ' +
@@ -94,6 +99,33 @@
         'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue ' +
         'slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke ' +
         'yellow yellowgreen').split(' ');
+    function lmIsColor(v: unknown): boolean {
+        if (typeof v !== 'string' || v.length > 64) return false;
+        if (/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return true;
+        if (/^[a-z]{3,20}$/i.test(v)) return LM_COLOR_NAMES.indexOf(v.toLowerCase()) >= 0;
+        var m = /^rgba?\(\s*([^()]*?)\s*\)$/i.exec(v);
+        if (!m) return false;
+        var body = m[1]!, parts: string[], alpha: string | undefined;
+        if (body.indexOf(',') >= 0) {
+            parts = body.split(/\s*,\s*/);
+            if (parts.length === 4) alpha = parts.pop();
+        } else {
+            var slash = body.split(/\s*\/\s*/);
+            if (slash.length > 2) return false;
+            parts = slash[0]!.split(/\s+/);
+            alpha = slash[1];
+        }
+        if (parts.length !== 3) return false;
+        var pct = /%$/.test(parts[0]!);
+        for (var i = 0; i < 3; i++) {
+            var c = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(parts[i]!);
+            if (!c || (c[2] === '%') !== pct || +c[1]! > (pct ? 100 : 255)) return false;
+        }
+        if (alpha === undefined) return true;
+        var a = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(alpha);
+        return !!a && +a[1]! <= (a[2] === '%' ? 100 : 1);
+    }
+    /* lm-color-value:end */
     /* query values an image host may need that cannot carry a login or token */
     var PUBLIC_Q = /^(raw|v|ver|version|w|h|width|height|size|format|fm|fit|auto|quality|dpr)$/;
     var FONT_RE = /^[A-Za-z0-9 ,-]{1,64}$/;
@@ -113,9 +145,7 @@
     function plain(o: unknown): o is Record<string, unknown> { return !!o && typeof o === 'object' && !Array.isArray(o) && Object.prototype.toString.call(o) === '[object Object]'; }
     function color(v: unknown): string {
         var str = typeof v === 'string' ? v.trim() : '';
-        if (!str || str.length > 64) return '';
-        if (HEX_RE.test(str) || FN_RE.test(str)) return str;
-        return /^[a-zA-Z]{3,20}$/.test(str) && NAMED.indexOf(str.toLowerCase()) >= 0 ? str : '';
+        return lmIsColor(str) ? str : '';
     }
     /* An https image address that is safe to show: no user:pass@, no fragment, only the query values
      * in PUBLIC_Q (the rest is dropped), no quotes / brackets / spaces. '' when it cannot be made safe. */

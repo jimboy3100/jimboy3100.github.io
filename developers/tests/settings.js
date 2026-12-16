@@ -1038,6 +1038,93 @@ S.messageSound = long;
 app.saveSettings(S, 'ogarioSettings');
 check('text values in events are cut at 500 characters, the save keeps the whole text', events.length === 1 && events[0][2].length === 500 && JSON.parse(ctx.localStorage.getItem('ogarioSettings'))['messageSound'] === long);
 S.messageSound = D.messageSound;
+/* #276 THEME-R03: one strict colour contract (lmIsColor, the lm-color-value region of lib/lm-theme-bridge.ts, copied
+ * into theme-presets.ts by developers/loader/build.js --core) for the theme import / storage (lmThemeValue), the runtime
+ * CSS (_lmCssVal), the HUD / Theme Workshop test (LM_THEME_COLOR) and the web pages' theme bridge. Before it the game and
+ * the Workshop took #12345, #1234567 and any word (notacolor) the bridge refused, and _lmCssVal made a colour of the
+ * characters it kept. Run on the generated scripts: the game's copy and the bridge's own region. */
+if (groups.on()) {
+    const regionOf = (rel) => {
+        const m = /\/\* lm-color-value:begin \*\/\n([\s\S]*?)\n[ ]*\/\* lm-color-value:end \*\//.exec(fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n'));
+        return m ? m[1].split('\n').map((l) => l.trim()).join('\n') : '';
+    };
+    const bridgeRegion = regionOf('lib/lm-theme-bridge.js'), gameRegion = regionOf('LMexpress/engine/core/settings/theme-presets.js');
+    const bctx = {};
+    vm.createContext(bctx);
+    vm.runInContext(bridgeRegion, bctx, { filename: 'lm-theme-bridge.js#lm-color-value' });
+    const bridgeIs = bctx['lmIsColor'];
+    const TV = ctx.lmThemeValue;
+    const gameTest = vm.runInContext('LM_THEME_COLOR', ctx);
+    const cssVal = vm.runInContext('_lmCssVal', ctx);
+    const TSC = vm.runInContext('LM_THEME_SCHEMA', ctx);
+    const TDF = vm.runInContext('LM_THEME_DEFAULTS', ctx);
+    const colorKeys = Object.keys(TSC).filter((k) => { const r = TSC[k]; return !!r && typeof r === 'object' && !Array.isArray(r) && r.color === true; });
+    const key = colorKeys.indexOf('menuMainColor') >= 0 ? 'menuMainColor' : colorKeys[0];
+    const valid = ['#123456', '#ffaa', '#fff', '#ff0000ff', '#ABCDEF', 'red', 'Transparent', 'rebeccapurple', 'rgba(0,0,0,0.4)', 'rgba(0, 0, 0, .5)',
+        'rgb(255,255,255)', 'rgb(100%,0%,50%)', 'rgba(10%, 20%, 30%, 50%)', 'rgb(0 0 0 / 50%)', 'rgb(12 34 56)', 'rgba(1,2,3,1)', 'rgb(0,0,0,0.25)'];
+    const invalid = ['#12345', '#1234567', 'notacolor', '#ggg', '#', 'rgb(1,2)', 'rgb(300,0,0)', 'rgba(0,0,0,2)', 'rgba(0,0,0,150%)', 'rgb(10%,0,0)',
+        'rgb(0,0,0,)', 'rgb(0 0 0 / 1 / 2)', 'rgb(-1,0,0)', 'rgb(0,0,0', 'rgb(0;0;0)', 'hsl(0,0%,0%)', 'url(x)', 'red;color:blue', 'currentcolor', '', ' #fff'];
+    const bad = [];
+    for (const v of valid) {
+        if (!bridgeIs(v))
+            bad.push('bridge refuses ' + v);
+        if (!gameTest.test(v))
+            bad.push('LM_THEME_COLOR refuses ' + v);
+        if (TV(key, v) !== v)
+            bad.push('lmThemeValue refuses ' + v);
+        if (cssVal(v, 'D') !== v)
+            bad.push('_lmCssVal refuses ' + v);
+    }
+    for (const v of invalid) {
+        if (bridgeIs(v))
+            bad.push('bridge takes ' + v);
+        if (gameTest.test(v))
+            bad.push('LM_THEME_COLOR takes ' + v);
+        /* ' #fff' is trimmed by the import (lmAssetAddress) and by the runtime CSS: a valid colour there */
+        if (v !== ' #fff' && TV(key, v) !== undefined)
+            bad.push('lmThemeValue takes ' + v + ' (stored or imported: the default stays)');
+        if (v !== ' #fff' && cssVal(v, 'D') !== 'D')
+            bad.push('_lmCssVal makes ' + J(cssVal(v, 'D')) + ' of ' + v + ' (expected the default)');
+    }
+    const badDefaults = colorKeys.filter((k) => typeof TDF[k] === 'string' && TDF[k] !== '' && !gameTest.test(TDF[k]));
+    const tw = fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8');
+    const twOwn = /COLOR_VALUE = \//.test(tw) || !/LM_THEME_COLOR\.test\(v\)/.test(tw);
+    check('#276 THEME-R03 one strict colour contract: game import / storage, runtime CSS, HUD / Theme Workshop test and web theme bridge agree (valid #RGB/#RGBA/#RRGGBB/#RRGGBBAA, CSS names, rgb()/rgba() with alpha; #12345, #1234567, notacolor, malformed rgb() refused, the default stays); the game\'s copy equals the bridge\'s region; every colour default passes', bridgeRegion !== '' && bridgeRegion === gameRegion && typeof bridgeIs === 'function' && bad.length === 0 && badDefaults.length === 0 && !twOwn && colorKeys.length > 10, J({ bad, badDefaults, twOwn, same: bridgeRegion === gameRegion, colorKeys: colorKeys.length }));
+    /* #276 A2-GFX-06 / A2-GFX-07 (comment 7757982529): the valid alpha forms the contract takes draw with their alpha.
+     * The native grid uniform kept alpha 1 for #RGBA / #RRGGBBAA and the Expanding Land map parser refused #RGBA
+     * (white); both now read the one full-RGBA owner _lmPixiRgba. The real generated methods, hex inputs (no canvas). */
+    const rd = (f) => sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/' + f), 'utf8'), f);
+    const pctx = rd('render-2d-pixi-ctx.js'), pworld = rd('render-pixi-world.js'), pland = rd('render-pixi-land-pack.js'), pgate = rd('render-scene-gate.js');
+    const rds = { gridColor: '#ffffff' };
+    const gctx = { Math, Number, String, Map, isFinite, parseInt, defaultSettings: rds, LM: { mapMinX: 0, mapMinY: 0, mapMaxX: 1000, mapMaxY: 1000 } };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    vm.runInContext(rd('../boot/runtime-globals.js').symbol('_lmColorIntCache') + '\n' + rd('../boot/runtime-globals.js').symbol('lmColorInt'), gctx);
+    const RD = vm.runInContext('({' + [pctx.symbol('_lmPixiRgba'), pworld.symbol('parseWebGLOverlayColor'), pworld.symbol('_lmGlColorInt'), pgate.symbol('_lmGridGlView'),
+        pworld.symbol('_lmGridUniforms'), pland.symbol('_legendWorldMapParseRGBA')].join(',\n') + '})', gctx);
+    Object.assign(RD, { scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0 });
+    const r3 = (a) => a ? a.map((n) => Math.round(n * 1000) / 1000).join(',') : 'null';
+    const gfxBad = [];
+    for (const [css, want] of [['#ff0000', '1,0,0,1'], ['#ff000080', '1,0,0,0.502'], ['#f008', '1,0,0,0.533'], ['#ff000000', '1,0,0,0'], ['#f000', '1,0,0,0'],
+        ['#1234', '0.067,0.133,0.2,0.267'], ['#11223344', '0.067,0.133,0.2,0.267']]) {
+        rds['gridColor'] = css;
+        const U = RD._lmGridUniforms();
+        const el = RD._legendWorldMapParseRGBA(css, '#ffffff', 1), elHalf = RD._legendWorldMapParseRGBA(css, '#ffffff', 0.5);
+        if (r3(RD._lmPixiRgba(css)) !== want)
+            gfxBad.push('owner ' + css + ' ' + r3(RD._lmPixiRgba(css)));
+        if (!U || r3(U.color) !== want)
+            gfxBad.push('grid ' + css + ' ' + r3(U && U.color));
+        if (r3(el) !== want)
+            gfxBad.push('EL ' + css + ' ' + r3(el));
+        if (Math.abs(elHalf[3] - el[3] / 2) > 1e-9)
+            gfxBad.push('EL multiplier once ' + css);
+    }
+    /* an unreadable colour: the fallback (EL) and the opaque white fallback (grid), the owner's cache is not changed */
+    rds['gridColor'] = '#12345';
+    const Ubad = RD._lmGridUniforms(), elBad = RD._legendWorldMapParseRGBA('#12345', '#ff0000', 1);
+    RD._legendWorldMapParseRGBA('#f008', '#ffffff', 0.5);
+    check('#276 A2-GFX-06/07 valid #RGBA / #RRGGBBAA colours keep their alpha in the native grid uniform and the Expanding Land map colour (one full-RGBA owner, EL alpha multiplier applied once); an unreadable one takes its fallback', gfxBad.length === 0 && r3(Ubad && Ubad.color) === '1,1,1,1' && r3(elBad) === '1,0,0,1' && r3(RD._lmPixiRgba('#f008')) === '1,0,0,0.533', J({ gfxBad, Ubad: r3(Ubad && Ubad.color), elBad: r3(elBad) }));
+}
 groups.at('controls');
 // ── S10 session overrides (setting-writer.js lmSettingsOverride / lmSettingsClearOverrides, STATE-10)
 if (groups.on()) {
@@ -10592,6 +10679,72 @@ if (groups.on()) {
     const allOk = Object.keys(results).every((k) => Object.values(results[k]).every(Boolean));
     check('#212 failed reads: Practice, gamepad, Theme Workshop, touch prefs and layouts, Director, analytics, small tools, notifications, history-badges, HUD pictures, chat media and notes keep the stored data after a failed read (old save, failed load, refused save, load, save, reload), and write once nothing is stored', helperOk && allOk, J({ helperOk, results }));
 }
+/* #276 THEME-R01: a HUD picture (leaderboard, Team list, minimap) leaves the panel's opacity to HUD Transparency
+ * (setHudTransparency's stylesheet rule): both picture paths, the owner (history-badges.js lmHudBg: picture on, a
+ * failed fetch and its retry, off) and the fallback of hud-bg.js (jQuery, no lmHudBg), set background-image only. */
+{
+    const cssUrl = (u) => (typeof u === 'string' && u.trim() ? 'url("' + u.trim() + '")' : 'none');
+    const SELS = ['#leaderboard-hud', '#top5-hud', '#minimap-hud'];
+    /* the owner: its own block of the generated history-badges.js, with inert elements and pictures */
+    const hbSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8');
+    const block = (/^window\.lmHudBg = \(function \(\) \{[\s\S]*?^\}\)\(\);$/m.exec(hbSrc) || [''])[0];
+    const els = {};
+    SELS.forEach((s) => { els[s] = { style: { backgroundImage: '', opacity: '0.3' } }; });
+    const imgs = [];
+    const timers = [];
+    const c = {
+        Object, Math, _lmCssUrl: cssUrl, getComputedStyle: (e) => e.style,
+        document: { querySelector: (s) => els[s] || null },
+        Image: function () { this.onload = null; this.onerror = null; this.src = ''; imgs.push(this); },
+        setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { },
+        localStorage: { getItem: () => null }
+    };
+    c['window'] = c;
+    c['addEventListener'] = () => { };
+    vm.createContext(c);
+    vm.runInContext(block, c);
+    const hud = c['lmHudBg'];
+    const ops = () => SELS.map((s) => els[s].style.opacity).join();
+    const owner = { block: !!block && !!hud };
+    if (hud) {
+        SELS.forEach((s) => hud.apply(s, 'https://img.example/' + s.slice(1) + '.png'));
+        owner['on'] = SELS.every((s) => els[s].style.backgroundImage === 'url("https://img.example/' + s.slice(1) + '.png")') && ops() === '0.3,0.3,0.3';
+        imgs.forEach((i) => i.onerror && i.onerror());
+        timers.splice(0).forEach((f) => f());
+        imgs.forEach((i) => i.onload && i.onload());
+        owner['failedRetried'] = imgs.length === 6 && ops() === '0.3,0.3,0.3' && !!els['#minimap-hud'].style.backgroundImage;
+        SELS.forEach((s) => hud.apply(s, ''));
+        owner['off'] = SELS.every((s) => els[s].style.backgroundImage === '') && ops() === '0.3,0.3,0.3';
+    }
+    /* the fallback: hud-bg.js with no lmHudBg (its jQuery path) */
+    const calls = [];
+    const jq = (sel) => {
+        const o = { length: 1, css(a, b) { calls.push([sel, b === undefined ? a : { [String(a)]: b }]); return o; } };
+        return o;
+    };
+    const c2 = { console, JSON, String, Object, RegExp, _lmCssUrl: cssUrl, lmT: (k) => k, lmUtil: { lsGet: () => null, lsSet: () => true, lsWritable: () => true } };
+    c2['window'] = c2;
+    c2['$'] = c2['jQuery'] = jq;
+    c2['lmWinGet'] = (k) => c2['_w_' + k];
+    c2['lmWinSet'] = (k, v) => { c2['_w_' + k] = v; };
+    vm.createContext(c2);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/hud-bg.js'), 'utf8'), c2);
+    const hudBgImage = c2['LM'].theme.hudBgImage;
+    const noOpacity = () => calls.every((x) => !/opacity/.test(JSON.stringify(x[1])));
+    hudBgImage('#minimap-hud', 'https://img.example/m.png');
+    const fbOn = calls.some((x) => x[0] === '#minimap-hud' && JSON.stringify(x[1]) === J({ 'background-image': 'url("https://img.example/m.png")' })) && noOpacity();
+    calls.length = 0;
+    hudBgImage('#minimap-hud', '');
+    const fbOff = calls.some((x) => x[0] === '#minimap-hud' && JSON.stringify(x[1]) === J({ 'background-image': '' })) && noOpacity();
+    /* with the owner present the fallback hands over to it */
+    let delegated = '';
+    c2['lmHudBg'] = { apply: (s, u) => { delegated = s + ' ' + u; } };
+    calls.length = 0;
+    hudBgImage('#top5-hud', 'https://img.example/t.png');
+    const fbDelegates = delegated === '#top5-hud https://img.example/t.png' && calls.length === 0;
+    const fallback = { on: fbOn, off: fbOff, delegates: fbDelegates };
+    check('#276 THEME-R01: HUD pictures leave the panel opacity to HUD Transparency: lmHudBg (history-badges.js) and the hud-bg.js fallback set background-image only (picture on, failed fetch and retry, off)', Object.values(owner).every(Boolean) && Object.keys(owner).length === 4 && Object.values(fallback).every(Boolean), J({ owner, fallback, ops: ops() }));
+}
 /* #212 two tabs of the site: the real loadSettings / saveSettings, loadThemeSettings / saveThemeSettings and
  * loadHotkeys / _lmCommitBindings of two tabs (two contexts) over one storage. A tab writes only what it
  * changed since it last read or wrote the store: changes of different keys both stay, the same key changed in
@@ -12607,7 +12760,7 @@ if (groups.on()) {
     };
     tw['window'] = tw;
     vm.createContext(tw);
-    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'), tpS.symbol('lmThemeWrite'), tpS.symbol('lmThemeMirror'),
+    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('LM_COLOR_NAMES'), tpS.symbol('lmIsColor'), tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'), tpS.symbol('lmThemeWrite'), tpS.symbol('lmThemeMirror'),
         ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
@@ -12837,6 +12990,17 @@ if (groups.on()) {
     const bad = rows.filter((r) => !r.ok);
     const kinds = ctls.reduce((a, c) => { a[c.kind] = (a[c.kind] || 0) + 1; return a; }, {});
     check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame', ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
+    /* #276 THEME-R02: the Custom Cursor is set on the page root and inherited, never forced on every element, so
+     * the feature cursors (Multibox roster grip move, HUD Editor move/grab, Director text, minimap crosshair,
+     * links, resizers) keep theirs; text fields keep the text cursor; no cursor chosen writes no rule */
+    {
+        const keepCur = ds['customCursor'];
+        const cursorCss = (v) => { ds['customCursor'] = v; delete sheets['cursorCSS']; S['setCustomCursor'].call(S); return sheets['cursorCSS'] || ''; };
+        const on = cursorCss('https://cdn.example/cur.cur'), off = cursorCss('');
+        ds['customCursor'] = keepCur;
+        check('#276 THEME-R02: the Custom Cursor goes on html (inherited) without !important or a * rule, text fields keep the text cursor, no cursor chosen = no rule', on.indexOf('html{cursor:url("https://cdn.example/cur.cur"), auto}') === 0 && !/!important/.test(on) && !/(^|[},])\s*\*/.test(on) &&
+            /textarea[^{]*\{cursor:auto\}/.test(on) && off === '', J({ on, off }));
+    }
     /* owner 2026-12-14 ("did you make the background of teamboard/leaderboard/minimap more dark than it was? this is a
      * mistake"): the Team list, leaderboard and minimap boxes keep their background as it was. The one HUD background
      * rule is the theme's: setHudColors gives .hud, .hud-b, .hud-c and the emoji picker the HUD colour (default theme

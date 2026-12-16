@@ -8,8 +8,9 @@
  *   node developers/loader/build.js            write them
  *   node developers/loader/build.js --check    exit 1 when one is out of date (nothing written)
  *   node developers/loader/build.js --core     copy the lm-loader bootstrap and lm-required-failure regions of
- *     engine/core/loader/feature-loaders.ts into the other .ts loaders, and the lm-script-policy region of
- *     modules/boot/inline/boot-screen.ts into LMexpress.ts and shared.ts (then build-typescript.js --write, build.js)
+ *     engine/core/loader/feature-loaders.ts into the other .ts loaders, the lm-script-policy region of
+ *     modules/boot/inline/boot-screen.ts into LMexpress.ts and shared.ts and the lm-color-value region of
+ *     lib/lm-theme-bridge.ts into engine/core/settings/theme-presets.ts (then build-typescript.js --write, build.js)
  *   node developers/loader/build.js --core --check   exit 1 when a .ts copy or a core-loader output is stale
  * After a change of content.js, rebuild the extension packages: node developers/tools/packaging/extension-zip.js */
 const fs = require("fs");
@@ -297,34 +298,46 @@ function buildCoreSources(read = readRepo) {
         if (text !== old)
             out[rel] = text;
     }
-    const policy = policyRegion(norm(read(POLICY_SOURCE_OWNER)), POLICY_SOURCE_OWNER);
-    for (const rel of POLICY_SOURCE_TARGETS) {
-        const old = out[rel] !== undefined ? out[rel] : norm(read(rel));
-        const at = policyRegion(old, rel);
-        const body = policy.lines.map((line) => line ? at.indent + line : line).join('\n');
-        const text = old.slice(0, at.start) + body + (body ? '\n' : '') + old.slice(at.end);
-        if (text !== norm(read(rel)))
-            out[rel] = text;
-        else
-            delete out[rel];
+    for (const copy of REGION_COPIES) {
+        const canonical = indentedRegion(norm(read(copy.owner)), copy.owner, copy.name);
+        for (const rel of copy.targets) {
+            const old = out[rel] !== undefined ? out[rel] : norm(read(rel));
+            const at = indentedRegion(old, rel, copy.name);
+            const body = canonical.lines.map((line) => line ? at.indent + line : line).join('\n');
+            const text = old.slice(0, at.start) + body + (body ? '\n' : '') + old.slice(at.end);
+            if (text !== norm(read(rel)))
+                out[rel] = text;
+            else
+                delete out[rel];
+        }
     }
     return out;
 }
 /* #253 ROOT-A10-01: the one declaration of required, recoverable and optional scripts (lmScriptPolicy) is the
- * lm-script-policy region of the boot screen; LMexpress.ts and the loaders' ordered runner hold copies of it,
- * re-indented to their place. lines: the body without its indentation; start / end: the body's bounds. */
+ * lm-script-policy region of the boot screen; LMexpress.ts and the loaders' ordered runner hold copies of it.
+ * #276 THEME-R03: the one colour contract (lmIsColor) is the lm-color-value region of the web pages' theme bridge
+ * (a script the game does not load); theme-presets.ts holds the game's copy. Copies are re-indented to their place. */
 const POLICY_SOURCE_OWNER = 'LMexpress/modules/boot/inline/boot-screen.ts';
 const POLICY_SOURCE_TARGETS = ['LMexpress/LMexpress.ts', 'developers/loader/shared.ts'];
-function policyRegion(src, rel) {
-    const re = /^( *)\/\* lm-script-policy:begin \*\/\n([\s\S]*?)^\1\/\* lm-script-policy:end \*\/$/m;
+const COLOR_SOURCE_OWNER = 'lib/lm-theme-bridge.ts';
+const COLOR_SOURCE_TARGETS = ['LMexpress/engine/core/settings/theme-presets.ts'];
+const REGION_COPIES = [
+    { name: 'lm-script-policy', owner: POLICY_SOURCE_OWNER, targets: POLICY_SOURCE_TARGETS },
+    { name: 'lm-color-value', owner: COLOR_SOURCE_OWNER, targets: COLOR_SOURCE_TARGETS }
+];
+/* lines: the body of region `name` without its indentation; start / end: the body's bounds. */
+function indentedRegion(src, rel, name) {
+    const begin = '/* ' + name + ':begin */', end = '/* ' + name + ':end */';
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+    const re = new RegExp('^( *)' + esc(begin) + '\\n([\\s\\S]*?)^\\1' + esc(end) + '$', 'm');
     const m = re.exec(src);
-    if (!m || src.split('/* lm-script-policy:begin */').length !== 2 || src.split('/* lm-script-policy:end */').length !== 2)
-        throw new Error(rel + ': expected one lm-script-policy region');
+    if (!m || src.split(begin).length !== 2 || src.split(end).length !== 2)
+        throw new Error(rel + ': expected one ' + name + ' region');
     const indent = m[1], body = m[2].replace(/\n$/, '');
-    const start = m.index + indent.length + '/* lm-script-policy:begin */\n'.length;
+    const start = m.index + indent.length + begin.length + 1;
     const lines = body ? body.split('\n').map((line) => {
         if (line && line.indexOf(indent) !== 0)
-            throw new Error(rel + ': lm-script-policy line not indented as its markers');
+            throw new Error(rel + ': ' + name + ' line not indented as its markers');
         return line.slice(indent.length);
     }) : [];
     return { indent, start, end: start + m[2].length, lines };
