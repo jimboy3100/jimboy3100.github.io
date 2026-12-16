@@ -166,7 +166,7 @@
                 if (fadeProxy && typeof _lmMbOwnLive === 'function' && _lmMbOwnLive(fadeProxy) &&
                     LM.indexedCells[fadeProxy.id] === fadeProxy) {
                     this._lmFadeLook = { skin: fadeProxy.skin, targetNick: fadeProxy.targetNick,
-                        color: fadeProxy.color, _lmProfileSkin: fadeProxy._lmProfileSkin,
+                        color: fadeProxy.color, _lmProfileSkin: fadeProxy._lmProfileSkin, _lmSrvSkin: fadeProxy._lmSrvSkin,
                         isPlayerCell: true, isPlayerCellMulti: true,
                         bodyColor: lmOwnBodyColor(this) || fadeProxy.color };
                 }

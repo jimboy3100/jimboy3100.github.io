@@ -1741,8 +1741,37 @@
             }
             return true;
         },
+        /* #276 SKIN-R11: the PanicAtDisco effect's paint (Cell.drawSpecialSkinDancer) puts its video under the
+         * player's skin entry (and the own skin URL for the own nick): what each held before is kept here, once
+         * per effect binding, and given back when the binding goes (_lmSetSpfxSlot) */
+        _lmDancerNote(nick, mapKey) {
+            var owned = this._lmDancerOwned || (this._lmDancerOwned = Object.create(null) as NonNullable<LmApplication['_lmDancerOwned']>);
+            var rec = owned[nick] || (owned[nick] = { keys: Object.create(null) as Record<string, string | undefined>, own: undefined, ownSet: false });
+            if (!Object.prototype.hasOwnProperty.call(rec.keys, mapKey)) rec.keys[mapKey] = this.customSkinsMap[mapKey];
+            if (!rec.ownSet && typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick === nick) {
+                rec.own = ogarcopythelb.skinURL;
+                rec.ownSet = true;
+            }
+        },
+        _lmDancerRetire(nick) {
+            var owned = this._lmDancerOwned, rec = owned ? owned[nick] : undefined;
+            if (!owned || !rec) return;
+            delete owned[nick];
+            /* the video drawSpecialSkinDancer (cell-model.js) writes */
+            var url = 'https://dkyriak.github.io/VideoFloRidaLow.mp4', map = this.customSkinsMap;
+            for (var mk in rec.keys) {
+                /* a value another owner wrote since stays */
+                if (map[mk] !== url) continue;
+                var pv = rec.keys[mk];
+                if (pv === undefined) delete map[mk]; else map[mk] = pv;
+            }
+            if (rec.ownSet && typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.skinURL === url) {
+                ogarcopythelb.skinURL = rec.own || '';
+            }
+        },
         _lmSetSpfxSlot(nick, eff) {
             if (!nick || nick === '__proto__') return;
+            if ((!eff || eff.split(';').indexOf('PanicAtDisco') < 0) && typeof this._lmDancerRetire === 'function') this._lmDancerRetire(nick);
             var sp = typeof SpecialEffectPlayers !== 'undefined' ? SpecialEffectPlayers : null;
             var anim = typeof animatedskins !== 'undefined' ? animatedskins : null;
             var animPart = '';

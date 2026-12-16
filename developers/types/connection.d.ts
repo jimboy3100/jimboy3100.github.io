@@ -1230,6 +1230,8 @@ interface LmConnection {
     untranslateX(x: number): number;
     untranslateY(x: number): number;
     vanillaskins(y: string | null | undefined, g: string | null | undefined, cellColor?: string | null | undefined): void;
+    /* #276 SKIN-R13: the name's skin observation goes when the removed skin id prevSkin gave it */
+    _lmSeenRetire(y: string, cellColor: string | null | undefined, prevSkin: string): void;
     _lmVanillaResolver(): LmVanillaSkinResolverCache;
     _lmNameVanillaSkin(y: string): LmNameVanillaSkin | null;
     /* LMexpress/engine/core/world/world-init.ts */

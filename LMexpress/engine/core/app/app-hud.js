@@ -812,7 +812,8 @@
             }
             if (!p.nick)
                 return '';
-            var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true);
+            /* still (#276 SKIN-R09): a video is passed over for the next picture with Video skins on too */
+            var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true, false, null, true);
             var url = key ? this._lmTeamSkinUrl(key) : '';
             return url && !this._lmSkinIsVideo(url) ? url : '';
         },

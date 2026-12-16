@@ -240,7 +240,7 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmJellyFromRaw: number | undefined;
     _lmOwnProxy: LmCell | null | undefined;
     _lmCanonId: number | undefined;
-    _lmFadeLook: { skin: string | null; targetNick: string; color: string | null; _lmProfileSkin: boolean | undefined; isPlayerCell: boolean; isPlayerCellMulti: boolean; bodyColor: string | null } | null;
+    _lmFadeLook: { skin: string | null; targetNick: string; color: string | null; _lmProfileSkin: boolean | undefined; _lmSrvSkin?: string | null | undefined; isPlayerCell: boolean; isPlayerCellMulti: boolean; bodyColor: string | null } | null;
     _lmNickW: number | undefined;
     _lmNickH: number | undefined;
     _lmNickR: number | undefined;
@@ -701,6 +701,8 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
             let tempcolor: LmCell['color'], node2: string, c: number;
             if (LM.gameMode !== ":party") {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    /* #276 SKIN-R11: what it replaces comes back when the effect goes (_lmSetSpfxSlot) */
+                    if (typeof application._lmDancerNote === 'function') application._lmDancerNote(this.targetNick, this.targetNick);
                     application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
                     node2 = application.customSkinsMap[this.targetNick]
                     if (ogarcopythelb.nick === this.targetNick) {
@@ -712,6 +714,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
             }
             else {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick + this.color] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    if (typeof application._lmDancerNote === 'function') application._lmDancerNote(this.targetNick, this.targetNick + this.color);
                     application.customSkinsMap[this.targetNick + this.color] = "https://dkyriak.github.io/VideoFloRidaLow.mp4"
                     node2 = application.customSkinsMap[this.targetNick + this.color]
                     if (ogarcopythelb.nick === this.targetNick) {
@@ -1168,7 +1171,9 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                 /* One identity rule for the painter and removed-fade resource preflight. */
                 var lk = this._lmOwnProxy || this._lmFadeLook || this;
                 return (lk._lmProfileSkin && !lk.skin) ? null :
-                    application.customSkinKey(lk.targetNick, lk.color, lk.skin, false, !!(lk.isPlayerCell || lk.isPlayerCellMulti));
+                    application.customSkinKey(lk.targetNick, lk.color, lk.skin, false, !!(lk.isPlayerCell || lk.isPlayerCellMulti),
+                        /* #276 SKIN-R05: the server's skin, when the profile skin may not show */
+                        lk._lmProfileSkin ? lk._lmSrvSkin : null);
             },
             /* draw's Canvas2D paint (a GPU-drawn cell: only what goes around its GPU body) */
             this.paint = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (this: LmCell, style: CanvasRenderingContext2D, cellMoved?: boolean): void {

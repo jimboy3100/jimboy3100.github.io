@@ -351,6 +351,9 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
             let tempcolor, node2, c;
             if (LM.gameMode !== ":party") {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    /* #276 SKIN-R11: what it replaces comes back when the effect goes (_lmSetSpfxSlot) */
+                    if (typeof application._lmDancerNote === 'function')
+                        application._lmDancerNote(this.targetNick, this.targetNick);
                     application.customSkinsMap[this.targetNick] = "https://dkyriak.github.io/VideoFloRidaLow.mp4";
                     node2 = application.customSkinsMap[this.targetNick];
                     if (ogarcopythelb.nick === this.targetNick) {
@@ -361,6 +364,8 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
             }
             else {
                 if (defaultmapsettings.videoSkins && this.targetNick && application.customSkinsMap[this.targetNick + this.color] !== "https://dkyriak.github.io/VideoFloRidaLow.mp4") {
+                    if (typeof application._lmDancerNote === 'function')
+                        application._lmDancerNote(this.targetNick, this.targetNick + this.color);
                     application.customSkinsMap[this.targetNick + this.color] = "https://dkyriak.github.io/VideoFloRidaLow.mp4";
                     node2 = application.customSkinsMap[this.targetNick + this.color];
                     if (ogarcopythelb.nick === this.targetNick) {
@@ -907,7 +912,9 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                 /* One identity rule for the painter and removed-fade resource preflight. */
                 var lk = this._lmOwnProxy || this._lmFadeLook || this;
                 return (lk._lmProfileSkin && !lk.skin) ? null :
-                    application.customSkinKey(lk.targetNick, lk.color, lk.skin, false, !!(lk.isPlayerCell || lk.isPlayerCellMulti));
+                    application.customSkinKey(lk.targetNick, lk.color, lk.skin, false, !!(lk.isPlayerCell || lk.isPlayerCellMulti), 
+                    /* #276 SKIN-R05: the server's skin, when the profile skin may not show */
+                    lk._lmProfileSkin ? lk._lmSrvSkin : null);
             },
             /* draw's Canvas2D paint (a GPU-drawn cell: only what goes around its GPU body) */
             this.paint = /** @this {LmCell} @param {CanvasRenderingContext2D} style @param {boolean} [cellMoved] */ function (style, cellMoved) {

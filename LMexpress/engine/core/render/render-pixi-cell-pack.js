@@ -953,7 +953,7 @@ ${add(`                    if (lm3dVir) {
             /* MB-R02: a cell with _lmProfileSkin and no skin URL explicitly chose no skin;
              * skip the nick-based lookup to prevent inheriting another player's skin */
             (_lk._lmProfileSkin && !_lk.skin) ? null :
-                application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
+                application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti), _lk._lmProfileSkin ? _lk._lmSrvSkin : null));
             if (!skinUrl) {
                 return result;
             }
@@ -2095,7 +2095,7 @@ ${add(`                    if (lm3dVir) {
                     var skinUrl = lmWorldSkinKey(cell, 
                     /* MB-R02: empty profile skin = no skin; skip nick-based fallback */
                     (_lk._lmProfileSkin && !_lk.skin) ? null :
-                        application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti)));
+                        application.customSkinKey(_lk.targetNick, _lk.color, _lk.skin, false, !!(_lk.isPlayerCell || _lk.isPlayerCellMulti), _lk._lmProfileSkin ? _lk._lmSrvSkin : null));
                     if (skinUrl && noSkins) {
                         /* the backend has no skin layers yet (PixiJS, before P2) */
                         if (_pxSlotCell) {

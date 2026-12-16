@@ -801,7 +801,10 @@
                 if (typeof this._lmTouchSkin === 'function') this._lmTouchSkin(/** @type {string} */ ((skinKeyUrl || skinUrl) as string));
                 this.targetSkinURL = /** @type {string} */ ((skinUrl) as string);
                 this._targetRequestedSkin = '';
-            } else if (skinUrl && cachedSkin && !cachedSkin._failed) {
+            } else if (skinUrl && cachedSkin && !cachedSkin._failed && cachedSkin.complete !== false &&
+                (cachedSkin.naturalWidth || cachedSkin.width || 0) > 0) {
+                /* #276 SKIN-R10: ready, as the team list asks (_lmTeamboardSkinSrc): a picture still loading is
+                 * no source (the pending branch below waits for loadSkin) */
                 var readySrc = /** @type {string} */ ((skinKeyUrl) as string);
                 if (imgEl.attr('src') !== readySrc) {
                     imgEl.attr('src', readySrc);

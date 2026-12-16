@@ -606,7 +606,11 @@
                 p.setColor('', '');
                 list.push(p);
             }
-            if (p.nick !== m.nick) { p.nick = m.nick; p.skinID = m.nick; }
+            if (p.nick !== m.nick) {
+                /* #276 SKIN-R02: the old name's entries of the skin given here go; giveSkin gives it to the new name */
+                if (p._lmAtSkin) { dropNickSkin(a, p.nick, p.color || '#000000', p._lmAtSkin); p._lmAtSkin = ''; }
+                p.nick = m.nick; p.skinID = m.nick;
+            }
             giveSkin(a, p, m, false);
             if (m.alive && m.hasPos) {
                 /* the player's frame turned into ours (team-frames.js); as sent while not found */
@@ -629,6 +633,9 @@
         for (i = list.length - 1; i >= 0; i--) {
             var id = list[i].id;
             if (typeof id === 'string' && id.indexOf(KEY) === 0 && !want[id]) {
+                /* #276 SKIN-R02: a player who left (or the bridge closed) keeps no skin given here under his name */
+                var gone = list[i]!;
+                if (gone._lmAtSkin) dropNickSkin(a, gone.nick, gone.color || '#000000', gone._lmAtSkin);
                 list.splice(i, 1);
                 /* the selected player left the team list: the target clears at once, as readPlayerRemove does
                  * (owner 2026-12-14: no skin of a player who is not on the list) */

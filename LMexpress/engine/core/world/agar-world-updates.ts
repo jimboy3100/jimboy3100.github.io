@@ -993,9 +993,25 @@
                     if (!accountPresent && _lmId.accKnown) { accountID = _lmId.acc; accountPresent = true; }
                 }
             }
-            if (skin || namePresent) {
+            /* #276 SKIN-R13: a skin-only record of a cell we have is that player's skin too: the name skin
+             * observations (nickSkinSeen) take it under the cell's server name and colour; an explicit empty
+             * skin retires the observation its previous skin id gave (_lmSeenRetire) */
+            var vsName = name, vsNamed = namePresent, vsColor = color;
+            var exCell = skin !== null && !(extendedFlags & 1) ? this.indexedCells[id] : undefined;
+            if (exCell && !vsNamed) {
+                var exName = exCell._lmSrvName !== undefined ? exCell._lmSrvName : (exCell.name || exCell.targetNick || '');
+                if (exName) {
+                    vsName = exName; vsNamed = true;
+                    if (!vsColor) vsColor = exCell._lmRawColor !== undefined ? exCell._lmRawColor : (exCell.color || null);
+                }
+            }
+            if (skin || vsNamed) {
                 if (legendmod && legendmod.gameMode && legendmod.gameMode != ":teams") {
-                    this.vanillaskins(name, skin, color);
+                    if (skin === '' && exCell && vsName) {
+                        var exSkin = exCell._lmProfileSkin ? exCell._lmSrvSkin : exCell.skin;
+                        if (exSkin) this._lmSeenRetire(vsName, vsColor, exSkin);
+                    }
+                    this.vanillaskins(vsName, skin, vsColor);
                 }
             }
             // MultiOgar / LegacyProtocol (protocols 6-10): flag 0x40 and 0x80 come AFTER color/skin/name in byte stream
