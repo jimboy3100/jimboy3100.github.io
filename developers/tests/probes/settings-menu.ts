@@ -66,13 +66,16 @@
   if (!$('#legend #imgUrl').is(':visible') && $('#legend').is(':visible')) fail.push('main banner fields hidden');
   // the moved field still works: stored and shown on the game view, then put back
   try {
-    const cbOld = window.lmStore.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
+    const cbOld = window.lmStore.getItem('canvasbimg');
     $('#canvasPicture').val('https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png');
     window.setcanvasbgname!();
-    if (window.lmStore.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
-    if (cbOld === null) window.lmStore.removeItem('canvasbimg'); else window.lmStore.setItem('canvasbimg', cbOld);
+    const bgTarget = $('#legendmod-render-background');
+    const bgCss = bgTarget.length ? String(bgTarget.css('background-image'))
+      : String((document.getElementById('lm-screen-image-css') || { textContent: '' }).textContent);
+    if (window.lmStore.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || bgCss.indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
     $('#canvasPicture').val(cbOld || '');
-    $('#canvas').css('background-image', cbBg);
+    window.setcanvasbgname!();
+    if (cbOld === null) window.lmStore.removeItem('canvasbimg'); else window.lmStore.setItem('canvasbimg', cbOld);
   } catch (e) { fail.push('screen image check: ' + e); }
   // cell animations in Animation, once each (the developer console is switched in the diagnostics window: probe perf-devconsole)
   ([['suckAnimation', 'animationGroup']] as const).forEach((p) => {
