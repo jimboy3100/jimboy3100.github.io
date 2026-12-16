@@ -285,8 +285,8 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   Mass text (#141 item 3) is laid out every frame from a glyph atlas (`_lmMassGlyphDraw`,
   `_lmMassGlyph`): each character of `0123456789.kMx=` in the mass font, colours and stroke is
   rastered once into the label atlas (text cache entries), one quad per character by its advance
-  width, the stroke rasters of a text before its fills; so the value shown is always the current
-  one (`massUpdateInterval` still holds a value that long). A text with other characters, or a
+  width, the stroke rasters of a text before its fills; ordinary mass labels keep a 150 ms default cadence
+  (`massUpdateInterval` overrides it when positive); virus counters keep their existing timing. A text with other characters, or a
   stroked one under a text alpha below 1, keeps its own raster per cell (`_lmMassTexture`, budget
   `lmMassTexDue`).
   Fonts that finish loading (`window._lmFontRev`, one `loadingdone` listener in `runtime-globals.js`)
