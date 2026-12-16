@@ -4258,6 +4258,23 @@ async function runRest(): Promise<void> {
             armed === 2 && !!last && last.finished && last.done === 2, { armed, updates });
     }
 
+    {
+        const ast = sourceAst.symbols(rd('LMexpress/modules/shop/shop-uploader.js'), 'shop-uploader.js');
+        const calls: string[] = [];
+        const ctx = {
+            save() { calls.push('save'); }, beginPath() { calls.push('begin'); },
+            arc(x: number, y: number, r: number) { calls.push([x, y, r].join(',')); },
+            strokeStyle: '', lineWidth: 0, stroke() { calls.push(this.strokeStyle + ':' + this.lineWidth); }, restore() { calls.push('restore'); }
+        };
+        const c = vm.createContext({Math});
+        vm.runInContext(ast.symbol('paintEmbeddedBorder'), c);
+        const paint = c['paintEmbeddedBorder'] as (ctx: unknown, hex: string) => void;
+        paint(ctx, ''); const unchanged = calls.length === 0;
+        paint(ctx, '#123456');
+        check('embedded artwork ring: ordinary image unchanged, selected RGB ring remains inside the 512px circular crop',
+            unchanged && calls.join('|') === 'save|begin|256,256,234|#123456:28|restore' && 234 + 28 / 2 < 256, {calls});
+    }
+
     /* #146 LM-MED-UPLOAD-INTENT: the real _newSkinJob, processAndFormatModal and handleEncodedPNG8 of
      * shop-uploader.js. The job is the selection's from the moment it is chosen: an older image that
      * decodes or encodes later, an older image's load error, or an image chosen before Clear never sets
@@ -4268,15 +4285,21 @@ async function runRest(): Promise<void> {
         type Img = { src: string; crossOrigin?: string; onload: (() => void) | null; onerror: (() => void) | null };
         const imgs: Img[] = [];
         const encodes: Array<{ src: string; resolve: (v: unknown) => void }> = [];
-        const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : () => jq), apply: () => jq });
+        const jq: unknown = new Proxy(function () { }, { get: (_t, k) => (k === 'length' ? 0 : k === 'val' ? () => '#FFFF00' : () => jq), apply: () => jq });
+        const previewDraws: string[] = [], revoked: string[] = [];
+        let urlSeq = 0;
+        const imageCanvas = { width: 0, height: 0, getContext: () => ({clearRect() {}, drawImage(i: Img) {previewDraws.push(i.src);}}) };
         const uctx = vm.createContext({
             console: { log() { }, warn() { }, error() { } }, Promise, Object, String, Uint8Array,
-            $: jq, document: { getElementById: () => ({ width: 0, height: 0, getContext: () => ({}) }) },
+            $: jq, document: { getElementById: () => imageCanvas },
+            Blob, setTimeout, clearTimeout,
+            URL: {createObjectURL: () => 'blob:preview' + (++urlSeq), revokeObjectURL: (url: string) => revoked.push(url)},
             Image: function (this: Img) { this.src = ''; this.onload = null; this.onerror = null; imgs.push(this); },
             encodeSkinWithinLimit: (_c: unknown, img: Img) => new Promise((resolve) => { encodes.push({ src: img.src, resolve }); })
         }) as vm.Context & Record<string, unknown>;
         uctx['window'] = uctx;
-        vm.runInContext('var processed = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
+        vm.runInContext('var processed = null, _skinImageSelection = null; function _setProcessed(b) { processed = b; } function _getProcessed() { return processed; }\n' +
+            'var embedChoice = ""; function skinImageBorderChoice() { return embedChoice; }\n' +
             'function validateAgarPNG8() { return { valid: true, paletteEntries: 4 }; } function lmSkinMaxPngBytes() { return 1e9; }\n' +
             'function _syncState() { } function _t(k) { return k; } function _theme() { return {}; }\n' +
             upAst.symbol('_newSkinJob') + '\n' + upAst.symbol('handleEncodedPNG8') + '\n' + upAst.symbol('processAndFormatModal'), uctx, { filename: 'shop-uploader.js#select' });
@@ -4300,6 +4323,24 @@ async function runRest(): Promise<void> {
         const cleared = buf();
         check('#146 LM-MED-UPLOAD-INTENT: the skin buffer Save uploads is the latest choice\'s (A then B: ' + ab + ', E then D\'s error: ' + de + ', C then Clear: ' + cleared + ')',
             ab === 'B' && de === 'E' && cleared === 'null');
+        // No paid buffer until the actual encoded PNG preview is decoded;
+        // a superseded preview is revoked but cannot draw or replace a newer image.
+        uctx['embedChoice'] = '#123456';
+        pick('F'); img('F').onload!(); await enc('F');
+        const beforePreview = buf();
+        img('blob:preview1').onload!();
+        for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r));
+        const firstPreview = buf();
+        pick('G'); img('G').onload!(); await enc('G');
+        const stalePreview = img('blob:preview2');
+        uctx['embedChoice'] = '';
+        pick('H'); img('H').onload!(); await enc('H');
+        stalePreview.onload!();
+        for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r));
+        check('embedded artwork ring: encoded PNG preview gates paid buffer; stale preview cannot draw or replace current image',
+            beforePreview === 'null' && firstPreview === 'F' && buf() === 'H' &&
+            previewDraws.join() === 'blob:preview1' && revoked.join() === 'blob:preview1,blob:preview2',
+            {beforePreview, firstPreview, final: buf(), previewDraws, revoked});
     }
 
     /* #146 LM-ECON-01: the real application.openPotion (app-skin-upload.js) and the opcode 125 handler
@@ -6831,12 +6872,15 @@ async function runRest(): Promise<void> {
             return api;
         };
         (fq as unknown as { trim(s: string): string }).trim = (s: string) => String(s).trim();
+        const borderCanvas = {};
+        const embedOption = {checked: false};
         const mCtx: Record<string, unknown> = {
             $: fq, String, Object, console: { log() { }, warn() { }, error() { } },
             t: { tc2: '#cccccc' }, esc: (s: unknown) => String(s), _sdEscHtml: (k: string) => k,
             _msg: (_t: string, k: string) => k, _getProcessed: () => new Uint8Array([1]), _syncState() { },
             toastr: { warning: (m: string) => { warns.push(m); }, error() { } },
-            document: { activeElement: null, getElementById: () => null }
+            document: { activeElement: null, getElementById: (id: string) => id === 'legendSkinEmbedBorder' ? embedOption : id === 'legendCanvasModal' ? borderCanvas : null },
+            _skinImageSelection: null, _lmSkinEncodeJobId: 7
         };
         mCtx['window'] = Object.assign(mCtx, {
             core: { proxyMobileData: true }, toastr: mCtx['toastr'],
@@ -6844,7 +6888,7 @@ async function runRest(): Promise<void> {
         });
         vm.createContext(mCtx);
         let ran = mA > 0 && mB > mA && sA > 0 && sB > sA;
-        try { if (ran) vm.runInContext(modalSrc.slice(mA, mB) + '\n' + upSrc.slice(sA, sB + 12), mCtx); } catch (e) { ran = false; }
+        try { if (ran) vm.runInContext(sourceAst.symbols(upSrc, 'shop-uploader.js').symbol('skinImageBorderChoice') + '\n' + modalSrc.slice(mA, mB) + '\n' + upSrc.slice(sA, sB + 12), mCtx); } catch (e) { ran = false; }
         const hex = el('#legendSkinColorHex'), canon = el('#legendSkinColorModal'), picker = el('.legendSkinColor-picker');
         const type = (v: string) => { hex.value = v; (hex.on['input'] || []).forEach((f) => f.call(hex)); };
         const click = () => (el('#legendSaveBtnModal').on['click'] || []).forEach((f) => f.call(el('#legendSaveBtnModal')));
@@ -6886,6 +6930,25 @@ async function runRest(): Promise<void> {
             h1 === '#FF5733/#FF5733' && h2 === '#FFFF00/#FFFF00/#FFFF00' && h3 === '#000001/#000001' && h4 === '#12/true/lmx.sd.hexInvalid/#000001' &&
             uploads.slice(before).join() === '#FF5733,#000001',
             { h1, h2, h3, h4, uploads: uploads.slice(before) });
+        // An embedded ring is explicit, never a global metadata conversion, and
+        // a stale/mismatched preparation cannot proceed to a paid upload.
+        type('#123456'); embedOption.checked = true;
+        const beforeEmbed = uploads.length;
+        click();
+        const missing = uploads.length === beforeEmbed && warns[warns.length - 1] === 'lmx.sd.applyImageBorderFirst';
+        mCtx['_skinImageSelection'] = {job: 7, canvas: borderCanvas, border: '#123456'};
+        click();
+        const prepared = uploads.length === beforeEmbed + 1 && uploads[uploads.length - 1] === '#000001';
+        type('#ABCDEF'); click();
+        const recolour = uploads.length === beforeEmbed + 1;
+        embedOption.checked = false; click();
+        const restore = uploads.length === beforeEmbed + 1;
+        mCtx['_skinImageSelection'] = {job: 7, canvas: borderCanvas, border: ''};
+        click();
+        const ordinary = uploads.length === beforeEmbed + 2 && uploads[uploads.length - 1] === '#ABCDEF';
+        check('embedded artwork border: explicit preparation required, near-black metadata only for the matching ring, ordinary upload unchanged',
+            ran && missing && prepared && recolour && restore && ordinary, {missing, prepared, recolour, restore, ordinary});
+
     }
 
     /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
