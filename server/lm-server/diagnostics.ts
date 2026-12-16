@@ -982,13 +982,13 @@ function cleanSettingsSnapshot(raw: unknown, allowExtended = false): CleanSettin
       const e = raw['overrides'][k];
       if (!/^[a-zA-Z][a-zA-Z0-9_]{0,47}$/.test(k) || !isRecord(e) || !onlyFields(e, ['owner', 'forced', 'user', 'lock'])) return null;
       if (typeof e['owner'] !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(e['owner'])) return null;
-      const fc = cleanSettingsMap({ v: e['forced'] }, 1);
-      if (!fc || fc['v'] === undefined) return null;
-      const item: { owner: string; forced: CleanSettingPrimitive; user?: CleanSettingPrimitive; lock?: boolean } = { owner: e['owner'], forced: fc['v'] };
+      const fc = cleanSettingsMap({ [k]: e['forced'] }, 1);
+      if (!fc || fc[k] === undefined) return null;
+      const item: { owner: string; forced: CleanSettingPrimitive; user?: CleanSettingPrimitive; lock?: boolean } = { owner: e['owner'], forced: fc[k] };
       if (e['user'] !== undefined) {
-        const u = cleanSettingsMap({ v: e['user'] }, 1);
-        if (!u || u['v'] === undefined) return null;
-        item.user = u['v'];
+        const u = cleanSettingsMap({ [k]: e['user'] }, 1);
+        if (!u || u[k] === undefined) return null;
+        item.user = u[k];
       }
       if (e['lock'] !== undefined) {
         if (typeof e['lock'] !== 'boolean') return null;
@@ -1763,9 +1763,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
               if (inc.state) nextMeta['state'] = inc.state;
               if (inc.decision) nextMeta['decision'] = inc.decision;
               if (b.settings) nextMeta['settings'] = b.settings;
-              else if (prevMeta['settings']) nextMeta['settings'] = prevMeta['settings'];
               if (batchConfigHash) nextMeta['configHash'] = batchConfigHash;
-              else if (prevMeta['configHash']) nextMeta['configHash'] = prevMeta['configHash'];
             }
             db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
           } else if (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion) {
@@ -2509,7 +2507,12 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       if (++minute.n > REPORTS_PER_MINUTE) { addMeta('rateLimited', 1); return { status: 503, body: { error: 'busy' } }; }
       if (limited(perAddress, addressKey(req.ip), REPORTS_PER_ADDRESS)) { addMeta('rateLimited', 1); return { status: 429, body: { error: 'too many reports' } }; }
       const clean = validateBatch(req.body);
-      if (typeof clean === 'string') { addMeta('rejected', 1); return { status: 400, body: { error: 'invalid report' } }; }
+      if (typeof clean === 'string') {
+        addMeta('rejected', 1);
+        return { status: 400, body: clean === 'schema version'
+          ? { error: 'unsupported schema', supportedSchema: SCHEMA_VERSION }
+          : { error: 'invalid report', reason: clean === 'configuration' || clean === 'settings' ? clean : 'validation' } };
+      }
       const res = ingest(clean);
       /* #254 BGI-R13: what was kept and what a full store could not take (counted in the summary, overflowIncidents) */
       return { status: 202, body: { ok: true, duplicate: res.duplicate, stored: res.stored, overflow: res.overflow } };

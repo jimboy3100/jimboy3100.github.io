@@ -489,8 +489,9 @@
                          * map to the bottom-right of where they are. */
                         for (; c < _lmTeam.length; c++) {
                             /* an AgarTool / Agarbot.ovh player whose frame is not known yet: no dot at a guessed,
-                             * perhaps mirrored place (owner report 2026-12-14); its team list row stays */
-                            if (_lmTeam[c]._lmNoDot)
+                             * perhaps mirrored place (owner report 2026-12-14); its team list row stays. No dot without
+                             * an observed place either: _lmTgSeen, the rule the team list's sector shares */
+                            if (!this._lmTgSeen(_lmTeam[c]))
                                 continue;
                             /* Expanding Land: Legend Mod teammates send getPlayerX() (playerX + mapOffsetX),
                              * which is already in the own dot's frame, so they need no margin (adding
