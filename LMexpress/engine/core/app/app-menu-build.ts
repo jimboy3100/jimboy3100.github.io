@@ -587,6 +587,8 @@
             /* the merge timer is in Merging, the potions in Macros (#226) */
             this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType");
+            /* what the mothercell feeds are (#275): a note is a tooltip (owner 2026-12-15), here the row's */
+            $('#virMassType').closest('.lm-choice-box').attr({ title: lmT('settings.virMassTypeTip'), 'data-i18n-title': 'settings.virMassTypeTip' });
             this.addSliderBox(".massGroup", "massUpdateInterval");
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
