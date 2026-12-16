@@ -3966,6 +3966,8 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         agCtx.run('lmDiagCode("shop.purchase-failed", "server", undefined, { stage: "purchase", outcome: "server-refused", obj: "shop", code: 7 })');
         agCtx.run('lmDiagCode("world.illegal-step", "bad-pair", { stage: "idle-to-open" }, { stage: "step", outcome: "forbidden", obj: "main", applied: "no" })');
         agCtx.run('lmNoteErrorGroup("resource", "", "https://i.imgur.com/SyntheticSecret99.png", 0, "", "IMG", Date.now())');
+        agCtx.run('lmNoteErrorGroup("error", "ext boom", "chrome-extension://abcdef/x.js", 1, "", "", Date.now())');
+        agCtx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", closeCode: 1006, clean: "no", origin: "remote-or-net", server: "agario", gameMode: "ffa", endpointKind: "agar-ws", tokenState: "present", authOk: "no", reconnWhy: "same-server", dcReason: 12, world: "yes", tries: 2, max: 8, openS: 0, openMs: 91, lastRxOp: 255, lastSubOp: 16, lastTxOp: 102, net: "online", vis: "visible", ren: "webgl2", pver: 23, clientVer: 31129, hadErr: "no", hs: ["tx254", "tx255", "rx241", "key-ok", "world"] })');
         const agWire = JSON.parse((agCtx.run('lmDiagBuild()') as { body: string }).body) as { incidents: Array<Record<string, unknown>> };
         const agDb = new DatabaseSync(':memory:');
         const agSrv = mod.createDiagnostics(agDb, { adminKey: 'k', now: () => agCtx.clock });
@@ -3978,20 +3980,27 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         const dcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'deltio.captcha', fn: '', text: '' })) as { lead?: { finding: string } } | null;
         const spView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'shop.purchase-failed', fn: 'server', text: '' })) as { lead?: { finding: string } } | null;
         const ilView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.illegal-step', fn: 'bad-pair', text: '' })) as { lead?: { finding: string } } | null;
+        const wcView = agSrv.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' })) as { evidence?: Array<{ ev: Record<string, unknown> }>; lead?: { status: string; finding: string } } | null;
+        const extView = agSrv.view(mod.incidentId({ kind: 'error', cls: 'ext', src: 'extension', fn: '', text: '' })) as { lead?: { status: string; finding: string } } | null;
+        const imgView = agSrv.view(mod.incidentId({ kind: 'resource', cls: 'resource', src: 'img', fn: 'external', text: '' })) as { lead?: { status: string; finding: string } } | null;
         const resImg = agWire.incidents.find((x) => x['kind'] === 'resource' && x['src'] === 'img');
-        check('Agile cross-instance diagnostics: perf.long-task attribution, loader assetClass/hostClass, packet prev opcodes, login/voice leads, and external resource host class survive cleanly without leaking URLs',
+        check('Agile cross-instance diagnostics: perf.long-task attribution, loader assetClass/hostClass, packet prev opcodes, world reconnWhy/dcReason/authOk/lastSubOp, ext/img leads, and external resource host class survive cleanly without leaking URLs',
             agPost.status === 202 &&
             ltView?.evidence?.[0]?.ev['ltAttr'] === 'cross-origin' && ltView?.evidence?.[0]?.ev['ltContainer'] === 'iframe' && ltView?.evidence?.[0]?.ev['ltSource'] === 'external' &&
             /cross-origin\/iframe \(external\)/.test(ltView?.lead?.finding || '') &&
             lfView?.evidence?.[0]?.ev['assetClass'] === 'banned-list' && lfView?.evidence?.[0]?.ev['hostClass'] === 'first-party' && /obj=bannedUid.*assetClass=banned-list/.test(lfView?.lead?.finding || '') &&
             wpView?.evidence?.[0]?.ev['opPrev'] === 255 && wpView?.evidence?.[0]?.ev['opPrev2'] === 64 && /prev=255/.test(wpView?.lead?.finding || '') &&
+            wcView?.evidence?.[0]?.ev['reconnWhy'] === 'same-server' && wcView?.evidence?.[0]?.ev['dcReason'] === 12 && wcView?.evidence?.[0]?.ev['authOk'] === 'no' && wcView?.evidence?.[0]?.ev['lastSubOp'] === 16 &&
+            /reconnWhy=same-server, dcReason=12, authOk=no, lastTxOp=102, lastRxOp=255\/16, clientVer=31129/.test(wcView?.lead?.finding || '') &&
+            extView?.lead?.status === 'observed-boundary' && /browser extension script/.test(extView?.lead?.finding || '') &&
+            imgView?.lead?.status === 'observed-boundary' && /by=host-imgur/.test(imgView?.lead?.finding || '') &&
             /provider=google, reason=popup-blocked/.test(lgView?.lead?.finding || '') &&
             /errName=NotReadableError, errReason=device-busy/.test(vcView?.lead?.finding || '') &&
             /type=6/.test(dcView?.lead?.finding || '') &&
             /result code=7/.test(spView?.lead?.finding || '') &&
             /applied=no/.test(ilView?.lead?.finding || '') &&
             String(resImg?.['ctx'] || '').includes('by=host-imgur') && !JSON.stringify(agWire).includes('SyntheticSecret99'),
-            { status: agPost.status, ltEv: ltView?.evidence?.[0]?.ev, ltLead: ltView?.lead, lfLead: lfView?.lead, wpLead: wpView?.lead, lgLead: lgView?.lead, vcLead: vcView?.lead, resCtx: resImg?.['ctx'] });
+            { status: agPost.status, ltEv: ltView?.evidence?.[0]?.ev, ltLead: ltView?.lead, lfLead: lfView?.lead, wpLead: wpView?.lead, wcLead: wcView?.lead, extLead: extView?.lead, imgLead: imgView?.lead, lgLead: lgView?.lead, vcLead: vcView?.lead, resCtx: resImg?.['ctx'] });
     } catch (errA) {
         check('Agile cross-instance diagnostics ran', false, String(errA && (errA as Error).stack || errA));
     }

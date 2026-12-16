@@ -25,6 +25,7 @@
             this._lmLastWorldUpdate = 0;
             this.lastPacketReceived = this.lastValidPacket = 0;
             this._lmLastRxOp = undefined;
+            this._lmLastRxSubOp = undefined;
             this._lmLastTxOp = undefined;
             if (window.drawRender) {
                 drawRender._lmStallLogged = 0;
@@ -168,7 +169,13 @@
             /* the closed life and pre-reset diagnostic snapshot, read before hooks/resets clear them */
             var _lmClosedAlive = !!this.play;
             /* Freeze reset and synchronous cleanup hooks must not erase or age the closing socket's evidence. */
-            var _lmCloseAt = Date.now(), _lmCloseRx = this._lmLastRxOp, _lmCloseTx = this._lmLastTxOp;
+            var _lmCloseAt = Date.now(), _lmCloseRx = this._lmLastRxOp, _lmCloseSubOp = this._lmLastRxSubOp, _lmCloseTx = this._lmLastTxOp;
+            var _lmCloseDcRec = this._lmLastDisconnect || window._lmLastDisconnect;
+            var _lmCloseDcReason = (_lmCloseDcRec && typeof _lmCloseDcRec.reason === 'number' && Number.isFinite(_lmCloseDcRec.reason) &&
+                (!_lmCloseDcRec.connectSeq || _lmCloseDcRec.connectSeq === closeSeq) &&
+                (!_lmCloseDcRec.ws || _lmCloseDcRec.ws === lastWs) &&
+                (_lmCloseAt - (_lmCloseDcRec.time || 0)) < 15000)
+                ? Math.max(0, Math.min(999, Math.floor(_lmCloseDcRec.reason))) : -1;
             var _lmCloseVisAt = window._tabShownAt;
             var _lmCloseLastWorld = this._lmLastWorldUpdate || 0;
             var _lmCloseOpenAt = this._connOpenTime || 0;
@@ -345,6 +352,19 @@
                 var _lmGameMode = typeof window.lmDiag === 'object' && window.lmDiag && typeof window.lmDiag.gameMode === 'function' ? window.lmDiag.gameMode(this) : 'custom';
                 var _lmEndpoint = _lmRoomWs ? 'el-room' : _isPrivateServer ? 'custom-ws' : 'agar-ws';
                 var _lmTokenSt = !this.connectionIntegrity ? 'na' : (this.accessTokenSent || (_lmM && _lmM.accessToken)) ? 'present' : 'none';
+                var _lmAuthOk = !this.connectionIntegrity ? 'na' : this.loginConfirmed === true ? 'yes' : 'no';
+                var _lmRawWhy = _lmPrivateRecovery ? (this._reconnAttempts ? 'private' : 'initial') : (_lmM && _lmM.reconnectReason ? String(_lmM.reconnectReason) : '');
+                var _lmReconnWhy = !_lmRawWhy || _lmRawWhy === 'initial' ? 'initial'
+                    : _lmRawWhy === 'private' ? 'private'
+                    : _lmRawWhy === 'unexpected-disconnect-same-server' ? 'same-server'
+                    : _lmRawWhy === 'unexpected-disconnect' ? 'new-server'
+                    : /realm/i.test(_lmRawWhy) ? 'realm'
+                    : /party/i.test(_lmRawWhy) ? 'party'
+                    : /version|client|protocol/i.test(_lmRawWhy) ? 'version'
+                    : /online|network/i.test(_lmRawWhy) ? 'network'
+                    : /region|country/i.test(_lmRawWhy) ? 'region'
+                    : /play/i.test(_lmRawWhy) ? 'play'
+                    : 'other';
                 _lmConnEv = {
                     phase: _closePhase,
                     close: _lmCloseCls,
@@ -354,6 +374,8 @@
                     gameMode: _lmGameMode,
                     endpointKind: _lmEndpoint,
                     tokenState: _lmTokenSt,
+                    authOk: _lmAuthOk,
+                    reconnWhy: _lmReconnWhy,
                     world: _lmCloseLastWorld && (!_lmCloseOpenAt || _lmCloseLastWorld >= _lmCloseOpenAt) ? 'yes' : 'no',
                     tries: Math.max(0, Math.min(99, Number(this._reconnAttempts) || _lmMasterSockFails || _lmMasterTries || 0)),
                     max: _lmSockMax,
@@ -402,7 +424,9 @@
                 if (_lmCloseOpenAt) _lmConnEv['openMs'] = Math.max(0, Math.min(300000, Math.round(_lmNowMs - _lmCloseOpenAt)));
                 if (_lmCloseVisAt) _lmConnEv['visAgeMs'] = Math.max(0, Math.min(300000, _lmNowMs - _lmCloseVisAt));
                 if (typeof _lmCloseRx === 'number' && _lmCloseRx >= 0 && _lmCloseRx <= 255) _lmConnEv['lastRxOp'] = Math.floor(_lmCloseRx);
+                if (typeof _lmCloseSubOp === 'number' && _lmCloseSubOp >= 0 && _lmCloseSubOp <= 255) _lmConnEv['lastSubOp'] = Math.floor(_lmCloseSubOp);
                 if (typeof _lmCloseTx === 'number' && _lmCloseTx >= 0 && _lmCloseTx <= 255) _lmConnEv['lastTxOp'] = Math.floor(_lmCloseTx);
+                if (_lmCloseDcReason >= 0) _lmConnEv['dcReason'] = _lmCloseDcReason;
                 if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 if (_lmCloseHist && _lmCloseHist.length) _lmConnEv['attemptHist'] = _lmCloseHist;
