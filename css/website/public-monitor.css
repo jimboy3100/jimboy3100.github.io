@@ -139,6 +139,10 @@ html.lm-web-dark .lm-monitor :is(input,select) {color-scheme:dark;}
 .lm-monitor .stat-card .label {margin-inline-end:40px;margin-inline-start:0;}
 .lm-monitor .lm-live-mode-row strong {font-variant-numeric:tabular-nums;white-space:nowrap;}
 .lm-monitor .lm-world-map-scroll {scrollbar-gutter:stable;}
+.lm-monitor .lm-bugs-json-wrap {margin:12px 0;padding:10px 12px;border:1px solid var(--lmweb-line);border-radius:10px;background:var(--lmweb-subtle);}
+.lm-monitor .lm-bugs-json-wrap summary {display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:600;}
+.lm-monitor .lm-bugs-json-copy {padding:4px 10px;border:1px solid var(--lmweb-line);border-radius:6px;background:var(--lmweb-panel);color:var(--lmweb-ink);font:inherit;font-size:12px;cursor:pointer;}
+.lm-monitor .lm-bugs-json {margin:10px 0 0;padding:10px;max-height:360px;overflow:auto;border-radius:8px;background:var(--lmweb-panel);border:1px solid var(--lmweb-line);font-size:12px;line-height:1.45;white-space:pre-wrap;word-break:break-word;}
 @media(max-width:650px){
     .lm-monitor .skin-thumb {width:30px;height:30px;}
     .lm-monitor :is(thead th,tbody td) {padding:8px 10px;}

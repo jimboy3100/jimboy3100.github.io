@@ -373,7 +373,7 @@ function senderContext(): SenderCtx {
         run: (code: string): unknown => vm.runInContext(code, ctx)
     };
     const ctx: Record<string, unknown> = {
-        Math, Number, String, JSON, Object, Array, Uint8Array, Promise, Date: { now: () => s.clock },
+        Math, Number, String, JSON, Object, Array, Uint8Array, Promise, Error, Date: { now: () => s.clock },
         navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 SyntheticNick42', onLine: true },
         location: { host: 'www.legendmod.ml', hostname: 'www.legendmod.ml' }, OgVer: '3.999',
         localStorage: { getItem: (k: string) => (k in storage ? storage[k] : null), setItem: (k: string, v: string) => { storage[k] = String(v); }, removeItem: (k: string) => { delete storage[k]; } },
@@ -395,7 +395,7 @@ function senderContext(): SenderCtx {
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
-        'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
+        'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCaptureCodeCallSite', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src: string[] = [];
@@ -1482,6 +1482,52 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             J(afterClear.counts) === J(['—', '—', '—']) && afterClear.status === '' &&
             retriedDetail && mbFields.includes('Close code / attempt / next step') && !dtFields.includes('Close code / attempt / next step'),
             JSON.stringify({ afterClear, retriedDetail, mbFields, dtFields }));
+
+        /* #264 DCE-18 Monitor checks: complete sanitized diagnostic JSON dossier + Copy JSON + schema/missing-field visibility */
+        const detFieldsWithCode = (() => {
+            g.onUnauthorized();
+            g.onAuthorized();
+            return pend.length;
+        })();
+        pend[detFieldsWithCode - 1]!.res({
+            incidents: [{ ...inc('dce18', 9), kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', at: ['LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose'], stateDto: { subject: 'world', scope: 'affected-owner', life: 'playing', cfgAutoResp: 'on', cfgRender: 'webgl2' }, serverSchemaVersion: 2, reportSchema: 2, sampleBuild: '3.71', producer: 'LMexpress/engine/core/world/ws-lifecycle.js onClose' }],
+            summary: { incidents: 1, linked: 0, schemaVersion: 2, minSchemaVersion: 1, diagnosticsRevision: 'dce-18' }
+        });
+        await flush();
+        rows()[0]!.click();
+        pend[pend.length - 1]!.res({
+            incident: { ...inc('dce18', 9), kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', at: ['LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose'], stateDto: { subject: 'world', scope: 'affected-owner', life: 'playing', cfgAutoResp: 'on', cfgRender: 'webgl2' }, serverSchemaVersion: 2, reportSchema: 2, sampleBuild: '3.71', producer: 'LMexpress/engine/core/world/ws-lifecycle.js onClose' },
+            schemaVersion: 2, minSchemaVersion: 1, diagnosticsRevision: 'dce-18', audit: [{ at: 1000, action: 'delete', detail: 'synthetic' }]
+        });
+        await flush();
+        const dce18Json = JSON.parse(byId('lm-bugs-json').textContent || '{}') as {
+            provenance?: { serverSchemaVersion?: number; reportSchema?: number; diagnosticsRevision?: string };
+            stack?: { kind?: string; frames?: string[] };
+            state?: Record<string, string>;
+            settings?: Record<string, string>;
+            audit?: unknown[];
+        };
+        const dce18Labels = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
+        let copiedText = '';
+        (mctx['navigator'] as { clipboard?: { writeText(t: string): Promise<void> } } | undefined);
+        mctx['navigator'] = { clipboard: { writeText: (t: string) => { copiedText = t; return Promise.resolve(); } } };
+        byId('lm-bugs-json-copy').click();
+        await flush();
+        check('#264 DCE-18 Monitor Bugs: displays schema provenance, detection-site stack, explicit missing reasons, complete sanitized JSON dossier and Copy JSON',
+            !byId('lm-bugs-json-wrap').hidden &&
+            dce18Json.provenance?.serverSchemaVersion === 2 &&
+            dce18Json.provenance?.reportSchema === 2 &&
+            dce18Json.provenance?.diagnosticsRevision === 'dce-18' &&
+            dce18Json.stack?.kind === 'detection-site' &&
+            dce18Json.stack?.frames?.[0] === 'LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose' &&
+            dce18Json.state?.['life'] === 'playing' &&
+            dce18Json.settings?.['cfgAutoResp'] === 'on' &&
+            Array.isArray(dce18Json.audit) && dce18Json.audit.length === 1 &&
+            dce18Labels.includes('Schema & service provenance') &&
+            dce18Labels.includes('Detection-site call chain') &&
+            copiedText === byId('lm-bugs-json').textContent &&
+            byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.',
+            JSON.stringify({ dce18Json, copiedLen: copiedText.length, act: byId('lm-bugs-act-status').textContent }));
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }
@@ -2692,6 +2738,50 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             J2({ unattributedSnap, ep2OnlySnap, unEpCode, ep11Code, unEpErr, mbSummary, fmOwner, mbQ: mbView?.quality, fmQ: fmView?.quality, wire25Ctxs: wire25.map((w) => w.ctx) }));
     } catch (err) {
         check('#264 DCE-R23 / DCE-R24 / DCE-R25', false, String(err));
+    }
+    /* #264 DCE-18: typed boundary events capture a bounded verified detection-site stack once per sample (perf.long-task omitted),
+     * carry safe settings in state DTO, respect v1 omission on downgrade, and resolve/display through v2 view(), issueBody(), and diagnostics-service */
+    try {
+        const dce18Ctx = senderContext();
+        dce18Ctx.run('defaultmapsettings = { autoResp: false, mbAutoRespawn: true, renderBackend: "webgl", webgl2Acceleration: true, cellPhysicsMode: "liquid", highDPI: false, disableChat: true };');
+        dce18Ctx.run('legendmod = { serverType: "agario", play: true, isSocketOpen: function () { return true; }, cells: [1,2], playerCells: [1], _lmLastWorldUpdate: Date.now() - 50 };');
+        dce18Ctx.run('lmDiagSetEnabled(true);');
+        dce18Ctx.run('lmDiagCaptureCodeCallSite = function (c) { return c === "perf.long-task" ? [] : ["LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose"]; };');
+        dce18Ctx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "yes", tries: 0, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        const capCalls = dce18Ctx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { phase: "active", close: "abnormal", clean: "no", origin: "remote-or-net", server: "agario", world: "yes", tries: 0, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" }); window._lmErrorGroups.byKey["code|code|world.closed-abnormal|dropped"].at.length;') as number;
+        dce18Ctx.run('lmDiagCode("perf.long-task", "over-100ms", undefined, { kind: "long-task", ms: 250, state: "playing", vis: "visible", ren: "webgl2", fz: "off" });');
+        const wireV2 = JSON.parse(dce18Ctx.run('JSON.stringify(lmErrorWireOf(window._lmErrorGroups.list.map(function (g) { return { g: g, n: g.n }; }), false))') as string) as Array<{ src: string; at?: string[]; state?: Record<string, string> }>;
+        const wireV1 = JSON.parse(dce18Ctx.run('JSON.stringify(lmErrorWireOf(window._lmErrorGroups.list.map(function (g) { return { g: g, n: g.n }; }), true))') as string) as Array<{ src: string; at?: string[] }>;
+        const srv18 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => dce18Ctx.clock });
+        const post18 = srv18.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'd18', body: JSON.stringify({ v: 2, batchId: 'd18batch0000000001', session: 'sessiond1800001', build: '3.71', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: wireV2 }) });
+        const dropId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' });
+        const perfId18 = mod.incidentId({ kind: 'code', cls: 'code', src: 'perf.long-task', fn: 'over-100ms', text: '' });
+        const dropView18 = srv18.view(dropId18) as DiagView & { at: string[]; stateDto?: Record<string, string>; quality?: Record<string, string>; reportSchema?: number };
+        const perfView18 = srv18.view(perfId18) as DiagView & { at: string[]; quality?: Record<string, string>; reportSchema?: number };
+        const gh18 = Object.assign(fakeGithub(), { findVersionCommit: async () => 'b'.repeat(40), readFileAt: async () => null });
+        await srv18.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + dropId18, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh18);
+        const dropPinnedView = srv18.view(dropId18) as DiagView & { releaseCommit?: string; sourceMapping?: string };
+        await srv18.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + dropId18 + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh18);
+        const body18 = gh18.issues[0]?.body || '';
+        const wsLifecycleSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-lifecycle.ts'), 'utf8');
+        const diagSvcSrc = fs.readFileSync(path.join(root, 'server/lm-server/diagnostics-service.ts'), 'utf8');
+        const w2 = wireV2.find((x) => x.src === 'world.closed-abnormal');
+        const p2 = wireV2.find((x) => x.src === 'perf.long-task');
+        const w1 = wireV1.find((x) => x.src === 'world.closed-abnormal');
+        check('#264 DCE-18 end-to-end: code events carry detection-site stack on v2 (perf.long-task omitted), safe settings in stateDto, v1 downgrade omits code frames, releaseCommit/issueBody map code stacks, and pre-cleanup ws-lifecycle state exists',
+            post18.status === 202 && capCalls === 1 &&
+            w2?.at?.[0] === 'LMexpress/engine/core/world/ws-lifecycle.js:308:25 onClose' &&
+            !p2?.at && !w1?.at &&
+            dropView18.reportSchema === 2 && dropView18.quality?.['stack'] === 'observed' &&
+            perfView18.quality?.['stack'] === 'unavailable-longtask-api' &&
+            dropView18.stateDto?.['cfgAutoResp'] === 'off' && dropView18.stateDto?.['cfgPhysics'] === 'liquid' &&
+            dropPinnedView.releaseCommit === 'b'.repeat(40) &&
+            body18.indexOf('LMexpress/engine/core/world/ws-lifecycle.js#L308') >= 0 &&
+            wsLifecycleSrc.indexOf('_lmPreCloseOwner') >= 0 &&
+            diagSvcSrc.indexOf('publicReleaseReader') >= 0,
+            J2({ post18, w2, p2, w1, dropQ: dropView18?.quality, perfQ: perfView18?.quality, st: dropView18?.stateDto, pin: dropPinnedView?.releaseCommit, bodyHasLink: body18.indexOf('ws-lifecycle.js#L308') >= 0 }));
+    } catch (err) {
+        check('#264 DCE-18 end-to-end', false, String(err));
     }
     void prSrc;
 }

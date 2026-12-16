@@ -44,6 +44,55 @@ async function githubCall(method, route, body) {
     return r.json();
 }
 const REPO = diagnostics.ISSUE_REPOSITORY;
+async function publicGithubJson(route) {
+    const headers = { 'accept': 'application/vnd.github+json', 'user-agent': 'lm-diagnostics', 'x-github-api-version': '2022-11-28' };
+    if (GITHUB_TOKEN)
+        headers['authorization'] = 'Bearer ' + GITHUB_TOKEN;
+    const r = await fetch('https://api.github.com' + route, { method: 'GET', signal: AbortSignal.timeout(8000), headers });
+    if (!r.ok)
+        throw Error('GitHub ' + r.status);
+    return r.json();
+}
+async function publicFindVersionCommit(build) {
+    if (!/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build))
+        return null;
+    const title = 'Version ' + build;
+    if (GITHUB_TOKEN) {
+        const found = await githubCall('GET', '/search/commits?q=' + encodeURIComponent('"' + title + '" repo:' + REPO));
+        const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
+        return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
+    }
+    const commits = await publicGithubJson('/repos/' + REPO + '/commits?per_page=100');
+    const hit = (Array.isArray(commits) ? commits : []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
+    return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
+}
+async function publicReadFileAt(sha, file) {
+    if (!/^[0-9a-f]{40}$/.test(sha) || !/^[A-Za-z0-9._/-]{1,200}$/.test(file) || file.split('/').some(s => s === '' || s === '.' || s === '..'))
+        return null;
+    const url = GITHUB_TOKEN
+        ? 'https://api.github.com/repos/' + REPO + '/contents/' + file + '?ref=' + sha
+        : 'https://raw.githubusercontent.com/' + REPO + '/' + sha + '/' + file;
+    const headers = { 'user-agent': 'lm-diagnostics' };
+    if (GITHUB_TOKEN) {
+        headers['authorization'] = 'Bearer ' + GITHUB_TOKEN;
+        headers['accept'] = 'application/vnd.github.raw';
+        headers['x-github-api-version'] = '2022-11-28';
+    }
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers });
+    if (!r.ok || Number(r.headers.get('content-length') || 0) > 4000000)
+        return null;
+    const text = await r.text();
+    return text.length > 4000000 ? null : text;
+}
+/* Read-only release provenance resolver (uses public GitHub commits/raw fallback when LM_DIAG_GITHUB_TOKEN is unset);
+ * write actions (POST /issue) still require `github` with GITHUB_TOKEN. */
+const publicReleaseReader = {
+    findIssueByMarker: async () => null,
+    createIssue: async () => { throw Error('read-only'); },
+    upsertComment: async () => { throw Error('read-only'); },
+    findVersionCommit: publicFindVersionCommit,
+    readFileAt: publicReadFileAt
+};
 const github = !GITHUB_TOKEN ? null : {
     async findIssueByMarker(marker) {
         const found = await githubCall('GET', '/search/issues?q=' + encodeURIComponent('"' + marker + '" in:body is:issue repo:' + REPO));
@@ -55,28 +104,10 @@ const github = !GITHUB_TOKEN ? null : {
         return { number: Number(made.number) };
     },
     /* #264 DCE-02: the release commit of a build ("Version <build>", the release order of developers/RELEASE.md) */
-    async findVersionCommit(build) {
-        if (!/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build))
-            return null;
-        const title = 'Version ' + build;
-        const found = await githubCall('GET', '/search/commits?q=' + encodeURIComponent('"' + title + '" repo:' + REPO));
-        const hit = (found.items || []).find(i => String((i.commit && i.commit.message) || '').split('\n')[0] === title);
-        return hit && /^[0-9a-f]{40}$/.test(hit.sha) ? hit.sha : null;
-    },
+    findVersionCommit: publicFindVersionCommit,
     /* #264 DCE-02: a file at the release commit (a core bundle's source map, the TypeScript registry): a checked path,
      * at most 4 MB, the same 8 s bound; a read only, on an admin's Create click */
-    async readFileAt(sha, file) {
-        if (!/^[0-9a-f]{40}$/.test(sha) || !/^[A-Za-z0-9._/-]{1,200}$/.test(file) || file.split('/').some(s => s === '' || s === '.' || s === '..'))
-            return null;
-        const r = await fetch('https://api.github.com/repos/' + REPO + '/contents/' + file + '?ref=' + sha, {
-            signal: AbortSignal.timeout(8000),
-            headers: { 'authorization': 'Bearer ' + GITHUB_TOKEN, 'accept': 'application/vnd.github.raw', 'user-agent': 'lm-diagnostics', 'x-github-api-version': '2022-11-28' }
-        });
-        if (!r.ok || Number(r.headers.get('content-length') || 0) > 4000000)
-            return null;
-        const text = await r.text();
-        return text.length > 4000000 ? null : text;
-    },
+    readFileAt: publicReadFileAt,
     async upsertComment(issue, marker, body) {
         const list = await githubCall('GET', '/repos/' + REPO + '/issues/' + issue + '/comments?per_page=100');
         const mine = list.find(c => String(c.body || '').indexOf('<!-- ' + marker + ' -->') === 0);
@@ -123,7 +154,8 @@ const server = http.createServer((req, res) => {
         if (tooLarge)
             return;
         const u = new URL(req.url || '/', 'http://localhost');
-        store.handleAsync({ method: req.method || 'GET', path: u.pathname, query: u.searchParams, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip }, github)
+        const reqObj = { method: req.method || 'GET', path: u.pathname, query: u.searchParams, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip };
+        store.handleAsync(reqObj, reqObj.method === 'GET' ? (github || publicReleaseReader) : github)
             .catch(() => {
             console.log('diagnostics: request failed');
             return { status: 500, body: { error: 'failed' } };

@@ -2250,6 +2250,19 @@ function lmDiagStateDto(subject, ownerState) {
         catch (e6) {
             dto['mbUnitsB'] = 'unknown';
         }
+        try {
+            var ds = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            if (ds) {
+                dto['cfgAutoResp'] = ds.autoResp === false ? 'off' : 'on';
+                dto['cfgMbAutoResp'] = ds.mbAutoRespawn === false ? 'off' : 'on';
+                dto['cfgRender'] = ds.renderBackend === 'webgl' || ds.renderBackend === 'webgpu' || ds.renderBackend === 'canvas' ? ds.renderBackend : 'auto';
+                dto['cfgWebgl2'] = ds.webgl2Acceleration === false ? 'off' : 'on';
+                dto['cfgPhysics'] = ds.cellPhysicsMode === 'jelly' || ds.cellPhysicsMode === 'liquid' ? ds.cellPhysicsMode : 'classic';
+                dto['cfgHighDpi'] = ds.highDPI === false ? 'off' : 'on';
+                dto['cfgChat'] = ds.disableChat ? 'on' : 'off';
+            }
+        }
+        catch (e7) { }
         if (ownerState && typeof ownerState === 'object') {
             var hasOwnerField = false;
             if (typeof ownerState.life === 'string' && /^(playing|spectating|menu|offline)$/.test(ownerState.life)) {
@@ -2485,7 +2498,7 @@ function lmErrorWireOf(entries, v1Only) {
         var sampleOps = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.ops : g.ops) : undefined;
         var sampleState = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.state : g.state) : undefined;
         var sampleDec = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.decision : g.decision) : undefined;
-        var frames = first ? sampleAt.filter(function (f) {
+        var frames = (first || (!v1Only && cls === 'code')) ? sampleAt.filter(function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
         }).slice(0, maxFrames) : [];
@@ -2512,6 +2525,9 @@ function lmErrorWireOf(entries, v1Only) {
                 inc.stackTotal = sStackTotal;
             if (!v1Only && sCause && sCause.length)
                 inc.cause = sCause.slice(0, 2);
+        }
+        else if (!v1Only && cls === 'code' && frames.length) {
+            inc.at = frames;
         }
         if (why)
             inc.why = why;
@@ -2733,6 +2749,41 @@ function lmDiagEvidence(code, ev) {
     }
     return any ? out : undefined;
 }
+/* #264 DCE-18: capture verified first-party detection-site caller chain for typed failure boundaries once per retained sample,
+ * never per frame. perf.long-task omits call stacks because PerformanceObserver callbacks run after the blocking task. */
+function lmDiagCaptureCodeCallSite(code) {
+    if (code === 'perf.long-task')
+        return [];
+    try {
+        var raw = String((new Error(code)).stack || '');
+        if (!raw)
+            return [];
+        var host = String((typeof location !== 'undefined' && location.host) || '');
+        var parsed = lmParseStackMeta(raw, host).frames;
+        while (parsed.length && /\s(?:lmDiagCaptureCodeCallSite|lmDiagCode)$/.test(parsed[0] || ''))
+            parsed.shift();
+        var max = typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10;
+        return parsed.slice(0, max);
+    }
+    catch (e) {
+        return [];
+    }
+}
+function lmDiagCodeNeedsStack(g, ev) {
+    if (!g || g.rearm)
+        return true;
+    if (!ev)
+        return false;
+    var shape = lmErrorShape([], ev);
+    if (g.ev && lmErrorShape([], g.ev) === shape)
+        return false;
+    var list = g.alt || [];
+    for (var i = 0; i < list.length; i++) {
+        if (list[i] && list[i].shape === shape)
+            return false;
+    }
+    return list.length < (typeof LM_ERROR_SAMPLES_MAX === 'number' ? LM_ERROR_SAMPLES_MAX : 3);
+}
 function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
@@ -2750,16 +2801,18 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
         var ev = diagOn ? lmDiagEvidence(code, evidence) : undefined;
         var ctx = diagOn ? lmDiagCtx(extra) : undefined;
         var opKey = lmDiagOpKeyOf(code);
-        var includeState = /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code);
         var defaultSubj = code.indexOf('multibox.') === 0 ? 'unit' : (code.split('.')[0] || 'main');
-        var snap = diagOn ? lmDiagCaptureCoherent(opKey, defaultSubj, includeState, undefined, undefined, undefined, ep, ownerState) : {};
+        var snap = diagOn ? lmDiagCaptureCoherent(opKey, defaultSubj, true, undefined, undefined, undefined, ep, ownerState) : {};
         var g = store.byKey[key];
-        /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / #254 BGI-R32: coherent domain-scoped sample capture */
+        var codeAt = diagOn && typeof lmDiagCaptureCodeCallSite === 'function' && lmDiagCodeNeedsStack(g, ev) ? lmDiagCaptureCodeCallSite(code) : [];
+        /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / DCE-18 / #254 BGI-R32: coherent domain-scoped sample capture */
         if (g) {
             g.n++;
             g.last = now;
             if (g.rearm) {
                 g.rearm = false;
+                if (codeAt.length)
+                    g.at = codeAt;
                 if (ev)
                     g.ev = ev;
                 else
@@ -2784,7 +2837,7 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
                 return;
             }
             if (ev)
-                lmErrorGroupSample(g, [], ev, ctx, snap);
+                lmErrorGroupSample(g, codeAt, ev, ctx, snap);
             else if (g.ev) {
                 g.noEv = (g.noEv || 0) + 1;
                 if (ctx && !g.noEvCtx)
@@ -2792,7 +2845,7 @@ function lmDiagCode(code, why, extra, evidence, ep, ownerState) {
             }
             return;
         }
-        var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+        var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: codeAt, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
         if (w)
             ng.why = w;
         if (ev)
