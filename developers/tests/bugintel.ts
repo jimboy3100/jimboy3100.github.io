@@ -1575,8 +1575,28 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             !dce18Labels.includes('Player configuration JSON') &&
             dce18Labels.includes('Player settings JSON') &&
             copiedText === byId('lm-bugs-json').textContent &&
-            byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.',
+            byId('lm-bugs-act-status').textContent === 'Diagnostic JSON copied.' &&
+            dce18Labels.includes('Close code 1006 is abnormal closure'),
             JSON.stringify({ dce18Json, copiedLen: copiedText.length, act: byId('lm-bugs-act-status').textContent }));
+
+        /* Monitor Bugs unknown/limits accuracy: world.stall shows packet/profiler limits, not WebSocket close 1006 */
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1]!.res({
+            incidents: [{ ...inc('st1', 9), kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '', serverSchemaVersion: 3, reportSchema: 3, sampleBuild: '3.710' }],
+            summary: { incidents: 1, linked: 0, schemaVersion: 3, minSchemaVersion: 1, diagnosticsRevision: 'dce-22' }
+        });
+        await flush();
+        rows()[0]!.click();
+        pend[pend.length - 1]!.res({
+            incident: { ...inc('st1', 9), kind: 'code', cls: 'code', src: 'world.stall', fn: 'playing', text: '', serverSchemaVersion: 3, reportSchema: 3, sampleBuild: '3.710' },
+            schemaVersion: 3, minSchemaVersion: 1, diagnosticsRevision: 'dce-22'
+        });
+        await flush();
+        const stallLabels = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
+        check('#264 Monitor Bugs: world.stall displays packet/profiler unknown note instead of misleading WebSocket close 1006 wording',
+            stallLabels.includes('World update gap;') && !stallLabels.includes('Close code 1006 is abnormal closure'),
+            stallLabels);
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }

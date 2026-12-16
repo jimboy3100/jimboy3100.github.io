@@ -202,6 +202,31 @@
     /* the list's line (loading, a failed load) and the details' line (an action's progress and its answer) */
     const status = (text: string, warn: boolean): void => { say('lm-bugs-status', text, warn); };
     const actStatus = (text: string, warn: boolean): void => { say('lm-bugs-act-status', text, warn); };
+    function copyJsonText(textToCopy: string): void {
+        const okNotice = (): void => { actStatus(t('copiedJson', 'Diagnostic JSON copied.'), false); };
+        const failNotice = (): void => { actStatus(t('copyFailed', 'Copy unavailable; select from the JSON box below.'), true); };
+        const legacyCopy = (): boolean => {
+            try {
+                if (typeof document.createElement !== 'function' || !document.body || typeof (document as unknown as { execCommand?: (c: string) => boolean }).execCommand !== 'function') return false;
+                const ta = document.createElement('textarea') as HTMLTextAreaElement;
+                ta.value = textToCopy;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                if (typeof ta.select === 'function') ta.select();
+                const ok = !!(document as unknown as { execCommand: (c: string) => boolean }).execCommand('copy');
+                if (ta.parentNode) ta.parentNode.removeChild(ta);
+                return ok;
+            } catch (_) { return false; }
+        };
+        if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(textToCopy).then(okNotice, () => { if (legacyCopy()) okNotice(); else failNotice(); });
+            return;
+        }
+        if (legacyCopy()) okNotice();
+        else failNotice();
+    }
     function failure(e: unknown): string {
         const m = e instanceof Error ? e.message : '';
         if (e instanceof Error && e.name === 'TimeoutError') return t('err.timeout', 'The diagnostics service did not answer in time.');
@@ -684,13 +709,7 @@
             const playerPre = make('pre', playerJson, 'lm-bugs-json');
             const playerCopy = make('button', t('copyJson', 'Copy JSON'), 'lm-bugs-json-copy') as HTMLButtonElement;
             playerCopy.type = 'button';
-            playerCopy.addEventListener('click', () => {
-                if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                    navigator.clipboard.writeText(playerJson).then(
-                        () => actStatus(t('copiedJson', 'Diagnostic JSON copied.'), false),
-                        () => actStatus(t('copyFailed', 'Copy unavailable; select from the JSON box below.'), true));
-                } else actStatus(t('copyFailed', 'Copy unavailable; select from the JSON box below.'), true);
-            });
+            playerCopy.addEventListener('click', () => { copyJsonText(playerJson); });
             cfgBox.appendChild(playerCopy);
             cfgBox.appendChild(playerPre);
             line(dl, t('d.fullConfig', 'Player configuration JSON'), cfgBox);
@@ -727,12 +746,14 @@
         if (i.differential && !i.differential.startsWith('unavailable'))
             line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential);
         const unknownHasTsLine = !!(place0 && place0.ts && /:\d+(?::\d+)?$/.test(place0.ts));
+        const hasCloseUnknown = /^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|deltio\.refused|relay\.)/.test(i.src);
         const unknowns = i.src === 'perf.long-task' && !i.freezeSummary ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
-            : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
-                : (first || hasExc) && !pin ? t('d.unkBuild', 'Release commit unverified; source lines refer to built .js output.')
-                    : (first || hasExc) ? (unknownHasTsLine ? t('d.unkFirstMapped', 'Cause must be verified offline; release TypeScript line:column map is attached.') : t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).'))
-                        : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
-                            : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
+            : hasCloseUnknown ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
+                : i.src === 'world.stall' ? t('d.unkWorldStall', 'World update gap; separating server pause, transport queueing, and main-thread freeze requires paired packet and profiler evidence.')
+                    : (first || hasExc) && !pin ? t('d.unkBuild', 'Release commit unverified; source lines refer to built .js output.')
+                        : (first || hasExc) ? (unknownHasTsLine ? t('d.unkFirstMapped', 'Cause must be verified offline; release TypeScript line:column map is attached.') : t('d.unkFirst', 'Cause must be reproduced offline; classic build emits built .js lines only (no TS line map).'))
+                            : i.evidenceState === 'symptom-only' ? t('d.unkLegacy', 'Historical report from build without episode evidence (symptom count only).')
+                                : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
         line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
         /* #264 DCE-18: collapsible complete sanitized diagnostic JSON dossier */
         const stateSettings: Record<string, string> = {};
@@ -948,13 +969,7 @@
                 if (typeof ev.preventDefault === 'function') ev.preventDefault();
                 if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 if (!lastDossierJson) return;
-                const okNotice = (): void => { actStatus(t('copiedJson', 'Diagnostic JSON copied.'), false); };
-                const failNotice = (): void => { actStatus(t('copyFailed', 'Copy unavailable; select from the JSON box below.'), true); };
-                if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-                    navigator.clipboard.writeText(lastDossierJson).then(okNotice, failNotice);
-                    return;
-                }
-                failNotice();
+                copyJsonText(lastDossierJson);
             });
         }
     }
