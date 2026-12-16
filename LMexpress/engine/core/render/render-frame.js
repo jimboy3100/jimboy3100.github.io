@@ -1082,7 +1082,7 @@
                     var _lmFzUnder = 0;
                     try {
                         if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
-                            _lmFzUnder = _lmFz.enterScope(55, 0);
+                            _lmFzUnder = _lmFz.enterScope(56, 0);
                     }
                     catch (e) { }
                     try {
@@ -1098,7 +1098,7 @@
                     var _lmFzRem = 0;
                     try {
                         if (_lmFz && (_lmFz.diagnosticOnly || _lmFz.on) && _lmFz.enterScope)
-                            _lmFzRem = _lmFz.enterScope(56, 0);
+                            _lmFzRem = _lmFz.enterScope(57, 0);
                     }
                     catch (e) { }
                     try {
