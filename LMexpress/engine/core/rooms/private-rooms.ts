@@ -2861,13 +2861,15 @@ function lmDiagBuild(): LmDiagBatch | null {
     if (!st.session) st.session = lmDiagRandom(16);
     var id = lmDiagRandom(24), env = lmDiagEnv();
     var wireVer = st.schemaCap === 1 ? 1 : st.schemaCap === 2 ? 2 : 3;
-    var capturedCfg: LmDiagConfiguration | undefined;
-    for (var pi = 0; pi < parts.length; pi++) {
-        var pt = parts[pi]!;
-        var pc = pt.alt && pt.alt.configuration ? pt.alt.configuration : pt.g.configuration;
-        if (pc) { capturedCfg = pc; break; }
-    }
-    var cfgPair = wireVer >= 2 ? (capturedCfg ? { hash: lmDiagConfigDigest(JSON.stringify(capturedCfg)), config: capturedCfg } : lmBuildDiagnosticConfiguration()) : undefined;
+    /* A batch configuration belongs to its retained sample, not the current
+     * settings at flush time or an unrelated sample in the batch. */
+    var configOf = function (pt: LmDiagBatch['parts'][number]): LmDiagConfiguration | undefined {
+        if (pt.noEv || pt.evOther) return undefined;
+        return pt.alt ? pt.alt.configuration : pt.g.configuration;
+    };
+    var capturedCfg = wireVer >= 2 && parts[0] ? configOf(parts[0]) : undefined;
+    if (wireVer >= 2) parts = parts.filter(function (pt) { return configOf(pt) === capturedCfg; });
+    var cfgPair = capturedCfg ? { hash: lmDiagConfigDigest(JSON.stringify(capturedCfg)), config: capturedCfg } : undefined;
     var settingsSnap: LmDiagSettingsSnapshot | undefined = wireVer === 2 && cfgPair ? {
         effective: cfgPair.config.settings.effective,
         ...(cfgPair.config.settings.savedDiff ? { savedDiff: cfgPair.config.settings.savedDiff } : {}),
@@ -2975,7 +2977,7 @@ function lmDiagFlush(): void {
      * once, a late answer changes nothing (a retry has the same batch id, which the server counts once) */
     var finished = false;
     var timeout = setTimeout(function () { if (ctrl) ctrl.abort(); else done(0); }, LM_DIAG_TIMEOUT_MS);
-    var done = function (status: number) {
+    var done = function (status: number, supportedSchema?: number) {
         if (finished) return;
         finished = true;
         clearTimeout(timeout);
@@ -2984,23 +2986,13 @@ function lmDiagFlush(): void {
         if (!b) return;
         if (status === 202) {
             st.stats.sent++;
-            if (b.configHash && b.configuration && b.body.indexOf('"configuration":') < 0 && !_lmDiagSentConfigs[b.configHash] && typeof fetch === 'function') {
-                var cfgHash = b.configHash;
-                var cfgPayload = JSON.stringify({ v: 3, session: st.session, build: lmDiagBuildString(), configHash: cfgHash, configuration: b.configuration });
-                if (cfgPayload.length <= 32000) {
-                    _lmDiagSentConfigs[cfgHash] = 1;
-                    try {
-                        var cInit: RequestInit = { method: 'POST', body: cfgPayload, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', mode: 'cors', headers: { 'content-type': 'text/plain' } };
-                        fetch(LM_DIAG_CONFIG_ENDPOINT, cInit).catch(function () { if (gen === st.gen) delete _lmDiagSentConfigs[cfgHash]; });
-                    } catch (eCfg) { delete _lmDiagSentConfigs[cfgHash]; }
-                }
-            }
             lmDiagSettle(b);
             return;
         }
-        /* #264 DCE-R21: if an un-upgraded VPS rejects v3/v2 batches (400), downgrade schema capability step by step and retry */
-        if (status === 400 && st.schemaCap !== 1 && (b.body.indexOf('"v":3') >= 0 || b.body.indexOf('"v":2') >= 0)) {
-            st.schemaCap = b.body.indexOf('"v":3') >= 0 ? 2 : 1;
+        /* A rejected field is not an unsupported protocol. Only an explicit
+         * lower capability authorizes a downgrade. */
+        if (status === 400 && (supportedSchema === 1 || supportedSchema === 2) && supportedSchema < (st.schemaCap || 3)) {
+            st.schemaCap = supportedSchema;
             st.pending = null;
             st.tries = 0;
             st.retryAt = 0;
@@ -3024,9 +3016,38 @@ function lmDiagFlush(): void {
         headers: { 'content-type': 'text/plain' }
     };
     if (ctrl) init.signal = ctrl.signal;
-    try {
-        fetch(LM_DIAG_ENDPOINT, init).then(function (r) { done(r.status); }, function () { done(0); });
-    } catch (e) { done(0); }
+    var sendReport = function () {
+        if (finished || gen !== st.gen || !st.on || !b) return;
+        if (!lmDiagSettingOn()) { lmDiagStop(); return; }
+        try {
+            fetch(LM_DIAG_ENDPOINT, init).then(function (r) {
+                if (r.status !== 400 || typeof r.json !== 'function') { done(r.status); return; }
+                r.json().then(function (raw: unknown) {
+                    var msg = raw as { error?: unknown; supportedSchema?: unknown } | null;
+                    var cap = msg && msg.error === 'unsupported schema' ? msg.supportedSchema : undefined;
+                    done(r.status, typeof cap === 'number' ? cap : undefined);
+                }, function () { done(r.status); });
+            }, function () { done(0); });
+        } catch (e) { done(0); }
+    };
+    /* Hash-only reports must not be accepted before their configuration is
+     * stored. Use the same request slot, timeout and cancellation generation. */
+    if (st.schemaCap === 3 && b.configHash && b.configuration && b.body.indexOf('"configuration":') < 0 && !_lmDiagSentConfigs[b.configHash]) {
+        var cfgHash = b.configHash;
+        var cfgPayload = JSON.stringify({ v: 3, session: st.session, build: lmDiagBuildString(), configHash: cfgHash, configuration: b.configuration });
+        if (cfgPayload.length > 32000) { done(413); return; }
+        try {
+            fetch(LM_DIAG_CONFIG_ENDPOINT, { ...init, body: cfgPayload }).then(function (r) {
+                if (finished || gen !== st.gen || !st.on) return;
+                if (r.status !== 202) { done(r.status); return; }
+                if (Object.keys(_lmDiagSentConfigs).length >= 64) {
+                    for (var dk in _lmDiagSentConfigs) delete _lmDiagSentConfigs[dk];
+                }
+                _lmDiagSentConfigs[cfgHash] = 1;
+                sendReport();
+            }, function () { done(0); });
+        } catch (eCfg) { done(0); }
+    } else sendReport();
 }
 /* long main-thread tasks (100 ms or more, plus repeated 50-99 ms short-freeze bursts, visible page) while on;
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
@@ -3103,6 +3124,7 @@ function lmDiagSetEnabled(on: boolean): boolean {
     if (!on) { lmDiagStop(); return false; }
     if (st.on) return true;
     st.on = true;
+    st.schemaCap = 3;
     lmDiagLongTasks(true);
     /* only what happens from now on is sent: earlier counts/samples and causal rings are cleared from pending baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];

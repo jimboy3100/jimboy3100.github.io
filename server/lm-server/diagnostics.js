@@ -1029,15 +1029,15 @@ function cleanSettingsSnapshot(raw, allowExtended = false) {
                 return null;
             if (typeof e['owner'] !== 'string' || !/^[A-Za-z0-9_.-]{1,32}$/.test(e['owner']))
                 return null;
-            const fc = cleanSettingsMap({ v: e['forced'] }, 1);
-            if (!fc || fc['v'] === undefined)
+            const fc = cleanSettingsMap({ [k]: e['forced'] }, 1);
+            if (!fc || fc[k] === undefined)
                 return null;
-            const item = { owner: e['owner'], forced: fc['v'] };
+            const item = { owner: e['owner'], forced: fc[k] };
             if (e['user'] !== undefined) {
-                const u = cleanSettingsMap({ v: e['user'] }, 1);
-                if (!u || u['v'] === undefined)
+                const u = cleanSettingsMap({ [k]: e['user'] }, 1);
+                if (!u || u[k] === undefined)
                     return null;
-                item.user = u['v'];
+                item.user = u[k];
             }
             if (e['lock'] !== undefined) {
                 if (typeof e['lock'] !== 'boolean')
@@ -2122,12 +2122,8 @@ function createDiagnostics(db, opts) {
                                 nextMeta['decision'] = inc.decision;
                             if (b.settings)
                                 nextMeta['settings'] = b.settings;
-                            else if (prevMeta['settings'])
-                                nextMeta['settings'] = prevMeta['settings'];
                             if (batchConfigHash)
                                 nextMeta['configHash'] = batchConfigHash;
-                            else if (prevMeta['configHash'])
-                                nextMeta['configHash'] = prevMeta['configHash'];
                         }
                         db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
                     }
@@ -3019,7 +3015,9 @@ function createDiagnostics(db, opts) {
             const clean = validateBatch(req.body);
             if (typeof clean === 'string') {
                 addMeta('rejected', 1);
-                return { status: 400, body: { error: 'invalid report' } };
+                return { status: 400, body: clean === 'schema version'
+                        ? { error: 'unsupported schema', supportedSchema: exports.SCHEMA_VERSION }
+                        : { error: 'invalid report', reason: clean === 'configuration' || clean === 'settings' ? clean : 'validation' } };
             }
             const res = ingest(clean);
             /* #254 BGI-R13: what was kept and what a full store could not take (counted in the summary, overflowIncidents) */
