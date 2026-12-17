@@ -526,6 +526,36 @@ function check(tsc, config) {
     }
     return { ok: r.status === 0 && !failed, out: finalOut, ms: Date.now() - t0, files, errors, failed };
 }
+/* Run independent browser projects in two bounded lanes. The app keeps its
+ * incremental tsc cache; the remaining projects have separate configs. Use
+ * the exact same check() on every project, including effective config and
+ * transitive input audits. Workers report failures rather than silently
+ * accepting a missing result. Do not start extra workers on a busy host. */
+function parallelBrowserChecks(tsc, configs) {
+    if (configs.length < 2 || os.availableParallelism() < 4 || os.freemem() < 6 * 1024 ** 3) {
+        return Promise.resolve(configs.map(config => check(tsc, config)));
+    }
+    const lane = (files) => new Promise(resolve => {
+        let w;
+        const fail = (why) => resolve([{ ok: false, out: '', ms: 0, files: 0, errors: 0, failed: why }]);
+        try {
+            w = new wt.Worker(__filename, { workerData: { lmBrowserChecks: true, tsc, configs: files } });
+        }
+        catch (e) {
+            fail('browser checker worker: ' + String(e));
+            return;
+        }
+        w.once('message', (results) => {
+            if (!Array.isArray(results) || results.length !== files.length)
+                fail('browser checker worker: incomplete result');
+            else
+                resolve(results);
+        });
+        w.once('error', e => fail('browser checker worker: ' + e.message));
+        w.once('exit', code => fail('browser checker worker exited without result: ' + code));
+    });
+    return Promise.all([lane(configs.slice(0, 1)), lane(configs.slice(1))]).then(parts => parts.flat());
+}
 /* the checker's version line (findTsc knows it without starting tsc) */
 function version(tsc) {
     return tsc.version || cp.spawnSync(tsc.cmd, tsc.pre.concat(['--version']), { encoding: 'utf8', shell: !!tsc.shell }).stdout.trim();
@@ -1046,13 +1076,17 @@ function anyFlowInWorker(runFixtures = true) {
     });
 }
 const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiPin, ownDeclarationProblems, CONFIG, PROBES_CONFIG,
-    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects, LOADER_CONFIGS, anyFlowInWorker,
+    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects, LOADER_CONFIGS, anyFlowInWorker, parallelBrowserChecks,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, dynamicWindowAccesses, compareAnyFlow,
     anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
     allConfigs, windowStringIndexes, windowIndexContract, independentWindowIndexes, relPath, configObject, candidateProgram };
 Object.assign(module.exports, api);
-if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
+if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmBrowserChecks === true) {
+    const data = wt.workerData;
+    wt.parentPort.postMessage(data.configs.map(config => check(data.tsc, config)));
+}
+else if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;
     try {
         const full = wt.workerData.runFixtures !== false;

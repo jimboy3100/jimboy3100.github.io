@@ -1788,6 +1788,22 @@ async function main(argv: string[]): Promise<void> {
     const tc = require('./typecheck.js') as TypecheckMod;
     const scope: BuildScope = mode === '--parity' || independent ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1]!, changed: changedSince(extra[1]!) } : { kind: 'cache' };
+    /* Start routine strict checks while the main process computes candidate
+     * outputs. All writers remain behind the same content snapshot and
+     * must await every diagnostic and contract result before publication. */
+    const runFixtures = scope.kind !== 'changed' || [...scope.changed].some(p =>
+        /^(?:\.gitattributes$|developers\/(?:tools\/|audit\/|types\/|tests\/lib\/|tests\/probes\/|loader\/|tsconfig|typescript\.sources\.json|package(?:-lock)?\.json|tests\/fixtures\/generated\.json))/.test(p) ||
+        /\.d\.[cm]?ts$/.test(p));
+    const compiler = mode === '--write' ? tc.findTsc() : null;
+    if (compiler && !compiler.tsc) throw Error('Pinned TypeScript ' + compiler.want + ' required for build' +
+        (compiler.found.length ? '; found ' + compiler.found.join(', ') : ''));
+    const configs = mode === '--write' ? tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG, verify ? tc.LOADER_CONFIGS : []) : [];
+    if (verify) {
+        const deps = tc.devDeps();
+        if (deps.length) throw Error('Toolchain contract failure:\n' + deps.join('\n'));
+    }
+    const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
+    const checksPending = verify && !runFixtures && compiler?.tsc ? tc.parallelBrowserChecks(compiler.tsc, configs) : null;
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE && p.output !== TS_SOURCE_MAPS) : withLedger;
     if (mode === '--parity') {
@@ -1808,27 +1824,9 @@ async function main(argv: string[]): Promise<void> {
     }
     if (mode === '--write') {
         // Full project semantic check AND candidate-aware contracts BEFORE writing any runtime outputs.
-        const { tsc, want, found } = tc.findTsc();
-        if (!tsc) {
-            throw new Error('Pinned TypeScript ' + want + ' required for build' + (found.length ? '; found ' + found.join(', ') : ''));
-        }
-        const configs = tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG, verify ? tc.LOADER_CONFIGS : []);
-        if (verify) {
-            const deps = tc.devDeps();
-            if (deps.length) throw Error('Toolchain contract failure:\n' + deps.join('\n'));
-        }
-        /* --verify runs the unique checks of standalone typecheck in the same
-         * pipeline. The already required app/probe checks run exactly once. */
-        /* Synthetic injections test the checker itself. Retain all checks of
-         * the real program; run the synthetic fixtures for checker/config
-         * changes, explicit full verification or uncertain scope. */
-        const runFixtures = scope.kind !== 'changed' || [...scope.changed].some(p =>
-            /^(?:\.gitattributes$|developers\/(?:tools\/|audit\/|types\/|tests\/lib\/|tests\/probes\/|loader\/|tsconfig|typescript\.sources\.json|package(?:-lock)?\.json|tests\/fixtures\/generated\.json))/.test(p) ||
-            /\.d\.[cm]?ts$/.test(p));
-        const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
         let totalFiles = 0;
-        for (const cfg of configs) {
-            const sem = tc.check(tsc, cfg);
+        const results = checksPending ? await checksPending : configs.map(cfg => tc.check(compiler!.tsc!, cfg));
+        for (const sem of results) {
             totalFiles += sem.files;
             if (!sem.ok) {
                 if (sem.out) console.error(sem.out);
