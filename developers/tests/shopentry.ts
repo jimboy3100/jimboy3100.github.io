@@ -2198,6 +2198,10 @@ async function runRest(): Promise<void> {
         const listeners: Record<string, JqHandler> = {};
         const customEntries: unknown[] = [];
         let searchVal = '';
+        let visChecks = 0;
+        let moreClicks = 0;
+        const gridScrollListeners: Array<() => void> = [];
+        const rafQueue: Array<() => void> = [];
         const makeJqCore = (sel: string): JqApi => {
             const o: JqApi = {
                 length: sel === '#skinSearchBar' ? 1 : 0,
@@ -2213,14 +2217,19 @@ async function runRest(): Promise<void> {
                 html() { return o; },
                 show() { return o; },
                 hide() { return o; },
-                is() { return true; },
-                trigger() { return o; },
+                is() { if ((sel as unknown) === loadBtnEl) visChecks++; return true; },
+                trigger(ev?: string) { if ((sel as unknown) === loadBtnEl && ev === 'click') moreClicks++; return o; },
                 append() { return o; },
                 remove() { return o; }
             };
             return o;
         };
-        const gridEl = {
+        const gridEl: Record<string, unknown> & {
+            _html: string; innerHTML: string; firstChild: unknown;
+            removeChild(c: unknown): void; querySelectorAll(s: string): unknown[]; appendChild(el: unknown): unknown;
+            scrollTop: number; clientHeight: number; scrollHeight: number;
+            addEventListener(ev: string, fn: () => void): void;
+        } = {
             _html: '',
             get innerHTML() { return this._html; },
             set innerHTML(v: string) { this._html = v; if (!v) cardNodes = []; },
@@ -2228,9 +2237,12 @@ async function runRest(): Promise<void> {
             removeChild(c: unknown) { const idx = cardNodes.indexOf(c); if (idx >= 0) cardNodes.splice(idx, 1); },
             querySelectorAll(s: string) { return s === '.skin-card' ? cardNodes : []; },
             appendChild(el: unknown) { cardNodes.push(el); return el; },
-            addEventListener() { }
+            scrollTop: 900,
+            clientHeight: 400,
+            scrollHeight: 1000,
+            addEventListener(ev: string, fn: () => void) { if (ev === 'scroll') gridScrollListeners.push(fn); }
         };
-        const loadBtnEl = { disabled: false, attributes: {}, removeAttribute() { }, setAttribute() { } };
+        const loadBtnEl = { disabled: false, style: { display: '' }, attributes: {}, removeAttribute() { }, setAttribute() { } };
         const doc = {
             getElementById: (id: string) => id === 'skinGrid' ? gridEl : id === 'skinLoadMore' ? loadBtnEl : null,
             createElement: () => ({ className: '', style: {}, setAttribute() { }, addEventListener() { }, appendChild(c: unknown) { return c; }, innerHTML: '' })
@@ -2244,6 +2256,7 @@ async function runRest(): Promise<void> {
             $: typeof makeJqCore;
             setTimeout: (fn: () => void) => number;
             clearTimeout: (id: number) => void;
+            requestAnimationFrame: (fn: () => void) => number;
             LM: {
                 shop: {
                     getShopTheme: () => Record<string, string>;
@@ -2274,6 +2287,7 @@ async function runRest(): Promise<void> {
             $: makeJqCore,
             setTimeout: (fn) => { const id = nextTid++; timers[id] = fn; return id; },
             clearTimeout: (id) => { cleared.push(id); delete timers[id]; },
+            requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
             LM: {
                 shop: {
                     getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa' }),
@@ -2322,6 +2336,24 @@ async function runRest(): Promise<void> {
         check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication',
             timerCleared && initialTwo && mismatchOk && matchAppendOk,
             { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+        /* #264 LoAF (ebd8980825ed): #skinGrid scroll listener coalesces to 1 rAF and skips :visible when display:none */
+        visChecks = 0; moreClicks = 0;
+        const onGridScroll = gridScrollListeners[0];
+        if (onGridScroll) {
+            onGridScroll(); onGridScroll(); onGridScroll(); onGridScroll(); onGridScroll();
+        }
+        const syncNoLayoutOk = rafQueue.length === 1 && visChecks === 0 && moreClicks === 0;
+        loadBtnEl.style.display = 'none';
+        if (rafQueue[0]) rafQueue[0]();
+        const hiddenFastExitOk = visChecks === 0 && moreClicks === 0;
+        loadBtnEl.style.display = '';
+        if (onGridScroll) onGridScroll();
+        const rescheduledOk = rafQueue.length === 2;
+        if (rafQueue[1]) rafQueue[1]();
+        const visibleTriggerOk = visChecks === 1 && moreClicks === 1;
+        check('#264 LoAF: #skinGrid scroll listener coalesces onto requestAnimationFrame without synchronous :visible/click during scroll',
+            !!onGridScroll && syncNoLayoutOk && hiddenFastExitOk && rescheduledOk && visibleTriggerOk,
+            { listeners: gridScrollListeners.length, rafs: rafQueue.length, visChecks, moreClicks, syncNoLayoutOk, hiddenFastExitOk, rescheduledOk, visibleTriggerOk });
         /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the grid's read of
          * the equipped id threw and the rebuilt skin grid stayed empty */
         Object.defineProperty(sCtx, 'localStorage', { get() { throw new Error('SecurityError: access denied'); }, configurable: true });
