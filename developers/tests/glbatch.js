@@ -7647,6 +7647,60 @@ function legend3dChecks(check) {
     };
     const big = fpsOk(100, 9), tiny = fpsOk(10, 30);
     check('#222 roll (L3D-R01): 900 units in 1 s turn a radius 100 ball 9 rad and a radius 10 eject 30 rad (the rate held) at 30, 60 and 144 Hz and at uneven frame intervals alike', big.ok && tiny.ok, big.info + ' || ' + tiny.info);
+    // Real roll owner under Replay Studio's active transport, not a second implementation.
+    {
+        const P = { driving: true, playing: true, speed: 1, dir: 1, ff: null };
+        sb['LMReplayStudio'] = { core: { P }, isDriving: () => P.driving };
+        const rollAt = (speed) => {
+            P.speed = speed;
+            const c = mk(49001, 10);
+            frame();
+            R._lm3dRoll(c);
+            for (let i = 0; i < 60; i++) {
+                frame(1000 / (60 * speed));
+                c.x += 15;
+                R._lm3dRoll(c);
+            }
+            return c;
+        };
+        const want = qAt(30), runs = [0.5, 1, 2, 4].map(rollAt);
+        const speedOk = runs.every(c => Math.abs(c._lm3d.qy - want[0]) < 1e-8 && Math.abs(c._lm3d.qw - want[1]) < 1e-8);
+        P.speed = 1;
+        const c = mk(49002, 100);
+        frame();
+        R._lm3dRoll(c);
+        move(c, 1, 10, 0);
+        const first = q(c);
+        P.playing = false;
+        move(c, 3, 10, 0);
+        const paused = q(c) === first;
+        P.playing = true;
+        move(c, 1, 10, 0);
+        const resume = q(c) === first;
+        move(c, 1, 10, 0);
+        const continued = Math.abs(ang(c) - 0.2) < 1e-9;
+        const beforeRate = q(c);
+        P.speed = 2;
+        move(c, 1, 10, 0);
+        const changed = q(c) === beforeRate;
+        move(c, 1, 10, 0);
+        const rateContinued = Math.abs(ang(c) - 0.3) < 1e-9;
+        const beforeHold = q(c);
+        P.ff = {};
+        move(c, 2, 10, 0);
+        const rebuilding = q(c) === beforeHold;
+        P.ff = null;
+        P.dir = -1;
+        move(c, 2, -10, 0);
+        const reverse = q(c) === beforeHold;
+        P.dir = 1;
+        sb['_lmReplayPaused'] = true;
+        move(c, 2, 10, 0);
+        const explicitPause = q(c) === beforeHold;
+        delete sb['_lmReplayPaused'];
+        delete sb['LMReplayStudio'];
+        check('#252 replay rolling: rate-capped motion agrees at 0.5x, 1x, 2x and 4x; pause, rebuild, reverse and speed transitions reanchor without a false turn', speedOk && paused && resume && continued && changed && rateContinued && rebuilding && reverse && explicitPause, JSON.stringify({ speedOk, paused, resume, continued, changed, rateContinued, rebuilding, reverse, explicitPause, turns: runs.map(q) }));
+    }
     let seed = 7;
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const c11 = mk(11, 100);

@@ -500,7 +500,9 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   identity and it shows its own seeded starting turn (below); no turn across a frame the cell was not drawn in, over 250 ms between
   frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
   (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
-  never turn it. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
+  never turn it. Replay Studio pause, rebuild, reverse playback and pace changes hold the turn and
+  reanchor the sample; forward playback scales the velocity guard and angular cap by its speed.
+  This is not historical orientation reconstruction on seek. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
   a uniform unit quaternion from an integer hash of the cell id XOR the world key `_lm3dWorld`, an FNV-1a hash
   of the server address; no random number, so Multibox copies and Full Map sources of one server agree, and a
   replay uses its own fixed address. Two runs of a server at the same address are one world: the same id

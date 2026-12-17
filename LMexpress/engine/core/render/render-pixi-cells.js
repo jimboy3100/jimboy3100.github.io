@@ -5122,7 +5122,8 @@
          * (Rotate Map: LM._lmCoordRev, LM.vnr), a Replay Studio start, seek or stop
          * (window._lmReplayEpoch), no time or more than LM3D_GAP between the frames (a stall, a hidden
          * tab, a held frame) or a jump faster than a split flies (a teleport) turn nothing: the ball
-         * continues from its new place. No relation to a split parent is guessed. #252 3D-01: q is the
+         * continues from its new place. Replay pause/rebuild/reverse and rate transitions also hold
+         * the turn; the angular cap uses playback-adjusted time. No relation to a split parent is guessed. #252 3D-01: q is the
          * roll since the life began (a new life: none); the ball shows the roll applied to the life's
          * own starting turn (a: _lm3dSeed, a well spread unit quaternion from the cell id and the
          * world key of the server address, so every observation of that cell on one server, Multibox
@@ -5131,7 +5132,7 @@
         _lm3dRoll(cell) {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
             if (!st)
-                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, rk: 1, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                     ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
@@ -5144,6 +5145,13 @@
                 return st;
             var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
             var x = cell.x, y = cell.y, r = cell.size, dt = (now - st.t) / 1000;
+            // A replay pause, rebuild, reverse step or rate transition holds the turn and reanchors the sample.
+            // The velocity guard and angular cap use replay seconds, not display seconds.
+            var rk = 1, rs = window.LMReplayStudio, rc = rs && rs.core;
+            if (rs && rc && rc.P.driving && typeof rs.isDriving === 'function' && rs.isDriving()) {
+                var speed = rc.P.speed;
+                rk = !window._lmReplayPaused && rc.P.playing && !rc.P.ff && rc.P.dir > 0 && Number.isFinite(speed) && speed > 0 ? speed : 0;
+            }
             /* #252 L3D-R10: a Replay Studio start, seek or stop starts the roll again from the life's
              * starting turn, as a new life: the turn shown at a seek point is the same whatever was
              * played before (another history, speed or frame rate); from there it rolls with the drawn
@@ -5154,14 +5162,15 @@
                 st.b = f;
                 this._lm3dSeed(st, cell.id);
             }
-            else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && dt > 0 && dt <= LM3D_GAP &&
+            else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && rk > 0 && st.rk === rk && dt > 0 && dt <= LM3D_GAP &&
                 Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
                 var dx = x - st.x, dy = y - st.y, d = Math.sqrt(dx * dx + dy * dy);
-                /* (faster than 10000 units/s: a jump, nothing turns) */
-                if (d > 0 && d / dt <= 1e4) {
+                /* (faster than 10000 units per recorded/live second: a jump, nothing turns) */
+                var rollDt = dt * rk;
+                if (d > 0 && d / rollDt <= 1e4) {
                     var a = d / ((st.r + r) * 0.5);
-                    if (a > LM3D_SPIN * dt)
-                        a = LM3D_SPIN * dt;
+                    if (a > LM3D_SPIN * rollDt)
+                        a = LM3D_SPIN * rollDt;
                     var h = a * 0.5, sn = Math.sin(h) / d, c = Math.cos(h), ax = dy * sn, ay = -dx * sn;
                     var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw;
                     var nw = c * qw - ax * qx - ay * qy, nx = c * qx + ax * qw + ay * qz, ny = c * qy + ay * qw - ax * qz, nz = c * qz + ax * qy - ay * qx;
@@ -5185,6 +5194,7 @@
             st.rev = rev;
             st.vnr = vnr;
             st.ep = ep;
+            st.rk = rk;
             this._lm3dShow(st);
             return st;
         },
@@ -5283,7 +5293,7 @@
             if (st && !old && f - st.b > 2)
                 return;
             if (!st)
-                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, rk: 1, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                     ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             if (old || st.id !== piece.id) {
                 st.id = piece.id;
