@@ -173,8 +173,8 @@
         _lmProtoArenaPhase(brp) {
             // Battle Royale arena phase update
             /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js):
-             * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The banner
-             * (visual-config.js) shows "shrinking" for 5 only; the main connection only. */
+             * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The existing banner
+             * (visual-config.js) presents these phases; the main connection only. */
             try {
                 if (brp && this === window.legendmod) {
                     LM.battleRoyalePhase = brp;
