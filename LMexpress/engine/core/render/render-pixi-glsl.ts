@@ -376,15 +376,19 @@
                 uniform float u_sigma;
                 uniform int u_radius;
                 uniform vec4 u_body, u_shadow;
+                uniform float u_lit;
                 out vec4 fragColor;
                 ${common}
                 void main() {
-                    float m = texture(u_mask, v_uv).a;
+                    vec4 maskSample = texture(u_mask, v_uv);
+                    float m = maskSample.a;
                     float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
                     float fa = m * u_body.a, sa = b * u_shadow.a;
                     float a = fa + sa * (1.0 - fa);
                     if (a <= 0.00001) discard;
-                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    vec3 body = u_body.rgb;
+                    if (u_lit > 0.5 && m > 0.00001) body = clamp(maskSample.rgb / m, 0.0, 1.0);
+                    vec3 pm = body * fa + u_shadow.rgb * sa * (1.0 - fa);
                     fragColor = vec4(pm / a, a);
                 }`
             };

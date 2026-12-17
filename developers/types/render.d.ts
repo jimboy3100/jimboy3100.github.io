@@ -1281,6 +1281,7 @@ interface LmPixiOwnedFx {
 }
 interface LmPixiGhostOwned {
     readyFrame: number; maskB?: LmPixiOwnedPool;
+    maskSh0?: LmPixiWorldShader; maskSh3?: LmPixiWorldShader;
     hMesh?: LmPixiOwnedMesh; fMesh?: LmPixiOwnedMesh;
     maskContainer?: LmPixiDestroyable; hContainer?: LmPixiDestroyable;
     maskRT?: LmPixiDestroyable | null; hRT?: LmPixiDestroyable | null; hProg?: LmPixiDestroyable; fProg?: LmPixiDestroyable;

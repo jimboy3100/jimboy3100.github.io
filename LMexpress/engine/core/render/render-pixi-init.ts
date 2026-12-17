@@ -635,6 +635,7 @@
             if (gm) {
                 gm.readyFrame = -1;
                 if (gm.maskB) pool(gm.maskB);
+                add(shaders, gm.maskSh0); add(shaders, gm.maskSh3);
                 mesh(gm.hMesh);
                 mesh(gm.fMesh);
             }
