@@ -171,7 +171,6 @@ interface LmFxDrawContext extends LmFxPathContext {
     _rdisc(x: number, y: number, r: number, c: number[], a: number): void;
     _disc(x: number, y: number, r: number, c: number[], a: number): void;
     _sdisc(x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void;
-    _lmDeathParticle3d(x: number, y: number, r: number, color: string, spawnFlash?: boolean): boolean;
     _fan(s: LmFxSubpath, c: number[], a: number): void;
     _rectPaint(x: number, y: number, w: number, h: number, stroke: boolean): void;
     fillRect(x: number, y: number, w: number, h: number): void;
@@ -187,7 +186,6 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmRemovedTintSprite(sp: LmFxSprite): void;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
-    _lmRemovedSphereDraw(cell: LmCell, slot: LmRemovedSphereSlot | undefined, sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmRemovedVideoDraw(cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedClippedSprite(sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean;
@@ -312,7 +310,6 @@ interface LmRemovedRequest {
     mark: boolean;
     polygonFillShadow?: LmPolygonShadowPlan | null;
     polygonStrokeShadow?: LmPolygonShadowPlan | null;
-    volumetric?: boolean;
 }
 /* B23/B24: removed-virus polygon fill/stroke shadow planning and slot reservation. */
 type LmPolygonShadowKind = 'fill' | 'stroke';
@@ -345,49 +342,7 @@ interface LmPolygonShadowReserve {
     filters: LmFxFilter[];
     plan: LmPolygonShadowPlan;
 }
-interface LmRemovedSphereSlot {
-    mesh: LmPixiWorldMesh;
-    u: LmPixiWorldUniformGroup<{ u_center: Float32Array; u_q: Float32Array; u_uvScale: Float32Array; u_radius: number; u_alpha: number }>;
-}
-interface LmRemovedSphereOwner extends LmGlLinkSet {
-    prog: LmPixiWorldProgram;
-    slots: LmRemovedSphereSlot[];
-    used: number;
-    polled: number;
-}
-interface LmRemovedVirusUniforms {
-    u_center: Float32Array;
-    u_radius: number;
-    u_fill: Float32Array;
-    u_stroke: Float32Array;
-    u_glow: Float32Array;
-    u_virusStrokeWidth: number;
-    u_virusSpikesEnabled: number;
-    u_virusSpikesRatio: number;
-    u_virusSpikesSize: number;
-    u_virusGlowEnabled: number;
-    u_virusGlowSize: number;
-    u_glowShift: Float32Array;
-}
-interface LmRemovedVirusSlot {
-    fillMesh: LmPixiWorldMesh;
-    strokeMesh: LmPixiWorldMesh;
-    u: LmPixiWorldUniformGroup<LmRemovedVirusUniforms>;
-    geom?: LmPixiWorldGeometry;
-    fillSh?: LmPixiWorldShader;
-    strokeSh?: LmPixiWorldShader;
-}
-interface LmRemovedVirusOwner extends LmGlLinkSet {
-    prog: LmPixiWorldProgram;
-    pass0: LmPixiWorldUniformGroup<{ u_pass: number }>;
-    pass1: LmPixiWorldUniformGroup<{ u_pass: number }>;
-    slots: (LmRemovedVirusSlot | undefined)[];
-    used: number;
-    polled: number;
-}
 interface LmRemovedLook {
-    sphereSkin?: LmRemovedSphereSlot;
-    virusVolumetric?: LmRemovedVirusSlot | null;
     key: string | null;
     node: LmSkinPic | null;
     fallback: boolean;
@@ -428,7 +383,6 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
     _lmGhostFill?: () => boolean;
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;
-    _lmDeathParticle3d?: (x: number, y: number, r: number, color: string, spawnFlash?: boolean) => boolean;
     _lmRemovedVirusFill?: (cell: LmCell) => boolean;
     _lmRemovedVirusStroke?: (cell: LmCell) => void;
     _lmRemovedContour?: (x: number, y: number, r: number, width: number, color: string) => boolean;
@@ -842,10 +796,6 @@ interface LmPixiState {
     bigTexRetire?: LmFxTexture[] | null;
     removedTex?: Map<LmFxPicture, number> | null;
     removedTexBytes?: number;
-    removedSphere?: LmRemovedSphereOwner | null;
-    removedSphereBad?: number | undefined;
-    removedVirus?: LmRemovedVirusOwner | null;
-    removedVirusBad?: number | undefined;
     removedHue?: LmFxHue | null;
     removedReplay?: LmFxHue | null;
     removedGlow?: LmFxGlow | null;
@@ -1143,14 +1093,12 @@ interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: num
  * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
  * the frame drew it still (an animated skin keeps the upright mapping) */
 interface LmRoll3d {
-    id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number; rk: number;
+    id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
     /* #252 3D-01: q is the roll since the life began; a the life's starting turn (_lm3dSeed); p the shown turn (q * a, w >= 0 rebuilt: _lm3dShow) */
     ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number;
     /* #252 L3D-R15/R14: the world key (_lm3dWorld) the life started in */
     wk: number;
-    /* GPU generation in which a removed life froze its last presented turn. */
-    fadeGen?: number | undefined;
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
     jr: number; jf: number; np: boolean;
@@ -1548,7 +1496,7 @@ interface LmJellyIndexRange {
 /* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
  * the PixiJS meshes */
 interface LmGlslGhostPair {
-    maskVs: string; maskFs: string; hVs: string; hFs: string; fVs: string; fFs: string;
+    hVs: string; hFs: string; fVs: string; fFs: string;
 }
 interface LmRemovedShadowSpec {
     color: number[]; blur: number; ox: number; oy: number; px: number;
@@ -2151,7 +2099,7 @@ interface DrawRender {
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
-    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, virusContour?: LmJellyPacked | null): void;
+    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void;
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
@@ -2304,7 +2252,7 @@ interface DrawRender {
     _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number, mirror?: boolean): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
-    _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean, programOverride?: LmPixiWorldProgram, discOverride?: LmGhostUniformGroup): LmPixiFxBatch;
+    _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;
     _lmPixiFxBatch(Ly: LmPixiFxBatchLayer, kind: LmPixiFxKind): LmPixiFxBatch;
     _lmPixiFxView(P: LmPixiFxBatchState): void;
     _lmPixiFxUsage(b: LmPixiFxBatch, frame: number, n: number): void;
@@ -2384,21 +2332,9 @@ interface DrawRender {
     _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;
     _lmPixiRemovedFiltersFree(P: LmPixiState): void;
     _lmGlslSoftDisc(): LmGlslPair;
-    _lmGlslRemovedSphere(): LmGlslPair;
-    _lmGlslVirusStar(): string;
-    _lmGlslRemovedVirus(): LmGlslPair;
-    _lm3dRemovedTurn(cell: LmCell): LmRoll3d | null;
-    _lmPixiRemovedSphereReady(P: LmPixiCellState): LmRemovedSphereOwner | null;
-    _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null;
-    _lmPixiPollRemovedShader<T extends LmGlLinkSet & { polled: number }>(P: LmPixiCellState, S: T, onFail: () => void): T | null;
-    _lmPixiRemovedVirusReady(P: LmPixiCellState): LmRemovedVirusOwner | null;
-    _lmPixiRemovedVirusEligible(P: LmPixiCellState | null | undefined): boolean;
-    _lmPixiRemovedVirusCan(P: LmPixiCellState, pendingCount: number, pixels: number, cost: number): boolean;
-    _lmPixiRemovedVirusReserve(P: LmPixiCellState): LmRemovedVirusSlot | null;
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;
     _lmGlslDangerRect(): LmGlslPair;
-    _lmGlslErf(): string;
     _lmGlslBorderBlur(): string;
     _lmGlslBorderShadow(): LmGlslPair;
     _lmGlslBorderStrip(): LmGlslPair;
@@ -2765,8 +2701,6 @@ interface DrawRender {
     _lmPackLk?: LmPackLook;
     _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
-    _lm3dJellyVirusXY?: Float64Array;
-    _lm3dJellyVirusContour(cell: LmCell, points: LmJellyPacked): Float64Array | null;
     /* the Simple fill ring disc of a jelly virus (#276 A2-GFX-02): its perimeter packed as _lmJellyPacked */
     _lmJellyDiscXY: Float64Array;
     glJellyDrawBands: Int32Array;

@@ -49,9 +49,7 @@
                         }
                     }
                 }
-                // In requested 3D mode use the same union pass even for disjoint discs;
-                // actual lighting is selected at presentation, after cell/food readiness.
-                if (!mask && !(defaultmapsettings.graphics3d && P.gl)) {
+                if (!mask) {
                     this.fill();
                     return true;
                 }
@@ -181,7 +179,6 @@
             var X = window.PIXI;
             if (!X || !S.fxQuad || !S.fxProg || !S.fxProg.disc)
                 return null;
-            var maskProg = null;
             var hProg = null, fProg = null;
             var maskB = null;
             var hGeom = null, fGeom = null;
@@ -190,7 +187,6 @@
             var maskContainer = null, hContainer = null;
             try {
                 var Sh = this._lmGlslGhostBlur();
-                maskProg = new X.GlProgram({ vertex: Sh.maskVs, fragment: Sh.maskFs, name: 'lm-ghost-material-mask' });
                 hProg = new X.GlProgram({ vertex: Sh.hVs, fragment: Sh.hFs, name: 'lm-ghost-hblur' });
                 fProg = new X.GlProgram({ vertex: Sh.fVs, fragment: Sh.fFs, name: 'lm-ghost-final' });
                 var emptySrc = X.Texture && X.Texture.EMPTY ? X.Texture.EMPTY.source : undefined;
@@ -198,8 +194,7 @@
                     u_viewCenter: { value: new Float32Array(2), type: 'vec2<f32>' },
                     u_viewScale: { value: new Float32Array(2), type: 'vec2<f32>' },
                     u_pad: { value: 0, type: 'f32' },
-                    u_px: { value: 1, type: 'f32' },
-                    u_lmGhostLit: { value: 0, type: 'f32' }
+                    u_px: { value: 1, type: 'f32' }
                 });
                 var hU = new X.UniformGroup({
                     u_inv: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -213,10 +208,9 @@
                     u_sigma: { value: 0, type: 'f32' },
                     u_radius: { value: 0, type: 'i32' },
                     u_body: { value: new Float32Array(4), type: 'vec4<f32>' },
-                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' },
-                    u_lmGhostLit: { value: 0, type: 'f32' }
+                    u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' }
                 });
-                maskB = this._lmPixiFxMesh(S, 'disc', false, maskProg, maskU);
+                maskB = this._lmPixiFxMesh(S, 'disc', false);
                 maskB.mesh.visible = true;
                 maskB.mesh.shader.resources['lmDisc'] = maskU;
                 maskContainer = new X.Container();
@@ -330,11 +324,6 @@
                         fProg.destroy(false);
                 }
                 catch (e14) { }
-                try {
-                    if (maskProg && maskProg.destroy)
-                        maskProg.destroy(false);
-                }
-                catch (e15) { }
                 return null;
             }
         },
@@ -543,10 +532,7 @@
                 d[o] = p[0];
                 d[o + 1] = p[1];
                 d[o + 2] = p[2];
-                d[o + 3] = c[0];
-                d[o + 4] = c[1];
-                d[o + 5] = c[2];
-                d[o + 6] = 1;
+                d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = 1;
             }
             B.n = n;
             if (B.buf.data !== B.data)
@@ -597,17 +583,6 @@
                 !gpu.hMesh || !gpu.fMesh || gpu.hMesh.destroyed || gpu.fMesh.destroyed ||
                 !gpu.maskB || !gpu.maskB.mesh || gpu.maskB.mesh.destroyed)
                 return;
-            // Ghosts are queued before the live-cell 3D variant is selected. Resolve
-            // lighting against this frame's actual prepared/drawn variant or lit food,
-            // never a previous frame. A cell-scene abort alone does not discard lit food.
-            var frame = this._jellyFrameId || 0;
-            var lit = defaultmapsettings.graphics3d && !!S.gl && !S.lost && frame > 0 &&
-                (this._lm3dDrawnF === frame || this._lm3dFoodF === frame ||
-                    ((this._lm3dOnF || 0) > 0 && this._lm3dOnF === this._glSkinFrame && this._lm3dWhyF === frame && this._lm3dWhy !== 'aborted')) ? 1 : 0;
-            gpu.maskU.uniforms['u_lmGhostLit'] = lit;
-            gpu.fU.uniforms['u_lmGhostLit'] = lit;
-            gpu.maskU.update();
-            gpu.fU.update();
             /* one GPU scope for both passes while clientProfiler.gpu captures (render-pixi-gl.js _lmTimerBegin; off: one read) */
             var cpg = window.clientProfiler, gq = cpg && (cpg.gpuOn || S.timerQ) ? this._lmTimerBegin(S, 'ghost') : -1;
             var _fzGh = cpg && cpg.freeze, _fzGhTok = 0, _fzGhFail = false;
