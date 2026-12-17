@@ -41,12 +41,14 @@
                 uniform float u_px;
                 uniform float u_alpha;
                 uniform vec3 u_q;
+                uniform vec2 u_uvScale;
                 uniform sampler2D u_pic;
                 out vec4 fragColor;${this._lmGlsl3d()}
                 void main() {
                     vec2 unit = v_off / max(u_radius, 0.00001);
                     vec3 n = lm3dNormal(unit);
-                    vec2 uv = lm3dToMaterial(u_q, n).xy * 0.5 + 0.5;
+                    // Apply the original cover/stretch crop in material space, not screen space.
+                    vec2 uv = lm3dToMaterial(u_q, n).xy * (0.5 * u_uvScale) + 0.5;
                     vec4 c = texture(u_pic, uv);
                     float radiusPx = u_radius * u_px;
                     float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);

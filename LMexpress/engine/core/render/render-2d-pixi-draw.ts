@@ -586,27 +586,40 @@
             LP._lmRemovedSkinDraw = function (this: LmFxDrawContext, cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean {
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || look.node !== node || !look.skinSprite) return false;
-                var slot = look.sphereSkin;
-                if (slot && !this.into && !this._clip && !this._removedTint && this.globalCompositeOperation === 'source-over' &&
-                    (!this.filter || this.filter === 'none') && !this.shadowBlur && !this.shadowOffsetX && !this.shadowOffsetY) {
-                    var k = this._lmRemovedK();
-                    if (k > 0 && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r)) {
-                        if (!(r > 0 && this.globalAlpha > 0)) return true;
-                        this._close();
-                        var R = this.R, P = R._lmPixi as LmPixiCellState;
-                        R._lmPixiFxView(P);
-                        var u = slot.u.uniforms;
-                        u.u_center[0] = this._tx(x, y); u.u_center[1] = this._ty(x, y);
-                        u.u_radius = r * k; u.u_alpha = this.globalAlpha;
-                        slot.u.update();
-                        slot.mesh.visible = true;
-                        R._lmPxAdd(this.L.c, slot.mesh);
-                        if (cell._lm3d) cell._lm3d.fadeGen = R._lmGlGen || 0;
-                        return true;
-                    }
-                }
+                if (this._lmRemovedSphereDraw(cell, look.sphereSkin, look.skinSprite, x, y, r, 1, 1)) return true;
                 if (!look.skinMask) return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
                 return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1, look.skinGlow);
+            };
+            /* One projected painter for static, mutable and decoded pictures. Both ordinary
+             * and cover-cropped textures retain their original material-space sampling.
+             * The reserved sprite is still the authoritative source and fallback. */
+            LP._lmRemovedSphereDraw = function (this: LmFxDrawContext, cell: LmCell, slot: LmRemovedSphereSlot | undefined,
+                sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number): boolean {
+                if (!slot || slot.mesh.destroyed || !defaultmapsettings.graphics3d || this.into || this._clip ||
+                    this._removedTint || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none') || this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY ||
+                    !(Number.isFinite(sx) && sx >= 1 && Number.isFinite(sy) && sy >= 1)) return false;
+                var src = sp.texture && sp.texture.source;
+                if (!src || src.destroyed || slot.mesh.shader.resources['u_pic'] !== src) return false;
+                var k = this._lmRemovedK();
+                if (!(k > 0 && Number.isFinite(k)) || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r)) return false;
+                if (!(r > 0 && this.globalAlpha > 0)) return true;
+                var R = this.R, P = R._lmPixi as LmPixiCellState | null;
+                if (!P || P.lost || !P.gl || P.state !== 'ready' || !P.removedSphere ||
+                    P.removedSphere.gen !== (R._lmGlGen || 0) || P.removedSphere.fail || P.removedSphere.links) return false;
+                var wx = this._tx(x, y), wy = this._ty(x, y), wr = r * k;
+                if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wr)) return false;
+                this._close();
+                R._lmPixiFxView(P);
+                var u = slot.u.uniforms;
+                u.u_center[0] = wx; u.u_center[1] = wy;
+                u.u_radius = wr; u.u_alpha = this.globalAlpha;
+                u.u_uvScale[0] = 1 / sx; u.u_uvScale[1] = 1 / sy;
+                slot.u.update();
+                slot.mesh.visible = true;
+                R._lmPxAdd(this.L.c, slot.mesh);
+                if (cell._lm3d) cell._lm3d.fadeGen = R._lmGlGen || 0;
+                return true;
             };
             /* Consume the exact named picture reserved by the shared effect dispatcher.
              * Effect alpha (e.g. Hero1) remains owned by Cell.drawSpecialSkin. */
@@ -630,6 +643,7 @@
             LP._lmRemovedVideoDraw = function (this: LmFxDrawContext, cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean {
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask) return false;
+                if (this._lmRemovedSphereDraw(cell, look.sphereSkin, look.videoSprite, x, y, r, sx, sy)) return true;
                 return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy, look.videoGlow);
             };
             LP._lmRemovedClippedSprite = function (this: LmFxDrawContext, sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean {

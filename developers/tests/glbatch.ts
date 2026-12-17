@@ -6577,6 +6577,43 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
     check('#252 circular removed body: one lit instance with original fade and shadow order; band, skin, tint, pending, stale-generation, aborted and Classic paths remain flat',
         litFade && band && skin && tint && pending && generation && abortedFade && classicFade,
         JSON.stringify({ litFade, band, skin, tint, pending, generation, abortedFade, classicFade }));
+    // Exercise both public removed-picture entry points with the real shared adapter.
+    {
+        const oldView = flags['_lmPixiFxView'], oldAdd = flags['_lmPxAdd'];
+        const u = { u_center: new Float32Array(2), u_uvScale: new Float32Array(2), u_radius: 0, u_alpha: 0 };
+        const src = { destroyed: false }, sp = { texture: { source: src } }, mask = {};
+        const mesh = { destroyed: false, visible: false, shader: { resources: { u_pic: src } } };
+        let updates = 0, added = 0, fallback = 0;
+        const slot = { mesh, u: { uniforms: u, update: () => { updates++; } } };
+        const c = { ...fadeCell, _lm3d: { fadeGen: 0 } }, raw = {}, video = {};
+        const look = { node: raw, skinSprite: sp, skinMask: mask, video, videoSprite: sp, videoMask: mask, sphereSkin: slot };
+        const ctx = Object.assign(Object.create(LP), fx, {
+            R, L: { c: {} }, into: null, _removedTint: null, _removedLooks: new Map([[c, look]]),
+            _close: () => undefined, _lmRemovedClippedSprite: () => { fallback++; return true; }
+        });
+        Object.assign(flags, { _lmPixi: { ...oldP, gl: {}, state: 'ready', removedSphere: { gen: 3, fail: false, links: null } },
+            _lmPixiFxView: () => undefined, _lmPxAdd: (_layer: object, node: object) => { if (node === mesh) added++; } });
+        map['graphics3d'] = true;
+        const landscape = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 2, 1) &&
+            u.u_uvScale[0] === 0.5 && u.u_uvScale[1] === 1;
+        const portrait = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 1, 4) &&
+            u.u_uvScale[0] === 1 && u.u_uvScale[1] === 0.25;
+        const rawReset = ctx._lmRemovedSkinDraw(c, raw, 20, 30, 12) &&
+            u.u_uvScale[0] === 1 && u.u_uvScale[1] === 1 &&
+            u.u_center[0] === 23 && u.u_center[1] === 28 && u.u_radius === 12 &&
+            Math.abs(u.u_alpha - 0.42) < 1e-6 && c._lm3d.fadeGen === 3;
+        const sourceMismatch = ctx._lmRemovedSkinDraw(c, {}, 20, 30, 12) === false;
+        const badCrop = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, Infinity, 1) && fallback === 1;
+        mesh.shader.resources.u_pic = { destroyed: false };
+        const replaced = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 1, 1) && fallback === 2;
+        mesh.shader.resources.u_pic = src;
+        map['graphics3d'] = false;
+        const classic = ctx._lmRemovedSkinDraw(c, raw, 20, 30, 12) && fallback === 3;
+        R._lmPixi = oldP; flags['_lmPixiFxView'] = oldView; flags['_lmPxAdd'] = oldAdd;
+        check('#252 raw/video spherical fade: cover in both axes, raw resets pooled crop, original alpha/position, source and Classic fallback',
+            landscape && portrait && rawReset && sourceMismatch && badCrop && replaced && classic && updates === 3 && added === 3,
+            JSON.stringify({ landscape, portrait, rawReset, sourceMismatch, badCrop, replaced, classic, updates, added, fallback }));
+    }
     made.length = 0; reserved.length = 0;
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)',

@@ -187,6 +187,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmRemovedTintSprite(sp: LmFxSprite): void;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
+    _lmRemovedSphereDraw(cell: LmCell, slot: LmRemovedSphereSlot | undefined, sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmRemovedVideoDraw(cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedClippedSprite(sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean;
@@ -345,7 +346,7 @@ interface LmPolygonShadowReserve {
 }
 interface LmRemovedSphereSlot {
     mesh: LmPixiWorldMesh;
-    u: LmPixiWorldUniformGroup<{ u_center: Float32Array; u_q: Float32Array; u_radius: number; u_alpha: number }>;
+    u: LmPixiWorldUniformGroup<{ u_center: Float32Array; u_q: Float32Array; u_uvScale: Float32Array; u_radius: number; u_alpha: number }>;
 }
 interface LmRemovedSphereOwner extends LmGlLinkSet {
     prog: LmPixiWorldProgram;

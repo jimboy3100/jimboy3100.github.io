@@ -339,7 +339,7 @@
                 return c;
             }
             var Ly = c.L, app = window.application;
-            var spherePixels = 0;
+            var spherePixels = 0, sphereBefore = P.removedSphere?.used || 0;
             if (!Ly || typeof this._lmPixiFxSprite !== 'function')
                 return null;
             /* the disc of the Dying Light picture the clipped drawImage takes (_lmPixiDiscImg, cached) */
@@ -510,15 +510,16 @@
                         if (!(specialBudget.pixels <= 4 * 1024 * 1024))
                             return null;
                     }
-                    // Only simple circular cached skins: no dynamic contour, video, picture glow,
-                    // replay tint or separate special skin. Reserve before emitting ink.
-                    // Bound per-frame fragment cost and number of optional quads.
+                    // The shared picture owner already validates, versions and budgets both
+                    // raw images and decoded video. Borrow exactly that source. The raw/video
+                    // stencil stays reserved for fallback. No new texture or playback operation.
+                    // Cover/stretch is applied by the painter in material coordinates.
+                    var sphereSp = look.skinSprite || look.videoSprite;
                     if (ms.graphics3d && !tint && !ms.jellyPhisycs && ms.cellPhysicsMode !== 'liquid' &&
-                        !ms.cellContours && !q.special && !q.pictureGlow && look.node && look.node._lmCircle &&
-                        look.skinSprite && !look.videoSprite && !look.skinMask &&
+                        !ms.cellContours && !q.special && !q.pictureGlow && sphereSp &&
                         q.physical <= 512 && spherePixels + 4 * q.physical * q.physical <= 4 * 1024 * 1024 &&
                         typeof this._lm3dRemovedTurn === 'function') {
-                        var sphere = this._lmPixiRemovedSphereReserve(P, cell, look.skinSprite);
+                        var sphere = this._lmPixiRemovedSphereReserve(P, cell, sphereSp);
                         if (sphere) {
                             look.sphereSkin = sphere;
                             spherePixels += 4 * q.physical * q.physical;
@@ -540,6 +541,20 @@
             finally {
                 if (!ok) {
                     looks.clear();
+                    // A later cell may veto the entire preflight. Release the optional
+                    // reservations too, without destroying the shared picture textures.
+                    var owner = P.removedSphere;
+                    if (owner && owner.used > sphereBefore) {
+                        var X = window.PIXI;
+                        for (var si = sphereBefore; si < owner.used; si++) {
+                            var ss = owner.slots[si];
+                            if (!ss || ss.mesh.destroyed)
+                                continue;
+                            ss.mesh.visible = false;
+                            ss.mesh.shader.resources['u_pic'] = X.Texture.EMPTY.source;
+                        }
+                        owner.used = sphereBefore;
+                    }
                     Ly.spriteN = before;
                     Ly.virusGraphicN = beforeGraphic;
                     this._lmPixiPolygonShadowRollback(P, beforePoly);
@@ -614,6 +629,7 @@
                     var u = new X.UniformGroup({
                         u_center: { value: new Float32Array(2), type: 'vec2<f32>' },
                         u_q: { value: new Float32Array(3), type: 'vec3<f32>' },
+                        u_uvScale: { value: new Float32Array([1, 1]), type: 'vec2<f32>' },
                         u_radius: { value: 1, type: 'f32' },
                         u_alpha: { value: 1, type: 'f32' }
                     });
