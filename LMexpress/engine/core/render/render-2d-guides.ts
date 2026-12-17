@@ -599,6 +599,13 @@
         /* Native C SIMD Map Grid Engine Fallback / Procedural Grid */
         /** @this {DrawRender2D} (renderFrame, after its 2D context test) @param {CanvasRenderingContext2D} ctx */
         drawGrid(this: DrawRender2D, ctx: CanvasRenderingContext2D) {
+            /* #305: use confirmed physical BR bounds, never the safe circle. Keep the existing
+             * provisional grid in ordinary play, but do not present it as a Full Map. */
+            var br = LM.gameMode === ':battleroyale';
+            var brConfirmed = br && LM.mapOffsetFixed;
+            if (br && window.lmSpecMode === 'full' && !lmCoords.confirmedPhysicalBorder(LM)) return;
+            if (br && (brConfirmed || window.lmSpecMode === 'full') &&
+                (!brConfirmed || !lmCoords.borderValid(LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY))) return;
             /* Always use Canvas2D grid — see renderFrame grid comment. */
             /* on the canvas layer: the food stays on it too (drawFood) */
             if (ctx === this.ctx) this._lmFoodUnder = true;
@@ -718,8 +725,8 @@
                     ctx.fillRect(
                         _gridMinX,
                         _gridMinY,
-                        _gridSize,
-                        _gridSize
+                        brConfirmed ? LM.mapMaxX - _gridMinX : _gridSize,
+                        brConfirmed ? LM.mapMaxY - _gridMinY : _gridSize
                     );
                     ctx.restore();
                 }

@@ -71,6 +71,18 @@ var LmCoordSpaces = class LmCoordSpaces {
             r - l >= 1 && b - t >= 1 && r - l < Infinity && b - t < Infinity &&
             Number.isFinite(l + r) && Number.isFinite(t + b);
     }
+    /** #305: the existing physical-border snapshot, only when it belongs to this connection
+     * and still describes the rectangle being rendered. A fixed flag alone is insufficient. */
+    confirmedPhysicalBorder(LM) {
+        if (!LM.mapOffsetFixed || typeof LM._lmFullBorderNow !== 'function')
+            return null;
+        var b = LM._lmFullBorderNow();
+        if (!b || b.minX !== LM.mapMinX || b.minY !== LM.mapMinY ||
+            b.maxX !== LM.mapMaxX || b.maxY !== LM.mapMaxY ||
+            !this.borderValid(b.minX, b.minY, b.maxX, b.maxY))
+            return null;
+        return b;
+    }
     /** the main connection's border centre on an axis (its raw frame); an older core: its mapOffsetX
      * @param {number} axis 0: x, 1: y @returns {RawCoord} */
     mainCentre(axis) {
