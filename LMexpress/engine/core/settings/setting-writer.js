@@ -187,16 +187,15 @@ function lmSettingMirror(k) {
     if (og && Object.prototype.hasOwnProperty.call(og, k))
         og[k] = defaultmapsettings[k];
 }
-/* STATE-10: the session override layer. An owner forces some settings for a while (autoplay: the
- * legacy cached autoplay launch scripts only; current autoplay does not force settings);
+/* STATE-10: the session override layer. An owner forces some settings for a while;
  * readers see the forced value, but lmSettingsUserView (map-settings.js: the save, the load commit and
  * the export) reports the player's value, so a save never stores a forced value and sends no
  * settingsChange for it. A held key the player (or a load, an import, lmSettingSet) changes during the
  * override is the player's choice: it is saved, and clearing keeps it. One holder per key: a later
  * owner takes it over and keeps the first player's value. A locked hold (lock: Replay Cinematic's privacy
  * masks, #270 SET-01) keeps its forced value in effect through such a change (lmSettingWrite).
- * #270 SET-04: no two owners hold the same key, so one holder per key is enough. Their keys (2026-12-15):
- * legacy autoplay (cached launch scripts only), replayCinematic (noNames, hideChat, fpsLimit),
+ * #270 SET-04: no two owners hold the same key, so one holder per key is enough. Their keys:
+ * replayCinematic (noNames, hideChat, fpsLimit),
  * themeworkshop (messageSound, commandSound, virusSoundurl) and dyinglight (audioPack): disjoint. A new
  * owner of a key another one holds needs an owner stack here first. */
 /* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's

@@ -543,7 +543,12 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   linked with the other variants, its shader made once per food mesh and run pair: `_lm3dFoodProg`) eases from
   flat at 2.5 device pixels of radius into a small lit ball at 5; Expanding Land pellets take the same program
   (a negative `u_px` keeps their own edge), its solid rim and debris three and four lit facets inside their
-  old strips. In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
+  old strips. Ghosts use the same analytic surface normal and light in their existing GPU union mask
+  (`_lmGlslGhostBlur`); the mask stores the lit material in premultiplied RGB, while its alpha, Gaussian
+  halo, configured opacity, observation matching/culling and layer order are unchanged. The final pass
+  restores the surface colour only when this frame's 3D variant is ready; small ghosts ease to flat.
+  The bounded raster fallback remains flat, and Classic disjoint ghosts retain the old analytic path.
+  In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
   from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow
   pass and the ordered runs alike) and the map border gets an exterior bevel (`_lmArena3dBorder`, the Battle
   Royale danger edge `_lmArena3dDanger`), all outside the playable area. `lm3dState()` also reports an aborted

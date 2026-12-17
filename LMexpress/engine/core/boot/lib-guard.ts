@@ -579,8 +579,7 @@ function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: bool
 }
 /* lmSetAutoPlay: the one writer of window.autoPlay (event-driven EV-6): application.setAutoPlay
  * (app-visibility.js, the J key and the phone's AI button) and the ?autoplayer= launch (auto-join.js).
- * Every set to off clears any legacy 'autoplay' session overrides (compatibility with cached launch
- * scripts); current autoplay never forces preferences (#129 AP-07: it reads the server's record of each
+ * Autoplay never forces, overrides or clears any player preference (#129 AP-07: it reads the server's record of each
  * cell, not the drawn masses and names). Returns whether the value changed; a change, and only a change, emits the
  * autoPlayChange hook (_lmHooks), so LMmobile.js's AI and Pause buttons follow it without polling.
  * A classic script's top-level function: window.lmSetAutoPlay. */
@@ -592,7 +591,6 @@ function lmSetAutoPlay(on: boolean): boolean {
         if (typeof toastr !== 'undefined' && typeof lmT === 'function') toastr.warning(lmT('game2.deltioNoAuto'));
     }
     window.autoPlay = next; /* the one write */
-    if (!next && typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides('autoplay');
     if (prev === next) return false;
     var H = window._lmHooks;
     if (H && H.has('autoPlayChange')) H.emit('autoPlayChange', { on: next });

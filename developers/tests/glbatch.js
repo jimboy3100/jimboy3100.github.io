@@ -7268,6 +7268,10 @@ function legend3dChecks(check) {
     const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
     const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
     const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
+    const G = R._lmGlslGhostBlur();
+    check('#252 ghost material: same analytic sphere and alpha coverage as the food variant, independent union opacity and unchanged Gaussian halo', G.maskVs === F3.vs && G.maskFs.replace('out vec4 fragColor;\n uniform float u_lmGhostLit;', 'out vec4 fragColor;').replace('if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)', 'if (lm3dRadiusPx > 2.5)') === F3.fs &&
+        G.hFs.includes('lmBlur(u_mask, v_uv') && G.fFs.includes('material.rgb / m') && G.fFs.includes('float fa = m * u_body.a, sa = b * u_shadow.a;') &&
+        G.fFs.includes('float a = fa + sa * (1.0 - fa);') && G.fFs.includes('u_shadow.rgb * sa * (1.0 - fa)'));
     check('#275 classic body GLSL: the Simple fill ring is a disc of the share packed below the virus sentinel (-2, a Dying Light virus below -3 - its layer), in the stroke colour at 0.45 of the body coverage, composed once; the 3D variant keeps it', /float lmFillE =\s*-v_skinLayer -\s*2\.0;\s*float lmFillR =\s*\(lmFillE < 0\.75 \? lmFillE : fract\(lmFillE\)\) \/\s*0\.49 \*\s*v_radius;/.test(C0.fs) &&
         /float lmFillA =\s*0\.45 \*[\s\S]*?bodyCoverage;\s*premultiplied =\s*strokeRgb \*\s*lmFillA \+/.test(C0.fs) &&
         C0.fs.split('float lmFillR =').length === 2 && C3.fs.split('float lmFillR =').length === 2);

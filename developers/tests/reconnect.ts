@@ -16006,7 +16006,7 @@ groups.on() && (function teamRelayTransports(): void {
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
             live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
-            state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
+            state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
         const players = win['videoSkinPlayer'] as Record<string, FEl | undefined>;
@@ -16079,6 +16079,13 @@ groups.on() && (function teamRelayTransports(): void {
         await flush();
         const pc1 = FakePc.all[0];
         const relayCfg = !!pc1 && pc1.config['iceTransportPolicy'] === 'relay' && JSON.stringify(pc1.config['iceServers']).indexOf('stun:') < 0;
+        const unexpectedAudio = mkTr('audio');
+        pc1!.ontrack!({ track: unexpectedAudio });
+        await cam!.mesh.enableMicrophone();
+        const audioInactive = pc1!.tr[0]!.direction === 'inactive' && pc1!.tr[0]!.sender.track === null &&
+            unexpectedAudio.readyState === 'ended' && gumCalls.length === 0 &&
+            made.filter((e) => e.tagName === 'AUDIO').every((e) => e.srcObject === null && e.muted);
+        check('#245 camera-only offer: inactive audio m-line, unexpected audio discarded, microphone never requested', audioInactive);
         const rBob = mkTr('video');
         pc1!.ontrack!({ track: rBob });
         const key1 = Object.keys(players).find((k) => k.indexOf('lmcam:') === 0) || '';
@@ -16692,7 +16699,7 @@ groups.on() && (function teamRelayTransports(): void {
         const blockedClosed = !!pcBlk && pcBlk.closed && cam!.state().peers === 0 && cam!.mesh.peers.size === 0 &&
             cam!.keyFor(bob) === null && rBlk.listenerCount() === 0 && (cam!.state().blocked || []).indexOf('Bob') >= 0;
         wBlk.recv(frame48(2, { epoch: (cam!.mesh as unknown as { roster?: { epoch?: string; revision?: number } }).roster?.epoch || 'c1', revision: 99, self: 'p1_60', active: true, phase: 'active', trusted: true, peers: [{ id: 'p1_60', mode: 'speak', nick: 'Me2', video: true }, { id: 'p2_61', mode: 'speak', nick: 'Bob', video: true }] }));
-        wBlk.recv(frame48(3, { epoch: 'c1', peer: 'p2_61', description: { type: 'offer', sdp: 'x' } }));
+        wBlk.recv(frame48(4, { epoch: 'c1', peer: 'p2_61', description: { type: 'answer', sdp: 'v=0' } }));
         await flush();
         const stayedBlocked = cam!.state().peers === 0 && FakePc.all.length === pcsAtBlk;
         cam!.setBlocked('Bob', false);
@@ -16725,6 +16732,28 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera skins (A01-1): setBlocked and camera-row Block/Unblock UI toggle tear down the peer RTCPeerConnection, clear track listeners/keys, block rebuilds while active, and restore cleanly on unblock',
             hadKeyBeforeBlk && blockedClosed && stayedBlocked && unblockedPeer && uiBlockedState && uiUnblockedState,
             JSON.stringify({ hadKeyBeforeBlk, blockedClosed, stayedBlocked, unblockedPeer, uiBlockedState, uiUnblockedState, st: cam!.state() }));
+        // The answerer must decline audio offered by an older camera client,
+        // without losing the usable video transceiver.
+        // A fresh membership is required: the preceding block test sent
+        // roster revision 99, so its lower-revision successor is ignored.
+        setting('noSkins', true);
+        setting('noSkins', false);
+        const beforeAnswer = FakePc.all.length;
+        const wAnswer = await openJoin([['p9_64', 'Me2'], ['p1_65', 'Bob']]);
+        const answerPc = FakePc.all[FakePc.all.length - 1]!;
+        const freshAnswerer = FakePc.all.length === beforeAnswer + 1 && answerPc.tr.length === 0 && !answerPc.closed;
+        const answerAudio = answerPc.addTransceiver('audio', { direction: 'sendrecv' });
+        const answerVideo = answerPc.addTransceiver('video', { direction: 'sendrecv' });
+        const extraAudio = answerPc.addTransceiver('audio', { direction: 'sendrecv' });
+        wAnswer.recv(frame48(4, { epoch: 'c1', peer: 'p1_65', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const incomingAudio = mkTr('audio');
+        answerPc.ontrack!({ track: incomingAudio });
+        check('#245 camera-only answer: reject all offered audio, preserve video, and discard unexpected audio tracks',
+            freshAnswerer && !!answerPc.localDescription && answerAudio.direction === 'inactive' && extraAudio.direction === 'inactive' &&
+            answerAudio.sender.track === null && extraAudio.sender.track === null && answerVideo.direction === 'sendrecv' &&
+            incomingAudio.readyState === 'ended' && made.filter((e) => e.tagName === 'AUDIO').every((e) => e.srcObject === null),
+            JSON.stringify({ freshAnswerer, answer: answerPc.localDescription, directions: answerPc.tr.map((t) => t.direction), audio: incomingAudio.readyState }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */

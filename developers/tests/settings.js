@@ -1158,25 +1158,24 @@ if (groups.on()) {
     S.showMass = false;
     app.saveSettings(S, 'ogarioSettings');
     events.length = 0;
-    run("lmSettingsOverride('autoplay', { showMass: true })");
+    run("lmSettingsOverride('preview', { showMass: true })");
     check('override: readers see the forced value', S.showMass === true);
     check('override: the user view reports the player value', run('lmSettingsUserView()')['showMass'] === false && run('lmSettingsUserView()') !== S);
     S.macroFeeding = 7;
     app.saveSettings(S, 'ogarioSettings');
     check('override: a save stores the player value, no settingsChange for the forced key, one for another changed key', stored()['showMass'] === false && stored()['macroFeeding'] === 7 && J(events) === J([['settingsChange', 'macroFeeding', 7]]) || (console.log('   ' + J(events)), false));
     check('override: the export carries the player values (lmSettingsUserView)', /ogarioSettings:lmSettingsUserView\(\)/.test(mainAst.symbol('exportSettings').replace(/\s+/g, '')));
-    run("lmSettingsOverride('autoplay', { showMass: true })");
+    run("lmSettingsOverride('preview', { showMass: true })");
     check('override: the same map again changes nothing', S.showMass === true && run('lmSettingsUserView()')['showMass'] === false);
-    run("lmSettingsOverride('autoplay', { noSuchSetting: true, macroFeeding: 'x' })");
+    run("lmSettingsOverride('preview', { noSuchSetting: true, macroFeeding: 'x' })");
     check('override: an unknown key or a refused value is ignored', !('noSuchSetting' in S) && S.macroFeeding === 7);
     events.length = 0;
-    run("lmSettingsClearOverrides('autoplay')");
+    run("lmSettingsClearOverrides('preview')");
     check('clear: the player value is back', S.showMass === false && run('lmSettingsUserView()') === S);
     app.saveSettings(S, 'ogarioSettings');
     check('clear: the next save announces nothing', events.length === 0 && stored()['showMass'] === false);
     /* a load of the stored settings during an override (the sync pull, loadSettings): a held key whose
-     * stored value is still the player's keeps its forced value (it ended every override: autoplay's
-     * Classic physics and skins off), a stored forced value or another value is the player's choice */
+     * stored value is still the player's keeps its forced value, a stored forced value or another value is the player's choice */
     {
         const physWas = S['cellPhysicsMode'];
         S.showMass = false;
@@ -1184,7 +1183,7 @@ if (groups.on()) {
         S.jellyPhisycs = true;
         S.macroFeeding = 7;
         app.saveSettings(S, 'ogarioSettings');
-        run("lmSettingsOverride('autoplay', { showMass: true, cellPhysicsMode: 'classic', macroFeeding: 3 })");
+        run("lmSettingsOverride('preview', { showMass: true, cellPhysicsMode: 'classic', macroFeeding: 3 })");
         const st0 = stored();
         st0['macroFeeding'] = 3;
         ctx.localStorage.setItem('ogarioSettings', J(st0));
@@ -1198,7 +1197,7 @@ if (groups.on()) {
         ctx.localStorage.setItem('ogarioSettings', J(st1));
         app.loadSettings();
         const changed = [S.showMass, S['cellPhysicsMode'], S.jellyPhisycs].join();
-        run("lmSettingsClearOverrides('autoplay')");
+        run("lmSettingsClearOverrides('preview')");
         check('override + load: an unchanged stored key keeps its forced value, a stored forced value or a new one is the player\'s (also after clear)', kept === 'true,classic,false,false,jelly,true,3' && changed === 'true,liquid,false' && [S.showMass, S['cellPhysicsMode'], S.macroFeeding].join() === 'true,liquid,3', [kept, changed, S.showMass, S['cellPhysicsMode'], S.macroFeeding]);
         S.showMass = false;
         S['cellPhysicsMode'] = physWas;
@@ -1207,12 +1206,12 @@ if (groups.on()) {
         app.saveSettings(S, 'ogarioSettings');
         events.length = 0;
     }
-    run("lmSettingsOverride('autoplay', { macroFeeding: 3 })");
+    run("lmSettingsOverride('preview', { macroFeeding: 3 })");
     const forcedMf = S.macroFeeding;
     S.macroFeeding = 5; /* the player's choice during the override */
     events.length = 0;
     app.saveSettings(S, 'ogarioSettings');
-    run("lmSettingsClearOverrides('autoplay')");
+    run("lmSettingsClearOverrides('preview')");
     check('a held key the player changed during the override: saved, announced and kept after clear', forcedMf === 3 && S.macroFeeding === 5 && stored()['macroFeeding'] === 5 && J(events) === J([['settingsChange', 'macroFeeding', 5]]) || (console.log('   ' + J(events)), false));
     events.length = 0;
     app.saveSettings(S, 'ogarioSettings');
@@ -1221,15 +1220,16 @@ if (groups.on()) {
         return /\b(?:legendmod5|lm5|defaultmapsettings)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)/.test(src);
     });
     check('autoplay.js and auto-join.js write no setting directly', noLm5.length === 0 || (console.log('   ' + noLm5.join(', ')), false));
-    /* #129 AP-07: autoplay reads the server's record of each cell, so switching it on forces no display;
-     * switching it off still clears legacy cached-launch overrides for compatibility */
+    /* #129 AP-07: autoplay reads the server's record of each cell, so switching it on or off
+     * never overrides or clears any player preferences or active session overrides */
     vm.runInContext(sourceAst.symbols(_lmReadSource('LMexpress/engine/core/boot/lib-guard.js'), 'lib-guard.js').symbol('lmSetAutoPlay'), ctx);
     S.showMass = false;
     S['noNames'] = true;
-    run('window.autoPlay = false; lmSetAutoPlay(true)');
-    check('lmSetAutoPlay(true): the display of the player stays (no forced mass or names)', S.showMass === false && S['noNames'] === true, J([S.showMass, S['noNames']]));
-    run("lmSettingsOverride('autoplay', { macroFeeding: 3 }); lmSetAutoPlay(false)");
-    check('lmSetAutoPlay(false): legacy cached-launch settings are restored', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
+    run("lmSettingsOverride('replayCinematic', { macroFeeding: 3 }); window.autoPlay = false; lmSetAutoPlay(true)");
+    check('lmSetAutoPlay(true): player display stays and unrelated overrides stay untouched', S.showMass === false && S['noNames'] === true && S.macroFeeding === 3, J([S.showMass, S['noNames'], S.macroFeeding]));
+    run("lmSetAutoPlay(false)");
+    check('lmSetAutoPlay(false): never overrides or clears settings on exit', S.showMass === false && S['noNames'] === true && S.macroFeeding === 3 && run('lmSettingsUserView()')['macroFeeding'] === 5, J([S.showMass, S['noNames'], S.macroFeeding]));
+    run("lmSettingsClearOverrides('replayCinematic')");
     /* #270 SET-01/02: a locked hold (Replay Cinematic's privacy masks) stays in effect through the player's writes
      * (the No names / Hide chat hotkeys: lmSettingSet; the settings window: lmSettingWrite 'user'; a load), which are
      * his values under it; one key released (lmSettingsClearOverrides(owner, keys)) gets his value back, the
@@ -5333,7 +5333,7 @@ if (groups.on()) {
     io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, S, { virMassType: 3, virMassShots: false })) }, now + 1, 'https://jimboy3100.github.io');
     const pulledVm = JSON.parse(ctx.localStorage.getItem('ogarioSettings'));
     check('sync pull: a pulled choice and its old switch end as pulled (virus mass Simple stays Simple, live and saved)', S['virMassType'] === 3 && S['virMassShots'] === false && pulledVm['virMassType'] === 3 && pulledVm['virMassShots'] === false, J([S['virMassType'], S['virMassShots'], pulledVm['virMassType']]));
-    /* during a session override (autoplay: Classic physics, ...): a pull or a history Restore that changes
+    /* during a session override (themeworkshop / replayCinematic): a pull or a history Restore that changes
      * other settings leaves the held keys at their forced values (both wrote every stored value) */
     {
         const run = (code) => vm.runInContext(code, ctx);
@@ -5342,7 +5342,7 @@ if (groups.on()) {
         S['cellPhysicsMode'] = 'jelly';
         S.jellyPhisycs = true;
         syncApp.saveSettings(S, 'ogarioSettings');
-        run("lmSettingsOverride('autoplay', { showMass: true, cellPhysicsMode: 'classic' })");
+        run("lmSettingsOverride('preview', { showMass: true, cellPhysicsMode: 'classic' })");
         const grid2 = !S.showGrid;
         io._syncHelpers.applyPulledSync({ ogarioSettings: JSON.stringify(Object.assign({}, run('lmSettingsUserView()'), { showGrid: grid2 })) }, now + 2, 'https://jimboy3100.github.io');
         const afterPull = [S.showGrid === grid2, S.showMass, S['cellPhysicsMode'], S.jellyPhisycs].join();
@@ -5357,7 +5357,7 @@ if (groups.on()) {
         ctx.localStorage.setItem('lmSettingsHistory', J([{ id: 'g1', t: Date.now(), bag: 'ogarioSettings', diff: { macroFeeding: [mfOld, mfNow] } }]));
         const rolledG = io.rollbackHistory('g1');
         const afterRb = [rolledG, S.macroFeeding === mfOld, S.showMass, S['cellPhysicsMode'], S.jellyPhisycs].join();
-        run("lmSettingsClearOverrides('autoplay')");
+        run("lmSettingsClearOverrides('preview')");
         check('override + sync pull / history Restore of other settings: the held keys stay forced, the player\'s values come back at clear', afterPull === 'true,true,classic,false' && afterRb === 'true,true,true,classic,false' && S.showMass === false && S['cellPhysicsMode'] === 'jelly', [afterPull, afterRb, S.showMass, S['cellPhysicsMode']]);
         S.showMass = massWas;
         S['cellPhysicsMode'] = physWas;
@@ -6880,17 +6880,17 @@ if (groups.on()) {
     const setSettingsApp = vm.runInContext('({\n' + ss + '\n saveSettings: application.saveSettings, _lmChoiceSync: application._lmChoiceSync || function () {}, _lmOptionUi() {}, _lmSliderCb: {} })', ctx);
     S['customSkins'] = true;
     app.saveSettings(S, 'ogarioSettings');
-    run("lmSettingsOverride('autoplay', { customSkins: false })");
+    run("lmSettingsOverride('preview', { customSkins: false })");
     run("lmSettingSet('customSkins', false, 'user')");
     const savedViaSetter = stored()['customSkins'];
-    run("lmSettingsClearOverrides('autoplay')");
+    run("lmSettingsClearOverrides('preview')");
     const afterViaSetter = S['customSkins'];
     S['customSkins'] = true;
     app.saveSettings(S, 'ogarioSettings');
-    run("lmSettingsOverride('autoplay', { customSkins: false })");
+    run("lmSettingsOverride('preview', { customSkins: false })");
     setSettingsApp.setSettings('customSkins', false);
     const savedViaApp = stored()['customSkins'];
-    run("lmSettingsClearOverrides('autoplay')");
+    run("lmSettingsClearOverrides('preview')");
     const afterViaApp = S['customSkins'];
     S['customSkins'] = origCustomSkins;
     app.saveSettings(S, 'ogarioSettings');
@@ -7047,17 +7047,17 @@ if (groups.on()) {
     injectPeerOnHotkeys = false;
     const peerParsed = JSON.parse(peerLs.getItem('ogarioSettings'));
     const peerKept = !peerRes && peerParsed['showStats'] === false && peerParsed['peerMark'] === 1;
-    /* A05-4: customSkins=true under autoplay forced false; rollback targets false but saveSettings returns false */
+    /* A05-4: customSkins=true under active preview forced false; rollback targets false but saveSettings returns false */
     const heldOverride = pCtx['lmSettingsOverride'];
     const heldClear = pCtx['lmSettingsClearOverrides'];
     const heldView = pCtx['lmSettingsOverrideView'];
     pCtx['defaultmapsettings']['customSkins'] = true;
     peerLs.setItem('ogarioSettings', J({ customSkins: true }));
     peerLs.setItem('lmSettingsHistory', J([{ id: 'h3', t: Date.now(), bag: 'ogarioSettings', diff: { customSkins: [false, true] } }]));
-    heldOverride('autoplay', { customSkins: false });
+    heldOverride('preview', { customSkins: false });
     const heldFailRes = pIo.rollbackHistory('h3');
     const viewDuringOverride = heldView()['customSkins'] === true;
-    heldClear('autoplay');
+    heldClear('preview');
     const restoredAfterClear = pCtx['defaultmapsettings']['customSkins'] === true;
     check('#146 A05-3/A05-4: failed rollbackHistory preserves peer-written bags and restores held.user under session override', peerKept && !heldFailRes && viewDuringOverride && restoredAfterClear, J({ peerKept, heldFailRes, viewDuringOverride, restoredAfterClear }));
     /* #179 A05: coherent single-snapshot rollbackHistory resists transient read errors, malformed JSON, and peer races */
@@ -10590,7 +10590,7 @@ if (groups.on()) {
         /var soon = function \(\) \{ clearTimeout\(timer\); timer = setTimeout\(apply, 120\); \};/.test(mb), '');
     /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the presets and Undo use) skipped the setter
      * when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,
-     * autoplay) a preset or Undo left the player's own value; the real setOpt of app-menu-build.js */
+     * preview) a preset or Undo left the player's own value; the real setOpt of app-menu-build.js */
     {
         const amb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
         const s0 = amb.indexOf('var setOpt = function');
@@ -10609,12 +10609,12 @@ if (groups.on()) {
         const dms = ctx.defaultmapsettings;
         const was = dms['showGrid'];
         dms['showGrid'] = !D.showGrid;
-        run("lmSettingsOverride('autoplay', { showGrid: " + J(D.showGrid) + " })");
+        run("lmSettingsOverride('preview', { showGrid: " + J(D.showGrid) + " })");
         const liveIsDefault = dms['showGrid'] === D.showGrid && run('lmSettingsUserView()')['showGrid'] === !D.showGrid;
         setOpt('showGrid', D.showGrid);
         const called = calls.length === 1 && calls[0][0] === 'showGrid';
         const userReset = run('lmSettingsUserView()')['showGrid'] === D.showGrid;
-        run("lmSettingsClearOverrides('autoplay')");
+        run("lmSettingsClearOverrides('preview')");
         const afterClear = dms['showGrid'] === D.showGrid;
         calls.length = 0;
         setOpt('showGrid', D.showGrid);

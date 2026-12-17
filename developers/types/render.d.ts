@@ -1496,7 +1496,7 @@ interface LmJellyIndexRange {
 /* the GLSL of one program (_lmGlslCell, _lmGlslGrid, _lmGlslFood): shared by the WebGL builders and
  * the PixiJS meshes */
 interface LmGlslGhostPair {
-    hVs: string; hFs: string; fVs: string; fFs: string;
+    maskVs: string; maskFs: string; hVs: string; hFs: string; fVs: string; fFs: string;
 }
 interface LmRemovedShadowSpec {
     color: number[]; blur: number; ox: number; oy: number; px: number;
@@ -2251,7 +2251,7 @@ interface DrawRender {
     _lmPixiSuffixLabel(cell: LmCell, style: CanvasRenderingContext2D, kind: 'nick' | 'mass' | 'merge' | 'chat', img: LmFxPicture, x: number, y: number, w: number, h: number, mirror?: boolean): boolean;
     _lmPixiSlotAdd(c: LmCell): void; _lmPixiSlotsSync(P: LmPixiCellState): void;
     _lmPxStride: Record<LmPixiFxKind, number>;
-    _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean): LmPixiFxBatch;
+    _lmPixiFxMesh(P: LmPixiFxBatchState, kind: LmPixiFxKind, depth: boolean, programOverride?: LmPixiWorldProgram, discOverride?: LmGhostUniformGroup): LmPixiFxBatch;
     _lmPixiFxBatch(Ly: LmPixiFxBatchLayer, kind: LmPixiFxKind): LmPixiFxBatch;
     _lmPixiFxView(P: LmPixiFxBatchState): void;
     _lmPixiFxUsage(b: LmPixiFxBatch, frame: number, n: number): void;

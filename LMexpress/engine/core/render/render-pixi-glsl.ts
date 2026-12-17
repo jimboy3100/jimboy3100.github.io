@@ -336,7 +336,14 @@
         },
         _lmGlslGhostBlur(): LmGlslGhostPair {
             var common = this._lmGlslAlphaBlur(false);
+            // Reuse the sphere normal, light and exact disc coverage of the food variant.
+            // Mask RGB is lit material; alpha remains the original source-over union.
+            var mask = this._lmGlslFood(true);
+            var maskFs = mask.fs.replace('out vec4 fragColor;', 'out vec4 fragColor;\n uniform float u_lmGhostLit;')
+                .replace('if (lm3dRadiusPx > 2.5)', 'if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)');
             return {
+                maskVs: mask.vs,
+                maskFs: maskFs,
                 hVs: `#version 300 es
                 in vec2 a_unitPos;
                 out vec2 v_uv;
@@ -376,15 +383,20 @@
                 uniform float u_sigma;
                 uniform int u_radius;
                 uniform vec4 u_body, u_shadow;
+                uniform float u_lmGhostLit;
                 out vec4 fragColor;
                 ${common}
                 void main() {
-                    float m = texture(u_mask, v_uv).a;
+                    vec4 material = texture(u_mask, v_uv);
+                    float m = material.a;
                     float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
                     float fa = m * u_body.a, sa = b * u_shadow.a;
                     float a = fa + sa * (1.0 - fa);
                     if (a <= 0.00001) discard;
-                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    // normal-npm stores premultiplied RGB in the union target. Recover the
+                    // surface colour without changing the configured opacity or the halo.
+                    vec3 rgb = u_lmGhostLit > 0.5 && m > 0.00001 ? clamp(material.rgb / m, 0.0, 1.0) : u_body.rgb;
+                    vec3 pm = rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
                     fragColor = vec4(pm / a, a);
                 }`
             };
