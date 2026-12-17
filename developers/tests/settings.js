@@ -5156,6 +5156,87 @@ if (groups.on()) {
     check('mfx: a sender that left the relay list is dropped at the next tick (MFX-R07)', got612 && left612 && (run(300), idle()), J({ got612, left612 }));
 }
 groups.at('sync');
+/* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
+if (groups.on()) {
+    const physical = makeStorage();
+    let refuse = false;
+    const storage = { ...physical, setItem(k, v) {
+            if (refuse && k === 'lmStore')
+                throw Error('quota');
+            physical.setItem(k, v);
+        } };
+    const fresh = () => {
+        const w = { localStorage: storage, setTimeout: () => 1, clearTimeout() { } };
+        w['window'] = w;
+        vm.runInNewContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), w);
+        return w;
+    };
+    const w = fresh(), store = w['lmStore'];
+    const core = w['lmStoreRules'].syncV2;
+    const id = 'a'.repeat(32), defaults = { 'settings.customSkins': 'true', 'settings.fpsLimit': '144' };
+    const fit = (k, v) => k === 'settings.customSkins' ? v === 'true' || v === 'false' || v === null :
+        k === 'settings.fpsLimit' && (v === '60' || v === '90' || v === '144' || v === null);
+    const policy = { fit, defaults, project(s) {
+            const g = JSON.parse(s['ogarioSettings'] || '{}'), out = {};
+            for (const k of ['customSkins', 'fpsLimit'])
+                if (Object.prototype.hasOwnProperty.call(g, k))
+                    out['settings.' + k] = J(g[k]);
+            return out;
+        } };
+    const m = (state) => ({ v: 2, replica: id, state });
+    const initial = J({ customSkins: false, fpsLimit: 144, settingsAutoSync: true, profileNumber: 2 });
+    const changed = J({ customSkins: true, fpsLimit: 144, settingsAutoSync: true, profileNumber: 2 });
+    const fps = J({ customSkins: true, fpsLimit: 60, settingsAutoSync: true, profileNumber: 2 });
+    physical.setItem('languagemod', '3');
+    store.setItem('ogarioSettings', initial);
+    const s0 = store.syncV2Snapshot();
+    const projected = policy.project(s0.sections);
+    const newRows = policy.project({ ...s0.sections, ogarioSettings: changed });
+    const a = core.capture(null, id, projected, newRows, fit, defaults);
+    const c1 = store.syncV2Commit(s0, { ogarioSettings: changed }, m(a), policy);
+    const s1 = store.syncV2Snapshot();
+    check('#301 durable store: one document commits setting and revision, excludes language/metadata from ordinary export', c1 && s1.sections['ogarioSettings'] === changed && JSON.parse(s1.metadata || '{}').state.rows['settings.customSkins'].value === 'true' &&
+        a.rows['settings.customSkins']?.stamp?.[0] === 1 && a.rows['settings.fpsLimit']?.stamp === null &&
+        physical.getItem('languagemod') === '3' && !w['lmStoreRules'].exportable('_lmSyncV2'));
+    const b = core.capture(a, id, policy.project(s1.sections), policy.project({ ...s1.sections, ogarioSettings: fps }), fit, defaults);
+    const other = fresh()['lmStore'];
+    const sOld = other.syncV2Snapshot();
+    const beforeFail = physical.getItem('lmStore');
+    refuse = true;
+    const failed = !store.syncV2Commit(s1, { ogarioSettings: fps }, m(b), policy);
+    refuse = false;
+    const unchanged = physical.getItem('lmStore') === beforeFail;
+    const c2 = store.syncV2Commit(s1, { ogarioSettings: fps }, m(b), policy);
+    const s2 = other.syncV2Snapshot();
+    check('#301 failed physical write leaves values and revisions unchanged; retry commits; stale tab cannot overwrite', failed && unchanged && c2 && s2.sections['ogarioSettings'] === fps &&
+        b.rows['settings.fpsLimit']?.stamp?.[0] === 2 &&
+        J(a.rows['settings.customSkins']) === J(b.rows['settings.customSkins']) &&
+        !other.syncV2Commit(sOld, { ogarioSettings: changed }, m(a), policy));
+    const beforeBad = physical.getItem('lmStore');
+    check('#301 store refuses regressed or mismatched metadata, local toggle and profile mutation, half hotkey pair and foreign storage keys', !store.syncV2Commit(s2, {}, m(a), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: changed }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: J({ ...JSON.parse(fps), settingsAutoSync: false }) }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: J({ ...JSON.parse(fps), profileNumber: 3 }) }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioPlayerProfiles: '[]' }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioHotkeys: '{}' }, m(b), policy) &&
+        !store.syncV2Commit(s2, { languagemod: '4' }, m(b), policy) && physical.getItem('lmStore') === beforeBad);
+    const first = core.capture(null, id, {}, { 'settings.customSkins': 'true', 'settings.fpsLimit': '60' }, fit, defaults);
+    const legacy = core.capture(null, id, projected, projected, fit, defaults);
+    const unchangedMeta = core.capture(b, id, policy.project(s2.sections), policy.project(s2.sections), fit, defaults);
+    check('#301 first-save defaults are not edited, legacy saved values stay unversioned, no-op and remote adoption do not restamp', !first.rows['settings.customSkins'] && first.rows['settings.fpsLimit']?.stamp?.[0] === 1 &&
+        legacy.rows['settings.customSkins']?.stamp === null && legacy.rows['settings.fpsLimit']?.stamp === null &&
+        J(unchangedMeta) === J(b));
+    const reset = core.capture(b, id, policy.project(s2.sections), { 'settings.customSkins': 'true' }, fit, defaults);
+    const materialized = core.capture(reset, id, { 'settings.customSkins': 'true' }, defaults, fit, defaults);
+    check('#301 reset marker survives later default materialization; unknown provenance is refused', reset.rows['settings.fpsLimit']?.value === null && !!reset.rows['settings.fpsLimit']?.stamp &&
+        J(reset) === J(materialized) &&
+        core.capture(b, id, projected, projected, fit, defaults) === null);
+    store.setItem('ogarioSettings', changed);
+    store.flush();
+    const sExternal = store.syncV2Snapshot();
+    check('#301 old/unversioned writer may still save locally but mismatched durable metadata cannot be silently acknowledged', sExternal.sections['ogarioSettings'] === changed &&
+        !store.syncV2Commit(sExternal, { ogarioSettings: fps }, m(b), policy));
+}
 /* #301: the shared merge is run exactly as the page and bridge load it. */
 if (groups.on()) {
     const c = testHelpers.realStoreRules().syncV2;

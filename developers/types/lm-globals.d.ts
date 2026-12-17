@@ -84,6 +84,8 @@ interface LmStoreApi {
     load(): void;
     migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */
     flush(): boolean;                                   /* writes the changed sections now; false when refused (they stay to write) */
+    syncV2Snapshot(): LmSyncStorageSnapshot | null;
+    syncV2Commit(expected: LmSyncStorageSnapshot, updates: Readonly<Record<string, string | null>>, meta: LmSyncStorageMeta, policy: LmSyncStoragePolicy): boolean;
 }
 /* a key family of the document: every key starting with prefix is a section in bag, under the rest of its name */
 interface LmStoreFamily { prefix: string; kind: 'json' | 'text'; bag: string; }
@@ -95,6 +97,14 @@ interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: 
 type LmSyncStamp = readonly [number, string];
 interface LmSyncRegister { stamp: LmSyncStamp | null; value: string | null; }
 interface LmSyncState { v: 2; rows: Record<string, LmSyncRegister>; }
+/* #301: the durable value/metadata snapshot, not an export or a wire payload. */
+interface LmSyncStorageSnapshot { sections: Record<string, string | null>; metadata: string | null; }
+interface LmSyncStorageMeta { v: 2; replica: string; state: LmSyncState; }
+interface LmSyncStoragePolicy {
+    fit: LmSyncValueCheck;
+    project(sections: Readonly<Record<string, string | null>>): Readonly<Record<string, string>> | null;
+    defaults?: Readonly<Record<string, string>>;
+}
 type LmSyncValueCheck = (key: string, value: string | null) => boolean;
 interface LmSyncMergeResult {
     state: LmSyncState;
@@ -106,6 +116,7 @@ interface LmSyncMergeCore {
     seed(values: Readonly<Record<string, string>>, fit: LmSyncValueCheck): LmSyncState | null;
     edit(state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>, fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null;
     merge(local: LmSyncState, remote: LmSyncState, fit: LmSyncValueCheck): LmSyncMergeResult | null;
+    capture(state: LmSyncState | null, replica: string, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>, fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>): LmSyncState | null;
 }
 interface LmStoreRules {
     readonly syncV2: LmSyncMergeCore;
