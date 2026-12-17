@@ -8539,11 +8539,12 @@ async function runRest(): Promise<void> {
             console, $: jq, setTimeout: add, setInterval: add, clearTimeout: (id: number) => { live.delete(id); }, clearInterval: (id: number) => { live.delete(id); },
             document: { activeElement: null, body: {}, getElementById: (id: string) => (id === 'specialShopModal' ? modal : id === 'lm-special-deals-btn' ? { focus() { } } : null) },
             LM: { shop: { stopSkinGridImages() { }, stopLibrarySearch() { } } },
-            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; }
+            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; },
+            _fixtureShopRefresh: () => { }
         };
         sc['window'] = sc;
         vm.createContext(sc);
-        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { }\n' +
+        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { window._fixtureShopRefresh(); }\n' +
             ['/stopShopViewWork', '/populateShopConfigChoices', '/hideSkinColorPicker', '/closeSpecialShopModal', '/SpecialDeals'].map((n) => ms.symbol(n)).join('\n') + '\n' +
             as.symbol('/startShopLoginSync') + '\nwindow.startShopLoginSync = startShopLoginSync;', sc, { filename: 'shop-modal.js#lifecycle' });
         const seen: string[] = [];
@@ -8557,6 +8558,30 @@ async function runRest(): Promise<void> {
         }
         check('#253 A2-V03 Special Deals window lifecycle (shop-modal.js SpecialDeals / closeSpecialShopModal, shop-auth-state.js startShopLoginSync): 3 cycles: each close ends the configuration wait, the login check and the promo refresh; nothing runs after',
             seen.every((s, i) => s === (i % 2 ? '0/0/none' : '2/1/')) && ran === 0, { seen, ran });
+        /* #309 SHOP-12: an inner start owns the timer even when a refresh reopens the same modal. */
+        const leaked: unknown[] = [];
+        for (const mode of ['normal', 'reenter', 'close-reopen', 'close']) {
+            modal.style.display = '';
+            let refreshes = 0;
+            sc['_fixtureShopRefresh'] = () => {
+                if (++refreshes !== 1 || mode === 'normal') return;
+                if (mode === 'close' || mode === 'close-reopen') vm.runInContext('closeSpecialShopModal()', sc);
+                if (mode === 'close-reopen') modal.style.display = '';
+                if (mode !== 'close') vm.runInContext('startShopLoginSync()', sc);
+            };
+            vm.runInContext('startShopLoginSync()', sc);
+            const expected = mode === 'close' ? 0 : 1;
+            const owner = sc['_shopLoginCheckInterval'] as number | null;
+            const size = live.size, owned = expected ? live.has(owner!) : !owner;
+            const callbacks = Array.from(live.values());
+            vm.runInContext('closeSpecialShopModal()', sc);
+            const afterClose = live.size, beforeRefreshes = refreshes;
+            callbacks.forEach((f) => f());
+            if (size !== expected || !owned || afterClose !== 0 || refreshes !== beforeRefreshes)
+                leaked.push({ mode, size, owned, afterClose, refreshes, beforeRefreshes });
+            live.clear(); /* isolate subsequent cases even when the baseline leaks */
+        }
+        check('#309 SHOP-12: reentrant login refresh preserves exactly one timer and close releases it', leaked.length === 0, leaked);
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

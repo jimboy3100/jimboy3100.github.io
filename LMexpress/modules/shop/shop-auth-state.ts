@@ -328,7 +328,7 @@
         }
         const shop = document.getElementById('specialShopModal');
         updateShopLoginState();
-        if (!shop || document.getElementById('specialShopModal') !== shop || shop.style.display === 'none') return;
+        if (window._shopLoginCheckInterval || !shop || document.getElementById('specialShopModal') !== shop || shop.style.display === 'none') return;
         var timer = setInterval(function () {
             if (window._shopLoginCheckInterval !== timer) return;
             if (document.getElementById('specialShopModal') !== shop || shop.style.display === 'none') {
