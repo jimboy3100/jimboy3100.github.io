@@ -1740,7 +1740,9 @@
                 chat.joinParty($("#party-token").val());
             });
             self.toggleSocialLogin = function() {
-                $("#socialLoginContainer").toggle();
+                var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
+                if (realm === 'agario' || realm === 'expandingland') $("#socialLoginContainer").toggle();
+                else $("#socialLoginContainer").hide();
             };
         },
         init() {

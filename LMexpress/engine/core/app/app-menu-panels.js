@@ -294,6 +294,9 @@
                 });
                 api.on('items', () => { app._lmDeltaUseNote(); app.renderDeltaHud('items'); });
             }
+            // A native sign-in's pending flag can change before the event.
+            if (part !== 'items' && typeof window.lmMbPaccRefresh === 'function')
+                window.lmMbPaccRefresh();
             if (!box || !open)
                 return;
             var now = Date.now(), e = _lmG1e, h = '';

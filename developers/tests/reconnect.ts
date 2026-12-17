@@ -317,6 +317,64 @@ groups.on() && (() => {
         JSON.stringify({ onAgar, onDelt, rawOnDelt, after: ap.autoPlay, writes, type: L.serverType }));
 })();
 
+/* #290 R6: run the existing connect/account-domain wait/state writer and
+ * the real account presentation owner together; only DOM nodes are mocked. */
+groups.on() && (() => {
+    const src = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/mb-login.js'), 'utf8');
+    const syms = sourceAst.symbols(src, 'mb-login.js');
+    const names = ['.btn-fb', '.btn-discord', '.btn-gplus, #gplusLogin', '#helloContainer .btn-login-play', '#socialLoginContainer', '#lm-mb-accounts', '.lm-pacc'];
+    const targets = [{ url: AG, type: 'agario' }, { url: EL, type: 'expandingland' }, { url: 'wss://eu.delt.io:443', type: 'deltio' }, { url: 'wss://imsolo.pro:2102/', type: 'none' }];
+    let ok = true;
+    const failures: string[] = [];
+    for (const from of targets) for (const to of targets) {
+        if (from === to) continue;
+        const w = world({ loggedIn: false }), L = w.LM;
+        const display: Record<string, string> = {}, disabled: Record<string, boolean> = {};
+        let closed = 0, renders = 0;
+        const jq = (sel: string) => {
+            const j = { css(_k: string, value: string) { display[sel] = value; return j; },
+                prop(_k: string, value: boolean) { disabled[sel] = value; return j; }, attr() { return ''; },
+                hide() { display[sel] = 'none'; return j; }, remove() { display[sel] = 'none'; return j; } };
+            return j;
+        };
+        const impl = (new Function('window', '$', 'lmMbPaccRefresh', 'lmMbAccRender',
+            syms.symbol('lmMbPaccRealm') + '\n' + syms.symbol('lmMbPaccSyncUi') + '\nreturn { realm: lmMbPaccRealm, sync: lmMbPaccSyncUi };') as (...a: unknown[]) => { realm(): string; sync(hidden?: boolean): void })(
+                w.win, jq, (close: boolean) => { if (close) closed++; }, () => { renders++; display['#lm-mb-accounts'] = impl.realm() === 'agario' ? '' : 'none'; });
+        w.win['lmMbPaccSyncUi'] = impl.sync;
+        // The real connection owner commits serverType before handshaking.
+        const ready = () => {
+            w.run(w.now + 600);
+            if (L.socket) L.socket.readyState = 1;
+            if (L._lmConnState === 'connecting') L._lmConnTo('handshaking', 'socket open');
+            if (L._lmConnState === 'handshaking') L._lmConnTo('open', 'server data');
+        };
+        const visible = (s: string) => display[s] !== 'none';
+        const match = (type: string) => visible(names[0]!) === (type === 'agario') &&
+            visible(names[1]!) === (type === 'expandingland') &&
+            visible(names[2]!) === (type === 'agario' || type === 'expandingland') &&
+            visible(names[3]!) === (type === 'agario' || type === 'expandingland') &&
+            visible(names[5]!) === (type === 'agario');
+        L.connect(from.url); ready();
+        const initial = match(from.type);
+        display['#socialLoginContainer'] = '';
+        if (from.type === 'agario') w.win.agarioUID = 'fixture';
+        if (from.type === 'expandingland') w.win.expandingLandUID = 'fixture';
+        w.win.logout = () => { w.win.agarioUID = ''; w.win.expandingLandUID = ''; };
+        const beforeClose = closed;
+        L.connect(to.url);
+        const waiting = !!L._accountDomainSwitchTimer;
+        const during = match('none') && disabled[names[3]!] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
+        ready();
+        const after = match(to.type) && impl.realm() === to.type;
+        L._lmConnTo('idle', 'disconnect');
+        const disconnected = match('none') && impl.realm() === 'none';
+        if (!(initial && during && after && disconnected && renders > 0)) {
+            ok = false; failures.push(from.type + '>' + to.type + ':' + [initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
+        }
+    }
+    check('#290 R6: actual connection/domain logout/state transitions synchronize provider launcher, social panel, account menus and Settings across twelve realm switches', ok, failures.join(' | '));
+})();
+
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
 groups.on() && (() => {
     const w = world({ loggedIn: false });

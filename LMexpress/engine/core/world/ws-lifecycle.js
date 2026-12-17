@@ -814,7 +814,19 @@
                     return '[LM] connection state ' + pair + ' (' + w + ') is not in _lmConnTable: ' + (applied ? 'applied (window._lmConnLenient)' : 'refused');
                 }
             }));
-            return step.to(this, next, why, onlyFrom);
+            var before = this._lmConnState;
+            var applied = step.to(this, next, why, onlyFrom);
+            // UI work only at real state transitions, not every world packet.
+            if (applied && this === window.legendmod && before !== this._lmConnState &&
+                typeof window.lmMbPaccSyncUi === 'function') {
+                try {
+                    window.lmMbPaccSyncUi();
+                }
+                catch (e) {
+                    console.warn('[LM] Account controls:', e);
+                }
+            }
+            return applied;
         },
         /* onClose begins */
         _lmConnCloseStart() {

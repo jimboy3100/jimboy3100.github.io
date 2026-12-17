@@ -514,6 +514,7 @@
     }
     /* the old Stream mode's blur of the nick, clan tag and skin URL (foggy.js, inline styles): on keeps
      * each field's own values of those properties, off puts exactly them back */
+    function fogPluginLoaded(): void { if (streamerOn) fogFields(true); }
     function fogFields(on: boolean) {
         if (on) {
             if (fogged || typeof $ !== 'function') return;
@@ -525,7 +526,14 @@
             });
             if (!list.length) return;
             var q = $('#' + FOG_IDS.join(', #'));
-            if (typeof q.foggy !== 'function') return;
+            if (typeof q.foggy !== 'function') {
+                // The CSS privacy mask is already active. Apply the optional
+                // legacy blur if the plugin arrives later, without changing
+                // the user's current Streamer Mode or saved setting.
+                var plugin = document.querySelector('script[data-lmx-independent="foggy"][src]');
+                if (plugin) plugin.addEventListener('load', fogPluginLoaded, { once: true });
+                return;
+            }
             fogged = list;
             try { q.foggy(); } catch (e) { }
             return;

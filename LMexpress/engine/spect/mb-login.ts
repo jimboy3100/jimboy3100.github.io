@@ -1546,12 +1546,35 @@ window.lmMbPaccName = lmMbPaccName;
 // Presentation follows the connection's realm, never a saved token or page host.
 function lmMbPaccRealm(): 'agario' | 'expandingland' | 'deltio' | 'none' {
     var lm = window.legendmod;
-    if (!lm || lm._accountDomainSwitchTimer || lm._lmConnState === 'practice' || lm._lmConnState === 'idle' || lm._lmConnState === 'closing' || lm._lmConnState === 'replay' || lm._lmConnState === 'gave-up' || lm._lmConnState === 'outdated') return 'none';
+    if (!lm || lm._accountDomainSwitchTimer || lm._lmConnState === 'practice' || lm._lmConnState === 'idle' || lm._lmConnState === 'connecting' || lm._lmConnState === 'reconnect-wait' || lm._lmConnState === 'closing' || lm._lmConnState === 'replay' || lm._lmConnState === 'gave-up' || lm._lmConnState === 'outdated') return 'none';
     if (lm.serverType === 'agario' && !lm.isLegendWorld) return 'agario';
     if (lm.serverType === 'expandingland') return 'expandingland';
     return lm.serverType === 'deltio' ? 'deltio' : 'none';
 }
 window.lmMbPaccRealm = lmMbPaccRealm;
+/* One presentation update from the main connection's existing lifecycle.
+ * Hide account actions before a target is committed; never mutate saved data. */
+function lmMbPaccSyncUi(unavailable?: boolean): void {
+    var realm = unavailable ? 'none' : lmMbPaccRealm();
+    if (typeof $ === 'function') {
+        var agar = realm === 'agario', el = realm === 'expandingland', social = agar || el;
+        // Let logged-in CSS govern supported controls.
+        $('.btn-fb').css('display', agar ? '' : 'none').prop('disabled', !agar);
+        $('.btn-discord').css('display', el ? '' : 'none').prop('disabled', !el);
+        $('.btn-gplus, #gplusLogin').css('display', social ? '' : 'none').prop('disabled', !social);
+        var launcher = $('#helloContainer .btn-login-play');
+        launcher.css('display', social ? '' : 'none').prop('disabled', !social || launcher.attr('data-lm-play-off') === '1');
+        if (!social) {
+            $('#socialLoginContainer').hide();
+        }
+        if (realm === 'none') $('.lm-pacc').remove();
+        if (realm !== 'agario') $('#logoutbtn[data-lm-reservation]').hide();
+        if (realm !== 'agario') $('#lm-mb-accounts').hide();
+    }
+    lmMbPaccRefresh(true);
+    if (!unavailable) lmMbAccRender();
+}
+window.lmMbPaccSyncUi = lmMbPaccSyncUi;
 function lmMbPaccView(idx: number): LmMbProfAccView {
     var b = lmMbPaccGet(idx);
     var assigned = b && b.k === 'acc' ? lmMbAccById(b.id) : null;
@@ -1594,12 +1617,12 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             var nativeFailure = typeof window.lmMbPaccMainState === 'function' && window.lmMbPaccMainState() === 'reauth';
             if (!lp && nativeFailure) lp = 'google';
             if (!lp && (lm.loginConfirmed === true || lm.accessTokenSent === true) && ctx === 'google') lp = ctx;
-            v.provider = lp === 'google' || lp === 'facebook' || lp === 'discord' ? lp : '';
+            v.provider = lp === 'google' || lp === 'discord' ? lp : '';
             var lst = la ? String(la.state || '') : '';
             var confirmed = lm.loginConfirmed === true && !window._lwAuthRetrying;
             var waiting = lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ||
                 (lst === 'logged_in' && open && (window._lwAuthRetrying === true || lm.accessTokenSent === true));
-            v.state = !v.provider ? 'guest' : open && confirmed && (lst === 'logged_in' || lp === ctx) ? 'signedIn' :
+            v.state = !v.provider ? 'guest' : open && confirmed && (lst === 'logged_in' || (lp === 'google' && ctx === 'google')) ? 'signedIn' :
                 waiting || (open && lm.accessTokenSent === true && !confirmed) ? 'connecting' : (la && la.failureProvider) || nativeFailure ? 'reauth' : 'inactive';
             return v;
         }
@@ -1616,6 +1639,10 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             v.anon = !v.acc && !sentId;
         } else {
             v.state = mainState || (v.provider ? 'inactive' : 'guest');
+            if (mainState === 'reauth' && !v.provider && typeof window.lmMbPaccMainSavedId === 'function') {
+                var savedMain = window.lmMbPaccMainSavedId();
+                v.provider = savedMain.indexOf('g:') === 0 ? 'google' : savedMain.indexOf('f:') === 0 ? 'facebook' : '';
+            }
         }
         v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);
         return v;
@@ -1656,6 +1683,19 @@ function lmMbPaccRefresh(close?: boolean) {
     _lmMbPaccT = setTimeout(function () {
         _lmMbPaccT = 0;
         var app = window.application;
+        // Existing Logout also releases a retained reservation without a live
+        // main login. Let normal CSS own its visibility at all other times.
+        if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+            var logoutButton = document.getElementById('logoutbtn');
+            if (logoutButton) {
+                var release = lmMbPaccRealm() === 'agario' && typeof window.lmMbPaccMainSavedId === 'function' &&
+                    !!window.lmMbPaccMainSavedId() && !lmMbAccMainId() && !lmMbAccMainSentId();
+                if (release) { logoutButton.style.display = 'inline-block'; logoutButton.setAttribute('data-lm-reservation', '1'); }
+                else if (logoutButton.hasAttribute('data-lm-reservation')) {
+                    logoutButton.style.display = ''; logoutButton.removeAttribute('data-lm-reservation');
+                }
+            }
+        }
         try { if (app && typeof app._lmProfileAccBadges === 'function') app._lmProfileAccBadges(); } catch (e) { console.error('[LM] Profile account badges:', e); }
         var prof = window.LM && window.LM.profile;
         try { if (prof && typeof prof.viewApply === 'function') prof.viewApply(); } catch (e) { console.error('[LM] Profiles account view:', e); }
@@ -1774,4 +1814,5 @@ function lmMbAccRender() {
 }
 window.lmMbAccRender = lmMbAccRender;
 /* the settings box may be built before this file ran */
-lmMbAccRender();
+if (typeof document !== 'undefined' && typeof document.getElementById === 'function' && document.getElementById('helloContainer')) lmMbPaccSyncUi();
+else lmMbAccRender();

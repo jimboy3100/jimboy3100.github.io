@@ -1796,7 +1796,7 @@ interface DrawRender {
     /* [x, y] of a w x h place on the staging canvas of a, null: none */
     _lmTextStageAt(a: LmTextAtlas, w: number, h: number): number[] | null;
     _lmTextStageFlush(): void;
-    _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null }[]): void;
+    _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null }[]): void;
     _lmTextRecoverStage(): void;
     _lmTextStageBad?: { atlas: LmTextAtlas; slots: Set<LmAtlasSlot> } | null;
     _lmTextRelease(e: LmTextEntry): void;
@@ -2528,6 +2528,9 @@ interface DrawRender {
     _lmSkinMips(layer: number): void;
     /* #214: the first skins of arr read back once; false: the array keeps no pictures */
     _lmSkinVerify(gl: WebGL2RenderingContext, arr: LmSkinArray, layer: number, src: LmSkinNode, viaPut: boolean): boolean;
+    _lmSkinPublishJob(node: LmSkinNode, keys: string[], layer: number): void;
+    _lmSkinVerifyFree(): void;
+    _lmSkinVerifyPoll(): boolean;
     /* #268: arr sampled from its base level from now on (its mip levels could not be proven) */
     _lmSkinMipsOff(gl: WebGL2RenderingContext, arr: LmSkinArray): void;
     _lmSkinSrcTexels(src: LmSkinNode, at: number, n: number): Uint8ClampedArray | null;
@@ -2599,6 +2602,7 @@ interface DrawRender {
     _lmSkinJobMs: number;
     /* #214: the static skin uploads wait for this fence while a skin array is not trusted (_lmSkinQuietWait) */
     _lmSkinQuiet?: { gl: WebGL2RenderingContext; gen: number; sync: WebGLSync; at: number } | null;
+    _lmSkinPendVerify?: { gl: WebGL2RenderingContext; gen: number; base: LmSkinArray; dst: LmSkinArray; layer: number; src: LmSkinNode; viaPut: boolean; node: LmSkinNode; keys: string[]; sync: WebGLSync; at: number } | null;
     _lmSkinQuietMs: number;
     _lmSkinQuietWait(q: LmSkinJob[]): boolean;
     _lmSkinQuietFree(): void;

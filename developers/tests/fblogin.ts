@@ -257,8 +257,16 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         p.stored()['loginIntent'] === '0' && !p.m().accessToken;
     const r = page({ fb: 'before', stored: p.stored() });
     const reload = call(r, 'lmMbPaccMainSavedId') === 'f:42' && r.fb.statuses.length === 0;
+    let returnedMode = 'auto';
+    r.s['lmMbPaccMainMode'] = () => returnedMode;
+    const needsSignIn = call(r, 'lmMbPaccMainState') === 'reauth';
+    returnedMode = 'guest';
+    const guestNeutral = call(r, 'lmMbPaccMainState') === null && call(r, 'lmMbPaccMainSavedId') === 'f:42';
+    returnedMode = 'auto';
     call(r, 'logout');
-    const released = call(r, 'lmMbPaccMainSavedId') === '';
+    const released = call(r, 'lmMbPaccMainSavedId') === '' && call(r, 'lmMbPaccMainState') === null;
+    check('#290 R6-04: returning to official Automatic with a retained reservation requires explicit sign-in; Guest is neutral and explicit logout releases it',
+        reload && needsSignIn && guestNeutral && released);
     const q = page({ fb: 'before', stored: saved });
     call(q, 'lmMbPaccRealmLeave');
     nth(q.fb.statuses, 0, 'old startup').cb(ok('old-answer'));
@@ -541,7 +549,13 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const bootGuestPacc = pBoot.storage.get('lmMbProfileAcc') || '';
     const pBootLm = pBoot.s['legendmod'] as Record<string, unknown>;
     Object.assign(pBootLm, { ws, socket: { readyState: 1 }, _connectSeq: 1, _lmConnState: 'live', clientKey: 1, play: false, loginConfirmed: false, serverType: 'agario', isSocketOpen: () => true });
-    pBoot.s['core'] = { connect() {} };
+    let restoreRefreshes = 0;
+    pBoot.s['core'] = { connect() {}, sendFbToken: (token: string) => {
+        pBoot.sent.push(token); pBootLm['accessTokenSent'] = true;
+    } };
+    pBoot.s['lmMbAccMainId'] = () => pBoot.m().accessToken ? 'f:42' : '';
+    pBoot.s['lmMbAccMainSentId'] = () => pBootLm['accessTokenSent'] ? 'f:42' : '';
+    pBoot.s['lmMbPaccRefresh'] = () => { restoreRefreshes++; };
     pBoot.s['_clearAccountDomainRuntime'] = () => {};
     pBoot.s['lmMbProfileIdx'] = () => 0;
     pBoot.s['lmMbPaccGet'] = () => null;
@@ -569,8 +583,20 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     check('#290 boot reload guard: persisted p1 guest skips earlyRestore and startup SDK login without wiping guest choice, and Automatic restores via provider',
         bootGuestHello !== '1' && bootStatuses === 0 && /"p1":"guest"/.test(bootGuestPacc) &&
         savedDuringGuest && deferredAlive && deferredPlay && askedAuto && noDuplicate && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1' &&
-        call(pBoot, 'lmMbPaccMainApply', true) === false,
+        JSON.stringify(pBoot.stored()).includes('f:42'),
         JSON.stringify({ bootGuestHello, bootStatuses, bootGuestPacc, deferredAlive, deferredPlay, askedAuto, noDuplicate, bootRestoredTok }));
+    const providerHold = call(pBoot, 'lmMbPaccMainApply', true) === true &&
+        call(pBoot, 'lmMbPaccMainState') === 'connecting';
+    const refreshBeforeDeadline = restoreRefreshes;
+    pBoot.advance(15001);
+    const providerExpired = call(pBoot, 'lmMbPaccMainState') === 'reauth' &&
+        restoreRefreshes > refreshBeforeDeadline &&
+        call(pBoot, 'lmMbPaccMainApply', true) === true && pBoot.fb.statuses.length === 1;
+    pBootLm['loginConfirmed'] = true;
+    const providerConfirmed = call(pBoot, 'lmMbPaccMainApply', true) === false &&
+        call(pBoot, 'lmMbPaccMainState') === null;
+    check('#240 PACC-R22/R23: provider restoration holds Play until matching server confirmation; expiry refreshes status without another click or provider request; late confirmation permits explicit Play',
+        providerHold && providerExpired && providerConfirmed, JSON.stringify({ providerHold, providerExpired, providerConfirmed, refreshBeforeDeadline, restoreRefreshes }));
     // A persisted Agar.io Guest choice must not suppress the native EL login path.
     bootP1Mode = 'guest';
     pBootLm['serverType'] = 'expandingland';
@@ -618,6 +644,16 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     if (nativeAsked) late.q.fb.statuses[0]!.cb(ok('native-fb'));
     check('#290 R3-02: stale Agar.io provider response is rejected; native EL startup is not held by Agar.io restoration',
         staleDropped && nativeAsked && late.q.m().accessToken === 'native-fb');
+
+    const unanswered = restoring(true);
+    let unansweredRefreshes = 0;
+    unanswered.q.s['lmMbPaccRefresh'] = () => { unansweredRefreshes++; };
+    unanswered.q.advance(15001);
+    const passiveTimeout = unansweredRefreshes === 1 && call(unanswered.q, 'lmMbPaccMainState') === 'reauth';
+    unanswered.q.fb.statuses[0]!.cb(ok('late-restore'));
+    check('#240 PACC-R23: unanswered restoration refreshes reauth status at its deadline; late provider answer stays retired',
+        passiveTimeout && !unanswered.q.m().accessToken && unanswered.q.fb.statuses.length === 1,
+        JSON.stringify({ passiveTimeout, unansweredRefreshes }));
 
     const mismatch = restoring(true);
     const pendingState = call(mismatch.q, 'lmMbPaccMainState') === 'connecting';
@@ -1101,9 +1137,10 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
  * identity-only fixture tokens and local SDK stubs (no provider traffic). */
 {
     const fixtureToken = (sub: string) => 'fixture.' + Buffer.from(JSON.stringify({ sub, exp: 4600 })).toString('base64url') + '.fixture';
-    const googlePage = (gis: boolean) => {
+    const googlePage = (gis: boolean, guestRestore = false) => {
         const p = page({ fb: 'none', host: gis ? 'legendmod.ml' : 'agar.io',
-            stored: { loginIntent: '1', context: 'google', userInfo: { socialId: 'g:42' } } });
+            stored: { loginIntent: '1', context: 'google', userInfo: { socialId: 'g:42' } },
+            ...(guestRestore ? { pacc: { v: 1, p1: 'guest', b: {} } } : {}) });
         let click: () => void = () => { throw new Error('Google click was not bound'); };
         let answer: (sub: string) => void = () => { throw new Error('Google callback was not bound'); };
         const doc = p.s['document'] as { getElementById: (id: string) => unknown };
@@ -1146,6 +1183,31 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         b.answer('42');
         check('#290 R4-01: ' + (gis ? 'GIS' : 'GAPI') + ' matching startup and explicit switching succeed; other implicit identity is rejected',
             rejected && switched && b.p.m().accessToken === fixtureToken('42') && call(b.p, 'lmMbPaccMainSavedId') === 'g:42');
+
+        const restored = googlePage(gis, true), p = restored.p;
+        const lm = p.s['legendmod'] as Record<string, unknown>;
+        let refreshes = 0;
+        Object.assign(lm, { ws: 'wss://fixture.invalid', socket: { readyState: 1 }, _connectSeq: 1,
+            _lmConnState: 'live', clientKey: 1, play: false, loginConfirmed: false, isSocketOpen: () => true });
+        Object.assign(p.s, {
+            core: { connect() {}, sendGplusToken: (token: string) => { p.sent.push(token); lm['accessTokenSent'] = true; } },
+            _clearAccountDomainRuntime() {}, lmMbProfileIdx: () => 0, lmMbPaccGet: () => null,
+            lmMbPaccMainMode: () => 'auto', lmMbPaccMainReset() {},
+            lmMbAccMainId: () => p.m().accessToken === fixtureToken('42') ? 'g:42' : '',
+            lmMbAccMainSentId: () => lm['accessTokenSent'] ? 'g:42' : '',
+            lmMbPaccRefresh() { refreshes++; }
+        });
+        const heldAtRequest = call(p, 'lmMbPaccMainApply', true) === true;
+        if (gis) restored.answer('42'); // GAPI's existing signed-in user answers synchronously.
+        const heldAfterAnswer = p.m().accessToken === fixtureToken('42') &&
+            call(p, 'lmMbPaccMainApply', true) === true && call(p, 'lmMbPaccMainState') === 'connecting';
+        lm['loginConfirmed'] = true;
+        const confirmed = call(p, 'lmMbPaccMainApply', true) === false && call(p, 'lmMbPaccMainState') === null;
+        const settledRefreshes = refreshes;
+        p.advance(15001);
+        check('#240 PACC-R22/R23: ' + (gis ? 'GIS' : 'GAPI') + ' Automatic restore holds Play after SDK success, matching confirmation retires the deadline refresh',
+            heldAtRequest && heldAfterAnswer && confirmed && refreshes === settledRefreshes,
+            JSON.stringify({ heldAtRequest, heldAfterAnswer, confirmed, refreshes, settledRefreshes }));
     }
 }
 

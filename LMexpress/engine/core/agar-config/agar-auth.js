@@ -1211,7 +1211,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             // Only the provider supported by the selected realm is visible.
             if (btnEl.parentNode)
                 btnEl.parentNode.insertBefore(discordBtn, btnEl.nextSibling);
-            var active = window.legendmod && window.legendmod.serverType;
+            var active = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
             btnEl.style.display = active === 'agario' ? '' : 'none';
             btnEl.disabled = active !== 'agario';
             discordBtn.style.display = active === 'expandingland' ? '' : 'none';

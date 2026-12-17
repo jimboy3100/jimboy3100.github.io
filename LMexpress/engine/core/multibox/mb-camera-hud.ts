@@ -342,7 +342,9 @@ function lmPlayGate(force?: boolean): string {
     var key = m ? 'pkg.playdis.' + m : '';
     $('.btn-play, .btn-play-guest, .btn-login-play, .btn-spectate').each(/** @this {HTMLButtonElement} */ function (this: HTMLButtonElement) {
         if ($(this).closest('#toast-container, .toast').length) return;
-        this.disabled = !!m;
+        var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
+        var noLogin = !!this.classList && this.classList.contains('btn-login-play') && realm !== 'agario' && realm !== 'expandingland';
+        this.disabled = !!m || noLogin;
         if (m) {
             this.setAttribute('data-lm-play-off', '1');
             this.setAttribute('data-i18n-title', key);

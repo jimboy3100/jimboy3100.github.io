@@ -200,7 +200,8 @@
 					return;
 				}
 				/* Advance auth epoch so older startup status/profile requests cannot overwrite this login. */
-					var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
+					var restore = paccMainRestoreCurrent() ? paccMainRestore : null;
+                    var fbLiveGen = (typeof master !== "undefined" && master) ? (master.authGeneration = (master.authGeneration || 0) + 1) : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
 					/* saved only now, with a token (clear() saves nothing before the popup answers) */
 					options.loginIntent = "1";
 					options.context = "facebook";
@@ -208,6 +209,7 @@
 					self.updateStorage();
 					paccMainForget();
 					master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
+                    paccMainAcceptRestored(restore);
 					window.lmIdentitySet({ loggedIn: true }, 'facebook login');
 					self.FB.api("/me/picture?width=180&height=180", /** @param {LmFbPicture | null | undefined} images */ function(images: LmFbPicture | null | undefined) {
 						var nowAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
@@ -500,6 +502,7 @@
                 return;
             }
             if (fallbackBox) fallbackBox.style.display = "none";
+            var restore = !asked && paccMainRestoreCurrent() ? paccMainRestore : null;
             if (typeof master !== "undefined" && master) gisAttemptGen = master.authGeneration = liveAuthGen + 1;
             else gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
             options.loginIntent = "1";
@@ -507,6 +510,7 @@
             paccMainRememberId('google', profile?.sub || '');
             paccMainForget();
             master.doLoginWithGPlus(idToken);
+            paccMainAcceptRestored(restore);
             if (profile?.picture) options.userInfo.picture = profile.picture;
             self.updateStorage();
             _lmApplyGoogleProfile(profile);
@@ -884,12 +888,14 @@
                     if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                     return;
                 }
+                var restore = !gapiPrevLogin && paccMainRestoreCurrent() ? paccMainRestore : null;
 				gapiPrevLogin = null;
 				var attrVal = event.getBasicProfile().getImageUrl();
                 paccMainRememberId('google', profile?.sub || '');
                 self.updateStorage();
 				paccMainForget();
 				master.doLoginWithGPlus(idToken);
+                paccMainAcceptRestored(restore);
 				if (attrVal) {
 					options.userInfo.picture = attrVal;
 					self.updateStorage();
@@ -984,15 +990,21 @@
         var confirming = paccMainAwaiting();
         if (confirming) return confirming.deadline > Date.now() ? 'connecting' : 'reauth';
         if (paccMainRestoreCurrent()) return 'connecting';
+        // A realm logout intentionally clears credentials and implicit login
+        // intent, not the saved main identity. Sign in explicitly on return.
+        if (paccMainIsAgar() && options.loginIntent !== '1' && !master.accessToken && paccMainSavedId()) return 'reauth';
         if (paccMainFailureGen === (master.authGeneration || 0) ||
-            (paccMainRestore && paccMainRestore.auth === (master.authGeneration || 0) && paccMainRestore.deadline <= Date.now())) return 'reauth';
+            (paccMainRestore && paccMainRestoreOwns(paccMainRestore) && paccMainRestore.deadline <= Date.now())) return 'reauth';
         return null;
     };
+    function paccMainRestoreOwns(r: NonNullable<typeof paccMainRestore>): boolean {
+        var lm = window.legendmod;
+        return lm === r.target && paccMainIsAgar() && !paccMainIsGuest() && !lm.play &&
+            lm.ws === r.ws && (lm._connectSeq || 0) === r.gen && (master.authGeneration || 0) === r.auth;
+    }
     function paccMainRestoreCurrent(): boolean {
-        var r = paccMainRestore, lm = window.legendmod;
-        return !!r && r.deadline > Date.now() && lm === r.target && paccMainIsAgar() &&
-            !paccMainIsGuest() && !lm.play && lm.ws === r.ws && (lm._connectSeq || 0) === r.gen &&
-            (master.authGeneration || 0) === r.auth;
+        var r = paccMainRestore;
+        return !!r && r.deadline > Date.now() && paccMainRestoreOwns(r);
     }
     function paccMainImplicitAllowed(agar = paccMainIsAgar()): boolean {
         // The request's own realm must still be current. A native EL request
@@ -1008,15 +1020,18 @@
     function paccMainRestoreFailed(): void {
         if (!paccMainRestoreCurrent()) return;
         paccMainRestore!.deadline = 0;
+        paccMainCancelDeadline();
         paccMainMarkFailed();
         if (window.toastr) toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
     }
     var paccMainChanging = false;
     var paccMainSeq = -1;
     var paccMainWs = '';
-    // A profile-driven P1 Automatic reconnect owns confirmation on this exact connection.
-    // Use the existing Play deadline; no additional timer or authentication request.
-    var paccMainConfirm: { auth: number; id: string; deadline: number } | null = null;
+    // Profile-driven Automatic restoration owns confirmation on its exact connection.
+    // The existing Play deadline also bounds confirmation after an accepted SDK answer.
+    var paccMainConfirm: { target: LmConnection; auth: number; id: string; deadline: number } | null = null;
+    // One UI-only wake at the existing deadline, including when no Play is queued.
+    var paccMainDeadlineTimer: number | null = null;
     var paccMainBlockedPlay = false;
     var paccMainActiveId = '';
     var paccMainActiveRev: number | undefined;
@@ -1030,6 +1045,7 @@
         paccMainBase = undefined;
         paccMainSeq = -1;
         paccMainConfirm = null;
+        paccMainCancelDeadline();
         paccMainActiveId = '';
         paccMainActiveRev = undefined;
         paccMainBlockedPlay = false;
@@ -1114,17 +1130,48 @@
         app._lmQuickStart(r);
         return app._lmQuickReq === r ? r : null;
     }
-    function paccMainAwaiting(): { auth: number; id: string; deadline: number } | null {
+    function paccMainAwaiting(): typeof paccMainConfirm {
         var lm = window.legendmod, c = paccMainConfirm;
-        if (!c || !lm || !paccMainIsAgar() || paccMainIsGuest() ||
+        if (!c || !lm || c.target !== lm || !paccMainIsAgar() || paccMainIsGuest() ||
             paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws ||
             c.auth !== (master.authGeneration || 0) || c.id !== lmMbAccMainId()) return null;
         if (lm.loginConfirmed && lmMbAccMainSentId() === c.id) {
             paccMainConfirm = null;
+            paccMainCancelDeadline();
             paccMainFailureGen = -1;
             return null;
         }
         return c;
+    }
+    function paccMainCancelDeadline(): void {
+        if (paccMainDeadlineTimer !== null) clearTimeout(paccMainDeadlineTimer);
+        paccMainDeadlineTimer = null;
+    }
+    function paccMainWatchDeadline(): void {
+        paccMainCancelDeadline();
+        var c = paccMainConfirm, r = paccMainRestore, deadline = c ? c.deadline : r ? r.deadline : 0;
+        if (!deadline) return;
+        paccMainDeadlineTimer = setTimeout(function () {
+            paccMainDeadlineTimer = null;
+            if ((c && paccMainAwaiting() === c) || (r && paccMainRestore === r && paccMainRestoreOwns(r))) {
+                if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
+            }
+        }, Math.max(0, deadline - Date.now()));
+    }
+    // Only the already accepted, current implicit restoration can extend the
+    // hold across SDK success. The normal provider owner still handles login.
+    function paccMainAcceptRestored(r: typeof paccMainRestore): void {
+        var lm = window.legendmod;
+        if (!r || lm !== r.target || !paccMainIsAgar() || paccMainIsGuest() ||
+            lm.ws !== r.ws || (lm._connectSeq || 0) !== r.gen ||
+            typeof lmMbAccMainId !== 'function' || typeof lmMbAccMainSentId !== 'function') return;
+        var id = lmMbAccMainId();
+        if (!id || (r.id && r.id !== id)) return;
+        paccMainSeq = r.gen;
+        paccMainWs = r.ws;
+        paccMainConfirm = { target: lm, auth: master.authGeneration || 0, id: id, deadline: r.deadline };
+        if (paccMainAwaiting()) paccMainWatchDeadline();
+        if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
     }
     function paccMainReady(): boolean {
         var lm = window.legendmod;
@@ -1223,6 +1270,7 @@
             paccMainRestore = { target: lm, ws: lm.ws, gen: lm._connectSeq || 0,
                 auth: master.authGeneration, deadline: Date.now() + 15000, id: paccMainExpectedId() };
             paccMainFailureGen = -1;
+            paccMainWatchDeadline();
             if (options.context === 'facebook') login();
             else if (options.context === 'google') {
                 if (_lmUseGis()) { if (_lmGisStartupPrompt) _lmGisStartupPrompt(); }
@@ -1237,7 +1285,7 @@
             // The provider may answer asynchronously. Do not send an implicit Guest
             // spawn or replay a Play against a changed identity. The next explicit
             // Play proceeds once sign-in completes (or the bounded attempt ends).
-            if (fromPlay && !master.accessToken) {
+            if (fromPlay && (!master.accessToken || paccMainAwaiting())) {
                 paccMainBlockedPlay = true;
                 if (window.toastr) toastr.info(_lmMT("misc.login.mainRestoring", "Restoring main login. Press Play again when signed in."));
                 return true;
@@ -1375,8 +1423,10 @@
             if ((lm._connectSeq || 0) === seq + 1 && (!lm.ws || lm.ws === ws)) {
                 paccMainSeq = seq + 1;
                 paccMainWs = ws;
-                paccMainConfirm = next ? { auth: master.authGeneration || 0, id: next.id, deadline: deferred ? deferred.deadline : Date.now() + 15000 } : null;
-            } else { paccMainSeq = -1; paccMainConfirm = null; }
+                paccMainConfirm = next ? { target: lm, auth: master.authGeneration || 0, id: next.id, deadline: deferred ? deferred.deadline : Date.now() + 15000 } : null;
+                if (paccMainConfirm) paccMainWatchDeadline();
+                else paccMainCancelDeadline();
+            } else { paccMainSeq = -1; paccMainConfirm = null; paccMainCancelDeadline(); }
             if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
             return true;
         } catch (e) {
@@ -1531,6 +1581,7 @@
 		potionsLogout();
         master.logout();
 		continuelogout();
+        if (typeof window.lmMbPaccRefresh === 'function') window.lmMbPaccRefresh();
     };
     self.facebookLogin = function() {
         /* before the SDK is ready: "still loading" until its script has been seen to fail (fbSdkFailed) */

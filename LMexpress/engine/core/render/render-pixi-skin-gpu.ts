@@ -199,6 +199,7 @@
          * remove their JS lookup identities now but preserve their actual reservations until settlement. */
         _lmSkinRetireJobs() {
             this._lmSkinQuietFree();
+            this._lmSkinVerifyFree();
             if (this._lmSkinReady) this._lmSkinPurge(this._lmSkinReady, true);
             var pend = this._lmSkinPend;
             if (pend) {
@@ -224,8 +225,11 @@
                 self._lmUploadSkinJob(job, bmp);
             });
             var pick = this._lmSkinUpPick || (this._lmSkinUpPick = function (q, now, seenMs) {
+                if (self._lmSkinPendVerify) return lmSkinJobPick(q, now, seenMs, videoOnly);
                 var lane = self._lmSkinLane || (self._lmSkinLane = { starved: false, lastVideo: false });
-                return lmSkinJobPick(q, now, seenMs, lane);
+                var hv = false;
+                for (var hi = 0; hi < q.length; hi++) if (q[hi] && q[hi].video) { hv = true; break; }
+                return lmSkinJobPick(q, now, seenMs, hv ? lane : undefined);
             });
             /* while the static uploads wait for a fence (_lmSkinQuietWait): the video jobs only */
             var videoOnly = this._lmSkinUpVideo || (this._lmSkinUpVideo = function (j) { return !!(j && j.video); });
@@ -251,11 +255,11 @@
                      * same budget (they are never read back) */
                     var quiet = self._lmSkinQuietWait(q);
                     if (quiet && !hasVideo) return;
-                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._lmGlAge || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
+                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._lmGlAge || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : pick);
                 } finally {
                     try { if (_fzUpTkTok && _fzUpTk && _fzUpTk.leaveScope) _fzUpTk.leaveScope(_fzUpTkTok); } catch (eScEnd) { }
-                    /* the queue read again: its owner may have replaced it */
-                    if ((self._lmSkinReady || []).length) self._lmScheduleSkinUploads();
+                    /* the queue read again: its owner may have replaced it, or a post-upload verify fence may be pending */
+                    if ((self._lmSkinReady || []).length || self._lmSkinPendVerify) self._lmScheduleSkinUploads();
                 }
             });
             this._lmSkinRaf = requestAnimationFrame(tick);
@@ -271,7 +275,55 @@
          * a lost context or one without fences waits for nothing.
          */
         _lmSkinQuietMs: 1000,
+        _lmSkinPublishJob(node, keys, layer) {
+            if (!this.glSkinNodeMap) this.glSkinNodeMap = new WeakMap();
+            this.glSkinNodeMap.set(node, layer);
+            if (this.glSkinMap) {
+                for (var i = 0; i < keys.length; i++) {
+                    if (this.glSkinMap[keys[i]] === undefined || this.glSkinMap[keys[i]] === -1) {
+                        this.glSkinMap[keys[i]] = layer;
+                        this._lmSkinLayerKey(layer, keys[i]);
+                    }
+                }
+            }
+        },
+        _lmSkinVerifyFree() {
+            var pv = this._lmSkinPendVerify;
+            this._lmSkinPendVerify = null;
+            if (!pv) return;
+            try { if (!this._lmRawGlLost(pv.gl)) this._lmRawGlSyncFree(pv.gl, pv.sync); } catch (e) { }
+        },
+        /* Complete a deferred post-upload skin verification once its GPU fence has signalled, avoiding a
+         * synchronous readPixels drain in the same frame that compiled the shader or blit mips. */
+        _lmSkinVerifyPoll() {
+            var pv = this._lmSkinPendVerify;
+            if (!pv) return false;
+            var gl = this._lmSkinGl(true), gen = this._lmGlGen || 0;
+            if (!gl || pv.gl !== gl || pv.gen !== gen || pv.base !== this.glSkinArray || this._lmRawGlLost(gl)) {
+                this._lmSkinVerifyFree();
+                return false;
+            }
+            var done = true;
+            try { done = this._lmRawGlSyncDone(gl, pv.sync); } catch (e) { done = true; }
+            if (!done && lmClockMs() - pv.at < this._lmSkinQuietMs) return true;
+            this._lmSkinVerifyFree();
+            var st = this._glSkinLayers, owner = st && st.owner[pv.layer];
+            var cur = owner && owner.node ? (typeof WeakRef === 'function' && owner.node instanceof WeakRef ? owner.node.deref() : owner.node) : null;
+            if (cur !== pv.node || !this._lmSkinPutSame(gl, pv.gen, pv.base, pv.dst, pv.layer)) return false;
+            try {
+                if (!this._lmSkinVerify(gl, pv.dst, pv.layer, pv.src, pv.viaPut)) {
+                    if (this._lmSkinPutSame(gl, pv.gen, pv.base, pv.dst, pv.layer)) this._lmGlSkinRelease();
+                    return false;
+                }
+            } catch (e) {
+                if (this._lmSkinPutSame(gl, pv.gen, pv.base, pv.dst, pv.layer)) this._lmGlSkinRelease();
+                return false;
+            }
+            if (this._lmSkinPutSame(gl, pv.gen, pv.base, pv.dst, pv.layer)) this._lmSkinPublishJob(pv.node, pv.keys, pv.layer);
+            return false;
+        },
         _lmSkinQuietWait(q) {
+            if (this._lmSkinVerifyPoll()) return true;
             var a1 = this.glSkinArray, a2 = this.glSkinArray2, gl = this._lmSkinGl(true), gen = this._lmGlGen || 0;
             var need = !!gl && ((!!a1 && !a1._lmSeen) || (!!a2 && !a2._lmSeen)) && !this._lmRawGlLost(gl);
             if (need) {
@@ -376,11 +428,24 @@
                             this._lmRawGlLayerPut(gl, dst, layer % (this.glSkinMaxLayers || 128), size, /** @type {LmSkinNode} */ ((cv) as LmSkinNode));
                             this._lmSkinMips(layer);
                         }
-                        /* #214: the first skins of an array read back once; an array that keeps no
-                         * pictures is let go (Canvas2D draws the skins), nothing published */
-                        if (!this._lmSkinVerify(gl, dst, layer, /** @type {LmSkinNode} */ ((cv) as LmSkinNode), viaPut)) {
-                            if (this._lmSkinPutSame(gl, gen, base, dst, layer)) this._lmGlSkinRelease();
-                            return;
+                        /* #214: the first skins of an array read back once, behind a post-upload fence when
+                         * available so the cold GPU draw and mip blits never block the main thread */
+                        if (!dst._lmSeen) {
+                            var vsync: WebGLSync | null = null;
+                            try { vsync = this._lmRawGlFence(gl); } catch (fe) { vsync = null; }
+                            if (vsync) {
+                                if (this._lmSkinPendVerify) this._lmSkinVerifyFree();
+                                this._lmSkinPendVerify = {
+                                    gl: gl, gen: gen, base: base, dst: dst, layer: layer,
+                                    src: /** @type {LmSkinNode} */ ((cv) as LmSkinNode), viaPut: viaPut,
+                                    node: node, keys: keys.slice(), sync: vsync, at: lmClockMs()
+                                };
+                                return;
+                            }
+                            if (!this._lmSkinVerify(gl, dst, layer, /** @type {LmSkinNode} */ ((cv) as LmSkinNode), viaPut)) {
+                                if (this._lmSkinPutSame(gl, gen, base, dst, layer)) this._lmGlSkinRelease();
+                                return;
+                            }
                         }
                     } catch (upErr) {
                         if (gen !== (this._lmGlGen || 0) || base !== this.glSkinArray || this._lmRawGlLost(gl)) return;
@@ -398,17 +463,11 @@
                     }
                     /* a context lost or a skin array replaced meanwhile: nothing is published */
                     if (!this._lmSkinPutSame(gl, gen, base, dst, layer)) return;
-                    this.glSkinNodeMap.set(node, layer);
                     known = layer;
+                    this._lmSkinPublishJob(node, keys, known);
+                    return;
                 }
-                if (this.glSkinMap) {
-                    for (i = 0; i < keys.length; i++) {
-                        if (this.glSkinMap[keys[i]] === undefined || this.glSkinMap[keys[i]] === -1) {
-                            this.glSkinMap[keys[i]] = known;
-                            this._lmSkinLayerKey(known, keys[i]);
-                        }
-                    }
-                }
+                if (this.glSkinMap) this._lmSkinPublishJob(node, keys, known);
             } catch (err) {
                 this._lmSkinCpuScratch = null;
             } finally {
@@ -557,7 +616,7 @@
          * caller uploads from the canvas). Throws as texImage2D does (tainted canvas). */
         _lmSkinGpuPut(src, layer, copy) {
             var g = this._lmSkinPut, gl = this._lmSkinGl(), size = this.glSkinTexSize || 512, arr = this._lmSkinArrayOf(layer);
-            if (!g || !gl || !arr) return false;
+            if (!g || !gl || !arr || arr._lmPutOk === false) return false;
             if (copy) {
                 var gc = this._lmSkinGpuScratch;
                 if (!gc) {

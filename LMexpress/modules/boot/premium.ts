@@ -109,7 +109,13 @@
     }
 
     function PremiumUsers() {
-        if (typeof ProLicenceUsersTable === 'undefined' || !ProLicenceUsersTable || !ProLicenceUsersTable.ProLicenceUsers) return;
+        if (typeof ProLicenceUsersTable === 'undefined' || !ProLicenceUsersTable || !ProLicenceUsersTable.ProLicenceUsers) {
+            // The optional table may arrive after the initial UID check. Retry
+            // the existing entitlement check, not the moderation/account flow.
+            var table = document.querySelector('script[data-lmx-independent="licence-table"][src]');
+            if (table) table.addEventListener('load', PremiumUsers, { once: true });
+            return;
+        }
         var before = window.proLicenceUID;
         try {
             if (!window.proLicenceUID || window.proLicenceUID.includes('Give')) {

@@ -28,7 +28,7 @@
              * connects again after 500 ms */
             var _leavingRealm = this === window.legendmod && !!this.ws && !!this.serverType && this.serverType !== _earlyType &&
                 this._resumeAccountDomainSwitchTarget !== t;
-            if (_leavingRealm && typeof window.lmMbPaccRefresh === 'function') window.lmMbPaccRefresh(true);
+            if (_leavingRealm && typeof window.lmMbPaccSyncUi === 'function') window.lmMbPaccSyncUi(true);
             // The existing logout owner must see the departing session before
             // any native authentication state is reset.
             if (this._lmConnAccountSwitch(t, r)) return;
@@ -415,6 +415,7 @@
                     }
                 }, 500);
             this._accountDomainSwitchTimer = resumeTimer;
+            if (this === window.legendmod && typeof window.lmMbPaccSyncUi === 'function') window.lmMbPaccSyncUi(true);
             /* #232 ARCH-R06b: this request reached its logout wait (_lmConnCommitted) */
             this._lmConnCommit = this._lmConnIntent();
             return true;

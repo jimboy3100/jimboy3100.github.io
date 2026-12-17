@@ -4792,6 +4792,21 @@ function verifyOrderedRunnerPreload(): void {
     assert.equal(voiceStep && voiceStep.df, 1, 'play.html: voice-chat.js keeps defer attribute');
     assert.equal(postStep && postStep.k, 2, 'play.html: post-boot.js is non-blocking (defer)');
     assert.equal(postStep && postStep.df, 1, 'play.html: post-boot.js keeps defer attribute');
+    // #291: independent extras must not enter the ordered execution queue;
+    // recoverable vendor scripts and optional core bundles retain their order.
+    for (const file of ['foggy.js', 'ProLicenceUsersTableJS.js']) {
+        const step = typedSteps.find(s => s.s && s.s.endsWith('/' + file)) as { k: number; o?: number; ay?: number } | undefined;
+        assert.ok(step && step.k === 2 && step.o === 1 && step.ay === 1, file + ' is an independent optional download');
+    }
+    const independent = runOrderedRunner('<body><script src="/LMexpress/first.js"></script><script src="/LMexpress/slow.js" data-optional data-lmx-independent></script><script src="/LMexpress/next.js"></script><script>window.__trailingRan=true;</script></body>', false);
+    independent.log.find(t => t.src === '/LMexpress/first.js')!.fire!('load');
+    assert.equal(independent.log.find(t => t.src === '/LMexpress/slow.js')!.async, true);
+    // Never fire load/error for the optional download.
+    independent.log.find(t => t.src === '/LMexpress/next.js')!.fire!('load');
+    assert.ok(independent.log.some(t => t.text === 'window.__trailingRan=true;'), 'stalled independent download cannot block initialization');
+    const optionalOnly = runOrderedRunner('<body><script src="/LMexpress/first.js"></script><script>1</script><script src="/LMexpress/slow.js" data-optional data-lmx-independent></script><script>2</script></body>', false);
+    optionalOnly.log.find(t => t.src === '/LMexpress/first.js')!.fire!('load');
+    assert.ok(optionalOnly.log.some(t => t.text === '2'), 'independent optional-only section does not wait');
     /* Mixed [required, optional] batch in shared.ts advances after 4 s optional grace once required loads finish, never stalling past boot-screen's 30 s limit */
     {
         const graceOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script><script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js" data-optional></script><script>window.__trailingRan=true;</script></body>');

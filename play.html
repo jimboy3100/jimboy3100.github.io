@@ -954,7 +954,7 @@ var _lmBootMessages = {
     <script src="https://www.legendmod.ml/LMexpress/utils/key-event.js"></script>
     <!-- data-optional (LM-R01): a failed download of foggy.js (the old Stream mode blur, mini-scripts.js checks
          $.fn.foggy) does not fail the boot -->
-    <script src="https://www.legendmod.ml/LMexpress/utils/foggy.js" data-optional></script>
+    <script src="https://www.legendmod.ml/LMexpress/utils/foggy.js" data-optional data-lmx-independent="foggy"></script>
     <!-- Texts in the language chosen in Legend Mod (built from developers/i18n/src): lm-i18n.js writes the
          chosen language's file right after itself; English (lm-en.js) is the fallback for missing texts.
          These two stay parser-blocking on purpose (not async / defer): the scripts after them read the texts
@@ -1456,7 +1456,7 @@ var _lmBootMessages = {
          speech to text (voice-chat.js: every caller checks LM.voice and its members) and the post-boot extras
          (the opt-in legacy gamepad and the lazy twemoji parsing, nothing calls them): a failed download of one
          does not fail the boot -->
-    <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js" data-optional></script>
+    <script src="https://www.legendmod.ml/LMexpress/utils/ProLicenceUsersTableJS.js" data-optional data-lmx-independent="licence-table"></script>
     <script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script>
     <script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js" defer data-optional></script>
     <script src="https://www.legendmod.ml/LMexpress/modules/boot/post-boot.js" defer data-optional></script>
