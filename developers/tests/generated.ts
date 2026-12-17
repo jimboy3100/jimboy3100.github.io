@@ -988,6 +988,7 @@ function assertWindowIndexContracts(): void {
     const tc: {
         anyFlowCompiler(): typeof import('typescript');
         windowIndexContract(ts: typeof import('typescript'), configs: string[]): { problems: string[]; configs: number };
+        independentWindowIndexes(ts: typeof import('typescript'), config: string, cacheDirectory: string): { hits: string[]; reused: boolean };
     } = require('../tools/typecheck.js');
     const ts = tc.anyFlowCompiler();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-test-'));
@@ -1009,6 +1010,29 @@ function assertWindowIndexContracts(): void {
         put('w.d.ts', win + 'interface Window { [key: `lm${string}`]: number }\n');
         assert.match(tc.windowIndexContract(ts, [b]).problems.join('\n'), /tsconfig\.b\.json: Window: \[key: `lm\$\{string\}`\]: number/);
         assert.deepEqual(tc.windowIndexContract(ts, []).problems, ['window index contract: no developers/tsconfig*.json']);
+        // Verify local proof reuse and invalidation on content changes,
+        // resolution of a previously missing import, deletion and corruption.
+        put('proof.ts', "import './augmentation';\n");
+        const p = config('tsconfig.proof.json', ['proof.ts']);
+        const cache = path.join(dir, 'proof-cache');
+        const read = (): { hits: string[]; reused: boolean } => tc.independentWindowIndexes(ts, p, cache);
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        const augmentation = put('augmentation.ts', 'export {}; declare global { interface Window { [key: string]: unknown; } }');
+        const invalid = read();
+        assert.equal(invalid.reused, false);
+        assert.match(invalid.hits.join('\n'), /Window:.*augmentation\.ts/);
+        put('augmentation.ts', 'export {}; declare global { interface Window { known: number; } }');
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        put('augmentation.ts', 'export {}; declare global { interface Window { [key: string]: unknown; } }');
+        assert.equal(read().hits.length, 1);
+        fs.unlinkSync(augmentation);
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0]!), '{"key":"corrupted"}');
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

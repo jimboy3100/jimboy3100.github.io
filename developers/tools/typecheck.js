@@ -67,6 +67,7 @@ const fs = require("fs");
 const os = require("os");
 const cp = require("child_process");
 const wt = require("worker_threads");
+const crypto = require("crypto");
 const DEV = path.join(__dirname, '..');
 const ROOT = path.join(DEV, '..');
 const CONFIG = path.join(DEV, 'tsconfig.check.json');
@@ -558,9 +559,9 @@ function anyFlowCompiler() {
 }
 /* the program of a browser project (default tsconfig.check.json) without its incremental cache; host and
  * oldProgram let a candidate reuse an existing program */
-function anyFlowProgram(ts, config = CONFIG, host, oldProgram, extra) {
+function anyFlowProgram(ts, config = CONFIG, host, oldProgram, extra, system = ts.sys) {
     const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {
-        ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
+        ...system, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
     });
     if (!parsed)
         throw new Error('any-flow: ' + config + ' not read');
@@ -569,6 +570,24 @@ function anyFlowProgram(ts, config = CONFIG, host, oldProgram, extra) {
     const options = { ...parsed.options, ...extra, noEmit: true, incremental: false };
     delete options.tsBuildInfoFile;
     const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
+    if (system !== ts.sys && !host) {
+        host = ts.createCompilerHost(options);
+        // getSourceFile normally closes over the original system, so route
+        // source reads explicitly through the observed compiler filesystem.
+        host.getSourceFile = (file, languageVersion) => {
+            const text = system.readFile(file);
+            return text === undefined ? undefined : ts.createSourceFile(file, text, languageVersion);
+        };
+        host.readFile = system.readFile;
+        host.fileExists = system.fileExists;
+        host.directoryExists = system.directoryExists;
+        host.getDirectories = system.getDirectories;
+        host.readDirectory = system.readDirectory;
+        if (system.realpath)
+            host.realpath = system.realpath;
+        if (system.getEnvironmentVariable)
+            host.getEnvironmentVariable = system.getEnvironmentVariable;
+    }
     const program = ts.createProgram({ rootNames: parsed.fileNames, options, ...(host ? { host } : {}), ...(oldProgram ? { oldProgram } : {}) });
     return { program, roots, rootNames: parsed.fileNames, options };
 }
@@ -825,6 +844,103 @@ function programWithRoots(ts, base, extra) {
     return ts.createProgram({ rootNames: base.rootNames.concat(extra), options: base.options, host });
 }
 const WINDOW_INDEX_FIXTURE = 'interface Window { [key: string]: unknown; }\n';
+/* Local evidence for an independent project's Window/index check. Observe
+ * resolution as well as file contents: a newly installed package, newly
+ * present file, changed config/include list or symlink invalidates a hit.
+ * This is not a semantic-check or generated-output proof. Full runs always
+ * build all programs and run the negative fixtures independently. */
+const WINDOW_PROOF_METHODS = ['readFile', 'fileExists', 'directoryExists', 'getDirectories',
+    'readDirectory', 'realpath', 'getEnvironmentVariable'];
+const windowHash = (value) => crypto.createHash('sha256').update(value).digest('hex');
+const observedHash = (value) => windowHash(JSON.stringify([value]));
+function windowProofKey(ts, config) {
+    return windowHash(JSON.stringify([1, path.resolve(config), process.version, ts.version,
+        ts.sys.getCurrentDirectory(), ts.sys.useCaseSensitiveFileNames,
+        windowHash(fs.readFileSync(__filename)), windowHash(fs.readFileSync(ts.sys.getExecutingFilePath()))]));
+}
+function windowProofValid(system, observations) {
+    if (!observations.length || observations.length > 50000)
+        return false;
+    try {
+        for (const o of observations) {
+            if (!WINDOW_PROOF_METHODS.includes(o.method) || !Array.isArray(o.args) || typeof o.hash !== 'string')
+                return false;
+            const fn = system[o.method];
+            // Optional arguments of compiler APIs serialize as null; restore
+            // undefined before replay. These APIs do not take explicit null.
+            if (!fn || observedHash(fn.apply(system, o.args.map(v => v === null ? undefined : v))) !== o.hash)
+                return false;
+        }
+        return true;
+    }
+    catch (_) {
+        return false;
+    }
+}
+function independentWindowIndexes(ts, config, cacheDirectory) {
+    let key;
+    try {
+        key = windowProofKey(ts, config);
+    }
+    catch (_) {
+        return { hits: windowStringIndexes(ts, anyFlowProgram(ts, config).program), reused: false };
+    }
+    const cacheFile = path.join(cacheDirectory, windowHash(path.resolve(config)) + '.json');
+    try {
+        const proof = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+        if (proof.key === key && Array.isArray(proof.observations) &&
+            proof.digest === windowHash(JSON.stringify([key, proof.observations])) &&
+            windowProofValid(ts.sys, proof.observations))
+            return { hits: [], reused: true };
+    }
+    catch (_) { /* no valid local evidence */ }
+    const observations = new Map();
+    let stable = true;
+    function observe(method, fn) {
+        return (...args) => {
+            const result = fn.apply(ts.sys, args);
+            const id = JSON.stringify([method, args]);
+            const hash = observedHash(result);
+            const prior = observations.get(id);
+            if (prior && prior.hash !== hash)
+                stable = false;
+            if (observations.size >= 50000)
+                stable = false;
+            if (stable)
+                observations.set(id, { method, args, hash });
+            return result;
+        };
+    }
+    const sys = ts.sys;
+    const system = {
+        ...sys,
+        readFile: observe('readFile', ts.sys.readFile),
+        fileExists: observe('fileExists', ts.sys.fileExists),
+        directoryExists: observe('directoryExists', ts.sys.directoryExists),
+        getDirectories: observe('getDirectories', ts.sys.getDirectories),
+        readDirectory: observe('readDirectory', ts.sys.readDirectory),
+        ...(ts.sys.realpath ? { realpath: observe('realpath', ts.sys.realpath) } : {}),
+        ...(sys.getEnvironmentVariable ? { getEnvironmentVariable: observe('getEnvironmentVariable', sys.getEnvironmentVariable) } : {})
+    };
+    const program = anyFlowProgram(ts, config, undefined, undefined, undefined, system).program;
+    const hits = windowStringIndexes(ts, program);
+    const entries = [...observations.values()];
+    if (!hits.length && stable && windowProofValid(ts.sys, entries)) {
+        const tmp = cacheFile + '.' + process.pid + '.tmp';
+        try {
+            fs.mkdirSync(cacheDirectory, { recursive: true });
+            fs.writeFileSync(tmp, JSON.stringify({ key, observations: entries, digest: windowHash(JSON.stringify([key, entries])) }));
+            fs.renameSync(tmp, cacheFile);
+        }
+        catch (_) {
+            try {
+                fs.unlinkSync(tmp);
+            }
+            catch (__) { /* optional cache */ }
+        }
+    }
+    return { hits, reused: false };
+}
 /* the contract on the given configs (default: every developers/tsconfig*.json); `programs` gives the program
  * of a config already built (the any-flow one of tsconfig.check.json) */
 function windowIndexContract(ts, configs = allConfigs(), programs = new Map(), runFixtures = true) {
@@ -837,8 +953,10 @@ function windowIndexContract(ts, configs = allConfigs(), programs = new Map(), r
         fs.writeFileSync(fixture, WINDOW_INDEX_FIXTURE);
         for (const config of configs) {
             const name = path.basename(config);
-            const base = programs.get(config) || anyFlowProgram(ts, config);
-            const hits = windowStringIndexes(ts, base.program);
+            const supplied = programs.get(config);
+            const cached = !runFixtures && !supplied ? independentWindowIndexes(ts, config, path.join(DEV, '.cache', 'window-index')) : null;
+            const base = supplied || (cached ? null : anyFlowProgram(ts, config));
+            const hits = cached ? cached.hits : windowStringIndexes(ts, base.program);
             for (const hit of hits) {
                 problems.push('window index contract: ' + name + ': ' + hit + ' (declare the names on Window, or read a ' +
                     'name built at run time with window.lmWinGet / lmWinSet; no string index on Window or globalThis)');
@@ -898,7 +1016,7 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiP
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, dynamicWindowAccesses, compareAnyFlow,
     anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
-    allConfigs, windowStringIndexes, windowIndexContract, relPath, configObject, candidateProgram };
+    allConfigs, windowStringIndexes, windowIndexContract, independentWindowIndexes, relPath, configObject, candidateProgram };
 Object.assign(module.exports, api);
 if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;

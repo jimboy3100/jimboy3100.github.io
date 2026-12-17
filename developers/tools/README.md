@@ -106,6 +106,12 @@ and reports the same counts and forbidden dynamic accesses in full mode. Routine
 checks every possible dynamic Window access using the identical predicate; informational any-flow
 counts are reserved for full verification. Strict compiler diagnostics, declaration checks, typed
 renderer probes and Window/globalThis index checks remain mandatory.
+For independent compiler projects, routine Window/index verification can reuse a local successful
+check in `developers/.cache/window-index/`. Its evidence records compiler filesystem reads, file
+and directory existence, directory listings and resolution paths, including missing dependencies.
+Every observed value and the compiler/checker identity must match. The application and probe
+programs are still checked directly, and comprehensive verification bypasses this cache.
+A changed dependency, newly resolved import or invalid cache triggers a fresh program.
 
 ## Incremental builds and merges
 
