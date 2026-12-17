@@ -631,6 +631,11 @@
                     kill(n, { context: true });
                 });
             });
+            var sphere = P.removedSphere;
+            if (sphere) {
+                each(sphere.slots, function (slot) { mesh(slot.mesh); add(bufs, slot.u.buffer); });
+                if (sphere.links && P.gl) this._lmVariantUnlink(sphere, P.gl);
+            }
             var gm = P.ghostMask;
             if (gm) {
                 gm.readyFrame = -1;
@@ -651,6 +656,9 @@
             /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
             var progs = new Set<unknown>([P['foodProg'], food3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s) progs.add(s.glProgram); });
+            if (sphere) progs.add(sphere.prog);
+            P.removedSphere = null;
+            P.removedSphereBad = undefined;
             /* DLM-R09: the cell shadow pass's virus picture program, which no shader holds until its first
              * picture quad (a glow-only or virus-free pass never makes one) */
             var shPass = (P as unknown as LmPixiCellState).shPass;

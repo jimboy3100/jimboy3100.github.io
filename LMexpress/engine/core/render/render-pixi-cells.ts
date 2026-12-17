@@ -4000,6 +4000,10 @@
                 }
                 return false;
             }
+            // The optional removed-skin program links separately. Its failure cannot disable live 3D.
+            if (!jelly && !defaultmapsettings.cellContours && P.fxQuad && P.fxDisc &&
+                typeof lmSkinsShown === 'function' && lmSkinsShown() &&
+                typeof this._lmPixiRemovedSphereReady === 'function') this._lmPixiRemovedSphereReady(P);
             this._lm3dOnF = this._glSkinFrame || 0;
             return this._lm3dOnF > 0;
         },
@@ -4152,6 +4156,7 @@
                 }
             }
             st.id = cell.id;
+            if (st.fadeGen !== undefined) st.fadeGen = undefined;
             st.f = f;
             st.t = now;
             st.x = x;
@@ -4170,6 +4175,18 @@
          * gives the same turn (no random number: replays and Multibox copies agree; two runs of a server at
          * one address are one world, a known limit);
          * neighbouring ids give unrelated turns. An id that is not a finite number starts upright */
+        _lm3dRemovedTurn(cell: LmCell): LmRoll3d | null {
+            // No roll step during the eat/shrink animation. Only a turn from an actually
+            // presented live 3D frame, or the already frozen turn of this removed life.
+            var st = cell._lm3d, LM = window.legendmod, gen = this._lmGlGen || 0;
+            if (!cell.removed || !st || st.id !== cell.id || st.ep !== (window._lmReplayEpoch || 0) ||
+                st.wk !== this._lm3dWorld() || st.rev !== (LM ? (LM._lmCoordRev || 0) | 0 : 0) ||
+                st.vnr !== (LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0) ||
+                !Number.isFinite(st.px) || !Number.isFinite(st.py) || !Number.isFinite(st.pz) ||
+                st.px * st.px + st.py * st.py + st.pz * st.pz > 1.000001) return null;
+            if (st.fadeGen !== undefined) return st.fadeGen === gen ? st : null;
+            return st.f > 0 && st.f === this._lm3dShownF && st.f === this._lm3dDrawnF ? st : null;
+        },
         _lm3dSeed(st: LmRoll3d, id: CellId | number): void {
             var n = +id;
             /* (L3D-R15: the world of this start) */

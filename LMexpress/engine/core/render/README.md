@@ -559,8 +559,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   and accessory sprites keep their original semantics. Circular removed bodies without separately composed skin/effect
   pictures use the same material lighting in the existing soft-disc stream when the current
   GPU generation has a linked 3D variant. Their disc coverage, fade, shrink and shadow order
-  stay the same. Replay-tinted, textured, deformed and virus fades retain the original painter;
-  historical skin orientation for removed cells is not yet reconstructed.
+  stay the same. Ordinary circular cached skins can use a bounded, independently linked spherical
+  quad with the last presented turn held during the fade. Raw/video skins, replay tint, special
+  effects, Jelly/Liquid, contours and virus fades retain the previous route. Historical replay
+  orientation is not reconstructed.
   In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
   from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow
   pass and the ordered runs alike) and the map border gets an exterior bevel (`_lmArena3dBorder`, the Battle

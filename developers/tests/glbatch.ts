@@ -7002,6 +7002,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lmGlslCell(s?: boolean): { vs: string; fs: string };
         _lmGlslJelly(s?: boolean): { fillVs: string; fillFs: string; strokeVs: string; strokeFs: string };
         _lmGlslTextAtlas(b: number, s?: boolean): { vs: string; fs: string };
+        _lm3dRemovedTurn(c: L3Cell): L3Roll | null;
         _lm3dRoll(c: L3Cell): L3Roll; _lm3dPrep(P: L3P, jelly: boolean): boolean; _lm3dFrame(P: L3P, jelly: boolean, ord: boolean, n: number): void;
         _lm3dPut(P: L3P): void; _lm3dCells(max: number): Float32Array;
         _lm3dPut4(o: Float32Array, k: number, c: L3Cell, lit: boolean, still: boolean): void;
@@ -7229,6 +7230,31 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         const t = [y * v[2]! - z * v[1]! + w * v[0]!, z * v[0]! - x * v[2]! + w * v[1]!, x * v[1]! - y * v[0]! + w * v[2]!];
         return [v[0]! + 2 * (y * t[2]! - z * t[1]!), v[1]! + 2 * (z * t[0]! - x * t[2]!), v[2]! + 2 * (x * t[1]! - y * t[0]!)];
     };
+    {
+        const c = mk(190001, 100) as L3Cell & { removed: boolean };
+        const flags = R as unknown as Record<string, unknown>;
+        const beforeDraw = flags['_lm3dDrawnF'], beforeShown = flags['_lm3dShownF'];
+        frame(); R._lm3dRoll(c);
+        move(c, 1, 10, 0);
+        const shown = [c._lm3d!.px, c._lm3d!.py, c._lm3d!.pz].join();
+        c.removed = true;
+        flags['_lm3dDrawnF'] = dr._jellyFrameId;
+        flags['_lm3dShownF'] = dr._jellyFrameId - 1;
+        const unshown = R._lm3dRemovedTurn(c) === null;
+        flags['_lm3dShownF'] = dr._jellyFrameId;
+        const admitted = R._lm3dRemovedTurn(c) === c._lm3d;
+        (c._lm3d as L3Roll & { fadeGen?: number }).fadeGen = dr._lmGlGen;
+        frame(); c.x += 70; c.size = 50;
+        const frozen = R._lm3dRemovedTurn(c);
+        const unchanged = !!frozen && [frozen.px, frozen.py, frozen.pz].join() === shown;
+        const g = dr._lmGlGen; dr._lmGlGen++;
+        const contextRejected = R._lm3dRemovedTurn(c) === null; dr._lmGlGen = g;
+        c.id++;
+        const lifeRejected = R._lm3dRemovedTurn(c) === null;
+        flags['_lm3dDrawnF'] = beforeDraw; flags['_lm3dShownF'] = beforeShown;
+        check('#252 removed skin turn: only the last presented life, frozen through shrink; rejected after context or id change',
+            unshown && admitted && unchanged && contextRejected && lifeRejected);
+    }
     const c1 = mk(1, 100);
     R._lm3dRoll(c1);
     move(c1, 5, 10, 0);

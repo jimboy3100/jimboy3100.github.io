@@ -804,6 +804,29 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || look.node !== node || !look.skinSprite)
                     return false;
+                var slot = look.sphereSkin;
+                if (slot && !this.into && !this._clip && !this._removedTint && this.globalCompositeOperation === 'source-over' &&
+                    (!this.filter || this.filter === 'none') && !this.shadowBlur && !this.shadowOffsetX && !this.shadowOffsetY) {
+                    var k = this._lmRemovedK();
+                    if (k > 0 && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r)) {
+                        if (!(r > 0 && this.globalAlpha > 0))
+                            return true;
+                        this._close();
+                        var R = this.R, P = R._lmPixi;
+                        R._lmPixiFxView(P);
+                        var u = slot.u.uniforms;
+                        u.u_center[0] = this._tx(x, y);
+                        u.u_center[1] = this._ty(x, y);
+                        u.u_radius = r * k;
+                        u.u_alpha = this.globalAlpha;
+                        slot.u.update();
+                        slot.mesh.visible = true;
+                        R._lmPxAdd(this.L.c, slot.mesh);
+                        if (cell._lm3d)
+                            cell._lm3d.fadeGen = R._lmGlGen || 0;
+                        return true;
+                    }
+                }
                 if (!look.skinMask)
                     return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
                 return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1, look.skinGlow);
@@ -1064,8 +1087,8 @@
                     var look = cell && this._removedLooks && this._removedLooks.get(cell);
                     if (cell && cell.removed && !cell.isVirus && !cell.isFood && defaultmapsettings.graphics3d &&
                         P && P.gl && !P.lost && P.state === 'ready' && S && !S.fail && !S.links &&
-                        S.gen === (R._lmGlGen || 0) && R._lm3dWhy === '' && !this._removedTint &&
-                        (!look || (!look.skinSprite && !look.videoSprite && !look.special)) && this._lmRemovedK() > 0) {
+                        S.gen === (R._lmGlGen || 0) && (R._lm3dWhy === '' || !!look?.sphereSkin) && !this._removedTint &&
+                        (!look || !!look.sphereSkin || (!look.skinSprite && !look.videoSprite && !look.special)) && this._lmRemovedK() > 0) {
                         var b = this._b('sdisc', 0), data = this._room(b, 1), o = b.n * 13;
                         data[o] = wx;
                         data[o + 1] = wy;

@@ -822,6 +822,18 @@
             const R = P;
             if (R.ghostMask)
                 R.ghostMask.readyFrame = -1;
+            var sphere = P.removedSphere;
+            if (sphere && sphere.used) {
+                var X = window.PIXI;
+                for (var si = 0; si < sphere.used; si++) {
+                    var ss = sphere.slots[si];
+                    if (!ss || ss.mesh.destroyed)
+                        continue;
+                    ss.mesh.visible = false;
+                    ss.mesh.shader.resources['u_pic'] = X.Texture.EMPTY.source;
+                }
+                sphere.used = 0;
+            }
             /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
             const zs = this.scale || 1;
             const prevZoom = R.zoomS || 0;

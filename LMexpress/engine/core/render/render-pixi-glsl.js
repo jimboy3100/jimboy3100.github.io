@@ -17,6 +17,48 @@
          * the ordinary disc's hard edge coverage. Explicit z -6 / a_gradA.y -1: spawn flash,
          * retaining the centred radial gradient coverage and transparent-black colour stop.
          * No general gradient, shadow, ring or HUD opts in. */
+        _lmGlslRemovedSphere() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                uniform vec2 u_center;
+                uniform float u_radius;
+                out vec2 v_off;
+                void main() {
+                    v_off = a_unitPos * (u_radius + 1.0 / u_px);
+                    vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                uniform float u_radius;
+                uniform float u_px;
+                uniform float u_alpha;
+                uniform vec3 u_q;
+                uniform sampler2D u_pic;
+                out vec4 fragColor;${this._lmGlsl3d()}
+                void main() {
+                    vec2 unit = v_off / max(u_radius, 0.00001);
+                    vec3 n = lm3dNormal(unit);
+                    vec2 uv = lm3dToMaterial(u_q, n).xy * 0.5 + 0.5;
+                    vec4 c = texture(u_pic, uv);
+                    float radiusPx = u_radius * u_px;
+                    float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                    float a = c.a * u_alpha * cov;
+                    if (a < 0.002) discard;
+                    // ImageSource provides premultiplied texels. Shade straight RGB,
+                    // then composite once at the painter's independent skin opacity.
+                    vec3 rgb = c.rgb / max(c.a, 0.00001);
+                    rgb = mix(rgb, lm3dShade(rgb, n), smoothstep(2.5, 5.0, radiusPx));
+                    fragColor = vec4(rgb * a, a);
+                }`
+            };
+        },
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es

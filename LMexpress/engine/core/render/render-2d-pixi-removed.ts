@@ -273,6 +273,7 @@
                 return c;
             }
             var Ly = c.L, app = window.application;
+            var spherePixels = 0;
             if (!Ly || typeof this._lmPixiFxSprite !== 'function') return null;
             /* the disc of the Dying Light picture the clipped drawImage takes (_lmPixiDiscImg, cached) */
             if (dlVirus && !this._lmPixiDiscImg(dlVirus)) return null;
@@ -404,6 +405,17 @@
                         specialBudget.pixels += (look.skinSprite || look.videoSprite ? 1 : 0) * d2 * d2 + (look.badgeSprite ? d1 * d1 : 0) + mk;
                         if (!(specialBudget.pixels <= 4 * 1024 * 1024)) return null;
                     }
+                    // Only simple circular cached skins: no dynamic contour, video, picture glow,
+                    // replay tint or separate special skin. Reserve before emitting ink.
+                    // Bound per-frame fragment cost and number of optional quads.
+                    if (ms.graphics3d && !tint && !ms.jellyPhisycs && ms.cellPhysicsMode !== 'liquid' &&
+                        !ms.cellContours && !q.special && !q.pictureGlow && look.node && look.node._lmCircle &&
+                        look.skinSprite && !look.videoSprite && !look.skinMask &&
+                        q.physical <= 512 && spherePixels + 4 * q.physical * q.physical <= 4 * 1024 * 1024 &&
+                        typeof this._lm3dRemovedTurn === 'function') {
+                        var sphere = this._lmPixiRemovedSphereReserve(P as LmPixiCellState, cell, look.skinSprite);
+                        if (sphere) { look.sphereSkin = sphere; spherePixels += 4 * q.physical * q.physical; }
+                    }
                     looks.set(cell, look);
                 }
                 c._removedShadow = needShadow ? shadow : null;
@@ -427,6 +439,72 @@
             }
         },
 
+        /* Independent optional shader. Live variants and Classic remain available
+         * while it links or if this GPU rejects it. No synchronous first-draw link. */
+        _lmPixiRemovedSphereReady(P: LmPixiCellState): LmRemovedSphereOwner | null {
+            var gen = this._lmGlGen || 0, gl = P.gl, X = window.PIXI as LmPixiApi | undefined;
+            if (!defaultmapsettings.graphics3d || !X || !gl || P.lost || P.state !== 'ready' ||
+                !P.fxQuad || !P.fxDisc || P.removedSphereBad === gen) return null;
+            var S = P.removedSphere;
+            if (!S) {
+                try {
+                    var pair = this._lmGlslRemovedSphere();
+                    S = P.removedSphere = { prog: new X.GlProgram({ vertex: pair.vs, fragment: pair.fs, name: 'lm-removed-sphere' }),
+                        gen: -1, links: null, fail: false, slots: [], used: 0, polled: -1 };
+                    if (!this._lmVariantLink(gl, S, [S.prog])) { S.fail = true; P.removedSphereBad = gen; return null; }
+                } catch (e) { P.removedSphereBad = gen; return null; }
+            }
+            if (S.fail || S.gen !== gen) return null;
+            if (!S.links) return S;
+            var f = this._jellyFrameId || 0;
+            if (S.polled === f) return null;
+            S.polled = f;
+            var ready = -1;
+            try { ready = this._lmVariantReady(P, S); } catch (e2) { ready = -1; }
+            if (ready > 0) return S;
+            if (ready < 0) {
+                S.fail = true; P.removedSphereBad = gen;
+                try { this._lmVariantUnlink(S, gl); } catch (e3) { }
+            }
+            return null;
+        },
+        _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null {
+            var live = P.lm3d, gen = this._lmGlGen || 0;
+            if (!live || live.fail || live.links || live.gen !== gen) return null;
+            var st = this._lm3dRemovedTurn(cell), S = st && this._lmPixiRemovedSphereReady(P), X = window.PIXI as LmPixiApi;
+            var src = sp.texture && sp.texture.source;
+            if (!st || !S || !src || src.destroyed || S.used >= 16) return null;
+            var slot = S.slots[S.used];
+            if (!slot) {
+                var geom: LmPixiWorldGeometry | null = null, sh: LmPixiWorldShader | null = null, mesh: LmPixiWorldMesh | null = null;
+                try {
+                    var u = new X.UniformGroup({
+                        u_center: { value: new Float32Array(2), type: 'vec2<f32>' },
+                        u_q: { value: new Float32Array(3), type: 'vec3<f32>' },
+                        u_radius: { value: 1, type: 'f32' },
+                        u_alpha: { value: 1, type: 'f32' }
+                    });
+                    geom = new X.Geometry({ attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' } }, topology: 'triangle-strip' });
+                    sh = new X.Shader({ glProgram: S.prog, resources: { lmDisc: P.fxDisc, lmRemoved: u, u_pic: src } });
+                    mesh = new X.Mesh({ geometry: geom, shader: sh });
+                    mesh.blendMode = 'normal'; mesh.state = X.State.for2d(); mesh.visible = false;
+                    mesh.label = 'lm-removed-sphere';
+                    slot = S.slots[S.used] = { mesh: mesh, u: u };
+                } catch (e) {
+                    try { if (mesh) mesh.destroy(false); } catch (em) { }
+                    try { if (sh) sh.destroy(false); } catch (es) { }
+                    try { if (geom) geom.destroy(false); } catch (eg) { }
+                    return null;
+                }
+            }
+            try {
+                slot.mesh.shader.resources['u_pic'] = src;
+                var q = slot.u.uniforms.u_q;
+                q[0] = st.px; q[1] = st.py; q[2] = st.pz;
+                S.used++;
+                return slot;
+            } catch (e4) { return null; }
+        },
         /* Read-only resource admission; the actual painter still owns interpolation,
          * pulse expiry, opacity and shadow state. Imported settings may be strings. */
         _lmPixiRemovedShadowSpec(px: number): LmRemovedShadowSpec | null {

@@ -343,7 +343,18 @@ interface LmPolygonShadowReserve {
     filters: LmFxFilter[];
     plan: LmPolygonShadowPlan;
 }
+interface LmRemovedSphereSlot {
+    mesh: LmPixiWorldMesh;
+    u: LmPixiWorldUniformGroup<{ u_center: Float32Array; u_q: Float32Array; u_radius: number; u_alpha: number }>;
+}
+interface LmRemovedSphereOwner extends LmGlLinkSet {
+    prog: LmPixiWorldProgram;
+    slots: LmRemovedSphereSlot[];
+    used: number;
+    polled: number;
+}
 interface LmRemovedLook {
+    sphereSkin?: LmRemovedSphereSlot;
     key: string | null;
     node: LmSkinPic | null;
     fallback: boolean;
@@ -798,6 +809,8 @@ interface LmPixiState {
     bigTexRetire?: LmFxTexture[] | null;
     removedTex?: Map<LmFxPicture, number> | null;
     removedTexBytes?: number;
+    removedSphere?: LmRemovedSphereOwner | null;
+    removedSphereBad?: number | undefined;
     removedHue?: LmFxHue | null;
     removedReplay?: LmFxHue | null;
     removedGlow?: LmFxGlow | null;
@@ -1101,6 +1114,8 @@ interface LmRoll3d {
     ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number;
     /* #252 L3D-R15/R14: the world key (_lm3dWorld) the life started in */
     wk: number;
+    /* GPU generation in which a removed life froze its last presented turn. */
+    fadeGen?: number | undefined;
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
     jr: number; jf: number; np: boolean;
@@ -2333,6 +2348,10 @@ interface DrawRender {
     _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;
     _lmPixiRemovedFiltersFree(P: LmPixiState): void;
     _lmGlslSoftDisc(): LmGlslPair;
+    _lmGlslRemovedSphere(): LmGlslPair;
+    _lm3dRemovedTurn(cell: LmCell): LmRoll3d | null;
+    _lmPixiRemovedSphereReady(P: LmPixiCellState): LmRemovedSphereOwner | null;
+    _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null;
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;
     _lmGlslDangerRect(): LmGlslPair;
