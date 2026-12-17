@@ -16819,7 +16819,7 @@ groups.on() && (function teamRelayTransports() {
             lmMultiboxRingPlayer: (c) => c.slot,
             /* the player allowed direct voice connections: a clan tag room may go direct, the untagged room never */
             LM: { voice: { directAllowed: () => direct } },
-            legendmod: { _connectSeq: 1 },
+            legendmod: { _connectSeq: 1, play: true },
             /* the engine's hooks (world/ws-client.js connectStarted, ws-lifecycle.js connectionClosed) */
             _lmHooks: { on: (k, fn) => { const l = hookLs.get(k) || []; l.push(fn); hookLs.set(k, l); }, emit: (k, d) => { for (const fn of hookLs.get(k) || [])
                     fn(d); } },
@@ -17602,6 +17602,8 @@ groups.on() && (function teamRelayTransports() {
         clickEl(uiBlkBtn);
         const uiBlockedState = !!uiBlkBtn && !!pcBeforeUiBlk && pcBeforeUiBlk.closed && cam.state().peers === 0 &&
             (cam.state().blocked || []).indexOf('Bob') >= 0 && !!camRowUi && camRowUi.style['display'] !== 'none';
+        clickEl(uiBlkBtn);
+        check('#245 camera block controls: repeating a detached Block action does not unblock the sender', (cam.state().blocked || []).includes('Bob') && cam.state().peers === 0);
         const uiUnblkBtn = findCamBtn('fa-ban');
         clickEl(uiUnblkBtn);
         await flush();
@@ -17710,11 +17712,18 @@ groups.on() && (function teamRelayTransports() {
         await flush();
         check('#245 camera consent: secondary selection cannot start P1 capture', confirms === consentCount && gumCalls.length === consentGum && !cam.state().sending && !cam.state().starting &&
             toasts.slice(-5).every(t => t === 'lmx.cam.selectMain'));
+        ownerConn.play = false;
+        cam.toggle();
+        await flush();
+        check('#245 camera consent: connected spectator cannot request camera permission', confirms === consentCount && gumCalls.length === consentGum &&
+            !cam.state().sending && !cam.state().starting);
+        ownerConn.play = true;
         const genBeforeConsent = ownerConn._connectSeq;
         for (const change of [
             () => { assigned = 1; },
             () => { ownerConn._connectSeq++; },
             () => { ownerConn._lmLife++; },
+            () => { ownerConn.play = false; },
             () => { win['multiboxPlayerEnabled'] = 2; },
             () => { profileRecords[0] = { nick: 'Me2' }; }
         ]) {
@@ -17724,10 +17733,11 @@ groups.on() && (function teamRelayTransports() {
             assigned = 0;
             ownerConn._connectSeq = genBeforeConsent;
             ownerConn._lmLife = 10;
+            ownerConn.play = true;
             win['multiboxPlayerEnabled'] = null;
         }
         await flush();
-        check('#245 camera consent: owner changes during confirmation cancel before capture', gumCalls.length === consentGum && confirms === consentCount + 5 && !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn &&
+        check('#245 camera consent: owner changes during confirmation cancel before capture', gumCalls.length === consentGum && confirms === consentCount + 6 && !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn &&
             consentText.startsWith('P1: '));
         cam.toggle();
         await flush();
@@ -17758,6 +17768,56 @@ groups.on() && (function teamRelayTransports() {
         const replacedPending = !cam.state().sending && !cam.state().starting &&
             gumTracks[gumTracks.length - 1].readyState === 'ended';
         check('#245 camera owner: P1 profile reassignment and death stop capture, unchanged allocation keeps it, replacement retires pending permission', beforeReassign && sameOwner && reassigned && deathStops && replacedPending, JSON.stringify({ beforeReassign, sameOwner, reassigned, deathStops, replacedPending }));
+        // Loss of the living owner while the OS permission request is
+        // pending must stop a late track even before the next game tick.
+        holdGum = true;
+        cam.toggle();
+        await flush();
+        const pendingLife = cam.state().starting;
+        ownerConn.play = false;
+        held.shift()();
+        holdGum = false;
+        await flush();
+        check('#245 camera consent: permission granted after leaving play is stopped without publication', pendingLife && !cam.state().sending && !cam.state().starting &&
+            !cam.mesh.cameraOn && gumTracks[gumTracks.length - 1].readyState === 'ended');
+        ownerConn.play = true;
+        const cameraSwitch = () => byId.get('lm-cam-row')?.children.find(c => c.title === 'lmx.cam.switch');
+        const clickSwitch = (b) => {
+            if (b)
+                for (const fn of b.listeners.get('click') || [])
+                    fn({ preventDefault() { }, stopPropagation() { } });
+        };
+        cam.toggle();
+        await flush();
+        const oldFacing = cameraSwitch();
+        const switchGum = gumCalls.length;
+        clickSwitch(oldFacing);
+        await flush();
+        const switched = !!oldFacing && gumCalls.length === switchGum + 1 &&
+            cam.state().sending && cam.mesh.cameraOn;
+        const staleSwitch = cameraSwitch();
+        const staleGum = gumCalls.length;
+        ownerConn.play = false;
+        clickSwitch(staleSwitch);
+        await flush();
+        check('#245 camera switch: a living owner may change devices, but a stale control cannot request capture after leaving play', switched && !!staleSwitch && gumCalls.length === staleGum &&
+            !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn);
+        ownerConn.play = true;
+        cam.toggle();
+        await flush();
+        const pendingSwitch = cameraSwitch();
+        holdGum = true;
+        clickSwitch(pendingSwitch);
+        await flush();
+        const switchWaiting = cam.state().starting && held.length === 1;
+        ownerConn.play = false;
+        if (held.length)
+            held.shift()();
+        holdGum = false;
+        await flush();
+        check('#245 camera switch: a delayed camera grant cannot revive a retired living owner', !!pendingSwitch && switchWaiting && !cam.state().sending && !cam.state().starting &&
+            !cam.mesh.cameraOn && gumTracks[gumTracks.length - 1].readyState === 'ended');
+        ownerConn.play = true;
         // A relay rename cannot repurpose the same received track under
         // a different cell nickname, even if the old nickname returns.
         const identityPc = FakePc.all[FakePc.all.length - 1];
@@ -17913,6 +17973,83 @@ groups.on() && (function teamRelayTransports() {
         r17.push(FakeWs.tries - tries17);
         FakeWs.refuse = false;
         check('#245 camera skins (CAM-R17): a socket that cannot be made on a first receive-only join is retried by the bounded backoff only (6 attempts in all, then given up); the 1 s ticks add none', r17.join() === '2,3,4,5,6,6' && !cam.state().connected, JSON.stringify({ r17, st: cam.state() }));
+        setting('noSkins', true);
+        // Room-scoped media blocks survive a nickname change, while the
+        // bounded preview-hide cache is independent. Overflow fails closed.
+        app.partyToken = 'camera-block-policy-test';
+        setting('noSkins', false);
+        fire(1000);
+        for (let i = 0; i < 64; i++)
+            cam.setBlocked('Blocked-' + i, true);
+        cam.setBlocked('Blocked-0', true);
+        const blockNames = cam.state().blocked || [];
+        me.nick = 'CameraBlockRename';
+        fire(1000);
+        const renameBlocks = cam.state().blocked || [];
+        check('#245 camera block policy: all 64 entries survive a repeated block and a local nickname change', blockNames.length === 64 && blockNames.every(n => renameBlocks.includes(n)) && renameBlocks.length === 64);
+        const blockPcCount = FakePc.all.length;
+        const blockWs = await openJoin([['p1_100', 'CameraBlockRename'], ['p2_101', 'Bob']]);
+        const overflowPc = FakePc.all[blockPcCount];
+        const overflowTrack = mkTr('video');
+        const lateOverflowCallback = overflowPc?.ontrack;
+        lateOverflowCallback?.({ track: overflowTrack });
+        confirmAnswer = true;
+        cam.toggle();
+        await flush();
+        const activeOverflowTrack = gumTracks[gumTracks.length - 1];
+        for (const k of ownKeys()) {
+            const el = players[k];
+            if (el) {
+                el.readyState = 4;
+                el.videoWidth = 320;
+                for (const cb of el.rvfc.splice(0))
+                    cb();
+            }
+        }
+        const cachedRemoteKey = cam.keyFor(bob);
+        const cachedOwnKey = cam.keyFor(mine);
+        const activeBeforeOverflow = !!overflowPc && !overflowPc.closed && cam.state().peers === 1 &&
+            cam.state().sending && cam.mesh.cameraOn && activeOverflowTrack.readyState === 'live' &&
+            !!cachedRemoteKey && !!cachedOwnKey;
+        const beforeOverflowGum = gumCalls.length;
+        cam.setBlocked('Blocked-overflow', true);
+        const lateOverflowTrack = mkTr('video');
+        lateOverflowCallback?.({ track: lateOverflowTrack });
+        const closedOnOverflow = activeBeforeOverflow && blockWs.readyState === 3 && !!overflowPc && overflowPc.closed &&
+            !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn && cam.state().peers === 0 &&
+            activeOverflowTrack.readyState === 'ended' && overflowTrack.readyState === 'ended' && lateOverflowTrack.readyState === 'ended' &&
+            !!cachedRemoteKey && cam.element(cachedRemoteKey) === null &&
+            !!cachedOwnKey && cam.element(cachedOwnKey) === null;
+        cam.setBlocked('Blocked-1', false);
+        setting('noSkins', true);
+        setting('noSkins', false);
+        me.nick = 'CameraBlockRenameAgain';
+        fire(1000);
+        const overflowRoom = app.partyToken;
+        const blockConn = win['legendmod'];
+        const beforeBlockConnState = blockConn._lmConnState;
+        blockConn._lmConnState = 'closed';
+        app.partyToken = 'temporary-disconnected-token';
+        fire(1000);
+        const disconnectedHeld = cam.state().blockOverflow === true;
+        app.partyToken = overflowRoom;
+        if (beforeBlockConnState === undefined)
+            delete blockConn._lmConnState;
+        else
+            blockConn._lmConnState = beforeBlockConnState;
+        fire(1000);
+        const overflowWarning = byId.get('lm-cam-row')?.children.some(c => c.getAttribute('role') === 'status' && c.textContent === 'lmx.cam.blockLimitStatus');
+        cam.toggle();
+        await flush();
+        const overflowHeld = disconnectedHeld && !!overflowWarning && cam.state().blockOverflow === true && !cam.state().connected && !cam.state().sending &&
+            !cam.state().starting && cam.state().peers === 0 && gumCalls.length === beforeOverflowGum &&
+            (cam.state().blocked || []).includes('Blocked-0') &&
+            toasts.includes('lmx.cam.blockLimit');
+        app.partyToken = 'camera-block-policy-next-room';
+        fire(1000);
+        const resetRoom = lastCamWs() !== blockWs && cam.state().blockOverflow === false && (cam.state().blocked || []).length === 0 &&
+            !cam.state().sending && !cam.state().starting && gumCalls.length === beforeOverflowGum;
+        check('#245 camera block policy: overflow closes exchange, survives unblock/settings/rename and requires a real room change', closedOnOverflow && overflowHeld && resetRoom, JSON.stringify({ closedOnOverflow, overflowHeld, resetRoom }));
         setting('noSkins', true);
     })());
     {
