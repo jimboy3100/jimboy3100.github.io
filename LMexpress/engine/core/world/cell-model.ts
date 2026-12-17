@@ -90,6 +90,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmJellyCX: number;
     _lmJellyCY: number;
     _lmJellyHeld: boolean;
+    /* liquid contour had no deformation this frame (_jellyFrameId): round circle optimization on Canvas2D fallback */
+    _lmLqRound?: number;
     /* jelly level of detail: drawn at rest this frame, too small on the screen (LM.prepareJellyCells) */
     _lmJellyRest: boolean;
     _lmJellyFrom: LmCell | null;
@@ -1446,10 +1448,19 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                 this._jellyFrameId ===
                                     drawRender._jellyFrameId
                             );
+                        var _lmRoundLiquid =
+                            !!(
+                                _useDynamicJellyPath &&
+                                !this.isVirus &&
+                                this._lmLqRound === drawRender._jellyFrameId &&
+                                !drawRender._lmPxSlots &&
+                                !defaultmapsettings.cellContours
+                            );
 
 
                         if (
-                            _useDynamicJellyPath
+                            _useDynamicJellyPath &&
+                            !(_lmRoundLiquid && this.points.length >= 24)
                         ) {
                             /*
                              * NORMAL CELLS AND VIRUSES USE THE SAME AUTHORITATIVE
@@ -1483,6 +1494,21 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                     jellyXY[jellyPointIndex * 3 + 1]
                                 );
                             }
+                        }
+                        else if (
+                            _lmRoundLiquid &&
+                            this.points.length >= 24
+                        ) {
+                            var _lqPathRad = this.maxPointRad > 0 ? this.maxPointRad : y;
+                            style.arc(
+                                this.x,
+                                this.y,
+                                _lqPathRad,
+                                0,
+                                this.pi2,
+                                false
+                            );
+                            style.closePath();
                         }
                         else if (
                             (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
@@ -2099,6 +2125,27 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                      * current rendered perimeter.
                                      */
                                     if (
+                                        _useDynamicJellyPath &&
+                                        _lmRoundLiquid &&
+                                        !this.removed &&
+                                        node &&
+                                        node._lmCircle &&
+                                        node.width > 0 &&
+                                        !node._failed
+                                    ) {
+                                        if (typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                            drawRender._lmPixiSuffixBarrier(this);
+                                        }
+                                        var _lqSkinRad = this.maxPointRad > 0 ? this.maxPointRad : y;
+                                        style.drawImage(
+                                            node,
+                                            this.x - _lqSkinRad,
+                                            this.y - _lqSkinRad,
+                                            _lqSkinRad * 2,
+                                            _lqSkinRad * 2
+                                        );
+                                    }
+                                    else if (
                                         _useDynamicJellyPath
                                     ) {
                                         var lineWidth = Math.max(~~(y / 50), 10);

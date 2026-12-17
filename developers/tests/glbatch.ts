@@ -941,7 +941,7 @@ function grabVar(src: string, name: string): string | null {
  * not have them). lmMassTexDue is replaced below so every mass label is drawn in the first frame
  * (the real rule spreads new mass textures over frames, which would make the comparison depend
  * on timing). */
-const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag', 'lmMassPoolTrim',
+const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassDisplayInterval', 'lmMassLag', 'lmMassPoolTrim',
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow', 'lmSkinArrayBudget',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbAlive', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
@@ -1011,7 +1011,7 @@ function cellLabels(src: string): string | null {
     /* the label font family with its fallbacks (absent in older versions) */
     const methods = ['setScale', 'setFontSize', 'setStrokeSize', 'setDrawing', 'setDrawingScale', 'layoutNick', 'drawNick', 'setNick', 'setMass', 'drawMass'];
     if (/\bthis\.lmTeamNickHidden\s*=\s*function/.test(src)) methods.push('lmTeamNickHidden');
-    const virus = ['lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill'].map(n => grabFn(src, n) || '')
+    const virus = ['lmMassDisplayInterval', 'lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill'].map(n => grabFn(src, n) || '')
         .concat(['LM_VIRUS_SPLIT_MASS', 'LM_MOTHER_BASE_MASS'].map(n => grabVar(src, n) || '')).join('\n');
     return cellMethods(src, methods, tr + '\n' + (grabFn(src, 'lmLabelFamily') || '') + '\n' + fontHelpers(src) + '\n' + virus);
 }
@@ -9276,6 +9276,11 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
         const lp = fs.readFileSync(path.join(dir, 'render-pixi-land-pack.js'), 'utf8');
         check('#276 A2-GFX-08: the Expanding Land deformed border emits its glow only for a positive glow size (_lmBorderGlowBlur, size 0 is the plain border as with the glow off)',
             /var glowSize = defaultmapsettings\.borderGlow \? this\._lmBorderGlowBlur\(\) : 0;\s*if \(glowSize > 0\) \{\s*var glowRGBA =/.test(lp));
+        const ws = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8');
+        check('#264 round-liquid: liquidContour marks un-deformed non-virus cells with _lmLqRound so Canvas2D fallback skips 128-vertex clip/stroke on circular cached skins',
+            /cell\._lmLqRound = !shaped && !cell\.isVirus \? drawRender\._jellyFrameId : 0;/.test(ws) &&
+            /var _lmRoundLiquid =/.test(cm) && /_useDynamicJellyPath && _lmRoundLiquid/.test(cm) &&
+            /node\._lmCircle/.test(cm));
     }
     /* #276 A2-GFX-09: deformed GPU food: a pellet the deformation moves onto the screen is packed, one it moves
      * off the screen is not (the raw box padded by the shared _lmDeformCullPad, the moved point by the screen) */

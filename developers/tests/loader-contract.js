@@ -1855,6 +1855,19 @@ function verifyBootBarrier() {
     fatalStuck.pctx.LM.boot.initState = 'ready';
     fatalStuck.tickInterval();
     assert.notEqual(fatalStuck.bootEl.style['opacity'], '0', 'WEB-031: fatal failure never auto-hides on partial readiness');
+    // #264 / 195871b69ff1: missed script load events (0 loaded, all pending) must not stall once engine boot & menu are verified ready
+    const missedLoads = runPlayBoot({ mainMenu: true });
+    missedLoads.add('https://www.legendmod.ml/LMexpress/engine/core/world/standby-server.js');
+    missedLoads.add('https://www.legendmod.ml/LMexpress/modules/boot/init.js');
+    missedLoads.pctx.LM.boot.initState = 'ready';
+    missedLoads.dcl();
+    missedLoads.tickInterval();
+    assert.notEqual(missedLoads.bootEl.style['opacity'], '0', 'missed script loads still block before _lmEngineBootReady is verified');
+    missedLoads.pctx._lmEngineBootReady = true;
+    missedLoads.tickInterval();
+    assert.equal(missedLoads.pctx._lmBootStatus.stage, 'ready', '195871b69ff1: verified _lmEngineBootReady + ready initState + main-menu clears missed-load boot overlay');
+    assert.equal(missedLoads.pctx._lmBootStatus.reason, '');
+    assert.equal(missedLoads.bootEl.style['opacity'], '0');
     /* the loading text in the saved language (1-16, the Choose Language list), else the browser's, else English;
      * the texts are the generated table the page serves */
     const textCtx = vm.createContext({});
