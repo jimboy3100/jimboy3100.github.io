@@ -21854,7 +21854,7 @@ groups.on() && (() => {
         let nextMrTid = 1;
         const mrTimers = [];
         const mrConn = {
-            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, _gameOverDismissTimer: null, play: false, playerColor: null
+            _connectSeq: 1, _lmLife: 1, socket: { id: 1 }, play: false, playerColor: null
         };
         const mkMrModal = () => {
             const closeCbs = [];
@@ -21906,24 +21906,21 @@ groups.on() && (() => {
         const mrSpawnApp = vm.runInContext('({' + spawn + '})', mrCtx);
         Object.assign(mrSpawnApp, { _lmSpawnGen: 1, _lmSpawnTries: 0, _lmLifeStartAt: 0, sendPlayerSpawn() { } });
         mrConn.showSessionStats({ highestMass: 100, finalMass: 100 });
-        const mrOrig12s = mrConn._gameOverDismissTimer;
-        /* Quick respawn adopts the card for 3s & lets pointer events pass through except close button */
-        mrSpawnApp.onPlayerSpawn();
-        const mrSpawnTimer = mrConn._gameOverDismissTimer;
-        const mrAdoptOk = mrSpawnTimer !== null && mrSpawnTimer !== mrOrig12s &&
-            mrModal1['style']['pointerEvents'] === 'none' &&
-            (mrModal1['closeEl'].style['pointerEvents'] === 'auto');
-        const mr3sCb = mrTimers.find((t) => t.id === mrSpawnTimer);
+        /* The card must survive every scheduled callback while the player is dead. */
+        const mrNoAuto = !mrTimers.some(t => t.ms === 3000 || t.ms === 12000);
+        for (const t of mrTimers.slice())
+            if (!t.cleared)
+                t.fn();
+        const mrStayed = !mrModal1['removed'];
         const mrOldClose = mrModal1['closeEl'];
-        /* Replacement session + modal takes over with handle 99; clicking old manual close & old 3s callback preserve handle 99 */
+        mrSpawnApp.onPlayerSpawn();
+        const mrSpawnRetired = !!mrModal1['removed'] && !mrConn._lmGameOverCard;
+        /* An obsolete close cannot remove a replacement session's result. */
         mrConn._connectSeq = 2;
         mrConn._lmLife = 2;
         mrConn.socket = { id: 2 };
-        mrConn._gameOverDismissTimer = 99;
         activeDomModal = mrModal2;
         mrOldClose.click();
-        if (mr3sCb)
-            mr3sCb.fn();
         /* Expanding Land _elGameOverStatsTimer ignores obsolete connection/socket/life */
         const prSrc = rd('LMexpress/engine/core/world/proto-arena.js');
         const goMethod = (() => { const pa = sourceAst.symbols(prSrc, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
@@ -21959,8 +21956,8 @@ groups.on() && (() => {
         prOldCb.fn();
         /* owner 2026-12-15: the obsolete card's own ✕ closes it (it did nothing and the card stayed for good); the
          * replacement's modal and handle stay */
-        check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal', mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !!mrModal1['removed'] && !mrModal2['removed'] &&
-            prShown === 0 && prCtx['_elGameOverStatsTimer'] === 99 && prCtx['_elPendingGameSessionStats'] === sentinelStats, JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1['removed'], rm2: mrModal2['removed'], prShown, prTimer: prCtx['_elGameOverStatsTimer'] }));
+        check('spawn RA-02-07b / POST-03: persistent Game Over survives idle callbacks, retires at spawn and preserves replacement results', mrNoAuto && mrStayed && mrSpawnRetired && !mrModal2['removed'] &&
+            prShown === 0 && prCtx['_elGameOverStatsTimer'] === 99 && prCtx['_elPendingGameSessionStats'] === sentinelStats, JSON.stringify({ mrNoAuto, mrStayed, mrSpawnRetired, rm1: mrModal1['removed'], rm2: mrModal2['removed'], prShown, prTimer: prCtx['_elGameOverStatsTimer'] }));
         const report = () => prConn._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
         prCtx['lmDeathScope'] = () => 'unit';
         prCtx['_isExpandingLandClient'] = () => false;
