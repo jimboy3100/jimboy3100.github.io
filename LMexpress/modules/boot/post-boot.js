@@ -40,7 +40,9 @@
         else
             window.addEventListener('load', checkGamepad);
     }
-    function parseEmojiLazy() {
+    var emojiParseScheduled = false;
+    var emojiObs = null;
+    function parseEmojiNow() {
         /** @type {(Element & { _lmTwemojiParsed?: boolean }) | undefined} */
         var emojiContainer = document.getElementsByClassName('emoji-content')[0];
         if (!emojiContainer || !window.twemoji)
@@ -53,19 +55,71 @@
         });
         return true;
     }
-    if (!parseEmojiLazy() && document.body && typeof MutationObserver !== 'undefined') {
-        var obs = new MutationObserver(function () {
-            if (parseEmojiLazy())
-                obs.disconnect();
+    // Parsing ~800 emojis synchronously blocks boot (measured ~92 ms). Wait for
+    // first picker interaction or browser idle after startup settles.
+    function scheduleEmojiLazy(immediate) {
+        var emojiContainer = document.getElementsByClassName('emoji-content')[0];
+        if (!emojiContainer || !window.twemoji)
+            return false;
+        if (emojiContainer._lmTwemojiParsed) {
+            if (emojiObs) {
+                emojiObs.disconnect();
+                emojiObs = null;
+            }
+            return true;
+        }
+        if (immediate) {
+            var done = parseEmojiNow();
+            if (done && emojiObs) {
+                emojiObs.disconnect();
+                emojiObs = null;
+            }
+            return done;
+        }
+        if (emojiObs) {
+            emojiObs.disconnect();
+            emojiObs = null;
+        }
+        if (emojiParseScheduled)
+            return true;
+        emojiParseScheduled = true;
+        var ric = window.requestIdleCallback;
+        var run = function () { parseEmojiNow(); };
+        if (typeof ric === 'function')
+            ric(run, { timeout: 1500 });
+        else
+            setTimeout(run, 1500);
+        return true;
+    }
+    if (document.addEventListener) {
+        var onEmojiInteract = function (ev) {
+            var t = ev && ev.target;
+            if (!t || typeof t.closest !== 'function')
+                return;
+            if (t.closest('#chat-emoticons, .show-chat-emoticons')) {
+                if (scheduleEmojiLazy(true)) {
+                    document.removeEventListener('pointerdown', onEmojiInteract, true);
+                    document.removeEventListener('focusin', onEmojiInteract, true);
+                }
+            }
+        };
+        document.addEventListener('pointerdown', onEmojiInteract, true);
+        document.addEventListener('focusin', onEmojiInteract, true);
+    }
+    if (!scheduleEmojiLazy(false) && document.body && typeof MutationObserver !== 'undefined') {
+        emojiObs = new MutationObserver(function () {
+            if (scheduleEmojiLazy(false) && emojiObs) {
+                emojiObs.disconnect();
+                emojiObs = null;
+            }
         });
-        obs.observe(document.body, { childList: true, subtree: true });
+        emojiObs.observe(document.body, { childList: true, subtree: true });
     }
     /* twemoji is an async script on play.html: it may arrive after the picker with no
      * DOM change after it, but the page's load event waits for it, so one more try then */
     if (document.readyState !== 'complete')
         window.addEventListener('load', function () {
-            if (parseEmojiLazy() && obs)
-                obs.disconnect();
+            scheduleEmojiLazy(false);
         });
     LM.boot.openGamepad = opengamepad;
     if (typeof window.opengamepad === 'undefined') {

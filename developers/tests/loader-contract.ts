@@ -4989,6 +4989,61 @@ function verifyOrderedRunnerPreload(): void {
         assert.equal(attrs2.get('data-lmx-init'), 'missing', 'LM-02: data-lmx-init remains missing');
     }
     console.log('ok ordered runner (userscript, extension): ' + later.length + ' later ordered scripts preloaded, first batch of ' + firstBatch.length + ', activation stays ordered');
+
+    /* live-perf boot: post-boot.js defers twemoji.parse off initial script evaluation and parses on first emoji picker interaction; DisMojiPicker late-arrival populates #chat-emoticons in batch */
+    {
+        let parseCalls = 0, idleScheduled = 0;
+        const listeners: Record<string, Array<(ev: unknown) => void>> = {};
+        const emojiContent: Record<string, unknown> = {};
+        const postCtx: Record<string, unknown> = {
+            navigator: { userAgent: 'Mozilla/5.0' },
+            document: {
+                readyState: 'complete',
+                body: {},
+                getElementsByClassName: (c: string) => (c === 'emoji-content' ? [emojiContent] : []),
+                addEventListener: (t: string, fn: (ev: unknown) => void) => { (listeners[t] = listeners[t] || []).push(fn); },
+                removeEventListener: (t: string, fn: (ev: unknown) => void) => {
+                    if (listeners[t]) listeners[t] = listeners[t]!.filter((f) => f !== fn);
+                }
+            },
+            requestIdleCallback: (_fn: () => void) => ++idleScheduled,
+            setTimeout: () => 1,
+            twemoji: { parse: (el: unknown) => { if (el === emojiContent) parseCalls++; } },
+            window: null as unknown
+        };
+        postCtx['window'] = postCtx;
+        vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/post-boot.js'), 'utf8'), postCtx);
+        assert.equal(parseCalls, 0, 'live-perf: post-boot.js avoids synchronous twemoji.parse during initial script eval');
+        assert.equal(idleScheduled, 1, 'live-perf: post-boot.js schedules idle emoji parse once');
+        (listeners['pointerdown'] || []).slice().forEach((fn) => fn({ target: { closest: (sel: string) => sel.includes('#chat-emoticons') } }));
+        assert.equal(parseCalls, 1, 'live-perf: pointer interaction with #chat-emoticons parses immediately once');
+        assert.equal(emojiContent['_lmTwemojiParsed'], true);
+
+        const htmlWrites: Record<string, string> = {};
+        const appended: string[] = [];
+        const chatEmoticonsNode = { length: 1, childrenLen: 0 };
+        const fakeJq = Object.assign((sel: unknown) => {
+            if (sel === '#chat-emoticons') {
+                return {
+                    length: chatEmoticonsNode.length,
+                    children: () => ({ length: chatEmoticonsNode.childrenLen }),
+                    append: (h: string) => { appended.push(h); chatEmoticonsNode.childrenLen = 1; },
+                    disMojiPicker: () => (fakeJq as unknown as { fn: { disMojiPicker(): void } }).fn.disMojiPicker.call(fakeJq('#chat-emoticons'))
+                };
+            }
+            const s = String(sel);
+            return {
+                length: 1,
+                children: () => ({ length: 0 }),
+                append: (h: string) => appended.push(h),
+                html: (h: string) => { htmlWrites[s] = h; },
+                click: () => undefined
+            };
+        }, { fn: {} as Record<string, () => unknown> });
+        vm.runInNewContext(fs.readFileSync(path.join(root, 'LMexpress/vendor/DisMojiPicker.js'), 'utf8'), { jQuery: fakeJq, $: fakeJq });
+        assert.equal(Object.keys(htmlWrites).length, 8, 'live-perf: DisMojiPicker writes each of the 8 categories in one .html() batch instead of ~800 appends');
+        assert.equal(appended.length, 1, 'live-perf: DisMojiPicker auto-populates existing #chat-emoticons on late arrival');
+    }
 }
 
 /* #233 (owner 2026-12-14): the userscript menu's "Check for updates" (the real functions of the hosted loader userscript-loader.js) reads

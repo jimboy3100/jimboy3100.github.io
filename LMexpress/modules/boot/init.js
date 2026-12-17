@@ -158,7 +158,7 @@
              * the value for this session and writes the key only once it reads as not there */
             if (!storedRd.ok)
                 el.setAttribute('data-lm-unread', '1');
-            var setter = $('#' + item[0]).val() !== '' ? window.lmWinGet(item[2]) : undefined;
+            var setter = el.value !== '' ? window.lmWinGet(item[2]) : undefined;
             if (typeof setter === 'function')
                 setter.call(window);
         });
@@ -168,7 +168,7 @@
                 return;
             var storedHook = window.lmUtil.lsGet(id);
             el.value = storedHook && storedHook !== 'null' ? storedHook : '';
-            var val = $('#' + id).val();
+            var val = el.value;
             if (val !== '' && val != null) {
                 var fn = idx === 0 ? 'setdiscwebhook1' : 'setdiscwebhook2';
                 var setWebhook = window.lmWinGet(fn);
@@ -199,11 +199,23 @@
         if (typeof window.languagemodfun === 'function')
             window.languagemodfun();
         if (window.jQuery && typeof $('[data-toggle="tooltip"]').tooltip === 'function') {
-            /* the minimap's button rows (the toolbar and the rows it opens above itself: pictures,
-             * videos, commands, Mini Scripts): a tip beside the button, over the game; above it, it
-             * covered the row that opens there (owner 12-12) */
-            $('#minimap-hud [data-toggle="tooltip"]').tooltip({ placement: 'left' });
-            $('[data-toggle="tooltip"]').tooltip();
+            /* #minimap-hud toolbar tooltips need placement:'left'; general page tooltips
+             * initialize right after startup yields so init.js does not instantiate every
+             * tooltip synchronously before first paint (live perf over-250ms). */
+            var initTooltips = function () {
+                if (!window.jQuery || typeof document === 'undefined')
+                    return;
+                try {
+                    var $miniTips = $('#minimap-hud [data-toggle="tooltip"]');
+                    if ($miniTips.length && typeof $miniTips.tooltip === 'function')
+                        $miniTips.tooltip({ placement: 'left' });
+                    var $restTips = $('[data-toggle="tooltip"]').not('#minimap-hud [data-toggle="tooltip"], #searchBtn');
+                    if ($restTips.length && typeof $restTips.tooltip === 'function')
+                        $restTips.tooltip();
+                }
+                catch (eTip) { }
+            };
+            setTimeout(initTooltips, 0);
         }
     }
     /** @param {string} modVersion @param {string} [loaderName] */
