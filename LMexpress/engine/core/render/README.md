@@ -572,7 +572,8 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   shader (`P.removedVirus`, sharing `_lmGlsl3d`, `_lmGlsl3dVirus` and `_lmGlslVirusStar`) renders
   the projected cone silhouettes, outlines, shifted glow and ordinary stroke shadows (`u_virusGlowEnabled == 2`)
   in two bounded passes (up to 16 slots and 4 MiB two-pass submitted fragment area), preserving body
-  transparency, fade opacity, shadow order, unified planner/painter readiness (`_lmPixiRemovedVirusEligible`)
+  transparency, fade opacity, shadow order, unified planner/painter readiness (`_lmPixiRemovedVirusEligible`),
+  context-restore re-linking, ownership-aware destroyed-slot disposal (disposing only per-slot meshes/shaders/geometry/uniform buffer without touching shared programs, pass uniforms, `fxQuad` or `fxDisc`),
   and fallback isolation when pending, failed, aborted, over budget, replay-tinted or Dying Light.
   Jelly/Liquid virus polygon lighting for fades remains unimplemented.
   Dying Light pictures, replay tint, picture glow, special effects and contours retain the previous route.

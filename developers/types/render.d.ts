@@ -373,12 +373,15 @@ interface LmRemovedVirusSlot {
     fillMesh: LmPixiWorldMesh;
     strokeMesh: LmPixiWorldMesh;
     u: LmPixiWorldUniformGroup<LmRemovedVirusUniforms>;
+    geom?: LmPixiWorldGeometry;
+    fillSh?: LmPixiWorldShader;
+    strokeSh?: LmPixiWorldShader;
 }
 interface LmRemovedVirusOwner extends LmGlLinkSet {
     prog: LmPixiWorldProgram;
     pass0: LmPixiWorldUniformGroup<{ u_pass: number }>;
     pass1: LmPixiWorldUniformGroup<{ u_pass: number }>;
-    slots: LmRemovedVirusSlot[];
+    slots: (LmRemovedVirusSlot | undefined)[];
     used: number;
     polled: number;
 }

@@ -6,7 +6,6 @@
  * original order, loaded just before render-2d-overlays.js in the order of the render-2d-* files.
  */
 (function () {
-    var ogario = window.ogario;
     var drawRender = window.drawRender;
 
     window._lmMergeDescriptors(drawRender, {
@@ -133,7 +132,8 @@
                      * may use the established native mark atlas. New label canvases,
                      * huge fonts and shadowed labels keep their existing route. */
                     if (ms.showMass && maxR > 40) {
-                        var mc = a.massCanvas, labelScale = typeof ogario !== 'undefined' && ogario.viewScale;
+                        var og = window.ogario || (typeof ogario !== 'undefined' ? ogario : null);
+                        var mc = a.massCanvas, labelScale = og && og.viewScale;
                         var fontPx = a.virMassSize * Number(labelScale) * ds.virMassScale * (window.LM_DPR || 1);
                         if (tintCss || ms.virusGlow || ms.showCellShadows || maxR > 256 ||
                             !mc || !mc.txtCanvas || !(mc.txtCanvas.width > 0 && mc.txtCanvas.height > 0) ||
@@ -510,8 +510,15 @@
                         prog: new X.GlProgram({ vertex: pair.vs, fragment: pair.fs, name: 'lm-removed-sphere' }),
                         gen: -1, links: null, fail: false, slots: [], used: 0, polled: -1
                     };
-                    if (!this._lmVariantLink(gl, S, [S.prog])) { S.fail = true; P.removedSphereBad = gen; return null; }
                 } catch (e) { P.removedSphereBad = gen; return null; }
+            }
+            if (S.gen !== gen) {
+                if (S.links) { try { this._lmVariantUnlink(S, gl); } catch (eu) { S.links = null; } }
+                S.fail = false;
+                if (!this._lmVariantLink(gl, S, [S.prog])) {
+                    if (!this._lmRawGlLost(gl)) { S.fail = true; P.removedSphereBad = gen; }
+                    return null;
+                }
             }
             return this._lmPixiPollRemovedShader(P, S, function () { P.removedSphereBad = gen; });
         },
@@ -589,13 +596,20 @@
                         prog: prog, pass0: pass0, pass1: pass1,
                         gen: -1, links: null, fail: false, slots: [], used: 0, polled: -1
                     };
-                    if (!this._lmVariantLink(gl, S, [S.prog])) { S.fail = true; P.removedVirusBad = gen; return null; }
                 } catch (e) {
                     try { if (prog) prog.destroy(); } catch (ep) { }
                     try { if (pass0 && pass0.buffer) pass0.buffer.destroy(); } catch (ep0) { }
                     try { if (pass1 && pass1.buffer) pass1.buffer.destroy(); } catch (ep1) { }
                     P.removedVirus = null;
                     P.removedVirusBad = gen;
+                    return null;
+                }
+            }
+            if (S.gen !== gen) {
+                if (S.links) { try { this._lmVariantUnlink(S, gl); } catch (eu) { S.links = null; } }
+                S.fail = false;
+                if (!this._lmVariantLink(gl, S, [S.prog])) {
+                    if (!this._lmRawGlLost(gl)) { S.fail = true; P.removedVirusBad = gen; }
                     return null;
                 }
             }
@@ -622,8 +636,43 @@
             if (!this._lmPixiRemovedVirusEligible(P)) return null;
             var S = P.removedVirus, X = window.PIXI as LmPixiApi;
             if (!S || S.used >= 16) return null;
+            function disposeSlotParts(
+                fm: LmPixiWorldMesh | null | undefined,
+                sm: LmPixiWorldMesh | null | undefined,
+                fs: LmPixiWorldShader | null | undefined,
+                ss: LmPixiWorldShader | null | undefined,
+                gm: LmPixiWorldGeometry | null | undefined,
+                ug: LmPixiWorldUniformGroup<LmRemovedVirusUniforms> | null | undefined
+            ): void {
+                // Capture attached shader/geometry before Mesh.destroy() clears them.
+                var fillShader = fs || (fm && fm.shader) || null;
+                var strokeShader = ss || (sm && sm.shader) || null;
+                var slotGeom = gm || (fm && fm.geometry) || (sm && sm.geometry) || null;
+                if (fm && !fm.destroyed) { try { fm.destroy(false); } catch (emf) { } }
+                if (sm && sm !== fm && !sm.destroyed) { try { sm.destroy(false); } catch (ems) { } }
+                var destroyShader = function (sh: LmPixiWorldShader | null): void {
+                    if (!sh) return;
+                    var sAny = sh as LmPixiWorldShader & { destroyed?: boolean; _destroyed?: boolean };
+                    if (sAny.destroyed || sAny._destroyed) return;
+                    try { sh.destroy(false); } catch (esh) { }
+                };
+                destroyShader(fillShader);
+                if (strokeShader !== fillShader) destroyShader(strokeShader);
+                if (slotGeom) {
+                    var gAny = slotGeom as LmPixiWorldGeometry & { destroyed?: boolean; _destroyed?: boolean; buffers?: unknown[] | null };
+                    if (!gAny.destroyed && !gAny._destroyed && (!('buffers' in gAny) || gAny.buffers !== null)) {
+                        try { slotGeom.destroy(false); } catch (eg) { }
+                    }
+                }
+                if (ug && ug.buffer && !ug.buffer.destroyed) { try { ug.buffer.destroy(); } catch (eu) { } }
+            }
             var slot: LmRemovedVirusSlot | undefined = S.slots[S.used];
-            if (slot && (slot.fillMesh.destroyed || slot.strokeMesh.destroyed)) slot = undefined;
+            if (slot && (slot.fillMesh.destroyed || slot.strokeMesh.destroyed)) {
+                disposeSlotParts(slot.fillMesh, slot.strokeMesh, slot.fillSh, slot.strokeSh, slot.geom, slot.u);
+                delete slot.fillSh; delete slot.strokeSh; delete slot.geom;
+                S.slots[S.used] = undefined;
+                slot = undefined;
+            }
             if (!slot) {
                 var geom: LmPixiWorldGeometry | null = null;
                 var fillSh: LmPixiWorldShader | null = null, strokeSh: LmPixiWorldShader | null = null;
@@ -654,14 +703,9 @@
                     strokeMesh = new X.Mesh({ geometry: geom, shader: strokeSh });
                     strokeMesh.blendMode = 'normal-npm'; strokeMesh.state = X.State.for2d(); strokeMesh.visible = false;
                     strokeMesh.label = 'lm-removed-virus-stroke';
-                    slot = S.slots[S.used] = { fillMesh: fillMesh, strokeMesh: strokeMesh, u: ug };
+                    slot = S.slots[S.used] = { fillMesh: fillMesh, strokeMesh: strokeMesh, u: ug, geom: geom, fillSh: fillSh, strokeSh: strokeSh };
                 } catch (e) {
-                    try { if (strokeMesh) strokeMesh.destroy(false); } catch (ems) { }
-                    try { if (fillMesh) fillMesh.destroy(false); } catch (emf) { }
-                    try { if (strokeSh) strokeSh.destroy(false); } catch (ess) { }
-                    try { if (fillSh) fillSh.destroy(false); } catch (esf) { }
-                    try { if (geom) geom.destroy(false); } catch (eg) { }
-                    try { if (u && u.buffer) u.buffer.destroy(); } catch (eu) { }
+                    disposeSlotParts(fillMesh, strokeMesh, fillSh, strokeSh, geom, u);
                     return null;
                 }
             }

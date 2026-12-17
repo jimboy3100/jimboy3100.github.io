@@ -801,6 +801,9 @@
                 each(rVirus.slots, function (slot) {
                     mesh(slot.fillMesh);
                     mesh(slot.strokeMesh);
+                    add(shaders, slot.fillSh);
+                    add(shaders, slot.strokeSh);
+                    geom(slot.geom);
                     add(bufs, slot.u.buffer);
                 });
                 add(bufs, rVirus.pass0 && rVirus.pass0.buffer);
