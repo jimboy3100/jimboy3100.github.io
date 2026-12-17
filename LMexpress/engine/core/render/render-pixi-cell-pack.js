@@ -264,7 +264,8 @@
                         float slope = clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5);
                         lm3dLightN = normalize(vec3(lm3dN.xy * slope, lm3dN.z));
                     }
-                    vec2 lm3dUv = lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
+                    vec3 lm3dMat = lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN);
+                    vec2 lm3dUv = lm3dMat.xy * 0.5 + 0.5;
                     vec2 lm3dGx = dFdx(lm3dUv);
                     vec2 lm3dGy = dFdy(lm3dUv);`)}
                     float bodyA =
@@ -354,7 +355,13 @@ ${add(`                    if (lm3dVir) {
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z);
                         rgb = lm3dShade(rgb, lm3dV.xyz) * mix(0.7, 1.0, lm3dV.w);
-                    } else if (lm3dOn) rgb = lm3dShade(rgb, lm3dLightN);
+                    } else if (lm3dOn) {
+                        if (v_skinLayer < 0.0) {
+                            float radiusPx = 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001);
+                            rgb = lm3dPlainMaterial(rgb, lm3dMat, radiusPx);
+                        }
+                        rgb = lm3dShade(rgb, lm3dLightN);
+                    }
 `)}                    /*
                      * Do not allow completely transparent geometry to poison
                      * the depth buffer.

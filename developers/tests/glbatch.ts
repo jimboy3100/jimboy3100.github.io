@@ -7054,6 +7054,15 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         sha(J0.fillVs + '\n' + J0.fillFs + '\n' + J0.strokeVs + '\n' + J0.strokeFs) === '3ecb847c0bc94bd097a7d10133f769c19eadb370' &&
         sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563' && sha(F0.vs + '\n' + F0.fs) === '40f2a9bfc5ce50200d090829f071772949fdb53c');
     const cnt = (src: string, s: string): number => src.split(s).length - 1;
+    check('#252 V3D-01: unskinned circular and membrane surfaces use their existing material-space turn, luminance modulation and projected-size LOD; skin art and Classic are unchanged',
+        C3.fs.includes('vec3 lm3dMat = lm3dToMaterial(v_orient.xyz, lm3dN);') &&
+        C3.fs.includes('if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_radius * lm3dPxW);') &&
+        J3.fillFs.includes('vec3 lm3dMat = lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN);') &&
+        J3.fillFs.includes('rgb = lm3dPlainMaterial(rgb, lm3dMat, radiusPx);') &&
+        J3.fillFs.includes('if (v_skinLayer < 0.0) {') &&
+        [C3.fs, J3.fillFs].every(src => src.includes('if (radiusPx <= 10.0) return albedo;') &&
+            src.includes('smoothstep(10.0, 28.0, radiusPx)') && src.includes('return albedo * sqrt(1.0 + 0.25 * detail * tint);')) &&
+        [C0.fs, J0.fillFs].every(src => !src.includes('lm3dPlainMaterial')));
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs',
         cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
