@@ -15304,7 +15304,7 @@
     "it": ""
   },
   "lmx.cam.consent": {
-    "en": "Live camera skin: your camera picture (no sound) becomes the skin of your cells, seen by the Legend Mod players on this server who turned on camera skins. Opponents can see it too, and anyone who sees it can record it: Legend Mod cannot prevent that. Your picture may show who you are and where you are. It goes through the Legend Mod relay server. Start the camera?",
+    "en": "Live camera skin: your camera picture (no sound) becomes the skin of your cells and may be seen by compatible Legend Mod and Legend Voice players on this server. Legend Mod receives camera skins when Video skins is on and No skins is off. Opponents can see it too, and anyone who sees it can record it: Legend Mod cannot prevent that. Your picture may show who you are and where you are. It goes through the Legend Mod relay server. Start the camera?",
     "el": "",
     "es": "",
     "bg": "",
@@ -15322,7 +15322,7 @@
     "it": ""
   },
   "lmx.cam.needServer": {
-    "en": "Join a server first: camera skins are shared with the teammates on your server.",
+    "en": "Join a server first: camera skins are shared with compatible players on your server.",
     "el": "",
     "es": "",
     "bg": "",

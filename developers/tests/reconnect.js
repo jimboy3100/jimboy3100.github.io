@@ -16417,6 +16417,15 @@ groups.on() && (function teamRelayTransports() {
                 remove() { if (el.parentElement)
                     el.parentElement.removeChild(el); },
                 play: async () => { el.paused = false; }, pause() { el.paused = true; }, load() { }, blur() { },
+                getClientRects() {
+                    let p = el;
+                    while (p) {
+                        if (p.style['display'] === 'none' || p.hidden)
+                            return [];
+                        p = p.parentElement;
+                    }
+                    return [{}];
+                },
                 requestVideoFrameCallback(cb) { el.rvfc.push(cb); return el.rvfc.length; }, cancelVideoFrameCallback() { el.rvfc.length = 0; }
             };
             if (id)
@@ -16632,7 +16641,7 @@ groups.on() && (function teamRelayTransports() {
         const ops1 = w1.sent.map((b) => b[0]);
         const nickText = String.fromCharCode(...Array.from(new Uint16Array(w1.sent[0].slice(1).buffer)));
         const consentEn = (rdc('languages/lm-en.js').match(/"lmx\.cam\.consent": "([^"]*)"/) || [])[1] || '';
-        const consentOk = /no sound/.test(consentEn) && /Legend Mod players on this server who turned on camera skins/.test(consentEn) && /Opponents can see it/.test(consentEn) &&
+        const consentOk = /no sound/.test(consentEn) && /compatible Legend Mod and Legend Voice players on this server/.test(consentEn) && /Video skins is on and No skins is off/.test(consentEn) && /Opponents can see it/.test(consentEn) &&
             /record it/.test(consentEn) && /who you are and where you are/.test(consentEn) && /through the Legend Mod relay server/.test(consentEn) &&
             !/\btag\b|direct/i.test(consentEn) && !/\btag\b/i.test((rdc('languages/lm-en.js').match(/"lmx\.cam\.stoppedRoom": "([^"]*)"/) || [])[1] || 'tag');
         check('#245 camera skins (owner 2026-12-14, no tag): a clan tag keeps the same camera room of the server (no new connection, no tag sent); its one relay connection sent only nick, room, camera capability and the TURN request before the join; the consent text names no tag or direct connection and keeps its privacy points', FakeWs.all.length === 1 && !!w1 && w1.readyState === 1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1.slice(0, 4)) === '[10,9,48,48]' && nickText === 'Me' &&
@@ -16955,14 +16964,40 @@ groups.on() && (function teamRelayTransports() {
         await flush();
         emitHook('connectionClosed', { conn: {} });
         const unitKeeps = cam.state().sending;
+        const activeStop = byId.get('lm-cam-active-stop');
+        const minimap = byId.get('minimap-hud');
+        const normalStop = !!activeStop && activeStop.style['display'] === 'none';
+        bar.style['display'] = 'none';
+        minimap.style['display'] = 'none';
+        fire(1000);
+        const fallbackVisible = !!activeStop && activeStop.style['display'] !== 'none';
+        bar.style['display'] = '';
+        minimap.style['display'] = '';
+        fire(1000);
+        const fallbackRetired = !!activeStop && activeStop.style['display'] === 'none';
+        check('#245 camera skins: the live Stop control remains visible outside hidden shortcut/minimap HUDs, and is hidden when ordinary controls return', normalStop && fallbackVisible && fallbackRetired);
+        const oldRelay = lastCamWs();
+        const oldPeer = FakePc.all[FakePc.all.length - 1];
         let rt6 = roomToasts();
+        conn._lmConnState = 'closing';
         emitHook('connectionClosed', { conn });
         const closedEnds = unitKeeps && !cam.state().sending && !cam.mesh.cameraOn && roomToasts() === rt6 + 1;
+        const oldMembershipRetired = oldRelay.readyState === 3 && !cam.state().connected && cam.state().peers === 0 && !!oldPeer?.closed &&
+            !!activeStop && activeStop.style['display'] === 'none';
+        const beforeDown = FakeWs.all.length;
+        fire(1000);
+        const noReceiveDown = FakeWs.all.length === beforeDown;
+        conn._lmConnState = 'open';
+        fire(1000);
+        await openJoin([['p1_34', 'Me2'], ['p2_35', 'Bob']]);
+        const newMembership = FakeWs.all.length === beforeDown + 1 && cam.state().connected;
+        check('#245 camera skins: main connection close retires receiver peers immediately, never rejoins while disconnected, and rejoins once on a live connection without capture', oldMembershipRetired && noReceiveDown && newMembership && !cam.state().sending);
         cam.toggle();
         await flush();
+        const priorSameRoom = lastCamWs();
         conn._connectSeq = 3;
         emitHook('connectStarted', { conn, seq: 3, url: 'wss://x' });
-        const newConnEnds = !cam.state().sending && !cam.mesh.cameraOn;
+        const newConnEnds = !cam.state().sending && !cam.mesh.cameraOn && priorSameRoom.readyState === 3 && cam.state().peers === 0;
         conn._lmConnState = 'reconnect-wait';
         const gum8 = gumCalls.length;
         cam.toggle();
