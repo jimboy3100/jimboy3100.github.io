@@ -1606,6 +1606,10 @@ async function runRest() {
         const listeners = {};
         const customEntries = [];
         let searchVal = '';
+        let visChecks = 0;
+        let moreClicks = 0;
+        const gridScrollListeners = [];
+        const rafQueue = [];
         const makeJqCore = (sel) => {
             const o = {
                 length: sel === '#skinSearchBar' ? 1 : 0,
@@ -1625,8 +1629,10 @@ async function runRest() {
                 html() { return o; },
                 show() { return o; },
                 hide() { return o; },
-                is() { return true; },
-                trigger() { return o; },
+                is() { if (sel === loadBtnEl)
+                    visChecks++; return true; },
+                trigger(ev) { if (sel === loadBtnEl && ev === 'click')
+                    moreClicks++; return o; },
                 append() { return o; },
                 remove() { return o; }
             };
@@ -1642,9 +1648,13 @@ async function runRest() {
                 cardNodes.splice(idx, 1); },
             querySelectorAll(s) { return s === '.skin-card' ? cardNodes : []; },
             appendChild(el) { cardNodes.push(el); return el; },
-            addEventListener() { }
+            scrollTop: 900,
+            clientHeight: 400,
+            scrollHeight: 1000,
+            addEventListener(ev, fn) { if (ev === 'scroll')
+                gridScrollListeners.push(fn); }
         };
-        const loadBtnEl = { disabled: false, attributes: {}, removeAttribute() { }, setAttribute() { } };
+        const loadBtnEl = { disabled: false, style: { display: '' }, attributes: {}, removeAttribute() { }, setAttribute() { } };
         const doc = {
             getElementById: (id) => id === 'skinGrid' ? gridEl : id === 'skinLoadMore' ? loadBtnEl : null,
             createElement: () => ({ className: '', style: {}, setAttribute() { }, addEventListener() { }, appendChild(c) { return c; }, innerHTML: '' })
@@ -1659,6 +1669,7 @@ async function runRest() {
             $: makeJqCore,
             setTimeout: (fn) => { const id = nextTid++; timers[id] = fn; return id; },
             clearTimeout: (id) => { cleared.push(id); delete timers[id]; },
+            requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
             LM: {
                 shop: {
                     getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa' }),
@@ -1707,6 +1718,30 @@ async function runRest() {
         clickHandler.call(loadBtnEl, ev);
         const matchAppendOk = resets === 0 && rebuilds === 1 && sCtx.LM.shop._skinShopLoadedPages === 3 && cardNodes.length === 6;
         check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication', timerCleared && initialTwo && mismatchOk && matchAppendOk, { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+        /* #264 LoAF (ebd8980825ed): #skinGrid scroll listener coalesces to 1 rAF and skips :visible when display:none */
+        visChecks = 0;
+        moreClicks = 0;
+        const onGridScroll = gridScrollListeners[0];
+        if (onGridScroll) {
+            onGridScroll();
+            onGridScroll();
+            onGridScroll();
+            onGridScroll();
+            onGridScroll();
+        }
+        const syncNoLayoutOk = rafQueue.length === 1 && visChecks === 0 && moreClicks === 0;
+        loadBtnEl.style.display = 'none';
+        if (rafQueue[0])
+            rafQueue[0]();
+        const hiddenFastExitOk = visChecks === 0 && moreClicks === 0;
+        loadBtnEl.style.display = '';
+        if (onGridScroll)
+            onGridScroll();
+        const rescheduledOk = rafQueue.length === 2;
+        if (rafQueue[1])
+            rafQueue[1]();
+        const visibleTriggerOk = visChecks === 1 && moreClicks === 1;
+        check('#264 LoAF: #skinGrid scroll listener coalesces onto requestAnimationFrame without synchronous :visible/click during scroll', !!onGridScroll && syncNoLayoutOk && hiddenFastExitOk && rescheduledOk && visibleTriggerOk, { listeners: gridScrollListeners.length, rafs: rafQueue.length, visChecks, moreClicks, syncNoLayoutOk, hiddenFastExitOk, rescheduledOk, visibleTriggerOk });
         /* bhshop: a blocked storage (reading window.localStorage throws a SecurityError): the grid's read of
          * the equipped id threw and the rebuilt skin grid stayed empty */
         Object.defineProperty(sCtx, 'localStorage', { get() { throw new Error('SecurityError: access denied'); }, configurable: true });
