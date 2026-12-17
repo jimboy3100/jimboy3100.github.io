@@ -2176,8 +2176,8 @@ if (groups.on()) {
         const neutral = created[1]?.frames[1]?.['transform'];
         const first = created[0]?.frames[1]?.['transform'];
         const nativeOriginOk = animCreated === 2 && animCancelled === 1 && created.every(a => !a.isOrigin);
-        const geometryOk = first === "perspective(1200px) rotateY(-2.4000000000000004deg) rotateX(2.4000000000000004deg)" || (typeof first === "string" && /rotateY\(-2\.4\d*deg\) rotateX\(2\.4\d*deg\)/.test(first));
-        const neutralOk = neutral === "perspective(1200px) rotateY(0deg) rotateX(0deg)";
+        const geometryOk = typeof first === "string" && /^rotateY\(-2\.4\d*deg\) rotateX\(2\.4\d*deg\)$/.test(first);
+        const neutralOk = neutral === "rotateY(0deg) rotateX(0deg)";
         vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
         vApp['setTweenMaxEffect']();
         created.forEach(a => { if (a.onfinish)

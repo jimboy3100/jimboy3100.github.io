@@ -116,8 +116,9 @@
         },
     });
     /* #302: keep the panel's own anchor and scale. The former negative Z origin with CSS
-     * perspective magnified even a neutral HUD fivefold. A gentle additive rotation preserves
-     * the underlying 2D transform and requires no origin animation or layout reads on mousemove.
+     * perspective magnified even a neutral HUD fivefold. An orthographic additive rotation
+     * avoids vertical perspective expansion into the clock or minimap rows, preserves the
+     * underlying 2D transform, and needs no origin animation or layout reads on mousemove.
      * Retarget at most every 50 ms; only this owner's animations are retired on replacement/off. */
     var TILT_SEL = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
     var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
@@ -127,7 +128,7 @@
         return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     }
     function tiltTransform(ry, rx) {
-        return 'perspective(1200px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+        return 'rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
     }
     function tiltTo(ry, rx, ms, easing, clear) {
         tiltState.forEach(function (state, el) {

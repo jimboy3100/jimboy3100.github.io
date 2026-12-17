@@ -600,7 +600,7 @@ interface LmApplication {
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
     /* mode 'death': the Expanding Land death screen (app-menu-visibility.js) */
-    showMenu(value?: number, mode?: 'death' | 'user'): void;
+    showMenu(value?: number, mode?: 'death' | 'death-normal' | 'user'): void;
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */

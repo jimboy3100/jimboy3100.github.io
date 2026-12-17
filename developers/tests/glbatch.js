@@ -278,6 +278,8 @@ function rendererFactory(src) {
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
             'if (typeof lmSkinUnpremulLut === \'function\') env.lmSkinUnpremulLut = lmSkinUnpremulLut;\n' +
             'var R = ' + lit + ';\n' +
+            'var _lmOrigNickTex = R._lmNickTexture;\n' +
+            'if (typeof _lmOrigNickTex === \'function\') R._lmNickTexture = function () { this._lmNickSpent = 0; return _lmOrigNickTex.apply(this, arguments); };\n' +
             'return R;\n}'
     };
 }
@@ -7304,6 +7306,14 @@ function legend3dChecks(check) {
         sha(J0.fillVs + '\n' + J0.fillFs + '\n' + J0.strokeVs + '\n' + J0.strokeFs) === '3ecb847c0bc94bd097a7d10133f769c19eadb370' &&
         sha(T0.vs + '\n' + T0.fs) === '2029a6c11917c2ba26b8e3c1efcf5f70dbfc2563' && sha(F0.vs + '\n' + F0.fs) === '40f2a9bfc5ce50200d090829f071772949fdb53c');
     const cnt = (src, s) => src.split(s).length - 1;
+    check('#252 V3D-01: unskinned circular and membrane surfaces use their existing material-space turn, luminance modulation and projected-size LOD; skin art and Classic are unchanged', C3.fs.includes('vec3 lm3dMat = lm3dToMaterial(v_orient.xyz, lm3dN);') &&
+        C3.fs.includes('if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_radius * lm3dPxW);') &&
+        J3.fillFs.includes('vec3 lm3dMat = lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN);') &&
+        J3.fillFs.includes('rgb = lm3dPlainMaterial(rgb, lm3dMat, radiusPx);') &&
+        J3.fillFs.includes('if (v_skinLayer < 0.0) {') &&
+        [C3.fs, J3.fillFs].every(src => src.includes('if (radiusPx <= 10.0) return albedo;') &&
+            src.includes('smoothstep(10.0, 28.0, radiusPx)') && src.includes('return albedo * sqrt(1.0 + 0.25 * detail * tint);')) &&
+        [C0.fs, J0.fillFs].every(src => !src.includes('lm3dPlainMaterial')));
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs', cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
@@ -10636,6 +10646,41 @@ function nickHoldChecks(check) {
     const strokeOk = strokeOff.m.sw === 0 && strokeScaled.m.sw !== ~~(strokeScaled.m.px * 0.1) && strokeSame.kept;
     check('#256 PERF256-R01 nick raster hold: a font that loaded since (revision 0 -> 2, and a large step 0 -> 1000000) is made at once while gliding and over budget; a stroke turned off or rescaled is made at once; the same stroke policy at a neighbouring size is kept', revOk && strokeOk, JSON.stringify({ revMove: revMove.m.rev, revOver: revOver.m.rev, revBig: revBig.m.rev, strokeOff: strokeOff.m.sw, strokeScaled: [strokeScaled.m.sw, strokeScaled.m.px], strokeSame: strokeSame.kept }));
     check('#256 nick rasters while the zoom glides: 121 steps 0.5 -> 2.0 make ' + glide.made + ' rasters instead of ' + still.made + ' (' + glide.held + ' frames kept a neighbouring size, at most ' + glide.maxOff.toFixed(3) + 'x off); settled the exact size at once; a renamed or recoloured nick is made at once', glide.made < still.made && glide.held > 0 && glide.maxOff < 1.2 && still.held === 0 && still.maxOff === 1 && lastExact && renamed && recoloured && settledExact, JSON.stringify({ still: still.made, glide: glide.made, held: glide.held, maxOff: glide.maxOff, renamed, recoloured, settledExact }));
+    /* Split-cell / new-cell same-nick sharing under _lmNickSpent >= 4: 8 unseen cells within 1.5x
+     * ratio rasterize once (5 ms simulated cost) and reuse that live entry across sizes, while
+     * >1.5x size gap or font revision changes bypass the shared entry immediately. */
+    cache.clear();
+    R['_lmNickLatest']?.clear();
+    let fakeClock = 100;
+    sb['lmClockMs'] = () => fakeClock;
+    const origGetTex = R['getOrCreateTextTexture'];
+    R['getOrCreateTextTexture'] = function (...a) {
+        fakeClock += 5;
+        return origGetTex.apply(this, a);
+    };
+    R['_lmZoomMoving'] = false;
+    R['_lmNickSpent'] = 0;
+    R['_lmNickDeferred'] = 0;
+    const madeBeforeSplit = made;
+    const splitMemos = [];
+    for (let i = 0; i < 8; i++) {
+        const m = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+        nick(m, 1.0 + i * 0.06, 'Split👑', '#fff', 1);
+        splitMemos.push(m);
+    }
+    const splitMade = made - madeBeforeSplit;
+    const splitDeferred = R['_lmNickDeferred'];
+    const splitSharedPx = splitMemos[0].px;
+    const allMatchFirst = splitMemos.every((m) => m.px === splitSharedPx && m.key === splitMemos[0].key);
+    /* A cell >1.5x larger than the cached entry must rasterize freshly even over budget to stay sharp */
+    const bigCell = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+    const pxBig = nick(bigCell, 2.5, 'Split👑', '#fff', 1);
+    /* Next frame (budget reset) + font rev bump must create new entry immediately */
+    sb['_lmFontRev'] = 3;
+    R['_lmNickSpent'] = 0;
+    const revCell = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+    const pxRev = nick(revCell, 1.5, 'Split👑', '#fff', 1);
+    check('nick split sharing: 8 unseen cells within 1.5x over 4 ms budget rasterize once (' + splitMade + ' made, ' + splitDeferred + ' deferred), >1.5x stays sharp, and newer fontRev bypasses shared entry', splitMade === 1 && splitDeferred >= 5 && allMatchFirst && bigCell.px === pxBig && bigCell.key !== splitMemos[0].key && revCell.rev === 3 && revCell.px === pxRev && revCell.key !== splitMemos[0].key, JSON.stringify({ splitMade, splitDeferred, splitSharedPx, allMatchFirst, bigPx: bigCell.px, pxBig, revRev: revCell.rev, revPx: revCell.px, pxRev }));
 }
 async function selfTest() {
     let failed = 0;

@@ -258,6 +258,7 @@
                         kr.coordRev = beforeKiller.coordRev;
                         kr.canonId = beforeKiller.canonId;
                         kr.accId = beforeKiller.accId;
+                        kr.cellRef = beforeKiller.cellRef;
                     }
                     else {
                         var kc = this.indexedCells && this.indexedCells[kr.cellId];
@@ -269,6 +270,7 @@
                             kr.coordRev = this._lmCoordRev || 0;
                             kr.canonId = kc._lmCanonId;
                             kr.accId = kc.accID || kc._garixAccountID || undefined;
+                            kr.cellRef = kc;
                         }
                     }
                 }

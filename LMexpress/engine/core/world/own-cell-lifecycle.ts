@@ -274,7 +274,7 @@
                      * socket, life or session, a hideMenu or a living unit; #270 RESP-07: a timer of
                      * its own here held only the connection object, reused across servers). */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                        application.showMenu(300);
+                        application.showMenu(300, 'death-normal');
                     }
                 }
             }
@@ -382,6 +382,9 @@
          * drawRender._lmOnMainOwnCell (the world -> render contract of render.d.ts, #253 A1-05). */
         /** @param {LmCell} cell @param {boolean} settleFocus */
         _lmOwnCellAdded(cell: LmCell, settleFocus: boolean) {
+            // An own record after an apparent final eat (including a split's later
+            // record in the same update) proves that the life did not end there.
+            if (this._lmKiller && !this._lmKiller.server && this._lmKiller.finalEat) this._lmKiller.finalEat = false;
             indexedPush(this.playerCells, cell, '_playerIdx');
             lmTimeAlive(this, this.playerCells.length);
             if (settleFocus && typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {

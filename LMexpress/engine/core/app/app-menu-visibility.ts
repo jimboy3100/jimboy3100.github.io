@@ -16,7 +16,7 @@
         /* mode 'user' (#270 RESP-08): the player asked for the menu (Escape, the gamepad's Start, the phone's menu
          * button, LM.ui.showMenu): shown at once. Neither auto-respawn's put-off nor the death lock holds it, so a
          * spawn or a living unit cannot drop it with the automatic death menu. */
-        showMenu(value, mode?: 'death' | 'user') {
+        showMenu(value, mode?: 'death' | 'death-normal' | 'user') {
             /* not for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet) return;
             var _lmApp = this;
@@ -38,7 +38,33 @@
                 return;
             }
 
+            // Only a death-owned menu may be held by the result card.
+            var dying = mode === 'death' || mode === 'death-normal';
+            if (dying && (ogario.play || (typeof lmMbLiving === 'function' && lmMbLiving()) ||
+                (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving()))) {
+                deathMenu = null;
+                pending.cancel();
+                return;
+            }
+            if (dying && lm) {
+                if (!deathMenuCurrent(deathMenu)) {
+                    deathMenu = { conn: lm, seq: lm._connectSeq || 0, socket: lm.socket, life: +lm._lmLife || 0,
+                        session: sessionNow(), rev: this._lmMenuRev || 0, value: value, mode: mode as 'death' | 'death-normal',
+                        waited: false, card: null };
+                }
+                deathMenu.value = value;
+                deathMenu.mode = mode as 'death' | 'death-normal';
+                if (lm._lmGameOverCard && lm._lmGameOverCard.isCurrent() && this._lmGameOverMenuHold(lm._lmGameOverCard)) return;
+                // Stats and the last-cell removal can arrive in either order.
+                // A missing result packet must never strand the player.
+                if (!deathMenu.waited && (defaultmapsettings.gameOverStats || window._forceGameOverStats)) {
+                    deathMenu.waited = true;
+                    pending.defer(500, function () { _lmApp.showMenu(value, mode); });
+                    return;
+                }
+            } else deathMenu = null;
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
+            if (deathMenu) deathMenu.rev = this._lmMenuRev;
             if (byUser) pending.cancel();
             if (mode === 'death') {
                 $('#overlays').stop(true, true).show();
@@ -75,6 +101,7 @@
             if (window._lmReplayQuiet) return;
             /* a show put off (showMenu above) is not made over what hid the menu since */
             pending.cancel();
+            deathMenu = null;
             if (typeof this._lmCloseMbSlotMenu === 'function') this._lmCloseMbSlotMenu();
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
             if (window.MC && window.MC.showNickDialog) {
@@ -95,11 +122,33 @@
         /* drops a show put off (showMenu above) without hiding the menu: a session flushed */
         _lmMenuCancelPending() {
             pending.cancel();
+            deathMenu = null;
+        },
+        _lmGameOverMenuPending(): boolean { return deathMenuCurrent(deathMenu) && !!deathMenu.card; },
+        _lmGameOverMenuHold(card: LmGameOverCardControl): boolean {
+            if (!deathMenuCurrent(deathMenu) || deathMenu.conn._lmGameOverCard !== card || !card.isCurrent()) return false;
+            pending.cancel();
+            deathMenu.card = card;
+            deathMenu.waited = true;
+            $('#helloContainer').stop(true, true).hide();
+            $('#overlays').stop(true, true).hide();
+            return true;
+        },
+        _lmGameOverMenuRelease(card: LmGameOverCardControl, reopen: boolean): void {
+            if (!deathMenu || deathMenu.card !== card) return;
+            var req = deathMenu;
+            deathMenu = null;
+            if (!reopen || !deathMenuCurrent(req) || window._lmReplayQuiet || this._lmQuickReq) return;
+            req.card = null;
+            deathMenu = req;
+            this.showMenu(req.value, req.mode);
         },
         /* auto-respawn pressed Play for a death (autoResp): the death handlers' showMenu right after it waits for
          * the respawn (showMenu above); hide: the menu goes now (not for a background respawn beside multibox units) */
         _lmMenuAwaitRespawn(hide: boolean) {
             this._lmAutoRespAt = Date.now();
+            deathMenu = null;
+            pending.cancel();
             if (hide) $('#overlays').stop().hide();
         },
         escapeHTML: function (string) {
@@ -188,6 +237,17 @@
         }
     }
     var pending = new LmMenuPending();
+    type LmDeathMenuRequest = { conn: LmConnection; seq: number; socket: LmConnection['socket']; life: number;
+        session: string; rev: number; value: number | undefined; mode: 'death' | 'death-normal';
+        waited: boolean; card: LmGameOverCardControl | null };
+    var deathMenu: LmDeathMenuRequest | null = null;
+    function deathMenuCurrent(req: LmDeathMenuRequest | null): req is LmDeathMenuRequest {
+        return !!req && req.conn === lmNow() && req.seq === (req.conn._connectSeq || 0) &&
+            req.socket === req.conn.socket && req.life === (+req.conn._lmLife || 0) &&
+            req.session === sessionNow() && req.rev === (application._lmMenuRev || 0) && !ogario.play &&
+            !(typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving()) &&
+            (typeof lmMbLiving !== 'function' || !lmMbLiving());
+    }
 
     /* EVT-5: the one menu-visibility detector. Legend Mod shows and hides the menu through showMenu / hideMenu
      * above (#266 FX-UI-01: modules/ui/menu, auto-respawn and the death screens too), but writers outside it
