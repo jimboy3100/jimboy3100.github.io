@@ -4275,6 +4275,37 @@ function lmDiagFlush() {
     /* one batch a minute: a retry keeps its own (backoff) time */
     if (st.tries ? Date.now() < st.retryAt : st.lastAt && Date.now() - st.lastAt < LM_DIAG_INTERVAL_MS)
         return;
+    // Keep the first report prompt. Subsequent low-severity-only batches can wait:
+    // critical errors, connection events and other new work still piggyback all counts.
+    // Retry an already-built batch unchanged, and never delay dropped-count reports.
+    if (!st.pending && st.lastAt && window._lmErrorGroups) {
+        var store = window._lmErrorGroups;
+        var interval = 0;
+        if (store.dropped === st.droppedSent) {
+            for (var i = 0; i < store.list.length; i++) {
+                var g = store.list[i];
+                if (!g || !lmDiagCategory(g) || g.n <= (g.sent || 0))
+                    continue;
+                var wait = g.src === 'perf.long-task' && g.cls === 'code'
+                    ? (g.why === 'repeated-50ms' || g.why === 'over-100ms' ? 300000 : g.why === 'over-250ms' ? 120000 : LM_DIAG_INTERVAL_MS)
+                    : LM_DIAG_INTERVAL_MS;
+                interval = interval ? Math.min(interval, wait) : wait;
+                if (interval === LM_DIAG_INTERVAL_MS)
+                    break;
+            }
+        }
+        if (interval > LM_DIAG_INTERVAL_MS) {
+            // Stable per-session jitter (0–29 seconds) avoids a synchronized retry wave.
+            var spread = 0;
+            for (var j = 0; j < st.session.length; j++)
+                spread = (spread * 31 + st.session.charCodeAt(j)) % 30;
+            var remaining = st.lastAt + interval + spread * 1000 - Date.now();
+            if (remaining > 0) {
+                lmDiagSchedule(remaining);
+                return;
+            }
+        }
+    }
     if (!st.pending)
         st.pending = lmDiagBuild();
     var b = st.pending;

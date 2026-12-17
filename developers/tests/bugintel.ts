@@ -20,7 +20,7 @@ const J = (v: unknown): string => JSON.stringify(v);
 /* 1. client error groups */
 interface Group { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number }
 interface Groups { byKey: Record<string, Group>; list: Group[]; dropped: number }
-interface WireIncident { kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }
+interface WireIncident { kind: string; cls: string; src: string; why?: string; text?: string; at?: string[]; n: number }
 /* the client side, kept for the wire contract checks of part 2 (#254 BGI-R06) */
 const client: {
     note: (kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag?: string) => Group | null;
@@ -479,6 +479,38 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     s.advance(5 * 60000);
     check('BGI-03 one batch a minute (a new error does not send sooner), the next batch holds only the counts added since (5 and 1), an empty minute sends nothing',
         within === 1 && s.fetches.length === 2 && !!b2 && J(b2.incidents.map((x) => x.n)) === J([5, 1]), [within, s.fetches.length, b2]);
+
+    try {
+        const c = senderContext();
+        const n = (why: string): number => {
+            const b = JSON.parse(c.fetches[c.fetches.length - 1]!.body) as { incidents: WireIncident[] };
+            return b.incidents.filter(x => x.src === 'perf.long-task' && x.why === why).reduce((a, x) => a + x.n, 0);
+        };
+        c.run('lmDiagSetEnabled(true); lmDiagCode("perf.long-task","over-100ms")');
+        c.advance(60000, true);
+        const first = c.fetches.length === 1 && n('over-100ms') === 1;
+        c.fetches[0]?.resolve(202); await tick();
+        c.run('for(var k=0;k<100;k++) lmDiagCode("perf.long-task","over-100ms"); for(var k=0;k<20;k++) lmDiagCode("perf.long-task","repeated-50ms")');
+        c.advance(299999);
+        const quiet = c.fetches.length === 1;
+        c.advance(30001, true);
+        const grouped = c.fetches.length === 2 && n('over-100ms') === 100 && n('repeated-50ms') === 20;
+        c.fetches[1]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-100ms"); lmDiagCode("world.reconnect-gave-up")');
+        c.advance(60000, true);
+        const urgent = c.fetches.length === 3 && n('over-100ms') === 1 && c.fetches[2]!.body.includes('world.reconnect-gave-up');
+        c.fetches[2]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-250ms")');
+        c.advance(119999);
+        const mediumQuiet = c.fetches.length === 3;
+        c.advance(30001, true);
+        const medium = c.fetches.length === 4 && n('over-250ms') === 1;
+        c.fetches[3]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-500ms")');
+        c.advance(60000, true);
+        const severe = c.fetches.length === 5 && n('over-500ms') === 1;
+        check('diagnostics load: routine counts, urgent piggyback, medium delay and severe priority', first && quiet && grouped && urgent && mediumQuiet && medium && severe, { first, quiet, grouped, urgent, mediumQuiet, medium, severe });
+    } catch (e) { check('diagnostics load', false, String(e)); }
 
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');
