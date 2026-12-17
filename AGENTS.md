@@ -6,7 +6,7 @@ These rules override older development-process guidance in linked documents, iss
 
 - Maintainability means less complexity, less waiting and fewer AI tokens. Prefer existing standard TypeScript, Node.js and Git tools.
 - Do not introduce or expand Git hooks, mandatory checks, verification layers, governance, performance contracts, custom compiler caches, generators, CI workflows, dependencies or recurring documentation requirements without explicit owner approval.
-- Do not attach compilation, tests or indexing to Git pull, fetch, checkout, merge or rebase. Keep ordinary commit and push processing minimal. Existing hooks must not be bypassed to hide failures; changes to their policy belong to the owner-approved simplification work.
+- Preserve the clean fast-forward path: retain verified committed outputs; rebuild only when integration or inconsistent inputs require it. Do not add compilation, tests or indexing to ordinary Git synchronisation. Keep commit and push processing minimal. Existing hooks must not be bypassed to hide failures; changes to their policy belong to the owner-approved simplification work.
 - Do not require repository-wide knowledge regeneration, exhaustive audits or full suites for ordinary edits. Comprehensive verification and public catalog refresh belong to explicit verification or release work.
 - Do not create scripts, tests, policies or automation to enforce these restrictions. Do not start another infrastructure project in response to a feature request.
 - If extra infrastructure is genuinely necessary, first explain the concrete problem, simplest alternative, recurring time/token cost and benefit. Obtain explicit owner approval before implementing it.
@@ -38,4 +38,4 @@ These rules override older development-process guidance in linked documents, iss
 
 Use [developers/tools/README.md](developers/tools/README.md), [developers/tests/README.md](developers/tests/README.md) and the affected area's README only when needed. The generated registry is `developers/tests/fixtures/generated.json`. Full independent verification and release steps are in [developers/RELEASE.md](developers/RELEASE.md); browser suites and public discovery-index refresh belong there unless specifically needed for the task.
 
-Measure A/B performance only for intentional speed changes to per-frame/per-packet hot paths, once per batch. Do not make unmeasured performance claims. Keep the existing version-title/changelog convention (`Version <OgVer>`) and configured Git authorship without attribution trailers.
+Measure A/B performance for intentional runtime or development-workflow optimisations once per batch on comparable inputs. Never benchmark routine edits or move the cost to another routine step. Do not make unmeasured performance claims. Keep the existing version-title/changelog convention (`Version <OgVer>`) and configured Git authorship without attribution trailers.
