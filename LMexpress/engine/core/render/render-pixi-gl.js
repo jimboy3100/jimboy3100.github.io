@@ -986,6 +986,12 @@
                 /* (no read framebuffer after, as in _lmRawGlAdopt) */
                 gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
                 gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a.upTex, 0);
+                // The direct-upload fallback redefines the scratch image. A silent
+                // allocation failure can leave an incomplete framebuffer; do not
+                // publish its slot as valid. The conversion path already checked it.
+                if (!unpremulDone && typeof gl.checkFramebufferStatus === 'function' &&
+                    gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+                    throw new Error('text atlas upload framebuffer incomplete');
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
                 gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, w, h);
                 if (gl.isContextLost && gl.isContextLost())
