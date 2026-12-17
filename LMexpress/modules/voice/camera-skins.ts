@@ -1267,6 +1267,12 @@
             return cam && !cam.gone && liveWorld() && gameLive() && !suspended &&
                 (cam === own ? ownerCurrent() : receiveWanted()) ? cam.video : null;
         },
+        mediaStats: async function (): Promise<LmCameraMediaSample | null> {
+            if (!joinedCurrent() || typeof mesh.sampleCameraMedia !== 'function') return null;
+            var gen = wsGen, scope = joinedScope;
+            var sample = await mesh.sampleCameraMedia();
+            return gen === wsGen && scope === joinedScope && joinedCurrent() ? sample : null;
+        },
         toggle: toggle,
         start: start,
         stop: stop,

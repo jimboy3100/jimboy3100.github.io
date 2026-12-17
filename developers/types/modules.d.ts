@@ -817,6 +817,8 @@ interface LmCameraSkinsApi {
     stop(): void;
     /* Optional for independently cached older camera scripts. */
     ownerChanged?(): void;
+    /* Explicit local video RTP diagnostic; no automatic polling. */
+    mediaStats?(): Promise<LmCameraMediaSample | null>;
     setHidden(nick: string, hidden: boolean): void;
     setBlocked(nick: string, blocked: boolean): void;
     /* for the checks (developers/tests) */

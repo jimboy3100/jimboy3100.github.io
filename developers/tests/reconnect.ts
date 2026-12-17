@@ -16007,6 +16007,7 @@ groups.on() && (function teamRelayTransports(): void {
         const cam = win['LmCameraSkins'] as {
             live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
             ownerChanged(): void;
+            mediaStats(): Promise<{ peers: Array<{ peer: string; connection: number; status: string; streams: Array<{ stream: string; direction: string; timestamp: number | null; bytes: number | null; frames: number | null; droppedFrames: number | null; relayed: boolean | null }> }> } | null>;
             state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
@@ -16944,6 +16945,51 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera admission: absent or false video capability opens no connection, withdrawal closes it, stale signalling cannot revive it, restored capability admits one peer',
             compatibleOnly && withdrawn && noRevival && restoredCapability,
             JSON.stringify({ compatibleOnly, withdrawn, noRevival, restoredCapability }));
+        // #245: explicit video RTP measurement, not audio bytes or an
+        // assumption that a paused preview stopped the remote network.
+        const mediaPc = FakePc.all[FakePc.all.length - 1]!;
+        const mediaRows = new Map<string, unknown>([
+            ['audio', { kind: 'audio', type: 'inbound-rtp', bytesReceived: 90000 }],
+            ['remote', { kind: 'video', type: 'remote-inbound-rtp', bytesReceived: 80000 }],
+            ['in', { kind: 'video', type: 'inbound-rtp', timestamp: 1000, bytesReceived: 1200, framesDecoded: 10, framesDropped: 0, transportId: 't' }],
+            ['out', { mediaType: 'video', type: 'outbound-rtp', timestamp: 1000, bytesSent: 0 }],
+            ['t', { selectedCandidatePairId: 'pair' }],
+            ['pair', { localCandidateId: 'local', remoteCandidateId: 'remoteCandidate' }],
+            ['local', { candidateType: 'relay', address: 'not-in-report' }],
+            ['remoteCandidate', { candidateType: 'host' }]
+        ]);
+        mediaPc.getStats = async () => mediaRows;
+        const media1 = await cam!.mediaStats(), media2 = await cam!.mediaStats();
+        const sample = media1?.peers[0], rx = sample?.streams.find(s => s.stream === 'in'), tx = sample?.streams.find(s => s.stream === 'out');
+        check('#245 camera media sample: video RTP only, zero distinct from unknown, relay observed from the video transport, stable connection ID and no candidate addresses',
+            sample?.status === 'sampled' && sample.streams.length === 2 && rx?.bytes === 1200 && rx.frames === 10 && rx.droppedFrames === 0 && rx.relayed === true &&
+            tx?.bytes === 0 && tx.frames === null && tx.relayed === null && sample.connection === media2?.peers[0]?.connection && !JSON.stringify(media1).includes('not-in-report'));
+        let finishMedia!: (value: Map<string, unknown>) => void;
+        mediaPc.getStats = () => new Promise(resolve => { finishMedia = resolve; });
+        const beforeMediaTimers = timers.length;
+        const pendingMedia = cam!.mediaStats();
+        const busyMedia = await cam!.mediaStats();
+        const mediaDeadline = timers.slice(beforeMediaTimers).find(t => !t.every && t.ms === 1000);
+        if (mediaDeadline) { mediaDeadline.done = true; mediaDeadline.fn(); }
+        const timedMedia = await pendingMedia;
+        const stillBusyMedia = await cam!.mediaStats();
+        finishMedia(mediaRows);
+        await flush();
+        const recoveredMedia = await (async () => { mediaPc.getStats = async () => mediaRows; return cam!.mediaStats(); })();
+        check('#245 camera media sample: deadline bounds a stuck browser, overlapping queries do not start more, a settled browser can be sampled again',
+            busyMedia?.peers[0]?.status === 'busy' && !!mediaDeadline && timedMedia?.peers[0]?.status === 'unavailable' &&
+            stillBusyMedia?.peers[0]?.status === 'busy' && recoveredMedia?.peers[0]?.status === 'sampled');
+        mediaPc.getStats = () => new Promise(resolve => { finishMedia = resolve; });
+        const obsoleteMedia = cam!.mediaStats();
+        ownerWs.recv(capabilityRoster(false));
+        finishMedia(mediaRows);
+        const retiredMedia = await obsoleteMedia;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const nextMedia = await cam!.mediaStats();
+        check('#245 camera media sample: retired peer loses all counters; new occupancy has a new connection ID',
+            retiredMedia?.peers[0]?.status === 'retired' && retiredMedia.peers[0].streams.length === 0 &&
+            nextMedia?.peers[0]?.status === 'sampled' && nextMedia.peers[0].connection !== sample?.connection);
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */

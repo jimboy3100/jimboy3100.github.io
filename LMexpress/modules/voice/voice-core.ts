@@ -62,6 +62,27 @@ type LmVoiceRelayEvent =
     | { kind: 'reject'; code: number }
     | { kind: 'turn'; turn: LmVoiceTurnConfig };
 
+/* #245: on-demand video RTP counters. Missing browser data is null, not zero.
+ * Compare only the same connection and stream ID across snapshots. Bytes are
+ * RTP payload counters, not total TURN wire traffic. Never expose addresses. */
+interface LmCameraRtpSample {
+    stream: string;
+    direction: 'send' | 'receive';
+    timestamp: number | null;
+    bytes: number | null;
+    frames: number | null;
+    droppedFrames: number | null;
+    relayed: boolean | null;
+}
+interface LmCameraMediaSample {
+    peers: Array<{
+        peer: string;
+        connection: number;
+        status: 'sampled' | 'busy' | 'unavailable' | 'retired';
+        streams: LmCameraRtpSample[];
+    }>;
+}
+
 interface LmVoiceMeshOptions {
     getConfig: () => RTCConfiguration;
     sendMembership: (mode: LmVoiceMode, relayOnly: boolean, passphrase: string) => boolean;
@@ -304,6 +325,36 @@ var LmVoiceCoreLib = (function () {
             Promise.resolve(call).then(function (r) { pending.delete(pc); finish(r); },
                 function () { pending.delete(pc); finish(null); });
         });
+    }
+
+    function readCameraRtp(stats: RTCStatsReport): LmCameraRtpSample[] {
+        var streams: LmCameraRtpSample[] = [];
+        function counter(v: unknown): number | null {
+            return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+        }
+        function candidateType(id: unknown): string | null {
+            var c = typeof id === 'string' ? stats.get(id) : null;
+            var t = c && c.candidateType;
+            return t === 'relay' || t === 'host' || t === 'srflx' || t === 'prflx' ? t : null;
+        }
+        stats.forEach(function (r, id) {
+            if (!r || (r.kind || r.mediaType) !== 'video') return;
+            if (r.type !== 'outbound-rtp' && r.type !== 'inbound-rtp') return;
+            var sending = r.type === 'outbound-rtp';
+            var tr = typeof r.transportId === 'string' ? stats.get(r.transportId) : null;
+            var pair = tr && typeof tr.selectedCandidatePairId === 'string' ? stats.get(tr.selectedCandidatePairId) : null;
+            var local = candidateType(pair && pair.localCandidateId);
+            var remote = candidateType(pair && pair.remoteCandidateId);
+            streams.push({
+                stream: id, direction: sending ? 'send' : 'receive',
+                timestamp: counter(r.timestamp),
+                bytes: counter(sending ? r.bytesSent : r.bytesReceived),
+                frames: counter(sending ? r.framesEncoded : r.framesDecoded),
+                droppedFrames: sending ? null : counter(r.framesDropped),
+                relayed: local === 'relay' || remote === 'relay' ? true : local && remote ? false : null
+            });
+        });
+        return streams;
     }
 
     function newSpeakState(): SpeakState {
@@ -783,6 +834,8 @@ var LmVoiceCoreLib = (function () {
         private speakBusy = false;
         private speakGen = 0;
         private statsPending = new WeakSet<RTCPeerConnection>();
+        private cameraSampleIds = new WeakMap<RTCPeerConnection, number>();
+        private cameraSampleSeq = 0;
         private speakingEnabledFn: () => boolean;
         private onSpeakingFn: ((speakers: VoiceSpeaker[], changed: boolean) => void) | undefined;
 
@@ -1614,6 +1667,49 @@ var LmVoiceCoreLib = (function () {
                 self.recoverPeer(signal.peer, p);
             });
             if (!ok) this.recoverPeer(signal.peer, p);
+        }
+
+        /* Explicit diagnostic only; no polling or changes to negotiation.
+         * The existing stats deadline and pending guard also bound a stuck
+         * browser getStats call. Never report a retired peer's late sample. */
+        async sampleCameraMedia(): Promise<LmCameraMediaSample | null> {
+            if (!this.videoOnly) return null;
+            var self = this;
+            var entries = Array.from(this.peers.entries());
+            var peers = await Promise.all(entries.map(async function ([id, p]) {
+                var pc = p.pc;
+                var seq = self.cameraSampleIds.get(pc);
+                if (seq === undefined) {
+                    seq = ++self.cameraSampleSeq;
+                    self.cameraSampleIds.set(pc, seq);
+                }
+                var item: LmCameraMediaSample['peers'][number] = {
+                    peer: id, connection: seq, status: 'unavailable', streams: []
+                };
+                if (self.statsPending.has(pc)) {
+                    item.status = 'busy';
+                    return item;
+                }
+                var stats = await statsWithin(pc, SPEAK_STATS_TIMEOUT_MS, self.statsPending);
+                if (self.peers.get(id) !== p) {
+                    item.status = 'retired';
+                } else if (stats) {
+                    try {
+                        item.streams = readCameraRtp(stats);
+                        item.status = 'sampled';
+                    } catch (_) { }
+                }
+                return item;
+            }));
+            /* A fast peer may have retired while another sample was pending. */
+            for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i]!;
+                if (self.peers.get(entry[0]) !== entry[1]) {
+                    peers[i]!.status = 'retired';
+                    peers[i]!.streams = [];
+                }
+            }
+            return { peers: peers };
         }
 
         async refreshRoutes(): Promise<void> {
