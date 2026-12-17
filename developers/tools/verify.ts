@@ -5,8 +5,7 @@
  *   node developers/tools/verify.js <feature> [<feature> ...]   e.g. multibox, world, render
  *   node developers/tools/verify.js --changed [--base <ref>]     plan only: the features whose files changed since
  *                                                                the branch left origin/master (committed,
- *                                                                in the working tree or new), always with the
- *                                                                architecture checks, plus every quick test
+ *                                                                in the working tree or new), plus every relevant quick test
  *                                                                whose source names a changed file (its
  *                                                                basename), a changed quick test itself and,
  *                                                                when a file was deleted or renamed,
@@ -15,8 +14,8 @@
  *   node developers/tools/verify.js --changed --run [--jobs N] [--budget S]
  *                                                                run that plan, ranked: the changed tests,
  *                                                                then the tests naming a changed file, then
- *                                                                the feature tests, then repo-integrity and
- *                                                                the architecture checks
+ *                                                                the feature tests and deletion-related checks;
+ *                                                                --integration adds the broad architecture checks
  *   node developers/tools/verify.js --list                       the features and their tests
  *   node developers/tools/verify.js --write-docs                 rewrite the generated 'Test index' region of
  *                                                                developers/tests/README.md (--check-docs: exit 1
@@ -309,8 +308,9 @@ if (flag('--changed')) {
     const addExtra = (t: string): void => { if (extra.indexOf(t) === -1) extra.push(t); };
     let gone = 0;
     let docs = 0, listedDocs = 0;
-    /* a document a feature lists by a path ending in .md (exact, or a glob) is checked by that feature's tests */
-    const docOwners = Object.entries(features).map(([n, f]) => ({ n, glob: globMatcher(f.paths.filter((g) => /\.md$/i.test(g))) }));
+    /* Documentation contracts are explicit integration work. Ordinary plans follow code owners. */
+    const docOwners = strictIntegration ? Object.entries(features).map(([n, f]) => ({ n, glob: globMatcher(f.paths.filter((g) => /\.md$/i.test(g))) })) : [];
+    const coreSourceChanged = changed.some(p => /^LMexpress\/engine\/core\/.*\.ts$/.test(p));
     for (const p of changed) {
         if (isDoc(p)) {
             docs++;
@@ -321,12 +321,17 @@ if (flag('--changed')) {
             if (!fs.existsSync(path.join(ROOT, p))) gone++;
             continue;
         }
+        /* Generated build bookkeeping does not independently select gameplay or tooling suites.
+         * Core bundle artifacts accompanying a core source edit have that source's test owners.
+         * Bundle-only edits and explicit integration still select the normal artifact checks. */
+        if (!strictIntegration && (p === 'developers/tests/fixtures/generated-hashes.json' || p === 'knowledge/ts-source-maps.json' ||
+            (coreSourceChanged && p.startsWith('LMexpress/engine/bundle/') && fs.existsSync(path.join(ROOT, p))))) continue;
         const mapped = emittedOf.get(p);
         const aliases = mapped ? [p, mapped] : [p];
         let any = false;
         for (const m of match) {
             if (aliases.some(m.owns)) { hit.add(m.n); any = true; }
-            else if (aliases.some(m.checks)) hit.add(m.n); /* selected, but a type check alone is no coverage */
+            else if (strictIntegration && aliases.some(m.checks)) hit.add(m.n); /* broad integration only; not functional coverage */
         }
         /* a changed test (its .ts/.cts source or its .js/.cjs runtime file) or a retired alias of tests */
         const self = testEntries.changedTestId(p);
@@ -353,13 +358,13 @@ if (flag('--changed')) {
     if (docs > listedDocs) console.log((docs - listedDocs) + ' changed *.md file(s) select no runtime tests');
     docsOnly = changed.length > 0 && docs === changed.length;
     const found = [...hit];
-    if (!docsOnly) hit.add(ALWAYS);
+    if (strictIntegration && !docsOnly) hit.add(ALWAYS);
     const since = changed.fallback ? 'HEAD (no merge base with ' + base + ': commits of this branch not counted)' : base + ' (merge base ' + String(changed.from).slice(0, 9) + ')';
     console.log(changed.length + ' changed file(s) since ' + since + ' -> ' + (found.length ? found.join(', ') : 'no feature') +
-        (found.indexOf(ALWAYS) === -1 && !docsOnly ? ' (+ ' + ALWAYS + ' checks, always)' : '') +
+        (found.indexOf(ALWAYS) === -1 && strictIntegration && !docsOnly ? ' (+ ' + ALWAYS + ' checks for integration)' : '') +
         (extra.length ? '; ' + extra.length + ' tests naming a changed file or changed tests' + (flag('--integration') ? ': ' + extra.join(', ') : '') : ''));
     if (loose.length) {
-        console.log('no feature tests selected for ' + loose.length + ' changed file(s), only the ' + ALWAYS + ' checks cover them' +
+        console.log('no feature tests selected for ' + loose.length + ' changed file(s)' +
             ' (no quick test names them; add their paths to developers/tests/fixtures/features.json if they have tests):');
         for (const p of loose.slice(0, 20)) console.log('  ' + p);
         if (loose.length > 20) console.log('  ... and ' + (loose.length - 20) + ' more');
@@ -456,7 +461,7 @@ if (flag('--dry') || (flag('--changed') && !execute)) {
         const preferred = [...new Set(changedTests.length ? changedTests : named.length ? named : area)];
         if (preferred.length) console.log((changedTests.length ? 'Direct changed test owners: ' : named.length ? 'Filename-reference candidates (inspect relevance): ' : 'Area candidates (inspect relevance): ') + preferred.slice(0, 3).join(', ') + (preferred.length > 3 ? ' (+' + (preferred.length - 3) + ' more)' : ''));
         if (extra.includes('repo-integrity')) console.log('If removing/moving a file, run the required public-URL and deletion safety gate (developers/REPOSITORY.md).');
-        console.log('NOT RUN (plan only): ' + list.length + ' total candidates' + looseNote + '; use --changed --integration --dry for the complete list.');
+        console.log('NOT RUN (plan only): ' + list.length + ' total candidates' + looseNote + '; use --changed --run --dry for the focused list.');
     } else console.log('NOT RUN (plan only): ' + list.length + ' candidate tests' + (flag('--changed') ? ' (ranked)' : '') + ': ' + list.join(', ') + looseNote);
     if (probesNote) console.log(probesNote);
     if (flag('--changed')) console.log('Choose 1–3 relevant existing tests directly; --changed --run [--budget S] runs the ranked plan, --changed --integration the complete plan at the integration gate.');

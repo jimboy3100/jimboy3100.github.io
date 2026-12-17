@@ -435,9 +435,10 @@ interface PrepareInventory {
 }
 function prepareAffected(generators: readonly PrepareGenerator[], changed: readonly string[],
     matcher: PrepareInventory['globMatcher']): Set<string> {
+    const inputs = changed.filter(rel => !/\.md$/i.test(rel) || rel.startsWith('developers/tests/fixtures/'));
     return new Set(generators.filter(g => {
         const match = matcher([...g.inputs, ...g.outputs, ...(g.edits || [])]);
-        return changed.some(rel => !!match(rel));
+        return inputs.some(rel => !!match(rel));
     }).map(g => g.id));
 }
 /* Keep full-suite selection available. Group selectors are an explicit
@@ -527,6 +528,9 @@ async function prepare(root: string, args: string[]): Promise<number> {
     }
     console.log('prepare: ' + changed.length + ' changed path(s) since ' + ref.slice(0, 12) + (dry ? ' (dry run, no writes)' : ''));
     if (!changed.length && !tests.length) { console.log('prepare: nothing changed'); return 0; }
+    if (!tests.length && changed.every(p => /\.md$/i.test(p) && !p.startsWith('developers/tests/fixtures/'))) {
+        console.log('prepare: documentation only; no build or runtime tests'); return 0;
+    }
     /* New paths must be staged before computing the tracked repository index. */
     const added = git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
     if (added.status !== 0) throw Error('prepare: cannot list new files');

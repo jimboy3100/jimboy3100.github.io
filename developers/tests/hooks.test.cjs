@@ -280,7 +280,8 @@ nodeTest.test('prepare selects only owners touched by the input, output or share
     const matcher = (paths) => (rel) => paths.includes('**') || paths.includes(rel);
     const plan = (paths) => [...hooks.prepareAffected(registry, paths, matcher)];
     assert.deepEqual(plan([]), []);
-    assert.deepEqual(plan(['README.md']), ['knowledge']);
+    assert.deepEqual(plan(['README.md']), []);
+    assert.deepEqual(plan(['client.ts', 'README.md']), ['classic', 'knowledge']);
     assert.deepEqual(plan(['client.ts']), ['classic', 'knowledge']);
     assert.deepEqual(plan(['client.js']), ['classic', 'bundle', 'knowledge']);
     assert.deepEqual(plan(['play.html']), ['bundle', 'knowledge']);
