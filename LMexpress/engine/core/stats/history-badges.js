@@ -3,7 +3,7 @@
 /* history-badges.js — Match history, personal bests, event banner, and badges.
  * Extracted from LMexpress/engine/ogario.v4.js (L658-L1294).
  */
-window.OgVer = 3.710;
+window.OgVer = 3.711;
 /* A page of an older release running this release's scripts (owner report 2026-12-16): the loaders on agar.io run
  * their saved play.html when the download takes longer than 400 ms, and its addresses get this release's files
  * from the server, so the menu was the old page's markup with the new styles (one Play As Guest button, no Login And
