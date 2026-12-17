@@ -1299,7 +1299,7 @@
                     this._lmPixiBands(cellsArray, true);
                     if (ordJ) this._lmPixiReplay(P);
                 } finally { try { if (_lmFzCeJ && _lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCeJ); } catch (e) { } }
-                if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
+                try { if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0); } catch (e) { }
                 return true;
             }
             /* a Classic frame after Jelly keeps no candidate of the last jelly count (#256 PERF256-R02) */
@@ -1411,7 +1411,7 @@
                 this._lmPixiBands(cellsArray, false);
                 if (ord) this._lmPixiReplay(P);
             } finally { try { if (_lmFzCeC && _lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCeC); } catch (e) { } }
-            if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
+            try { if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0); } catch (e) { }
             return true;
         },
 

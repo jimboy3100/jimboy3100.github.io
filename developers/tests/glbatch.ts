@@ -10236,12 +10236,157 @@ function nickHoldChecks(check: (name: string, ok: boolean, info?: string) => voi
         JSON.stringify({ splitMade, splitDeferred, splitSharedPx, allMatchFirst, bigPx: bigCell.px, pxBig, revRev: revCell.rev, revPx: revCell.px, pxRev }));
 }
 
+/* #309 B-DIAG-01: an optional timing observer cannot reject a submitted cell scene. */
+function pixiTimingIsolationChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const file = 'render-pixi-cells.js';
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', file), 'utf8');
+    const body = sourceAst.symbols(src, file).symbol('drawPixiCellScene');
+    const make = new Function('window', 'defaultmapsettings', 'performance',
+        'return ({' + body + '});') as (...a: unknown[]) => {
+        drawPixiCellScene(this: unknown, cells: unknown[]): boolean
+    };
+    const failures: string[] = [];
+    for (const jelly of [false, true]) {
+        for (const mode of ['absent', 'empty', 'throwing', 'healthy', 'renderer-throws']) {
+            const trace: string[] = [];
+            const profiler = mode === 'absent' ? undefined : mode === 'empty' ? {} : {
+                recordWebGL(ms: number) {
+                    trace.push(Number.isFinite(ms) ? 'profile' : 'invalid-time');
+                    if (mode === 'throwing') throw new Error('profiler');
+                }
+            };
+            const renderer = make({ clientProfiler: profiler }, { graphics3d: false, jellyPhisycs: jelly }, { now: () => 100 });
+            const p = {
+                cells: { shader: { resources: {} } }, cellsGlow: { shader: { resources: {} } }, jelly: {},
+                cellMax: 2, canvas: { width: 100 }, cellGeom: {},
+                cellU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0], u_contour: [0, 0], u_virusGlowColor: [0, 0, 0] }, update() { } },
+                cellBuf: { update() { trace.push('submit'); } }
+            };
+            const r = {
+                _lmPixi: p, _lmPixiActive: () => true, _lmJellyPack: () => 1,
+                _lmJCandDrop() { }, _lmCellPack: () => 1, _lmPixiTextReady: () => false,
+                _lmCellU: { viewScale: 1, contour: [0, 0], virusGlowRGB: [0, 0, 0] },
+                canvasWidth: 100, canvasHeight: 100, _lmPixiVirusGlowShift() { },
+                _lmPixiJellySubmit() { trace.push('submit'); }, _lmPixiShadowPass: () => false,
+                _lmPixiBands() { trace.push('bands'); if (mode === 'renderer-throws') throw new Error('renderer'); }
+            };
+            let ok = false, error = '';
+            try { ok = renderer.drawPixiCellScene.call(r, [{}]); }
+            catch (e: unknown) { error = e instanceof Error ? e.message : String(e); }
+            const expected = 'submit,bands' + (mode === 'throwing' || mode === 'healthy' ? ',profile' : '');
+            if (trace.join() !== expected || (mode === 'renderer-throws' ? ok || error !== 'renderer' : !ok || !!error)) {
+                failures.push([jelly ? 'Jelly' : 'Classic', mode, ok, error, trace.join()].join(':'));
+            }
+        }
+    }
+    check('#309 B-DIAG-01: optional profiler failures preserve successful Classic/Jelly submission; real renderer failures propagate', failures.length === 0, failures.join('\n'));
+}
+
+/* #309 B-DIAG-02: frame accounting belongs to the renderer, not its optional observer. */
+function frameTimingIsolationChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const file = 'render-frame.js';
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', file), 'utf8');
+    const body = sourceAst.symbols(src, file).symbol('_lmFinishRenderTiming');
+    const make = new Function('window', 'drawRender', 'performance',
+        'return ({' + body + '});') as (...a: unknown[]) => { _lmFinishRenderTiming(this: unknown, startedAt?: number): void };
+    const failures: string[] = [];
+    for (const mode of ['absent', 'empty', 'throwing', 'healthy']) {
+        for (const start of ['normal', 'explicit', 'invalid']) {
+            let calls = 0, seen = -1;
+            const profiler = mode === 'absent' ? undefined : mode === 'empty' ? {} : {
+                recordFrame(ms: number) { calls++; seen = ms; if (mode === 'throwing') throw new Error('profiler'); }
+            };
+            const d = { renderTime: 40, counterTime: 9, fps: 10 };
+            const r = { renderingDelay: 0, lastRenderingDelay: 0, renderStarted: start === 'normal' ? 95 : -1, averageRenderTime: '' };
+            const f = make({ clientProfiler: profiler }, d, { now: () => 100 });
+            let error = '';
+            try { f._lmFinishRenderTiming.call(r, start === 'explicit' ? 95 : undefined); }
+            catch (e: unknown) { error = e instanceof Error ? e.message : String(e); }
+            const valid = start !== 'invalid', notified = valid && (mode === 'throwing' || mode === 'healthy');
+            if (error || calls !== Number(notified) || seen !== (notified ? 5 : -1) ||
+                r.renderingDelay !== (valid ? 5 : 0) || r.lastRenderingDelay !== (valid ? 5 : 0) ||
+                d.renderTime !== (valid ? 0 : 40) || d.counterTime !== (valid ? 0 : 9) ||
+                r.averageRenderTime !== (valid ? '4.50' : '')) failures.push([mode, start, error, calls, seen, r.averageRenderTime].join(':'));
+        }
+    }
+    check('#309 B-DIAG-02: frame accounting remains correct with missing or failing optional profiler', failures.length === 0, failures.join('\n'));
+}
+
+/* #309 B-DIAG-03/04: optional timing must not interrupt a completed phase. */
+function framePhaseTimingIsolationChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const file = 'render-frame.js', src = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', file), 'utf8');
+    const syms = sourceAst.symbols(src, file);
+    const make = new Function('window', 'LM', 'defaultmapsettings', 'lmCellPhysicsLive', '_deathParticles', 'performance',
+        'return ({' + syms.symbol('_lmFrameJelly') + ',' + syms.symbol('_lmFrameOverCells') + '});') as (...a: unknown[]) => {
+        _lmFrameJelly(this: unknown): void;
+        _lmFrameOverCells(this: unknown, ctx: unknown, overlay: unknown): void;
+    };
+    const failures: string[] = [];
+    for (const phase of ['liquid', 'jelly-hold', 'jelly-step', 'canvas', 'pixi']) {
+        for (const mode of ['absent', 'empty', 'throwing', 'healthy', 'phase-error']) {
+            if (mode === 'phase-error' && phase === 'liquid') continue;
+            const trace: string[] = [], stack: number[] = [];
+            const note = (n: string): void => { trace.push(n); };
+            const report = (): void => { note('profile'); if (mode === 'throwing') throw new Error('profiler'); };
+            const profiler = mode === 'absent' || mode === 'phase-error' ? undefined : mode === 'empty' ? {} :
+                { recordPhysics: report, recordMinimap: report };
+            const w = { clientProfiler: profiler, _lmScope: {
+                b(n: string) { note(n); const id = stack.length + 1; stack.push(id); return id; },
+                e(id: number) { if (stack.pop() !== id) note('bad-scope'); note('end'); }
+            } };
+            const phys = phase.startsWith('jelly') ? 'jelly' : phase;
+            const LM = {
+                cells: [], _lmPings: [1], clearJellyIndex() { note('clear'); }, clearLiquid() { note('clear-liquid'); },
+                prepareLiquidCells() { note('liquid'); }, jellyStepDue: () => phase === 'jelly-step',
+                prepareJellyCells(_cells: unknown[], target: unknown[]) {
+                    note('prepare'); if (mode === 'phase-error') throw new Error('phase');
+                    target.push({ movePoints() { note('move'); } });
+                },
+                holdJellyCells() { note('hold'); }, updateQuadtree() { note('index'); }
+            };
+            const ctx = {}, overlay = {}, orig = {};
+            const r = {
+                _lmPhysWas: phys, _lmDeformCullPad: () => 0, _foregroundCtx: orig,
+                drawPostCellOverlays() { note('post'); },
+                drawMiscRings() { note(this._foregroundCtx === (phase === 'pixi' ? overlay : orig) ? 'misc' : 'bad-context'); },
+                drawRings(c: unknown) {
+                    note(c === (phase === 'pixi' ? overlay : ctx) ? 'rings' : 'bad-context');
+                    if (mode === 'phase-error') throw new Error('phase');
+                },
+                drawRMB() { note('RMB'); }, drawLmPings() { note('pings'); }
+            };
+            const f = make(w, LM, {}, () => phys, [], { now: () => 100 });
+            let error = '';
+            const over = phase === 'canvas' || phase === 'pixi';
+            try {
+                if (over) f._lmFrameOverCells.call(r, ctx, phase === 'pixi' ? overlay : null);
+                else f._lmFrameJelly.call(r);
+                note('next');
+            } catch (e: unknown) { error = e instanceof Error ? e.message : String(e); }
+            const expected = phase === 'liquid' ? ['liquid physics', 'clear', 'liquid'] :
+                phase === 'jelly-hold' ? ['jelly physics', 'prepare', 'hold'] :
+                phase === 'jelly-step' ? ['jelly physics', 'prepare', 'index', 'jelly move', 'move', 'end'] :
+                ['post', 'rings/HUD pass', 'misc', 'rings', 'RMB', 'pings', 'end'];
+            if (mode === 'healthy' || mode === 'throwing') expected.push('profile');
+            if (!over) expected.push('end');
+            expected.push('next');
+            const ok = mode === 'phase-error' ? error === 'phase' && !trace.includes('next') :
+                !error && !stack.length && trace.join() === expected.join();
+            if (!ok || r._foregroundCtx !== orig) failures.push([phase, mode, error, trace.join()].join(':'));
+        }
+    }
+    check('#309 B-DIAG-03/04: physics and overlays survive optional timing failures; phase errors propagate', !failures.length, failures.join('\n'));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
         console.log((ok ? 'ok   ' : 'FAIL ') + name + (!ok && info ? '\n     ' + info.trim().split('\n').join('\n     ') : ''));
         if (!ok) failed++;
     };
+    try { framePhaseTimingIsolationChecks(check); } catch (e: unknown) { check('#309 B-DIAG-03/04 checks ran', false, e instanceof Error ? e.message : String(e)); }
+    try { frameTimingIsolationChecks(check); } catch (e: unknown) { check('#309 B-DIAG-02 frame accounting checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { pixiTimingIsolationChecks(check); } catch (e: unknown) { check('#309 B-DIAG-01 timing isolation checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { skinBudgetChecks(check); } catch (e: unknown) { check('skin array budget checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { fpsShownChecks(check); } catch (e: unknown) { check('#214 phone stats FPS checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { removedBodyChecks(check); } catch (e: unknown) { check('removed fade body checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }

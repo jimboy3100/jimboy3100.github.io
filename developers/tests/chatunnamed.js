@@ -228,6 +228,20 @@ function boot(lang) {
     check('own message with no verified live cell does not attach to an enemy', anchors.has('Me') && anchors.get('Me') === null);
     fn(new Map([['Me', { ownCellChat: false }]]), anchors, [a, bigger]);
     check('unverified remote lines are not grouped; old anchors cleared', !anchors.has('Me'));
+    /* #309 B-CHAT-01: an aborted anchor scan releases both scratch collections. */
+    const scratch = fn;
+    let anchorError = '';
+    try {
+        fn(new Map([['Me', { ownCellChat: true }], ['Other', { ownCellChat: true }]]), anchors, [multi, multiOther, c(1, 80, { targetNick: 'Other', isPlayerCell: true, isInView() { throw new Error('anchor'); } })]);
+    }
+    catch (e) {
+        anchorError = e instanceof Error ? e.message : String(e);
+    }
+    const cleanAnchor = scratch._lmOwners?.size === 0 && scratch._lmAmbiguous?.size === 0;
+    fn(new Map(), anchors, []);
+    const idleAnchor = !anchors.size && scratch._lmOwners?.size === 0 && scratch._lmAmbiguous?.size === 0;
+    fn(map, anchors, [a, bigger]);
+    check('#309 B-CHAT-01: failed and idle anchor scans retain no owners or ambiguity; next frame recovers', anchorError === 'anchor' && cleanAnchor && idleAnchor && anchors.get('Me') === bigger);
     const voiceFn = vm.runInContext(mainAst.symbol('lmWorldVoiceIndicator') + '\nlmWorldVoiceIndicator', ctx);
     const voiceMap = new Map();
     const frame = (cells, now = 1100, chat) => {
@@ -313,6 +327,23 @@ function boot(lang) {
         remoteFn(remoteMap, anchors, cells, now);
     };
     const mate = c(20, 120, { targetNick: 'Mate' }), mate2 = c(21, 90, { targetNick: 'Mate' }), mateFood = c(22, 10, { targetNick: 'Mate', isFood: true }), ownMate = c(1, 100, { targetNick: 'Mate', isPlayerCell: true }), multiMate = c(23, 100, { targetNick: 'Mate', live: true, _lmOwner: owner });
+    const remoteScratch = remoteFn;
+    const speakers = rv.remoteSpeakers;
+    let voiceError = '';
+    try {
+        rFrame([{ ...mate, isInView() { throw new Error('speaker'); } }]);
+    }
+    catch (e) {
+        voiceError = e instanceof Error ? e.message : String(e);
+    }
+    const cleanVoice = remoteScratch._lmMatch?.size === 0;
+    rv.remoteSpeakers = [];
+    rFrame([mate]);
+    const idleVoice = !remoteMap.size && !anchors.size && remoteScratch._lmMatch?.size === 0;
+    rv.remoteSpeakers = speakers;
+    rFrame([mate]);
+    check('#309 B-CHAT-01: failed remote speaker scan releases cell refs even if next frame has no speakers', voiceError === 'speaker' && cleanVoice && idleVoice && anchors.get('Mate') === mate &&
+        remoteMap.get('Mate')?.voiceLevel === 2 && remoteScratch._lmMatch?.size === 0);
     rFrame([a, mate, mateFood, enemy]);
     const uniqueGlow = remoteMap.get('Mate')?.voiceActivity === true && remoteMap.get('Mate')?.voiceLevel === 2 &&
         anchors.get('Mate') === mate;

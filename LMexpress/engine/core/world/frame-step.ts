@@ -248,24 +248,27 @@ function lmWorldChatAnchors(map: LmFrameView['_chatLookup'], anchors: Map<string
     var ambiguous = lmWorldChatAnchors._lmAmbiguous || (lmWorldChatAnchors._lmAmbiguous = new Set<string>());
     if (owners.size) owners.clear();
     if (ambiguous.size) ambiguous.clear();
-    for (var i = 0; i < cells.length; i++) {
-        var c = cells[i];
-        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick)) continue;
-        var owner = lmWorldChatCellOwner(c, lm);
-        if (!owner) continue;
-        var previousOwner = owners.get(c.targetNick);
-        if (previousOwner && previousOwner !== owner) {
-            ambiguous.add(c.targetNick);
-            continue;
+    try {
+        for (var i = 0; i < cells.length; i++) {
+            var c = cells[i];
+            if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !anchors.has(c.targetNick)) continue;
+            var owner = lmWorldChatCellOwner(c, lm);
+            if (!owner) continue;
+            var previousOwner = owners.get(c.targetNick);
+            if (previousOwner && previousOwner !== owner) {
+                ambiguous.add(c.targetNick);
+                continue;
+            }
+            owners.set(c.targetNick, owner);
+            if (c.invisible === true || c._lmDrawNoText || !(c.size > 40) || !c.isInView()) continue;
+            var best = anchors.get(c.targetNick);
+            if (lmWorldChatBetterAnchor(c, best, lm)) anchors.set(c.targetNick, c);
         }
-        owners.set(c.targetNick, owner);
-        if (c.invisible === true || c._lmDrawNoText || !(c.size > 40) || !c.isInView()) continue;
-        var best = anchors.get(c.targetNick);
-        if (lmWorldChatBetterAnchor(c, best, lm)) anchors.set(c.targetNick, c);
+        for (var name of ambiguous) anchors.delete(name);
+    } finally {
+        if (owners.size) owners.clear();
+        if (ambiguous.size) ambiguous.clear();
     }
-    for (var name of ambiguous) anchors.delete(name);
-    if (owners.size) owners.clear();
-    if (ambiguous.size) ambiguous.clear();
 }
 /* the reused collections of lmWorldChatAnchors (made at its first use) */
 lmWorldChatAnchors._lmOwners = null as Map<string, LmMbUnit | LmConnection> | null;
@@ -346,32 +349,37 @@ function lmWorldRemoteVoiceIndicator(map: LmFrameView['_chatLookup'], anchors: M
     // One Map for every frame, emptied after use (no cell kept between frames).
     var match = lmWorldRemoteVoiceIndicator._lmMatch || (lmWorldRemoteVoiceIndicator._lmMatch = new Map<string, LmCell | null | false>());
     if (match.size) match.clear();
-    for (var s = 0; s < list.length; s++) {
-        var nick = list[s]!.nick, held = map.get(nick);
-        if (nick && lmWorldVoiceWaves(list[s]!, now) && !(held && held['voiceActivity'] === true)) match.set(nick, false);
+    try {
+        for (var s = 0; s < list.length; s++) {
+            var nick = list[s]!.nick, held = map.get(nick);
+            if (nick && lmWorldVoiceWaves(list[s]!, now) && !(held && held['voiceActivity'] === true)) match.set(nick, false);
+        }
+        if (!match.size) return;
+        var lm = window.legendmod;
+        for (var i = 0; i < cells.length; i++) {
+            var c = cells[i];
+            if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !c.targetNick) continue;
+            var prev = match.get(c.targetNick);
+            if (prev === undefined || prev === null) continue;
+            match.set(c.targetNick, prev === false && !lmWorldChatCellOwner(c, lm) ? c : null);
+        }
+        for (var k = 0; k < list.length; k++) {
+            var sp = list[k]!;
+            var cell = match.get(sp.nick);
+            if (!cell || cell.invisible === true || cell._lmDrawNoText || !(cell.size > 40) || !cell.isInView()) continue;
+            var anchor = anchors.get(sp.nick);
+            if (anchor !== undefined && anchor !== cell) continue;
+            var line = map.get(sp.nick);
+            map.set(sp.nick, line ? Object.assign({}, line, { voiceLevel: lmWorldVoiceWaves(sp, now) })
+                : { time: Math.min(sp.since, now), message: '\u{1F50A}', voiceActivity: true, voiceLevel: lmWorldVoiceWaves(sp, now) });
+            anchors.set(sp.nick, cell);
+        }
+        /* emptied by key: Map.clear would make a new table every frame */
+        for (var e = 0; e < list.length; e++) match.delete(list[e]!.nick);
+    } finally {
+        /* Normal keyed retirement above keeps the table; exceptional exits may retain entries. */
+        if (match.size) match.clear();
     }
-    if (!match.size) return;
-    var lm = window.legendmod;
-    for (var i = 0; i < cells.length; i++) {
-        var c = cells[i];
-        if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !c.targetNick) continue;
-        var prev = match.get(c.targetNick);
-        if (prev === undefined || prev === null) continue;
-        match.set(c.targetNick, prev === false && !lmWorldChatCellOwner(c, lm) ? c : null);
-    }
-    for (var k = 0; k < list.length; k++) {
-        var sp = list[k]!;
-        var cell = match.get(sp.nick);
-        if (!cell || cell.invisible === true || cell._lmDrawNoText || !(cell.size > 40) || !cell.isInView()) continue;
-        var anchor = anchors.get(sp.nick);
-        if (anchor !== undefined && anchor !== cell) continue;
-        var line = map.get(sp.nick);
-        map.set(sp.nick, line ? Object.assign({}, line, { voiceLevel: lmWorldVoiceWaves(sp, now) })
-            : { time: Math.min(sp.since, now), message: '\u{1F50A}', voiceActivity: true, voiceLevel: lmWorldVoiceWaves(sp, now) });
-        anchors.set(sp.nick, cell);
-    }
-    /* emptied by key: Map.clear would make a new table every frame */
-    for (var e = 0; e < list.length; e++) match.delete(list[e]!.nick);
 }
 /* the reused nick -> cell Map of lmWorldRemoteVoiceIndicator (made at its first use) */
 lmWorldRemoteVoiceIndicator._lmMatch = null as Map<string, LmCell | null | false> | null;
