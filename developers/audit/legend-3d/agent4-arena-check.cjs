@@ -187,4 +187,28 @@ test('physical wall triangle vertices roundtrip to actual prism corners and shar
         assert.equal(p.boxTriangles(130,-240,70,-200,0,30).length,0);
     }
 });
+test('closed physical arena perimeter remains exterior and has bounded tessellation',()=>{
+    const r={...h,camX:100,camY:-200,canvasWidth:1600,canvasHeight:900,scale:1};
+    for(const angle of [0,15,30,50,55])for(const round of [false,true]){
+        const p=r._lmWorldProjection(angle*Math.PI/180),a=p.arenaTriangles(-140,-140,140,140,10,18,27,round);
+        const n=round?Math.ceil(Math.PI*Math.sqrt(168)):4;assert.equal(a.length,n*96);
+        // Every edge occurs twice in the closed triangle mesh, including cap diagonals.
+        const edges=new Map();
+        const key=i=>Array.from(a.slice(i,i+3)).join('/');
+        for(let i=0;i<a.length;i+=12)for(const [u,v] of [[0,4],[4,8],[8,0]]){
+            const k=[key(i+u),key(i+v)].sort().join('|');edges.set(k,(edges.get(k)||0)+1);
+        }
+        assert([...edges.values()].every(v=>v===2));
+        for(let i=0;i<a.length;i+=4){
+            const x=a[i]+p.cx,y=p.cy+p.cp*a[i+1]+p.sp*a[i+2],z=-p.sp*a[i+1]+p.cp*a[i+2];
+            const rad=round?Math.hypot(x,y):Math.max(Math.abs(x),Math.abs(y));
+            assert(Math.min(Math.abs(rad-150),Math.abs(rad-168))<1e-4);
+            assert(Math.min(Math.abs(z),Math.abs(z-27))<1e-4);
+            assert(a[i+3]>0&&a[i+3]<=1);
+        }
+        assert.equal(p.arenaTriangles(-140,-140,140,140,0,18,27,true).length,0);
+        assert.equal(p.arenaTriangles(-140,-130,140,140,10,18,27,true).length,0);
+        assert.equal(p.arenaTriangles(-140,-140,140,140,10,0,27,round).length,0);
+    }
+});
 console.log('Total',n,'arena checks passed');

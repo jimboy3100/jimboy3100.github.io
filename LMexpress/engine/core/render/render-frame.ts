@@ -122,6 +122,39 @@
                     }
                     return out;
                 },
+                // Closed opaque perimeter: top/bottom annulus and inner/outer vertical
+                // faces, no overlapping solid corner boxes. Input bounds are the
+                // authoritative ground boundary; the mesh is entirely exterior.
+                arenaTriangles(l:number,t:number,r:number,b:number,lip:number,thickness:number,height:number,round:boolean): Float32Array {
+                    if (![l,t,r,b,lip,thickness,height].every(Number.isFinite) ||
+                        !(r>l&&b>t&&lip>=0&&thickness>0&&height>0)) return new Float32Array(0);
+                    const mx=(l+r)/2,my=(t+b)/2,rad=(r-l)/2,ri=rad+lip,ro=ri+thickness;
+                    if(round&&Math.abs((r-l)-(b-t))>1e-6*Math.max(r-l,b-t))return new Float32Array(0);
+                    const n=round?Math.min(128,Math.max(32,Math.ceil(Math.PI*Math.sqrt(Math.max(1,ro*scale))))):4;
+                    // Do not let a tessellated inner chord enter the canonical arena.
+                    if(round&&ri*Math.cos(Math.PI/n)<rad)return new Float32Array(0);
+                    const inner:number[][]=[],outer:number[][]=[];
+                    for(let i=0;i<n;i++){
+                        if(round){const a=i*Math.PI*2/n;inner.push([mx+ri*Math.cos(a),my+ri*Math.sin(a)]);outer.push([mx+ro*Math.cos(a),my+ro*Math.sin(a)]);}
+                        else{const sx=i===0||i===3?-1:1,sy=i<2?-1:1,x=sx<0?l:r,y=sy<0?t:b;
+                            inner.push([x+sx*lip,y+sy*lip]);outer.push([x+sx*(lip+thickness),y+sy*(lip+thickness)]);}
+                    }
+                    const out=new Float32Array(n*4*6*4);let k=0;
+                    const emit=(a:number[],z:number,light:number):void=>{const x=a[0]!,y=a[1]!-cy;out[k++]=x-cx;out[k++]=cp*y-sp*z;out[k++]=sp*y+cp*z;out[k++]=light;};
+                    const quad=(a:number[],az:number,b:number[],bz:number,c:number[],cz:number,d:number[],dz:number,light:number):void=>{
+                        emit(a,az,light);emit(b,bz,light);emit(c,cz,light);emit(a,az,light);emit(c,cz,light);emit(d,dz,light);
+                    };
+                    for(let i=0;i<n;i++){
+                        const j=(i+1)%n,a=inner[i]!,b0=inner[j]!,c=outer[j]!,d=outer[i]!;
+                        const dx=c[0]!-d[0]!,dy=c[1]!-d[1]!,len=Math.hypot(dx,dy);
+                        const nx=dy/len,ny=-dx/len,light=-0.3815*nx-0.5220*ny;
+                        quad(a,height,d,height,c,height,b0,height,0.95);
+                        quad(a,0,b0,0,c,0,d,0,0.28);
+                        quad(d,0,c,0,c,height,d,height,0.28+0.55*Math.max(0,light));
+                        quad(b0,0,a,0,a,height,b0,height,0.28+0.55*Math.max(0,-light));
+                    }
+                    return out;
+                },
                 // One symmetric normalization for all opaque participants. Reserve a
                 // margin so the farthest surface never lands on the depth clear value.
                 depthInvSpan(minDepth:number,maxDepth:number):number {

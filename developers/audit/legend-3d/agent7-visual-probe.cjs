@@ -123,16 +123,37 @@ if(process.argv.includes('--projection')) {
  R('warm<50','warm<200');
 }
 // Native physical depth experiment: only opaque circular ordinary cells, no live activation.
-if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth')) {
- const wallMode=process.argv.includes('--native-wall-depth');
+if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth') || process.argv.includes('--native-perimeter-depth')) {
+ const perimeter=process.argv.includes('--native-perimeter-depth'), wallMode=perimeter||process.argv.includes('--native-wall-depth');
  R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
                     var projection=R._lmWorldProjection(cfg.pitch*Math.PI/180), physicalShader=null;
                     if(!projection)return {why:'missing projection'};
                     var canonical=JSON.stringify(scene), spheres=scene.map(s=>({id:s.id,red:s.color==='#e52c35',q:projection.sphere(s.x,s.y,s.size,{})}));
-                    var walls=cfg.walls?[[-155,70,155,100,0,115],[-155,-120,155,-90,0,65]]:[], wallMesh=null, wallBuf=null, wallGeom=null, wallShader=null;
+                    var walls=cfg.walls&&!cfg.perimeter?[[-155,70,155,100,0,115],[-155,-120,155,-90,0,65]]:[], wallMesh=null, wallBuf=null, wallGeom=null, wallShader=null;
+                    // Independent ray oracle: slice the regular polygon annulus at x,
+                    // then intersect each remaining vertical slab, not GPU triangles.
+                    var slices=new Map(), n=cfg.round?Math.ceil(Math.PI*Math.sqrt(168*cfg.scale)):4;
+                    n=Math.min(128,Math.max(cfg.round?32:4,n));
+                    var polygon=rad=>Array.from({length:n},(_,i)=>cfg.round?[rad*Math.cos(i*2*Math.PI/n),rad*Math.sin(i*2*Math.PI/n)]:[i===0||i===3?-rad:rad,i<2?-rad:rad]);
+                    var outer=polygon(168),inner=polygon(150);
+                    var slice=(poly,x)=>{var lo=Infinity,hi=-Infinity;for(var i=0;i<poly.length;i++){
+                        var a=poly[i],b=poly[(i+1)%poly.length];
+                        if(x<Math.min(a[0],b[0])||x>Math.max(a[0],b[0]))continue;
+                        if(a[0]===b[0]){lo=Math.min(lo,a[1],b[1]);hi=Math.max(hi,a[1],b[1]);}
+                        else{var y=a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);lo=Math.min(lo,y);hi=Math.max(hi,y);}
+                    }return lo<=hi?[lo,hi]:null;};
+                    var wallRay=(x,y)=>{
+                        if(!cfg.perimeter)return Math.max(-Infinity,...walls.map(b=>projection.boxDepth(x,y,...b)));
+                        var a=slices.get(x);
+                        if(!a){var o=slice(outer,x),i=slice(inner,x);a=!o?[]:!i?[o]:[[o[0],i[0]],[i[1],o[1]]];slices.set(x,a);}
+                        return Math.max(-Infinity,...a.map(b=>projection.boxDepth(x,y,x,b[0],x,b[1],0,27)));
+                    };
                     var verts=[], lo=Infinity,hi=-Infinity;
                     spheres.forEach(a=>{lo=Math.min(lo,a.q.depth-a.q.radius);hi=Math.max(hi,a.q.depth+a.q.radius)});
-                    walls.forEach(b=>{var a=projection.boxTriangles(...b);for(var i=0;i<a.length;i+=4){lo=Math.min(lo,a[i+2]);hi=Math.max(hi,a[i+2]);}verts.push(...a)});
+                    var addWall=a=>{for(var i=0;i<a.length;i+=4){lo=Math.min(lo,a[i+2]);hi=Math.max(hi,a[i+2]);}verts.push(...a)};
+                    walls.forEach(b=>addWall(projection.boxTriangles(...b)));
+                    if(cfg.perimeter)addWall(projection.arenaTriangles(-140,-140,140,140,10,18,27,cfg.round));
+                    if(cfg.walls&&!verts.length)return {why:'missing perimeter geometry'};
                     var invSpan=projection.depthInvSpan(lo,hi);
                     if(!(invSpan>0))return {why:'invalid shared depth span'};
                     env.LM.cells.forEach(c=>{var a=spheres.find(s=>s.id===c.id);c.x=a.q.x;c.y=a.q.y;});
@@ -145,7 +166,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                            physicalShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.vs,fragment:G.fs,name:'lm-cell-physical-witness'}),resources:{lmCell:P.cellU,lmPass:base.resources['lmPass'],u_skinArray:base.resources['u_skinArray'],u_skinArray2:base.resources['u_skinArray2'],lmPhysical:group}});
                        }
                        P.cells.shader=physicalShader;
-                       if(walls.length && !wallMesh){
+                       if(verts.length && !wallMesh){
                            var X=window.PIXI,G=R._lmGlslPhysicalWall();
                            wallBuf=new X.Buffer({data:new Float32Array(verts),usage:X.BufferUsage.VERTEX});
                            wallGeom=new X.Geometry({attributes:{a_physicalPos:{buffer:wallBuf,format:'float32x4',stride:16,offset:0}},topology:'triangle-list'});
@@ -165,13 +186,13 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                         var ds=spheres.map(a=>({a,d:projection.sphereDepth(wx,wy,a.q),edge:Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)}));
                         if(ds.some(a=>a.edge<3/cfg.scale))continue;
                         var edge=3/cfg.scale, nearEdge=false;
-                        walls.forEach(b=>{
-                            var d=projection.boxDepth(wx,wy,...b), hit=Number.isFinite(d);
+                        if(cfg.walls){
+                            var d=wallRay(wx,wy),hit=Number.isFinite(d);
                             for(var dx of [-edge,0,edge])for(var dy of [-edge,0,edge]){
-                                if(Number.isFinite(projection.boxDepth(wx+dx,wy+dy,...b))!==hit)nearEdge=true;
+                                if(Number.isFinite(wallRay(wx+dx,wy+dy))!==hit)nearEdge=true;
                             }
                             if(hit)ds.push({a:{wall:true},d});
-                        });
+                        }
                         if(nearEdge)continue;
                         ds=ds.filter(a=>Number.isFinite(a.d)).sort((a,b)=>b.d-a.d);
                         var k=(y*W+x)*4;
@@ -187,16 +208,16 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                     var answer={good:good&&!!physicalShader&&bodyCount===2&&bad===0&&outside===0&&overlap>0&&(!cfg.walls||!!wallMesh&&wallOverlap>cellOverWall&&cellOverWall>0)&&canonical===JSON.stringify(scene),state,glError,ink,bodyCount,count,bad,outside,hash,overlap,redWins,greenWins,wallWins,wallOverlap,cellOverWall,invSpan,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(px)};
                     if(wallMesh){wallMesh.parent.removeChild(wallMesh);wallMesh.destroy();wallShader.destroy(true);wallGeom.destroy();wallBuf.destroy();}
                     if(physicalShader){P.cells.shader=P.lm3d.cell;physicalShader.destroy(true);}`);
- R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)","shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
- R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const pitch of [0,30,50]) for(const reverse of [false,true]) {const transparent=false;');
- R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,reverse,walls:'+wallMode+',jelly:false,labels:false,skins:false');
+ R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)",perimeter?"shape(10,30,156,12,'','#29b842',0,0),shape(11,-50,-95,110,'','#e52c35',0,0)":"shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
+ R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const round of '+JSON.stringify(perimeter?[false,true]:[false]) +') for(const pitch of [0,30,50]) for(const reverse of [false,true]) {const transparent=false;');
+ R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,reverse,round,perimeter:'+perimeter+',walls:'+wallMode+',jelly:false,labels:false,skins:false');
  R('showMass:true,noNames:false','showMass:false,noNames:true');
  R("cellPhysicsMode:'jelly',cellContours:false","cellPhysicsMode:'classic',cellContours:false");
  R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
- R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(wallMode?'wall-':'')+"depth-'+pitch+'-'+(reverse?'reverse':'forward');");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(perimeter?'perimeter-':wallMode?'wall-':'')+"depth-'+(round?'round-':'')+pitch+'-'+(reverse?'reverse':'forward');");
  R('warm<50','warm<200');
  R('var qy = ci === 0 ? 1 : ci === 1 ? 0.18 : 0;','var qy = c.id === 10 ? 1 : 0.18;');
- R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(pitch)||depthHashes.get(pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(pitch,res.hash);");
+ R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(round+'-'+pitch)||depthHashes.get(round+'-'+pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(round+'-'+pitch,res.hash);");
 }
 const out=ts.transpileModule(s,{fileName:'agent7-visual.ts',compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,strict:true}}).outputText;
 fs.writeFileSync('developers/tests/.agent7-visual.js',out);console.log('Prepared isolated browser probe');
