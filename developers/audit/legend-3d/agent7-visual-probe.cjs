@@ -123,47 +123,77 @@ if(process.argv.includes('--projection')) {
  R('warm<50','warm<200');
 }
 // Native physical depth experiment: only opaque circular ordinary cells, no live activation.
-if(process.argv.includes('--native-depth')) {
+if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth')) {
+ const wallMode=process.argv.includes('--native-wall-depth');
  R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
                     var projection=R._lmWorldProjection(cfg.pitch*Math.PI/180), physicalShader=null;
                     if(!projection)return {why:'missing projection'};
                     var canonical=JSON.stringify(scene), spheres=scene.map(s=>({id:s.id,red:s.color==='#e52c35',q:projection.sphere(s.x,s.y,s.size,{})}));
+                    var walls=cfg.walls?[[-155,70,155,100,0,115],[-155,-120,155,-90,0,65]]:[], wallMesh=null, wallBuf=null, wallGeom=null, wallShader=null;
+                    var verts=[], lo=Infinity,hi=-Infinity;
+                    spheres.forEach(a=>{lo=Math.min(lo,a.q.depth-a.q.radius);hi=Math.max(hi,a.q.depth+a.q.radius)});
+                    walls.forEach(b=>{var a=projection.boxTriangles(...b);for(var i=0;i<a.length;i+=4){lo=Math.min(lo,a[i+2]);hi=Math.max(hi,a[i+2]);}verts.push(...a)});
+                    var invSpan=projection.depthInvSpan(lo,hi);
+                    if(!(invSpan>0))return {why:'invalid shared depth span'};
                     env.LM.cells.forEach(c=>{var a=spheres.find(s=>s.id===c.id);c.x=a.q.x;c.y=a.q.y;});
                     if(cfg.reverse)env.LM.cells.reverse();
                     var useDepth=function(){
                        if(!R.lm3dState().on || !P.cells.visible)return;
                        if(!physicalShader){
                            var X=window.PIXI,G=R._lmGlslCell(true,true),base=P.cells.shader;
-                           var group=new X.UniformGroup({u_physicalDepth:{value:new Float32Array([projection.sp/projection.cp,1/projection.cp,1/2048]),type:'vec3<f32>'}});
+                           var group=new X.UniformGroup({u_physicalDepth:{value:new Float32Array([projection.sp/projection.cp,1/projection.cp,invSpan]),type:'vec3<f32>'}});
                            physicalShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.vs,fragment:G.fs,name:'lm-cell-physical-witness'}),resources:{lmCell:P.cellU,lmPass:base.resources['lmPass'],u_skinArray:base.resources['u_skinArray'],u_skinArray2:base.resources['u_skinArray2'],lmPhysical:group}});
                        }
                        P.cells.shader=physicalShader;
+                       if(walls.length && !wallMesh){
+                           var X=window.PIXI,G=R._lmGlslPhysicalWall();
+                           wallBuf=new X.Buffer({data:new Float32Array(verts),usage:X.BufferUsage.VERTEX});
+                           wallGeom=new X.Geometry({attributes:{a_physicalPos:{buffer:wallBuf,format:'float32x4',stride:16,offset:0}},topology:'triangle-list'});
+                           var group=new X.UniformGroup({u_physicalWallView:{value:new Float32Array([2*cfg.scale/W,2*cfg.scale/H,invSpan]),type:'vec3<f32>'},u_physicalWallColor:{value:new Float32Array([.15,.28,.90]),type:'vec3<f32>'}});
+                           wallShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.vs,fragment:G.fs,name:'lm-physical-wall-witness'}),resources:{lmWall:group}});
+                           wallMesh=new X.Mesh({geometry:wallGeom,shader:wallShader});wallMesh.blendMode='normal-npm';
+                           var st=X.State.for2d();st.depthTest=true;st.depthMask=true;wallMesh.state=st;
+                           var parent=P.cells.parent;
+                           parent.addChildAt(wallMesh,cfg.reverse?parent.getChildIndex(P.cells):parent.getChildIndex(P.cells)+1);
+                       }
                     };
  `);
  R('                        var shown = presentFrame(R, P);','                        useDepth();\n                        var shown = presentFrame(R, P);');
- R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var count=0,bad=0,overlap=0,redWins=0,greenWins=0,outside=0,hash=2166136261;
+ R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var count=0,bad=0,overlap=0,redWins=0,greenWins=0,wallWins=0,wallOverlap=0,cellOverWall=0,outside=0,hash=2166136261;
                     for(var y=0;y<H;y++)for(var x=0;x<W;x++){
                         var wx=(x+.5-W/2)/cfg.scale,wy=(H/2-y-.5)/cfg.scale;
                         var ds=spheres.map(a=>({a,d:projection.sphereDepth(wx,wy,a.q),edge:Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)}));
                         if(ds.some(a=>a.edge<3/cfg.scale))continue;
+                        var edge=3/cfg.scale, nearEdge=false;
+                        walls.forEach(b=>{
+                            var d=projection.boxDepth(wx,wy,...b), hit=Number.isFinite(d);
+                            for(var dx of [-edge,0,edge])for(var dy of [-edge,0,edge]){
+                                if(Number.isFinite(projection.boxDepth(wx+dx,wy+dy,...b))!==hit)nearEdge=true;
+                            }
+                            if(hit)ds.push({a:{wall:true},d});
+                        });
+                        if(nearEdge)continue;
                         ds=ds.filter(a=>Number.isFinite(a.d)).sort((a,b)=>b.d-a.d);
                         var k=(y*W+x)*4;
                         if(!ds.length){if(px[k+3]>2)outside++;continue;}
                         if(ds.length>1&&ds[0].d-ds[1].d<1.5)continue;
                         for(var ch=0;ch<4;ch++)hash=Math.imul(hash^px[k+ch],16777619)>>>0;
-                        var red=px[k]>px[k+1]+12,green=px[k+1]>px[k]+12;
-                        count++;if(ds.length>1){overlap++;if(ds[0].a.red)redWins++;else greenWins++;}
-                        if(px[k+3]<250||!(ds[0].a.red?red:green))bad++;
+                        var red=px[k]>Math.max(px[k+1],px[k+2])+12,green=px[k+1]>Math.max(px[k],px[k+2])+12;
+                        var blue=px[k+2]>Math.max(px[k],px[k+1])+12;
+                        count++;if(ds.length>1){overlap++;if(ds[0].a.wall)wallWins++;else if(ds[0].a.red)redWins++;else greenWins++;}
+                        if(ds.some(v=>v.a.wall)&&ds.some(v=>!v.a.wall)){wallOverlap++;if(!ds[0].a.wall)cellOverWall++;}
+                        if(px[k+3]<250||!(ds[0].a.wall?blue:ds[0].a.red?red:green))bad++;
                     }
-                    var answer={good:good&&!!physicalShader&&bodyCount===2&&bad===0&&outside===0&&overlap>0&&canonical===JSON.stringify(scene),state,glError,ink,bodyCount,count,bad,outside,hash,overlap,redWins,greenWins,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(px)};
+                    var answer={good:good&&!!physicalShader&&bodyCount===2&&bad===0&&outside===0&&overlap>0&&(!cfg.walls||!!wallMesh&&wallOverlap>cellOverWall&&cellOverWall>0)&&canonical===JSON.stringify(scene),state,glError,ink,bodyCount,count,bad,outside,hash,overlap,redWins,greenWins,wallWins,wallOverlap,cellOverWall,invSpan,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(px)};
+                    if(wallMesh){wallMesh.parent.removeChild(wallMesh);wallMesh.destroy();wallShader.destroy(true);wallGeom.destroy();wallBuf.destroy();}
                     if(physicalShader){P.cells.shader=P.lm3d.cell;physicalShader.destroy(true);}`);
  R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)","shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
  R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const pitch of [0,30,50]) for(const reverse of [false,true]) {const transparent=false;');
- R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,reverse,jelly:false,labels:false,skins:false');
+ R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,reverse,walls:'+wallMode+',jelly:false,labels:false,skins:false');
  R('showMass:true,noNames:false','showMass:false,noNames:true');
  R("cellPhysicsMode:'jelly',cellContours:false","cellPhysicsMode:'classic',cellContours:false");
  R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
- R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-depth-'+pitch+'-'+(reverse?'reverse':'forward');");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(wallMode?'wall-':'')+"depth-'+pitch+'-'+(reverse?'reverse':'forward');");
  R('warm<50','warm<200');
  R('var qy = ci === 0 ? 1 : ci === 1 ? 0.18 : 0;','var qy = c.id === 10 ? 1 : 0.18;');
  R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(pitch)||depthHashes.get(pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(pitch,res.hash);");

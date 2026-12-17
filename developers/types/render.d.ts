@@ -2549,6 +2549,7 @@ interface DrawRender {
     /* ---- render-pixi-gl.js (shader linking), render-pixi-glsl.js (the GLSL of the PixiJS meshes),
      * render-pixi-skin-gpu.js (the skin texture arrays and their uploads), render-pixi-world.js (the grid) ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
+    _lmGlslPhysicalWall(): LmGlslPair;
     _lmGlslCell(sphere?: boolean, physicalDepth?: boolean): LmGlslPair;
     /* #222: the GLSL functions of the sphere variants */
     _lmGlsl3d(): string;
@@ -3132,4 +3133,4 @@ interface LmWorldProjectedPoint {x:number;y:number;depth:number}
 interface LmWorldProjectedSphere {x:number;y:number;radius:number;groundY:number;depth:number}
 interface LmWorldProjectedDisc {x:number;y:number;rx:number;ry:number}
 interface LmWorldProjectionBounds {minX:number;minY:number;maxX:number;maxY:number}
-interface LmWorldProjection {readonly cx:number;readonly cy:number;readonly scale:number;readonly width:number;readonly height:number;readonly cp:number;readonly sp:number;projectY(y:number,z:number):number;sphere(x:number,y:number,radius:number,out:LmWorldProjectedSphere):LmWorldProjectedSphere;sphereDepth(x:number,y:number,s:LmWorldProjectedSphere):number;boxDepth(x:number,y:number,l:number,t:number,r:number,b:number,minZ:number,maxZ:number):number;groundDisc(x:number,y:number,radius:number,out:LmWorldProjectedDisc):LmWorldProjectedDisc;groundBounds(minZ:number,maxZ:number,out:LmWorldProjectionBounds):LmWorldProjectionBounds;project(x:number,y:number,z:number,out:LmWorldProjectedPoint):LmWorldProjectedPoint;unproject(x:number,y:number,z:number,out:{x:number;y:number}):{x:number;y:number}}
+interface LmWorldProjection {readonly cx:number;readonly cy:number;readonly scale:number;readonly width:number;readonly height:number;readonly cp:number;readonly sp:number;projectY(y:number,z:number):number;sphere(x:number,y:number,radius:number,out:LmWorldProjectedSphere):LmWorldProjectedSphere;sphereDepth(x:number,y:number,s:LmWorldProjectedSphere):number;boxDepth(x:number,y:number,l:number,t:number,r:number,b:number,minZ:number,maxZ:number):number;boxTriangles(l:number,t:number,r:number,b:number,minZ:number,maxZ:number):Float32Array;depthInvSpan(minDepth:number,maxDepth:number):number;groundDisc(x:number,y:number,radius:number,out:LmWorldProjectedDisc):LmWorldProjectedDisc;groundBounds(minZ:number,maxZ:number,out:LmWorldProjectionBounds):LmWorldProjectionBounds;project(x:number,y:number,z:number,out:LmWorldProjectedPoint):LmWorldProjectedPoint;unproject(x:number,y:number,z:number,out:{x:number;y:number}):{x:number;y:number}}

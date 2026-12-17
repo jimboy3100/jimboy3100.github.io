@@ -1211,6 +1211,29 @@
          * the composed body lit (_lmGlsl3d). A virus (w 2) uses the volumetric spiked surface
          * and its projected exterior (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
          * (the inserts below are empty). */
+        // #252: experimental opaque wall triangles. Same normalization and physical
+        // depth convention as the opt-in sphere fragment shader. No gameplay caller.
+        _lmGlslPhysicalWall(): LmGlslPair {
+            return {
+                vs: `#version 300 es
+                precision highp float;
+                in vec4 a_physicalPos;
+                uniform vec3 u_physicalWallView;
+                out float v_light;
+                void main() {
+                    gl_Position=vec4(a_physicalPos.x*u_physicalWallView.x,
+                        -a_physicalPos.y*u_physicalWallView.y,
+                        -2.0*a_physicalPos.z*u_physicalWallView.z,1.0);
+                    v_light=a_physicalPos.w;
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in float v_light;
+                uniform vec3 u_physicalWallColor;
+                out vec4 fragColor;
+                void main(){fragColor=vec4(sqrt(clamp(u_physicalWallColor*u_physicalWallColor*v_light+0.006,0.0,1.0)),1.0);}`
+            };
+        },
         _lmGlslCell(sphere?: boolean, physicalDepth?: boolean) {
             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
             // #252: explicit offline opaque-circle variant. The ordinary programs remain

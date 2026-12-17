@@ -166,4 +166,25 @@ test('physical depth ray distinguishes sphere surface from centre rank and wall 
     assert.equal(p.sphereDepth(b.x+b.radius-1,b.y,a),-Infinity);
     assert(Number.isFinite(p.sphereDepth(b.x+b.radius-1,b.y,b)));
 });
+test('physical wall triangle vertices roundtrip to actual prism corners and share bounded depth normalization',()=>{
+    const r={...h,camX:100,camY:-200,canvasWidth:1600,canvasHeight:900,scale:1};
+    for(const angle of [0,15,30,50,55]){
+        const p=r._lmWorldProjection(angle*Math.PI/180),a=p.boxTriangles(70,-240,130,-200,0,30);
+        assert.equal(a.length,144);
+        const vertices=new Set();let lo=Infinity,hi=-Infinity;
+        for(let i=0;i<a.length;i+=4){
+            const x=a[i]+p.cx,y=p.cy+p.cp*a[i+1]+p.sp*a[i+2],z=-p.sp*a[i+1]+p.cp*a[i+2];
+            const near=(v,lo,hi)=>Math.min(Math.abs(v-lo),Math.abs(v-hi))<1e-5;
+            assert(near(x,70,130)&&near(y,-240,-200)&&near(z,0,30));
+            assert(a[i+3]>0&&a[i+3]<=1);
+            vertices.add([Math.round(x),Math.round(y),Math.round(z)].join('/'));
+            lo=Math.min(lo,a[i+2]);hi=Math.max(hi,a[i+2]);
+        }
+        assert.equal(vertices.size,8);
+        const s=p.sphere(110,-210,40,{});lo=Math.min(lo,s.depth-s.radius);hi=Math.max(hi,s.depth+s.radius);
+        const inv=p.depthInvSpan(lo,hi);assert(inv>0&&.5-hi*inv>0&&.5-lo*inv<1);
+        assert.equal(p.depthInvSpan(NaN,hi),0);assert.equal(p.depthInvSpan(hi,lo),0);
+        assert.equal(p.boxTriangles(130,-240,70,-200,0,30).length,0);
+    }
+});
 console.log('Total',n,'arena checks passed');

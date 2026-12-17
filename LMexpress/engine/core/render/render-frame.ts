@@ -104,6 +104,31 @@
                     const eps=32*Number.EPSILON*Math.max(1,Math.abs(near),Math.abs(far),Math.abs(cy),Math.abs(y));
                     return near+eps>=far ? near : -Infinity;
                 },
+                // Experimental opaque prism mesh: camera-relative render-plane x/y,
+                // physical depth and face illumination. Six faces, two triangles each.
+                // All faces are emitted; depth testing, not painter order, resolves visibility.
+                boxTriangles(l:number,t:number,r:number,b:number,minZ:number,maxZ:number): Float32Array {
+                    if (![l,t,r,b,minZ,maxZ].every(Number.isFinite) || !(l<r&&t<b&&minZ<maxZ)) return new Float32Array(0);
+                    const corners = [[l,t,minZ],[r,t,minZ],[r,b,minZ],[l,b,minZ],
+                        [l,t,maxZ],[r,t,maxZ],[r,b,maxZ],[l,b,maxZ]];
+                    const faces = [[0,3,2,1,0.28],[4,5,6,7,0.95],[0,1,5,4,0.62],
+                        [1,2,6,5,0.36],[2,3,7,6,0.30],[3,0,4,7,0.52]];
+                    const out=new Float32Array(6*6*4);
+                    let i=0;
+                    for(const f of faces) for(const j of [0,1,2,0,2,3]){
+                        const q=corners[f[j]!]!,x=q[0]!,y=q[1]!,z=q[2]!;
+                        out[i++]=x-cx;out[i++]=cp*(y-cy)-sp*z;
+                        out[i++]=sp*(y-cy)+cp*z;out[i++]=f[4]!;
+                    }
+                    return out;
+                },
+                // One symmetric normalization for all opaque participants. Reserve a
+                // margin so the farthest surface never lands on the depth clear value.
+                depthInvSpan(minDepth:number,maxDepth:number):number {
+                    if(!Number.isFinite(minDepth)||!Number.isFinite(maxDepth)||minDepth>maxDepth)return 0;
+                    const extent=Math.max(Math.abs(minDepth),Math.abs(maxDepth));
+                    return 0.5/(extent+Math.max(1,extent*0.01));
+                },
                 groundDisc(x: number, y: number, radius: number, out: LmWorldProjectedDisc): LmWorldProjectedDisc {
                     out.x=x; out.y=projectY(y,0); out.rx=radius; out.ry=cp*radius;
                     return out;
