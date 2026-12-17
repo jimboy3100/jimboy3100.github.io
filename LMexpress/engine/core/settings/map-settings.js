@@ -1640,6 +1640,63 @@ function lmSyncV2GameplayPolicy() {
     return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
         defaults: defaults, rowFor: rowFor, materialize: materialize };
 }
+/* #301: all owners share one metadata document and logical counter. */
+function lmSyncV2CompositePolicy() {
+    var parts = [lmSyncV2GameplayPolicy()];
+    if (typeof lmSyncV2ThemePolicy === 'function')
+        parts.push(lmSyncV2ThemePolicy());
+    var defaults = Object.create(null);
+    for (var p of parts)
+        Object.assign(defaults, p.defaults);
+    return {
+        fit: (k, v) => parts.some(p => p.fit(k, v)),
+        defaults: defaults,
+        project: sections => {
+            var out = Object.create(null);
+            for (var p of parts) {
+                var rows = p.project(sections);
+                if (!rows)
+                    return null;
+                for (var k of Object.keys(rows)) {
+                    if (Object.prototype.hasOwnProperty.call(out, k))
+                        return null;
+                    out[k] = rows[k];
+                }
+            }
+            return out;
+        }
+    };
+}
+function lmSyncV2CommitLocal(snap, updates, explicit, legacyMaterialized) {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules)
+        return false;
+    try {
+        var policy = lmSyncV2CompositePolicy(), core = window.lmStoreRules.syncV2;
+        var before = policy.project(snap.sections), after = policy.project({ ...snap.sections, ...updates });
+        if (!before || !after)
+            return false;
+        var replica, prior = null;
+        if (snap.metadata !== null) {
+            var meta = JSON.parse(snap.metadata);
+            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica))
+                return false;
+            prior = core.read(meta.state, policy.fit);
+            if (!prior)
+                return false;
+            replica = meta.replica;
+        }
+        else {
+            var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+            replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        }
+        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit, legacyMaterialized);
+        return !!next && store.syncV2Commit(snap, updates, { v: 2, replica: replica, state: next }, policy, true);
+    }
+    catch (e) {
+        return false;
+    }
+}
 /* #301: the gameplay save owner can commit its merged bag and its revisions together.
  * The v2 transport will install this adapter; the legacy protocol never calls it. */
 function lmSyncV2SaveGameplay(view, rows) {
@@ -1651,7 +1708,7 @@ function lmSyncV2SaveGameplay(view, rows) {
         if (!snap)
             return null;
         var name = 'ogarioSettings', raw = snap.sections[name] || null;
-        var policy = lmSyncV2GameplayPolicy(), core = window.lmStoreRules.syncV2;
+        var policy = lmSyncV2GameplayPolicy();
         var before = policy.project(snap.sections);
         if (!before)
             return null;
@@ -1697,29 +1754,93 @@ function lmSyncV2SaveGameplay(view, rows) {
         for (var key of Object.keys(rows))
             if (JSON.stringify(bag[key]) !== rows[key])
                 w.kept = true;
-        var after = policy.project({ ...snap.sections, [name]: w.text });
-        if (!after)
-            return null;
-        var replica, prior = null;
-        if (snap.metadata !== null) {
-            var meta = JSON.parse(snap.metadata);
-            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica))
-                return null;
-            prior = core.read(meta.state, policy.fit);
-            if (!prior)
-                return null;
-            replica = meta.replica;
-        }
-        else {
-            var bytes = window.crypto.getRandomValues(new Uint8Array(16));
-            replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-        }
-        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit);
-        if (!next || !store.syncV2Commit(snap, { [name]: w.text }, { v: 2, replica: replica, state: next }, policy, true))
+        if (!lmSyncV2CommitLocal(snap, { [name]: w.text }, explicit))
             return null;
         return w;
     }
     catch (e) {
+        return null;
+    }
+}
+/* #301: opt-in theme save adapter, installed with v2 only. The existing HUD
+ * owner owns its separate raw keys and rolls them back on a refused document commit. */
+function lmSyncV2SaveTheme(view, rows, keep) {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules)
+        return null;
+    var undo = null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var name = 'ogarioThemeSettings', raw = snap.sections[name] || null;
+        var policy = lmSyncV2ThemePolicy(), before = policy.project(snap.sections);
+        if (!before)
+            return null;
+        var w = lmBagText(name, raw, view, rows);
+        var updates = Object.create(null);
+        var plan = { sections: snap.sections, updates: updates };
+        if (w.text === null) {
+            undo = keep(plan);
+            if (Object.keys(updates).length && !lmSyncV2CommitLocal(snap, updates, [])) {
+                undo();
+                return null;
+            }
+            return w;
+        }
+        var seen = _lmBagSeen[name], explicit = [], materialized = [];
+        var local = policy.project({ [name]: JSON.stringify(view) });
+        var merged = policy.project({ [name]: w.text });
+        if (!local || !merged)
+            return null;
+        var groupRows = Object.create(null), changed = new Set();
+        for (var k of Object.keys(rows)) {
+            var row = policy.rowFor(k);
+            if (!row)
+                continue;
+            if (lmBagTouched(name, k) && explicit.indexOf(row) < 0)
+                explicit.push(row);
+            if (!seen || lmBagMine(seen, rows, k))
+                changed.add(row);
+        }
+        for (var group of ['theme.namesFont', 'theme.massFont', 'theme.sectorsFont', 'theme.hudFont', 'theme.miniMapFont', 'theme.miniMapNickFont', 'theme.miniMapWidth']) {
+            var value = changed.has(group) ? local[group] : before[group] || merged[group];
+            if (value !== undefined)
+                groupRows[group] = { stamp: null, value: value };
+        }
+        var normalized = policy.materialize(w.text, { v: 2, rows: groupRows }, Object.keys(groupRows));
+        if (normalized === null)
+            return null;
+        w.text = normalized;
+        var bag = JSON.parse(normalized);
+        if (w.obj)
+            for (var key of Object.keys(w.obj)) {
+                if (Object.prototype.hasOwnProperty.call(bag, key))
+                    w.obj[key] = bag[key];
+                else
+                    delete w.obj[key];
+            }
+        for (var key of Object.keys(rows))
+            if (JSON.stringify(bag[key]) !== rows[key])
+                w.kept = true;
+        var after = policy.project({ [name]: w.text });
+        if (!after)
+            return null;
+        /* A loaded inherited value is not a new edit when the first save materializes it. */
+        for (var key of Object.keys(after))
+            if (before[key] === undefined && !changed.has(key))
+                materialized.push(key);
+        undo = keep(plan);
+        updates[name] = w.text;
+        if (!lmSyncV2CommitLocal(snap, updates, explicit, materialized)) {
+            undo();
+            return null;
+        }
+        return w;
+    }
+    catch (e) {
+        if (undo)
+            undo();
         return null;
     }
 }

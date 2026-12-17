@@ -4891,7 +4891,11 @@ if (groups.on()) {
         };
         w['window'] = w; const c = vm.createContext(w);
         for (const f of files) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', f), 'utf8'), c, { filename: f });
+        vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), c);
+        vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), c);
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/settings/settings-theme.js'), c);
         const run = (s: string) => vm.runInContext(s, c);
+        run("LM.settings.syncV2SaveTheme = lmSyncV2SaveTheme; var _testThemeRaw = lmStore.syncV2Snapshot().sections.ogarioThemeSettings; var _testThemeBag = JSON.parse(_testThemeRaw || '{}'); for (var k of Object.keys(_testThemeBag)) lmThemeWrite(k,_testThemeBag[k]); lmThemeInherit(_testThemeBag,defaultSettings); Settings._lmHudFold(); Settings._lmThemeLoadPending=false; lmBagLoad('ogarioThemeSettings', _testThemeRaw, lmBagRows(defaultSettings), _testThemeBag);");
         run("LM.settings.syncV2SaveGameplay = lmSyncV2SaveGameplay; var _testRaw = lmStore.syncV2Snapshot().sections.ogarioSettings; var _testBag = JSON.parse(_testRaw || '{}'); for (var k of Object.keys(_testBag)) lmSettingWrite(k, _testBag[k], 'load'); lmBagLoad('ogarioSettings', _testRaw, lmBagRows(lmSettingsUserView()), _testBag);");
         return { w, run, snap: () => run('lmStore.syncV2Snapshot()') as Snap,
             save: () => run("application.saveSettings(defaultmapsettings,'ogarioSettings')"),
@@ -4947,6 +4951,51 @@ if (groups.on()) {
     d.save();
     check('#301 refused actual save retains durable bytes and pending user change for retry',
         failed && same && settings(d.snap())['customSkins'] === false);
+    const t = open(), theme = (s: Snap): Record<string, unknown> => JSON.parse(s.sections['ogarioThemeSettings'] || '{}');
+    const tSave = () => t.run('Settings.saveThemeSettings()');
+    const tSet = (k: string, v: unknown) => t.run('lmThemeWrite('+J(k)+','+J(v)+')');
+    const gameRows = J(meta(t.snap()).rows);
+    tSave(); const themeDefaults = t.snap();
+    check('#301 composite policy: first theme defaults do not replace gameplay revisions or get new stamps',
+        J(meta(themeDefaults).rows) === gameRows && theme(themeDefaults)['mainColor'] === '#651fff');
+    const u = open();
+    tSet('mainColor','#123456'); tSave(); const color = t.snap();
+    u.run("lmThemeWrite('bgColor','#345678'); Settings.saveThemeSettings()");
+    const colors = u.snap();
+    check('#301 independent theme changes merge across stale tabs with existing gameplay revisions',
+        theme(colors)['mainColor'] === '#123456' && theme(colors)['bgColor'] === '#345678' &&
+        J(meta(colors).rows['theme.mainColor']) === J(meta(color).rows['theme.mainColor']) &&
+        J(meta(colors).rows['settings.customSkins']) === J(meta(themeDefaults).rows['settings.customSkins']));
+    u.set('fpsLimit',90); u.save();
+    const mixed = u.snap();
+    check('#301 gameplay save after a theme save preserves theme register revisions',
+        settings(mixed)['fpsLimit'] === 90 && J(meta(mixed).rows['theme.bgColor']) === J(meta(colors).rows['theme.bgColor']));
+    u.run("lmThemeWrite('namesFont','roboto'); lmThemeWrite('namesFontFamily','Ubuntu'); lmThemeWrite('namesFontWeight',700); lmThemeWrite('miniMapWidth',300); Settings.saveThemeSettings()");
+    const grouped = u.snap(), gTheme = theme(grouped);
+    check('#301 theme font and minimap derivatives follow canonical selected values',
+        gTheme['namesFont'] === 'roboto' && gTheme['namesFontFamily'] === 'Roboto' && gTheme['namesFontWeight'] === 400 &&
+        gTheme['miniMapWidth'] === 300 && gTheme['miniMapTop'] === 30 &&
+        meta(grouped).rows['theme.namesFont']?.value === '"roboto"' && !meta(grouped).rows['theme.namesFontFamily'] &&
+        !meta(grouped).rows['theme.miniMapTop']);
+    const tp = u.run('lmSyncV2ThemePolicy()') as Policy;
+    check('#301 theme policy rejects unknown keys, invalid colors, derived and separate HUD resource rows',
+        !tp.fit('theme.mainColor','"bad css;"') && !tp.fit('theme.namesFont','"made-up"') &&
+        !tp.fit('theme.namesFontWeight','700') && !tp.fit('theme.hudLeaderboardTitle','"test"') &&
+        !tp.fit('theme.customBackground','"https://example.invalid/x"') && !tp.fit('theme.future','true'));
+    const bytes = physical.getItem('lmStore'), rawHud = u.snap().sections['leadbtext'];
+    u.run("lmThemeWrite('hudLeaderboardTitle','Local title'); lmThemeWrite('mainColor','#abcdef')");
+    refuse = true; let themeFailed = false;
+    try { u.run('Settings.saveThemeSettings()'); } catch (e) { themeFailed = true; }
+    refuse = false;
+    check('#301 actual theme owner leaves its HUD mirror unchanged on refused atomic commit',
+        themeFailed && u.snap().sections['leadbtext'] === rawHud && physical.getItem('lmStore') === bytes);
+    u.run('Settings.saveThemeSettings()');
+    check('#301 theme retry keeps local HUD title and commits only supported revision rows',
+        u.snap().sections['leadbtext'] === 'Local title' && theme(u.snap())['mainColor'] === '#abcdef' &&
+        !meta(u.snap()).rows['theme.hudLeaderboardTitle']);
+    const preview = physical.getItem('lmStore');
+    u.run("Settings._lmThemeSaveGate = () => false; lmThemeWrite('mainColor','#fefefe'); Settings.saveThemeSettings()");
+    check('#301 theme preview gate prevents value and metadata writes', physical.getItem('lmStore') === preview);
 }
 /* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
 if (groups.on()) {

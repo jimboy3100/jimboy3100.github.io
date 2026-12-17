@@ -182,7 +182,8 @@
         return e;
     };
     /* Language stays in raw localStorage for pre-store boot and extension readers. */
-    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'];
+    var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
+    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD);
     class LmStoreDoc {
         constructor(docKey, area, specs, families) {
             /* the sections in the document: their text (json: JSON text, text: the string itself) */
@@ -676,7 +677,7 @@
                 var keys = Object.keys(updates), canonical = Object.create(null);
                 for (var k of keys) {
                     var v = updates[k];
-                    if (LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
+                    if ((!local && LM_SYNC_V2_HUD.indexOf(k) >= 0) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
                         (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v))))
                         return false;
                     if (v !== null && this.rules[k] && !this.rules[k](this.spec(k).kind === 'json' ? JSON.parse(v) : v))
@@ -1045,7 +1046,7 @@
             };
             /* Compare durable canonical rows, not a save's live snapshot.
              * Missing first-save provenance is legacy, not a new edit. */
-            var capture = function (state, replica, before, after, fit, defaults, explicit) {
+            var capture = function (state, replica, before, after, fit, defaults, explicit, legacyMaterialized) {
                 var old = seed(before, fit), next = seed(after, fit);
                 var out = state === null ? make() : read(state, fit);
                 if (!old || !next || !out || !idOk(replica))
@@ -1082,6 +1083,10 @@
                         }
                         if (nv === def && !chosen)
                             continue;
+                        if (!chosen && legacyMaterialized && legacyMaterialized.indexOf(k) >= 0) {
+                            out.rows[k] = now;
+                            continue;
+                        }
                     }
                     changes[k] = nv === undefined ? null : nv;
                 }

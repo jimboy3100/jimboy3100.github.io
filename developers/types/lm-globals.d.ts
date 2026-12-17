@@ -99,6 +99,7 @@ interface LmSyncRegister { stamp: LmSyncStamp | null; value: string | null; }
 interface LmSyncState { v: 2; rows: Record<string, LmSyncRegister>; }
 /* #301: the durable value/metadata snapshot, not an export or a wire payload. */
 interface LmSyncStorageSnapshot { sections: Record<string, string | null>; metadata: string | null; }
+interface LmSyncHudPlan { sections: Readonly<Record<string, string | null>>; updates: Record<string, string | null>; }
 interface LmSyncStorageMeta { v: 2; replica: string; state: LmSyncState; }
 interface LmSyncStoragePolicy {
     fit: LmSyncValueCheck;
@@ -120,7 +121,7 @@ interface LmSyncMergeCore {
     seed(values: Readonly<Record<string, string>>, fit: LmSyncValueCheck): LmSyncState | null;
     edit(state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>, fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null;
     merge(local: LmSyncState, remote: LmSyncState, fit: LmSyncValueCheck): LmSyncMergeResult | null;
-    capture(state: LmSyncState | null, replica: string, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>, fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[]): LmSyncState | null;
+    capture(state: LmSyncState | null, replica: string, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>, fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[], legacyMaterialized?: readonly string[]): LmSyncState | null;
 }
 interface LmStoreRules {
     readonly syncV2: LmSyncMergeCore;
