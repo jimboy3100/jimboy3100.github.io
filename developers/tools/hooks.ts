@@ -46,12 +46,12 @@ const MERGE_DRIVER = { key: 'merge.ours.driver', value: 'true', nameKey: 'merge.
 /* the whole-file knowledge indexes that also resolve merge=ours (generated.js checks the set) and that the
    post-merge / post-rewrite build writes again after the TypeScript outputs, in this order: the source index
    with build-typescript.js --write (run: null), the project pages with build-public-versions.cjs, and the
-   repository index last, because it hashes every tracked file */
+   optional repository index (run: null), refreshed explicitly rather than on every change. */
 const KNOWLEDGE_REBUILDS: ReadonlyArray<{ output: string; run: readonly string[] | null }> = [
     { output: 'knowledge/source-index.json', run: null },
     { output: 'knowledge/ts-source-maps.json', run: null },
     { output: 'knowledge/project-pages.json', run: ['developers/website/build-public-versions.cjs'] },
-    { output: 'knowledge/repository-index.json', run: ['developers/tools/build-typescript.js', '--write-repository-knowledge'] },
+    { output: 'knowledge/repository-index.json', run: null }, // optional catalog: refresh explicitly before release
 ];
 const MANIFEST = 'developers/typescript.sources.json';
 
@@ -354,7 +354,7 @@ async function preCommit(root: string): Promise<number> {
     const unstaged = new Set(git(root, ['diff', '--name-only', '-z']).out.split('\0').filter(Boolean));
     const partial = files.filter((f) => unstaged.has(f));
     const repoSteps: Array<Promise<StepResult>> = [
-        toolStep(root, 'generated.js --base HEAD (generated outputs and eol=lf attributes)', 'developers/tests/generated.js', ['--base', 'HEAD'])
+        toolStep(root, 'generated.js --base HEAD (generated outputs and eol=lf attributes)', 'developers/tests/generated.js', ['--base', 'HEAD', '--routine'])
     ];
     const results = [await syntaxStep(root, files), classicPairStep(root, files), ...(await Promise.all(repoSteps))];
     for (const r of results) report(r);
@@ -640,7 +640,7 @@ async function prepare(root: string, args: string[]): Promise<number> {
     if (has('setting-knowledge')) await run('developers/website/build-setting-knowledge.cjs');
     if (has('test-index')) await run('developers/tools/verify.js', ['--write-docs']);
     if (has('changelog-releases')) console.log('NOTE release history changed: follow developers/RELEASE.md for changelog regeneration.');
-    if (changed.length) await run('developers/tools/build-typescript.js', ['--write-repository-knowledge']);
+
     for (const test of plannedTests) await run(test.file, test.params, false);
     if (!tests.length) console.log('Focused tests: choose 1?3 using node developers/tools/verify.js --changed --base ' + ref + ' --dry, or supply --test <name>.');
     console.log('prepare: ' + count + ' step(s) ' + (dry ? 'planned; generated changes may activate downstream steps' : 'completed (' + (Date.now() - t0) + ' ms)') +
@@ -699,7 +699,7 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     }
     for (const k of KNOWLEDGE_REBUILDS) {
         if (!k.run || !fs.existsSync(path.join(root, k.run[0] || ''))) continue;
-        if (!needs(k.run[0] || '', k.output === 'knowledge/repository-index.json' ? ['--check-repository-knowledge'] : undefined)) {
+        if (!needs(k.run[0] || '')) {
             console.log('-    ' + k.output + ': inputs and outputs unchanged');
             continue;
         }
@@ -710,7 +710,7 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
         else warnings.push(k.output + ' not rebuilt (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); run node ' + k.run.join(' '));
     }
     if (fs.existsSync(path.join(root, 'developers/tests/generated.js'))) {
-        const g = await runNode(root, [path.join(root, 'developers/tests/generated.js'), '--base', base || 'HEAD']);
+        const g = await runNode(root, [path.join(root, 'developers/tests/generated.js'), '--base', base || 'HEAD', '--routine']);
         if (g.status !== 0) {
             const fails = g.out.split('\n').filter((l) => /^(?:FAIL|STALE)\b/.test(l) || /^\s+(?:Do not|run|fix)\b/i.test(l));
             warnings.push('stale generated outputs (generated.js --base ' + (base || 'HEAD') + '):\n       ' + (fails.join('\n       ') || g.out.trim().split('\n').slice(-6).join('\n       ')));

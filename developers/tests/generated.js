@@ -15,7 +15,7 @@
  * them; a generator with history "full" (changelog-releases) is skipped in a shallow clone.
  * Every run also rehashes the hash ledger (fixtures/generated-hashes.json, written by both TypeScript builders'
  * --write) and runs the full compile of any generator with a row that no longer matches (TS-03).
- * node developers/tests/generated.js [--all] [--base <ref>] */
+ * node developers/tests/generated.js [--all] [--base <ref>] [--routine (hooks only)] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const assert = require("node:assert/strict");
@@ -34,6 +34,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'generated.json'), 'utf8'));
 const argv = process.argv.slice(2);
 const all = argv.indexOf('--all') !== -1;
+const routine = !all && argv.includes('--routine');
 const base = argv.indexOf('--base') !== -1 ? argv[argv.indexOf('--base') + 1] : 'origin/master';
 const t0 = Date.now();
 let fail = 0;
@@ -153,6 +154,7 @@ const changed = observed && !observed.fallback ? observed : null;
 const checkerFixtures = changed === null || changed.some(p => /^(?:developers\/tools\/|developers\/tests\/(?:generated\.[cm]?[jt]s|lib\/)|developers\/tsconfig|developers\/types\/|developers\/package(?:-lock)?\.json|developers\/tests\/fixtures\/generated\.json)/.test(p));
 if (!checkerFixtures)
     console.log('-    synthetic TypeScript checker fixtures: tooling unchanged (full run: --all)');
+const toolFixtures = !routine || checkerFixtures || changed.some(p => /^developers\/(?:website|audit|loader|hooks)\//.test(p) || p === '.gitattributes');
 if (observed && observed.fallback)
     console.log('-    no merge base with ' + base + ': every generator runs');
 const safeRel = (p) => !!p && !p.includes('\\') && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p) &&
@@ -249,7 +251,12 @@ catch (err) {
     check('userscript outputs carry the GENERATED marker after ==/UserScript==', false, err instanceof Error ? err.message : String(err));
 }
 facts.save();
-const runs = plan.checks.map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason }));
+/* Supplemental discovery catalog: refresh before release, not after every edit.
+ * Changed catalog outputs, missing outputs and incomplete inventories still fail closed. */
+const runs = plan.checks
+    .filter(c => !(routine && changed !== null && c.owner.id === 'repository-knowledge' &&
+    c.reason === 'changed' && !changed.includes('knowledge/repository-index.json')))
+    .map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason }));
 for (const [g, keys] of escalated) {
     const run = runs.find((r) => r.owner === g);
     if (run)
@@ -260,8 +267,13 @@ for (const [g, keys] of escalated) {
 const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped)
     console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
-for (const g of cfg.generators)
-    if (!planned.has(g) && !plan.skipped.includes(g))
+const unchanged = cfg.generators.filter(g => !planned.has(g) && !plan.skipped.includes(g));
+if (routine) {
+    if (unchanged.length)
+        console.log('-    ' + unchanged.length + ' generators unchanged or deferred (explicit --all checks all)');
+}
+else
+    for (const g of unchanged)
         console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 async function verifyRemaining() {
     const compared = new Map();
@@ -680,13 +692,14 @@ async function verifyRemaining() {
         assert.throws(() => api.parseLedger('{"version":2,"rows":[]}'), /expected/);
         assert.equal(api.lfSha256('a\r\nb\n'), api.lfSha256('a\nb\n'));
     }
-    try {
-        assertLedgerContracts();
-        check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
-    }
-    catch (err) {
-        check('hash ledger contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
+    if (toolFixtures)
+        try {
+            assertLedgerContracts();
+            check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
+        }
+        catch (err) {
+            check('hash ledger contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
     /* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */
     function assertPublicationContracts() {
         const { publishSnapshot } = require('../tools/publish-snapshot.js');
@@ -727,13 +740,14 @@ async function verifyRemaining() {
             fs.rmSync(root, { recursive: true, force: true });
         }
     }
-    try {
-        assertPublicationContracts();
-        check('shared publication snapshot contracts pass', true);
-    }
-    catch (err) {
-        check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
+    if (toolFixtures)
+        try {
+            assertPublicationContracts();
+            check('shared publication snapshot contracts pass', true);
+        }
+        catch (err) {
+            check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
     /* the fail-closed audit of the two browser compiler projects (#114 AB), on synthetic fixtures in a temporary
      * directory: effective (--showConfig) options, explicit against resolved roots, required declarations,
      * mandatory probes project */
@@ -1028,13 +1042,14 @@ async function verifyRemaining() {
         catch (err) {
             check('browser compiler configuration audit contracts pass', false, err instanceof Error ? err.message : String(err));
         }
-    try {
-        assertInlineCompositionContracts();
-        check('inline classic region composer contracts pass', true);
-    }
-    catch (err) {
-        check('inline classic region composer contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
+    if (toolFixtures)
+        try {
+            assertInlineCompositionContracts();
+            check('inline classic region composer contracts pass', true);
+        }
+        catch (err) {
+            check('inline classic region composer contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
     try {
         assertPublicVersionContracts();
         check('public-site references carry no ?v= (a ?v= fails)', true);
@@ -1042,33 +1057,36 @@ async function verifyRemaining() {
     catch (err) {
         check('public-site references carry no ?v= (a ?v= fails)', false, err instanceof Error ? err.message : String(err));
     }
-    try {
-        assertKnowledgeCatalogContracts();
-        check('public knowledge extraction, bounds and cache integrity contracts pass', true);
-    }
-    catch (err) {
-        check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
-    try {
-        assertGeneratedPlanContracts();
-        check('generated plan, command key and snapshot merge contracts pass', true);
-    }
-    catch (err) {
-        check('generated plan, command key and snapshot merge contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
-    try {
-        const { mirrorText } = require('../tools/build-typescript.js');
-        const kept = '// ==UserScript== \n// @name Old \n// ==/UserScript== \n';
-        const canonical = '// ==UserScript==\n// @name New\n// ==/UserScript==\n// GENERATED by x\nrun();\n';
-        assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js' }, canonical), canonical);
-        assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, canonical), kept + '// GENERATED by x\nrun();\n');
-        assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: '// @name Old\n' }, canonical), /metadata/);
-        assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, 'run();\n'), /metadata/);
-        check('compatibility mirror metadata block contracts pass', true);
-    }
-    catch (err) {
-        check('compatibility mirror metadata block contracts pass', false, err instanceof Error ? err.message : String(err));
-    }
+    if (toolFixtures)
+        try {
+            assertKnowledgeCatalogContracts();
+            check('public knowledge extraction, bounds and cache integrity contracts pass', true);
+        }
+        catch (err) {
+            check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
+    if (toolFixtures)
+        try {
+            assertGeneratedPlanContracts();
+            check('generated plan, command key and snapshot merge contracts pass', true);
+        }
+        catch (err) {
+            check('generated plan, command key and snapshot merge contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
+    if (toolFixtures)
+        try {
+            const { mirrorText } = require('../tools/build-typescript.js');
+            const kept = '// ==UserScript== \n// @name Old \n// ==/UserScript== \n';
+            const canonical = '// ==UserScript==\n// @name New\n// ==/UserScript==\n// GENERATED by x\nrun();\n';
+            assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js' }, canonical), canonical);
+            assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, canonical), kept + '// GENERATED by x\nrun();\n');
+            assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: '// @name Old\n' }, canonical), /metadata/);
+            assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, 'run();\n'), /metadata/);
+            check('compatibility mirror metadata block contracts pass', true);
+        }
+        catch (err) {
+            check('compatibility mirror metadata block contracts pass', false, err instanceof Error ? err.message : String(err));
+        }
     const hooksApi = require('../tools/hooks.js');
     /* Knowledge merges: every knowledge index that keeps our side in a merge is an output of fixtures/generated.json
      * (so this guard still compares it with its generator) and the repository index is rebuilt last. Then a throw-away
@@ -1083,7 +1101,7 @@ async function verifyRemaining() {
         for (const k of rebuilds)
             if (k.run)
                 assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
-        assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+        assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the optional repository index is registered last');
         if (!runFixture)
             return; // the live registry checks above still run
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
@@ -1161,7 +1179,7 @@ async function verifyRemaining() {
         }
     }
     try {
-        const mergeFixture = checkerFixtures || changed === null || changed.some(p => /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
+        const mergeFixture = toolFixtures || changed === null || changed.some(p => /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
         assertKnowledgeMergeContracts(mergeFixture);
         check(mergeFixture ? 'knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts' :
             'knowledge index registration and rebuild order (synthetic merge fixture unchanged)', true);

@@ -14,7 +14,7 @@
  * them; a generator with history "full" (changelog-releases) is skipped in a shallow clone.
  * Every run also rehashes the hash ledger (fixtures/generated-hashes.json, written by both TypeScript builders'
  * --write) and runs the full compile of any generator with a row that no longer matches (TS-03).
- * node developers/tests/generated.js [--all] [--base <ref>] */
+ * node developers/tests/generated.js [--all] [--base <ref>] [--routine (hooks only)] */
 'use strict';
 import assert = require('node:assert/strict');
 import cp = require('child_process');
@@ -81,6 +81,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'generated.json'), 'utf8')) as GeneratedFixture;
 const argv = process.argv.slice(2);
 const all = argv.indexOf('--all') !== -1;
+const routine = !all && argv.includes('--routine');
 const base = argv.indexOf('--base') !== -1 ? argv[argv.indexOf('--base') + 1] : 'origin/master';
 const t0 = Date.now();
 let fail = 0;
@@ -186,6 +187,7 @@ const changed = observed && !observed.fallback ? observed : null;
 const checkerFixtures = changed === null || changed.some(p =>
     /^(?:developers\/tools\/|developers\/tests\/(?:generated\.[cm]?[jt]s|lib\/)|developers\/tsconfig|developers\/types\/|developers\/package(?:-lock)?\.json|developers\/tests\/fixtures\/generated\.json)/.test(p));
 if (!checkerFixtures) console.log('-    synthetic TypeScript checker fixtures: tooling unchanged (full run: --all)');
+const toolFixtures = !routine || checkerFixtures || changed!.some(p => /^developers\/(?:website|audit|loader|hooks)\//.test(p) || p === '.gitattributes');
 if (observed && observed.fallback) console.log('-    no merge base with ' + base + ': every generator runs');
 const safeRel = (p: string): boolean => !!p && !p.includes('\\') && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p) &&
     p.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
@@ -276,7 +278,12 @@ try {
 facts.save();
 
 interface PlannedRun { owner: GeneratorEntry; hit: string[]; reason: string }
-const runs: PlannedRun[] = plan.checks.map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason as string }));
+/* Supplemental discovery catalog: refresh before release, not after every edit.
+ * Changed catalog outputs, missing outputs and incomplete inventories still fail closed. */
+const runs: PlannedRun[] = plan.checks
+    .filter(c => !(routine && changed !== null && c.owner.id === 'repository-knowledge' &&
+        c.reason === 'changed' && !changed.includes('knowledge/repository-index.json')))
+    .map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason as string }));
 for (const [g, keys] of escalated) {
     const run = runs.find((r) => r.owner === g);
     if (run) run.reason += ', ledger mismatch';
@@ -284,7 +291,10 @@ for (const [g, keys] of escalated) {
 }
 const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped) console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
-for (const g of cfg.generators) if (!planned.has(g) && !plan.skipped.includes(g)) console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
+const unchanged = cfg.generators.filter(g => !planned.has(g) && !plan.skipped.includes(g));
+if (routine) {
+    if (unchanged.length) console.log('-    ' + unchanged.length + ' generators unchanged or deferred (explicit --all checks all)');
+} else for (const g of unchanged) console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 interface CompareResult { status: number | null; said: string; ms: number }
 async function verifyRemaining(): Promise<void> {
 const compared = new Map<string, CompareResult>();
@@ -731,7 +741,7 @@ function assertLedgerContracts(): void {
     assert.throws(() => api.parseLedger('{"version":2,"rows":[]}'), /expected/);
     assert.equal(api.lfSha256('a\r\nb\n'), api.lfSha256('a\nb\n'));
 }
-try {
+if (toolFixtures) try {
     assertLedgerContracts();
     check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
 } catch (err: unknown) {
@@ -782,7 +792,7 @@ function assertPublicationContracts(): void {
         fs.rmSync(root, { recursive: true, force: true });
     }
 }
-try {
+if (toolFixtures) try {
     assertPublicationContracts();
     check('shared publication snapshot contracts pass', true);
 } catch (err: unknown) {
@@ -1085,7 +1095,7 @@ if (checkerFixtures) try {
 } catch (err: unknown) {
     check('browser compiler configuration audit contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (toolFixtures) try {
     assertInlineCompositionContracts();
     check('inline classic region composer contracts pass', true);
 } catch (err: unknown) {
@@ -1097,19 +1107,19 @@ try {
 } catch (err: unknown) {
     check('public-site references carry no ?v= (a ?v= fails)', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (toolFixtures) try {
     assertKnowledgeCatalogContracts();
     check('public knowledge extraction, bounds and cache integrity contracts pass', true);
 } catch (err: unknown) {
     check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (toolFixtures) try {
     assertGeneratedPlanContracts();
     check('generated plan, command key and snapshot merge contracts pass', true);
 } catch (err: unknown) {
     check('generated plan, command key and snapshot merge contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (toolFixtures) try {
     /* a compatibility mirror with its own metadata block: that block byte for byte, then the canonical script */
     type MirrorTextFn = (m: { from: string; to: string; header?: string }, canonical: string) => string;
     const { mirrorText } = require('../tools/build-typescript.js') as { mirrorText: MirrorTextFn };
@@ -1138,7 +1148,7 @@ function assertKnowledgeMergeContracts(runFixture: boolean): void {
     const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
     for (const k of rebuilds) assert.ok(outputs.has(k.output), k.output + ' is no output of developers/tests/fixtures/generated.json');
     for (const k of rebuilds) if (k.run) assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
-    assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+    assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the optional repository index is registered last');
     if (!runFixture) return; // the live registry checks above still run
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
     /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
@@ -1192,7 +1202,7 @@ function assertKnowledgeMergeContracts(runFixture: boolean): void {
     }
 }
 try {
-    const mergeFixture = checkerFixtures || changed === null || changed.some(p =>
+    const mergeFixture = toolFixtures || changed === null || changed.some(p =>
         /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
     assertKnowledgeMergeContracts(mergeFixture);
     check(mergeFixture ? 'knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts' :
