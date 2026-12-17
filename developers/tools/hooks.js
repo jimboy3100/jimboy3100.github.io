@@ -14,7 +14,9 @@
  * install also defines the local merge driver "ours" (merge.ours.driver = true) that .gitattributes gives the
  * generated outputs (merge=ours): a merge, rebase or cherry-pick keeps our side of them instead of writing
  * conflict markers; uninstall removes it again.
- *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
+ *   post-merge: a clean, proven fast-forward to the exact origin/master snapshot checks the complete
+ *     TypeScript hash ledger and retains committed outputs. Other merges and post-rewrite (rebase;
+ *     an amend is left alone) run the incremental build of the merged sources,
  *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, then the
  *     affected knowledge indexes (KNOWLEDGE_REBUILDS), skipping unchanged generator inputs/outputs, and generated.js --base
  *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
@@ -728,6 +730,76 @@ async function prepare(root, args) {
 /* ---------- post-merge, post-rewrite ---------- */
 /* After git merged (the generated outputs kept our side): the incremental build writes them from the merged
    sources, then generated.js reports any other stale output. Only warnings: the exit code is always 0. */
+/* A downloaded, committed master snapshot does not need to be generated again merely
+ * because Git moved HEAD to it. This is intentionally NOT a compiler-parity proof:
+ * it relies on the upstream integration/release checks and checks local integrity.
+ * The reflog must prove the actual operation was a fast-forward, not just ancestry;
+ * a newly made merge commit can also have ORIG_HEAD as an ancestor. Any uncertainty
+ * retains the existing rebuild, including manual post-merge invocations and rebases. */
+function cleanMasterFastForward(root, squash) {
+    if (squash !== '0')
+        return null;
+    const refs = git(root, ['rev-parse', 'HEAD', 'ORIG_HEAD', 'refs/remotes/origin/master']);
+    if (refs.status !== 0)
+        return null;
+    const [head, before, master] = refs.out.trim().split(/\r?\n/);
+    if (!head || !before || head === before || head !== master)
+        return null;
+    const log = git(root, ['reflog', '-2', '--format=%H%x00%gs', 'HEAD']);
+    if (log.status !== 0)
+        return null;
+    const [latest, previous] = log.out.trim().split(/\r?\n/);
+    if (!latest || !previous)
+        return null;
+    const [newHead, action] = latest.split('\0');
+    if (newHead !== head || previous.split('\0')[0] !== before ||
+        !action || !/: Fast-forward$/i.test(action))
+        return null;
+    if (git(root, ['merge-base', '--is-ancestor', before, head]).status !== 0)
+        return null;
+    const tracked = git(root, ['ls-files', '-v', '-z']);
+    /* Git status can hide assume-unchanged or skip-worktree paths. Do not trust
+     * those checkouts (including sparse checkouts) for the lightweight path. */
+    if (tracked.status !== 0 || !tracked.out ||
+        tracked.out.split('\0').filter(Boolean).some(line => !line.startsWith('H ')))
+        return null;
+    const clean = git(root, ['-c', 'core.fsmonitor=false', 'status', '--porcelain=v1', '-z',
+        '--untracked-files=normal', '--ignore-submodules=none']);
+    return clean.status === 0 && !clean.out ? head : null;
+}
+function masterSnapshotLedger(root) {
+    try {
+        const bt = require('./build-typescript');
+        const nt = require('./build-node-typescript');
+        const rows = bt.readLedger(root);
+        const expected = [...bt.classicLedgerEntries(bt.manifest()), ...nt.nodeLedgerEntries()];
+        const key = (r) => JSON.stringify([r.builder, r.owner, r.source, r.output, r.region ?? null]);
+        const actual = new Set(rows.map(key));
+        if (!expected.length || rows.length !== expected.length || expected.some(r => !actual.has(key(r))))
+            return null;
+        return bt.verifyLedger(rows, bt.ledgerDigest(root)).length === 0 ? rows.length : null;
+    }
+    catch (_) {
+        return null;
+    }
+}
+function retainFastForwardSnapshot(root, squash) {
+    const start = Date.now();
+    const head = cleanMasterFastForward(root, squash);
+    if (!head)
+        return false;
+    const rows = masterSnapshotLedger(root);
+    /* Recheck the checkout after reading the ledger so a concurrent edit or ref
+     * movement cannot turn a verified snapshot into an unverified fast path. */
+    if (rows === null || cleanMasterFastForward(root, squash) !== head) {
+        console.log('post-merge: master snapshot integrity uncertain; rebuilding');
+        return false;
+    }
+    console.log('post-merge: clean fast-forward to origin/master ' + head.slice(0, 12) +
+        '; ' + rows + ' source/output hash pairs matched; committed outputs retained (' +
+        (Date.now() - start) + ' ms)');
+    return true;
+}
 async function rebuildAfter(root, what) {
     const t0 = Date.now();
     const base = git(root, ['rev-parse', '-q', '--verify', 'ORIG_HEAD^{commit}']).status === 0 ? 'ORIG_HEAD' : null;
@@ -832,13 +904,13 @@ async function main(argv) {
     if (cmd === 'prepare')
         return prepare(root, argv.slice(1));
     if (cmd === 'post-merge')
-        return rebuildAfter(root, 'post-merge');
+        return retainFastForwardSnapshot(root, argv[1]) ? 0 : rebuildAfter(root, 'post-merge');
     if (cmd === 'post-rewrite')
         return argv[1] === 'rebase' ? rebuildAfter(root, 'post-rewrite (rebase)') : 0;
     console.error(USAGE);
     return 2;
 }
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests, cleanMasterFastForward, masterSnapshotLedger };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {

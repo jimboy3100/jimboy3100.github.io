@@ -143,6 +143,14 @@ full, an incremental and a `--changed` build of a checkout copy byte for byte. `
 `--write --changed <ref>` also takes a source unchanged since `<ref>` (and, for the Node build, a whole project
 whose program files did not change) from its committed output when `generated-hashes.json` still matches it.
 
+Clean fast-forward synchronization to the exact committed origin/master snapshot uses a
+lightweight local integrity path: the actual Git reflog transition, ancestry, ordinary index
+flags, clean checkout and complete source/output hash ledger must agree. It retains the
+committed generated files rather than compiling them again. This relies on upstream
+integration verification; matching hashes are not independent compiler parity evidence.
+Divergent merges, rebases, dirty or uncertain checkouts, missing/stale ledger entries and
+manual node developers/tools/hooks.js post-merge use the existing rebuild and generated
+verification. Pre-commit, pre-push and release checks are unchanged.
 Generated outputs carry `merge=ours` in `.gitattributes` (`generated.js` checks that exactly they do); the driver is
 set by `hooks.js install`. After a merge or rebase the post-merge/post-rewrite hooks select affected writers from the generated
 registry using both the pre-merge tree difference and merge-base changes. Uncertain inventory falls back
