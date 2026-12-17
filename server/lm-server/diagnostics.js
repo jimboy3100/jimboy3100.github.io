@@ -3232,13 +3232,18 @@ function createDiagnostics(db, opts) {
         const ctxKeys = Object.keys(ctxs);
         const stageRe = /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/;
         const byRe = /(?:^|,)by=([^,]+)(?:,|$)/;
-        const resourceStage = r.cls === 'resource' ? (stageRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => stageRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
-        const resourceBy = r.cls === 'resource' ? (byRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => byRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
-        const offlineHint = /-offline$/.test(resourceStage) ? ' Event recorded while navigator.onLine was false (client network offline), not proof of a missing server file.' : '';
+        /* #278: never attach another context's network/loader evidence to the retained sample.
+         * Keep the existing incident signature and show the bounded set of observed stages separately.
+         * Context counts are reports, not a count of individual resource failures. */
+        const resourceStage = r.cls === 'resource' ? stageRe.exec(r.sample_ctx || '')?.[1] || '' : '';
+        const resourceStages = r.cls === 'resource' ? Array.from(new Set([resourceStage, ...ctxKeys.map(k => stageRe.exec(k)?.[1] || '')].filter(Boolean))).sort() : [];
+        const resourceBy = r.cls === 'resource' ? byRe.exec(r.sample_ctx || '')?.[1] || '' : '';
+        const offlineHint = /-offline$/.test(resourceStage) ? ' First sample: navigator.onLine was false, not proof of a missing server file.' : '';
+        const mixedHint = resourceStages.length > 1 ? ' Multiple loader/network contexts were observed; inspect the retained contexts separately.' : !resourceStage && resourceStages.length ? ' Loader/network evidence exists in another retained context, not in the first sample.' : '';
         const resourceFinding = resourceAsset
-            ? (resourcePolicy === 'optional' ? 'An optional registered static resource failed to load (fallback/degraded path exists); this does not establish HTTP status or a gameplay defect.' + offlineHint
-                : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
-                    : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
+            ? (resourcePolicy === 'optional' ? 'A registered static resource failed to load (optional in the current registry); this does not establish HTTP status, release-specific fallback or a gameplay defect.' + offlineHint
+                : resourcePolicy === 'recoverable' ? 'A registered vendor resource failed to load (recoverable in the current registry); this does not establish HTTP status, release-specific recovery or a gameplay defect.' + offlineHint
+                    : 'A registered static resource failed to load (required in the current registry); this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
             : r.src === 'img'
                 ? (resourceBy === 'host-first-party'
                     ? 'A first-party <img> asset failed to load (' + (r.fn || 'img') + ', by=host-first-party)' + (resourceStage ? ' [' + resourceStage + ']' : '') + '.' + offlineHint
@@ -3259,7 +3264,7 @@ function createDiagnostics(db, opts) {
         } : null;
         const lead = r.cls === 'resource' ? {
             status: 'observed-boundary',
-            finding: resourceFinding,
+            finding: resourceFinding + mixedHint,
             next: resourceAsset
                 ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.'
                 : r.src === 'img'
@@ -3289,7 +3294,7 @@ function createDiagnostics(db, opts) {
             freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
             settings: settingsSnap, configHash: metaInfo.configHash, configuration,
             metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: exports.SCHEMA_VERSION,
-            quality, differential, lead, resourceAsset, resourcePolicy, resourceStage,
+            quality, differential, lead, resourceAsset, resourcePolicy, resourceStage, resourceStages,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
             producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evView,
@@ -3566,7 +3571,7 @@ function createDiagnostics(db, opts) {
             field('Module file:line:column (built .js)', moduleAt),
             field('TypeScript source', tsAt),
             field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn.split(':')[0] || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(v.resourceAsset ? NA : ctxOf('by') || NA) : ''),
-            ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset ? v.resourceAsset + (v.resourcePolicy ? ' (' + v.resourcePolicy + ')' : '') : NA)), field('Resource relation / browser network status', codeSafe(v.resourceStage || NA))] : []),
+            ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset ? v.resourceAsset + (v.resourcePolicy ? ' (' + v.resourcePolicy + ')' : '') : NA)), field('Resource relation / browser network status (first sample)', codeSafe(v.resourceStage || NA)), field('Observed resource stages (retained contexts)', codeSafe(v.resourceStages.join(', ') || NA)), field('Asset policy provenance', v.resourceAsset ? 'Current registry; verify policy at the reported release.' : NA)] : []),
             ...(/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(r.src)
                 ? [field('Close code or category / attempt / next step', !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
                         : codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)))]
