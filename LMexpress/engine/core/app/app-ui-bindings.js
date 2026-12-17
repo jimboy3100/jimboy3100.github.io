@@ -386,6 +386,7 @@
              * A choice is saved on this device only and opens nothing; a profile that plays now as P2-P6 asks
              * first and takes it at its next login (never in the middle of a life). The badge's pointer and
              * touch events stop at it: no profile selection, slot menu or drag. */
+            var paccMenuEpoch = 0;
             var closeAccMenu = function () {
                 $('.lm-pacc-menu').remove();
                 $(document).off('mousedown.lmPaccMenu keydown.lmPaccMenu');
@@ -400,6 +401,7 @@
                 ev.stopPropagation();
                 closeMbSlotMenu();
                 closeAccMenu();
+                var menuEpoch = ++paccMenuEpoch;
                 var badge = this, idx = parseInt(badge.getAttribute('data-lm-pacc') || '', 10);
                 var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
                 if (realm === 'none')
@@ -468,6 +470,20 @@
                         });
                         return;
                     }
+                    /* Reopen the existing menu only for the original, still-current profile. */
+                    var openProvider = function (prov, want) {
+                        var expected = JSON.stringify(getB(idx, true) || null);
+                        lmMbAccAdd(prov, want, function () {
+                            if (menuEpoch !== paccMenuEpoch || !realmCurrent() || !badge.isConnected ||
+                                typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== expected)
+                                return false;
+                            var now = window.lmMbPaccView(idx);
+                            if (now.slot !== v.slot || now.unit !== v.unit || (v.unit && v.unit.connectionGeneration !== vGen))
+                                return false;
+                            badge.click();
+                            return true;
+                        });
+                    };
                     var choose = function (val, what, reauthProv, reauthId) {
                         var now0 = window.lmMbPaccView(idx);
                         var staleNow = typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now0.slot !== v.slot ||
@@ -482,7 +498,7 @@
                                 return;
                             }
                             if (typeof lmMbAccAdd === 'function')
-                                lmMbAccAdd(reauthProv, reauthId);
+                                openProvider(reauthProv, reauthId);
                             return;
                         }
                         if (v.slot >= 2) {
@@ -510,7 +526,7 @@
                         if (!ok && typeof toastr !== 'undefined' && toastr)
                             toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.notSaved'));
                         if (ok && reauthProv && reauthId && typeof lmMbAccAdd === 'function')
-                            lmMbAccAdd(reauthProv, reauthId);
+                            openProvider(reauthProv, reauthId);
                         else
                             badge.focus();
                     };
@@ -557,9 +573,7 @@
                     accs.forEach(function (a) {
                         var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a, v.unit) : '';
                         var active = a.id === (given || mineId);
-                        // Exclude ineligible accounts (occupied by P1 or another active player) unless already saved on this profile.
-                        if (user && !active)
-                            return;
+                        // Shared saved preferences are allowed; live session ownership remains exclusive.
                         visible.push({ a: a, user: user, active: active });
                     });
                     var rawAliases = visible.map(function (entry) { return nameOf(entry.a, entry.a.provider); });
@@ -575,8 +589,13 @@
                         var ord = aliasCounts[ak] > 1 ? (aliasSeen[ak] = (aliasSeen[ak] || 0) + 1) : 0;
                         var alias = ord ? rawAliases[aIdx] + ' (' + ord + ')' : rawAliases[aIdx];
                         if (user) {
-                            var unavailDot = v.held === 'inUse' ? 'bad' : 'off';
-                            item(unavailDot, a.provider, alias, L('game2.mbAcc.inUse', [user]), true, function () { }, true);
+                            var unavailDot = active && v.held === 'inUse' ? 'bad' : 'off';
+                            item(unavailDot, a.provider, alias, L('game2.mbAcc.inUse', [user]), active, function () {
+                                if (active)
+                                    closeAccMenu();
+                                else
+                                    choose({ k: 'acc', id: a.id }, alias);
+                            });
                             return;
                         }
                         var sess = typeof window.lmMbAccSessionState === 'function' ? window.lmMbAccSessionState(a, v.unit) : (typeof lmMbAccValid === 'function' && lmMbAccValid(a, nowMs) && !a.failAt ? 'inactive' : 'failed');
@@ -592,7 +611,7 @@
                     if (mineId && !accs.some(function (a) { return a.id === mineId; }))
                         line(L('game2.pacc.st.missing'));
                     if (typeof lmMbAccAdd === 'function') {
-                        var add = function (prov, want) { closeAccMenu(); lmMbAccAdd(prov, want); };
+                        var add = function (prov, want) { closeAccMenu(); openProvider(prov, want); };
                         item(null, 'facebook', L('game2.mbAcc.addFacebook'), '', false, function () { add('facebook'); });
                         item(null, 'google', L('game2.mbAcc.addGoogle'), '', false, function () { add('google'); });
                     }

@@ -9803,6 +9803,12 @@ if (groups.on()) {
     const okReauth = answered && /game2\.pacc\.reauthOther/.test(s7.toasts[3] || '') && !/game2\.mbAcc\.saved/.test(s7.toasts[3] || '') && kept === '{"k":"acc","id":"g:old"}' &&
         h2.resumed === 0 && h2._lmPaccHold === 1 && h3.resumed === 1;
     check('#240 review PACC-R02/R05: an account given that is missing, signed out or refused by the server holds its player connected and unspawned (no guest, no token; a repeated hello or a reconnect says it once), Guest plays as one; only the user\'s choice for that profile resumes it; a sign-in again answered with another account is said as such, the profile keeps its own account, and only the player given the account signed in decides again', okHold && okResume && okReauth, JSON.stringify({ okHold, okResume, okReauth, toasts: s7.toasts, h1: [h1._lmPaccHold, h1.resumed], h2: [h2._lmPaccHold, h2.resumed], h3: [h3._lmPaccHold, h3.resumed], v7, kept }));
+    const oldToastCount = s7.toasts.length;
+    let choicesOpened = 0;
+    const reqChoice = { ...req, id: 100, onChoice: () => { choicesOpened++; return true; } };
+    s7.ctx['_lmMbAccReq'] = reqChoice;
+    const acceptedChoice = s7.fn('lmMbAccAddDone')(reqChoice);
+    check('#290 wrong-account provider completion offers the existing menu without a misleading toast or rebinding', acceptedChoice && choicesOpened === 1 && s7.toasts.length === oldToastCount && JSON.stringify(s7.fn('lmMbPaccGet')(3)) === kept);
     /* R02: the unit's own spawn gate (spect/unit-spawn.js, the real methods): no spawn of any kind and no respawn while held on this socket */
     const gateSrc = ['_lmSpawnOk(kind) {', '_lmLoginWaits() {'].map((m) => block(sp, '    ' + m));
     let okGate = false, gateInfo = '';
@@ -10740,6 +10746,7 @@ if (groups.on()) {
     let mView = {}, mBinds = {};
     let mAccs = [];
     let mUsers = {}, mSess = {};
+    const addChoices = [];
     const addCalls = [], setCalls = [], p1SetCalls = [];
     const mLm = { serverType: 'agario', isLegendWorld: false };
     const mJq = (sel) => {
@@ -10781,17 +10788,17 @@ if (groups.on()) {
         lmMbAccUser: (a) => mUsers[a.id] || '',
         lmMbAccSessionState: (a) => mSess[a.id] || 'inactive',
         lmMbAccValid: () => true,
-        lmMbAccAdd: (p, id) => { addCalls.push([p, id]); return true; },
+        lmMbAccAdd: (p, id, onChoice) => { addCalls.push([p, id]); addChoices.push(onChoice); return true; },
         lmMbPaccName: (a, p) => a && a.name ? a.name : p,
         lmMbPaccStateText: (s) => s
     };
     menuCtx['window'] = menuCtx;
     vm.createContext(menuCtx);
-    vm.runInContext('var closeMbSlotMenu = function(){}, closeAccMenu = function(){ $(".lm-pacc-menu").remove(); };\n' +
+    vm.runInContext('var paccMenuEpoch = 0, closeMbSlotMenu = function(){}, closeAccMenu = function(){ $(".lm-pacc-menu").remove(); };\n' +
         (clickBlock ? clickBlock[0] : '').replace(/\n\s*\$\(document\)\.on\("click", "#prev-profile"$/, ''), menuCtx);
     const openMenu = (idx) => {
         bodyBox.children = [];
-        badgeHandler.call({ getAttribute: (k) => k === 'data-lm-pacc' ? String(idx) : '', getBoundingClientRect: () => ({ left: 10, bottom: 20 }), isConnected: true, focus() { } }, { preventDefault() { }, stopPropagation() { } });
+        badgeHandler.call({ getAttribute: (k) => k === 'data-lm-pacc' ? String(idx) : '', getBoundingClientRect: () => ({ left: 10, bottom: 20 }), isConnected: true, focus() { }, click() { openMenu(idx); } }, { preventDefault() { }, stopPropagation() { } });
         return bodyBox.children[0] ? bodyBox.children[0].children.filter((c) => c.tag === 'button') : [];
     };
     mAccs = [
@@ -10824,12 +10831,20 @@ if (groups.on()) {
     if (p1BoundBtn?.handlers['click']?.[0])
         p1BoundBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
     const addBefore = addCalls.length;
-    const p2ExpiredBtn = p2Btns.find((b) => String(b.text()).indexOf('SameG (2)') >= 0);
+    const p2ExpiredBtn = openMenu(1).find((b) => String(b.text()).indexOf('SameG (2)') >= 0);
     if (p2ExpiredBtn?.handlers['click']?.[0])
         p2ExpiredBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
     const confirmReauthBtn = bodyBox.children[0]?.children.find((c) => c.tag === 'button' && String(c.text()).indexOf('game2.pacc.confirmYes') >= 0);
     if (confirmReauthBtn?.handlers['click']?.[0])
         confirmReauthBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
+    const savedAfterReauth = setCalls.length;
+    mView = { ...mView, wantId: 'g:free2' };
+    const reopen = addChoices.at(-1);
+    const reopened = !!reopen && reopen();
+    const reopenedRows = bodyBox.children[0]?.children.filter(c => c.tag === 'button') || [];
+    const reopenedOccupied = reopenedRows.find(c => String(c.text()).includes('game2.mbAcc.inUse:P3'));
+    const staleReopen = !!reopen && !reopen();
+    check('#290 provider mismatch reopens the original menu, shows occupied identity and does not change binding; stale callback cannot reopen it again', reopened && staleReopen && !!reopenedOccupied && setCalls.length === savedAfterReauth);
     mLm['serverType'] = 'expandingland';
     mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'discord', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
     const elP1Btns = openMenu(0);
@@ -10865,13 +10880,13 @@ if (groups.on()) {
         elP2.length === 1 && elP2[0].props['disabled'] === true && privateP2.length === 0);
     mLm['serverType'] = 'expandingland';
     const p1Ok = !!badgeHandler && p1Btns.length === 2 && p1Texts[0].indexOf('game2.pacc.auto') >= 0 && p1Texts[1].indexOf('game2.pacc.guest') >= 0 && p1SetCalls.join() === 'guest';
-    const p2Ok = !p2Texts.some((t) => /HideDup \(|game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
-        p2Texts.some((t) => t.indexOf('HideDup') >= 0) &&
-        !!p1BoundBtn && p1BoundBtn.props['disabled'] === true && addBefore === 0 &&
+    const p2Ok = !p2Texts.some((t) => /game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
+        p2Texts.some((t) => t.includes('HideDup (1)') && t.includes('game2.mbAcc.inUse:P3')) && p2Texts.some(t => t.includes('HideDup (2)')) &&
+        !!p1BoundBtn && p1BoundBtn.props['disabled'] !== true && addBefore === 0 &&
         p2Texts.some((t) => t.indexOf('SameG (1)') >= 0) && p2Texts.some((t) => t.indexOf('SameG (2)') >= 0) &&
         addCalls.length === 1 && addCalls[0][0] === 'google' && addCalls[0][1] === 'g:free2';
     const elOk = elNativeOnly;
-    check('#290 review Findings 1 & 6: real badge menu excludes occupied other accounts, disables preserved occupied assignment cleanly, deduplicates names, triggers expired reauth cleanly, and shows EL P1 native Automatic', p1Ok && p2Ok && elOk, JSON.stringify({ p1Texts, p2Texts, p1Disabled: p1BoundBtn?.props['disabled'], addCalls, elP1Count: elP1Btns.length }));
+    check('#290 review Findings 1 & 6: real badge menu includes occupied accounts with their owning slot, keeps current binding distinct, deduplicates names, triggers expired reauth cleanly, and shows EL P1 native Automatic', p1Ok && p2Ok && elOk, JSON.stringify({ p1Texts, p2Texts, p1Disabled: p1BoundBtn?.props['disabled'], addCalls, elP1Count: elP1Btns.length }));
     // #290: the actual badge click handler can configure an unopened assigned profile.
     mLm['serverType'] = 'agario';
     mView = { slot: 54, policy: 'guest', state: 'inactive', provider: '', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
@@ -10897,6 +10912,11 @@ if (groups.on()) {
         setCalls.length === beforeUnassigned[0] + 1 && setCalls.at(-1)?.[0] === 1 &&
         JSON.stringify(setCalls.at(-1)?.[1]) === '{"k":"acc","id":"g:free1"}' &&
         p1SetCalls.length === beforeUnassigned[1] && addCalls.length === beforeUnassigned[2]);
+    const occupiedBefore = [setCalls.length, p1SetCalls.length, addCalls.length];
+    const occupiedChoice = openMenu(1).find(b => String(b.text()).includes('game2.mbAcc.inUse:P3'));
+    occupiedChoice?.handlers['click']?.[0]?.(ev);
+    check('#290 same occupied account can be saved on an inactive profile without starting provider login or modifying P1', !!occupiedChoice && occupiedChoice.props['disabled'] !== true && setCalls.length === occupiedBefore[0] + 1 &&
+        JSON.stringify(setCalls.at(-1)?.[1]) === '{"k":"acc","id":"g:p3"}' && p1SetCalls.length === occupiedBefore[1] && addCalls.length === occupiedBefore[2]);
     const mkProfDom = (id = '') => {
         const el = {
             id, innerHTML: '', attrs: {}, cls: new Set(), parentNode: null, children: [],
