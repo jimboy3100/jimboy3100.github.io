@@ -7666,6 +7666,54 @@ if (groups.on()) {
 }
 
 groups.at('menus');
+/* #311: actual existing official Battle Royale banner owner, all known phases and scope. */
+if (groups.on()) {
+    const lm = { serverType: 'agario', isLegendWorld: false, gameMode: ':battleroyale' };
+    let handler: ((e: { detail: { phaseId: number } | null }) => void) | undefined;
+    let mounted = false, made = 0, paints = 0;
+    const attrs: Record<string, string> = {};
+    const banner = {
+        style: {} as Record<string, string>, dataset: {} as Record<string, string>,
+        textContent: '', id: '',
+        setAttribute(k: string, v: string) { attrs[k] = v; paints++; },
+        removeAttribute(k: string) { delete attrs[k]; }
+    };
+    const ctx: Record<string, unknown> = {
+        legendmod: lm, lmT: (k: string) => k,
+        document: {
+            addEventListener(n: string, f: typeof handler) { if (n === 'battleRoyalePhaseUpdate') handler = f; },
+            createElement() { made++; return banner; },
+            getElementById() { return mounted ? banner : null; },
+            body: { appendChild() { mounted = true; } }
+        }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(_lmReadSource('LMexpress/modules/ui/visual-config.js'), ctx);
+    const fire = (phaseId: number | null) => handler!({ detail: phaseId === null ? null : { phaseId } });
+    const keys = ['brWaiting', 'brStarting', 'brInProgress', 'brCountdown', 'brShrinking'];
+    const phases = keys.every((key, i) => {
+        fire(i + 1);
+        return banner.textContent === 'lmx.ui.' + key && attrs['data-i18n'] === banner.textContent &&
+            banner.style['display'] === 'flex' && banner.style['animation'] === (i === 4 ? '' : 'none');
+    });
+    const before = paints;
+    fire(5);
+    const reused = made === 1 && paints === before;
+    fire(1);
+    const neutral = banner.style['boxShadow'] === 'none' && banner.style['animation'] === 'none';
+    fire(99);
+    const hidden = () => banner.style['display'] === 'none' && !banner.dataset['lmBrPhase'] && !attrs['data-i18n'] && !banner.textContent;
+    const unknown = hidden();
+    fire(1); fire(null); const reset = hidden();
+    fire(2); lm.gameMode = ':ffa'; fire(2); const wrongMode = hidden();
+    lm.gameMode = ':battleroyale'; lm.serverType = 'expandingland'; fire(5); const wrongServer = hidden();
+    lm.serverType = 'agario'; lm.isLegendWorld = true; fire(5); const privateWorld = hidden();
+    check('#311: Battle Royale banner presents known phases only, no duplicate paint, danger styling only on shrink, clears on reset or wrong mode/server',
+        phases && reused && neutral && unknown && reset && wrongMode && wrongServer && privateWorld,
+        JSON.stringify({ phases, reused, neutral, unknown, reset, wrongMode, wrongServer, privateWorld }));
+}
+
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
  * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its
  * panel (no window, title, Close or footer), keeps the exact key field class, clear, Restore with its

@@ -235,6 +235,17 @@
                 { icon: '🟢', k: 'cellsEaten', label: _lmTH('cellsEaten', ''), value: (u.normalCellsEaten || 0).toLocaleString() },
                 { icon: '🦠', k: 'virusesEaten', label: _lmTH('virusesEaten', ''), value: (u.virusesEaten || 0).toLocaleString() }
             ];
+            /* #311: distinguish official Battle Royale results without inventing match standings.
+             * The existing server-supplied final position is prominent; absent/invalid stays unknown. */
+            var brResult = goSelf.serverType === 'agario' && !goSelf.isLegendWorld && goSelf.gameMode === ':battleroyale';
+            if (brResult) {
+                var place = Number(u.finalPosition);
+                var rankRow = stats.splice(3, 1)[0];
+                rankRow.value = Number.isSafeInteger(place) && place > 0 ? '#' + place : '\u2014';
+                rankRow.accent = true;
+                stats.unshift(rankRow);
+            }
+            var titleKey = brResult ? 'lmx.ui.brResult' : 'gameOver';
             /* who ate me, only when confirmed by the death evidence */
             var _lmK = this._lmKiller, _lmKS = lmKillerShown();
             if (_lmKS) {
@@ -285,7 +296,7 @@
                 /* One direct action for sharing or saving the match statistics. */
                 '<button type="button" id="lm-go-share" class="lm-go-btn" data-i18n-title="shareStats" title="' + _lmTH('shareStats', '') + '" data-i18n-aria-label="shareStats" aria-label="' + _lmTH('shareStats', '') + '" style="left:12px;"><i class="fa fa-share-alt" aria-hidden="true"></i></button>' +
                 '<div class="lm-go-title" style="font-size:18px;font-weight:700;color:' + vmc + ';letter-spacing:1px;text-transform:uppercase;">' +
-                '☠️ ' + '<span data-i18n="gameOver">' + _lmTH('gameOver', '') + '</span></div>' +
+                '☠️ ' + '<span data-i18n="' + titleKey + '">' + _lmTH(titleKey, '') + '</span></div>' +
                 '</div>' +
                 /* Stats */
                 '<div style="padding:8px 12px 12px;">' + rows + '</div>' +

@@ -3185,6 +3185,11 @@
     "ja": "{0}分",
     "it": "{0}m"
   },
+  "lmx.ui.brWaiting": { "en": "Waiting for players" },
+  "lmx.ui.brStarting": { "en": "Battle Royale starting" },
+  "lmx.ui.brInProgress": { "en": "Battle Royale in progress" },
+  "lmx.ui.brCountdown": { "en": "Zone countdown" },
+  "lmx.ui.brResult": { "en": "Battle Royale result" },
   "lmx.ui.brShrinking": {
     "en": "BATTLE ROYALE BORDER SHRINKING!",
     "el": "ΤΑ ΟΡΙΑ ΤΟΥ BATTLE ROYALE ΣΤΕΝΕΥΟΥΝ!",

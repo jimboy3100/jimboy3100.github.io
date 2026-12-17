@@ -35,7 +35,7 @@ function _lmMbLookKey(src: ConnectionId, gen: ConnectionGeneration | 0 | undefin
     return raw ? src + '.' + (gen || 0) + '|' + raw + '|' + (name || '') : null;
 }
 /* An entry still in the map under its key has ep === _lmMbLooksEp: one taken out here gets 0, and
- * all of them a new number when the map is emptied or another script took keys out (spect.js
+ * all of them a new number when the map is emptied or source retirement took keys out (including older spect.js
  * _lmDropLooks; its size is then not the one left here, _lmMbLooksN), so an unchanged look is
  * passed over without a map read. */
 var _lmMbLooksEp = 1, _lmMbLooksN = 0;
@@ -663,12 +663,20 @@ function _lmMbLookUse(k: string): LmMbLookRec | undefined {
  * @param {ConnectionGeneration | 0 | undefined} gen
  * @returns {void} */
 function lmMbLooksDropSrc(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined): void {
-    var p = src + '.' + (gen || 0), n = p.length;
+    lmMbLooksRetireSource(src, gen || 0, true);
+}
+/* Retire one socket generation, or every generation of a source. The main socket
+ * releases its record references immediately; Spect retains the existing lazy
+ * size/epoch invalidation and record lifetime after deleting its keys. */
+function lmMbLooksRetireSource(src: ConnectionId, gen: ConnectionGeneration | 0 | undefined, releasePieces: boolean): void {
+    var p = src + '.' + (gen === undefined ? '' : gen), n = p.length;
     _lmMbLooks.forEach(function (v, k) {
         var ch = k.charAt(n);
-        if (k.lastIndexOf(p, 0) === 0 && (ch === '|' || ch === '#')) {
-            if (v.l) v.l = null;
-            v.ep = 0;
+        if (k.lastIndexOf(p, 0) === 0 && (gen === undefined || ch === '|' || ch === '#')) {
+            if (releasePieces) {
+                if (v.l) v.l = null;
+                v.ep = 0;
+            }
             _lmMbLooks.delete(k);
         }
     });

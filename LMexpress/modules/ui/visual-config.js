@@ -19,7 +19,6 @@
     /** @type {LmModules} */
     var LM = window.LM = window.LM || {};
     LM.ui = LM.ui || {};
-    var _ue = window._lmUE || String;
     /** @template {string | null} F @param {string} key @param {F} fallback @returns {string | F} */
     function resolveParsedSettingColor(key, fallback) {
         if (typeof window.getAgarMinimapSetting !== 'function' ||
@@ -71,39 +70,70 @@
     }
     /** @param {HTMLElement} banner */
     function paintBanner(banner) {
+        // Only the confirmed shrinking phase uses the danger presentation.
+        if (banner.dataset['lmBrPhase'] !== '5') {
+            banner.style.background = 'var(--lm-w-bg, rgba(20,25,32,0.85))';
+            banner.style.borderColor = 'var(--lm-mc, #94a3b8)';
+            banner.style.boxShadow = 'none';
+            banner.style.animation = 'none';
+            return;
+        }
+        banner.style.animation = '';
         var dangerFill = resolveParsedSettingColor('dangerAreaFillColor', 'rgba(255,0,0,0.25)');
         var dangerOutline = resolveParsedSettingColor('dangerAreaOutlineColor', '#ff0000');
         banner.style.background = dangerFill;
         banner.style.borderColor = dangerOutline;
         banner.style.boxShadow = '0 0 18px ' + dangerOutline;
     }
-    /* AP-13: phaseId is the original client's Phase_id_enum (agario/mc/agario.js): 1 waiting,
-     * 2 starting, 3 initial, 4 countdown, 5 shrink. "Shrinking" only for 5, only in agar.io
-     * Battle Royale; any other phase, mode or a null detail (LM.connect: a new server) hides it. */
-    var BR_PHASE_SHRINK = 5;
+    /* #311: existing official phase owner, no new arena state or movement instructions.
+     * The known phase IDs are documented by AP-13; no inference for other values. */
     document.addEventListener('battleRoyalePhaseUpdate', function (e) {
         var lm = window.legendmod;
-        var phase = e.detail; /* typed by DocumentEventMap (developers/types/dom-events.d.ts) */
-        if (!(phase && phase.phaseId === BR_PHASE_SHRINK && lm && lm.gameMode === ':battleroyale'))
-            phase = null;
+        var phase = e.detail;
+        var phaseId = phase && lm && lm.serverType === 'agario' && !lm.isLegendWorld && lm.gameMode === ':battleroyale' ? phase.phaseId : 0;
+        var key;
+        switch (phaseId) {
+            case 1:
+                key = 'lmx.ui.brWaiting';
+                break;
+            case 2:
+                key = 'lmx.ui.brStarting';
+                break;
+            case 3:
+                key = 'lmx.ui.brInProgress';
+                break;
+            case 4:
+                key = 'lmx.ui.brCountdown';
+                break;
+            case 5:
+                key = 'lmx.ui.brShrinking';
+                break;
+            default: key = null;
+        }
         var banner = document.getElementById('br-hud-banner');
-        if (!banner && !phase)
+        if (!key) {
+            if (banner) {
+                banner.style.display = 'none';
+                delete banner.dataset['lmBrPhase'];
+                banner.removeAttribute('data-i18n');
+                banner.textContent = '';
+            }
             return;
+        }
         if (!banner) {
             banner = document.createElement('div');
             banner.id = 'br-hud-banner';
-            /* an information banner: taps go through to the HUD controls under it */
             banner.style.pointerEvents = 'none';
+            banner.setAttribute('role', 'status');
             document.body.appendChild(banner);
         }
-        if (phase) {
-            banner.style.display = 'flex';
-            paintBanner(banner);
-            banner.innerHTML = '<span>☣️ ' + _ue('lmx.ui.brShrinking') + '</span>';
-        }
-        else {
-            banner.style.display = 'none';
-        }
+        if (banner.dataset['lmBrPhase'] === String(phaseId) && banner.style.display === 'flex')
+            return;
+        banner.dataset['lmBrPhase'] = String(phaseId);
+        banner.setAttribute('data-i18n', key);
+        banner.textContent = lmT(key);
+        paintBanner(banner);
+        banner.style.display = 'flex';
     });
     applyAgarVisualConfiguration();
     LM.ui.applyAgarVisualConfiguration = applyAgarVisualConfiguration;

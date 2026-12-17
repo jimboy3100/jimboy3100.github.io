@@ -6216,6 +6216,55 @@ if (groups.on()) {
 }
 
 groups.at('observations');
+/* #309 A2-05: empty and invalid-only lists share the same metrics retirement;
+ * the real nonempty path, including the existing min/max predicate, is unchanged. */
+if (groups.on()) {
+    const src = sourceAst.symbols(read('LMexpress/engine/spect/unit-own.js'));
+    const calc = src.symbol('calculatePlayerMassAndPosition'), recalc = src.symbol('recalculatePlayerMass');
+    const sounds: unknown[][] = [], cues: unknown[][] = [], masses: number[] = [];
+    const ctx = vm.createContext({
+        defaultmapsettings: {},
+        legendmod: { selectBiggestCell: false, _lmStepGameplayCues(_u: unknown, ...args: unknown[]) { cues.push(args); } },
+        lmPieceSound(_u: unknown, ...args: unknown[]) { sounds.push(args); },
+        lmApplyMassThresholds(_u: unknown, mass: number) { masses.push(mass); }
+    });
+    const proto = vm.runInContext('({' + calc + ',\n' + recalc + '})', ctx) as object;
+    const run = (cells: unknown[], fallback = false) => {
+        sounds.length = cues.length = masses.length = 0;
+        const u = Object.assign(Object.create(proto), {
+            player: true, active: true, number: 2, _lmLife: 7, _lmCentreLife: 6,
+            playerX: 123, playerY: -456, playerScore: 10, playerSize: 99, playerMass: 99,
+            playerMinMass: 99, playerMaxMass: 99, playerSplitCells: 99,
+            STE: 99, MTE: 99, BMTE: 99, BSTE: 99, TTE: 99, PTE: 99, _lmEvMergeN: 3,
+            getOwnPlayerCells() { return cells; }, transformReady() { return true; }
+        }) as Record<string, unknown> & { calculatePlayerMassAndPosition(c?: unknown[]): void };
+        if (fallback) u.calculatePlayerMassAndPosition();
+        else u.calculatePlayerMassAndPosition(cells);
+        const metrics = ['playerSize','playerMass','playerMinMass','playerMaxMass','playerSplitCells','STE','MTE','BMTE','BSTE','TTE','PTE','_lmEvMergeN'].map(k => u[k]);
+        return { metrics, centre: [u['playerX'], u['playerY'], u['_lmCentreLife']], score: u['playerScore'],
+            sounds: sounds.slice(), cues: cues.slice(), masses: masses.slice() };
+    };
+    const a = run([], true);
+    const invalid = { x: NaN, y: 1, size: 20, targetSize: 30 };
+    const b = run([invalid, { x: 1, y: 1, size: 20, targetSize: 30, removed: true }]);
+    const good = { x: 100, y: 200, size: 40, targetSize: 50 };
+    const mixed = run([invalid, good]);
+    const valid = run([good, { x: 300, y: 400, size: 20, targetSize: 30 }]);
+    const cleared = [a,b].every((r,i) => r.metrics.every(v => v === 0) &&
+        r.centre.join() === '123,-456,6' && r.score === 10 && r.masses.length === 0 &&
+        JSON.stringify(r.sounds) === JSON.stringify([[i ? 2 : 0,true]]) &&
+        JSON.stringify(r.cues) === '[[false,0,0,0,null,null,false,"u2",7]]');
+    const sameMixed = mixed.metrics.slice(0,5).join() === '40,25,4,16,2' &&
+        mixed.centre.join() === '100,200,7' && mixed.score === 25 && mixed.metrics[11] === 0 &&
+        mixed.masses.join() === '4' && JSON.stringify(mixed.sounds) === '[[2,true]]' &&
+        JSON.stringify(mixed.cues) === '[[true,2,25,3,100,200,true,"u2",7]]';
+    const sameValid = valid.metrics.slice(0,5).join() === '60,34,4,16,2' &&
+        valid.centre.join() === '200,300,7' && valid.score === 34 && valid.metrics[11] === 0 &&
+        valid.masses.join() === '4' && JSON.stringify(valid.sounds) === '[[2,true]]' &&
+        JSON.stringify(valid.cues) === '[[true,2,34,3,200,300,true,"u2",7]]';
+    check('#309 A2-05: real unit metrics retire empty and invalid-only cells once, preserving mixed and valid metrics/cues',
+        !!calc && !!recalc && cleared && sameMixed && sameValid, JSON.stringify({ a,b,mixed,valid }));
+}
 if (groups.on()) {
     /* #146 LM-B21, LM-B22, LM-B23, LM-B24: Rotate Map follow-target & food dedup coherence + deterministic Full Map observation & killer handoff */
     const appPpv7 = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -8867,7 +8916,8 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app: Record<string, unknown>) => {
+    const goRun = (app: Record<string, unknown>, mode = '', finalPosition?: number, serverType = 'agario') => {
+        let markup = '';
         const timers: Array<() => void> = [];
         const clicks: Array<(e: unknown) => void> = [];
         const themeHooks = new Set<unknown>();
@@ -8878,7 +8928,7 @@ if (groups.on()) {
         };
         const closeBtn = { style: {}, addEventListener: (_t: string, f: (e: unknown) => void) => { clicks.push(f); } };
         let made = 0;
-        const conn: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false };
+        const conn: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false, gameMode: mode, serverType };
         const emitted: unknown[] = [];
         const body = { appendChild(x: Record<string, unknown>) { x['parentNode'] = { removeChild(y: Record<string, unknown>) { y['parentNode'] = null; } }; } };
         const ctx: Record<string, unknown> = {
@@ -8890,10 +8940,11 @@ if (groups.on()) {
             lmKillerShown: () => null, _lmPersonalBests: () => ({ best: null }),
             lmMbLiving: () => 0, lmMbAlive: () => false, _isExpandingLandClient: () => false,
             navigator: {}, profiles: [], application: app,
+            $: () => ({ stop: () => ({ show() { } }) }),
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
             document: {
                 head: { appendChild() { } },
-                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '' }; },
+                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '', set innerHTML(v: string) { markup = v; } }; },
                 getElementById: (id: string) => id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
                 body
             },
@@ -8902,11 +8953,20 @@ if (groups.on()) {
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mrSrc09, ctx);
-        (conn as { showSessionStats(u: unknown): void }).showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
+        (conn as { showSessionStats(u: unknown): void }).showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition });
         const fire = (): void => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
         const close = (): void => clicks.forEach((f) => f({ stopPropagation() { } }));
-        return { conn, el, made, emitted, fire, close, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+        return { conn, el, made, emitted, fire, close, markup, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
     };
+    const br = goRun({ selectedProfile: 0 }, ':battleroyale', 3);
+    const brUnknown = goRun({ selectedProfile: 0 }, ':battleroyale', -1);
+    const ffa = goRun({ selectedProfile: 0 }, ':ffa', 3);
+    const other = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'expandingland');
+    check('#311: official Battle Royale card uses dedicated title and prominent verified placement; unknown stays unknown, other modes/servers retain Game Over',
+        br.markup.includes('data-i18n="lmx.ui.brResult"') && br.markup.includes('>#3</span>') &&
+        br.markup.indexOf('data-i18n="finalPosition"') < br.markup.indexOf('data-i18n="finalMass"') &&
+        brUnknown.markup.includes('data-i18n="lmx.ui.brResult"') && !brUnknown.markup.includes('>#-1</span>') &&
+        ffa.markup.includes('data-i18n="gameOver"') && other.markup.includes('data-i18n="gameOver"'));
     const goAuto = goRun({ selectedProfile: 0, _auto: true, _lmAutoRespawnDue: () => true });
     const goQuick = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmQuickReq: { id: 1 } });
     const goLate = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmMassHist: [10, 20, 30] });

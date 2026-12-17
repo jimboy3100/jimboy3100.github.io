@@ -4994,7 +4994,11 @@ groups.on() && (() => {
         number: number; player: boolean; socket: CSock | null; connectionGeneration: number; closedByUser: boolean; reconnectTimer: number | null;
         log: string[]; onclose(s: CSock | null, g: number): void; connect(): void; closeConnection(): void;
     }
-    const run = (react: 'none' | 'replace' | 'remove' | 'throw'): string => {
+    const lookOwner = sourceAst.symbols(rdU('LMexpress/engine/core/multibox/mb-looks.js'), 'mb-looks.js');
+    const retire = (looks: Map<string, unknown>) => new Function('_lmMbLooks',
+        lookOwner.symbol('lmMbLooksRetireSource') + '\nreturn lmMbLooksRetireSource;')(looks) as
+        (src: number, gen: number | undefined, releasePieces: boolean) => void;
+    const run = (react: 'none' | 'replace' | 'remove' | 'throw', modern = true): string => {
         const timers: number[] = [], errors: string[] = [];
         let tid = 0, unit: CUnit | null = null;
         const looks = new Map<string, number>([['3.4|#f00|A', 1], ['3.4#A', 1], ['3.5|#0f0|B', 1], ['2.4|#00f|C', 1], ['30.4|#fff|D', 1]]);
@@ -5005,10 +5009,10 @@ groups.on() && (() => {
             else if (react === 'remove') u.closeConnection();
             if (react === 'throw') throw new Error('listener');
         };
-        const proto = (new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks',
+        const proto = (new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'lmMbLooksRetireSource',
             'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});') as (...a: unknown[]) => object)(
             () => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S,
-            () => event(), () => 0, undefined, { log() { }, warn() { }, error(m: unknown) { errors.push(String(m)); } }, looks);
+            () => event(), () => 0, undefined, { log() { }, warn() { }, error(m: unknown) { errors.push(String(m)); } }, looks, modern ? retire(looks) : undefined);
         const sockA = { id: 'A' }, sockB = { id: 'B' };
         const u = Object.assign(Object.create(proto) as object, {
             number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
@@ -5026,6 +5030,26 @@ groups.on() && (() => {
             Array.from(looks.keys()).join(','), errors.length + 'err'].join(' ');
     };
     const none = run('none'), rep = run('replace'), rem = run('remove'), thr = run('throw');
+    check('#309 A2-11: older cached core retirement matches canonical owner in all close scenarios',
+        [none, rep, rem, thr].every((v, i) => v === run((['none', 'replace', 'remove', 'throw'] as const)[i], false)));
+    const held = { l: [{}], ep: 7 }, kept: { l: object[] | null; ep: number } = { l: [{}], ep: 8 };
+    const other = { l: [{}], ep: 9 };
+    const m = new Map<string, unknown>([['3.0|raw', held], ['3.0#nick', held], ['3.01|raw', kept],
+        ['30.0|raw', other], ['3.5|raw', kept]]);
+    const drop = retire(m);
+    drop(3, 0, false);
+    check('#309 A2-11: exact zero generation retirement preserves record lifetime and other keys',
+        held.ep === 7 && held.l.length === 1 && [...m.keys()].join(',') === '3.01|raw,30.0|raw,3.5|raw');
+    drop(3, undefined, true);
+    check('#309 A2-11: all-generation retirement does not match a longer source number',
+        kept.ep === 0 && kept.l === null && other.ep === 9 && other.l.length === 1 && [...m.keys()].join(',') === '30.0|raw');
+    const main = { l: [{}] as object[] | null, ep: 10 }, mainNext = { l: [{}], ep: 11 };
+    const mm = new Map<string, unknown>([['0.0|raw', main], ['0.1|raw', mainNext]]);
+    const dropMain = new Function('_lmMbLooks', lookOwner.symbol('lmMbLooksRetireSource') + '\n' +
+        lookOwner.symbol('lmMbLooksDropSrc') + '\nreturn lmMbLooksDropSrc;')(mm) as (src: number, gen?: number) => void;
+    dropMain(0);
+    check('#309 A2-11: existing P1 API retains undefined-as-zero generation and eager record release',
+        main.ep === 0 && main.l === null && mainNext.ep === 11 && mm.size === 1 && mm.get('0.1|raw') === mainNext);
     check('#232 ARCH-R05c: a unit reconnected or removed inside its old socket\'s close notifications keeps its successor: the old close retires only its own generation\'s colours, flushes, resets and retries nothing; a throwing listener is reported once; with none it cleans up and retries once',
         none === 'none terminate@4+flush@4+reset@4 gen4:none 1retry 2.4|#00f|C,30.4|#fff|D 0err' &&
         rep === 'replace terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
@@ -9887,6 +9911,50 @@ groups.on() && (function followPassesToEater(): void {
         check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved',
             local&&recapAgrees&&unknownFinal&&stale&&oldLife&&pendingHidden&&ownHidden&&serverUnobserved&&earlyServer&&serverNotReplaced&&server&&virus&&missing,
             JSON.stringify({local,recapAgrees,unknownFinal,stale,oldLife,pendingHidden,ownHidden,serverUnobserved,earlyServer,serverNotReplaced,server,virus,missing}));
+    }
+    // Real Game Over method and real card gate: preserve the witness and the
+    // object held by an already rendered button, without extending expiry.
+    {
+        const ps = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-arena.js'), 'proto-arena.js');
+        const ms = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+        const gate = /var _lmKWatch = ([\s\S]*?);/.exec(rd('LMexpress/engine/core/ui/match-results.js'));
+        if (!gate) throw Error('Watch killer gate missing');
+        const watch = new Function('_lmK','_lmKS','return !!(' + gate[1] + ');') as (k:unknown,s:unknown)=>boolean;
+        const cell = {id:21}, now = Date.now();
+        type K = {nick:string; mass:number; virus:boolean; cellId?:number; seq?:number; life?:number; at:number; server?:boolean; finalEat?:boolean; cellRef?:object; coordRev?:number; x?:number; y?:number};
+        const witnessed: K = {nick:'K',mass:100,virus:false,cellId:21,seq:7,life:3,at:now,finalEat:true,cellRef:cell,coordRev:0,x:100,y:200};
+        const lm = {_connectSeq:7,_lmLife:3,_lmCoordRev:0,_lmKiller:witnessed as K};
+        const win = {legendmod:lm};
+        let clock = now;
+        const date = {now:()=>clock};
+        const report = new Function('window','defaultmapsettings','_isExpandingLandClient','_rememberExpandingLandPlayerVisual','_startExpandingLandDeathVisual','Date',
+            'return ({'+ps.symbol('_lmProtoGameOver')+'})._lmProtoGameOver;')(win,{gameOverStats:false},()=>true,()=>undefined,()=>undefined,date) as (this:typeof lm,u:unknown,f:boolean,a:boolean)=>void;
+        const show = new Function('window','Date',ms.symbol('lmKillerShown')+';return lmKillerShown;')(win,date) as ()=>K|null;
+        const msg = {lmKiller:{nick:'K',mass:100,cellId:21}};
+        report.call(lm,msg,false,false);
+        const first=lm._lmKiller, firstOk=first===witnessed&&first.server&&watch(first,show());
+        clock+=100; report.call(lm,msg,false,false);
+        const duplicate=lm._lmKiller===first&&first.cellRef===cell&&first.x===100&&first.y===200&&first.at===now&&watch(first,show());
+        clock=now+4000; report.call(lm,msg,false,false);
+        const late=lm._lmKiller===first&&watch(first,show());
+        clock=now+15001; report.call(lm,msg,false,false);
+        const expired=lm._lmKiller===first&&show()===null;
+        lm._lmLife++; report.call(lm,msg,false,false);
+        const next=lm._lmKiller!==first&&!lm._lmKiller.cellRef&&!watch(lm._lmKiller,show())&&lm._lmKiller.life===4;
+        const second=lm._lmKiller;
+        report.call(lm,msg,false,false);
+        const unobserved=lm._lmKiller===second&&!watch(second,show());
+        lm._connectSeq++; report.call(lm,msg,false,false);
+        const reconnect=lm._lmKiller!==second&&!lm._lmKiller.cellRef;
+        const third=lm._lmKiller;
+        report.call(lm,{lmKiller:{nick:'Other',mass:100,cellId:22}},false,false);
+        const changed=lm._lmKiller!==third&&!lm._lmKiller.cellRef&&show()?.nick==='Other';
+        const fourth=lm._lmKiller;
+        report.call(lm,msg,true,false);
+        const oldLife=lm._lmKiller===fourth;
+        check('Watch killer duplicate Game Over reports preserve witnessed identity, open button and expiry; new life/connection/different report never inherit witness',
+            firstOk&&duplicate&&late&&expired&&next&&unobserved&&reconnect&&changed&&oldLife,
+            JSON.stringify({firstOk,duplicate,late,expired,next,unobserved,reconnect,changed,oldLife}));
     }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
@@ -18803,6 +18871,21 @@ groups.on() && (function spawnBurstClockBack(): void {
     for (let i = 0; i < 3; i++) { try { R.drawSpawnEffect(ctx); } catch { threw++; } clock += 16; }
     const fx = R._spawnEffect;
     const rebased = fx['active'] === true && fx['startTime'] === 100000 - 60000;
+    // Exercise both the native flash and the fallback through the real spawn painter.
+    let gradientCalls = 0, nativeCalls = 0, accept = true, nativeArgsOk = false;
+    const nativeCtx = { ...ctx,
+        createRadialGradient(...args: Parameters<typeof ctx.createRadialGradient>) { gradientCalls++; return ctx.createRadialGradient(...args); },
+        _lmDeathParticle3d(x: number, y: number, r: number, color: string, spawnFlash?: boolean) {
+            nativeCalls++; nativeArgsOk = x === 10 && y === 20 && r > 0 && color === '#ff0000' && spawnFlash === true && this.globalAlpha > 0;
+            return accept;
+        }
+    };
+    R.drawSpawnEffect(nativeCtx);
+    const nativeOnly = nativeCalls === 1 && nativeArgsOk && gradientCalls === 0;
+    accept = false;
+    R.drawSpawnEffect(nativeCtx);
+    check('#252 spawn flash: real spawn painter selects native 3D material only when admitted; fallback gradient and balanced save/restore retained',
+        nativeOnly && nativeCalls === 2 && gradientCalls === 1 && depth === 0);
     clock += 1400; try { R.drawSpawnEffect(ctx); } catch { threw++; }
     const ended = fx['active'] === false;
     R.startSpawnBurst(10, 20); throwAll = true; let leaked = false;

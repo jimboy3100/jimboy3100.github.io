@@ -11,7 +11,56 @@
          * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
          * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
          * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
-         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
+         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash).
+         * Explicit z -4 / a_gradA.y -1: a volumetric death particle (the existing 0.6..1 soft
+         * radial alpha stops). Explicit z -5 / a_gradA.y -1: the circular removed body with
+         * the ordinary disc's hard edge coverage. Explicit z -6 / a_gradA.y -1: spawn flash,
+         * retaining the centred radial gradient coverage and transparent-black colour stop.
+         * No general gradient, shadow, ring or HUD opts in. */
+        _lmGlslRemovedSphere() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                uniform vec2 u_center;
+                uniform float u_radius;
+                out vec2 v_off;
+                void main() {
+                    v_off = a_unitPos * (u_radius + 1.0 / u_px);
+                    vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                uniform float u_radius;
+                uniform float u_px;
+                uniform float u_alpha;
+                uniform vec3 u_q;
+                uniform vec2 u_uvScale;
+                uniform sampler2D u_pic;
+                out vec4 fragColor;${this._lmGlsl3d()}
+                void main() {
+                    vec2 unit = v_off / max(u_radius, 0.00001);
+                    vec3 n = lm3dNormal(unit);
+                    // Apply the original cover/stretch crop in material space, not screen space.
+                    vec2 uv = lm3dToMaterial(u_q, n).xy * (0.5 * u_uvScale) + 0.5;
+                    vec4 c = texture(u_pic, uv);
+                    float radiusPx = u_radius * u_px;
+                    float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                    float a = c.a * u_alpha * cov;
+                    if (a < 0.002) discard;
+                    // ImageSource provides premultiplied texels. Shade straight RGB,
+                    // then composite once at the painter's independent skin opacity.
+                    vec3 rgb = c.rgb / max(c.a, 0.00001);
+                    rgb = mix(rgb, lm3dShade(rgb, n), smoothstep(2.5, 5.0, radiusPx));
+                    fragColor = vec4(rgb * a, a);
+                }`
+            };
+        },
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es
@@ -53,7 +102,7 @@
                 flat in vec3 v_grad;
                 flat in vec2 v_gradA;
                 uniform float u_px;
-                out vec4 fragColor;
+                out vec4 fragColor;${this._lmGlsl3d()}
                 float lmErf(float x) {
                     float t = x * x;
                     return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
@@ -76,6 +125,36 @@
                 void main() {
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    if (v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        // The same analytic disc edge and opacity as _lmGlslFood.
+                        float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                        if (cov <= 0.001) discard;
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), v_color.a * cov);
+                        return;
+                    }
+                    if (v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float a = v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0);
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, v_r * u_px);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), a);
+                        return;
+                    }
+                    if (v_blur == 0.0 && v_grad.z == -6.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        float fade = 1.0 - clamp(length(unit), 0.0, 1.0);
+                        float cov = clamp((v_r - length(v_off)) * u_px + 0.4, 0.0, 1.0);
+                        float a = v_color.a * fade * cov;
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        vec3 lit = mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail);
+                        fragColor = vec4(lit * fade, a);
+                        return;
+                    }
                     if (so && v_grad.z < -2.5) {
                         /* shadow only, gradient z -3: a box of half sizes x, y of a_grad (world units)
                          * blurred by the Gaussian (sigma half the blur): erf along each axis
@@ -203,14 +282,17 @@
                 }`
             };
         },
+        _lmGlslErf() {
+            return `float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }`;
+        },
         /* PX-15B + PX-21: the blurred coverage of one butt stroke segment (axis: start and unit
          * direction, len: its length; u_border: half width, sigma, 1 / (sigma * sqrt 2)), shared by
          * the rectangular border glow and the polyline strips (#74 O8) */
         _lmGlslBorderBlur() {
-            return `float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
-                }
+            return `${this._lmGlslErf()}
                 float lmRectBlurAxis(vec4 axis, float len) {
                     if (len <= 0.0) return 0.0;
                     vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
@@ -336,7 +418,14 @@
         },
         _lmGlslGhostBlur() {
             var common = this._lmGlslAlphaBlur(false);
+            // Reuse the sphere normal, light and exact disc coverage of the food variant.
+            // Mask RGB is lit material; alpha remains the original source-over union.
+            var mask = this._lmGlslFood(true);
+            var maskFs = mask.fs.replace('out vec4 fragColor;', 'out vec4 fragColor;\n uniform float u_lmGhostLit;')
+                .replace('if (lm3dRadiusPx > 2.5)', 'if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)');
             return {
+                maskVs: mask.vs,
+                maskFs: maskFs,
                 hVs: `#version 300 es
                 in vec2 a_unitPos;
                 out vec2 v_uv;
@@ -376,15 +465,20 @@
                 uniform float u_sigma;
                 uniform int u_radius;
                 uniform vec4 u_body, u_shadow;
+                uniform float u_lmGhostLit;
                 out vec4 fragColor;
                 ${common}
                 void main() {
-                    float m = texture(u_mask, v_uv).a;
+                    vec4 material = texture(u_mask, v_uv);
+                    float m = material.a;
                     float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
                     float fa = m * u_body.a, sa = b * u_shadow.a;
                     float a = fa + sa * (1.0 - fa);
                     if (a <= 0.00001) discard;
-                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    // normal-npm stores premultiplied RGB in the union target. Recover the
+                    // surface colour without changing the configured opacity or the halo.
+                    vec3 rgb = u_lmGhostLit > 0.5 && m > 0.00001 ? clamp(material.rgb / m, 0.0, 1.0) : u_body.rgb;
+                    vec3 pm = rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
                     fragColor = vec4(pm / a, a);
                 }`
             };
@@ -628,9 +722,10 @@
          * in device pixels. An overhead orthographic ray against a sphere of radius 1 - h and finite
          * cones rooted inside it with their tips on radius 1, on staggered latitude rings over both
          * hemispheres (back cones lose to the body by depth): the nearest hit's surface normal. Only
-         * the normal is returned (xyz) with whether a surface was hit (w; 0 between spike tips, where
-         * the body is shaded as a deep cavity): the body's coverage, outline, stroke, glow, alpha and
-         * hazard extent stay the classic ones, no depth is written and nothing is allocated. Bounded:
+         * the normal is returned (xyz) with antialiased projected body coverage (w) and an approximate
+         * signed radial exterior distance (positive inside). Regular viruses use the same distance for their
+         * stroke and shifted glow; Jelly retains its independently deformed bands. No extra depth is
+         * written or geometry allocated. Bounded:
          * at most 10 rings and one cone per ring (its nearest azimuth); pruned by projected annuli
          * before any trigonometry; quality caps: no detail under 22 device pixels of radius (full at
          * 40) or under 0.8 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
@@ -672,14 +767,61 @@
                     lm3dVirusConeRoot(o, axis, root, c, min(t0, t1), nearest, n);
                     lm3dVirusConeRoot(o, axis, root, c, max(t0, t1), nearest, n);
                 }
-                vec4 lm3dVirusSurface(vec2 p, float height, float count, float px) {
+                /* Orthographic projection of a finite cone is the convex hull of its
+                 * base ellipse and tip. Find the outer radial intersection (ellipse or
+                 * tangent side) rather than the max of local signed distances: overlapping
+                 * shapes must not create interior stroke lines. Roots lie inside the sphere.
+                 * As in the Classic star stroke, distance is measured along the radial ray. */
+                float lm3dVirusConeRim(vec2 ray, vec3 axis, float root, float width) {
+                    float st = length(axis.xy);
+                    if (st < 0.00001) return width;
+                    vec2 u = axis.xy / st;
+                    float c = dot(ray, u);
+                    if (c <= 0.0) return 0.0;
+                    float s = abs(dot(ray, vec2(-u.y, u.x)));
+                    float ex = max(width * abs(axis.z), 0.00001);
+                    float center = root * st;
+                    // Ellipse quadratic scaled by ex^2 * width^2, avoiding large
+                    // reciprocal factors for the almost edge-on base.
+                    float cw = c * width, se = s * ex, cs = center * s;
+                    float A = cw * cw + se * se;
+                    float disc = A - cs * cs;
+                    float rim = disc >= 0.0
+                        ? (center * c * width * width + ex * width * sqrt(disc)) / max(A, 0.000000000001)
+                        : 0.0;
+                    float tip = (1.0 - root) * st;
+                    if (tip > ex) {
+                        float tx = ex * ex / tip;
+                        float ty = width * sqrt(max(0.0, 1.0 - (ex / tip) * (ex / tip)));
+                        float dx = tip - tx;
+                        float denom = ty * c + dx * s;
+                        if (denom > 0.00000001) {
+                            float t = ty * st / denom;
+                            if (t * c >= center + tx) rim = max(rim, t);
+                        }
+                    }
+                    return rim;
+                }
+                float lm3dVirusDetail(float height, float px) {
+                    return smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px);
+                }
+                vec4 lm3dVirusSurface(vec2 p, float height, float count, float px, float reach, bool shade, out float edge) {
                     const float PI = 3.141592653589793;
                     vec3 baseNormal = lm3dNormal(p);
-                    float detail = smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px);
+                    float detail = lm3dVirusDetail(height, px);
+                    edge = 1.0 - length(p);
                     if (detail <= 0.001 || height <= 0.0) return vec4(baseNormal, 1.0);
                     float h = clamp(height, 0.012, 0.22);
                     float baseR = 1.0 - h;
                     float radial = length(p);
+                    float aa = 0.5 / max(px, 1.0);
+                    reach = max(aa, reach);
+                    // The silhouette cannot extend past the unit radius. Skip the cone
+                    // loop outside the requested stroke/glow band, including shifted samples.
+                    if (radial > 1.0 + reach) return vec4(baseNormal, 1.0 - detail);
+                    edge = baseR - radial;
+                    if (!shade && edge >= reach) return vec4(baseNormal, 1.0);
+                    float pad = edge >= reach ? 0.0 : reach;
                     float nearest = 10.0;
                     vec3 n = baseNormal;
                     float baseDisc = baseR * baseR - dot(p, p);
@@ -690,11 +832,12 @@
                     float eq = clamp(floor(count + 0.5), 4.0, min(28.0, max(4.0, floor(px * 0.70))));
                     int rings = int(clamp(floor(eq * 0.5 + 0.5), 3.0, 10.0));
                     float phi = radial > 0.00001 ? atan(p.y, p.x) : 0.0;
+                    vec2 ray = radial > 0.00001 ? p / radial : vec2(1.0, 0.0);
                     float stepTheta = PI / float(rings);
                     float maxWidth = min(h * 0.85, baseR * stepTheta * 0.44);
                     float minRoot = max(0.1, sqrt(max(baseR * baseR - maxWidth * maxWidth, 0.0)) - 0.004);
-                    float minAngle = asin(clamp(radial - maxWidth, 0.0, 1.0));
-                    float maxAngle = asin(clamp((radial + maxWidth) / minRoot, 0.0, 1.0));
+                    float minAngle = asin(clamp(radial - maxWidth - pad, 0.0, 1.0));
+                    float maxAngle = asin(clamp((radial + maxWidth + pad) / minRoot, 0.0, 1.0));
                     for (int i = 0; i < 10; ++i) {
                         if (i >= rings) break;
                         float theta = (float(i) + 0.5) * stepTheta;
@@ -705,26 +848,309 @@
                         float sector = 2.0 * PI / nc;
                         float width = min(min(maxWidth, baseR * sector * st * 0.44), baseR * st * sin(sector * 0.5) * 0.94);
                         float root = max(0.1, sqrt(max(baseR * baseR - width * width, 0.0)) - 0.004);
-                        if (radial < max(0.0, root * st - width) || radial > st + width) continue;
-                        if (baseDisc >= 0.0 && root * ct > width) continue;
+                        if (radial < max(0.0, root * st - width - pad) || radial > st + width + pad) continue;
+                        bool behind = baseDisc >= 0.0 && root * ct > width;
+                        if ((!shade || behind) && edge >= reach) continue;
                         float stagger = mod(float(i), 2.0) * 0.5;
                         float angle = (floor(phi / sector - stagger + 0.5) + stagger) * sector;
-                        lm3dVirusCone(p, vec3(st * cos(angle), st * sin(angle), ct), root, width, nearest, n);
+                        vec3 axis = vec3(st * cos(angle), st * sin(angle), ct);
+                        if (edge < reach)
+                            edge = max(edge, lm3dVirusConeRim(ray, axis, root, width) - radial);
+                        if (shade && !behind) lm3dVirusCone(p, axis, root, width, nearest, n);
                     }
+                    edge = min(edge, 1.0 - radial);
+                    float coverage = smoothstep(-aa, aa, edge);
                     float covered = nearest < 9.0 ? 1.0 : 0.0;
                     vec3 blended = mix(baseNormal, n, detail * covered);
                     float bl = dot(blended, blended);
-                    return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, covered, detail));
+                    return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, coverage, detail));
                 }
 `;
+        },
+        _lmGlslVirusStar() {
+            return `                /*
+                 * Reproduce createStrokeVirusPath().
+                 *
+                 * Existing Canvas implementation:
+                 *
+                 *     outer = size - 2
+                 *     inner = outer - virusSpikesSize
+                 *     spikes = floor(outer * virusSpikesRatio)
+                 *
+                 * Its edges are straight Path2D polygon edges.
+                 *
+                 * Therefore calculate the actual ray/segment intersection
+                 * instead of approximating spikes with sin().
+                 */
+                float virusStarRadius(
+                    vec2 localWorld,
+                    float radius
+                ) {
+                    float outerRadius =
+                        max(
+                            radius -
+                            2.0,
+                            0.0
+                        );
+
+                    /*
+                     * "Virus spikes" off means normal circular stroke.
+                     */
+                    if (
+                        u_virusSpikesEnabled <
+                        0.5
+                    ) {
+                        return radius;
+                    }
+
+                    float innerRadius =
+                        max(
+                            outerRadius -
+                            max(
+                                u_virusSpikesSize,
+                                0.0
+                            ),
+                            0.0
+                        );
+
+                    float spikeCount =
+                        max(
+                            floor(
+                                outerRadius *
+                                max(
+                                    u_virusSpikesRatio,
+                                    0.001
+                                )
+                            ),
+                            3.0
+                        );
+
+                    float sector =
+                        TAU /
+                        spikeCount;
+
+                    float halfSector =
+                        sector *
+                        0.5;
+
+                    /*
+                     * createStrokeVirusPath() uses:
+                     *
+                     * x = centerX + radius * sin(angle)
+                     * y = centerY + radius * cos(angle)
+                     *
+                     * therefore zero degrees is +Y.
+                     */
+                    float angle =
+                        atan(
+                            localWorld.x,
+                            localWorld.y
+                        );
+
+                    if (
+                        angle <
+                        0.0
+                    ) {
+                        angle +=
+                            TAU;
+                    }
+
+                    float localAngle =
+                        mod(
+                            angle,
+                            sector
+                        );
+
+                    float theta =
+                        localAngle <=
+                        halfSector
+                            ? localAngle
+                            : sector -
+                                localAngle;
+
+                    float sinHalf =
+                        sin(
+                            halfSector
+                        );
+
+                    float cosHalf =
+                        cos(
+                            halfSector
+                        );
+
+                    /*
+                     * Exact ray/line-segment intersection with a single
+                     * spike edge.
+                     */
+                    float numerator =
+                        innerRadius *
+                        outerRadius *
+                        sinHalf;
+
+                    float denominator =
+                        cos(theta) *
+                            outerRadius *
+                            sinHalf -
+                        sin(theta) *
+                            (
+                                outerRadius *
+                                    cosHalf -
+                                innerRadius
+                            );
+
+                    return
+                        numerator /
+                        max(
+                            denominator,
+                            0.000001
+                        );
+                }
+`;
+        },
+        /* #252: volumetric cone-projection shader for removed viruses, sharing _lmGlsl3d,
+         * _lmGlsl3dVirus and _lmGlslVirusStar with _lmGlslCell(true) while supporting
+         * independent fade opacity on body fill (u_pass < 0.5) and vivid stroke/glow (u_pass >= 0.5). */
+        _lmGlslRemovedVirus() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform float u_px;
+                uniform vec2 u_center;
+                uniform float u_radius;
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec2 u_glowShift;
+                out vec2 v_off;
+                void main() {
+                    float glowPad = u_virusGlowEnabled > 1.5
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float extra = max(u_virusStrokeWidth * 0.5, 0.0) + glowPad +
+                        length(u_glowShift) + 2.0 / max(u_px, 0.0001);
+                    v_off = a_unitPos * (u_radius + extra);
+                    vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_off;
+                uniform float u_px;
+                uniform float u_radius;
+                uniform vec4 u_fill;
+                uniform vec4 u_stroke;
+                uniform vec4 u_glow;
+                uniform float u_virusStrokeWidth;
+                uniform float u_virusSpikesEnabled;
+                uniform float u_virusSpikesRatio;
+                uniform float u_virusSpikesSize;
+                uniform float u_virusGlowEnabled;
+                uniform float u_virusGlowSize;
+                uniform vec2 u_glowShift;
+                uniform float u_pass;
+                out vec4 fragColor;
+                const float TAU = 6.28318530717958647692;
+                ${this._lmGlslErf()}
+                ${this._lmGlsl3d()}
+                ${this._lmGlsl3dVirus()}
+                ${this._lmGlslVirusStar()}
+                void main() {
+                    float radial = length(v_off);
+                    float aa = max(fwidth(radial), 0.0001);
+                    float lm3dR = max(u_radius, 0.0001);
+                    float lm3dPx = u_radius * u_px;
+                    float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
+                    float lm3dCount = floor(max(u_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
+                    float lm3dDetail = lm3dVirusDetail(lm3dH, lm3dPx);
+                    float lm3dEdge = 1.0 - radial / lm3dR;
+                    float halfStroke = max(u_virusStrokeWidth * 0.5, 0.0);
+                    bool hasVirusGlow = u_virusGlowEnabled > 0.5 && u_virusGlowEnabled < 1.5 && u_virusGlowSize > 0.0;
+                    bool hasStrokeShadow = u_virusGlowEnabled > 1.5 && u_glow.a > 0.0;
+                    float glowWorldPad = hasStrokeShadow
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (hasVirusGlow ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float lm3dReach = (halfStroke + aa + glowWorldPad) / lm3dR;
+                    float bodyCoverage = 1.0 - smoothstep(u_radius - aa, u_radius + aa, radial);
+                    vec3 lm3dN = lm3dNormal(v_off / lm3dR);
+                    vec4 lm3dV = vec4(lm3dN, 1.0);
+                    bool needShade = u_pass < 0.5 && bodyCoverage > 0.0;
+                    if (lm3dDetail > 0.001) {
+                        lm3dV = lm3dVirusSurface(v_off / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, needShade, lm3dEdge);
+                        bodyCoverage *= lm3dV.w;
+                    }
+                    float shadeDetail = smoothstep(2.5, 5.0, lm3dPx);
+                    if (u_pass < 0.5) {
+                        float bodyAlpha = clamp(u_fill.a, 0.0, 1.0) * bodyCoverage;
+                        if (bodyAlpha <= 0.001) discard;
+                        vec3 bodyRgb = mix(u_fill.rgb, lm3dShade(u_fill.rgb, lm3dV.xyz), shadeDetail);
+                        fragColor = vec4(bodyRgb, bodyAlpha);
+                        return;
+                    }
+                    float strokeCoverage = 0.0;
+                    float glowCoverage = 0.0;
+                    if (u_virusStrokeWidth > 0.0 || hasVirusGlow || hasStrokeShadow) {
+                        float strokeRadius = virusStarRadius(v_off, u_radius);
+                        float strokeDistance = abs(radial - strokeRadius);
+                        if (u_virusStrokeWidth > 0.0) {
+                            strokeCoverage = 1.0 - smoothstep(max(halfStroke - aa, 0.0), halfStroke + aa, strokeDistance);
+                            if (lm3dDetail > 0.001) {
+                                float projectedStroke = 1.0 - smoothstep(max(halfStroke - aa, 0.0), halfStroke + aa, abs(lm3dEdge) * lm3dR);
+                                strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);
+                            }
+                        }
+                        if (hasVirusGlow || hasStrokeShadow) {
+                            vec2 glowLocal = v_off - u_glowShift;
+                            float glowDistance = abs(length(glowLocal) - virusStarRadius(glowLocal, u_radius));
+                            float glowEdge = lm3dEdge;
+                            if (lm3dDetail > 0.001 && dot(u_glowShift, u_glowShift) > 0.00000001) {
+                                lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, false, glowEdge);
+                            }
+                            if (hasVirusGlow) {
+                                float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
+                                if (lm3dDetail > 0.001) {
+                                    float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
+                                    glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
+                                } else {
+                                    glowCoverage = classicGlow * (1.0 - strokeCoverage);
+                                }
+                            } else {
+                                float distPx = (lm3dDetail > 0.001
+                                    ? mix(glowDistance, abs(glowEdge) * lm3dR, lm3dDetail)
+                                    : glowDistance) * u_px;
+                                float halfStrokePx = halfStroke * u_px;
+                                if (u_virusGlowSize <= 0.001) {
+                                    glowCoverage = 1.0 - smoothstep(max(halfStrokePx - 0.5, 0.0), halfStrokePx + 0.5, distPx);
+                                } else {
+                                    float sg = u_virusGlowSize * 0.5;
+                                    float gk = 1.0 / (sg * 1.41421356);
+                                    glowCoverage = clamp(0.5 * (lmErf((halfStrokePx - distPx) * gk) + lmErf((halfStrokePx + distPx) * gk)), 0.0, 1.0);
+                                }
+                            }
+                        }
+                    }
+                    float strokeAlpha = clamp(u_stroke.a, 0.0, 1.0) * strokeCoverage;
+                    float glowAlpha = clamp(u_glow.a, 0.0, 1.0) * glowCoverage;
+                    vec3 shadedStroke = mix(u_stroke.rgb, lm3dShade(u_stroke.rgb, lm3dN), shadeDetail);
+                    vec3 strokeRgb = mix(u_stroke.rgb, shadedStroke, 0.35);
+                    vec3 premultiplied = u_glow.rgb * glowAlpha;
+                    float outAlpha = glowAlpha;
+                    premultiplied = strokeRgb * strokeAlpha + premultiplied * (1.0 - strokeAlpha);
+                    outAlpha = strokeAlpha + outAlpha * (1.0 - strokeAlpha);
+                    if (outAlpha <= 0.001) discard;
+                    fragColor = vec4(premultiplied / max(outAlpha, 0.00001), outAlpha);
+                }`
+            };
         },
         /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js). sphere (#222
          * Legend 3D): the variant of the 3D Graphics setting, composed from the same source: an
          * orientation per instance (a_orient: x, y, z of the turn, w 1 for a lit ball), the skin
          * sampled from the turned ball (a print on both sides: the back shows the picture mirrored,
          * one continuous seam at the material's equator, so no part of the ball is left blank) and
-         * the composed body lit (_lmGlsl3d). A virus (w 2) is a volumetric spiked ball inside its
-         * classic outline (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
+         * the composed body lit (_lmGlsl3d). A virus (w 2) uses the volumetric spiked surface
+         * and its projected exterior (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
          * (the inserts below are empty). */
         _lmGlslCell(sphere) {
             var S = sphere === true, add = function (s) { return S ? s : ''; };
@@ -929,143 +1355,7 @@
                         255.0;
                 }
 
-                /*
-                 * Reproduce createStrokeVirusPath().
-                 *
-                 * Existing Canvas implementation:
-                 *
-                 *     outer = size - 2
-                 *     inner = outer - virusSpikesSize
-                 *     spikes = floor(outer * virusSpikesRatio)
-                 *
-                 * Its edges are straight Path2D polygon edges.
-                 *
-                 * Therefore calculate the actual ray/segment intersection
-                 * instead of approximating spikes with sin().
-                 */
-                float virusStarRadius(
-                    vec2 localWorld,
-                    float radius
-                ) {
-                    float outerRadius =
-                        max(
-                            radius -
-                            2.0,
-                            0.0
-                        );
-
-                    /*
-                     * "Virus spikes" off means normal circular stroke.
-                     */
-                    if (
-                        u_virusSpikesEnabled <
-                        0.5
-                    ) {
-                        return radius;
-                    }
-
-                    float innerRadius =
-                        max(
-                            outerRadius -
-                            max(
-                                u_virusSpikesSize,
-                                0.0
-                            ),
-                            0.0
-                        );
-
-                    float spikeCount =
-                        max(
-                            floor(
-                                outerRadius *
-                                max(
-                                    u_virusSpikesRatio,
-                                    0.001
-                                )
-                            ),
-                            3.0
-                        );
-
-                    float sector =
-                        TAU /
-                        spikeCount;
-
-                    float halfSector =
-                        sector *
-                        0.5;
-
-                    /*
-                     * createStrokeVirusPath() uses:
-                     *
-                     * x = centerX + radius * sin(angle)
-                     * y = centerY + radius * cos(angle)
-                     *
-                     * therefore zero degrees is +Y.
-                     */
-                    float angle =
-                        atan(
-                            localWorld.x,
-                            localWorld.y
-                        );
-
-                    if (
-                        angle <
-                        0.0
-                    ) {
-                        angle +=
-                            TAU;
-                    }
-
-                    float localAngle =
-                        mod(
-                            angle,
-                            sector
-                        );
-
-                    float theta =
-                        localAngle <=
-                        halfSector
-                            ? localAngle
-                            : sector -
-                                localAngle;
-
-                    float sinHalf =
-                        sin(
-                            halfSector
-                        );
-
-                    float cosHalf =
-                        cos(
-                            halfSector
-                        );
-
-                    /*
-                     * Exact ray/line-segment intersection with a single
-                     * spike edge.
-                     */
-                    float numerator =
-                        innerRadius *
-                        outerRadius *
-                        sinHalf;
-
-                    float denominator =
-                        cos(theta) *
-                            outerRadius *
-                            sinHalf -
-                        sin(theta) *
-                            (
-                                outerRadius *
-                                    cosHalf -
-                                innerRadius
-                            );
-
-                    return
-                        numerator /
-                        max(
-                            denominator,
-                            0.000001
-                        );
-                }
+${this._lmGlslVirusStar().trimEnd()}
 ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                 void main() {
                     /*
@@ -1143,7 +1433,22 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                 radial
                             );
 
-                        float strokeCoverage =
+${add(`
+                        vec4 lm3dV = vec4(lm3dN, 1.0);
+                        float lm3dR = max(v_radius, 0.0001);
+                        float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;
+                        float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));
+                        float lm3dPx = v_radius * lm3dPxW;
+                        float lm3dDetail = v_orient.w > 1.5 ? lm3dVirusDetail(lm3dH, lm3dPx) : 0.0;
+                        float lm3dEdge = 1.0 - radial / lm3dR;
+                        float lm3dReach = (max(u_virusStrokeWidth * 0.5, 0.0) + aa +
+                            (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0)) / lm3dR;
+                        if (lm3dDetail > 0.001) {
+                            lm3dV = lm3dVirusSurface(v_localWorld / lm3dR, lm3dH, lm3dCount,
+                                lm3dPx, lm3dReach, bodyCoverage > 0.0 && u_glowPass < 0.5, lm3dEdge);
+                            bodyCoverage *= lm3dV.w;
+                        }
+`)}                        float strokeCoverage =
                             0.0;
 
                         float glowCoverage =
@@ -1197,7 +1502,13 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                         );
                             }
 
-                            if (
+${add(`
+                            if (lm3dDetail > 0.001 && u_virusStrokeWidth > 0.0) {
+                                float projectedStroke = 1.0 - smoothstep(max(halfStroke - aa, 0.0),
+                                    halfStroke + aa, abs(lm3dEdge) * lm3dR);
+                                strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);
+                            }
+`)}                            if (
                                 hasVirusGlow
                             ) {
                                 /* the stroke's shadow, moved by the shadow offsets (u_glowShift) */
@@ -1214,7 +1525,17 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                                             v_radius
                                         )
                                     );
-                                glowCoverage =
+${add(`
+                                if (lm3dDetail > 0.001) {
+                                    float glowEdge = lm3dEdge;
+                                    if (dot(u_glowShift, u_glowShift) > 0.00000001)
+                                        lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount,
+                                            lm3dPx, lm3dReach, false, glowEdge);
+                                    float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
+                                    float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
+                                    glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
+                                } else
+`)}                                glowCoverage =
                                     (
                                         1.0 -
                                         smoothstep(
@@ -1373,14 +1694,11 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                         }
 
 ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball under the same light: its body
-                         * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus;
-                         * between the spike tips a deep cavity), its stroke a third (the outline, its
-                         * colour, the glow, coverage and alpha stay what they are; no roll) */
+                         * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus).
+                         * Projected fill, stroke and shifted glow share the same exterior at full
+                         * detail; the vivid border remains independent of body alpha (no roll). */
                         if (v_orient.w > 1.5) {
-                            vec4 lm3dV = lm3dVirusSurface(v_localWorld / max(v_radius, 0.0001),
-                                u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / max(v_radius, 0.0001) : 0.0,
-                                floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001)), v_radius * lm3dPxW);
-                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * mix(0.7, 1.0, lm3dV.w) * outAlpha;
+                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * outAlpha;
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
                         }
 

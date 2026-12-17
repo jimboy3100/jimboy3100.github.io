@@ -645,6 +645,7 @@
                 (!this._playerCellIDSet || this._playerCellIDSet.size === 0 ||
                     (this._playerCellIDSet.size === 1 && this._playerCellIDSet.has(victimRawID))) &&
                 reportedKiller.cellId === eaterRawID && reportedKiller.seq === _txSeq &&
+                (reportedKiller.life === undefined || reportedKiller.life === (this._lmLife || 0)) &&
                 reportedKiller.nick === (eaterID.targetNick ?? eaterID.nick ?? '') &&
                 !eaterID.removed && !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(eaterID, eaterRawID)) &&
                 !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && !eaterID.isVirus && !eaterID.isFood && !eaterID.isEjected) {

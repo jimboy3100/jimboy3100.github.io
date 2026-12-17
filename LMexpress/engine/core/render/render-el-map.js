@@ -1915,14 +1915,17 @@
                         if (t < 0.3) {
                             var flashAlpha = (1.0 - t / 0.3) * 0.3;
                             var flashR = ease * 120;
-                            var grad = target.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
-                            grad.addColorStop(0, fx.color);
-                            grad.addColorStop(1, 'transparent');
-                            target.fillStyle = grad;
                             target.globalAlpha = flashAlpha;
-                            target.beginPath();
-                            target.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
-                            target.fill();
+                            var native = target;
+                            if (!(typeof native._lmDeathParticle3d === 'function' && native._lmDeathParticle3d(fx.x, fx.y, flashR, fx.color, true))) {
+                                var grad = target.createRadialGradient(fx.x, fx.y, 0, fx.x, fx.y, flashR);
+                                grad.addColorStop(0, fx.color);
+                                grad.addColorStop(1, 'transparent');
+                                target.fillStyle = grad;
+                                target.beginPath();
+                                target.arc(fx.x, fx.y, flashR, 0, 2 * Math.PI);
+                                target.fill();
+                            }
                         }
                         target.globalAlpha = 1.0;
                     }
