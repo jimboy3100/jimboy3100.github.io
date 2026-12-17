@@ -790,7 +790,7 @@
             this.addChoiceBox(".soundsGroup", "audioProfile");
             this.addChoiceBox(".soundsGroup", "audioPack");
             this.addChoiceBox(".soundsGroup", "audioListener");
-            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "gameOverSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
+            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "gameOverSound", "questCompletionSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
             this.addSliderBox(".soundsGroup", "volMaster");
             this.addSliderBox(".soundsGroup", "volChat");
             this.addSliderBox(".soundsGroup", "volCommands");

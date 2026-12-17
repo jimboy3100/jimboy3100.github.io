@@ -2,9 +2,13 @@
 //! Operates directly on existing `RelayInner` clients and canonical rooms rather than
 //! maintaining a duplicate long-lived room registry.
 
+use sha2::{Digest, Sha256};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 pub const MAX_VOICE_PARTICIPANTS: usize = 20;
+pub const MAX_CAMERA_PARTICIPANTS: usize = 6;
+pub const CAMERA_SCOPE: &[u8] = b"lm-camera-skins/1";
 pub const MAX_VOICE_SIGNAL_BYTES: usize = 16 * 1024;
 pub const MAX_VOICE_WS_BYTES: usize = 24 * 1024;
 pub const MAX_VOICE_PASS_BYTES: usize = 128;
@@ -294,13 +298,22 @@ pub fn change_mode(
     caller: &str,
     requested: VoiceMode,
 ) -> Result<VoiceRoster, VoiceError> {
+    change_mode_with_limit(members, caller, requested, MAX_VOICE_PARTICIPANTS)
+}
+
+pub fn change_mode_with_limit(
+    members: &mut [VoiceMember],
+    caller: &str,
+    requested: VoiceMode,
+    limit: usize,
+) -> Result<VoiceRoster, VoiceError> {
     let index = members
         .iter()
         .position(|m| m.peer == caller)
         .ok_or(VoiceError::NotMember)?;
     let old = members[index].mode;
     if old == VoiceMode::Off && requested != VoiceMode::Off {
-        if members.iter().filter(|m| m.mode != VoiceMode::Off).count() >= MAX_VOICE_PARTICIPANTS {
+        if members.iter().filter(|m| m.mode != VoiceMode::Off).count() >= limit {
             return Err(VoiceError::RoomFull);
         }
         if requested == VoiceMode::Listen && !members.iter().any(|m| m.mode == VoiceMode::Speak) {
@@ -325,8 +338,14 @@ pub fn may_forward(
         && current.peers.iter().any(|p| p == recipient)
 }
 
+// This public namespace is a routing label, not a credential.
+pub fn is_camera_scope(key: &VoiceRoomKey) -> bool {
+    static HASH: OnceLock<[u8; 32]> = OnceLock::new();
+    &key.3 == HASH.get_or_init(|| Sha256::digest(CAMERA_SCOPE).into())
+}
+
 pub fn is_trusted_room(key: &VoiceRoomKey) -> bool {
-    !key.1.is_empty() || key.3 != [0u8; 32]
+    !is_camera_scope(key) && (!key.1.is_empty() || key.3 != [0u8; 32])
 }
 
 pub fn check_room_privacy(key: &VoiceRoomKey, relay_only: bool) -> Result<(), VoiceError> {
@@ -909,6 +928,33 @@ mod tests {
             change_mode(&mut members, &i.to_string(), VoiceMode::Speak).unwrap();
         }
         assert_eq!(change_mode(&mut members, "20", VoiceMode::Speak), Err(VoiceError::RoomFull));
+    }
+
+    #[test]
+    fn camera_namespace_requires_relay_policy_and_six_slots() {
+        let hash: [u8; 32] = Sha256::digest(CAMERA_SCOPE).into();
+        let key = ("game".into(), "".into(), "".into(), hash);
+        assert!(is_camera_scope(&key));
+        assert!(!is_trusted_room(&key));
+        assert_eq!(check_room_privacy(&key, false), Err(VoiceError::PrivacyRestricted));
+        assert!(check_room_privacy(&key, true).is_ok());
+        let ordinary = ("game".into(), "tag".into(), "".into(), [0u8; 32]);
+        assert!(check_room_privacy(&ordinary, false).is_ok());
+        let mut members: Vec<_> = (0..7).map(|i| VoiceMember {
+            peer: i.to_string(), mode: VoiceMode::Off,
+        }).collect();
+        for i in 0..6 {
+            change_mode_with_limit(&mut members, &i.to_string(), VoiceMode::Speak,
+                                   MAX_CAMERA_PARTICIPANTS).unwrap();
+        }
+        assert_eq!(change_mode_with_limit(&mut members, "6", VoiceMode::Speak,
+                                          MAX_CAMERA_PARTICIPANTS), Err(VoiceError::RoomFull));
+        assert_eq!(members[6].mode, VoiceMode::Off);
+        change_mode_with_limit(&mut members, "0", VoiceMode::Off,
+                               MAX_CAMERA_PARTICIPANTS).unwrap();
+        change_mode_with_limit(&mut members, "6", VoiceMode::Speak,
+                               MAX_CAMERA_PARTICIPANTS).unwrap();
+        assert_eq!(roster(&members).peers.len(), 6);
     }
 
     #[test]

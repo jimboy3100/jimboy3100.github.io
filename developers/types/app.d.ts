@@ -343,6 +343,7 @@ interface LmApplication {
     _lmIsStaleAudioEvent?(opts?: LmAudioPlayOpts): boolean;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmPlayGameOverCue?(unit: number): boolean;
+    _lmPlayQuestCompletionCue?(conn: LmConnection): boolean;
     _lmResetAudioSession?(reason?: string): void;
     /* app-audio.js (#270 AUD-01): a mixer volume changed: the sounds playing follow it */
     _lmAudioMixChanged?(key: string): void;

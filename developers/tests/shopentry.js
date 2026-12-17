@@ -6586,6 +6586,9 @@ async function runRest() {
         const acType = acProto['_lmProtoRoot'].lookupType('actionCountersUpdateField');
         const acDecode = (v) => acType.decode(acType.encode(acType.create(v)).finish());
         const acNotices = [];
+        const acCues = [];
+        const acApp = sctx["application"];
+        acApp["_lmPlayQuestCompletionCue"] = (owner) => acCues.push(owner);
         const acCtx = {
             user: { actionCounters: undefined, info: null },
             _lmUiNotice(_kind, notice) { acNotices.push(notice); },
@@ -6609,7 +6612,8 @@ async function runRest() {
         const acNewAccount = acPush({ questsCompleted: 100, potionsObtained: 10, skinsCreated: 2 });
         check('#311 actual proto3 counters: absent fields and first snapshots silent, explicit zero and known increases valid', acFirst === '' && acRepeat === '' && acIncrease === 'game2.questCompleted' && acPartial === '' &&
             acAfterPartial === '' && acReset === '' &&
-            acFromZero === 'game2.newPotion,game2.questCompleted,game2.skinCreatedShort' && acNewAccount === '', { acFirst, acRepeat, acIncrease, acPartial, acAfterPartial, acReset, acFromZero, acNewAccount });
+            acFromZero === 'game2.newPotion,game2.questCompleted,game2.skinCreatedShort' && acNewAccount === '' && acCues.length === 2 && acCues.every(owner => owner === acCtx), { acFirst, acRepeat, acIncrease, acPartial, acAfterPartial, acReset, acFromZero, acNewAccount, cues: acCues.length });
+        delete acApp["_lmPlayQuestCompletionCue"];
         const shop = sctx['LM'].shop;
         sctx['serverEquippedSkinId'] = undefined;
         const stUnknown = shop._getEquippedSkinState();

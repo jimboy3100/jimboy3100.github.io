@@ -329,6 +329,7 @@ var defaultmapsettings: LmSettingsValues = {
     audioMono: false,             /* accessibility: center spatial audio and avoid HRTF widening */
     splitMergeSound: false,       /* confirmed own cell split and merge cues */
     eatKillSound: false,          /* confirmed eat/kill and visible virus cues */
+    questCompletionSound: false,  /* confirmed official quest completion */
     gameOverSound: false,         /* confirmed last living player's death on official Agar.io */
     massMilestoneSound: false,    /* chimes when crossing major mass milestones */
     teammatePingSound: false,     /* directional cue for incoming teammate tactical commands */
@@ -653,6 +654,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     splitMergeSound: { owner: 'sounds', consumers: ['agar-world-updates', 'player-metrics'] },
     eatKillSound: { owner: 'sounds', consumers: ['agar-world-updates'] },
     gameOverSound: { owner: 'sounds', consumers: ['app-audio'] },
+    questCompletionSound: { owner: 'sounds', consumers: ['app-audio'] },
     massMilestoneSound: { owner: 'sounds', consumers: ['player-metrics'] },
     teammatePingSound: { owner: 'sounds', consumers: ['app-chat-upload', 'app-ppv7'] },
     directionalTeamAlerts: { owner: 'sounds', consumers: ['app-audio'] },

@@ -5332,6 +5332,101 @@ const VIDEO_PAGE = String.raw`
                 native: 1, uploadsMax: 1, check: function (r) { return r.slots === 0 && !r.ord; }
             });
             R.scale = prevScaleV;
+            /* #245: exercise the real renderer with a synthetic camera element.
+             * The admission fixture models withdrawal before the registry is
+             * reconciled; adapter consent/session behavior is covered in reconnect. */
+            var cameraKey = 'lmcam:245.webm', cameraVideo = srcs[0].video, cameraAllowed = true;
+            var cameraCells = w.cells([
+                sceneCell(41, -380, 0, 170, '#405060', 'CameraTest', jelly),
+                sceneCell(42, 380, 0, 170, '#405060', 'CameraTest', jelly)
+            ]);
+            w.players[cameraKey] = cameraVideo;
+            win.LmCameraSkins = {
+                live: true,
+                isKey: function (key) { return key === cameraKey; },
+                keyFor: function (cell) { return cameraAllowed && cell.targetNick === 'CameraTest' ? cameraKey : null; },
+                element: function (key) { return cameraAllowed && key === cameraKey ? cameraVideo : null; }
+            };
+            var cameraLook = function () { return { top: srcs[0].ref[0], bottom: srcs[0].ref[1] }; };
+            await step('#245 camera split cells: both sample the same source, one texture upload', cameraCells, cameraLook, { uploads: 1, frames: 10 });
+            await step('#245 camera split cells: unchanged picture needs no additional upload', cameraCells, cameraLook, { uploads: 0 });
+            cameraAllowed = false;
+            var staleLayer = R._lmPixiVideoLayer(cameraKey, cameraCells[0], jelly);
+            var pBeforeWithdraw = w.puts;
+            var withdrawn = w.frame(cameraCells), withdrawnPixels = w.read();
+            var wrongPixels = sampleCells(w, withdrawnPixels, cameraCells, bodyLook);
+            C.add('#245 camera withdrawal: first submitted frame has ordinary cell colours while the old video is still cached',
+                staleLayer === -1 && w.players[cameraKey] === cameraVideo && withdrawn.gate && withdrawn.ok && withdrawn.presented &&
+                withdrawn.native === cameraCells.length && !wrongPixels.length && w.puts === pBeforeWithdraw &&
+                w.P.renderer.gl.getError() === 0,
+                { staleLayer: staleLayer, cached: w.players[cameraKey] === cameraVideo, native: withdrawn.native,
+                    uploads: w.puts - pBeforeWithdraw, bad: wrongPixels });
+            delete win.LmCameraSkins;
+            delete w.players[cameraKey];
+
+            /* #245: fixed-size renderer workload, not an FPS or live-camera
+             * benchmark. gl.finish includes completion of submitted GL work;
+             * the synthetic media is paused during steady-state sampling.
+             * No wall-clock performance threshold in this correctness suite. */
+            var benchKeys = srcs.map(function (_, i) { return 'lmcam:' + (300 + i) + '.webm'; });
+            benchKeys.forEach(function (key, i) { w.players[key] = srcs[i].video; });
+            var benchSpec = [];
+            for (var bi = 0; bi < 24; bi++) {
+                benchSpec.push(sceneCell(100 + bi, (bi % 6 - 2.5) * 410, (Math.floor(bi / 6) - 1.5) * 300,
+                    110, '#405060', 'Bench' + (bi % 6), jelly));
+            }
+            var benchCells = w.cells(benchSpec), benchN = 0, benchGl = w.P.renderer.gl;
+            var benchIndex = function (cell) { return benchN === 1 ? 0 : Number(cell.targetNick.slice(5)); };
+            win.LmCameraSkins = {
+                live: true,
+                isKey: function (key) { return benchKeys.indexOf(key) >= 0; },
+                keyFor: function (cell) { return benchN && /^Bench[0-5]$/.test(cell.targetNick) ? benchKeys[benchIndex(cell)] : null; },
+                element: function (key) { var i = benchKeys.indexOf(key); return benchN && i >= 0 && i < benchN ? srcs[i].video : null; }
+            };
+            var benchLook = function (cell) {
+                if (!benchN) return bodyLook(cell);
+                var ref = srcs[benchIndex(cell)].ref;
+                return { top: ref[0], bottom: ref[1] };
+            };
+            var percentile = function (xs, q) {
+                xs.sort(function (a, b) { return a - b; });
+                return +xs[Math.ceil(xs.length * q) - 1].toFixed(3);
+            };
+            var ext = benchGl.getExtension('WEBGL_debug_renderer_info');
+            var rendererName = benchGl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : benchGl.RENDERER);
+            for (var count of [0, 1, 6]) {
+                benchN = count;
+                var beforeWarm = w.puts;
+                var warm = await w.settle(benchCells, 10), warmUploads = w.puts - beforeWarm;
+                var benchBad = sampleCells(w, warm.px, benchCells, benchLook);
+                var beforeStable = w.puts, times = [], complete = true;
+                for (var sample = 0; sample < 40; sample++) {
+                    var t0 = performance.now(), frame = w.frame(benchCells);
+                    benchGl.finish();
+                    times.push(performance.now() - t0);
+                    complete = complete && frame.gate && frame.ok && frame.presented && frame.native === 24 && !frame.err;
+                    if (sample % 5 === 4) await wait(0);
+                }
+                var stableUploads = w.puts - beforeStable;
+                C.add('#245 steady renderer workload: 24 cells, ' + count + ' camera sources',
+                    warm.gate && warm.ok && warm.presented && warm.native === 24 && warm.glError === 0 &&
+                    !benchBad.length && warmUploads <= count && stableUploads === 0 && complete && benchGl.getError() === 0,
+                    { sources: count, cells: 24, resolution: [W, H], sourceResolution: [256, 128], frames: times.length,
+                        warmUploads: warmUploads, stableUploads: stableUploads, p50Ms: percentile(times, 0.5),
+                        p95Ms: percentile(times, 0.95), renderer: rendererName, bad: benchBad.slice(0, 3) });
+            }
+            // Refresh all six sources once; four cells per source must share
+            // the new texture too, rather than uploading 24 pictures.
+            var beforeRefresh = w.puts;
+            await Promise.all(srcs.map(function (source, i) { return source.paint([V1[i][1], V1[i][0]]); }));
+            var refreshed = await w.settle(benchCells, 10);
+            var refreshBad = sampleCells(w, refreshed.px, benchCells, benchLook);
+            C.add('#245 refreshed renderer workload: six new pictures for 24 cells',
+                refreshed.gate && refreshed.ok && refreshed.presented && refreshed.native === 24 && refreshed.glError === 0 &&
+                !refreshBad.length && w.puts - beforeRefresh === 6,
+                { uploads: w.puts - beforeRefresh, bad: refreshBad.slice(0, 3), native: refreshed.native });
+            delete win.LmCameraSkins;
+            benchKeys.forEach(function (key) { delete w.players[key]; });
         } catch (e) {
             C.add('the case ran to its end', false, String(e && e.stack || e));
         } finally {

@@ -167,6 +167,7 @@ function createAudioEnv(opts) {
         splitMergeSound: false,
         eatKillSound: false,
         gameOverSound: false,
+        questCompletionSound: false,
         massMilestoneSound: false,
         teammatePingSound: false,
         directionalTeamAlerts: true,
@@ -473,6 +474,51 @@ function createAudioEnv(opts) {
     e.app["_lmPlayAudioCue"] = () => { throw Error("audio failure"); };
     const failureSafe = cue(0) === false;
     check("#311 Game Over: opt-in, last player only, official scope, replay/Practice/quick suppression, volume, P1/P2 and five packs; failure cannot block death", off && partial && quiet && replay && practice && quick && privateServer && privateWorld && muted && filtered && p1 && unit && allPacks && failureSafe);
+}
+/* #311: quest completion is a separate, opt-in, notification-mixer cue for the main official account. */
+{
+    const e = createAudioEnv({ profile: "spatial" });
+    const lm = e.ctx["legendmod"];
+    lm["serverType"] = "agario";
+    e.ctx["loggedIn"] = true;
+    const cue = (owner = lm) => e.app["_lmPlayQuestCompletionCue"](owner);
+    const count = () => e.nodes.filter(n => n.kind === "osc").length;
+    const before = count();
+    const off = cue() === false;
+    e.defaults["questCompletionSound"] = true;
+    const foreign = cue({ serverType: "agario" }) === false;
+    e.ctx["loggedIn"] = false;
+    const loggedOut = cue() === false;
+    e.ctx["loggedIn"] = true;
+    e.ctx["_lmReplayQuiet"] = true;
+    const quiet = cue() === false;
+    e.ctx["_lmReplayQuiet"] = false;
+    e.ctx["_lmEvReplayOn"] = true;
+    const replay = cue() === false;
+    e.ctx["_lmEvReplayOn"] = false;
+    e.ctx["LMPractice"] = { on: true };
+    const practice = cue() === false;
+    e.ctx["LMPractice"] = { on: false };
+    lm["serverType"] = "expandingland";
+    const privateServer = cue() === false;
+    lm["serverType"] = "agario";
+    lm["isLegendWorld"] = true;
+    const privateWorld = cue() === false;
+    lm["isLegendWorld"] = false;
+    e.defaults["volNotifications"] = 0;
+    const muted = cue() === false;
+    e.defaults["volNotifications"] = 1;
+    e.defaults["volMaster"] = 0;
+    const masterMuted = cue() === false;
+    e.defaults["volMaster"] = 1;
+    const filtered = count() === before;
+    e.defaults["volGameplay"] = 0;
+    const valid = cue() === true && count() === before + 1;
+    const packs = e.app._lmPackSpecs;
+    const allPacks = Object.keys(packs).length === 5 && Object.values(packs).every(p => !!p["questComplete"] && p["questComplete"].f1 > p["questComplete"].f0);
+    e.app["_lmPlayAudioCue"] = () => { throw Error("audio failure"); };
+    const failureSafe = cue() === false;
+    check("#311 quest cue: opt-in, main confirmed official account, replay/Practice suppression, notification/master mixer, five packs, failure isolation", off && foreign && loggedOut && quiet && replay && practice && privateServer && privateWorld && muted && masterMuted && filtered && valid && allPacks && failureSafe);
 }
 /* 9. Check compiled main engine / producer contracts */
 {

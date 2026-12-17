@@ -803,6 +803,9 @@ function lmVideoSkinRegistry(env) {
     function draw(url, nick, slot) {
         if (!url)
             return null;
+        // A lent camera element can outlive its eligible session until reconciliation.
+        if (env.stream && env.stream(url) && env.retired && env.retired(url))
+            return null;
         var now = env.now(), st = urls.get(url);
         if (!st) {
             var failed = createFails.get(url);

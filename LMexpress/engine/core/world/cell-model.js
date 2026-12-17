@@ -1874,7 +1874,9 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                         style.save();
                                         try {
                                             var vidElement = window.videoSkinPlayer[node2];
-                                            if (vidElement && (vidElement.videoWidth > 0 || vidElement.width > 0)) {
+                                            var cameraSkin = window.LmCameraSkins;
+                                            if (vidElement && (!cameraSkin || !cameraSkin.isKey(node2) || cameraSkin.element(node2, true) === vidElement) &&
+                                                (vidElement.videoWidth > 0 || vidElement.width > 0)) {
                                                 /* Both renderers use the same cover/stretch geometry.
                                                  * The longer side is cropped by the circular clip. */
                                                 var sx = 1, sy = 1;

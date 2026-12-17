@@ -16120,6 +16120,8 @@ groups.on() && (function teamRelayTransports(): void {
         }
         const toasts: string[] = [];
         let confirmAnswer = false, confirms = 0;
+        let duringConsent: (() => void) | null = null;
+        let consentText = '';
         const settingsLs: Array<(d: { key: string }) => void> = [];
         const winLs = new Map<string, Array<(e: unknown) => void>>();
         const hookLs = new Map<string, Array<(d: unknown) => void>>();
@@ -16157,7 +16159,7 @@ groups.on() && (function teamRelayTransports(): void {
             setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
             requestAnimationFrame: () => 0, cancelAnimationFrame() { },
             addEventListener(k: string, fn: (e: unknown) => void) { const l = winLs.get(k) || []; l.push(fn); winLs.set(k, l); },
-            confirm: () => { confirms++; return confirmAnswer; },
+            confirm: (message: string) => { confirms++; consentText = message; duringConsent?.(); return confirmAnswer; },
             toastr: { warning: (m: string) => { toasts.push(m); } },
             lmT: (k: string) => k,
             LMEvents: { on: (k: string, fn: (d: { key: string }) => void) => { if (k === 'settingsChange') settingsLs.push(fn); } },
@@ -16177,8 +16179,9 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(rdc('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdc('LMexpress/modules/voice/voice-core.js') + '\n' +
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
-            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
+            live: boolean; keyFor(c: unknown): string | null; element(k: string, fresh?: boolean): FEl | null; videoFor(n: string | null): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
             ownerChanged(): void;
+            mediaStats(): Promise<{ peers: Array<{ peer: string; connection: number; status: string; streams: Array<{ stream: string; direction: string; timestamp: number | null; bytes: number | null; frames: number | null; droppedFrames: number | null; relayed: boolean | null }> }> } | null>;
             state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
@@ -16271,6 +16274,24 @@ groups.on() && (function teamRelayTransports(): void {
             cam!.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam!.keyFor(unit) === null && cam!.keyFor(mine) === null,
             JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam!.keyFor(bob) }));
 
+        // No tick or hook: cached keys must respect the current session and receive policy.
+        const oldGameConn = win['legendmod'];
+        app.serverToken = 'different-room';
+        const immediateRoom = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        app.serverToken = 'tok1';
+        win['legendmod'] = { _connectSeq: 1 };
+        const immediateReplacement = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        win['legendmod'] = oldGameConn;
+        settings['noSkins'] = true;
+        const immediateOptOut = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        settings['noSkins'] = false;
+        muted.add('Bob');
+        const immediateMute = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        muted.delete('Bob');
+        check('#245 camera cached lookup: room, replacement connection with same generation, receive setting and mute take effect before tick',
+            immediateRoom && immediateReplacement && immediateOptOut && immediateMute && cam!.keyFor(bob) === key1,
+            JSON.stringify({ immediateRoom, immediateReplacement, immediateOptOut, immediateMute }));
+
         // A newly received element has not been adopted by draw() yet.
         // The adapter must pause its unused preview too, then require a
         // new frame on demand rather than presenting a frozen image.
@@ -16289,6 +16310,27 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera skins: the video skin registry draws the stream element of the key (no element is made from a camera key as an address)',
             drawn === el1 && players[key1] === el1 && !madeWithSrc, JSON.stringify({ same: drawn === el1, madeWithSrc }));
 
+        // A cached element and an already queued GPU job must respect the owner
+        // before the next tick, even though the public registry still holds it.
+        const gpuCurrentSource = testHelpers.needBlock(rdc('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), '_lmVideoJobCurrent(j) {', 'render-pixi-skin-gpu.js');
+        const gpuCurrent = vm.runInNewContext('({' + gpuCurrentSource + '})', { window: win, defaultmapsettings: settings, lmClockMs: () => 0 }) as {
+            _lmVideoJobCurrent(j: unknown): boolean; _lmPixi: unknown; glSkinArray: unknown; _lmPixiVideoCan(): boolean;
+        };
+        const gpuEntry = {}, gpuArray = {}, gpuP = { videoLayers: new Map([[el1, gpuEntry]]) };
+        gpuCurrent._lmPixi = gpuP; gpuCurrent.glSkinArray = gpuArray; gpuCurrent._lmPixiVideoCan = () => true;
+        const gpuJob = { node: el1, P: gpuP, gen: 0, arr: gpuArray, e: gpuEntry, url: key1, wall: 0, src: el1!.src || '', w: el1!.videoWidth, h: el1!.videoHeight, cover: !!settings['videoDestorted'] };
+        const beforeGpu = gpuCurrent._lmVideoJobCurrent(gpuJob);
+        const sameSource = cam!.keyFor({ ...bob }) === key1 && vsk!.draw(key1, 'Bob', 0) === drawn;
+        app.serverToken = 'changed-before-upload';
+        const retiredRegistry = vsk!.draw(key1, 'Bob', 0) === null && players[key1] === el1;
+        const retiredGpu = !gpuCurrent._lmVideoJobCurrent(gpuJob);
+        app.serverToken = 'tok1';
+        skew += 3000;
+        const staleGpu = !gpuCurrent._lmVideoJobCurrent(gpuJob) && cam!.element(key1, true) === null;
+        if (el1) for (const cb of el1.rvfc.splice(0)) cb();
+        check('#245 camera renderer: one element for split cells; cached registry and queued uploads reject retired scope, uploads require fresh frames',
+            sameSource && beforeGpu && retiredRegistry && retiredGpu && staleGpu && gpuCurrent._lmVideoJobCurrent(gpuJob),
+            JSON.stringify({ sameSource, beforeGpu, retiredRegistry, retiredGpu, staleGpu }));
         cam!.setHidden('Bob', true);
         const hiddenNull = cam!.keyFor(bob) === null && el1!.srcObject === null && players[key1] === undefined;
         cam!.setHidden('Bob', false);
@@ -16357,6 +16399,12 @@ groups.on() && (function teamRelayTransports(): void {
             pc1!.tr[0]!.sender.track === null && ownBefore === null && cam!.keyFor(mine) === ownKey && ownEl !== el1 && cam!.keyFor(unit) === null &&
             enc['maxBitrate'] === 250000 && enc['maxFramerate'] === 15 && relayVoice === 0,
             JSON.stringify({ refused, gum: gumCalls, sending: cam!.state().sending, enc, own: cam!.keyFor(mine), ownKey }));
+
+        app.partyToken = 'different-party';
+        const immediateOwnScope = cam!.keyFor(mine) === null && cam!.videoFor(null) === null && cam!.element(ownKey) === null;
+        app.partyToken = '';
+        check('#245 own cached camera: every lookup checks the original consent scope before reconciliation',
+            immediateOwnScope && cam!.keyFor(mine) === ownKey);
 
         const eight: Array<[string, string]> = [['p1_1', 'Me'], ['p2_2', 'Bob'], ['p3_3', 'C3'], ['p4_4', 'C4'], ['p5_5', 'C5'], ['p6_6', 'C6'], ['p7_7', 'C7'], ['p8_8', 'C8']];
         w1!.recv(roster(2, 'p1_1', eight));
@@ -16880,7 +16928,11 @@ groups.on() && (function teamRelayTransports(): void {
         const elBlk = kBlk ? players[kBlk] : null;
         if (elBlk) { elBlk.readyState = 4; elBlk.videoWidth = 320; for (const cb of elBlk.rvfc.splice(0)) cb(); }
         const hadKeyBeforeBlk = !!cam!.keyFor(bob) && cam!.state().peers === 1 && !!pcBlk && !pcBlk.closed;
+        const oldTrackCallback = pcBlk?.ontrack;
         cam!.setBlocked('Bob', true);
+        const lateBlockedTrack = mkTr('video');
+        oldTrackCallback?.({ track: lateBlockedTrack });
+        check('#245 camera block: late callback from retired peer stops its track', lateBlockedTrack.readyState === 'ended' && cam!.keyFor(bob) === null);
         const pcsAtBlk = FakePc.all.length;
         const blockedClosed = !!pcBlk && pcBlk.closed && cam!.state().peers === 0 && cam!.mesh.peers.size === 0 &&
             cam!.keyFor(bob) === null && rBlk.listenerCount() === 0 && (cam!.state().blocked || []).indexOf('Bob') >= 0;
@@ -17021,9 +17073,39 @@ groups.on() && (function teamRelayTransports(): void {
         const profileRecords = [{ nick: 'Me2' }, { nick: 'Me2' }];
         win['profiles'] = profileRecords;
         win['lmMbProfileIdx'] = () => assigned;
-        const ownerConn = win['legendmod'] as { _lmLife: number; play: boolean };
+        const ownerConn = win['legendmod'] as { _lmLife: number; play: boolean; _connectSeq: number };
         ownerConn._lmLife = 10;
         ownerConn.play = true;
+        const consentGum = gumCalls.length, consentCount = confirms;
+        for (const source of [2, 3, 4, 5, 6]) {
+            win['multiboxPlayerEnabled'] = source;
+            cam!.toggle();
+        }
+        win['multiboxPlayerEnabled'] = null;
+        await flush();
+        check('#245 camera consent: secondary selection cannot start P1 capture',
+            confirms === consentCount && gumCalls.length === consentGum && !cam!.state().sending && !cam!.state().starting &&
+            toasts.slice(-5).every(t => t === 'lmx.cam.selectMain'));
+        const genBeforeConsent = ownerConn._connectSeq;
+        for (const change of [
+            () => { assigned = 1; },
+            () => { ownerConn._connectSeq++; },
+            () => { ownerConn._lmLife++; },
+            () => { win['multiboxPlayerEnabled'] = 2; },
+            () => { profileRecords[0] = { nick: 'Me2' }; }
+        ]) {
+            duringConsent = change;
+            cam!.toggle();
+            duringConsent = null;
+            assigned = 0;
+            ownerConn._connectSeq = genBeforeConsent;
+            ownerConn._lmLife = 10;
+            win['multiboxPlayerEnabled'] = null;
+        }
+        await flush();
+        check('#245 camera consent: owner changes during confirmation cancel before capture',
+            gumCalls.length === consentGum && confirms === consentCount + 5 && !cam!.state().sending && !cam!.state().starting && !cam!.mesh.cameraOn &&
+            consentText.startsWith('P1: '));
         cam!.toggle();
         await flush();
         const localTrack = gumTracks[gumTracks.length - 1] as { readyState: string };
@@ -17116,6 +17198,83 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera admission: absent or false video capability opens no connection, withdrawal closes it, stale signalling cannot revive it, restored capability admits one peer',
             compatibleOnly && withdrawn && noRevival && restoredCapability,
             JSON.stringify({ compatibleOnly, withdrawn, noRevival, restoredCapability }));
+        // Duplicate roster labels must not receive or send camera media,
+        // even if the earlier publication already had a transport.
+        const ambiguousPc = FakePc.all[FakePc.all.length - 1]!;
+        const ambiguousCount = FakePc.all.length;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_82', 'Bob'], ['p3_90', 'Bob'], ['p4_91', 'Me2'], ['p5_92', ' ']]));
+        await flush();
+        const ambiguousRejected = ambiguousPc.closed && cam!.state().peers === 0 && FakePc.all.length === ambiguousCount;
+        ownerWs.recv(frame48(4, { epoch: 'c1', peer: 'p3_90', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const ambiguousNoRevival = cam!.state().peers === 0 && FakePc.all.length === ambiguousCount;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const uniqueRestored = cam!.state().peers === 1 && FakePc.all.length === ambiguousCount + 1 &&
+            ownerWs.readyState === 1 && !cam!.state().sending;
+        check('#245 camera admission: duplicate, own and blank labels cannot exchange media; unique roster restores eligible peer',
+            ambiguousRejected && ambiguousNoRevival && uniqueRestored,
+            JSON.stringify({ ambiguousRejected, ambiguousNoRevival, uniqueRestored }));
+        // #245: explicit video RTP measurement, not audio bytes or an
+        // assumption that a paused preview stopped the remote network.
+        const mediaPc = FakePc.all[FakePc.all.length - 1]!;
+        const mediaRows = new Map<string, unknown>([
+            ['audio', { kind: 'audio', type: 'inbound-rtp', bytesReceived: 90000 }],
+            ['remote', { kind: 'video', type: 'remote-inbound-rtp', bytesReceived: 80000 }],
+            ['in', { kind: 'video', type: 'inbound-rtp', timestamp: 1000, bytesReceived: 1200, framesDecoded: 10, framesDropped: 0, transportId: 't' }],
+            ['out', { mediaType: 'video', type: 'outbound-rtp', timestamp: 1000, bytesSent: 0 }],
+            ['t', { selectedCandidatePairId: 'pair' }],
+            ['pair', { localCandidateId: 'local', remoteCandidateId: 'remoteCandidate' }],
+            ['local', { candidateType: 'relay', address: 'not-in-report' }],
+            ['remoteCandidate', { candidateType: 'host' }]
+        ]);
+        mediaPc.getStats = async () => mediaRows;
+        const media1 = await cam!.mediaStats(), media2 = await cam!.mediaStats();
+        const sample = media1?.peers[0], rx = sample?.streams.find(s => s.stream === 'in'), tx = sample?.streams.find(s => s.stream === 'out');
+        check('#245 camera media sample: video RTP only, zero distinct from unknown, relay observed from the video transport, stable connection ID and no candidate addresses',
+            sample?.status === 'sampled' && sample.streams.length === 2 && rx?.bytes === 1200 && rx.frames === 10 && rx.droppedFrames === 0 && rx.relayed === true &&
+            tx?.bytes === 0 && tx.frames === null && tx.relayed === null && sample.connection === media2?.peers[0]?.connection && !JSON.stringify(media1).includes('not-in-report'));
+        let finishMedia!: (value: Map<string, unknown>) => void;
+        mediaPc.getStats = () => new Promise(resolve => { finishMedia = resolve; });
+        const beforeMediaTimers = timers.length;
+        const pendingMedia = cam!.mediaStats();
+        const busyMedia = await cam!.mediaStats();
+        const mediaDeadline = timers.slice(beforeMediaTimers).find(t => !t.every && t.ms === 1000);
+        if (mediaDeadline) { mediaDeadline.done = true; mediaDeadline.fn(); }
+        const timedMedia = await pendingMedia;
+        const stillBusyMedia = await cam!.mediaStats();
+        finishMedia(mediaRows);
+        await flush();
+        const recoveredMedia = await (async () => { mediaPc.getStats = async () => mediaRows; return cam!.mediaStats(); })();
+        check('#245 camera media sample: deadline bounds a stuck browser, overlapping queries do not start more, a settled browser can be sampled again',
+            busyMedia?.peers[0]?.status === 'busy' && !!mediaDeadline && timedMedia?.peers[0]?.status === 'unavailable' &&
+            stillBusyMedia?.peers[0]?.status === 'busy' && recoveredMedia?.peers[0]?.status === 'sampled');
+        mediaPc.getStats = () => new Promise(resolve => { finishMedia = resolve; });
+        const obsoleteMedia = cam!.mediaStats();
+        ownerWs.recv(capabilityRoster(false));
+        finishMedia(mediaRows);
+        const retiredMedia = await obsoleteMedia;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const nextMedia = await cam!.mediaStats();
+        check('#245 camera media sample: retired peer loses all counters; new occupancy has a new connection ID',
+            retiredMedia?.peers[0]?.status === 'retired' && retiredMedia.peers[0].streams.length === 0 &&
+            nextMedia?.peers[0]?.status === 'sampled' && nextMedia.peers[0].connection !== sample?.connection);
+        // A room change after roster admission but before queued negotiation
+        // must retire the peer before it can create an offer.
+        setting('noSkins', true);
+        setting('noSkins', false);
+        const deferredWs = lastCamWs();
+        deferredWs.open();
+        deferredWs.recv(turnFrame(3600000));
+        deferredWs.recv(roster(++camRev, 'p1_90', [['p1_90', 'Me2'], ['p2_91', 'Bob']]));
+        const deferredPc = FakePc.all[FakePc.all.length - 1]!;
+        const oldToken = app.serverToken;
+        app.serverToken = 'changed-before-offer';
+        await flush();
+        const deferredRetired = deferredPc.closed && !deferredPc.localDescription && cam!.state().peers === 0;
+        app.serverToken = oldToken;
+        check('#245 camera admission: deferred negotiation rechecks live game scope', deferredRetired);
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */

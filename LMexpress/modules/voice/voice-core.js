@@ -163,6 +163,37 @@ var LmVoiceCoreLib = (function () {
             Promise.resolve(call).then(function (r) { pending.delete(pc); finish(r); }, function () { pending.delete(pc); finish(null); });
         });
     }
+    function readCameraRtp(stats) {
+        var streams = [];
+        function counter(v) {
+            return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+        }
+        function candidateType(id) {
+            var c = typeof id === 'string' ? stats.get(id) : null;
+            var t = c && c.candidateType;
+            return t === 'relay' || t === 'host' || t === 'srflx' || t === 'prflx' ? t : null;
+        }
+        stats.forEach(function (r, id) {
+            if (!r || (r.kind || r.mediaType) !== 'video')
+                return;
+            if (r.type !== 'outbound-rtp' && r.type !== 'inbound-rtp')
+                return;
+            var sending = r.type === 'outbound-rtp';
+            var tr = typeof r.transportId === 'string' ? stats.get(r.transportId) : null;
+            var pair = tr && typeof tr.selectedCandidatePairId === 'string' ? stats.get(tr.selectedCandidatePairId) : null;
+            var local = candidateType(pair && pair.localCandidateId);
+            var remote = candidateType(pair && pair.remoteCandidateId);
+            streams.push({
+                stream: id, direction: sending ? 'send' : 'receive',
+                timestamp: counter(r.timestamp),
+                bytes: counter(sending ? r.bytesSent : r.bytesReceived),
+                frames: counter(sending ? r.framesEncoded : r.framesDecoded),
+                droppedFrames: sending ? null : counter(r.framesDropped),
+                relayed: local === 'relay' || remote === 'relay' ? true : local && remote ? false : null
+            });
+        });
+        return streams;
+    }
     function newSpeakState() {
         return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, rms: 0, waves: 0, at: 0, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1, qEp: -1 };
     }
@@ -632,6 +663,8 @@ var LmVoiceCoreLib = (function () {
             this.speakBusy = false;
             this.speakGen = 0;
             this.statsPending = new WeakSet();
+            this.cameraSampleIds = new WeakMap();
+            this.cameraSampleSeq = 0;
             this.configFn = opts.getConfig;
             this.sendMembershipFn = opts.sendMembership;
             this.sendSignalFn = opts.sendSignal;
@@ -1437,7 +1470,7 @@ var LmVoiceCoreLib = (function () {
             var p = peerEntry;
             var self = this;
             var ok = p.queue.enqueue(async function (isCurrent) {
-                if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                     return;
                 var pc = p.pc;
                 if (signal.description) {
@@ -1462,12 +1495,12 @@ var LmVoiceCoreLib = (function () {
                         return;
                     }
                     await pc.setRemoteDescription(signal.description);
-                    if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                    if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                         return;
                     var buffered = p.pending.splice(0);
                     for (var i = 0; i < buffered.length; i++) {
                         await pc.addIceCandidate(buffered[i]);
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                     }
                     // V246-R10: the camera m-line this side offered and the other side answered inactive (it was not
@@ -1530,7 +1563,7 @@ var LmVoiceCoreLib = (function () {
                         }
                         if (p.sender && typeof p.sender.replaceTrack === 'function') {
                             await p.sender.replaceTrack(self.capture.track);
-                            if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                            if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                                 return;
                         }
                         else if (!p.sender && typeof pc.addTrack === 'function' && self.capture.track) {
@@ -1538,14 +1571,14 @@ var LmVoiceCoreLib = (function () {
                         }
                         if (p.videoSender && typeof p.videoSender.replaceTrack === 'function') {
                             await p.videoSender.replaceTrack(self.camera.track);
-                            if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                            if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                                 return;
                         }
                         var answer = await pc.createAnswer();
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                         await pc.setLocalDescription(answer);
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                         var ld = pc.localDescription;
                         if (ld) {
@@ -1570,6 +1603,51 @@ var LmVoiceCoreLib = (function () {
             });
             if (!ok)
                 this.recoverPeer(signal.peer, p);
+        }
+        /* Explicit diagnostic only; no polling or changes to negotiation.
+         * The existing stats deadline and pending guard also bound a stuck
+         * browser getStats call. Never report a retired peer's late sample. */
+        async sampleCameraMedia() {
+            if (!this.videoOnly)
+                return null;
+            var self = this;
+            var entries = Array.from(this.peers.entries());
+            var peers = await Promise.all(entries.map(async function ([id, p]) {
+                var pc = p.pc;
+                var seq = self.cameraSampleIds.get(pc);
+                if (seq === undefined) {
+                    seq = ++self.cameraSampleSeq;
+                    self.cameraSampleIds.set(pc, seq);
+                }
+                var item = {
+                    peer: id, connection: seq, status: 'unavailable', streams: []
+                };
+                if (self.statsPending.has(pc)) {
+                    item.status = 'busy';
+                    return item;
+                }
+                var stats = await statsWithin(pc, SPEAK_STATS_TIMEOUT_MS, self.statsPending);
+                if (self.peers.get(id) !== p) {
+                    item.status = 'retired';
+                }
+                else if (stats) {
+                    try {
+                        item.streams = readCameraRtp(stats);
+                        item.status = 'sampled';
+                    }
+                    catch (_) { }
+                }
+                return item;
+            }));
+            /* A fast peer may have retired while another sample was pending. */
+            for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i];
+                if (self.peers.get(entry[0]) !== entry[1]) {
+                    peers[i].status = 'retired';
+                    peers[i].streams = [];
+                }
+            }
+            return { peers: peers };
         }
         async refreshRoutes() {
             var entries = Array.from(this.peers.entries());
@@ -1610,9 +1688,11 @@ var LmVoiceCoreLib = (function () {
                 if (!p.videoSender)
                     return;
                 if (!p.queue.enqueue(async function (isCurrent) {
-                    if (!isCurrent() || self.peers.get(id) !== p || !p.videoSender)
+                    if (!isCurrent() || !self.peerCurrent(id, p) || !p.videoSender)
                         return;
                     await p.videoSender.replaceTrack(track);
+                    if (!isCurrent() || !self.peerCurrent(id, p))
+                        return;
                     if (track)
                         capVideoSender(p.videoSender, self.videoMaxKbps, self.videoMaxFps);
                 }, function () {
@@ -1625,8 +1705,31 @@ var LmVoiceCoreLib = (function () {
         // Builds one peer, all or nothing: a browser that throws while making the connection, the
         // audio element or the transceiver leaves no connection or element behind, and the failure
         // goes through the bounded recovery of this peer alone (the roster's other peers are built).
+        peerAllowed(id) {
+            if (!this.isPeerBlockedFn)
+                return true;
+            var roster = this.roster;
+            if (!roster || !roster.active || roster.self === id)
+                return false;
+            for (var i = 0; i < roster.peers.length; i++) {
+                var info = roster.peers[i];
+                if (info.id === id)
+                    return !this.isPeerBlockedFn(info);
+            }
+            return false;
+        }
+        // Deferred work must honor the latest admission policy, not the
+        // roster snapshot that existed when the work was queued.
+        peerCurrent(id, p) {
+            if (this.peers.get(id) !== p)
+                return false;
+            if (this.peerAllowed(id))
+                return true;
+            this.closePeer(id);
+            return false;
+        }
         createPeer(info, roster) {
-            if (typeof RTCPeerConnection === 'undefined')
+            if (typeof RTCPeerConnection === 'undefined' || !this.peerAllowed(info.id))
                 return;
             var pcMade = null;
             var audioMade = null;
@@ -1743,8 +1846,16 @@ var LmVoiceCoreLib = (function () {
             }
             armPeerDeadline(isOfferer ? NEGOTIATION_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS * 2, false);
             pc.ontrack = function (ev) {
-                if (self.peers.get(info.id) !== p)
+                if (!self.peerCurrent(info.id, p)) {
+                    // A queued camera callback can arrive after retirement.
+                    if (self.videoOnly && ev.track) {
+                        try {
+                            ev.track.stop();
+                        }
+                        catch (_) { }
+                    }
                     return;
+                }
                 // #246: a camera track goes to the adapter (only where this connection may carry it), never into
                 // the peer's audio element.
                 if (ev.track && ev.track.kind === 'video') {
@@ -1846,23 +1957,23 @@ var LmVoiceCoreLib = (function () {
                 };
             }
             p.queue.enqueue(async function (isCurrent) {
-                if (!isCurrent() || self.peers.get(info.id) !== p)
+                if (!isCurrent() || !self.peerCurrent(info.id, p))
                     return;
                 if (p.sender)
                     await p.sender.replaceTrack(self.capture.track);
-                if (!isCurrent() || self.peers.get(info.id) !== p)
+                if (!isCurrent() || !self.peerCurrent(info.id, p))
                     return;
                 if (p.videoSender) {
                     await p.videoSender.replaceTrack(self.camera.track);
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                 }
                 if (isOfferer) {
                     var offer = await pc.createOffer();
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                     await pc.setLocalDescription(offer);
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                     var offerDesc = pc.localDescription;
                     if (offerDesc) {

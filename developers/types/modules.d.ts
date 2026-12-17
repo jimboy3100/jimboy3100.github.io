@@ -811,12 +811,14 @@ interface LmCameraSkinsApi {
     /* the host's drawing outside Legend Mod: the element of the own camera (null) or of a nick while fresh, else null */
     videoFor(nick: string | null): HTMLVideoElement | null;
     /* the muted <video> of a camera key while its stream lasts (video-skins.js createVideo, keep), else null */
-    element(key: string): HTMLVideoElement | null;
+    element(key: string, fresh?: boolean): HTMLVideoElement | null;
     toggle(): void;
     start(): void;
     stop(): void;
     /* Optional for independently cached older camera scripts. */
     ownerChanged?(): void;
+    /* Explicit local video RTP diagnostic; no automatic polling. */
+    mediaStats?(): Promise<LmCameraMediaSample | null>;
     setHidden(nick: string, hidden: boolean): void;
     setBlocked(nick: string, blocked: boolean): void;
     /* for the checks (developers/tests) */

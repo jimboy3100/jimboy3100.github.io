@@ -576,12 +576,19 @@
                         typeof after === 'number' && Number.isInteger(after) && after > before && after <= 0xffffffff;
                 }
                 if (u) {
-                    if (increased('potionsObtained')) this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
-                    if (increased('questsCompleted')) this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
-                    if (increased('skinsCreated')) this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
+                    var potionIncreased = increased('potionsObtained'), questIncreased = increased('questsCompleted'), skinIncreased = increased('skinsCreated');
                     if (!this.user) this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
                     this.user.actionCounters = u;
                     if (this.user.info) this.user.info.actionCounters = u;
+                    /* Commit the snapshot before optional UI/audio effects, including reentrant listeners. */
+                    if (potionIncreased) this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
+                    if (questIncreased) {
+                        this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
+                        try {
+                            if (window.application && window.application._lmPlayQuestCompletionCue) window.application._lmPlayQuestCompletionCue(this);
+                        } catch (e) { /* optional audio must not block account refresh */ }
+                    }
+                    if (skinIncreased) this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
                     this.renderUserInfoPanel(this.user.info || { actionCounters: u });
                 }
             } catch (acErr) { console.warn("[LM] Error parsing action counters:", acErr); }

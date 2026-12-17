@@ -11637,6 +11637,7 @@
     "it": "Suono eliminazione"
   },
   "settings.gameOverSound": { "en": "Game Over sound (official Agar.io)" },
+  "settings.questCompletionSound": { "en": "Quest completion sound (official Agar.io)" },
   "settings.massMilestoneSound": {
     "en": "Mass milestone chimes (1k, 5k, 10k...)",
     "el": "Ήχοι οροσήμων μάζας (1k, 5k, 10k...)",

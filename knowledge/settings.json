@@ -1595,6 +1595,11 @@
       "owner": "sounds",
       "default": false
     },
+    "questCompletionSound": {
+      "label": "Quest completion sound (official Agar.io)",
+      "owner": "sounds",
+      "default": false
+    },
     "massMilestoneSound": {
       "label": "Mass milestone chimes (1k, 5k, 10k...)",
       "owner": "sounds",

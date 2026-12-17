@@ -1112,6 +1112,9 @@
          * pause or change volume during admission; Cell.paint still calls checkVideos
          * at its original point. Pending video URLs use the legacy pass to start playback. */
         _lmPixiRemovedVideoFrame(url, video) {
+            var cam = window.LmCameraSkins;
+            if (cam && cam.isKey(url) && cam.element(url, true) !== video)
+                return null;
             if (!video || video.tagName !== 'VIDEO' || !(video.readyState >= 2) || video.seeking ||
                 !(video.videoWidth > 0 && video.videoHeight > 0) || !this._lmMkClean(video))
                 return null;
