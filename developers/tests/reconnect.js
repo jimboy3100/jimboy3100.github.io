@@ -3912,6 +3912,68 @@ groups.on() && pending.push((async () => {
     const overload = await runQ('overload'), broken = await runQ('broken');
     check('102 LM-B55 (pass 14a): a message refused by the full shared inflate queue ends the session\'s queue (the later one not applied over it) and drops the live socket as lost; a broken message is skipped as before', overload === 'apply 1,apply 2,close,onClose 4413' && broken === 'apply 1,apply 2,apply 4', JSON.stringify({ overload, broken }));
 })());
+/* #311 R06: use the real decoded party invitation and account-context owner, never a live join. */
+groups.on() && (() => {
+    const master = { authGeneration: 1 }, joined = [], clicks = [];
+    let reenter = false, events = 0;
+    const owner = {
+        socket: {}, _connectSeq: 1, _lmAccountResponseEpoch: 1,
+        _lmUiDocEvent() { events++; if (reenter)
+            master.authGeneration++; },
+        _lmUiNotice(_kind, _message, _title, opts) { clicks.push(opts.onclick); }
+    };
+    const ctx = {
+        console: { log() { }, warn() { }, error() { } }, legendmod: owner, master,
+        application: { escapeHTML: (s) => s }, lmT: (k) => k, _lmG2Tag: () => '',
+        joinAgarPartyToken: (code) => joined.push(code),
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    for (const p of ['LMexpress/vendor/protobuf.min.js', 'LMexpress/proto.decoder.js', 'LMexpress/engine/core/world/proto-account.js']) {
+        vm.runInContext(_lmReadSource(p), ctx);
+    }
+    const schema = ctx['_lmProtoRoot'].lookupType('userPartyMembershipUpdateField');
+    const party = owner;
+    const receive = (updateType = 3, code = 'ABC123') => {
+        const before = clicks.length;
+        party._lmProtoPartyMembership(schema.decode(schema.encode(schema.create({ updateType, code, member: { displayName: 'Friend' } })).finish()));
+        return clicks.length === before + 1 ? clicks[before] : undefined;
+    };
+    const current = receive(3, 'FIRST1');
+    const next = receive(3, 'SECOND');
+    current?.();
+    next?.();
+    const sameAccount = joined.join() === 'FIRST1,SECOND';
+    const oldAuth = receive();
+    master.authGeneration++;
+    oldAuth?.();
+    const oldEpoch = receive();
+    owner._lmAccountResponseEpoch++;
+    oldEpoch?.();
+    const oldSocket = receive();
+    owner.socket = {};
+    oldSocket?.();
+    const oldSeq = receive();
+    owner._connectSeq++;
+    oldSeq?.();
+    const oldOwner = receive();
+    ctx['legendmod'] = {};
+    oldOwner?.();
+    ctx['legendmod'] = owner;
+    const unavailable = receive();
+    ctx['joinAgarPartyToken'] = undefined;
+    unavailable?.();
+    ctx['joinAgarPartyToken'] = (code) => joined.push(code);
+    reenter = true;
+    const obsoleteAtNotice = receive();
+    reenter = false;
+    const noJoin = receive(1), noCode = receive(3, '');
+    const fresh = receive(3, 'FRESH1');
+    fresh?.();
+    check('#311 R06: party invitation action keeps received code, rejects stale account/socket/owner and reentrant account changes, preserves membership events', !!current && !!next && sameAccount && !!oldAuth && !!oldEpoch && !!oldSocket && !!oldSeq && !!oldOwner && !!unavailable &&
+        !obsoleteAtNotice && !noJoin && !noCode && !!fresh && events === 12 && joined.join() === 'FIRST1,SECOND,FRESH1', JSON.stringify({ events, notices: clicks.length, joined }));
+})();
 /* A full (QuotaExceededError) or blocked storage on agar.io's login (102 type 11) and Game Over (102 type 62):
  * the saved config id and LegendModDeath's total mass threw out of the packet before the rest of the login
  * (skin map, wallet, stats, user info) and before the death screen (application.onPlayerDeath). The real

@@ -1593,8 +1593,11 @@
                     }
                     catch (e) { }
                 }
-                if (window.clientProfiler)
-                    window.clientProfiler.recordWebGL(performance.now() - t0);
+                try {
+                    if (window.clientProfiler)
+                        window.clientProfiler.recordWebGL(performance.now() - t0);
+                }
+                catch (e) { }
                 return true;
             }
             /* a Classic frame after Jelly keeps no candidate of the last jelly count (#256 PERF256-R02) */
@@ -1752,8 +1755,11 @@
                 }
                 catch (e) { }
             }
-            if (window.clientProfiler)
-                window.clientProfiler.recordWebGL(performance.now() - t0);
+            try {
+                if (window.clientProfiler)
+                    window.clientProfiler.recordWebGL(performance.now() - t0);
+            }
+            catch (e) { }
             return true;
         },
         /* B26-B31: Ordered live-cell suffix composition, shared effect budgets, COW raster pins,

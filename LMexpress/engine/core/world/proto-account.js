@@ -877,10 +877,12 @@
              * offers to join through the normal party-code path. */
             try {
                 if (pmu) {
+                    /* #311: a deferred invite action belongs to the account that received it. */
+                    var inviteCurrent = this._lmAccountResponseContext();
                     console.log("[LM] Party membership update:", pmu);
                     this._lmUiDocEvent('partyMembershipUpdate', pmu);
                     var pmuCode = pmu.code ? String(pmu.code).trim() : '';
-                    if (Number(pmu.updateType) === 3 && pmuCode &&
+                    if (inviteCurrent() && Number(pmu.updateType) === 3 && pmuCode &&
                         typeof window.joinAgarPartyToken === 'function') {
                         var pmuName = (pmu.member && pmu.member.displayName) ? String(pmu.member.displayName) : lmT('game2.aFriend');
                         /* another player's name: escape it, the toast is HTML */
@@ -889,8 +891,11 @@
                             extendedTimeOut: 5000,
                             /* held while Streamer Mode is on (notifications.js) */
                             lmPrivate: 'invite',
-                            /* bind this invite's code: pmuCode is reused by the next 145 */
-                            onclick: (function (code) { return function () { window.joinAgarPartyToken(code); }; })(pmuCode)
+                            /* Keep the received code and account scope even if the toast is delayed. */
+                            onclick: function () {
+                                if (inviteCurrent() && typeof window.joinAgarPartyToken === 'function')
+                                    window.joinAgarPartyToken(pmuCode);
+                            }
                         });
                     }
                 }

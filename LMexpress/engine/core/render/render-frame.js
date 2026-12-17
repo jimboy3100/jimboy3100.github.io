@@ -877,8 +877,11 @@
             if (!(t0 >= 0))
                 return;
             this.renderingDelay += (this.lastRenderingDelay = performance.now() - t0); /* one clock read for the frame's time */
-            if (window.clientProfiler)
-                window.clientProfiler.recordFrame(this.lastRenderingDelay);
+            try {
+                if (window.clientProfiler)
+                    window.clientProfiler.recordFrame(this.lastRenderingDelay);
+            }
+            catch (e) { }
             drawRender.renderTime += this.lastRenderingDelay;
             drawRender.counterTime++;
             if ((drawRender.fps > 0 && drawRender.counterTime >= drawRender.fps) || drawRender.counterTime >= 500) {
@@ -1732,13 +1735,11 @@
                     }
                     catch (e) { }
                 }
-                if (window
-                    .clientProfiler) {
-                    window
-                        .clientProfiler
-                        .recordPhysics(performance.now() -
-                        _tLiq);
+                try {
+                    if (window.clientProfiler)
+                        window.clientProfiler.recordPhysics(performance.now() - _tLiq);
                 }
+                catch (e) { }
                 if (_lmScLiq >= 0 && window._lmScope)
                     window._lmScope.e(_lmScLiq);
             }
@@ -1826,13 +1827,11 @@
                         if (_lmScMove >= 0 && window._lmScope)
                             window._lmScope.e(_lmScMove);
                     }
-                    if (window
-                        .clientProfiler) {
-                        window
-                            .clientProfiler
-                            .recordPhysics(performance.now() -
-                            _tPhys);
+                    try {
+                        if (window.clientProfiler)
+                            window.clientProfiler.recordPhysics(performance.now() - _tPhys);
                     }
+                    catch (e) { }
                     if (_lmScPhys >= 0 && window._lmScope)
                         window._lmScope.e(_lmScPhys);
                 }
@@ -2218,13 +2217,11 @@
                 this.drawLmPings(_lmFxCtx);
             if (_lmScRings >= 0 && window._lmScope)
                 window._lmScope.e(_lmScRings);
-            if (window
-                .clientProfiler) {
-                window
-                    .clientProfiler
-                    .recordMinimap(performance.now() -
-                    _tMini);
+            try {
+                if (window.clientProfiler)
+                    window.clientProfiler.recordMinimap(performance.now() - _tMini);
             }
+            catch (e) { }
         },
         /* renderFrame's debug phase: the viewports over the cells (the debug button). */
         _lmFrameDebug(unifiedWebGLWorldOK) {

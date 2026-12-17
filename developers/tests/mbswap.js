@@ -3584,6 +3584,7 @@ groups.at('views');
 if (groups.on()) {
     const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'spectator', 'spect-controller.js'), 'utf8');
     const dom = [], toasts = [];
+    let notice = { isConnected: false };
     let reconciles = 0;
     const lmo = { serverType: 'agario', mapOffsetFixed: false, integrity: true, gameMode: ':ffa', ws: 'wss://live.example' };
     const sc = {
@@ -3593,7 +3594,7 @@ if (groups.on()) {
         lmWorldDom: (op, noSp) => { dom.push(op + (noSp ? ':noSp' : '')); return op === 'specShow'; },
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2] }),
         $: () => { throw new Error('the nick / clan tag is read'); },
-        toastr: { warning: (m) => toasts.push(m), error: (m) => toasts.push(m) },
+        toastr: { warning: (m) => { toasts.push(m); notice = { isConnected: true }; return [notice]; }, error: (m) => toasts.push(m) },
         lmT: (k) => k
     };
     sc['window'] = sc;
@@ -3607,6 +3608,44 @@ if (groups.on()) {
     lmo.addSpect();
     check('spectators for everyone: no licence, no clan tag: the in-game spectator and Full Map turn on (real _lmSpecSetMode), addSpect shows the buttons and opens them, no toast, no gate left', ingame && full && sc['lmSpecMode'] === 'full' && reconciles === 3 && dom.join() === 'specShow,specShow,specShow' &&
         !toasts.length && !('_lmSpecEligible' in lmo), JSON.stringify({ ingame, full, mode: sc['lmSpecMode'], reconciles, dom, toasts }));
+    // #305: repeated refused presses never change mode or stack the same live toast.
+    lmo._lmSpecSetMode('off');
+    lmo['gameMode'] = ':battleroyale';
+    for (let i = 0; i < 6; i++)
+        lmo._lmSpecSetMode('full');
+    const first = toasts.length === 1 && sc['lmSpecMode'] === 'off';
+    notice.isConnected = false;
+    lmo._lmSpecSetMode('full');
+    lmo['gameMode'] = ':teams';
+    lmo._lmSpecSetMode('full');
+    check('#305 repeated unavailable-mode warning has one visible instance; dismissal allows another; no mode change', first && toasts.length === 2 && toasts.every(m => m === 'pkg.fmg4w.fullMapModeOff') && sc['lmSpecMode'] === 'off' && reconciles === 3, JSON.stringify({ toasts, mode: sc['lmSpecMode'], reconciles }));
+}
+/* #305: status presentation only, with synthetic diagnostics; no server or spectator creation. */
+if (groups.on()) {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8');
+    const sym = sourceAst.symbols(src, 'runtime-globals.js');
+    const lm = { integrity: true, serverType: 'agario', _lmSpecLocal: () => false, _lmFullMapModeOff: () => false,
+        isSocketOpen: () => true, _lmConnIs: () => true, _connectSeq: 3, _lmLbSeq: 3, _lmFullMapCrowd: false, mapOffsetFixed: true };
+    const tile = (i, state = 'live', contributes = true) => ({ tile: i, state, covers: true, contributes });
+    const base = { planned: 3, covering: 3, contributing: 3, live: 3, missing: 0, perTile: [tile(0), tile(1), tile(2)] };
+    let health = base;
+    const w = { legendmod: lm, lmSpecMode: 'full', lmFullMapHealth: () => health };
+    const status = new Function('window', sym.symbol('lmFullMapStatus') + '\nreturn lmFullMapStatus;')(w);
+    const normal = status().state === 'active';
+    const invalid = [{ live: 2, perTile: [tile(0), tile(1), tile(2, 'moving')] },
+        { missing: 1, perTile: [tile(0), tile(0), tile(1)] }, { perTile: [tile(0), tile(1), tile(4)] },
+        { perTile: [tile(0), tile(1)] }, { perTile: [tile(0), tile(1), tile(2), tile(2)] },
+        { perTile: [tile(0), tile(1), tile(2, 'live', null)] }, { missing: 1 }, { contributing: 2 }];
+    const incomplete = invalid.every(p => { health = { ...base, ...p }; return status().state !== 'active'; });
+    health = base;
+    lm._lmFullMapModeOff = () => true;
+    const restricted = status().state === 'unavailable';
+    lm._lmFullMapModeOff = () => false;
+    lm._lmLbSeq = 2;
+    const stale = status().state === 'pending';
+    w.lmSpecMode = 'off';
+    const off = status().state === 'off';
+    check('#305 status rejects moving/duplicate/invalid/missing rows and incomplete contributions; preserves unavailable and pending status', normal && incomplete && restricted && stale && off);
 }
 /* #137 gap 2, follow views: the real LM._lmFollowSync / _lmFollowWhere of spectator/spect-controller.js
  * with the real lmFollowPlan of spect/viewport-plan.js. Where Full Map is refused (Teams; a crowded
