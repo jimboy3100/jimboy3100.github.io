@@ -465,13 +465,36 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     pBoot.s['lmMbPaccMainMode'] = () => bootP1Mode;
     pBoot.s['lmMbPaccMainReset'] = () => { bootP1Mode = 'auto'; };
     bootP1Mode = 'auto';
-    call(pBoot, 'lmMbPaccMainApply', false);
+    pBootLm['play'] = true;
+    const deferredAlive = call(pBoot, 'lmMbPaccMainApply', false) === false && pBoot.fb.statuses.length === 0;
+    pBootLm['play'] = false;
+    const deferredPlay = call(pBoot, 'lmMbPaccMainApply', true) === true;
     const askedAuto = pBoot.fb.statuses.length === 1;
+    const noDuplicate = call(pBoot, 'lmMbPaccMainApply', true) === true && pBoot.fb.statuses.length === 1;
     if (askedAuto)
         pBoot.fb.statuses[0].cb({ status: 'connected', authResponse: { accessToken: 'fb-boot-restored', userID: '42', expiresIn: 3600 } });
     const bootRestoredTok = pBoot.m().accessToken;
     check('#290 boot reload guard: persisted p1 guest skips earlyRestore and startup SDK login without wiping guest choice, and Automatic restores via provider', bootGuestHello !== '1' && bootStatuses === 0 && /"p1":"guest"/.test(bootGuestPacc) &&
-        askedAuto && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1', JSON.stringify({ bootGuestHello, bootStatuses, bootGuestPacc, askedAuto, bootRestoredTok }));
+        deferredAlive && deferredPlay && askedAuto && noDuplicate && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1' &&
+        call(pBoot, 'lmMbPaccMainApply', true) === false, JSON.stringify({ bootGuestHello, bootStatuses, bootGuestPacc, deferredAlive, deferredPlay, askedAuto, noDuplicate, bootRestoredTok }));
+    // A persisted Agar.io Guest choice must not suppress the native EL login path.
+    bootP1Mode = 'guest';
+    pBootLm['serverType'] = 'expandingland';
+    pBootLm['isLegendWorld'] = true;
+    pBootLm['loginConfirmed'] = false;
+    pBoot.s['core'] = { connect() { }, sendFbToken: (token) => pBoot.sent.push(token), sendGplusToken: (token) => pBoot.sent.push(token) };
+    const nativeMaster = pBoot.m();
+    nativeMaster.context = 'google';
+    nativeMaster.accessToken = 'native-google';
+    nativeMaster.login();
+    pBootLm['serverType'] = 'agario';
+    pBootLm['isLegendWorld'] = false;
+    const sentBeforeReturn = pBoot.sent.length;
+    let guestApply = 0;
+    // This scenario exercises master.login's routing, not the already tested account-transition owner.
+    pBoot.s['lmMbPaccMainApply'] = () => { guestApply++; return false; };
+    nativeMaster.login();
+    check('#290 R2-01: Agar.io Guest never suppresses native EL login, but still suppresses main token sends on Agar.io', pBoot.sent.includes('native-google') && pBoot.sent.length === sentBeforeReturn && guestApply === 1);
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */

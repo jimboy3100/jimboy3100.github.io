@@ -322,7 +322,7 @@ function lmMbAccSecondaryUser(id, unit) {
     }
     return '';
 }
-function lmMbAccSessionState(a, unit) {
+function lmMbAccSessionState(a, _unit) {
     if (!a)
         return 'inactive';
     var now = Date.now(), lm = window.legendmod;
@@ -345,7 +345,7 @@ function lmMbAccSessionState(a, unit) {
                     return typeof u._lmAccountReady === 'function' && u._lmAccountReady() ? 'confirmed' : 'connecting';
                 }
             }
-            else if (a.unit === u && (!unit || u !== unit) &&
+            else if (a.unit === u &&
                 (u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)) {
                 return 'connecting';
             }
@@ -1309,7 +1309,7 @@ function lmMbPaccAll(fresh) {
     if (text !== null && (_lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text))) {
         if (!_lmMbPaccDetached || !_lmMbPacc) {
             _lmMbPacc = {};
-            _lmMbPaccP1Guest = false;
+            _lmMbPaccP1Guest = !!(o && !newer && o['p1'] === 'guest');
         }
         /* a record not readable at the detachment (or an earlier page's mark) is the first one read since */
         if (_lmMbPaccDetachedText !== text)
@@ -1424,11 +1424,15 @@ function lmMbPaccMainMode() {
 }
 window.lmMbPaccMainMode = lmMbPaccMainMode;
 function lmMbPaccMainReset() {
-    lmMbPaccAll();
+    lmMbPaccAll(true);
     if (!_lmMbPaccP1Guest)
         return;
     _lmMbPaccP1Guest = false;
-    lmMbPaccStore();
+    if (!lmMbPaccStore()) {
+        // A deliberate HUD login/logout supersedes Guest for this page even if
+        // persistence fails. Do not claim that the next page has saved it.
+        lmMbAccToast('warning', lmT('game2.pacc.notSaved'));
+    }
     lmMbPaccRefresh();
 }
 window.lmMbPaccMainReset = lmMbPaccMainReset;
@@ -1437,9 +1441,9 @@ function lmMbPaccMainSet(mode) {
     var nextGuest = mode === 'guest';
     var prevGuest = _lmMbPaccP1Guest;
     _lmMbPaccP1Guest = nextGuest;
-    if (prevGuest !== nextGuest && !lmMbPaccStore() && _lmMbPaccRO) {
+    if (prevGuest !== nextGuest && !lmMbPaccStore()) {
         _lmMbPaccP1Guest = prevGuest;
-        lmMbAccToast('warning', lmT('game2.pacc.readOnly'));
+        lmMbAccToast('warning', lmT(_lmMbPaccRO ? 'game2.pacc.readOnly' : 'game2.pacc.notSaved'));
         return false;
     }
     if (typeof window.lmMbPaccMainApply === 'function')
@@ -1551,7 +1555,12 @@ function lmMbPaccForeignText(beforeLen, afterLen, hiddenSame) {
             }
         });
     }
-    var next = n ? JSON.stringify({ v: 1, b: out }) : null;
+    // The local P1 policy does not belong to the imported skin/profile list.
+    var p1Keep = !!(o && o['p1'] === 'guest');
+    var payload = { v: 1, b: out };
+    if (p1Keep)
+        payload['p1'] = 'guest';
+    var next = n || p1Keep ? JSON.stringify(payload) : null;
     return next === text ? {} : { key: LM_MB_PACC_KEY, prev: text, next: next };
 }
 window.lmMbPaccForeignText = lmMbPaccForeignText;
@@ -1609,7 +1618,7 @@ function lmMbPaccLocalStep(total) {
             if (!(stale || cut))
                 return null;
             var payload = { v: 1, b: out };
-            if (!stale && p1Keep)
+            if (p1Keep)
                 payload['p1'] = 'guest';
             return { key: LM_MB_PACC_KEY, raw: prev, text: JSON.stringify(payload) };
         },
@@ -1899,7 +1908,7 @@ function lmMbPaccView(idx) {
         }
         else
             v.state = v.provider ? 'inactive' : 'guest';
-        v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : lm.loginConfirmed === true);
+        v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);
         return v;
     }
     if (v.slot >= 2) {

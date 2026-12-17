@@ -275,7 +275,7 @@ function lmMbAccSecondaryUser(id: string, unit?: Spect | null): string {
     }
     return '';
 }
-function lmMbAccSessionState(a: LmMbAccount | null, unit?: Spect | null): 'confirmed' | 'connecting' | 'failed' | 'inactive' {
+function lmMbAccSessionState(a: LmMbAccount | null, _unit?: Spect | null): 'confirmed' | 'connecting' | 'failed' | 'inactive' {
     if (!a) return 'inactive';
     var now = Date.now(), lm = window.legendmod;
     var p1Sent = lmMbAccMainSentId();
@@ -293,7 +293,7 @@ function lmMbAccSessionState(a: LmMbAccount | null, unit?: Spect | null): 'confi
                 if (u._lmAccId === a.id && u._lmAccIdGen === u.connectionGeneration) {
                     return typeof u._lmAccountReady === 'function' && u._lmAccountReady() ? 'confirmed' : 'connecting';
                 }
-            } else if (a.unit === u && (!unit || u !== unit) &&
+            } else if (a.unit === u &&
                 (u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)) {
                 return 'connecting';
             }
@@ -1084,7 +1084,7 @@ function lmMbPaccAll(fresh?: boolean): Record<string, LmMbProfAcc> {
     /* PACC-R08: the stored record is still the one this tab could not remove (a replaced list's): none of it
      * is used (Automatic); what this page holds since (_lmMbPacc) stays */
     if (text !== null && (_lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text))) {
-        if (!_lmMbPaccDetached || !_lmMbPacc) { _lmMbPacc = {}; _lmMbPaccP1Guest = false; }
+        if (!_lmMbPaccDetached || !_lmMbPacc) { _lmMbPacc = {}; _lmMbPaccP1Guest = !!(o && !newer && o['p1'] === 'guest'); }
         /* a record not readable at the detachment (or an earlier page's mark) is the first one read since */
         if (_lmMbPaccDetachedText !== text) lmMbPaccStale(text);
         _lmMbPaccDetached = true;
@@ -1172,10 +1172,14 @@ function lmMbPaccMainMode(): 'auto' | 'guest' {
 }
 window.lmMbPaccMainMode = lmMbPaccMainMode;
 function lmMbPaccMainReset(): void {
-    lmMbPaccAll();
+    lmMbPaccAll(true);
     if (!_lmMbPaccP1Guest) return;
     _lmMbPaccP1Guest = false;
-    lmMbPaccStore();
+    if (!lmMbPaccStore()) {
+        // A deliberate HUD login/logout supersedes Guest for this page even if
+        // persistence fails. Do not claim that the next page has saved it.
+        lmMbAccToast('warning', lmT('game2.pacc.notSaved'));
+    }
     lmMbPaccRefresh();
 }
 window.lmMbPaccMainReset = lmMbPaccMainReset;
@@ -1184,9 +1188,9 @@ function lmMbPaccMainSet(mode: 'auto' | 'guest'): boolean {
     var nextGuest = mode === 'guest';
     var prevGuest = _lmMbPaccP1Guest;
     _lmMbPaccP1Guest = nextGuest;
-    if (prevGuest !== nextGuest && !lmMbPaccStore() && _lmMbPaccRO) {
+    if (prevGuest !== nextGuest && !lmMbPaccStore()) {
         _lmMbPaccP1Guest = prevGuest;
-        lmMbAccToast('warning', lmT('game2.pacc.readOnly'));
+        lmMbAccToast('warning', lmT(_lmMbPaccRO ? 'game2.pacc.readOnly' : 'game2.pacc.notSaved'));
         return false;
     }
     if (typeof window.lmMbPaccMainApply === 'function') window.lmMbPaccMainApply();
@@ -1276,7 +1280,11 @@ function lmMbPaccForeignText(beforeLen: number, afterLen: number, hiddenSame: bo
             if (v && /^\d{1,3}$/.test(k) && +k >= beforeLen && +k < LM_MB_PACC_MAX) { out[String(+k)] = v; n++; }
         });
     }
-    var next = n ? JSON.stringify({ v: 1, b: out }) : null;
+    // The local P1 policy does not belong to the imported skin/profile list.
+    var p1Keep = !!(o && o['p1'] === 'guest');
+    var payload: Record<string, unknown> = { v: 1, b: out };
+    if (p1Keep) payload['p1'] = 'guest';
+    var next = n || p1Keep ? JSON.stringify(payload) : null;
     return next === text ? {} : { key: LM_MB_PACC_KEY, prev: text, next: next };
 }
 window.lmMbPaccForeignText = lmMbPaccForeignText;
@@ -1321,7 +1329,7 @@ function lmMbPaccLocalStep(total: number): LmMbPaccLocal | null {
             });
             if (!(stale || cut)) return null;
             var payload: Record<string, unknown> = { v: 1, b: out };
-            if (!stale && p1Keep) payload['p1'] = 'guest';
+            if (p1Keep) payload['p1'] = 'guest';
             return { key: LM_MB_PACC_KEY, raw: prev, text: JSON.stringify(payload) };
         },
         done: function () {
@@ -1569,7 +1577,7 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             v.acc = sentId ? lmMbAccById(sentId) : null;
             v.anon = !v.acc && !sentId;
         } else v.state = v.provider ? 'inactive' : 'guest';
-        v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : lm!.loginConfirmed === true);
+        v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);
         return v;
     }
     if (v.slot >= 2) {

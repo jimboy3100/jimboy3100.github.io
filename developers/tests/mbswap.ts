@@ -9778,6 +9778,29 @@ if (groups.on()) {
         type ForeignF = Fn<[number, number, boolean], Step>;
         const f1 = scene([acc('a', 1)], b8, Object.assign({}, p1));
         const keepHidden = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 10, true);
+        const guestRecord = { v: 1, p1: 'guest', b: b8.b };
+        const fg = scene([acc('a', 1)], guestRecord, Object.assign({}, p1));
+        const guestImport = fg.fn<ForeignF>('lmMbPaccForeignText')(10, 0, false);
+        const guestKeep = fg.fn<ForeignF>('lmMbPaccForeignText')(10, 10, true);
+        check('#290 R2-03: foreign profile replacement discards old visible bindings but preserves independent P1 Guest mode',
+            !!guestImport && !!guestImport.next && JSON.parse(guestImport.next).p1 === 'guest' &&
+            Object.keys(JSON.parse(guestImport.next).b).length === 0 && !!guestKeep && !!guestKeep.next &&
+            JSON.parse(guestKeep.next).p1 === 'guest' && !!JSON.parse(guestKeep.next).b['12'] &&
+            fg.store['lmMbProfileAcc'] === JSON.stringify(guestRecord));
+        const gm = fg.fn<Fn<[], string>>('lmMbPaccMainMode');
+        const gs = fg.fn<Fn<['auto' | 'guest'], boolean>>('lmMbPaccMainSet');
+        fg.flags.set = true;
+        const failedSet = !gs('auto') && gm() === 'guest' && fg.store['lmMbProfileAcc'] === JSON.stringify(guestRecord);
+        const onlyGuest = scene([], { v: 1, p1: 'guest', b: {} }, Object.assign({}, p1));
+        onlyGuest.flags.remove = true;
+        const failedRemove = !onlyGuest.fn<Fn<['auto' | 'guest'], boolean>>('lmMbPaccMainSet')('auto') &&
+            onlyGuest.fn<Fn<[], string>>('lmMbPaccMainMode')() === 'guest';
+        const noGuest = scene([], null, Object.assign({}, p1));
+        noGuest.flags.set = true;
+        const failedGuest = !noGuest.fn<Fn<['auto' | 'guest'], boolean>>('lmMbPaccMainSet')('guest') &&
+            noGuest.fn<Fn<[], string>>('lmMbPaccMainMode')() === 'auto';
+        check('#290 R2-04: failed setItem/removeItem rolls back P1 choice rather than applying or reporting it as saved',
+            failedSet && failedRemove && failedGuest);
         const dropAll = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 0, false);
         const okStep = !!keepHidden && keepHidden.key === 'lmMbProfileAcc' && keepHidden.prev === JSON.stringify(b8) && keepHidden.next === JSON.stringify({ v: 1, b: { '12': { k: 'acc', id: 'g:a' } } }) &&
             !!dropAll && dropAll.key === 'lmMbProfileAcc' && dropAll.next === null && f1.store['lmMbProfileAcc'] === JSON.stringify(b8);
@@ -10533,6 +10556,15 @@ if (groups.on()) {
     const real2Ok = sessOf(byId('g:real2')) === 'confirmed';
     u2['_lmAccIdGen'] = 4; // stale generation mismatch
     const staleGenNotGreen = sessOf(byId('g:real2')) === 'inactive';
+    // The target's own reservation is Connecting, not Free/Expired.
+    u2['accessTokenSent'] = false;
+    u2['_lmPaccGen'] = 5;
+    const pending = byId('g:real2');
+    if (pending) pending.unit = u2;
+    const ownPending = sessOf(pending, u2) === 'connecting';
+    u2['_lmPaccGen'] = 4;
+    const stalePending = sessOf(pending, u2) === 'inactive';
+    check('#290 R2-05: own current pending reservation is Connecting; stale generation is not', ownPending && stalePending);
     check('#290 review Finding 3: lmMbAccSessionState never shows false green for retiring/pending P1 identities, stale unit generations, or mismatching reservations',
         p1SentOk && retireNotGreen && nextNotGreen && wrongRefNotGreen && real2Ok && staleGenNotGreen,
         JSON.stringify({ p1SentOk, retireNotGreen, nextNotGreen, wrongRefNotGreen, real2Ok, staleGenNotGreen }));
