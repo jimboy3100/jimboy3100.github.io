@@ -730,7 +730,7 @@ interface GlSetupObj {
 }
 interface GlCfg {
     scale: number;
-    sphereWitness?: 'disc' | 'union' | undefined;
+    sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
     /* #233: the case's PixiJS frame drawn normal (not ordered): the shadows of the depth tested pass */
     normal?: boolean | undefined;
     dpr?: number | undefined;
@@ -827,7 +827,7 @@ interface CdpMsg {
     result?: { result?: { value: unknown }; exceptionDetails?: { exception?: { description?: string }; text?: string } };
 }
 interface FxSpec {
-    sphereWitness?: 'disc' | 'union' | undefined;
+    sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
     name: string;
     scale: number;
     dpr?: number | undefined;
@@ -4262,7 +4262,7 @@ function pageLib() {
                     blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError(), presentOk: presentOk };
                 if (cfg.sphereWitness) {
                     res.sphereUsed = cfg.sphereWitness === 'union' ? !!(P.ghostMask && P.ghostMask.readyFrame === P.frameN && P.ghostMask.fU.uniforms.u_lit === 1) :
-                        !!P.fx?.some(layer => (layer.pools['sphere'] || []).some(batch => { const b = batch as { n: number; mesh: { visible: boolean } }; return b.n > 0 && b.mesh.visible; }));
+                        !!P.fx?.some(layer => (layer.pools[cfg.sphereWitness === 'picture' ? 'spherePic' : 'sphere'] || []).some(batch => { const b = batch as { n: number; mesh: { visible: boolean } }; return b.n > 0 && b.mesh.visible; }));
                     res.alphaBad = alphaBad; res.bodyStable = bodyStable; res.bodyChanged = bodyChanged;
                 }
                 if (cfg.dump && dp === 1) { res.pngGl = png(pc); res.pngPixi = png(pb); }
@@ -11894,6 +11894,10 @@ async function main(): Promise<void> {
                     { name: 'badge, contour, shadow and teammate', scale: .5, blur: 20, skin: true, badge: true, contour: true, mark: 'normal', f5: true },
                     { name: 'badge and large skinned body', scale: 1, blur: -1, skin: true, badge: true, large: true, mark: 'heart', f5: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, f7: true },
+                    { name: 'cached circle', scale: 1, blur: -1, skin: true, opaque: true },
+                    { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, opaque: true },
+                    { name: 'video cover', scale: 1, blur: -1, skin: true, video: true, cover: true, opaque: true },
+                    { name: 'video refreshed frame', scale: 1, blur: -1, skin: true, video: true, cover: true, refresh: true, opaque: true },
                     { name: 'raw tall image', scale: .5, blur: -1, skin: true, raw: true, tall: true, f7: true },
                     { name: 'raw image with marks and shadow', scale: 1, blur: 15, skin: true, raw: true, badge: true, mark: 'smile', f7: true },
                     { name: 'raw large body contour', scale: 1, blur: -1, skin: true, raw: true, large: true, contour: true, f7: true },
@@ -11938,11 +11942,11 @@ async function main(): Promise<void> {
                 ] as Array<{
                     name: string; scale: number; dpr?: number; blur: number; large?: boolean; skin?: boolean; small?: boolean; alpha?: boolean; contour?: boolean;
                     f4?: boolean; band?: boolean; own?: boolean; mark?: string; f5?: boolean; badge?: boolean; raw?: boolean; tall?: boolean; f7?: boolean;
-                    animate?: boolean; video?: boolean; cover?: boolean; refresh?: boolean; unversioned?: boolean; aa?: boolean; image?: boolean; switchToMark?: boolean;
+                    animate?: boolean; video?: boolean; cover?: boolean; refresh?: boolean; unversioned?: boolean; aa?: boolean; image?: boolean; switchToMark?: boolean; opaque?: boolean;
                     glow?: string; f9?: boolean; allOwn?: boolean; sparse?: boolean; offscreen?: boolean; glowOffAfterFirst?: boolean; f10?: boolean; fallback?: boolean; minAlpha?: boolean;
                 }>).map((q): FxSpec => ({
-                    name: 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
-                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false,
+                    sphereWitness: q.opaque ? 'picture' : undefined, name: q.opaque ? '3D skin coverage: ' + q.name : 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
+                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false, graphics3d: !!q.opaque,
                         glAntialias: q.aa !== false, showCellShadows: q.blur >= 0, multiBoxShadow: !!q.glow, cellContours: !!q.contour, teammatesInd: !!q.mark, oppColors: !!q.band, oppRings: false, myCustomColor: !!q.own, FBTracking: !!q.badge, videoSkins: !!q.video, videoDestorted: !!q.cover },
                     settings: { indicators: q.mark || 'normal', cellShadowColor: 'rgba(15,35,90,0.65)', cellShadowBlur: Math.max(0, q.blur), cellShadowOffsetX: 13, cellShadowOffsetY: -7 },
                     sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, app: GlEnv['application'], win: GlWindow, qo: typeof q) {
@@ -11960,13 +11964,13 @@ async function main(): Promise<void> {
                         (skin as GlCanvas)._lmCircle = !qo.raw;
                         var k = (skin as GlCanvas).getContext('2d');
                         if (!qo.raw) { k.beginPath(); k.arc(128, 128, 128, 0, Math.PI * 2); k.clip(); }
-                        if (!qo.sparse) { k.fillStyle = 'rgba(240,190,20,.75)'; k.fillRect(0, 0, skin.width, skin.height!); }
+                        if (!qo.sparse) { k.fillStyle = qo.opaque ? 'rgb(240,190,20)' : 'rgba(240,190,20,.75)'; k.fillRect(0, 0, skin.width, skin.height!); }
                         k.fillStyle = '#1530f0'; k.fillRect(0, 0, 128, 96);
                         k.fillStyle = '#30ff90'; k.fillRect(140, 90, 70, 130);
                         if (qo.animate) { R._testRawRevision = (R._testRawRevision || 0) + 1; if (!qo.unversioned) (skin as GlCanvas)._lmDrawn = R._testRawRevision; k.fillStyle = kind === 'pixi' && R._testRawRevision === 1 ? '#a500d2' : '#d2ff30'; k.fillRect(65, 40, 120, 100); }
                         if (qo.minAlpha) { rows.forEach(function (d) { d[2] = 30; d[3] = .1; }); }
                         var cells = rows.map(function (d, i): GlPageCell {
-                            return { x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
+                            return { id: i + 1, x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
                                 targetNick: qo.skin || qo.mark ? 'Enemy' + i : '', color: d[4], oppColor: qo.band ? 'rgba(75,230,30,.8)' : null, isPlayerCell: !!qo.own && (i === 0 || !!qo.allOwn && i === 1), _deathSlowMo: !!qo.own && i === 0, mass: 0, lmPaintNormalSkinKey: function () { return qo.video ? 'fixture.webm' : 'static-skin'; } };
                         });
                         if (qo.image) skin = win._testRawImage!;

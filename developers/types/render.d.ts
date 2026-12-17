@@ -186,6 +186,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmRemovedTintSprite(sp: LmFxSprite): void;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
+    _lmSpherePicture(cell: LmCell, sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number, circle?: boolean): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmRemovedVideoDraw(cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedClippedSprite(sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean;
@@ -283,7 +284,7 @@ type LmGhostMaskState = LmGhostRasterState | LmGhostGpuState;
 interface LmFxGhostState extends LmPixiState {
     fx?: LmFxRuntimeLayer[] | null;
     fxQuad?: LmPixiWorldBuffer<Float32Array> | null;
-    fxProg?: Record<Exclude<LmPixiFxKind, 'sphere'>, LmPixiWorldProgram> | null;
+    fxProg?: Record<Exclude<LmPixiFxKind, 'sphere' | 'spherePic'>, LmPixiWorldProgram> | null;
     fxView?: unknown;
     fxViewF?: unknown;
     renderer: LmPixiInitRenderer | null;
@@ -1026,7 +1027,7 @@ interface LmPixiOrderedState extends LmPixiShadowParams {
 /* Typed FX buffer ownership, independent of the legacy drawing context.
  * The mesh, its private buffers, and the camera uniform groups share the
  * renderer lifetime; an indexed batch additionally owns its index array. */
-type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sphere' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow' | 'bstrip';
+type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sphere' | 'spherePic' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow' | 'bstrip';
 interface LmPixiFxCamera { x: number; y: number; scale: number; w: number; h: number; cw: number }
 interface LmPixiFxLineUniforms {
     u_halfLineWidth: number; u_dashed: number; u_dashLength: number; u_gapLength: number; u_lmHw: number;
@@ -1046,7 +1047,7 @@ interface LmPixiFxBatchLayer {
 }
 interface LmPixiFxBatchState {
     fxQuad: LmPixiWorldBuffer<Float32Array>;
-    fxProg: Record<Exclude<LmPixiFxKind, 'sphere'>, LmPixiWorldProgram>;
+    fxProg: Record<Exclude<LmPixiFxKind, 'sphere' | 'spherePic'>, LmPixiWorldProgram>;
     fxView: LmPixiWorldUniformGroup<LmPixiWorldView>;
     fxViewF: LmPixiWorldUniformGroup<LmPixiWorldView>;
     fxDisc: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
@@ -1081,6 +1082,7 @@ interface LmPixiSphere3d extends LmPixiSphere {
     text: LmPixiWorldShader | null; textU: LmPixiWorldUniformGroup<LmPixiTextUniforms> | null; textRun: LmPixiTextBaseRun | null;
     /* the food program (drawPixiFood makes each food mesh's shader with it) */
     food: LmPixiWorldProgram | null;
+    picture: LmPixiWorldProgram | null;
 }
 /* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last drawn frame, why
  * not ('off', 'backend', 'preparing', 'shader'), frames drawn 3D, left classic and drawn 3D in the
@@ -1408,7 +1410,7 @@ interface LmPixiInitState extends LmPixiState {
     /* #222: the 3D Graphics variant shaders and the classic ones, the nick program, the raw programs
      * still linking (_lmVariantUnlink lets them go with the state); the orientation stream */
     lm3d?: { cell?: LmPixiDestroyable | null; jelly?: LmPixiDestroyable | null; cell0?: LmPixiDestroyable | null; jelly0?: LmPixiDestroyable | null;
-        text?: LmPixiDestroyable | null; textU?: { buffer?: LmPixiDestroyable } | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null; food?: LmPixiDestroyable | null } | null;
+        text?: LmPixiDestroyable | null; textU?: { buffer?: LmPixiDestroyable } | null; textRun?: LmPixiOwnedRun | null; links?: readonly unknown[] | null; food?: LmPixiDestroyable | null; picture?: LmPixiDestroyable | null } | null;
     cellOri?: LmPixiDestroyable | null;
     /* #222: the runs' two shaders with the 3D food program (the classic pair is foodSh) */
     foodSh?: LmPixiDestroyable[] | null; foodSh3?: LmPixiDestroyable[] | null;
@@ -2082,6 +2084,8 @@ interface DrawRender {
     _lm3dMake(P: LmPixiCellState): LmPixiSphere3d | string;
     _lm3dFree(list: (LmPixiDestroyable | null | undefined)[]): void;
     _lm3dFoodProg(P: LmPixiWorldState): LmPixiWorldProgram | null;
+    _lm3dPictureProg(P: LmPixiWorldState): LmPixiWorldProgram | null;
+    _lmGlslSpherePicture(): LmGlslPair;
     _lm3dCellArena(P: LmPixiCellState): void;
     _lm3dPut(P: LmPixiCellState): void;
     _lm3dPrep(P: LmPixiCellState, jelly: boolean): boolean;

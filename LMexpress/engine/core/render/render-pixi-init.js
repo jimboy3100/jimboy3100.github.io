@@ -728,7 +728,7 @@
             /* #222: the 3D Graphics variants (the nick program's run and its arena's geometry too, the food
              * program with the programs below), their raw programs still linking and the orientation
              * streams (each once: Sets) */
-            var food3 = P.lm3d ? P.lm3d.food : null;
+            var food3 = P.lm3d ? P.lm3d.food : null, picture3 = P.lm3d ? P.lm3d.picture : null;
             if (P.lm3d) {
                 add(shaders, P.lm3d.cell);
                 add(shaders, P.lm3d.jelly);
@@ -814,7 +814,7 @@
             each([P.cellBuf, P.cellQuad, P.bandBuf, P.fxQuad, P.textQuad,
                 P.foodQuad, P.ringQuad, P.ringAnn], function (b) { add(bufs, b); });
             /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
-            var progs = new Set([P['foodProg'], food3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
+            var progs = new Set([P['foodProg'], food3, picture3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s)
                 progs.add(s.glProgram); });
             /* DLM-R09: the cell shadow pass's virus picture program, which no shader holds until its first
@@ -1581,6 +1581,8 @@
                     out.push(T.text.glProgram);
                 if (T.food)
                     out.push(T.food);
+                if (T.picture)
+                    out.push(T.picture);
             }
             return out;
         },
@@ -2737,7 +2739,7 @@
             return S.list;
         },
         /* instance (or vertex) floats per kind of the batches below */
-        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sphere: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sphere: 7, spherePic: 11, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
         /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
         _lmPixiFxMesh(P, kind, depth) {
             var X = window.PIXI, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
@@ -2756,6 +2758,10 @@
             else if (kind === 'disc' || kind === 'sphere') {
                 attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_color: at(12, 'float32x4') };
                 res = { lmDisc: P.fxDisc };
+            }
+            else if (kind === 'spherePic') {
+                attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_alpha: at(12, 'float32'), i_turn: at(16, 'float32x4'), i_aspect: at(32, 'float32x2'), i_clipRim: at(40, 'float32') };
+                res = { lmDisc: P.fxDisc, u_pic: X.Texture.EMPTY.source };
             }
             else if (kind === 'sdisc') {
                 attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'), a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2') };
@@ -2803,7 +2809,10 @@
             if (!ib)
                 geom.instanceCount = 0;
             // The sphere batch shares the food variant program and its existing lifecycle.
-            var program = kind === 'sphere' ? this._lm3dFoodProg(P) || P.fxProg.disc : P.fxProg[kind];
+            var program = kind === 'spherePic' ? this._lm3dPictureProg(P) :
+                kind === 'sphere' ? this._lm3dFoodProg(P) || P.fxProg.disc : P.fxProg[kind];
+            if (!program)
+                throw new Error('sphere picture program unavailable');
             var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: program, resources: res }) });
             /* every program writes straight (non-premultiplied) colour: the Canvas2D blend */
             m.blendMode = 'normal-npm';

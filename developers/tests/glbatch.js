@@ -4591,7 +4591,7 @@ function pageLib() {
                     blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError(), presentOk: presentOk };
                 if (cfg.sphereWitness) {
                     res.sphereUsed = cfg.sphereWitness === 'union' ? !!(P.ghostMask && P.ghostMask.readyFrame === P.frameN && P.ghostMask.fU.uniforms.u_lit === 1) :
-                        !!P.fx?.some(layer => (layer.pools['sphere'] || []).some(batch => { const b = batch; return b.n > 0 && b.mesh.visible; }));
+                        !!P.fx?.some(layer => (layer.pools[cfg.sphereWitness === 'picture' ? 'spherePic' : 'sphere'] || []).some(batch => { const b = batch; return b.n > 0 && b.mesh.visible; }));
                     res.alphaBad = alphaBad;
                     res.bodyStable = bodyStable;
                     res.bodyChanged = bodyChanged;
@@ -12821,6 +12821,10 @@ async function main() {
                     { name: 'badge, contour, shadow and teammate', scale: .5, blur: 20, skin: true, badge: true, contour: true, mark: 'normal', f5: true },
                     { name: 'badge and large skinned body', scale: 1, blur: -1, skin: true, badge: true, large: true, mark: 'heart', f5: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, f7: true },
+                    { name: 'cached circle', scale: 1, blur: -1, skin: true, opaque: true },
+                    { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, opaque: true },
+                    { name: 'video cover', scale: 1, blur: -1, skin: true, video: true, cover: true, opaque: true },
+                    { name: 'video refreshed frame', scale: 1, blur: -1, skin: true, video: true, cover: true, refresh: true, opaque: true },
                     { name: 'raw tall image', scale: .5, blur: -1, skin: true, raw: true, tall: true, f7: true },
                     { name: 'raw image with marks and shadow', scale: 1, blur: 15, skin: true, raw: true, badge: true, mark: 'smile', f7: true },
                     { name: 'raw large body contour', scale: 1, blur: -1, skin: true, raw: true, large: true, contour: true, f7: true },
@@ -12863,8 +12867,8 @@ async function main() {
                     { name: 'wide shadow opponent bands and skins', scale: 1, blur: 60, band: true, skin: true, f10: true },
                     { name: 'large body blur 20', scale: 1, blur: 20, large: true, f10: true }
                 ].map((q) => ({
-                    name: 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
-                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false,
+                    sphereWitness: q.opaque ? 'picture' : undefined, name: q.opaque ? '3D skin coverage: ' + q.name : 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
+                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false, graphics3d: !!q.opaque,
                         glAntialias: q.aa !== false, showCellShadows: q.blur >= 0, multiBoxShadow: !!q.glow, cellContours: !!q.contour, teammatesInd: !!q.mark, oppColors: !!q.band, oppRings: false, myCustomColor: !!q.own, FBTracking: !!q.badge, videoSkins: !!q.video, videoDestorted: !!q.cover },
                     settings: { indicators: q.mark || 'normal', cellShadowColor: 'rgba(15,35,90,0.65)', cellShadowBlur: Math.max(0, q.blur), cellShadowOffsetX: 13, cellShadowOffsetY: -7 },
                     sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function (ctx, R, LM, kind, app, win, qo) {
@@ -12895,7 +12899,7 @@ async function main() {
                             k.clip();
                         }
                         if (!qo.sparse) {
-                            k.fillStyle = 'rgba(240,190,20,.75)';
+                            k.fillStyle = qo.opaque ? 'rgb(240,190,20)' : 'rgba(240,190,20,.75)';
                             k.fillRect(0, 0, skin.width, skin.height);
                         }
                         k.fillStyle = '#1530f0';
@@ -12913,7 +12917,7 @@ async function main() {
                             rows.forEach(function (d) { d[2] = 30; d[3] = .1; });
                         }
                         var cells = rows.map(function (d, i) {
-                            return { x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
+                            return { id: i + 1, x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
                                 targetNick: qo.skin || qo.mark ? 'Enemy' + i : '', color: d[4], oppColor: qo.band ? 'rgba(75,230,30,.8)' : null, isPlayerCell: !!qo.own && (i === 0 || !!qo.allOwn && i === 1), _deathSlowMo: !!qo.own && i === 0, mass: 0, lmPaintNormalSkinKey: function () { return qo.video ? 'fixture.webm' : 'static-skin'; } };
                         });
                         if (qo.image)

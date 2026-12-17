@@ -3914,6 +3914,12 @@
                         text = new X.Shader({ glProgram: tg, resources: tr });
                         made.push(text);
                     }
+                    var picture = null;
+                    if (P.fxProg) {
+                        var Pic = this._lmGlslSpherePicture();
+                        picture = new X.GlProgram({ vertex: Pic.vs, fragment: Pic.fs, name: 'lm-fx-sphere-picture' });
+                        made.push(picture);
+                    }
                 } catch (e) {
                     /* (a variant PixiJS would not make: what was made goes, the classic programs stay,
                      * not tried again in this context generation) */
@@ -3923,7 +3929,7 @@
                 }
                 /* (gen -1: no link started yet) */
                 S = P.lm3d = { cell: cell, jelly: jelly, cell0: c0, jelly0: j0, cellOn: false, jellyOn: false, gen: -1, links: null, fail: false,
-                    text: text, textU: tu, textRun: null, food: food };
+                    text: text, textU: tu, textRun: null, food: food, picture: picture };
             } else N.made++;
             /* (a new generation: the programs PixiJS had are gone with the old context, linked again) */
             S.fail = false;
@@ -3931,6 +3937,7 @@
             if (S.jelly) progs.push(S.jelly.glProgram);
             if (S.text) progs.push(S.text.glProgram);
             if (S.food) progs.push(S.food);
+            if (S.picture) progs.push(S.picture);
             if (!this._lmVariantLink(gl, S, progs)) {
                 /* (a link that could not start: lost meanwhile is passing, else this generation fails) */
                 if (this._lmRawGlLost(gl)) return 'backend';
@@ -3946,6 +3953,10 @@
             if (!defaultmapsettings.graphics3d) return null;
             var C = P as unknown as LmPixiCellState, S = C.lm3d, gen = this._lmGlGen || 0;
             return S && S.food && !S.links && !S.fail && S.gen === gen && C.lm3dBad !== gen && !C.lost ? S.food : null;
+        },
+        _lm3dPictureProg(P: LmPixiWorldState): LmPixiWorldProgram | null {
+            var S = (P as unknown as LmPixiCellState).lm3d;
+            return this._lm3dFoodProg(P) && S && S.picture ? S.picture : null;
         },
         /* what was made for a variant that is given up (its shaders, programs and the nick's uniform
          * group), each destroyed once: a shader without its program (destroy(false)), then its program;
