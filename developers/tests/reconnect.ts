@@ -16007,7 +16007,7 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(rdc('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdc('LMexpress/modules/voice/voice-core.js') + '\n' +
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
-            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; videoFor(n: string | null): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
+            live: boolean; keyFor(c: unknown): string | null; element(k: string, fresh?: boolean): FEl | null; videoFor(n: string | null): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
             ownerChanged(): void;
             mediaStats(): Promise<{ peers: Array<{ peer: string; connection: number; status: string; streams: Array<{ stream: string; direction: string; timestamp: number | null; bytes: number | null; frames: number | null; droppedFrames: number | null; relayed: boolean | null }> }> } | null>;
             state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
@@ -16138,6 +16138,27 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera skins: the video skin registry draws the stream element of the key (no element is made from a camera key as an address)',
             drawn === el1 && players[key1] === el1 && !madeWithSrc, JSON.stringify({ same: drawn === el1, madeWithSrc }));
 
+        // A cached element and an already queued GPU job must respect the owner
+        // before the next tick, even though the public registry still holds it.
+        const gpuCurrentSource = testHelpers.needBlock(rdc('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), '_lmVideoJobCurrent(j) {', 'render-pixi-skin-gpu.js');
+        const gpuCurrent = vm.runInNewContext('({' + gpuCurrentSource + '})', { window: win, defaultmapsettings: settings, lmClockMs: () => 0 }) as {
+            _lmVideoJobCurrent(j: unknown): boolean; _lmPixi: unknown; glSkinArray: unknown; _lmPixiVideoCan(): boolean;
+        };
+        const gpuEntry = {}, gpuArray = {}, gpuP = { videoLayers: new Map([[el1, gpuEntry]]) };
+        gpuCurrent._lmPixi = gpuP; gpuCurrent.glSkinArray = gpuArray; gpuCurrent._lmPixiVideoCan = () => true;
+        const gpuJob = { node: el1, P: gpuP, gen: 0, arr: gpuArray, e: gpuEntry, url: key1, wall: 0, src: el1!.src || '', w: el1!.videoWidth, h: el1!.videoHeight, cover: !!settings['videoDestorted'] };
+        const beforeGpu = gpuCurrent._lmVideoJobCurrent(gpuJob);
+        const sameSource = cam!.keyFor({ ...bob }) === key1 && vsk!.draw(key1, 'Bob', 0) === drawn;
+        app.serverToken = 'changed-before-upload';
+        const retiredRegistry = vsk!.draw(key1, 'Bob', 0) === null && players[key1] === el1;
+        const retiredGpu = !gpuCurrent._lmVideoJobCurrent(gpuJob);
+        app.serverToken = 'tok1';
+        skew += 3000;
+        const staleGpu = !gpuCurrent._lmVideoJobCurrent(gpuJob) && cam!.element(key1, true) === null;
+        if (el1) for (const cb of el1.rvfc.splice(0)) cb();
+        check('#245 camera renderer: one element for split cells; cached registry and queued uploads reject retired scope, uploads require fresh frames',
+            sameSource && beforeGpu && retiredRegistry && retiredGpu && staleGpu && gpuCurrent._lmVideoJobCurrent(gpuJob),
+            JSON.stringify({ sameSource, beforeGpu, retiredRegistry, retiredGpu, staleGpu }));
         cam!.setHidden('Bob', true);
         const hiddenNull = cam!.keyFor(bob) === null && el1!.srcObject === null && players[key1] === undefined;
         cam!.setHidden('Bob', false);

@@ -1284,9 +1284,12 @@
         isKey: function (key: string): boolean {
             return typeof key === 'string' && key.indexOf(KEY_PREFIX) === 0;
         },
-        element: function (key: string): HTMLVideoElement | null {
+        element: function (key: string, fresh?: boolean): HTMLVideoElement | null {
             var cam = byKey.get(key);
-            return cam && publicationCurrent(cam) ? cam.video : null;
+            if (!cam || !publicationCurrent(cam)) return null;
+            // Rendering/queued uploads require a current frame, without waking playback.
+            if (fresh && ((!host && !receiveOn()) || !camOk(cam, Date.now()))) return null;
+            return cam.video;
         },
         mediaStats: async function (): Promise<LmCameraMediaSample | null> {
             if (!joinedCurrent() || typeof mesh.sampleCameraMedia !== 'function') return null;

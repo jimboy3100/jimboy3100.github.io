@@ -1004,6 +1004,8 @@
              * with this layer (aborted, refused or not uploaded: nothing) */
             checkVideos(url, cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
             var v = window.videoSkinPlayer && window.videoSkinPlayer[url];
+            var cam = window.LmCameraSkins;
+            if (cam && cam.isKey(url) && cam.element(url, true) !== v) return -1;
             if (!v || v.readyState < 2 || v.seeking || !(v.videoWidth > 0 && v.videoHeight > 0)) return -1;
             /* (#74 NV-V1 / #142) a layer holds the video at glSkinTexSize: only decline to the
              * ordered Canvas2D slot when BOTH screen size and the video's native resolution exceed
@@ -1075,6 +1077,8 @@
         },
         _lmVideoJobCurrent(j) {
             var P = this._lmPixi, v = /** @type {HTMLVideoElement} */ ((j.node) as HTMLVideoElement);
+            var cam = window.LmCameraSkins;
+            if (j.url && cam && cam.isKey(j.url) && cam.element(j.url, true) !== v) return false;
             return !!(P && P === j.P && this._lmPixiVideoCan() &&
                 j.gen === (this._lmGlGen || 0) && j.arr === this.glSkinArray &&
                 P.videoLayers && P.videoLayers.get(v) === j.e &&

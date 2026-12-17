@@ -1526,9 +1526,14 @@
         isKey: function (key) {
             return typeof key === 'string' && key.indexOf(KEY_PREFIX) === 0;
         },
-        element: function (key) {
+        element: function (key, fresh) {
             var cam = byKey.get(key);
-            return cam && publicationCurrent(cam) ? cam.video : null;
+            if (!cam || !publicationCurrent(cam))
+                return null;
+            // Rendering/queued uploads require a current frame, without waking playback.
+            if (fresh && ((!host && !receiveOn()) || !camOk(cam, Date.now())))
+                return null;
+            return cam.video;
         },
         mediaStats: async function () {
             if (!joinedCurrent() || typeof mesh.sampleCameraMedia !== 'function')

@@ -750,6 +750,8 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
     /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @returns {HTMLVideoElement | null} */
     function draw(url: string | null | undefined, nick?: string | null | undefined, slot?: number): HTMLVideoElement | null {
         if (!url) return null;
+        // A lent camera element can outlive its eligible session until reconciliation.
+        if (env.stream && env.stream(url) && env.retired && env.retired(url)) return null;
         var now = env.now(), st = urls.get(url);
         if (!st) {
             var failed = createFails.get(url);
