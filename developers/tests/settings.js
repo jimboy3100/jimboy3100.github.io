@@ -5184,6 +5184,9 @@ if (groups.on()) {
         vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), c);
         vm.runInContext(_lmReadSource('LMexpress/engine/core/settings/settings-theme.js'), c);
         const run = (s) => vm.runInContext(s, c);
+        run("window.hotkeysSetup={}; window.hotkeysCommand={}; window._testCommandInput={}; window.$=function(x){if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]});}};return {attr:function(){return x.id;},val:function(){return x.value;}};};");
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/input/hotkeys-setup.js'), c);
+        run("LM.settings.syncV2SaveBindings=lmSyncV2SaveBindings; LM.settings.syncV2SaveCommands=lmSyncV2SaveCommands; hotkeysSetup._lmHotkeysLoadPending=false; for(var i=0;i<=50;i++)textLanguage['comm'+i]='Default '+i; defineChatCommand(); var _testH=lmStore.syncV2Snapshot().sections; window.hotkeys=JSON.parse(_testH.ogarioHotkeys||'{\"Z\":\"hk-chatMessage\",\"B\":\"hk-chatMessage\",\"Q\":\"hk-split\",\"W\":\"hk-feed\",\"F8\":\"hk-freeSpectate\",\"spec-messageKey\":\"Z\",\"spec-freeSpectate\":\"F8\"}'); for(var k of ['hk-chatMessage','hk-split','hk-feed','hk-freeSpectate'])hotkeysCommand[k]={}; lmBagNote('ogarioHotkeys',_testH.ogarioHotkeys,hotkeysSetup._lmHotkeyRows(hotkeys)); var _testC=JSON.parse(_testH.ogarioCommands||'{}'); hotkeysSetup._lmCommandsMerge(_testC); lmBagLoad('ogarioCommands',_testH.ogarioCommands,lmBagRows(chatCommand),_testC); Object.assign(_testCommandInput,chatCommand);");
         run("LM.settings.syncV2SaveTheme = lmSyncV2SaveTheme; var _testThemeRaw = lmStore.syncV2Snapshot().sections.ogarioThemeSettings; var _testThemeBag = JSON.parse(_testThemeRaw || '{}'); for (var k of Object.keys(_testThemeBag)) lmThemeWrite(k,_testThemeBag[k]); lmThemeInherit(_testThemeBag,defaultSettings); Settings._lmHudFold(); Settings._lmThemeLoadPending=false; lmBagLoad('ogarioThemeSettings', _testThemeRaw, lmBagRows(defaultSettings), _testThemeBag);");
         run("LM.settings.syncV2SaveGameplay = lmSyncV2SaveGameplay; var _testRaw = lmStore.syncV2Snapshot().sections.ogarioSettings; var _testBag = JSON.parse(_testRaw || '{}'); for (var k of Object.keys(_testBag)) lmSettingWrite(k, _testBag[k], 'load'); lmBagLoad('ogarioSettings', _testRaw, lmBagRows(lmSettingsUserView()), _testBag);");
         return { w, run, snap: () => run('lmStore.syncV2Snapshot()'),
@@ -5303,6 +5306,46 @@ if (groups.on()) {
     const preview = physical.getItem('lmStore');
     u.run("Settings._lmThemeSaveGate = () => false; lmThemeWrite('mainColor','#fefefe'); Settings.saveThemeSettings()");
     check('#301 theme preview gate prevents value and metadata writes', physical.getItem('lmStore') === preview);
+    const h = open();
+    const beforeH = h.snap();
+    h.run("hotkeysCommand['hk-future']={}; hotkeysSetup._lmCommitBindings()");
+    const firstH = h.snap();
+    check('#301 first hotkey save keeps binding order and legacy provenance without changing existing theme/gameplay revisions', meta(firstH).rows['input.bindings']?.stamp === null &&
+        JSON.parse(firstH.sections['ogarioHotkeys'] || '{}')['spec-messageKey'] === 'Z' &&
+        J(meta(firstH).rows['theme.mainColor']) === J(meta(beforeH).rows['theme.mainColor']));
+    const i = open(), j = open();
+    i.run("delete hotkeys.Q; hotkeys.R='hk-split'; hotkeysSetup._lmCommitBindings()");
+    j.run("delete hotkeys.W; hotkeys.T='hk-feed'; hotkeysSetup._lmCommitBindings()");
+    const pair = j.snap(), keys = JSON.parse(pair.sections['ogarioHotkeys'] || '{}');
+    check('#301 stale-tab hotkey merge preserves independent bindings, first chat key and newer command inventory', keys.R === 'hk-split' && keys.T === 'hk-feed' && !keys.Q && !keys.W &&
+        keys['spec-messageKey'] === 'Z' && JSON.parse(pair.sections['ogarioHotkeysKnown'] || '[]').includes('hk-future') &&
+        !!meta(pair).rows['input.bindings']?.stamp);
+    const hBytes = physical.getItem('lmStore');
+    j.run("delete hotkeys.T; hotkeys.Y='hk-feed'");
+    refuse = true;
+    const hFailed = j.run('hotkeysSetup._lmCommitBindings()') === false;
+    refuse = false;
+    check('#301 refused binding pair commit does not change durable settings or metadata', hFailed && physical.getItem('lmStore') === hBytes);
+    check('#301 retry commits both binding map and inventory with a new revision', j.run('hotkeysSetup._lmCommitBindings()') === true && JSON.parse(j.snap().sections['ogarioHotkeys'] || '{}').Y === 'hk-feed' &&
+        (meta(j.snap()).rows['input.bindings']?.stamp?.[0] || 0) > (meta(pair).rows['input.bindings']?.stamp?.[0] || 0));
+    const k = open();
+    k.run('hotkeysSetup.saveCommands()');
+    const cd = k.snap();
+    check('#301 localized command defaults materialize without a newly stamped command', !Object.keys(meta(cd).rows).some(r => r.startsWith('commands.') && meta(cd).rows[r]?.stamp));
+    const l = open();
+    k.run("_testCommandInput.comm0='Attack now'; lmBagTouch('ogarioCommands',['comm0']); hotkeysSetup.saveCommands()");
+    const cmd0 = k.snap();
+    l.run("_testCommandInput.comm1='Retreat now'; lmBagTouch('ogarioCommands',['comm1']); hotkeysSetup.saveCommands()");
+    const both = l.snap(), cb = JSON.parse(both.sections['ogarioCommands'] || '{}');
+    check('#301 actual command saves keep independent edits across stale tabs and do not restamp other owners', cb.comm0 === 'Attack now' && cb.comm1 === 'Retreat now' &&
+        J(meta(both).rows['commands.comm0']) === J(meta(cmd0).rows['commands.comm0']) &&
+        J(meta(both).rows['input.bindings']) === J(meta(cd).rows['input.bindings']));
+    l.run("textLanguage.comm0='Localized default'; _testCommandInput.comm0='Localized default'; hotkeysSetup.saveCommands()");
+    check('#301 localized default change cannot overwrite untouched stored custom command', JSON.parse(l.snap().sections['ogarioCommands'] || '{}').comm0 === 'Attack now' &&
+        J(meta(l.snap()).rows['commands.comm0']) === J(meta(cmd0).rows['commands.comm0']));
+    l.run("lmBagTouch('ogarioCommands',['comm0']); hotkeysSetup.saveCommands()");
+    check('#301 explicitly choosing localized default is a real command revision', JSON.parse(l.snap().sections['ogarioCommands'] || '{}').comm0 === 'Localized default' &&
+        (meta(l.snap()).rows['commands.comm0']?.stamp?.[0] || 0) > (meta(cmd0).rows['commands.comm0']?.stamp?.[0] || 0));
 }
 /* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
 if (groups.on()) {

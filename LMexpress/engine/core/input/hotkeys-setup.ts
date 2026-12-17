@@ -218,6 +218,8 @@
             var closeAdded = !!hotkeysCommand[closeCmd] && !closeBound && !(Array.isArray(known) && known.indexOf(closeCmd) !== -1);
             if (closeAdded) hotkeys['ESC'] = closeCmd;
             if (!Array.isArray(known)) {
+                /* #301: the versioned owner saves both sections together after load. */
+                if (window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings) { this.queueSave(); return; }
                 try {
                     /* not the command given Esc only here (not saved yet): unbound in the next load's list, it would stay unbound */
                     (window.lmStore || window.localStorage).setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand).filter(function (c) { return !(closeAdded && c === closeCmd); })));
@@ -302,6 +304,14 @@
             /* #212: the rows (commands) another tab changed stay (map-settings.js lmBagText, _lmHotkeyMerge) */
             var setup = this, bag = typeof lmBagText === 'function', rows = bag ? this._lmHotkeyRows(hotkeys) : null, w: LmBagWrite | null = null;
             try {
+                var v2 = window.LM && window.LM.settings && window.LM.settings.syncV2SaveBindings;
+                if (v2 && rows) {
+                    var result = v2(hotkeys, rows, Object.keys(hotkeysCommand), (stored, seen, knownRaw) => setup._lmHotkeyMerge(stored, seen, rows!, knownRaw));
+                    if (!result) return false;
+                    if (result.before[0] !== result.values[0] || result.before[1] !== result.values[1]) lmBagHistory('ogarioHotkeys', result.write, hotkeys);
+                    lmBagNote('ogarioHotkeys', result.values[0], rows, result.write.kept, null);
+                    return true;
+                }
                 keys.forEach(function (k) { before.push((window.lmStore || window.localStorage).getItem(k)); });
                 if (bag && rows) {
                     var hkRows = rows;
@@ -449,10 +459,18 @@
             if (typeof lmBagText === 'function') {
                 /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
                  * or write throws and notes nothing */
-                _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands');
-                var _cmdRows = lmBagRows(chatCommand), _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
+                var _cmdRows = lmBagRows(chatCommand), v2 = window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands;
+                var _cmdW: LmBagWrite;
+                if (v2) {
+                    var result = v2(chatCommand, _cmdRows);
+                    if (!result) throw new Error('[LM] Versioned command save refused.');
+                    _prevCmds = result.before; _cmdW = result.write;
+                } else {
+                    _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands');
+                    _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
+                    if (_cmdW.text !== null) (window.lmStore || window.localStorage).setItem('ogarioCommands', _cmdW.text);
+                }
                 _nextCmds = _cmdW.text;
-                if (_nextCmds !== null) (window.lmStore || window.localStorage).setItem('ogarioCommands', _nextCmds);
                 lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone, _cmdW.extra);
             } else {
                 try { _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands'); } catch (eGet) { }
@@ -676,7 +694,8 @@
                 setup.resetHotkeys();
             }),
                 /* a typed chat command text is saved like a key */
-                $(document).on('input', '#hotkeys .command-in', function () {
+                $(document).on('input', '#hotkeys .command-in', function (this: HTMLInputElement) {
+                    if (window.LM && window.LM.settings && window.LM.settings.syncV2SaveCommands && typeof lmBagTouch === 'function') lmBagTouch('ogarioCommands', [this.id]);
                     setup.queueSave();
                 }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),

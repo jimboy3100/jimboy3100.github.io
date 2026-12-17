@@ -1015,6 +1015,8 @@ interface LmSettingsModule {
     clearHistory?: () => boolean;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
+    syncV2SaveBindings?: (view: Record<string, string>, rows: Record<string, string>, known: readonly string[], merge: (stored: Record<string, unknown> | null, seen: LmBagSeen, knownRaw: string | null) => LmBagWrite) => LmSyncBindingsWrite | null;
+    syncV2SaveCommands?: (view: Record<string, string>, rows: Record<string, string>) => LmSyncCommandsWrite | null;
     syncV2SaveGameplay?: (view: LmSettingsValues, rows: Record<string, string>) => LmBagWrite | null;
     syncV2SaveTheme?: (view: LmThemeValues, rows: Record<string, string>, keep: (plan: LmSyncHudPlan) => (() => void)) => LmBagWrite | null;
     /* Restore default settings: stamps the reset as this site's newest change while sync is on, keeps the opt-out

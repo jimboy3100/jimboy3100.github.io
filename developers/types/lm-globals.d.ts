@@ -101,6 +101,8 @@ interface LmSyncState { v: 2; rows: Record<string, LmSyncRegister>; }
 interface LmSyncStorageSnapshot { sections: Record<string, string | null>; metadata: string | null; }
 interface LmSyncHudPlan { sections: Readonly<Record<string, string | null>>; updates: Record<string, string | null>; }
 interface LmSyncStorageMeta { v: 2; replica: string; state: LmSyncState; }
+interface LmSyncBindingsWrite { write: LmBagWrite; values: [string | null, string]; before: [string | null, string | null]; }
+interface LmSyncCommandsWrite { write: LmBagWrite; before: string | null; }
 interface LmSyncStoragePolicy {
     fit: LmSyncValueCheck;
     project(sections: Readonly<Record<string, string | null>>): Readonly<Record<string, string>> | null;

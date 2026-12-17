@@ -1640,9 +1640,141 @@ function lmSyncV2GameplayPolicy() {
     return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
         defaults: defaults, rowFor: rowFor, materialize: materialize };
 }
+/* #301: bindings and known inventory are one row. Binding insertion order is
+ * significant (first chat and free-spectate key); inventory order is not. */
+function lmSyncV2InputPolicy() {
+    var rules = window.lmStoreRules, binding = 'input.bindings';
+    var command = (k) => /^comm(?:[0-9]|[1-4][0-9]|50)$/.test(k);
+    var defaults = Object.create(null);
+    if (typeof textLanguage !== 'undefined')
+        for (var i = 0; i <= 50; i++) {
+            var k = 'comm' + i, v = textLanguage[k];
+            if (typeof v === 'string' && v !== 'undefined')
+                defaults['commands.' + k] = JSON.stringify(v);
+        }
+    var pair = (map, known) => {
+        if (map === null && known === null)
+            return null;
+        if ((map !== null && !rules.usable('ogarioHotkeys', map)) ||
+            (known !== null && !rules.usable('ogarioHotkeysKnown', known)))
+            return null;
+        return JSON.stringify([map === null ? null : JSON.parse(map),
+            known === null ? null : Array.from(new Set(JSON.parse(known))).sort()]);
+    };
+    return { defaults: defaults, fit: (k, value) => {
+            try {
+                if (k === binding) {
+                    if (value === null)
+                        return true;
+                    var data = JSON.parse(value);
+                    if (!Array.isArray(data) || data.length !== 2)
+                        return false;
+                    return pair(data[0] === null ? null : JSON.stringify(data[0]), data[1] === null ? null : JSON.stringify(data[1])) === value;
+                }
+                if (k.indexOf('commands.') !== 0 || !command(k.slice(9)))
+                    return false;
+                if (value === null)
+                    return true;
+                var v = JSON.parse(value);
+                return typeof v === 'string' && v !== 'undefined' && JSON.stringify(v) === value;
+            }
+            catch (e) {
+                return false;
+            }
+        }, project: sections => {
+            var out = Object.create(null);
+            var map = sections['ogarioHotkeys'] ?? null, known = sections['ogarioHotkeysKnown'] ?? null;
+            var p = pair(map, known);
+            if (p !== null)
+                out[binding] = p;
+            else if (map !== null || known !== null)
+                return null;
+            var raw = sections['ogarioCommands'];
+            if (raw != null) {
+                if (!rules.usable('ogarioCommands', raw))
+                    return null;
+                var bag = JSON.parse(raw);
+                for (var k of Object.keys(bag).sort())
+                    if (command(k) && bag[k] !== 'undefined')
+                        out['commands.' + k] = JSON.stringify(bag[k]);
+            }
+            return out;
+        } };
+}
+/* #301: reuse the existing hotkey owner merge and preserve the inventory of
+ * commands unknown to an older tab. No separate write or intermediate flush. */
+function lmSyncV2SaveBindings(view, rows, known, merge) {
+    var store = window.lmStore;
+    if (!store)
+        return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var name = 'ogarioHotkeys', raw = snap.sections[name] ?? null, oldKnown = snap.sections['ogarioHotkeysKnown'] ?? null;
+        var w = lmBagText(name, raw, view, rows, (stored, seen) => merge(stored, seen, oldKnown));
+        var previous = oldKnown === null ? [] : JSON.parse(oldKnown);
+        var inventory = JSON.stringify(Array.from(new Set(previous.concat(Array.from(known)))));
+        var next = w.text ?? raw;
+        var seen = _lmBagSeen[name], explicit = !!seen && Array.from(new Set(Object.keys(seen.rows).concat(Object.keys(rows))))
+            .some(k => lmBagMine(seen, rows, k));
+        if (!lmSyncV2CommitLocal(snap, { [name]: next, ogarioHotkeysKnown: inventory }, explicit ? ['input.bindings'] : []))
+            return null;
+        return { write: w, values: [next, inventory], before: [raw, oldKnown] };
+    }
+    catch (e) {
+        return null;
+    }
+}
+function lmSyncV2SaveCommands(view, rows) {
+    var store = window.lmStore;
+    if (!store)
+        return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var name = 'ogarioCommands', raw = snap.sections[name] ?? null;
+        var w = lmBagText(name, raw, view, rows), seen = _lmBagSeen[name];
+        if (w.text === null)
+            return { write: w, before: raw };
+        var policy = lmSyncV2InputPolicy(), explicit = [], materialized = [];
+        var merged = JSON.parse(w.text), old = JSON.parse(raw || '{}');
+        for (var k of Object.keys(rows)) {
+            var row = 'commands.' + k;
+            if (!policy.fit(row, rows[k]))
+                continue;
+            var touched = lmBagTouched(name, k);
+            var changed = !!seen && lmBagMine(seen, rows, k);
+            /* A localized default is not an edit to a stored choice. The actual
+             * input handler marks even an explicit edit back to its default. */
+            if (!touched && policy.defaults && rows[k] === policy.defaults[row]) {
+                if (Object.prototype.hasOwnProperty.call(old, k) && old[k] !== merged[k])
+                    merged[k] = old[k];
+                if (old[k] === undefined)
+                    materialized.push(row);
+            }
+            else if (touched || changed)
+                explicit.push(row);
+        }
+        w.text = JSON.stringify(merged);
+        if (w.obj)
+            for (var k of Object.keys(w.obj))
+                w.obj[k] = merged[k];
+        for (var k of Object.keys(rows))
+            if (JSON.stringify(merged[k]) !== rows[k])
+                w.kept = true;
+        if (!lmSyncV2CommitLocal(snap, { [name]: w.text }, explicit, materialized))
+            return null;
+        return { write: w, before: raw };
+    }
+    catch (e) {
+        return null;
+    }
+}
 /* #301: all owners share one metadata document and logical counter. */
 function lmSyncV2CompositePolicy() {
-    var parts = [lmSyncV2GameplayPolicy()];
+    var parts = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy()];
     if (typeof lmSyncV2ThemePolicy === 'function')
         parts.push(lmSyncV2ThemePolicy());
     var defaults = Object.create(null);
