@@ -16099,6 +16099,19 @@ groups.on() && (function teamRelayTransports(): void {
             cam!.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam!.keyFor(unit) === null && cam!.keyFor(mine) === null,
             JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam!.keyFor(bob) }));
 
+        // A newly received element has not been adopted by draw() yet.
+        // The adapter must pause its unused preview too, then require a
+        // new frame on demand rather than presenting a frozen image.
+        skew += 3100;
+        fire(1000);
+        const unusedPaused = !!el1 && el1.paused && rBob.readyState === 'live';
+        const idleLookup = cam!.keyFor(bob);
+        const resumedPreview = !!el1 && !el1.paused;
+        const noFrozenFrame = cam!.keyFor(bob) === null;
+        if (el1) for (const cb of el1.rvfc.splice(0)) cb();
+        check('#245 camera preview idle: never-drawn stream pauses after idle, resumes on demand, and requires a fresh frame without stopping its track',
+            unusedPaused && idleLookup === null && resumedPreview && noFrozenFrame && cam!.keyFor(bob) === key1,
+            JSON.stringify({ unusedPaused, idleLookup, resumedPreview, noFrozenFrame }));
         const drawn = vsk!.draw(key1, 'Bob', 0);
         const madeWithSrc = made.some((e) => e.tagName === 'VIDEO' && !!e.src);
         check('#245 camera skins: the video skin registry draws the stream element of the key (no element is made from a camera key as an address)',

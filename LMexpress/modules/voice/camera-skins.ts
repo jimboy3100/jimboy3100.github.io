@@ -58,6 +58,9 @@
     var TICK_MS = 1000;
     // A picture that has not changed for this long (the element playing) is stale: the ordinary skin until frames come.
     var STALE_MS = 2500;
+    // Match the existing video-skin idle grace, including sources which
+    // have not yet been adopted by that registry's draw path.
+    var PREVIEW_IDLE_MS = 3000;
     var KEEPALIVE_MS = 25000;
     var PONG_WAIT_MS = 10000;
     var CONNECT_TIMEOUT_MS = 10000;
@@ -68,7 +71,7 @@
     var DEFAULT_RELAY = 'wss://api.legendmod.ml/team-ws';
 
     interface Room { server: string; tag: string; region: string; mode: string; party: string; nick: string; id: string }
-    interface Cam { key: string; nick: string; peer: string; track: MediaStreamTrack; video: HTMLVideoElement; frameAt: number; lastTime: number; ok: boolean; rvfc: number | null; gone: boolean; wakeAt: number }
+    interface Cam { key: string; nick: string; peer: string; track: MediaStreamTrack; video: HTMLVideoElement; frameAt: number; lastTime: number; ok: boolean; rvfc: number | null; gone: boolean; wakeAt: number; requestedAt: number }
 
     var sendSupported = typeof RTCPeerConnection !== 'undefined' && typeof RTCRtpSender !== 'undefined' &&
         !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function';
@@ -308,7 +311,7 @@
         v.playsInline = true;
         try { v.setAttribute('playsinline', ''); } catch (_) { }
         v.srcObject = new MediaStream([track]);
-        var cam: Cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0 };
+        var cam: Cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0, requestedAt: Date.now() };
         byKey.set(cam.key, cam);
         /* #253 ROOT-A14-10: lent to the video skins registry, the one writer of window.videoSkinPlayer */
         if (typeof window.lmVideoSkinLend === 'function') window.lmVideoSkinLend(cam.key, v);
@@ -354,7 +357,7 @@
     function camOk(cam: Cam, now: number): boolean {
         var t = cam.track, v = cam.video;
         if (cam.gone) return false;
-        if (v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) { cam.frameAt = 0; cam.lastTime = +v.currentTime || 0; return false; }
+        if (v.paused || v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) { cam.frameAt = 0; cam.lastTime = +v.currentTime || 0; return false; }
         if (typeof v.requestVideoFrameCallback !== 'function') {
             var ct = +v.currentTime || 0;
             if (ct !== cam.lastTime) { cam.lastTime = ct; cam.frameAt = now; }
@@ -380,6 +383,29 @@
         var p: Promise<void> | undefined;
         try { p = v.play(); } catch (_) { p = undefined; }
         if (p && typeof p.then === 'function') p.then(null, function () { });
+    }
+
+    // The shared video registry pauses drawn skins. Before a stream has
+    // ever been drawn (and in the standalone host), its element belongs
+    // solely to this adapter. Use the existing tick, not another timer.
+    // Pausing a preview does not stop the MediaStreamTrack or its RTP.
+    function idlePreview(cam: Cam, now: number): void {
+        if (now < cam.requestedAt) cam.requestedAt = now;
+        if (now - cam.requestedAt > PREVIEW_IDLE_MS && !cam.video.paused) {
+            cam.frameAt = 0;
+            cam.lastTime = +cam.video.currentTime || 0;
+            cam.ok = false;
+            try { cam.video.pause(); } catch (_) { }
+        }
+        cam.ok = camOk(cam, now);
+    }
+
+    function requestedCamera(cam: Cam): boolean {
+        var now = Date.now();
+        cam.requestedAt = now;
+        cam.ok = camOk(cam, now);
+        if (!cam.ok) wake(cam);
+        return cam.ok;
     }
 
     function setOwn(track: MediaStreamTrack | null): void {
@@ -449,8 +475,8 @@
             if (!remoteTracks.has(peer)) { dropCam(cam); cams.delete(peer); }
         });
         byNick.clear();
-        cams.forEach(function (cam) { cam.ok = camOk(cam, now); byNick.set(cam.nick, cam); });
-        if (own) own.ok = camOk(own, now);
+        cams.forEach(function (cam) { idlePreview(cam, now); byNick.set(cam.nick, cam); });
+        if (own) idlePreview(own, now);
         api.live = !!own || byNick.size > 0;
     }
 
@@ -1171,10 +1197,7 @@
             if (!cam) return null;
             // CAM-R07: freshness is checked here, where the key is used (a few reads, no allocation), not only by the
             // periodic refresh: a stale, ended, muted or empty stream gives the ordinary skin at once
-            cam.ok = camOk(cam, Date.now());
-            if (cam.ok) return cam.key;
-            wake(cam);
-            return null;
+            return requestedCamera(cam) ? cam.key : null;
         },
         // the host's drawing (legend-voice.user.js): the element of the own camera (nick null) or of the player with
         // that nick while it has fresh frames, else null (as keyFor)
@@ -1182,10 +1205,7 @@
             if (!api.live || suspended || !gameLive() || !liveWorld()) return null;
             var cam = nick === null ? own : byNick.get(nick);
             if (!cam) return null;
-            cam.ok = camOk(cam, Date.now());
-            if (cam.ok) return cam.video;
-            wake(cam);
-            return null;
+            return requestedCamera(cam) ? cam.video : null;
         },
         isKey: function (key: string): boolean {
             return typeof key === 'string' && key.indexOf(KEY_PREFIX) === 0;
