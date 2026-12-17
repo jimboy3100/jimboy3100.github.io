@@ -7888,7 +7888,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             src.includes('smoothstep(10.0, 28.0, radiusPx)') && src.includes('return albedo * sqrt(1.0 + 0.25 * detail * tint);')) &&
         [C0.fs, J0.fillFs].every(src => !src.includes('lm3dPlainMaterial')));
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs',
-        cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
+        cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 6 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
         [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
@@ -7915,7 +7915,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const vS = R._lmGlsl3dVirus();
     check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), projected fill coverage and independent hazard stroke/alpha; the shared light is the restrained material-aware one',
         cnt(C3.fs, 'vec4 lm3dVirusSurface(') === 1 && cnt(J3.fillFs, 'vec4 lm3dVirusSurface(') === 1 && cnt(T3.fs, 'lm3dVirus') === 0 && cnt(F3.fs, 'lm3dVirus') === 0 &&
-        /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px)') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
+        /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px)') && vS.includes('height <= 0.0') && C3.fs.includes('lm3dFillRgb = lm3dShade(lm3dFillRgb, lm3dV.xyz)') && !C0.fs.includes('lm3dFillRgb') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
         J3.fillFs.includes('bool lm3dVir = v_orient.w < -0.5;') && /if \(lm3dVir\) \{[\s\S]*?lm3dVirusSurface\(/.test(J3.fillFs) &&
         C3.fs.includes('float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);') &&
         [C0.fs, J0.fillFs].every((s) => s.indexOf('lm3dVirus') < 0) &&

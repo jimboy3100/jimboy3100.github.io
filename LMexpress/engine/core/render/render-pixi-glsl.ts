@@ -719,8 +719,8 @@
          * stroke and shifted glow; Jelly retains its independently deformed bands. No extra depth is
          * written or geometry allocated. Bounded:
          * at most 10 rings and one cone per ring (its nearest azimuth); pruned by projected annuli
-         * before any trigonometry; quality caps: no detail under 22 device pixels of radius (full at
-         * 40) or under 0.8 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
+         * before any trigonometry; quality caps: no detail under 12 device pixels of radius (full at
+         * 28) or under 0.55 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
          * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
         _lmGlsl3dVirus() {
             return `
@@ -1696,9 +1696,12 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                          * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus).
                          * Projected fill, stroke and shifted glow share the same exterior at full
                          * detail; the vivid border remains independent of body alpha (no roll). */
+                        vec3 lm3dFillRgb = strokeRgb;
                         if (v_orient.w > 1.5) {
                             premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * outAlpha;
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
+                            // The optional inner fill is part of the same spiked material.
+                            lm3dFillRgb = lm3dShade(lm3dFillRgb, lm3dV.xyz);
                         }
 
 `)}                        /*
@@ -1730,7 +1733,7 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                                 ) *
                                 bodyCoverage;
                             premultiplied =
-                                strokeRgb *
+                                ${S ? 'lm3dFillRgb' : 'strokeRgb'} *
                                 lmFillA +
                                 premultiplied *
                                 (

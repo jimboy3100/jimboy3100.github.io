@@ -93,7 +93,7 @@
             const depth = Math.min(140, Math.max(12, width * 1.8), 18 / scale, span * 0.06);
             return depth * scale >= 1.25 ? depth : 0;
         },
-        /* The two bands form a bevel and a darker side face. The four mitered
+        /* Three exterior bands form an inner bevel, top cap and darker outer face. The four mitered
          * quads of each band are disjoint, including their corners. They occupy
          * ONLY the exterior of the authoritative rectangle/circle. The original
          * border is still drawn afterwards at its original coordinates. */
@@ -102,7 +102,7 @@
                 Number.isFinite(r) && Number.isFinite(b) && r > l && b > t))
                 return;
             const span = Math.min(r - l, b - t);
-            const depth = this._lmArena3dDepth(width, span);
+            const depth = this._lmArena3dDepth(width * 1.5, span);
             const lip = width / 2 + Math.max(width, 3 / this.scale) / 2;
             if (!depth || !Number.isFinite(lip) || lip > span * 0.1 || typeof color !== 'string' || !color)
                 return;
@@ -116,15 +116,15 @@
                 ctx.shadowBlur = 0;
                 ctx.fillStyle = color;
                 ctx.strokeStyle = color;
-                for (let band = 0; band < 2; band++) {
-                    const inner = lip + (band ? depth * 0.55 : 0);
-                    const outer = lip + (band ? depth : depth * 0.55);
+                for (let band = 0; band < 3; band++) {
+                    const inner = lip + depth * (band === 0 ? 0 : band === 1 ? 0.22 : 0.65);
+                    const outer = lip + depth * (band === 0 ? 0.22 : band === 1 ? 0.65 : 1);
                     if (round) {
                         const cx = l + (r - l) / 2, cy = t + (b - t) / 2;
                         const rr = (r - l) / 2 + (inner + outer) / 2;
                         ctx.lineWidth = outer - inner;
                         // Full annulus: no radial caps or fake edges in the arena.
-                        ctx.globalAlpha = alpha * (band ? 0.18 : 0.36);
+                        ctx.globalAlpha = alpha * (band === 0 ? 0.72 : band === 1 ? 0.92 : 0.40);
                         ctx.beginPath();
                         ctx.arc(cx, cy, rr, 0, Math.PI * 2);
                         ctx.stroke();
@@ -134,8 +134,10 @@
                         // CPU face cue uses Agent 5's light (-.3815,-.5220,-.7629),
                         // and the nominal bevel/side normal (30/70 degrees from upward).
                         const sideLight = side === 0 ? 0.5220 : side === 1 ? -0.3815 : side === 2 ? -0.5220 : 0.3815;
-                        const diffuse = Math.max(0, 0.7629 * (band ? 0.342 : 0.866) + sideLight * (band ? 0.940 : 0.500));
-                        ctx.globalAlpha = alpha * (band ? 0.10 + 0.18 * diffuse : 0.24 + 0.26 * diffuse);
+                        const diffuse = Math.max(0, 0.7629 * (band === 0 ? 0.866 : 0.342) + sideLight * (band === 0 ? -0.500 : 0.940));
+                        // The top cap faces the shared light; the bevel faces inward,
+                        // and the outer side has less ambient light. Keep theme alpha.
+                        ctx.globalAlpha = alpha * (band === 0 ? 0.48 + 0.40 * diffuse : band === 1 ? 0.92 : 0.22 + 0.40 * diffuse);
                         ctx.beginPath();
                         if (side === 0) {
                             ctx.moveTo(l - inner, t - inner);
