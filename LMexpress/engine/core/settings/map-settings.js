@@ -606,7 +606,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showStatsFrameTime: { owner: 'stats', consumers: ['app-hud', 'app-menu-build'] },
     showStatsServerHz: { owner: 'expanding land', consumers: ['app-hud', 'app-menu-build'] },
     blockPopups: { owner: 'extras', consumers: ['app-visual-controls', 'app-menu', 'app-ui-bindings'] },
-    gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-respawn', 'app-menu', 'core-init', 'proto-arena', 'deathrecap'] },
+    gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-respawn', 'app-menu', 'app-menu-visibility', 'core-init', 'proto-arena', 'deathrecap'] },
     coachToast: { owner: 'coach (modules/analytics)', consumers: ['analytics'] },
     /* the one Streamer Mode's state (#195, owner decision 2026-12-12): LM.ui.streamer saves and shows it */
     streamMode: { owner: 'Streamer Mode (modules/ui/mini-scripts)', consumers: ['mini-scripts', 'app-menu', 'app-menu-build', 'snez-relay', 'utils/dyinglight'] },
@@ -1347,32 +1347,25 @@ function lmRenameOldHotkeys(map) {
     }
     return changed;
 }
-/* The killer shown by the Game Over card ("Eaten by") and kept in the match history: while the
- * death recap records eats (_lmDROn), its rule (deathrecap.js killerNow: the server's
- * report, else who took the most mass in the last 2 s), so the card row and the recap's death step
- * name the same player; else legendmod._lmKiller (at most 15 s old). The mass
- * is the eater's, known only for _lmKiller's player. "Watch killer" keeps _lmKiller.cellId. */
+/* The Game Over card and match history name only a confirmed final eater or
+ * the server's explicit death report. An earlier attacker is not a confirmed killer.
+ * Following additionally requires a witnessed cell incarnation and finite death position. */
 /** @param {number} [now] @returns {LmKillerShown | null} */
 function lmKillerShown(now) {
     now = now || Date.now();
-    var k = window.legendmod && legendmod._lmKiller;
-    if (!(k && now - (k.at || 0) < 15000))
+    var lm = window.legendmod, k = lm && lm._lmKiller;
+    if (!(k && now >= (k.at || 0) && now - (k.at || 0) < 15000 &&
+        (k.seq === undefined || k.seq === (lm._connectSeq || 0)) &&
+        (k.life === undefined || k.life === (lm._lmLife || 0))))
         k = null;
-    /* The server's exact death report is also the Watch killer identity. */
-    if (k && k.server)
-        return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0 };
-    var r = null;
-    try {
-        r = window._lmDROn && window.LMDeathRecap && typeof LMDeathRecap.killer === 'function' ? LMDeathRecap.killer() : null;
+    /* Agar.io's exact final eat and Expanding Land's server report both have an
+     * authoritative cell id; don't promote a recap/name match to a follow target. */
+    if (k && (k.server || (k.finalEat && k.seq === (lm._connectSeq || 0) && k.life === (lm._lmLife || 0)))) {
+        var watchable = !k.virus && !!k.cellRef && k.coordRev === (lm._lmCoordRev || 0) &&
+            Number.isFinite(k.x) && Number.isFinite(k.y);
+        return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0, cellId: watchable ? k.cellId : undefined };
     }
-    catch (e) {
-        r = null;
-    }
-    if (r && r.exact) {
-        var same = !!(k && !!k.virus === !!r.virus && (r.virus || String(k.nick || '') === String(r.nick || '')));
-        return { nick: String(r.nick || ''), virus: !!r.virus, mass: same && k ? Number(k.mass) || 0 : null };
-    }
-    return k ? { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0 } : null;
+    return null;
 }
 /* S5: one place announces gameplay setting changes. Every path that changes one (switch,
  * slider, text box, select, hotkey toggle, preset, gamepad, import of a part) saves

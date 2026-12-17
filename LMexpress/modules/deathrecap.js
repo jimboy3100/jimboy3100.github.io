@@ -510,9 +510,19 @@
     function killerNow() {
         /* the server's report (_lmKiller) is of the main player's death */
         var lm = window.legendmod, k = trackSlot > 1 ? null : lm && lm._lmKiller, now = Date.now();
-        /* Expanding Land: the server's own report */
-        if (k && k.server && now - (k.at || 0) < 15000)
+        /* The final own-cell eat is exact on Agar.io too, even when a different
+         * player ate more mass earlier. Match the Game Over card's identity rule. */
+        if (k && now >= (k.at || 0) && now - (k.at || 0) < 15000 &&
+            (k.seq === undefined || k.seq === (lm._connectSeq || 0)) &&
+            (k.life === undefined || k.life === (lm._lmLife || 0)) &&
+            (k.server || (k.finalEat && k.seq === (lm._connectSeq || 0) && k.life === (lm._lmLife || 0)))) {
             return { nick: String(k.nick || ''), virus: !!k.virus, exact: true };
+        }
+        // P1 has the protocol death evidence above; a previous attacker must
+        // never be relabelled as its final killer. Keep the existing per-unit recap
+        // inference only for the separately tracked multibox units.
+        if (trackSlot <= 1)
+            return null;
         /* find the eaten event with the LARGEST mass in the 2-second death window,
            not just the most recent one (which could be a tiny pellet eaten after the lethal blow) */
         var since = lastAlive - 2000, bestEat = null, bestA = 0;

@@ -212,65 +212,70 @@
          * scroll; past the team list too when there is room. Nothing is hidden. Runs on open, each sync while open (the team list's tick, once a second) and a
          * resize: a few measurements, never per frame. */
         _lmTargetActionsPlace() {
-            if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
-            var el = document.getElementById('lm-target-actions');
-            if (!el) return;
-            el.style.marginTop = '';
-            el.style.maxHeight = '';
-            el.style.overflowY = '';
-            if (!this._lmTargetMenuOpen || !el.getClientRects().length) return;
-            var r = el.getBoundingClientRect();
-            var top = Infinity, bottom = -Infinity;
-            document.querySelectorAll('#minimap-hud > .lm-shortcut-row, #lm-pip-btn').forEach(function (b) {
-                if (!b.getClientRects().length) return;
-                var q = b.getBoundingClientRect();
-                if (q.height <= 0 || q.width <= 0) return;
-                /* #257 TT-R24: only a row beside which the panel stands (their widths meet) is in its way */
-                if (q.left >= r.right || q.right <= r.left) return;
-                top = Math.min(top, q.top);
-                bottom = Math.max(bottom, q.bottom);
-            });
-            var GAP = 10;
-            var h = r.height;
-            var vh = window.innerHeight || document.documentElement.clientHeight || 0;
-            var hasBand = bottom > top;
-            /** @param {number} y a top on the page */
-            var clearsBand = function (y: number) { return !hasBand || y + h + GAP <= top || y >= bottom + GAP; };
-            /** @param {number} y */
-            var fits = function (y: number) { return y >= 4 && y + h <= vh - 4; };
-            var to = r.top, scroll = false, room = 0;
-            if (!clearsBand(to)) {
-                if (fits(bottom + GAP)) to = bottom + GAP;
-                else if (fits(top - GAP - h)) to = top - GAP - h;
-                else {
-                    /* #257 TT-R24: no room for all of it on either side: the side with more room, scrolled there, always on
-                     * the screen (before, below the band even when that was past the screen's bottom); with less than 40 px
-                     * on both sides it stays where it is, over the band, cut to the screen */
-                    var below = vh - 4 - (bottom + GAP), above = top - GAP - 4;
-                    if (below >= above && below >= 40) { to = bottom + GAP; room = below; }
-                    else if (above >= 40) { to = 4; room = above; }
-                    else { to = Math.max(4, Math.min(r.top, vh - 44)); room = vh - 4 - to; }
-                    scroll = true;
+            var self = this;
+            var run = function () {
+                if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+                var el = document.getElementById('lm-target-actions');
+                if (!el) return;
+                el.style.marginTop = '';
+                el.style.maxHeight = '';
+                el.style.overflowY = '';
+                if (!self._lmTargetMenuOpen || !el.getClientRects().length) return;
+                var r = el.getBoundingClientRect();
+                var top = Infinity, bottom = -Infinity;
+                document.querySelectorAll('#minimap-hud > .lm-shortcut-row, #lm-pip-btn').forEach(function (b) {
+                    if (!b.getClientRects().length) return;
+                    var q = b.getBoundingClientRect();
+                    if (q.height <= 0 || q.width <= 0) return;
+                    /* #257 TT-R24: only a row beside which the panel stands (their widths meet) is in its way */
+                    if (q.left >= r.right || q.right <= r.left) return;
+                    top = Math.min(top, q.top);
+                    bottom = Math.max(bottom, q.bottom);
+                });
+                var GAP = 10;
+                var h = r.height;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                var hasBand = bottom > top;
+                /** @param {number} y a top on the page */
+                var clearsBand = function (y: number) { return !hasBand || y + h + GAP <= top || y >= bottom + GAP; };
+                /** @param {number} y */
+                var fits = function (y: number) { return y >= 4 && y + h <= vh - 4; };
+                var to = r.top, scroll = false, room = 0;
+                if (!clearsBand(to)) {
+                    if (fits(bottom + GAP)) to = bottom + GAP;
+                    else if (fits(top - GAP - h)) to = top - GAP - h;
+                    else {
+                        /* #257 TT-R24: no room for all of it on either side: the side with more room, scrolled there, always on
+                         * the screen (before, below the band even when that was past the screen's bottom); with less than 40 px
+                         * on both sides it stays where it is, over the band, cut to the screen */
+                        var below = vh - 4 - (bottom + GAP), above = top - GAP - 4;
+                        if (below >= above && below >= 40) { to = bottom + GAP; room = below; }
+                        else if (above >= 40) { to = 4; room = above; }
+                        else { to = Math.max(4, Math.min(r.top, vh - 44)); room = vh - 4 - to; }
+                        scroll = true;
+                    }
                 }
-            }
-            /* the team list (#top5-hud, a phone held upright puts it under the panel): below it, only where there is
-             * room for that and it keeps clear of the toolbar's band; else the open panel stays over it */
-            var tl = scroll ? null : document.getElementById('top5-hud');
-            if (tl && tl.getClientRects().length) {
-                var q = tl.getBoundingClientRect();
-                if (q.width > 0 && q.height > 0 && r.left < q.right && r.right > q.left && to < q.bottom && to + h > q.top &&
-                    fits(q.bottom + GAP) && clearsBand(q.bottom + GAP)) to = q.bottom + GAP;
-            }
-            if (to === r.top && !scroll) return;
-            /* the HUD may be drawn scaled (HUD scale, the HUD editor): page px back to the panel's own px */
-            var s = el.offsetHeight > 0 ? h / el.offsetHeight : 1;
-            if (!(s > 0)) s = 1;
-            var base = parseFloat(getComputedStyle(el).marginTop) || 0;
-            if (scroll) {
-                el.style.maxHeight = Math.max(40, room) / s + 'px';
-                el.style.overflowY = 'auto';
-            }
-            el.style.marginTop = (base + (to - r.top) / s) + 'px';
+                /* the team list (#top5-hud, a phone held upright puts it under the panel): below it, only where there is
+                 * room for that and it keeps clear of the toolbar's band; else the open panel stays over it */
+                var tl = scroll ? null : document.getElementById('top5-hud');
+                if (tl && tl.getClientRects().length) {
+                    var q = tl.getBoundingClientRect();
+                    if (q.width > 0 && q.height > 0 && r.left < q.right && r.right > q.left && to < q.bottom && to + h > q.top &&
+                        fits(q.bottom + GAP) && clearsBand(q.bottom + GAP)) to = q.bottom + GAP;
+                }
+                if (to === r.top && !scroll) return;
+                /* the HUD may be drawn scaled (HUD scale, the HUD editor): page px back to the panel's own px */
+                var s = el.offsetHeight > 0 ? h / el.offsetHeight : 1;
+                if (!(s > 0)) s = 1;
+                var base = parseFloat(getComputedStyle(el).marginTop) || 0;
+                if (scroll) {
+                    el.style.maxHeight = Math.max(40, room) / s + 'px';
+                    el.style.overflowY = 'auto';
+                }
+                el.style.marginTop = (base + (to - r.top) / s) + 'px';
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(run);
+            else run();
         },
         /* The target box (the skin, nick, status and summary of #target-hud) clear of the team list and the
          * leaderboard at the top: a narrow screen (412 px held upright with the desktop HUD) put the skin over the
@@ -280,57 +285,61 @@
          * each sync (the team list's tick, once a second while a target is set or the actions are open): a few
          * measurements, never per frame. The margin is not scaled: the box's own transform moves with it. */
         _lmTargetBoxPlace() {
-            if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
-            var el = document.getElementById('target-hud');
-            if (!el) return;
-            var was = el.style.marginTop;
-            /* hidden (jQuery's hide) with nothing to undo: no measurement */
-            if (el.style.display === 'none' && !was) return;
-            if (was) el.style.marginTop = '';
-            var he = window.LMHudEditor;
-            var placed = !!el.getClientRects().length && !(he && typeof he.owns === 'function' && he.owns('target'));
-            var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-            var parts = placed ? ['target-player', 'target-summary'] : [];
-            for (var i = 0; i < parts.length; i++) {
-                var p = document.getElementById(parts[i]!);
-                if (!p || !p.getClientRects().length) continue;
-                var q = p.getBoundingClientRect();
-                if (!(q.width > 0 && q.height > 0)) continue;
-                l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
-            }
-            var to = t;
-            if (b > t) {
-                var GAP = 6, h = b - t;
-                var vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                /* each one's content (its box without the padding, as drawn: a box edge a few px into the target box's
-                 * side is empty padding, at 740 x 360 too) and the bottom of its box */
-                var obs: { l: number; t: number; r: number; b: number; under: number }[] = [];
-                ['top5-hud', 'leaderboard-hud'].forEach(function (id) {
-                    var o = document.getElementById(id);
-                    if (!o || !o.getClientRects().length) return;
-                    var oq = o.getBoundingClientRect();
-                    if (!(oq.width > 0 && oq.height > 0)) return;
-                    var cs = getComputedStyle(o), f = o.offsetWidth > 0 ? oq.width / o.offsetWidth : 1;
-                    var pad = function (v: string) { var n = parseFloat(v); return n > 0 ? n * f : 0; };
-                    obs.push({ l: oq.left + pad(cs.paddingLeft), t: oq.top + pad(cs.paddingTop), r: oq.right - pad(cs.paddingRight), b: oq.bottom - pad(cs.paddingBottom), under: oq.bottom });
-                });
-                /* below one may meet the other (a narrow screen: the leaderboard beside the team list) */
-                for (var pass = 0; pass <= obs.length; pass++) {
-                    var moved = false;
-                    for (var k = 0; k < obs.length; k++) {
-                        var oc = obs[k]!;
-                        if (l < oc.r && r > oc.l && to < oc.b && to + h > oc.t) { to = oc.under + GAP; moved = true; }
-                    }
-                    if (!moved) break;
+            var run = function () {
+                if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+                var el = document.getElementById('target-hud');
+                if (!el) return;
+                var was = el.style.marginTop;
+                /* hidden (jQuery's hide) with nothing to undo: no measurement */
+                if (el.style.display === 'none' && !was) return;
+                if (was) el.style.marginTop = '';
+                var he = window.LMHudEditor;
+                var placed = !!el.getClientRects().length && !(he && typeof he.owns === 'function' && he.owns('target'));
+                var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+                var parts = placed ? ['target-player', 'target-summary'] : [];
+                for (var i = 0; i < parts.length; i++) {
+                    var p = document.getElementById(parts[i]!);
+                    if (!p || !p.getClientRects().length) continue;
+                    var q = p.getBoundingClientRect();
+                    if (!(q.width > 0 && q.height > 0)) continue;
+                    l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
                 }
-                if (to + h > vh - 4) to = t;
-            }
-            if (to !== t) el.style.marginTop = Math.round(to - t) + 'px';
-            if (el.style.marginTop !== was) {
-                /* the minimap toolbar keeps off the target box (panel-toggles.js OBSTACLES) */
-                var ui = window.LM && window.LM.ui;
-                if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();
-            }
+                var to = t;
+                if (b > t) {
+                    var GAP = 6, h = b - t;
+                    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                    /* each one's content (its box without the padding, as drawn: a box edge a few px into the target box's
+                     * side is empty padding, at 740 x 360 too) and the bottom of its box */
+                    var obs: { l: number; t: number; r: number; b: number; under: number }[] = [];
+                    ['top5-hud', 'leaderboard-hud'].forEach(function (id) {
+                        var o = document.getElementById(id);
+                        if (!o || !o.getClientRects().length) return;
+                        var oq = o.getBoundingClientRect();
+                        if (!(oq.width > 0 && oq.height > 0)) return;
+                        var cs = getComputedStyle(o), f = o.offsetWidth > 0 ? oq.width / o.offsetWidth : 1;
+                        var pad = function (v: string) { var n = parseFloat(v); return n > 0 ? n * f : 0; };
+                        obs.push({ l: oq.left + pad(cs.paddingLeft), t: oq.top + pad(cs.paddingTop), r: oq.right - pad(cs.paddingRight), b: oq.bottom - pad(cs.paddingBottom), under: oq.bottom });
+                    });
+                    /* below one may meet the other (a narrow screen: the leaderboard beside the team list) */
+                    for (var pass = 0; pass <= obs.length; pass++) {
+                        var moved = false;
+                        for (var k = 0; k < obs.length; k++) {
+                            var oc = obs[k]!;
+                            if (l < oc.r && r > oc.l && to < oc.b && to + h > oc.t) { to = oc.under + GAP; moved = true; }
+                        }
+                        if (!moved) break;
+                    }
+                    if (to + h > vh - 4) to = t;
+                }
+                if (to !== t) el.style.marginTop = Math.round(to - t) + 'px';
+                if (el.style.marginTop !== was) {
+                    /* the minimap toolbar keeps off the target box (panel-toggles.js OBSTACLES) */
+                    var ui = window.LM && window.LM.ui;
+                    if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();
+                }
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(run);
+            else run();
         },
         /* #257 TT-R28: the phone's top centre column (LMmobile.js: the clock, this box, the Expanding Land event banner)
          * kept a fixed 72 px for the box, but the box with the teammate's summary line (and the open actions) is taller:
@@ -341,24 +350,29 @@
          * at a large HUD scale) has it above the box, in the clock's row (it ran off the screen's bottom); with no room
          * there either the column's own value. TT-R35: the value is kept as written only once the write went through. */
         _lmTargetBannerRoom() {
-            if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
-            var body = document.body, el = document.getElementById('target-hud'), top = '';
-            if (el && el.getClientRects().length && getComputedStyle(body).getPropertyValue('--lm-ph-t0')) {
-                var he = window.LMHudEditor;
-                var r = el.getBoundingClientRect();
-                if (!(he && typeof he.owns === 'function' && he.owns('target')) && r.height > 0) {
-                    /* the banner's height as drawn (its one 13 px line and padding before it first shows) */
-                    var bn = document.getElementById('lm-event-banner'), bq = bn && bn.getClientRects().length ? bn.getBoundingClientRect() : null;
-                    var bh = bq && bq.height > 0 ? bq.height : 21, vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                    var below = Math.ceil(r.bottom + 4), above = Math.floor(r.top - 2 - bh);
-                    if (!vh || below + bh <= vh - 4) top = below + 'px';
-                    else if (above >= 0) top = above + 'px';
+            var self = this;
+            var run = function () {
+                if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
+                var body = document.body, el = document.getElementById('target-hud'), top = '';
+                if (el && el.getClientRects().length && getComputedStyle(body).getPropertyValue('--lm-ph-t0')) {
+                    var he = window.LMHudEditor;
+                    var r = el.getBoundingClientRect();
+                    if (!(he && typeof he.owns === 'function' && he.owns('target')) && r.height > 0) {
+                        /* the banner's height as drawn (its one 13 px line and padding before it first shows) */
+                        var bn = document.getElementById('lm-event-banner'), bq = bn && bn.getClientRects().length ? bn.getBoundingClientRect() : null;
+                        var bh = bq && bq.height > 0 ? bq.height : 21, vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                        var below = Math.ceil(r.bottom + 4), above = Math.floor(r.top - 2 - bh);
+                        if (!vh || below + bh <= vh - 4) top = below + 'px';
+                        else if (above >= 0) top = above + 'px';
+                    }
                 }
-            }
-            if (top !== (this._lmTgBannerTop || '')) {
-                if (top) body.style.setProperty('--lm-ph-tgb', top); else body.style.removeProperty('--lm-ph-tgb');
-                this._lmTgBannerTop = top;
-            }
+                if (top !== (self._lmTgBannerTop || '')) {
+                    if (top) body.style.setProperty('--lm-ph-tgb', top); else body.style.removeProperty('--lm-ph-tgb');
+                    self._lmTgBannerTop = top;
+                }
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(run);
+            else run();
         },
         /* Targeting on / off for the selected teammate. Without one the actions open and say why. */
         setTargeting() {

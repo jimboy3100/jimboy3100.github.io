@@ -1543,6 +1543,7 @@ interface LmConfigPopupPriority {
 /* window.LMAgarTool (modules/agartool.js): the AgarTool team relay */
 interface LmAgarToolApi {
     sync(): void;
+    chatPeer(id: string, nick: string): number;
     /* true when the line went to the relay (echoed: it was sent to the game chat too) */
     sendChat(text: string | null | undefined, echoed?: boolean): boolean;
     status(): { on: boolean; open: boolean; ready: boolean; id: string; room: string; members: number };

@@ -357,48 +357,53 @@
          * lets through. A run that placed it keeps what it wrote and its base top (displayTime compares
          * them). */
         _lmClockClear() {
-            var t = this.timeHUD, mm = document.getElementById('minimap-hud');
-            if (!t || !mm || t.style.display === 'none') return;
-            if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) {
-                /* #276 A4-HUD-01: a layout that places the clock takes it from behind the leaderboard (this fit's own
-                 * z-index, which the layout's rules do not set) */
-                if (t.style.zIndex === '-1') t.style.zIndex = '';
-                return;
-            }
-            /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
-            /* an old browser may have no matchMedia */
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
-            if (this._lmClockPhone) return;
-            var base = window._lmClockTop;
-            if (base === undefined || !(base >= 0)) return;
-            if (!t.getClientRects().length) return;
-            var top = base, right = '', m = mm.getBoundingClientRect(), tr = t.getBoundingClientRect(), h = t.offsetHeight;
-            var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
-            if (lb && lb.getClientRects().length) {
-                /* only a leaderboard above the clock's column counts (a HUD layout may move it away); the
-                 * column is the clock's own, or the minimap's while the clock is moved next to it */
-                var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : tr;
-                if (lr.height && lr.left < col.right && lr.right > col.left) lbBottom = Math.ceil(lr.bottom);
-            }
-            if (lbBottom) top = lbBottom + 4;
-            if (m.height && mm.getClientRects().length) {
-                /* #276 A4-HUD-01: only the minimap and rows under the clock's column (a layout may move the minimap to
-                 * another column: the clock then stays below the leaderboard) */
-                var rowsTop = this._lmMmRowsTop(mm, m, tr);
-                /* always just above the minimap's button rows (the shortcut row), never beside the minimap
-                 * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
-                if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
-            }
-            /* no room left under the leaderboard (it is already drawn at its smallest): the clock goes behind it
-             * (owner 2026-12-15), inside #overlays-hud's own stacking layer, never beside the minimap */
-            var behind = lbBottom > 0 && top < lbBottom + 4 ? '-1' : '';
-            if (t.style.zIndex !== behind) t.style.zIndex = behind;
-            if (t.style.top !== top + 'px') t.style.top = top + 'px';
-            if (t.style.right !== right) t.style.right = right;
-            this._lmClockDirty = false;
-            this._lmClockBase = base;
-            this._lmClockTopW = t.style.top;
-            this._lmClockRightW = t.style.right;
+            var self = this;
+            var run = function () {
+                var t = self.timeHUD, mm = document.getElementById('minimap-hud');
+                if (!t || !mm || t.style.display === 'none') return;
+                if (window.LMHudEditor && typeof window.LMHudEditor.owns === 'function' && window.LMHudEditor.owns('time')) {
+                    /* #276 A4-HUD-01: a layout that places the clock takes it from behind the leaderboard (this fit's own
+                     * z-index, which the layout's rules do not set) */
+                    if (t.style.zIndex === '-1') t.style.zIndex = '';
+                    return;
+                }
+                /* phones place the clock themselves (LMmobile.js, loaded for touch-only devices like this) */
+                /* an old browser may have no matchMedia */
+                if (self._lmClockPhone === undefined) self._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
+                if (self._lmClockPhone) return;
+                var base = window._lmClockTop;
+                if (base === undefined || !(base >= 0)) return;
+                if (!t.getClientRects().length) return;
+                var top = base, right = '', m = mm.getBoundingClientRect(), tr = t.getBoundingClientRect(), h = t.offsetHeight;
+                var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
+                if (lb && lb.getClientRects().length) {
+                    /* only a leaderboard above the clock's column counts (a HUD layout may move it away); the
+                     * column is the clock's own, or the minimap's while the clock is moved next to it */
+                    var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : tr;
+                    if (lr.height && lr.left < col.right && lr.right > col.left) lbBottom = Math.ceil(lr.bottom);
+                }
+                if (lbBottom) top = lbBottom + 4;
+                if (m.height && mm.getClientRects().length) {
+                    /* #276 A4-HUD-01: only the minimap and rows under the clock's column (a layout may move the minimap to
+                     * another column: the clock then stays below the leaderboard) */
+                    var rowsTop = self._lmMmRowsTop(mm, m, tr);
+                    /* always just above the minimap's button rows (the shortcut row), never beside the minimap
+                     * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
+                    if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
+                }
+                /* no room left under the leaderboard (it is already drawn at its smallest): the clock goes behind it
+                 * (owner 2026-12-15), inside #overlays-hud's own stacking layer, never beside the minimap */
+                var behind = lbBottom > 0 && top < lbBottom + 4 ? '-1' : '';
+                if (t.style.zIndex !== behind) t.style.zIndex = behind;
+                if (t.style.top !== top + 'px') t.style.top = top + 'px';
+                if (t.style.right !== right) t.style.right = right;
+                self._lmClockDirty = false;
+                self._lmClockBase = base;
+                self._lmClockTopW = t.style.top;
+                self._lmClockRightW = t.style.right;
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(run);
+            else run();
         },
         /* the top of the minimap with the button rows shown above it (shortcuts, timer, images...); with col, only
          * what is under that column (Infinity: nothing) */
@@ -420,29 +425,34 @@
          * and size; phones fit their leaderboard themselves (LMmobile.js). Runs when the leaderboard, the
          * minimap or the window changes size and with setHudScale, never per frame. */
         _lmLbFit() {
-            /* the clock's place may change with it: its next tick places it (displayTime) */
-            this._lmClockDirty = true;
-            var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
-            if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
-            /* an old browser may have no matchMedia */
-            if (this._lmClockPhone === undefined) this._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
-            if (this._lmClockPhone) return;
-            this._lmLbFitWatch(lb, mm);
-            var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
-            var owned = ed && typeof ed.owns === 'function' && (ed.owns('leaderboard') || ed.owns('minimap'));
-            if (!owned && mm && lb.getClientRects().length && mm.getClientRects().length) {
-                var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
-                if (oh && m.height && r.left < m.right && r.right > m.left) {
-                    var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
-                    /* a shown clock the layout does not place goes between the leaderboard and the shortcut row
-                     * (owner 2026-12-15): its height is kept free under the leaderboard */
-                    var tc = this.timeHUD;
-                    if (tc && tc.style.display !== 'none' && tc.getClientRects().length && !(ed && typeof ed.owns === 'function' && ed.owns('time'))) room -= tc.offsetHeight + 4;
-                    if (oh * hs > room) s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
+            var self = this;
+            var run = function () {
+                /* the clock's place may change with it: its next tick places it (displayTime) */
+                self._lmClockDirty = true;
+                var lb = document.getElementById('leaderboard-hud'), mm = document.getElementById('minimap-hud');
+                if (!lb || lb.style.getPropertyPriority('transform') === 'important') return;
+                /* an old browser may have no matchMedia */
+                if (self._lmClockPhone === undefined) self._lmClockPhone = !!(/** @type {Window['matchMedia'] | undefined} */ ((window.matchMedia) as Window['matchMedia'] | undefined) && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover)').matches);
+                if (self._lmClockPhone) return;
+                self._lmLbFitWatch(lb, mm);
+                var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
+                var owned = ed && typeof ed.owns === 'function' && (ed.owns('leaderboard') || ed.owns('minimap'));
+                if (!owned && mm && lb.getClientRects().length && mm.getClientRects().length) {
+                    var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
+                    if (oh && m.height && r.left < m.right && r.right > m.left) {
+                        var room = self._lmMmRowsTop(mm, m) - 6 - r.top;
+                        /* a shown clock the layout does not place goes between the leaderboard and the shortcut row
+                         * (owner 2026-12-15): its height is kept free under the leaderboard */
+                        var tc = self.timeHUD;
+                        if (tc && tc.style.display !== 'none' && tc.getClientRects().length && !(ed && typeof ed.owns === 'function' && ed.owns('time'))) room -= tc.offsetHeight + 4;
+                        if (oh * hs > room) s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
+                    }
                 }
-            }
-            var v = 'scale(' + s + ')';
-            if (lb.style.transform !== v) lb.style.transform = v;
+                var v = 'scale(' + s + ')';
+                if (lb.style.transform !== v) lb.style.transform = v;
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(run);
+            else run();
         },
         /* once: a size change of the leaderboard (rows), the minimap or its button rows, the clock or
          * the window refits it in the next frame (the scale itself changes no observed size) and places

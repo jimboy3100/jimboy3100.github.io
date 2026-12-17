@@ -2112,39 +2112,54 @@ if (groups.on()) {
             ctx['ResizeObserver'] = ro0;
         }
     }
-    /* #264 LoAF: app-visual-controls HUD tilt reuses the constant origin animation and throttles rapid mousemove retargets */
+    /* #264 LoAF + #302 HUD-TILT-01..06: HUD tilt preserves element transform-origin/anchor, uses symmetric viewport angles & orthographic rotation, throttles <50ms moves, isolates layout reads via _lmHudWithoutTilt, and cancels cleanly on stopTilt */
     {
         const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-visual-controls.js'), 'utf8');
         let nowMs = 1000, rafId = 1, animCreated = 0, animCancelled = 0, moveOpts = null;
         const rafs = {};
         let moveFn = null;
         const created = [];
-        const hudEl = {
-            animate(kfs) {
-                animCreated++;
-                const isOrigin = 'transformOrigin' in (kfs[0] || {});
-                const obj = {
-                    isOrigin,
-                    effect: { getComputedTiming: () => ({ progress: 0.5 }) },
-                    onfinish: null,
-                    cancel() { animCancelled++; }
+        const targetLog = [];
+        const makeHudEl = (offsetWidth, offsetHeight, withAnimate = true) => {
+            const el = { offsetWidth, offsetHeight, isConnected: true, getClientRects: () => [{ width: offsetWidth, height: offsetHeight }] };
+            if (withAnimate) {
+                el['animate'] = (kfs, opts) => {
+                    animCreated++;
+                    let tgt = el;
+                    const eff = {
+                        get target() { return tgt; },
+                        set target(v) { tgt = v; targetLog.push(v); },
+                        getComputedTiming: () => ({ progress: 0.5 })
+                    };
+                    const obj = {
+                        kfs,
+                        opts,
+                        effect: eff,
+                        onfinish: null,
+                        cancel() { animCancelled++; }
+                    };
+                    created.push(obj);
+                    return obj;
                 };
-                created.push(obj);
-                return obj;
             }
+            return el;
         };
+        const skippedEl = makeHudEl(120, 40, false);
+        const lbEl = makeHudEl(200, 700, true);
+        const untouchedEl = makeHudEl(100, 20, true);
+        let hudEls = [skippedEl, lbEl];
         const vApp = {};
         const vCtx = {
             WeakMap, Math, Number, Date,
             defaultmapsettings: { tweenMaxEffect: true },
             application: vApp,
             _lmMergeDescriptors: (t, s) => Object.assign(t, s),
-            innerWidth: 1000, innerHeight: 1000,
+            innerWidth: 1000, innerHeight: 1000, scrollX: 0, scrollY: 0,
             performance: { now: () => nowMs },
             requestAnimationFrame: (fn) => { const id = rafId++; rafs[id] = fn; return id; },
             cancelAnimationFrame: (id) => { delete rafs[id]; },
             document: {
-                querySelectorAll: () => [hudEl],
+                querySelectorAll: () => hudEls,
                 body: {
                     addEventListener(ev, fn, opts) { if (ev === 'mousemove') {
                         moveFn = fn;
@@ -2160,24 +2175,87 @@ if (groups.on()) {
         vm.runInContext(vcSrc, vCtx);
         vApp['setTweenMaxEffect']();
         const passiveOk = !!(moveOpts && moveOpts.passive === true && moveFn);
-        moveFn({ pageX: 100, pageY: 100 });
+        /* Top-left corner (0,0) -> ry=-3deg, rx=+3deg; tall 700px leaderboard has no perspective expansion; skips element without .animate via continue */
+        moveFn({ clientX: 0, clientY: 0 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
-        const afterFirst = animCreated;
+        const afterCorner = animCreated;
+        const cornerKf = String((created[0]?.kfs[1] || {})['transform'] || '');
+        const noOriginAnim = created.every(a => a.kfs.every(kf => !('transformOrigin' in kf)));
+        const additiveOk = created.every(a => a.opts['composite'] === 'add');
+        const boundedProjectionOk = cornerKf === 'rotateY(-3deg) rotateX(3deg)';
+        /* Throttled <50ms move waits in rAF until interval elapses, then viewport center (500,500) -> neutral rotateY(0deg) rotateX(0deg) */
         nowMs = 1016;
-        moveFn({ pageX: 500, pageY: 500 });
+        moveFn({ clientX: 500, clientY: 500 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
-        const throttledOk = animCreated === afterFirst && Object.keys(rafs).length === 1;
+        const throttledOk = animCreated === afterCorner && Object.keys(rafs).length === 1;
         nowMs = 1060;
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
-        const reusedOriginOk = animCreated === 3 && animCancelled === 1;
+        const centerKf = String((created[1]?.kfs[1] || {})['transform'] || '');
+        const centerNeutralOk = centerKf === 'rotateY(0deg) rotateX(0deg)';
+        /* Bottom-right (1200,1200 clamped) -> ry=+3deg, rx=-3deg; non-finite move ignored */
+        nowMs = 1120;
+        moveFn({ clientX: NaN, clientY: NaN });
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const brKf = String((created[2]?.kfs[1] || {})['transform'] || '');
+        const clampedSymOk = brKf === 'rotateY(3deg) rotateX(-3deg)';
+        /* _lmHudWithoutTilt suspends active effect.target during callback (including nested calls once) and restores on exit */
+        targetLog.length = 0;
+        const withoutTilt = vApp['_lmHudWithoutTilt'];
+        const midTarget = withoutTilt(() => withoutTilt(() => created[2]?.effect.target));
+        const afterTarget = created[2]?.effect.target;
+        const withoutTiltOk = midTarget === null && afterTarget === lbEl && targetLog.length === 2;
+        /* An identical pointer event must discover new/replaced panels without restarting existing ones. */
+        const addedEl = makeHudEl(180, 90);
+        const replacementEl = makeHudEl(180, 90);
+        hudEls = [lbEl, addedEl];
+        const beforeAdd = animCreated, beforeAddCancel = animCancelled;
+        nowMs = 1180;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const addedOk = animCreated === beforeAdd + 1 && animCancelled === beforeAddCancel && created[created.length - 1]?.effect.target === addedEl;
+        addedEl['isConnected'] = false;
+        hudEls = [lbEl, replacementEl];
+        nowMs = 1240;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const replacementOk = animCreated === beforeAdd + 2 && animCancelled === beforeAddCancel + 1 && created[created.length - 1]?.effect.target === replacementEl;
+        replacementEl['isConnected'] = false;
+        hudEls = [lbEl];
+        nowMs = 1300;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const reuseOk = animCreated === beforeAdd + 2 && animCancelled === beforeAddCancel + 2;
+        /* stopTilt transitions only previously tilted elements, does not animate never-tilted panels, and survives stale onfinish after rapid off/on */
+        hudEls = [lbEl, untouchedEl];
+        const countBeforeStop = animCreated;
         vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
         vApp['setTweenMaxEffect']();
-        created.forEach(a => { if (a.onfinish)
+        const stopAnim = created[created.length - 1];
+        const onlyTiltedStopped = animCreated === countBeforeStop + 1;
+        /* Rapid re-enable before old stopAnim finishes: stale stopAnim.onfinish must not cancel the new session's animation */
+        vCtx['defaultmapsettings'] = { tweenMaxEffect: true };
+        vApp['setTweenMaxEffect']();
+        nowMs = 1200;
+        moveFn({ clientX: 0, clientY: 0 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const cancelsBeforeStale = animCancelled;
+        if (stopAnim?.onfinish)
+            stopAnim.onfinish();
+        const staleSafeOk = animCancelled === cancelsBeforeStale;
+        vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
+        vApp['setTweenMaxEffect']();
+        created.forEach(a => { if (a.onfinish && a !== stopAnim)
             a.onfinish(); });
-        check('#264 LoAF: HUD tilt uses passive listener, reuses origin WAAPI animation, throttles <50ms mousemoves, and cancels cleanly on stopTilt', passiveOk && throttledOk && reusedOriginOk && animCancelled >= 4, { passiveOk, afterFirst, animCreated, throttledOk, reusedOriginOk, animCancelled });
+        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-3,3]deg, orthographic rotation, throttles <50ms, suspends for layout reads, cancels cleanly', passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5, { passiveOk, noOriginAnim, additiveOk, cornerKf, boundedProjectionOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
     }
 }
 // ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the

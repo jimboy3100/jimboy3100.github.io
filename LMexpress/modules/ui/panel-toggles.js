@@ -560,118 +560,125 @@
         return Math.max(0, FIT_MARGIN - 1 - q.left) + Math.max(0, q.right - vw + FIT_MARGIN - 1) + Math.max(0, FIT_MARGIN - 1 - q.top) + Math.max(0, q.bottom - vh + FIT_MARGIN - 1);
     }
     function fitToolbar() {
-        if (fitTimer) {
-            clearTimeout(fitTimer);
-            fitTimer = 0;
-        }
-        if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || typeof document.querySelectorAll !== 'function')
-            return;
-        var mm = document.getElementById('minimap-hud');
-        var r = shownRect(mm);
-        if (!mm || !r)
-            return;
-        var ow = mm.offsetWidth;
-        var s = ow > 0 ? Math.round(r.width / ow * 100) / 100 : 1;
-        if (!(s > 0.05) || !isFinite(s))
-            s = 1;
-        if (mm.style.getPropertyValue('--lm-mm-s') !== String(s))
-            mm.style.setProperty('--lm-mm-s', String(s));
-        var de = document.documentElement;
-        var vw = window.innerWidth || (de && de.clientWidth) || 0, vh = window.innerHeight || (de && de.clientHeight) || 0;
-        if (!vh)
-            vh = Infinity;
-        var pref = !!vw && r.left + r.width / 2 < vw / 2;
-        var bar = document.getElementById('shortcuts-hud');
-        var pip = document.getElementById('lm-pip-btn');
-        if (pip && pip.parentNode !== mm)
-            pip = null;
-        var sub = null;
-        PANEL_NAMES.forEach(function (n) {
-            if (window[PANELS[n].flag] === 'NO')
-                sub = document.querySelector(PANELS[n].sel);
-        });
-        var mmEl = mm, rr = r;
-        /* the natural place first: the label's line, every row on one line */
-        function reset() {
-            ['lm-tb-above', 'lm-tb-ltr', 'lm-tb-up'].forEach(function (c) { mmEl.classList.remove(c); });
-            ['--lm-tb-lift', '--lm-tb-up', '--lm-tb-gx', '--lm-tb-sx'].forEach(function (k) { mmEl.style.removeProperty(k); });
-            [bar, sub].forEach(function (row) {
-                if (!row)
-                    return;
-                row.classList.remove('lm-tb-fit');
-                row.style.removeProperty('max-width');
-                row.style.removeProperty('width');
-            });
-        }
-        reset();
-        var bq = shownRect(bar), pq = shownRect(pip), sq = shownRect(sub);
-        var obs = obstacles(mm, r);
-        /* (the button alone when the bar is hidden) */
-        var bm = bar && bq ? metricsOf(bar, bq, s, pq) : pq ? { n: 1, bw: pq.width, bh: pq.height, g: s, fw: 0, fh: 0, ew: 0, eh: 0 } : null;
-        var sm = sub && sq ? metricsOf(sub, sq, s, null) : null;
-        /* MM-R02 / MM-R07: the bar and the button: their line where it has the room, else above the minimap at its edge
-         * (raised above what is in the way, wrapped to the fewest lines the room allows), else over it below the line */
-        var gq = [];
-        if (bq)
-            gq.push(bq);
-        if (pq)
-            gq.push(pq);
-        var line = gq.length ? boxOf(Math.min.apply(null, gq.map(function (q) { return q.left; })), Math.min.apply(null, gq.map(function (q) { return q.top; })), 0, 0) : null;
-        if (line)
-            line = boxOf(line.left, line.top, Math.max.apply(null, gq.map(function (q) { return q.right; })) - line.left, Math.max.apply(null, gq.map(function (q) { return q.bottom; })) - line.top);
-        var lineFits = !!line && !offBy(line, vw, vh) && !obs.some(function (o) { return meets(o, line); });
-        var groups = [];
-        if (!bm || !line || lineFits)
-            groups.push(null);
-        if (bm && line)
-            groups = groups.concat(plansFor(bm, obs, r, r.top, line.bottom + 2 * s, pref, vw, vh, s));
-        if (!groups.length)
-            groups.push(null);
-        /* the open row above them the same way (else below them, over the minimap) */
-        var best = null;
-        for (var gi = 0; gi < groups.length && gi < 8; gi++) {
-            var gp = groups[gi];
-            var gBox = gp ? gp.box : line || boxOf(r.left, r.top, r.width, 0);
-            var sp = null;
-            if (sm) {
-                /* (nor over the minimap's label band: the bar may be below it) */
-                var sobs = obs.concat([gBox], line && line.bottom > r.top ? [boxOf(r.left, r.top, r.width, line.bottom - r.top)] : []);
-                /* (below them: under the label's line too, never over the label) */
-                var sps = plansFor(sm, sobs, r, gBox.top - 2 * s, Math.max(gBox.bottom, line ? line.bottom : r.top) + 2 * s, gp ? gp.ltr : pref, vw, vh, s);
-                sp = sps.length ? sps[0] : null;
+        var run = function () {
+            if (fitTimer) {
+                clearTimeout(fitTimer);
+                fitTimer = 0;
             }
-            var apply = (function (g, u, top) {
-                return function () {
-                    reset();
-                    if (g) {
-                        mmEl.classList.add('lm-tb-above');
-                        mmEl.style.setProperty('--lm-tb-lift', Math.round((rr.top - g.box.bottom) / s) + 'px');
-                        if (g.dx)
-                            mmEl.style.setProperty('--lm-tb-gx', Math.round(g.dx / s) + 'px');
-                        if (bar && bq && bm)
-                            wrapTo(bar, bm, g.c, s);
-                    }
-                    if (g ? g.ltr : u ? u.ltr : pref)
-                        mmEl.classList.add('lm-tb-ltr');
-                    var b0 = u ? u.box.bottom : top - 2 * s;
-                    if (u && sub && sm)
-                        wrapTo(sub, sm, u.c, s);
-                    if (u && u.dx)
-                        mmEl.style.setProperty('--lm-tb-sx', Math.round(u.dx / s) + 'px');
-                    mmEl.style.setProperty('--lm-tb-up', Math.round((rr.top - b0) / s - 2) + 'px');
-                    mmEl.classList.add('lm-tb-up');
-                };
-            })(gp, sp, gBox.top);
-            apply();
-            /* the boxes as drawn: every one on the screen, or the next arrangement */
-            var off = offBy(shownRect(bar), vw, vh) + offBy(shownRect(pip), vw, vh) + offBy(shownRect(sub), vw, vh) + (sm && !sp ? 1 : 0);
-            if (!best || off < best.off)
-                best = { off: off, apply: apply };
-            if (!off)
-                break;
-        }
-        if (best && best.off && groups.length > 1)
-            best.apply();
+            if (typeof document === 'undefined' || typeof document.getElementById !== 'function' || typeof document.querySelectorAll !== 'function')
+                return;
+            var mm = document.getElementById('minimap-hud');
+            var r = shownRect(mm);
+            if (!mm || !r)
+                return;
+            var ow = mm.offsetWidth;
+            var s = ow > 0 ? Math.round(r.width / ow * 100) / 100 : 1;
+            if (!(s > 0.05) || !isFinite(s))
+                s = 1;
+            if (mm.style.getPropertyValue('--lm-mm-s') !== String(s))
+                mm.style.setProperty('--lm-mm-s', String(s));
+            var de = document.documentElement;
+            var vw = window.innerWidth || (de && de.clientWidth) || 0, vh = window.innerHeight || (de && de.clientHeight) || 0;
+            if (!vh)
+                vh = Infinity;
+            var pref = !!vw && r.left + r.width / 2 < vw / 2;
+            var bar = document.getElementById('shortcuts-hud');
+            var pip = document.getElementById('lm-pip-btn');
+            if (pip && pip.parentNode !== mm)
+                pip = null;
+            var sub = null;
+            PANEL_NAMES.forEach(function (n) {
+                if (window[PANELS[n].flag] === 'NO')
+                    sub = document.querySelector(PANELS[n].sel);
+            });
+            var mmEl = mm, rr = r;
+            /* the natural place first: the label's line, every row on one line */
+            function reset() {
+                ['lm-tb-above', 'lm-tb-ltr', 'lm-tb-up'].forEach(function (c) { mmEl.classList.remove(c); });
+                ['--lm-tb-lift', '--lm-tb-up', '--lm-tb-gx', '--lm-tb-sx'].forEach(function (k) { mmEl.style.removeProperty(k); });
+                [bar, sub].forEach(function (row) {
+                    if (!row)
+                        return;
+                    row.classList.remove('lm-tb-fit');
+                    row.style.removeProperty('max-width');
+                    row.style.removeProperty('width');
+                });
+            }
+            reset();
+            var bq = shownRect(bar), pq = shownRect(pip), sq = shownRect(sub);
+            var obs = obstacles(mm, r);
+            /* (the button alone when the bar is hidden) */
+            var bm = bar && bq ? metricsOf(bar, bq, s, pq) : pq ? { n: 1, bw: pq.width, bh: pq.height, g: s, fw: 0, fh: 0, ew: 0, eh: 0 } : null;
+            var sm = sub && sq ? metricsOf(sub, sq, s, null) : null;
+            /* MM-R02 / MM-R07: the bar and the button: their line where it has the room, else above the minimap at its edge
+             * (raised above what is in the way, wrapped to the fewest lines the room allows), else over it below the line */
+            var gq = [];
+            if (bq)
+                gq.push(bq);
+            if (pq)
+                gq.push(pq);
+            var line = gq.length ? boxOf(Math.min.apply(null, gq.map(function (q) { return q.left; })), Math.min.apply(null, gq.map(function (q) { return q.top; })), 0, 0) : null;
+            if (line)
+                line = boxOf(line.left, line.top, Math.max.apply(null, gq.map(function (q) { return q.right; })) - line.left, Math.max.apply(null, gq.map(function (q) { return q.bottom; })) - line.top);
+            var lineFits = !!line && !offBy(line, vw, vh) && !obs.some(function (o) { return meets(o, line); });
+            var groups = [];
+            if (!bm || !line || lineFits)
+                groups.push(null);
+            if (bm && line)
+                groups = groups.concat(plansFor(bm, obs, r, r.top, line.bottom + 2 * s, pref, vw, vh, s));
+            if (!groups.length)
+                groups.push(null);
+            /* the open row above them the same way (else below them, over the minimap) */
+            var best = null;
+            for (var gi = 0; gi < groups.length && gi < 8; gi++) {
+                var gp = groups[gi];
+                var gBox = gp ? gp.box : line || boxOf(r.left, r.top, r.width, 0);
+                var sp = null;
+                if (sm) {
+                    /* (nor over the minimap's label band: the bar may be below it) */
+                    var sobs = obs.concat([gBox], line && line.bottom > r.top ? [boxOf(r.left, r.top, r.width, line.bottom - r.top)] : []);
+                    /* (below them: under the label's line too, never over the label) */
+                    var sps = plansFor(sm, sobs, r, gBox.top - 2 * s, Math.max(gBox.bottom, line ? line.bottom : r.top) + 2 * s, gp ? gp.ltr : pref, vw, vh, s);
+                    sp = sps.length ? sps[0] : null;
+                }
+                var apply = (function (g, u, top) {
+                    return function () {
+                        reset();
+                        if (g) {
+                            mmEl.classList.add('lm-tb-above');
+                            mmEl.style.setProperty('--lm-tb-lift', Math.round((rr.top - g.box.bottom) / s) + 'px');
+                            if (g.dx)
+                                mmEl.style.setProperty('--lm-tb-gx', Math.round(g.dx / s) + 'px');
+                            if (bar && bq && bm)
+                                wrapTo(bar, bm, g.c, s);
+                        }
+                        if (g ? g.ltr : u ? u.ltr : pref)
+                            mmEl.classList.add('lm-tb-ltr');
+                        var b0 = u ? u.box.bottom : top - 2 * s;
+                        if (u && sub && sm)
+                            wrapTo(sub, sm, u.c, s);
+                        if (u && u.dx)
+                            mmEl.style.setProperty('--lm-tb-sx', Math.round(u.dx / s) + 'px');
+                        mmEl.style.setProperty('--lm-tb-up', Math.round((rr.top - b0) / s - 2) + 'px');
+                        mmEl.classList.add('lm-tb-up');
+                    };
+                })(gp, sp, gBox.top);
+                apply();
+                /* the boxes as drawn: every one on the screen, or the next arrangement */
+                var off = offBy(shownRect(bar), vw, vh) + offBy(shownRect(pip), vw, vh) + offBy(shownRect(sub), vw, vh) + (sm && !sp ? 1 : 0);
+                if (!best || off < best.off)
+                    best = { off: off, apply: apply };
+                if (!off)
+                    break;
+            }
+            if (best && best.off && groups.length > 1)
+                best.apply();
+        };
+        var app = window.application;
+        if (app && typeof app._lmHudWithoutTilt === 'function')
+            app._lmHudWithoutTilt(run);
+        else
+            run();
     }
     /* coalesced: a resize or a band change places them once */
     function fitToolbarSoon() {

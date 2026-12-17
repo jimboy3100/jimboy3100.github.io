@@ -8,6 +8,21 @@
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
 
     window._lmMergeDescriptors(application, {
+        _lmChatScope(): string {
+            var app = this;
+            var st = window.ogarioWS && typeof window.ogarioWS.getRelayState === 'function' ? window.ogarioWS.getRelayState() : null;
+            var at = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+            var ovh = window.LMOvh && typeof window.LMOvh.status === 'function' ? window.LMOvh.status() : null;
+            var lm = window.legendmod;
+            return JSON.stringify([lm && lm._connectSeq || 0, lm && lm.ws, app.lastSentClanTag, app.lastSentPartyToken,
+                st && st.roomRev, st && st.mode, st && st.deltaID, st && st.agileID, st && st.agileGen,
+                at && at.id, at && at.room, ovh && ovh.id, ovh && ovh.room]);
+        },
+
+        _lmChatRepeatKey(caseof: number, plId: LmChatUserId | null, nick: string, text: string): string {
+            var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
+            return caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
+        },
         readChatMessage(t) {
             /* a short packet threw a RangeError on getUint32(6) */
             if (!t || t.byteLength < 10) return;
@@ -735,22 +750,43 @@
                     // same-route repeats. Never infer identity from text alone.
                     var repeatId = plId;
                     if (caseof === 101 && _lmChatSource !== 'replay' && !localOwn &&
-                        (route === 1 || route === 2 || route === 4) && typeof peer === 'number' && peer > 0 && peer < 0x40000000) {
-                        var st = window.ogarioWS && typeof window.ogarioWS.getRelayState === 'function' ? window.ogarioWS.getRelayState() : null;
-                        var scope = JSON.stringify([legendmod._connectSeq || 0, legendmod.ws, this.lastSentClanTag, this.lastSentPartyToken,
-                            st && st.roomRev, st && st.mode, st && st.deltaID, st && st.agileID, st && st.agileGen]);
-                        var copies = this._lmChatCopies || (this._lmChatCopies = new Map<string, { at: number; routes: number }[]>());
-                        if (this._lmChatCopyScope !== scope) { copies.clear(); this._lmChatCopyScope = scope; }
-                        var key = JSON.stringify([peer, rawNick, rawText]), now = Date.now();
-                        var pending = (copies.get(key) || []).filter(r => now >= r.at && now - r.at <= 1500);
-                        var copy = pending.find(r => !(r.routes & route));
-                        if (copy) copy.routes |= route;
-                        else pending.push({ at: now, routes: route });
-                        copies.delete(key);
-                        if (copies.size >= 200) { var oldest = copies.keys().next().value; if (oldest !== undefined) copies.delete(oldest); }
-                        copies.set(key, pending.slice(-8));
-                        if (copy) return;
-                        repeatId = peer;
+                        (route === 1 || route === 2 || route === 4)) {
+                        var atId = route === 2 && typeof plId === 'string' && plId.startsWith('at:') ? plId : '';
+                        var mapped = typeof peer === 'number' && Number.isInteger(peer) && peer > 0 && peer < 0x40000000 && peer !== this.playerID ? peer : 0;
+                        if (mapped || atId) {
+                            var scope = this._lmChatScope();
+                            var copies = this._lmChatCopies || (this._lmChatCopies = new Map<string, { at: number; routes: number; peer: number; atId: string }[]>());
+                            if (this._lmChatCopyScope !== scope) { copies.clear(); this._lmChatCopyScope = scope; }
+                            var key = JSON.stringify([rawNick, rawText]), now = Date.now();
+                            var pending = (copies.get(key) || []).filter(r => now >= r.at && now - r.at <= 1500);
+                            var atRelay = window.LMAgarTool;
+                            // An AgarTool message may arrive before its alias update.
+                            // Recheck the exact retained member, not the nickname alone.
+                            var copy = mapped ? pending.find(r => !(r.routes & route) &&
+                                (r.peer === mapped || (!r.peer && !!r.atId && !!atRelay && typeof atRelay.chatPeer === 'function' &&
+                                    atRelay.chatPeer(r.atId, rawNick) === mapped))) : undefined;
+                            if (copy) {
+                                // A late alias can name the first displayed group now.
+                                // Do not merge two groups that were already displayed independently.
+                                if (!copy.peer && copy.atId && this._lmChatRepeats && this._lmChatRepeatScope === scope) {
+                                    var oldKey = this._lmChatRepeatKey(caseof, copy.atId, rawNick, rawText),
+                                        newKey = this._lmChatRepeatKey(caseof, mapped, rawNick, rawText);
+                                    var oldGroup = this._lmChatRepeats.get(oldKey);
+                                    if (oldGroup && !this._lmChatRepeats.has(newKey)) {
+                                        this._lmChatRepeats.delete(oldKey);
+                                        this._lmChatRepeats.set(newKey, oldGroup);
+                                    }
+                                }
+                                copy.routes |= route;
+                                copy.peer = mapped;
+                            }
+                            else pending.push({ at: now, routes: route, peer: mapped, atId: atId });
+                            copies.delete(key);
+                            if (copies.size >= 200) { var oldest = copies.keys().next().value; if (oldest !== undefined) copies.delete(oldest); }
+                            copies.set(key, pending.slice(-8));
+                            if (copy) return;
+                            if (mapped) repeatId = mapped;
+                        }
                     }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
@@ -972,19 +1008,18 @@
         _lmChatRepeat(caseof, plId, nick, text, replay) {
             if (replay) return null;
             var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map<string, LmChatRepeat>());
-            var connSeq = window.legendmod ? (window.legendmod._connectSeq || 0) : 0;
-            if (this._lmChatRepeatSeq !== connSeq) {
+            var scope = this._lmChatScope();
+            if (this._lmChatRepeatScope !== scope) {
                 groups.clear();
-                this._lmChatRepeatSeq = connSeq;
+                this._lmChatRepeatScope = scope;
             }
-            var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
-            var key = caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
+            var key = this._lmChatRepeatKey(caseof, plId, nick, text);
             var g = groups.get(key);
             /* a group whose line was shown (row or popup) but is no longer on screen (the popup closed
              * or was trimmed, the box dropped the row): the repeat was counted on nothing and never
              * seen, so it starts a new line instead */
             if (g && (g.row || g.toast) && !(g.row && g.row.isConnected) && !(g.toast && g.toast.isConnected)) g = undefined;
-            if (g && now - g.at <= 30000) {
+            if (g && now >= g.at && now - g.at <= 30000) {
                 g.count++;
                 g.at = now;
                 groups.delete(key);

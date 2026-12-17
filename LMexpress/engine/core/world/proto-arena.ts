@@ -221,19 +221,15 @@
                 if (u.lmKiller.cellId) {
                     var kr = this._lmKiller;
                     kr.cellId = Number(u.lmKiller.cellId) >>> 0;
-                    if (beforeKiller && beforeKiller.cellId === kr.cellId && beforeKiller.nick === kr.nick &&
-                        beforeKiller.seq === kr.seq && kr.at - beforeKiller.at < 3000) {
+                    if (beforeKiller && beforeKiller.finalEat && beforeKiller.cellRef &&
+                        beforeKiller.cellId === kr.cellId && beforeKiller.nick === kr.nick &&
+                        beforeKiller.seq === kr.seq && beforeKiller.life === (this._lmLife || 0) &&
+                        kr.at - beforeKiller.at < 3000) {
                         kr.x = beforeKiller.x; kr.y = beforeKiller.y; kr.coordRev = beforeKiller.coordRev;
-                        kr.canonId = beforeKiller.canonId; kr.accId = beforeKiller.accId;
-                    } else {
-                        var kc = this.indexedCells && this.indexedCells[kr.cellId];
-                        if (kc && !kc.removed && !kc.isFood && !kc.isVirus && !kc.isEjected &&
-                            !kc.isPlayerCell && !kc.isPlayerCellMulti &&
-                            (kc.targetNick ?? kc.nick ?? '') === kr.nick) {
-                            kr.x = kc.x; kr.y = kc.y; kr.coordRev = this._lmCoordRev || 0;
-                            kr.canonId = kc._lmCanonId; kr.accId = kc.accID || kc._garixAccountID || undefined;
-                        }
+                        kr.canonId = beforeKiller.canonId; kr.accId = beforeKiller.accId; kr.cellRef = beforeKiller.cellRef;
                     }
+                    // A current same-id/name lookup cannot prove the killer's
+                    // incarnation. Wait for a witnessed eat, otherwise no follow.
                 }
             }
 

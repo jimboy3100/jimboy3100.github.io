@@ -66,6 +66,7 @@
             var a = this._lmTextAtlas, bk = a && a.banks;
             if (bk) for (var i = 0; i < bk.length; i++) { try { if (bk[i] && bk[i].src) bk[i].src!.destroy(); } catch (e) { } }
             this.glTextCache = new Map();
+            if (this._lmNickLatest) this._lmNickLatest.clear();
             this.glTextCacheMaxSize = 500;
             this._lmTextBytes = 0;
             this._lmMassTex = null;

@@ -76,6 +76,8 @@
                     catch (e) { }
                 }
             this.glTextCache = new Map();
+            if (this._lmNickLatest)
+                this._lmNickLatest.clear();
             this.glTextCacheMaxSize = 500;
             this._lmTextBytes = 0;
             this._lmMassTex = null;

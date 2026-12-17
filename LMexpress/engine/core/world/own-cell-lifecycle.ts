@@ -382,6 +382,9 @@
          * drawRender._lmOnMainOwnCell (the world -> render contract of render.d.ts, #253 A1-05). */
         /** @param {LmCell} cell @param {boolean} settleFocus */
         _lmOwnCellAdded(cell: LmCell, settleFocus: boolean) {
+            // An own record after an apparent final eat (including a split's later
+            // record in the same update) proves that the life did not end there.
+            if (this._lmKiller && !this._lmKiller.server && this._lmKiller.finalEat) this._lmKiller.finalEat = false;
             indexedPush(this.playerCells, cell, '_playerIdx');
             lmTimeAlive(this, this.playerCells.length);
             if (settleFocus && typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {

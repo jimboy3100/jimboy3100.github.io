@@ -315,6 +315,8 @@ interface LmApplication {
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
     displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean, route?: number, peer?: number): void;
+    _lmChatScope(): string;
+    _lmChatRepeatKey(caseof: number, plId: LmChatUserId | null, nick: string, text: string): string;
     _lmChatRepeat(caseof: number, plId: LmChatUserId | null, nick: string, text: string, replay: boolean): LmChatRepeat | null;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
@@ -522,8 +524,8 @@ interface LmApplication {
     _lmMentionNotifAt?: number;
     /* sender + type + text -> its repeat group (_lmChatRepeat) */
     _lmChatRepeats?: Map<string, LmChatRepeat>;
-    _lmChatRepeatSeq?: number;
-    _lmChatCopies?: Map<string, { at: number; routes: number }[]>;
+    _lmChatRepeatScope?: string;
+    _lmChatCopies?: Map<string, { at: number; routes: number; peer: number; atId: string }[]>;
     _lmChatCopyScope?: string;
     _lmChatImgFb?: boolean;
     _lmYtWatchOn?: boolean;
@@ -1503,6 +1505,7 @@ interface LmApplication {
     setCenteredLb(): void;
     setVanillaSkins(): void;
     setTweenMaxEffect(): void;
+    _lmHudWithoutTilt<T>(fn: () => T): T;
     displayStats(): void;
     setBlockPopups(): void;
     /* (app-chat-upload.js) app-menu.js */
