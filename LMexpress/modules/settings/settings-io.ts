@@ -687,6 +687,23 @@
                     var oldChoice = lmSchemaBoolean(prior);
                     if (oldChoice !== undefined) { cur[canonical] = oldChoice ? 2 : 1; delete del[canonical]; }
                 }
+                /* A partial legacy entry is a choice of its named member. Apply the same
+                 * coupled implications as the live owners before preview or projection. */
+                var changed = function (k: string) { return Object.prototype.hasOwnProperty.call(entry.diff, k); };
+                var choice = function (k: 'cursorTracking' | 'bubbleCursorTracker' | 'mergeTimer' | 'mergeRings') {
+                    return lmSchemaBoolean(cur[k]) ?? LM_SETTINGS_DEFAULTS[k];
+                };
+                var derived = function (k: string, value: boolean) { cur[k] = value; delete del[k]; };
+                if (changed('cursorTracking') || changed('bubbleCursorTracker')) {
+                    if (changed('cursorTracking') && !changed('bubbleCursorTracker') && !choice('cursorTracking')) {
+                        if (choice('bubbleCursorTracker')) derived('bubbleCursorTracker', false);
+                    } else if (choice('bubbleCursorTracker') && !choice('cursorTracking')) derived('cursorTracking', true);
+                }
+                if (changed('mergeTimer') || changed('mergeRings')) {
+                    if (changed('mergeRings') && !changed('mergeTimer') && choice('mergeRings')) {
+                        if (choice('mergeTimer')) derived('mergeTimer', false);
+                    } else if (choice('mergeTimer') && choice('mergeRings')) derived('mergeRings', false);
+                }
             }
         }
         return { targets: targets, deletedByBag: deletedByBag };
@@ -742,6 +759,8 @@
             } catch (e) { return null; }
         }
         var plan = rollbackTargets(list, idx, sources);
+        /* The versioned history owner cannot replace the profile partition. */
+        if (snap && plan.targets.ogarioSettings && sources?.ogarioSettings?.['profileNumber'] !== plan.targets.ogarioSettings['profileNumber']) return null;
         /** @type {LmSettingsRollbackChange[]} */
         var out: LmSettingsRollbackChange[] = [];
         for (var b = 0; b < HISTORY_BAGS.length; b++) {

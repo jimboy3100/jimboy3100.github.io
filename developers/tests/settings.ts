@@ -5234,6 +5234,82 @@ if (groups.on()) {
     check('#301 history and next stale-tab save preserve an independent peer choice',
         peerOk && settings(hist.snap())['customSkins'] === true && settings(hist.snap())['fpsLimit'] === 60 &&
         J(meta(hist.snap()).rows['settings.fpsLimit']) === J(meta(peerSnap).rows['settings.fpsLimit']), J({peerOk, current:settings(hist.snap())['customSkins'], fps:settings(hist.snap())['fpsLimit'], expected:meta(peerSnap).rows['settings.fpsLimit'], actual:meta(hist.snap()).rows['settings.fpsLimit']}));
+
+    const seedDomainHist = (id: string, bag: string, diff: Record<string, unknown>) =>
+        hist.run("lmStore.setItem('lmSettingsHistory',"+J(J([{id,t:Date.now(),bag,diff}]))+");lmStore.flush()");
+    hist.set('cursorTracking', true); hist.set('bubbleCursorTracker', true); hist.save();
+    seedHist('v2-cursor', {cursorTracking:[false,true]});
+    const cursorPreview = hist.run("LM.settings.previewRollback('v2-cursor')");
+    const cursorOk = hist.run("LM.settings.rollbackHistory('v2-cursor',"+J(cursorPreview)+")") === true;
+    const cursorResult = hist.snap();
+    check('#301 partial cursor history restore honors the explicit off choice and disables the bubble',
+        cursorOk && meta(cursorResult).rows['settings.cursorDisplay']?.value === '[false,false]' &&
+        settings(cursorResult)['cursorTracking'] === false && settings(cursorResult)['bubbleCursorTracker'] === false &&
+        cursorPreview.some((r: {key:string;to:unknown}) => r.key === 'bubbleCursorTracker' && r.to === false),
+        J({cursorOk, row:meta(cursorResult).rows['settings.cursorDisplay'], preview:cursorPreview}));
+    hist.set('mergeTimer', true); hist.set('mergeRings', false); hist.save();
+    seedHist('v2-merge', {mergeRings:[true,false]});
+    const mergeOk = hist.run("LM.settings.rollbackHistory('v2-merge')") === true;
+    check('#301 partial merge-ring history restore honors the ring choice',
+        mergeOk && meta(hist.snap()).rows['settings.mergeDisplay']?.value === '[false,true]',
+        J({mergeOk, row:meta(hist.snap()).rows['settings.mergeDisplay']}));
+    hist.run("lmThemeWrite('namesFont','roboto'); lmThemeWrite('hudLeaderboardTitle','After'); Settings.saveThemeSettings()");
+    seedDomainHist('v2-theme','ogarioThemeSettings',{namesFont:['roboto-bold','roboto'],hudLeaderboardTitle:['Before','After']});
+    const themeBeforeHistory = hist.snap(), themeBytesHistory = physical.getItem('lmStore');
+    refuse = true;
+    const themeRefusedHistory = hist.run("LM.settings.rollbackHistory('v2-theme')") === false;
+    refuse = false;
+    check('#301 theme history refusal keeps HUD mirror and font revision unchanged',
+        themeRefusedHistory && physical.getItem('lmStore') === themeBytesHistory);
+    hist.run("Settings.lmThemeApply=function(){}");
+    const themeHistoryOk = hist.run("LM.settings.rollbackHistory('v2-theme')") === true;
+    const themeHistoryAfter = hist.snap();
+    check('#301 theme history commits canonical font derivatives and local HUD mirror together',
+        themeHistoryOk && theme(themeHistoryAfter)['namesFont'] === 'roboto-bold' &&
+        theme(themeHistoryAfter)['namesFontFamily'] === 'Roboto' && theme(themeHistoryAfter)['namesFontWeight'] === 700 &&
+        themeHistoryAfter.sections['leadbtext'] === 'Before' &&
+        meta(themeHistoryAfter).rows['theme.namesFont']?.value === '"roboto-bold"' &&
+        !meta(themeHistoryAfter).rows['theme.hudLeaderboardTitle'] &&
+        J(meta(themeHistoryAfter).rows['settings.fpsLimit']) === J(meta(themeBeforeHistory).rows['settings.fpsLimit']),
+        J({themeHistoryOk, font:theme(themeHistoryAfter)['namesFont'], mirror:themeHistoryAfter.sections['leadbtext']}));
+    const bindingBeforeHistory = hist.snap();
+    const previousBindings = JSON.parse(bindingBeforeHistory.sections['ogarioHotkeys'] || '{}');
+    seedDomainHist('v2-bindings','ogarioHotkeys',{Y:[null,previousBindings.Y || null],U:['hk-feed',null]});
+    const bindingOk = hist.run("LM.settings.rollbackHistory('v2-bindings')") === true;
+    const bindingAfter = hist.snap(), restoredBindings = JSON.parse(bindingAfter.sections['ogarioHotkeys'] || '{}');
+    check('#301 binding history keeps known inventory and first chat key while restoring a binding',
+        bindingOk && restoredBindings.U === 'hk-feed' && !restoredBindings.Y &&
+        restoredBindings['spec-messageKey'] === previousBindings['spec-messageKey'] &&
+        bindingAfter.sections['ogarioHotkeysKnown'] === bindingBeforeHistory.sections['ogarioHotkeysKnown'] &&
+        (meta(bindingAfter).rows['input.bindings']?.stamp?.[0] || 0) > (meta(bindingBeforeHistory).rows['input.bindings']?.stamp?.[0] || 0),
+        J({bindingOk, restoredBindings}));
+    const profileCurrent = settings(hist.snap())['profileNumber'] as number;
+    seedHist('v2-profile-count',{profileNumber:[profileCurrent-1,profileCurrent]});
+    const profileHistBefore = physical.getItem('lmStore');
+    const profileHistRefused = hist.run("LM.settings.rollbackHistory('v2-profile-count')") === false;
+    check('#301 history cannot bypass profile partition ownership',
+        profileHistRefused && hist.run("LM.settings.previewRollback('v2-profile-count')") === null && physical.getItem('lmStore') === profileHistBefore);
+    seedHist('v2-conflict',{fpsLimit:[120,60]});
+    const conflictPreview = hist.run("LM.settings.previewRollback('v2-conflict')");
+    const changedPeer = open(); changedPeer.set('fpsLimit',90); changedPeer.save();
+    const conflictHistoryBytes = physical.getItem('lmStore');
+    check('#301 history refuses a changed confirmed preview without overwriting peer state',
+        !!conflictPreview && hist.run("LM.settings.rollbackHistory('v2-conflict',"+J(conflictPreview)+")") === false &&
+        physical.getItem('lmStore') === conflictHistoryBytes);
+    hist.set('customSkins',true); hist.save();
+    hist.run("application.setSettings=function(k,v){lmSettingWrite(k,v,'user')}; lmSettingsOverride('history-test',{customSkins:true},true)");
+    seedHist('v2-held',{customSkins:[false,true]});
+    const heldHistoryOk = hist.run("LM.settings.rollbackHistory('v2-held')") === true;
+    check('#301 history changes the held player choice without ending a locked override',
+        heldHistoryOk && settings(hist.snap())['customSkins'] === false && hist.run('defaultmapsettings.customSkins') === true &&
+        hist.run('lmSettingsUserView().customSkins') === false && hist.run("lmSettingsClearOverrides('history-test'); defaultmapsettings.customSkins") === false);
+    seedHist('v2-live-failure',{customSkins:[true,false]});
+    hist.run("window.location={reload:function(){window._testReloaded=true}}; application.setSettings=function(){throw Error('fixture live effect failure')}");
+    const liveFailureOk = hist.run("LM.settings.rollbackHistory('v2-live-failure')") === true;
+    const liveFailureSnap = hist.snap();
+    check('#301 history live effect failure reloads committed state without an unversioned rollback',
+        liveFailureOk && hist.run('window._testReloaded') === true && liveFailureSnap.sections['lmSettingsHistory'] === null &&
+        settings(liveFailureSnap)['customSkins'] === true && meta(liveFailureSnap).rows['settings.customSkins']?.value === 'true');
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
