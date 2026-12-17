@@ -217,7 +217,7 @@
     // Blocking follows the actual game room, not our mutable nickname or
     // the lifetime of a particular transport. An unknown room is not a reset.
     function syncBlockRoom(room: Room | null): void {
-        if (!room) return;
+        if (!room || !gameLive()) return;
         var id = JSON.stringify([room.server, room.party]);
         if (id === blockRoom) return;
         blocked.clear();
@@ -1086,7 +1086,7 @@
         var live = !!own || starting;
         var b = document.getElementById('lm-cam-skin-btn');
         if (b) {
-            var label = tr(live ? 'lmx.cam.stop' : 'lmx.cam.start');
+            var label = tr(live ? 'lmx.cam.stop' : blockOverflow ? 'lmx.cam.blockLimit' : 'lmx.cam.start');
             b.setAttribute('aria-pressed', String(live));
             b.setAttribute('aria-busy', String(starting));
             b.setAttribute('aria-label', label);
@@ -1145,14 +1145,22 @@
             }
         }
         nicks.sort();
-        var show = live || (receiveWanted() && nicks.length > 0);
-        var sig = (show ? '1' : '0') + '|' + (own ? 'o' : '') + (starting ? 's' : '') + (multiCam ? 'm' : '') + '|' +
+        var show = live || blockOverflow || (receiveWanted() && nicks.length > 0);
+        var sig = wsGen + '|' + (blockOverflow ? 'B' : '') + (show ? '1' : '0') + '|' + (own ? 'o' : '') + (starting ? 's' : '') + (multiCam ? 'm' : '') + '|' +
             nicks.map(function (n) { return n + (blocked.has(n) ? 'B' : hidden.has(n) ? '-' : '+'); }).join('\u0001');
         if (sig === rowSig) return;
         rowSig = sig;
         row.style.display = show ? '' : 'none';
         while (row.firstChild) row.removeChild(row.firstChild);
         if (!show) return;
+        if (blockOverflow) {
+            var limit = document.createElement('span');
+            limit.setAttribute('role', 'status');
+            limit.title = tr('lmx.cam.blockLimit');
+            limit.textContent = tr('lmx.cam.blockLimitStatus');
+            row.appendChild(limit);
+            return;
+        }
         if (live) {
             var stopBtn = button('', 'fa-video-camera', tr('lmx.cam.stop'), stop);
             stopBtn.style.color = '#e53935';
@@ -1168,7 +1176,7 @@
                 var off = hidden.has(nick);
                 if (!blk) {
                     var nb = button('', off ? 'fa-eye-slash' : 'fa-eye', tr(off ? 'lmx.cam.show' : 'lmx.cam.hide', [nick]), function () {
-                        setHide(nick, !hidden.has(nick));
+                        if (rowSig === sig && joinedCurrent()) setHide(nick, !off);
                     });
                     var label = document.createElement('span');
                     label.textContent = ' ' + nick;
@@ -1177,7 +1185,7 @@
                     row.appendChild(nb);
                 }
                 var bb = button('', 'fa-ban', tr(blk ? 'lmx.cam.unblockPeer' : 'lmx.cam.blockPeer', [nick]), function () {
-                    setBlocked(nick, !blocked.has(nick));
+                    if (rowSig === sig && joinedCurrent()) setBlocked(nick, !blk);
                 });
                 bb.setAttribute('aria-pressed', String(blk));
                 if (blk) {
@@ -1210,7 +1218,7 @@
     // Recipient-side media-level sender block: tears down the peer connection immediately and stops receiving media.
     function setBlocked(nick: string, off: boolean): void {
         var room = currentRoom();
-        if (!room || !nick || !nick.trim()) return;
+        if (!room || !gameLive() || !nick || !nick.trim()) return;
         syncBlockRoom(room);
         if (off && !blocked.has(nick)) {
             if (blockOverflow) return;
@@ -1353,7 +1361,7 @@
             return {
                 connected: connected, sending: !!own, starting: starting, receiving: receiveWanted(),
                 room: joinedRoom ? joinedRoom.id : '', gaveUp: gaveUp, peers: mesh.peers.size,
-                shown: Array.from(byNick.keys()), hidden: Array.from(hidden), blocked: Array.from(blocked)
+                shown: Array.from(byNick.keys()), hidden: Array.from(hidden), blocked: Array.from(blocked), blockOverflow: blockOverflow
             };
         },
         setHidden: setHide,

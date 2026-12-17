@@ -822,7 +822,7 @@ interface LmCameraSkinsApi {
     setHidden(nick: string, hidden: boolean): void;
     setBlocked(nick: string, blocked: boolean): void;
     /* for the checks (developers/tests) */
-    state(): { connected: boolean; sending: boolean; starting: boolean; receiving: boolean; room: string; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[] };
+    state(): { connected: boolean; sending: boolean; starting: boolean; receiving: boolean; room: string; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; blockOverflow?: boolean };
     /* its mesh (voice-core.js LegendVoiceMesh), read by the checks */
     mesh: { readonly mode: string; readonly cameraOn: boolean; readonly peers: { readonly size: number } };
 }
