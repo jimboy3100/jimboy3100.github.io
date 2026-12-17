@@ -788,6 +788,18 @@
             this._lmPublishMbAllocation(was);
         },
         _lmPublishMbAllocation(was) {
+            // Profile allocation is already committed. Retire a camera whose
+            // consent belonged to the old P1 owner; secondary changes do not
+            // affect it. This optional module must not block profile work.
+            var camera = window.LmCameraSkins;
+            if (camera && typeof camera.ownerChanged === 'function') {
+                try {
+                    camera.ownerChanged();
+                }
+                catch (e) {
+                    console.warn('[LM] Camera owner:', e);
+                }
+            }
             /* MB-01: a unit in play given another profile here (a free one for a slot that lost its
              * own: a load, an import, the profile count) shows it now, through its own refresh
              * (Spect._lmRefreshProfileSkin, as assignMbSlot): it kept the old skin until it died */

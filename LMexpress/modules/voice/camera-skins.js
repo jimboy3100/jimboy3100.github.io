@@ -94,6 +94,7 @@
     var wantSend = false;
     // the room and game connection the press was for (scopeOf): another one ends the camera
     var sendScope = '';
+    var sendOwner = null;
     // pagehide: no connection and no reconciler until pageshow
     var suspended = false;
     var starting = false;
@@ -102,6 +103,8 @@
     var multiCam = false;
     var keySeq = 0;
     var own = null;
+    // A track is bound to the label it had when received. A later roster
+    // rename cannot silently move an existing picture to another player.
     var remoteTracks = new Map();
     var cams = new Map();
     var byNick = new Map();
@@ -197,6 +200,32 @@
             return room.id + '|' + host.connection();
         var conn = window.legendmod;
         return room.id + '|' + String(conn && conn._connectSeq || 0);
+    }
+    function ownerProfile(conn) {
+        if (typeof lmMbProfileIdx === 'function')
+            return lmMbProfileIdx(conn);
+        var app = window.application;
+        return app && typeof app.selectedProfile === 'number' ? app.selectedProfile : null;
+    }
+    function ownerRecord(idx) {
+        return idx !== null && idx >= 0 && typeof profiles !== 'undefined' && profiles ? profiles[idx] || null : null;
+    }
+    function captureOwner() {
+        var conn = window.legendmod;
+        if (!conn)
+            return null;
+        var idx = ownerProfile(conn);
+        return { conn: conn, profile: idx, record: ownerRecord(idx), life: Number(conn._lmLife) || 0, playing: conn.play === true };
+    }
+    function ownerCurrent() {
+        if (host)
+            return true;
+        var owner = sendOwner, conn = window.legendmod;
+        if (!owner || !conn || owner.conn !== conn)
+            return false;
+        var idx = ownerProfile(conn);
+        return idx === owner.profile && ownerRecord(idx) === owner.record &&
+            (Number(conn._lmLife) || 0) === owner.life && (!owner.playing || conn.play === true);
     }
     function joinedCurrent() {
         return !!joinedRoom && !suspended && gameLive() && liveWorld() &&
@@ -456,8 +485,19 @@
         });
         var me = joinedRoom ? joinedRoom.nick : '';
         var showAny = receiveWanted() && joinedCurrent();
-        remoteTracks.forEach(function (track, peer) {
-            var nick = peerNick(peer);
+        remoteTracks.forEach(function (publication, peer) {
+            var nick = peerNick(peer), track = publication.track;
+            if (nick !== publication.nick) {
+                // The old publisher label has been withdrawn. Retire this
+                // picture and track even if the old nickname returns later.
+                unwatch(peer);
+                remoteTracks.delete(peer);
+                try {
+                    track.stop();
+                }
+                catch (_) { }
+                return;
+            }
             var show = showAny && !!nick && nick !== me && inRoom.get(nick) === 1 && (mates.get(nick) || 0) <= 1 &&
                 !hidden.has(nick) && !blocked.has(nick) && !chatMuted(nick) && track.readyState === 'live';
             var cam = cams.get(peer);
@@ -468,9 +508,6 @@
             else if (!show && cam) {
                 dropCam(cam);
                 cams.delete(peer);
-            }
-            else if (cam) {
-                cam.nick = nick;
             }
         });
         cams.forEach(function (cam, peer) {
@@ -501,7 +538,18 @@
     function onVideo(peer, track) {
         unwatch(peer);
         if (track) {
-            remoteTracks.set(peer, track);
+            var nick = peerNick(peer);
+            if (!nick || !receiveWanted() || !joinedCurrent()) {
+                try {
+                    track.stop();
+                }
+                catch (_) { }
+                remoteTracks.delete(peer);
+                refresh();
+                render();
+                return;
+            }
+            remoteTracks.set(peer, { track: track, nick: nick });
             var again = function () { refresh(); render(); };
             try {
                 track.addEventListener('mute', again);
@@ -531,6 +579,7 @@
             setOwn(null);
             wantSend = false;
             sendScope = '';
+            sendOwner = null;
             warn(tr('lmx.cam.stopped'));
         }
         if (mesh.mode === 'off' && remoteTracks.size)
@@ -870,7 +919,7 @@
             return;
         }
         var room = currentRoom();
-        if ((wantSend || starting || own) && (scopeOf(room) !== sendScope || !gameLive())) {
+        if ((wantSend || starting || own) && (scopeOf(room) !== sendScope || !gameLive() || !ownerCurrent())) {
             // the press was for another room or game connection, or the game connection is not live: its camera ends
             // (no restart)
             stopCamera();
@@ -929,7 +978,7 @@
     // connection live, the page not hidden). The core checks it again when the browser answers, before the track
     // reaches any connection.
     function sessionGuard(scope) {
-        return function () { return !suspended && gameLive() && scope !== '' && scopeOf(currentRoom()) === scope; };
+        return function () { return !suspended && gameLive() && ownerCurrent() && scope !== '' && scopeOf(currentRoom()) === scope; };
     }
     function start() {
         if (starting || own || suspended)
@@ -951,6 +1000,9 @@
             return;
         if (gaveUp === room.id)
             gaveUp = null;
+        sendOwner = host ? null : captureOwner();
+        if (!ownerCurrent())
+            return;
         sendScope = scope;
         wantSend = true;
         starting = true;
@@ -988,6 +1040,7 @@
         starting = false;
         wantSend = false;
         sendScope = '';
+        sendOwner = null;
         setOwn(null);
         if (mesh.cameraOn || pending)
             mesh.disableCamera();
@@ -1158,9 +1211,9 @@
         var nicks = [];
         var seenNick = new Set();
         // only teammates who send: a connected teammate without a camera has a muted track (no picture, no control)
-        remoteTracks.forEach(function (t, peer) {
-            var n = peerNick(peer);
-            if (n && !t.muted && t.readyState === 'live' && (byNick.has(n) || hidden.has(n)) && !seenNick.has(n)) {
+        remoteTracks.forEach(function (publication, peer) {
+            var n = peerNick(peer), t = publication.track;
+            if (n && n === publication.nick && !t.muted && t.readyState === 'live' && (byNick.has(n) || hidden.has(n)) && !seenNick.has(n)) {
                 seenNick.add(n);
                 nicks.push(n);
             }
@@ -1250,6 +1303,17 @@
         mesh.syncPeerPolicy();
         render();
     }
+    // Called after the profile allocator commits or a main life changes.
+    // The existing tick and late-permission guard are a second line of defense.
+    function ownerChanged() {
+        if (host || !(wantSend || starting || own) || ownerCurrent())
+            return;
+        stopCamera();
+        warn(tr('lmx.cam.stoppedRoom'));
+        sync();
+        refresh();
+        render();
+    }
     /* ---- the page and the setting ---- */
     function init() {
         mountUi();
@@ -1273,6 +1337,10 @@
         render();
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+        window.LMEvents.on('playerDied', function (d) { if (d && d.slot === 1)
+            ownerChanged(); });
+        window.LMEvents.on('playerSpawned', function (d) { if (d && d.slot === 1)
+            ownerChanged(); });
         window.LMEvents.on('settingsChange', function (d) {
             // CAM-R08: Video skins off (also a Battery preset) or No skins on (#270 VIS-06) ends receiving
             if (!d || (d.key !== 'videoSkins' && d.key !== 'noSkins'))
@@ -1312,7 +1380,7 @@
     var api = {
         live: false,
         keyFor: function (cell) {
-            if (!api.live || !window.defaultmapsettings || !window.defaultmapsettings.videoSkins)
+            if (!api.live || !window.defaultmapsettings || !window.defaultmapsettings.videoSkins || window.defaultmapsettings.noSkins)
                 return null;
             if (!cell || cell.isFood || cell.isVirus || cell.isEjected)
                 return null;
@@ -1320,7 +1388,7 @@
             if (suspended || !liveWorld() || !gameLive())
                 return null;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
-            var cam = slot === 1 ? own : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
+            var cam = slot === 1 ? (ownerCurrent() ? own : null) : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
             if (!cam)
                 return null;
             // CAM-R07: freshness is checked here, where the key is used (a few reads, no allocation), not only by the
@@ -1350,11 +1418,13 @@
         },
         element: function (key) {
             var cam = byKey.get(key);
-            return cam && !cam.gone ? cam.video : null;
+            return cam && !cam.gone && liveWorld() && gameLive() && !suspended &&
+                (cam === own ? ownerCurrent() : receiveWanted()) ? cam.video : null;
         },
         toggle: toggle,
         start: start,
         stop: stop,
+        ownerChanged: ownerChanged,
         state: function () {
             return {
                 connected: connected, sending: !!own, starting: starting, receiving: receiveWanted(),

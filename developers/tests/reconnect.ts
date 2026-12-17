@@ -16006,6 +16006,7 @@ groups.on() && (function teamRelayTransports(): void {
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
             live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
+            ownerChanged(): void;
             state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
@@ -16826,6 +16827,68 @@ groups.on() && (function teamRelayTransports(): void {
         beforeFirstJoin.reset();
         check('#245 camera policy: first-join permission survives only explicit camera-policy reset; ordinary reset stops it and no microphone is requested',
             earlyKept && earlyLive && !beforeFirstJoin.cameraOn && String(earlyTrack.readyState) === 'ended' && gumCalls.length === beforeMic + 1);
+        // A camera publication must not move to a newly assigned P1
+        // profile, even when both profiles use the same nickname.
+        setting('noSkins', true);
+        setting('noSkins', false);
+        const ownerWs = await openJoin([['p1_80', 'Me2'], ['p2_81', 'Bob']]);
+        let assigned = 0;
+        const profileRecords = [{ nick: 'Me2' }, { nick: 'Me2' }];
+        win['profiles'] = profileRecords;
+        win['lmMbProfileIdx'] = () => assigned;
+        const ownerConn = win['legendmod'] as { _lmLife: number; play: boolean };
+        ownerConn._lmLife = 10;
+        ownerConn.play = true;
+        cam!.toggle();
+        await flush();
+        const localTrack = gumTracks[gumTracks.length - 1] as { readyState: string };
+        const beforeReassign = cam!.state().sending && localTrack.readyState === 'live';
+        cam!.ownerChanged();
+        const sameOwner = cam!.state().sending;
+        assigned = 1;
+        cam!.ownerChanged();
+        const reassigned = !cam!.state().sending && !cam!.mesh.cameraOn && String(localTrack.readyState) === 'ended' && ownerWs.readyState === 1;
+        // A new explicit press can start; death / a replaced life cannot
+        // carry it on to another life without consent.
+        cam!.toggle();
+        await flush();
+        const deathTrack = gumTracks[gumTracks.length - 1] as { readyState: string };
+        ownerConn.play = false;
+        cam!.ownerChanged();
+        const deathStops = !cam!.state().sending && String(deathTrack.readyState) === 'ended';
+        ownerConn.play = true;
+        holdGum = true;
+        cam!.toggle();
+        await flush();
+        profileRecords[1] = { nick: 'Me2' };
+        cam!.ownerChanged();
+        held.shift()!();
+        holdGum = false;
+        await flush();
+        const replacedPending = !cam!.state().sending && !cam!.state().starting &&
+            (gumTracks[gumTracks.length - 1] as { readyState: string }).readyState === 'ended';
+        check('#245 camera owner: P1 profile reassignment and death stop capture, unchanged allocation keeps it, replacement retires pending permission',
+            beforeReassign && sameOwner && reassigned && deathStops && replacedPending,
+            JSON.stringify({ beforeReassign, sameOwner, reassigned, deathStops, replacedPending }));
+
+        // A relay rename cannot repurpose the same received track under
+        // a different cell nickname, even if the old nickname returns.
+        const identityPc = FakePc.all[FakePc.all.length - 1]!;
+        const labelTrack = mkTr('video');
+        identityPc.ontrack!({ track: labelTrack });
+        const labelKey = Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '';
+        const labelEl = players[labelKey];
+        if (labelEl) { labelEl.readyState = 4; labelEl.videoWidth = 320; for (const cb of labelEl.rvfc.splice(0)) cb(); }
+        const labelBefore = !!labelKey && cam!.keyFor(bob) === labelKey;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Other']]));
+        await flush();
+        const renameRetired = cam!.keyFor(bob) === null && cam!.keyFor({ slot: 0, targetNick: 'Other' }) === null &&
+            !players[labelKey] && labelTrack.readyState === 'ended' && labelTrack.listenerCount() === 0;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Bob']]));
+        await flush();
+        check('#245 camera identity: a roster rename retires its previous picture and does not restore it when the old label returns',
+            labelBefore && renameRetired && cam!.keyFor(bob) === null,
+            JSON.stringify({ labelBefore, renameRetired, shown: cam!.state().shown }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
