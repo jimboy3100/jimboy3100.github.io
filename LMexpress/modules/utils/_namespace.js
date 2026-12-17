@@ -615,6 +615,8 @@
             }
             var metadata = sections['_lmSyncV2'];
             delete sections['_lmSyncV2'];
+            /* Early loader and extension keep reading this raw key. */
+            sections['languagemod'] = this.store().getItem('languagemod');
             return { sections: sections, metadata: metadata };
         }
         syncV2Snapshot() {
@@ -636,10 +638,12 @@
         syncV2Commit(expected, updates, meta, policy, local) {
             if (this.docKey !== 'lmStore')
                 return false;
+            var langBefore = null, langAfter = null, langWritten = false, docBefore = null;
             try {
                 this.load();
                 if (this.broken || !this.flush())
                     return false;
+                docBefore = this.store().getItem(this.docKey);
                 var doc = this.readDoc();
                 if (doc === false)
                     return false;
@@ -648,18 +652,21 @@
                     return false;
                 if (!lmStoreRec(updates) || !meta || meta.v !== 2 ||
                     typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica) ||
-                    current.metadata !== expected.metadata ||
+                    current.metadata !== expected.metadata || current.sections['languagemod'] !== expected.sections['languagemod'] ||
                     LM_SYNC_V2_SECTIONS.some(k => current.sections[k] !== expected.sections[k]))
                     return false;
                 var fit = policy.fit;
                 var state = rules.syncV2.read(meta.state, fit);
                 if (!state)
                     return false;
-                var matches = function (candidate, sections) {
+                var priorLanguage, languageConflict = false;
+                var matches = function (candidate, sections, skipLanguage) {
                     var projected = policy.project(sections);
                     if (!projected || !rules.syncV2.seed(projected, fit))
                         return false;
                     for (var rowKey of Object.keys(candidate.rows)) {
+                        if (skipLanguage && rowKey === 'locale.language')
+                            continue;
                         var row = candidate.rows[rowKey], actual = lmStoreOwn(projected, rowKey) ? projected[rowKey] : undefined;
                         var def = policy.defaults && lmStoreOwn(policy.defaults, rowKey) ? policy.defaults[rowKey] : undefined;
                         if (row.value === null ? actual !== undefined && actual !== def : row.value !== actual)
@@ -673,12 +680,22 @@
                         return false;
                     var priorState = rules.syncV2.read(prior['state'], fit);
                     var monotonic = priorState && rules.syncV2.merge(priorState, state, fit);
-                    if (!priorState || !matches(priorState, current.sections) || !monotonic || JSON.stringify(monotonic.state) !== JSON.stringify(state))
+                    priorLanguage = priorState?.rows['locale.language'];
+                    var existingProjection = policy.project(current.sections);
+                    languageConflict = !!(local && priorLanguage && existingProjection && fit('locale.language', priorLanguage.value) &&
+                        priorLanguage.value !== existingProjection['locale.language']);
+                    if (!priorState || !matches(priorState, current.sections, languageConflict) || !monotonic || JSON.stringify(monotonic.state) !== JSON.stringify(state))
                         return false;
                 }
                 var keys = Object.keys(updates), canonical = Object.create(null);
                 for (var k of keys) {
                     var v = updates[k];
+                    if (k === 'languagemod') {
+                        if (!local || typeof v !== 'string' || !/^(?:[1-9]|1[0-6])$/.test(v) || !fit('locale.language', v))
+                            return false;
+                        canonical[k] = v;
+                        continue;
+                    }
                     if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0 || LM_SYNC_V2_RESET_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
                         (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v))))
                         return false;
@@ -717,7 +734,18 @@
                 if (text.length > LM_STORE_SECTION_MAX)
                     return false;
                 var expectedAfter = Object.assign({}, current.sections, updates);
-                if (!matches(state, expectedAfter))
+                /* A legacy raw-language writer may have changed the mirror. Do not
+                 * block unrelated local saves or claim that change was versioned.
+                 * Only a deliberate language choice can repair the mismatch. */
+                var preserveLanguageConflict = languageConflict && !lmStoreOwn(updates, 'languagemod');
+                if (preserveLanguageConflict && JSON.stringify(state.rows['locale.language']) !== JSON.stringify(priorLanguage))
+                    return false;
+                if (languageConflict && !preserveLanguageConflict) {
+                    var resolved = state.rows['locale.language'];
+                    if (!resolved?.stamp || !priorLanguage || (priorLanguage.stamp && resolved.stamp[0] <= priorLanguage.stamp[0]))
+                        return false;
+                }
+                if (!matches(state, expectedAfter, preserveLanguageConflict))
                     return false;
                 var before = policy.project(current.sections), after = policy.project(expectedAfter);
                 if (!before || !after)
@@ -733,25 +761,52 @@
                 var oldMeta = base['_lmStore'];
                 var owned = lmStoreRec(oldMeta) && Array.isArray(oldMeta['owned']) ? oldMeta['owned'].slice() : [];
                 for (var key of keys.concat('_lmSyncV2')) {
+                    if (key === 'languagemod')
+                        continue;
                     if (owned.indexOf(key) < 0)
                         owned.push(key);
                     var value = key === '_lmSyncV2' ? text : updates[key];
                     this.put(base, key, value === null ? undefined : value);
                 }
                 base['_lmStore'] = { v: LM_STORE_VERSION, owned: owned };
+                langBefore = current.sections['languagemod'] ?? null;
+                if (this.store().getItem(this.docKey) !== docBefore || this.store().getItem('languagemod') !== langBefore)
+                    return false;
+                if (lmStoreOwn(updates, 'languagemod') && updates['languagemod'] !== langBefore) {
+                    langAfter = updates['languagemod'];
+                    this.store().setItem('languagemod', langAfter);
+                    langWritten = true;
+                    if (this.store().getItem('languagemod') !== langAfter || this.store().getItem(this.docKey) !== docBefore)
+                        return false;
+                }
                 this.writeDoc(base);
                 const back = this.readDoc();
                 if (!back)
                     return false;
                 const verified = this.syncV2Read(back);
-                if (!verified || verified.metadata !== text ||
+                if (!verified || verified.metadata !== text || verified.sections['languagemod'] !== expectedAfter['languagemod'] ||
                     LM_SYNC_V2_SECTIONS.some(k => verified.sections[k] !== expectedAfter[k]))
                     return false;
+                langWritten = false; // verified; do not roll back even if bytes are unchanged
                 this.adopt(back, false).forEach(k => this.emit(k));
                 return true;
             }
             catch (e) {
                 return false;
+            }
+            finally {
+                /* Never roll a raw language back over another writer or a document
+                 * whose physical commit succeeded but could not be acknowledged. */
+                if (langWritten)
+                    try {
+                        if (this.store().getItem(this.docKey) === docBefore && this.store().getItem('languagemod') === langAfter) {
+                            if (langBefore === null)
+                                this.store().removeItem('languagemod');
+                            else
+                                this.store().setItem('languagemod', langBefore);
+                        }
+                    }
+                    catch (e) { }
             }
         }
         /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.

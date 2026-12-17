@@ -1015,6 +1015,7 @@ interface LmSettingsModule {
     clearHistory?: () => boolean;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
+    syncV2SaveLanguage?: (raw: string) => boolean;
     syncV2ResetStored?: (keys: readonly string[]) => boolean;
     syncV2SaveProfilePlan?: (plan: readonly LmProfileWrite[], explicit: boolean) => boolean;
     syncV2SaveScale?: (raw: string) => boolean;

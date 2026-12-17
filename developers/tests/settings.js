@@ -5448,6 +5448,45 @@ if (groups.on()) {
     const z = resetOpen();
     z.run('Settings.saveThemeSettings()');
     check('#301 theme default reconstruction does not restamp reset markers', J(meta(z.snap())) === J(meta(themeReset)));
+    const lang = resetOpen();
+    const beforeLang = lang.snap();
+    check('#301 first explicit language selection uses shared metadata while retaining the raw boot key', lang.run("lmSyncV2SaveLanguage('2')") === true && physical.getItem('languagemod') === '2' &&
+        lang.snap().sections['languagemod'] === '2' && meta(lang.snap()).rows['locale.language']?.value === '2' &&
+        !!meta(lang.snap()).rows['locale.language']?.stamp &&
+        J(meta(lang.snap()).rows['theme.mainColor']) === J(meta(beforeLang).rows['theme.mainColor']) &&
+        !Object.prototype.hasOwnProperty.call(JSON.parse(physical.getItem('lmStore') || '{}'), 'languagemod'));
+    const langBytes = physical.getItem('lmStore'), langVersion = meta(lang.snap()).rows['locale.language'];
+    check('#301 duplicate explicit choice does not restamp language; invalid raw values refused', lang.run("lmSyncV2SaveLanguage('2')") === true && lang.run("lmSyncV2SaveLanguage('17')") === false &&
+        lang.run("lmSyncV2SaveLanguage('el')") === false && physical.getItem('lmStore') === langBytes);
+    refuse = true;
+    const langFail = lang.run("lmSyncV2SaveLanguage('9')") === false;
+    refuse = false;
+    check('#301 failed language document write restores raw choice and leaves revisions unchanged', langFail && physical.getItem('languagemod') === '2' && physical.getItem('lmStore') === langBytes);
+    const langStale = resetOpen();
+    lang.run("lmSyncV2SaveLanguage('9')");
+    const langGerman = lang.snap();
+    langStale.set('customSkins', false);
+    langStale.save();
+    check('#301 stale gameplay tab preserves newer language and its independent revision', physical.getItem('languagemod') === '9' && meta(langStale.snap()).rows['locale.language']?.value === '9' &&
+        J(meta(langStale.snap()).rows['locale.language']) === J(meta(langGerman).rows['locale.language']) &&
+        (meta(langGerman).rows['locale.language']?.stamp?.[0] || 0) > (langVersion?.stamp?.[0] || 0));
+    const langBeforeRace = physical.getItem('lmStore');
+    onRefuse = () => physical.setItem('languagemod', '3');
+    refuse = true;
+    const langRace = lang.run("lmSyncV2SaveLanguage('4')") === false;
+    refuse = false;
+    onRefuse = undefined;
+    check('#301 language rollback never overwrites a different concurrent raw choice', langRace && physical.getItem('languagemod') === '3' && physical.getItem('lmStore') === langBeforeRace);
+    /* A legacy raw writer is not evidence of a newer versioned choice. */
+    const conflict = resetOpen();
+    conflict.set('fpsLimit', 90);
+    conflict.save();
+    check('#301 legacy language conflict is visible but does not block unrelated local saves or restamp the raw choice', conflict.run('lmSyncV2LanguageConflict(lmStore.syncV2Snapshot())') === true &&
+        settings(conflict.snap())['fpsLimit'] === 90 && physical.getItem('languagemod') === '3' &&
+        J(meta(conflict.snap()).rows['locale.language']) === J(meta(langGerman).rows['locale.language']));
+    check('#301 explicit selection resolves a conflicting raw language even when it matches the last versioned value', lang.run("lmSyncV2SaveLanguage('9')") === true && physical.getItem('languagemod') === '9' &&
+        lang.run('lmSyncV2LanguageConflict(lmStore.syncV2Snapshot())') === false &&
+        (meta(lang.snap()).rows['locale.language']?.stamp?.[0] || 0) > (meta(langGerman).rows['locale.language']?.stamp?.[0] || 0));
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

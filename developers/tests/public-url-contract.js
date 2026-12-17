@@ -5649,6 +5649,30 @@ check('#146 i18n runtime: LM-SOFT-LANG-01, LM-B87, LM-B88, LM-B89, LM-B90', () =
     const firstPosts = g.posts.length;
     g.api.setLang('en');
     assert.deepEqual([firstPosts, g.posts.length, JSON.stringify(g.posts[0])], [1, 1, JSON.stringify([{ type: 'lm-lang', lang: 1 }, 'https://expanding.land'])], 'LM-B88: a first explicit choice of the shown language is told once to the embedding window, a repeat is not');
+    /* #301: opt-in v2 owner receives explicit choices, not boot or legacy echoes.
+     * The raw key is still owned by the persistence adapter, never directly
+     * overwritten by the runtime when the adapter is installed. */
+    const versioned = make('languages/lm-i18n.js');
+    versioned.api.add('en', { 'x.hello': 'Hello' }, 'mod');
+    versioned.api.add('el', { 'x.hello': 'Geia' }, 'mod');
+    versioned.api.add('de', { 'x.hello': 'Hallo' }, 'mod');
+    const saves = [];
+    let allow = true, legacyPush = 0;
+    const langStorage = versioned.ctx['localStorage'];
+    versioned.ctx['LM'] = { settings: { syncV2SaveLanguage(n) { saves.push(n); if (!allow)
+                return false; langStorage.setItem('languagemod', n); return true; }, syncPushNow() { legacyPush++; } } };
+    assert.equal(versioned.api.setLang('en'), true, '#301 explicit choice of shown default reaches owner');
+    assert.deepEqual([saves.join(), langStorage.getItem('languagemod'), versioned.posts.length, legacyPush], ['1', '1', 0, 0]);
+    assert.equal(versioned.api.setLang('el'), true);
+    for (const fn of versioned.msg)
+        fn({ origin: 'https://expanding.land', source: versioned.parentWin, data: { type: 'lm-lang', lang: 9 } });
+    assert.deepEqual([saves.join(), versioned.api.lang(), langStorage.getItem('languagemod'), versioned.posts.length], ['1,2', 'el', '2', 0], '#301 legacy cross-window message cannot overwrite a versioned language choice');
+    allow = false;
+    assert.equal(versioned.api.setLang('de'), false);
+    assert.deepEqual([versioned.api.lang(), langStorage.getItem('languagemod')], ['el', '2'], '#301 refused durable choice does not change live language');
+    assert.equal(versioned.api.setLang('de', { _boot: true }), false);
+    assert.equal(versioned.api.setLang('en', { save: false }), true);
+    assert.deepEqual([saves.join(), versioned.api.lang(), langStorage.getItem('languagemod'), versioned.posts.length, legacyPush], ['1,2,9', 'en', '2', 0, 0], '#301 boot and display-only language updates do not stamp or publish a choice');
     /* LM-B87: a listener that switches on to German while Greek is applied: the later listeners hear German once
      * (de after el), not a second change de after en; Greek's callback (superseded) does not run */
     g.api.add('el', { 'x.hello': 'Geia' }, 'mod');

@@ -1702,9 +1702,42 @@ function lmSyncV2SaveProfilePlan(plan: readonly LmProfileWrite[], explicit: bool
     } catch (e) { }
     return false;
 }
+/* #301: raw language stays compatible with pre-store boot and the extension.
+ * A missing choice is not a browser default; only the selector creates an edit. */
+function lmSyncV2LanguagePolicy(): LmSyncStoragePolicy {
+    var fit = (k: string, value: string | null): boolean =>
+        k === 'locale.language' && typeof value === 'string' && /^(?:[1-9]|1[0-6])$/.test(value);
+    return { fit: fit, project: sections => {
+        var out: Record<string, string> = Object.create(null);
+        var raw = sections['languagemod'] ?? null;
+        if (fit('locale.language', raw)) out['locale.language'] = raw!;
+        return out;
+    } };
+}
+/* Transport must not export or acknowledge a stale language register. A raw
+ * value from an older page lacks provenance; an explicit choice resolves it. */
+function lmSyncV2LanguageConflict(snap: LmSyncStorageSnapshot): boolean {
+    if (snap.metadata === null) return false;
+    try {
+        var policy = lmSyncV2CompositePolicy(), rows = policy.project(snap.sections);
+        var meta = JSON.parse(snap.metadata) as LmSyncStorageMeta;
+        var state = window.lmStoreRules.syncV2.read(meta.state, policy.fit);
+        if (!state || !rows) return true;
+        var prior = state.rows['locale.language'];
+        return !!prior && prior.value !== rows['locale.language'];
+    } catch (e) { return true; }
+}
+function lmSyncV2SaveLanguage(raw: string): boolean {
+    var store = window.lmStore;
+    if (!store || !lmSyncV2LanguagePolicy().fit('locale.language', raw)) return false;
+    try {
+        var snap = store.syncV2Snapshot();
+        return !!snap && lmSyncV2CommitLocal(snap, { languagemod: raw }, ['locale.language']);
+    } catch (e) { return false; }
+}
 /* #301: all owners share one metadata document and logical counter. */
 function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
-    var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy(), lmSyncV2ProfileScalePolicy()];
+    var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy(), lmSyncV2ProfileScalePolicy(), lmSyncV2LanguagePolicy()];
     if (typeof lmSyncV2ThemePolicy === 'function') parts.push(lmSyncV2ThemePolicy());
     var defaults: Record<string, string> = Object.create(null);
     for (var p of parts) Object.assign(defaults, p.defaults);
@@ -1744,7 +1777,21 @@ function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string
             var bytes = window.crypto.getRandomValues(new Uint8Array(16));
             replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
         }
+        var priorLanguage = prior?.rows['locale.language'];
+        var resolvingLanguage = false;
+        if (priorLanguage && priorLanguage.value !== before['locale.language']) {
+            /* Do not stamp a legacy raw write as a local edit. Keep the old
+             * register for unrelated owners and expose the conflict to sync. */
+            if (priorLanguage.value === null) return false;
+            before = { ...before, 'locale.language': priorLanguage.value };
+            resolvingLanguage = Object.prototype.hasOwnProperty.call(updates, 'languagemod') && explicit.indexOf('locale.language') >= 0;
+            if (!resolvingLanguage) after = { ...after, 'locale.language': priorLanguage.value };
+        }
         var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit, legacyMaterialized, reset);
+        if (next && resolvingLanguage && next.rows['locale.language']?.stamp &&
+            JSON.stringify(next.rows['locale.language']) === JSON.stringify(priorLanguage)) {
+            next = core.edit(next, replica, { 'locale.language': after['locale.language']! }, policy.fit, undefined, ['locale.language']);
+        }
         return !!next && store.syncV2Commit(snap, updates, { v: 2, replica: replica, state: next }, policy, true);
     } catch (e) { return false; }
 }
