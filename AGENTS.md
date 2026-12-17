@@ -4,9 +4,9 @@
 
 These rules override older development-process guidance in linked documents, issue handoffs and agent rules.
 
-- Maintainability means less complexity, less waiting and fewer AI tokens. Prefer existing standard TypeScript, Node.js and Git tools.
+- Eliminate before optimising: question whether each tool, hook, cache, test or check is needed. Remove obsolete and duplicate work rather than making it faster. Prefer existing standard TypeScript, Node.js and Git tools; minimise code, waiting and AI tokens.
 - Do not introduce or expand Git hooks, mandatory checks, verification layers, governance, performance contracts, custom compiler caches, generators, CI workflows, dependencies or recurring documentation requirements without explicit owner approval.
-- Preserve the clean fast-forward path: retain verified committed outputs; rebuild only when integration or inconsistent inputs require it. Do not add compilation, tests or indexing to ordinary Git synchronisation. Keep commit and push processing minimal. Existing hooks must not be bypassed to hide failures; changes to their policy belong to the owner-approved simplification work.
+- Preserve the clean fast-forward path: retain verified committed outputs; rebuild only when integration or inconsistent inputs require it. Do not add compilation, tests or indexing to ordinary Git synchronisation. Remove redundant commit, push and message hooks in owner-approved simplification; keep each essential check at one appropriate stage. Do not bypass existing hooks to hide failures or replace removed checks with new infrastructure.
 - Do not require repository-wide knowledge regeneration, exhaustive audits or full suites for ordinary edits. Comprehensive verification and public catalog refresh belong to explicit verification or release work.
 - Do not create scripts, tests, policies or automation to enforce these restrictions. Do not start another infrastructure project in response to a feature request.
 - If extra infrastructure is genuinely necessary, first explain the concrete problem, simplest alternative, recurring time/token cost and benefit. Obtain explicit owner approval before implementing it.
@@ -34,7 +34,7 @@ These rules override older development-process guidance in linked documents, iss
 1. Make the smallest appropriate source change.
 2. Run the existing generator/build needed for the changed source. For registered classic TypeScript use `node developers/tools/build-typescript.js --write --changed HEAD`; for Node tools/tests use `node developers/tools/build-node-typescript.js --write --changed HEAD`. Use the applicable existing generator for other artifacts. The optional `node developers/tools/hooks.js prepare` can coordinate affected generators when useful.
 3. Run relevant existing functional tests and necessary type checking once per unchanged input. No runtime tests for documentation-only changes. Add a focused test for a concrete new behaviour or regression when needed; consolidate duplicates or obsolete tests without losing meaningful coverage. Do not run broad or synthetic infrastructure suites for unrelated edits.
-4. Review, stage and commit the source plus required generated outputs. Do not repeat checks already completed on identical inputs. Report failures honestly; fix real defects rather than hiding them.
+4. Review, stage and commit the source plus required generated outputs. Do not repeat successful checks on unchanged relevant inputs. Once required checks pass, commit and push; stop. Fix real failures rather than hiding them.
 
 Use [developers/tools/README.md](developers/tools/README.md), [developers/tests/README.md](developers/tests/README.md) and the affected area's README only when needed. The generated registry is `developers/tests/fixtures/generated.json`. Full independent verification and release steps are in [developers/RELEASE.md](developers/RELEASE.md); browser suites and public discovery-index refresh belong there unless specifically needed for the task.
 
