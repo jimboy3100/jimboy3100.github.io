@@ -5022,7 +5022,7 @@
     "it": ""
   },
   "game2.mbAcc.expired": {
-    "en": "expired: signs in again when a multibox player needs it",
+    "en": "expired",
     "el": "",
     "es": "",
     "bg": "",
@@ -6210,7 +6210,7 @@
     "it": ""
   },
   "game2.pacc.reauthTip": {
-    "en": "{0} did not sign this account in on its own (it asks for a click now and then): click the badge to sign in",
+    "en": "Click to sign in with {0}",
     "el": "",
     "es": "",
     "bg": "",

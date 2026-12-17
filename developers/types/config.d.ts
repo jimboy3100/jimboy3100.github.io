@@ -897,7 +897,14 @@ interface LmFbPicture { data?: { url?: string } | null; }
 interface LmGoogleIdProfile { picture?: string; given_name?: string; name?: string; family_name?: string; sub?: string; email?: string; exp?: number; }
 /* google.accounts.id: the credential callback's answer and a prompt notification */
 interface LmGisCredential { credential?: string; }
-interface LmGisPromptNote { isNotDisplayed?: () => boolean; isSkippedMoment?: () => boolean; isDismissedMoment?: () => boolean; }
+interface LmGisPromptNote {
+    isNotDisplayed?: () => boolean;
+    isSkippedMoment?: () => boolean;
+    isDismissedMoment?: () => boolean;
+    getNotDisplayedReason?: () => string;
+    getSkippedReason?: () => string;
+    getDismissedReason?: () => string;
+}
 /* gapi.auth2: a sign-in error and the GoogleUser currentUser.listen passes (Google's library) */
 interface LmGapiError { error?: string; }
 interface LmGapiUser { getAuthResponse(): { id_token: string }; getBasicProfile(): { getImageUrl(): string }; }

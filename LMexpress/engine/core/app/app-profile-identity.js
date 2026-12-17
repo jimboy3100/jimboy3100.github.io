@@ -94,8 +94,11 @@
                 profile.color = d.color;
             if (typeof this._lmProfileLabels === 'function')
                 this._lmProfileLabels(this.selectedProfile);
-            if (!stageOnly)
+            if (!stageOnly) {
                 this.saveSettings(profiles, 'ogarioPlayerProfiles');
+                if (typeof this._lmProfileAccBadges === 'function')
+                    this._lmProfileAccBadges();
+            }
         },
         /* Expanding Land: send clan tag to game server via opcode 203 (0xCB),
          * [203][UTF-8 tag bytes][0x00]; server stores it in player->clan_tag.

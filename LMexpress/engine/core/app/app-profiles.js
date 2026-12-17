@@ -975,45 +975,48 @@
                 css.textContent = '.lm-pacc{position:absolute;left:2px;bottom:2px;z-index:3;display:inline-flex;align-items:center;gap:2px;max-width:calc(100% - 4px);padding:1px 4px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);border:1px solid rgba(255,255,255,.3);color:#e8edf3;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}' +
                     '.lm-pacc:hover,.lm-pacc:focus-visible{border-color:currentColor;outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.35)}' +
                     '.lm-pacc .fa{font-size:10px}.lm-pacc-dot{width:6px;height:6px;border-radius:50%;background:#7a828c;flex:0 0 auto}' +
-                    '.lm-pacc-ok .lm-pacc-dot{background:#3ad16b}.lm-pacc-wait .lm-pacc-dot{background:#f0b429}.lm-pacc-bad .lm-pacc-dot{background:#ef4b4b}' +
+                    '.lm-pacc-ok .lm-pacc-dot{background:#3ad16b}.lm-pacc-bad .lm-pacc-dot{background:#ef4b4b}' +
                     '.lm-pacc-off{opacity:.8}.lm-pacc-mark{font-size:9px}';
                 (document.head || document.documentElement).appendChild(css);
             }
             var L = function (k, a) { return String(lmT(k, a)); };
+            var isEmpty = function (prof) {
+                if (typeof lmProfileUnused === 'function')
+                    return lmProfileUnused(prof);
+                return !!prof && typeof prof === 'object' && (!prof.skinURL || !String(prof.skinURL).trim()) &&
+                    (!prof.clanTag || !String(prof.clanTag).trim()) && (!prof.nick || !String(prof.nick).trim() || /^Profile #\d+$/.test(String(prof.nick).trim()));
+            };
             for (var i = 0; i < profiles.length; i++) {
                 var $a = $('#profile-' + i), $box = $a.length ? $a.closest('.skin-box') : $a;
                 if (!$box.length)
                     continue;
                 var v = view(i);
+                var bound = typeof window.lmMbPaccGet === 'function' ? !!window.lmMbPaccGet(i) : (v.policy === 'acc' || !!v.wantId);
+                if (!(v.slot >= 1) && !bound && isEmpty(profiles[i])) {
+                    var staleBadge = $box.find('.lm-pacc')[0];
+                    if (staleBadge && staleBadge.parentNode)
+                        staleBadge.parentNode.removeChild(staleBadge);
+                    continue;
+                }
                 var nameOf = window.lmMbPaccName;
-                /* #240 review PACC-R01: the letter is the profile's choice; green only for the account that plays
-                 * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
-                 * player held for its account is never green) */
-                /* PACC-R09: a Guest choice shows Guest also while P1 still plays its main login (said in the tooltip) */
-                // An active duplicate falls back to Guest, but its stored account remains
-                // selected in the same badge menu. An inactive card still shows its preference.
-                var guestNow = v.slot >= 1 && v.state === 'guest' && !v.acc;
-                var prov = guestNow ? '' : v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider;
-                var letter = prov === 'discord' ? 'D' : (prov === 'google' || prov === 'facebook') ? '' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
-                var p1Other = v.slot === 1 && v.policy !== 'auto' && (v.pending || v.policy === 'guest' || !v.acc || v.acc.id !== v.wantId);
-                var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other && !v.anon ? 'ok' : 'off';
+                var guestNow = (v.slot >= 1 && v.state === 'guest' && !v.acc) || (v.slot !== 1 && v.policy === 'guest');
+                var prov = guestNow ? '' : v.slot === 1 ? v.provider : v.policy === 'acc' ? v.wantProvider : '';
+                var letter = prov === 'discord' ? 'D' : (prov === 'google' || prov === 'facebook') ? '' : v.policy === 'guest' || v.slot !== 1 ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
+                var p1Other = v.slot === 1 && v.policy !== 'auto';
+                var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.state === 'signedIn' && !p1Other && !v.pending && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
-                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, v.wantProvider || 'google');
+                var who = v.slot === 1 ? (v.policy === 'guest' ? L('game2.pacc.guest') : L('game2.pacc.auto'))
+                    : v.policy === 'acc' ? nameOf(v.want, v.wantProvider || 'google') : L('game2.pacc.guest');
                 var parts = [who];
-                if (v.acc && (v.policy === 'auto' || v.pending))
+                if (v.acc && (v.slot === 1 || v.pending))
                     parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
-                else if (p1Other && v.provider && v.state === 'signedIn')
-                    parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider)]));
                 if (v.anon)
                     parts.push(L('game2.pacc.st.anon'));
                 parts.push(window.lmMbPaccStateText(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
                 if (v.pending)
                     parts.push(L('game2.pacc.st.pending'));
-                /* owner report 2026-12-15: why "sign-in needed" and what one click does (mb-login.js lmMbPaccNeedsClick) */
                 if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v))
                     parts.push(L('game2.pacc.reauthTip', [v.wantProvider === 'facebook' ? 'Facebook' : 'Google']));
-                if (p1Other && typeof legendmod !== 'undefined' && legendmod && legendmod.serverType !== 'agario')
-                    parts.push(L('game2.pacc.st.p1'));
                 var label = L('game2.pacc.badge', [parts.join(' · ')]);
                 var el = $box.find('.lm-pacc')[0];
                 if (!el) {
@@ -1097,8 +1100,6 @@
             finally {
                 this._lmMbWas = prevWas !== undefined ? prevWas : null;
             }
-            if ((slot === 1 || holder === 0) && typeof window.lmMbPaccMainApply === 'function')
-                window.lmMbPaccMainApply();
             if (defaultmapsettings.multiBoxShadow)
                 this.setProfileboxShadow();
             else
@@ -1162,8 +1163,6 @@
                 return false;
             var old = Array.isArray(this.mbSlots) && this.mbSlots.length ? this.mbSlots : [this.selectedProfile, this.selectedOldProfile];
             if (old[0] === idx) {
-                if (typeof window.lmMbPaccMainApply === 'function')
-                    window.lmMbPaccMainApply();
                 return true;
             }
             var nProf = profiles.length;
@@ -1219,8 +1218,6 @@
             finally {
                 this._lmMbWas = prevWas !== undefined ? prevWas : null;
             }
-            if (typeof window.lmMbPaccMainApply === 'function')
-                window.lmMbPaccMainApply();
             if (defaultmapsettings.multiBoxShadow)
                 this.setProfileboxShadow();
             else

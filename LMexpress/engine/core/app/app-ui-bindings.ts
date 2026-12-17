@@ -354,31 +354,49 @@
                 var line = function (text: string, bold?: boolean) {
                     $('<div></div>').css({ fontSize: '11px', fontWeight: bold ? 700 : 400, opacity: bold ? 1 : 0.8, padding: '1px 2px', overflowWrap: 'anywhere' }).text(text).appendTo($menu);
                 };
-                var button = function (text: string, active: boolean, act: () => void) {
-                    $('<button type="button" class="lm-mb-slot-btn" role="menuitem"></button>').css({ textAlign: 'left', color: '#e8edf3', fontWeight: active ? 700 : 400 })
-                        .toggleClass('active', active).attr('aria-checked', active ? 'true' : 'false').text((active ? '✓ ' : '') + text)
-                        .on('click', function (e2: LmJqEvent) { e2.preventDefault(); e2.stopPropagation(); act(); }).appendTo($menu);
+                var item = function (dotTone: 'ok' | 'bad' | 'off' | null, iconProv: string, text: string, statusText: string, active: boolean, act: () => void) {
+                    var cls = dotTone ? 'lm-mb-slot-btn lm-pacc-' + dotTone : 'lm-mb-slot-btn';
+                    var $btn = $('<button type="button" role="menuitem"></button>').addClass(cls)
+                        .css({ display: 'flex', alignItems: 'center', gap: '5px', textAlign: 'left', color: '#e8edf3', fontWeight: active ? 700 : 400 })
+                        .toggleClass('active', active).attr('aria-checked', active ? 'true' : 'false');
+                    if (dotTone) $('<span class="lm-pacc-dot" aria-hidden="true"></span>').appendTo($btn);
+                    if (iconProv === 'google' || iconProv === 'facebook') $('<i aria-hidden="true"></i>').addClass('fa fa-' + iconProv).appendTo($btn);
+                    $('<span></span>').css({ flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }).text((active ? '✓ ' : '') + text).appendTo($btn);
+                    if (statusText) $('<span></span>').css({ fontSize: '10px', opacity: 0.78, whiteSpace: 'nowrap' }).text(statusText).appendTo($btn);
+                    $btn.on('click', function (e2: LmJqEvent) { e2.preventDefault(); e2.stopPropagation(); act(); }).appendTo($menu);
                 };
                 var fill = function () {
                     $menu.empty();
                     var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
                     var vGen = v.unit ? v.unit.connectionGeneration : -1;
-                    line(L('game2.pacc.menu', [pName]), true);
-                    line(badge.getAttribute('aria-label') || '');
-                    if (v.slot === 1 && typeof legendmod !== 'undefined' && legendmod && legendmod.serverType !== 'agario') line(L('game2.pacc.st.p1'));
-                    var choose = function (val: LmMbProfAcc | null, what: string) {
-                        /* a player that plays this profile now (P2-P6): asked first, taken at its next login */
+                    line(L('game2.pacc.menu', [pName + (v.slot ? ' (P' + v.slot + ')' : '')]), true);
+                    var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
+                    var isEl = !!(gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland'));
+                    var choose = function (val: LmMbProfAcc | null, what: string, reauthProv?: 'google' | 'facebook', reauthId?: string) {
+                        var now0 = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
+                        var staleNow = typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now0.slot !== v.slot ||
+                            now0.unit !== v.unit || (!!v.unit && v.unit.connectionGeneration !== vGen);
+                        if (reauthProv && reauthId && v.wantId === reauthId) {
+                            closeAccMenu();
+                            if (staleNow) {
+                                if (typeof toastr !== 'undefined' && toastr) toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.stale'));
+                                if (badge.isConnected) badge.focus();
+                                return;
+                            }
+                            if (typeof lmMbAccAdd === 'function') lmMbAccAdd(reauthProv, reauthId);
+                            return;
+                        }
                         if (v.slot >= 2) {
                             $menu.empty();
                             line(L('game2.pacc.confirm', ['P' + v.slot, what]), true);
-                            button(L('game2.pacc.confirmYes'), false, function () { done(val); });
-                            button(L('game2.pacc.cancel'), false, function () { fill(); });
+                            item(null, '', L('game2.pacc.confirmYes'), '', false, function () { done(val, reauthProv, reauthId); });
+                            item(null, '', L('game2.pacc.cancel'), '', false, function () { fill(); });
                             ($menu.find('button')[0] as HTMLElement | undefined)?.focus();
                             return;
                         }
-                        done(val);
+                        done(val, reauthProv, reauthId);
                     };
-                    var done = function (val: LmMbProfAcc | null) {
+                    var done = function (val: LmMbProfAcc | null, reauthProv?: 'google' | 'facebook', reauthId?: string) {
                         closeAccMenu();
                         var now = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
                         if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now.slot !== v.slot ||
@@ -389,50 +407,68 @@
                         }
                         var ok = typeof window.lmMbPaccSet === 'function' && (window.lmMbPaccSet as (i: number, x: LmMbProfAcc | null) => boolean)(idx, val);
                         if (!ok && typeof toastr !== 'undefined' && toastr) toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.notSaved'));
-                        badge.focus();
+                        if (ok && reauthProv && reauthId && typeof lmMbAccAdd === 'function') lmMbAccAdd(reauthProv, reauthId);
+                        else badge.focus();
                     };
-                    button(L('game2.pacc.auto'), v.policy === 'auto', function () { choose(null, L('game2.pacc.auto')); });
-                    button(L('game2.pacc.guest'), v.policy === 'guest', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
-                    var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
-                    /* #240 owner 7686664473, review 7707592464: the menu offers the game's own login options. The saved
-                     * accounts (Google / Facebook) sign in on Agar.io only (lmMbPaccLogin); on Expanding Land P1 signs in
-                     * with Google or Discord in the main menu: there the menu offers Automatic and Guest, says so, and a
-                     * profile given an Agar.io account keeps it (no binding changed or read across games) until the user
-                     * chooses. The account list and its add buttons stay on Agar.io and in Settings > MultiBox. */
-                    var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
-                    if (gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland')) {
-                        line(L('game2.pacc.elGame'));
-                        if (mineId) line(L('game2.pacc.elChoose'), true);
-                    } else {
-                        var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId;
-                        accs.forEach(function (a) {
-                            var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
-                            var st = user ? L('game2.mbAcc.inUse', [user]) : typeof lmMbAccValid === 'function' && lmMbAccValid(a, Date.now()) ? L('game2.mbAcc.free') : L('game2.mbAcc.expired');
-                            var text = (a.provider === 'google' ? 'G ' : 'F ') + nameOf(a, a.provider) + ' · ' + st;
-                            button(text, a.id === (given || mineId), function () { choose({ k: 'acc', id: a.id }, nameOf(a, a.provider)); });
-                        });
-                        /* an account given that the bank no longer has: shown as removed until another choice */
-                        if (mineId && !accs.some(function (a) { return a.id === mineId; })) line(L('game2.pacc.st.missing'));
-                        if (typeof lmMbAccAdd === 'function') {
-                            var add = function (prov: 'google' | 'facebook', want?: string) { closeAccMenu(); lmMbAccAdd(prov, want); };
-                            /* signs in again the account the profile names (#240 review PACC-R05: another account's
-                             * answer is said as such and the profile keeps its own) */
-                            if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing' || (v.state === 'held' && v.held !== 'inUse')) && v.wantProvider) {
-                                var rp: 'google' | 'facebook' = v.wantProvider, rid = v.wantId;
-                                button(L('game2.pacc.reauth'), false, function () { add(rp, rid); });
-                            }
-                            button(L('game2.mbAcc.addGoogle'), false, function () { add('google'); });
-                            button(L('game2.mbAcc.addFacebook'), false, function () { add('facebook'); });
+                    if (v.slot === 1) {
+                        /* #290: P1 / single player selector has only Automatic (Home HUD main login) and Guest, never secondary accounts or Add buttons */
+                        if (isEl) {
+                            line(L('game2.pacc.elGame'));
+                        } else {
+                            var mainDot: 'ok' | 'off' = v.policy === 'auto' && v.state === 'signedIn' && !v.pending && !v.anon ? 'ok' : 'off';
+                            var mainStatus = v.policy === 'auto' && (v.state === 'signedIn' || v.state === 'connecting') ? (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state) : '';
+                            var chooseMain = function (mode: 'auto' | 'guest') {
+                                closeAccMenu();
+                                var nowMain = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
+                                if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || nowMain.slot !== 1) {
+                                    if (typeof toastr !== 'undefined' && toastr) toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.stale'));
+                                    if (badge.isConnected) badge.focus();
+                                    return;
+                                }
+                                if (typeof window.lmMbPaccMainSet === 'function') window.lmMbPaccMainSet(mode);
+                                if (badge.isConnected) badge.focus();
+                            };
+                            item(mainDot, v.policy === 'auto' ? v.provider : '', L('game2.pacc.auto'), mainStatus, v.policy === 'auto', function () { chooseMain('auto'); });
+                            item('off', '', L('game2.pacc.guest'), '', v.policy === 'guest', function () { chooseMain('guest'); });
                         }
+                        return;
                     }
-                    var prof = window.LM && window.LM.profile;
-                    if (prof && typeof prof.inspect === 'function') {
-                        var inspect = prof.inspect;
-                        button(L('game2.pacc.view'), false, function () {
-                            closeAccMenu();
-                            inspect(idx);
-                            $('a[href="#profile"]').trigger('click');
+                    if (isEl) {
+                        item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
+                        var mineEl = getB(idx);
+                        line(L('game2.pacc.elGame'));
+                        if (mineEl && mineEl.k === 'acc') line(L('game2.pacc.elChoose'), true);
+                        return;
+                    }
+                    item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
+                    var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
+                    var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId, nowMs = Date.now();
+                    var rawAliases = accs.map(function (a) { return nameOf(a, a.provider); });
+                    var aliasCounts: Record<string, number> = {};
+                    for (var ai = 0; ai < accs.length; ai++) {
+                        var ak = accs[ai]!.provider + '\0' + rawAliases[ai];
+                        aliasCounts[ak] = (aliasCounts[ak] || 0) + 1;
+                    }
+                    var aliasSeen: Record<string, number> = {};
+                    accs.forEach(function (a, aIdx) {
+                        var ak = a.provider + '\0' + rawAliases[aIdx];
+                        var ord = aliasCounts[ak] > 1 ? (aliasSeen[ak] = (aliasSeen[ak] || 0) + 1) : 0;
+                        var alias = ord ? rawAliases[aIdx] + ' (' + ord + ')' : rawAliases[aIdx];
+                        var sess = typeof window.lmMbAccSessionState === 'function' ? window.lmMbAccSessionState(a) : (typeof lmMbAccValid === 'function' && lmMbAccValid(a, nowMs) && !a.failAt ? 'inactive' : 'failed');
+                        var dot: 'ok' | 'bad' | 'off' = sess === 'confirmed' ? 'ok' : sess === 'failed' ? 'bad' : 'off';
+                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
+                        var st = user ? (sess === 'confirmed' ? L('game2.pacc.st.signedIn') + ' (' + user + ')' : L('game2.mbAcc.inUse', [user]))
+                            : sess === 'failed' ? L('game2.mbAcc.expired') : L('game2.mbAcc.free');
+                        var needReauth = sess === 'failed' || (a.id === (given || mineId) && (v.state === 'reauth' || (v.state === 'held' && v.held !== 'inUse')));
+                        item(dot, a.provider, alias, st, a.id === (given || mineId), function () {
+                            choose({ k: 'acc', id: a.id }, alias, needReauth ? a.provider : undefined, needReauth ? a.id : undefined);
                         });
+                    });
+                    if (mineId && !accs.some(function (a) { return a.id === mineId; })) line(L('game2.pacc.st.missing'));
+                    if (typeof lmMbAccAdd === 'function') {
+                        var add = function (prov: 'google' | 'facebook', want?: string) { closeAccMenu(); lmMbAccAdd(prov, want); };
+                        item(null, 'facebook', L('game2.mbAcc.addFacebook'), '', false, function () { add('facebook'); });
+                        item(null, 'google', L('game2.mbAcc.addGoogle'), '', false, function () { add('google'); });
                     }
                 };
                 fill();

@@ -725,7 +725,7 @@
                 /** @param {LmGapiError | null | undefined} err */
                 function (err: LmGapiError | null | undefined) {
                     var liveGapiGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                    var code = err && err.error;
+                    var rawCode = err && err.error ? String(err.error) : "";
                     var mreq = gapiMultiReq;
                     if (mreq && liveGapiGen !== gapiMultiGen) {
                         return;
@@ -742,17 +742,27 @@
                         self.updateStorage();
                     }
                     if (!mreq) gapiPrevLogin = null;
-                    /* #264 DCE-03: a real failure (not a popup the player closed or a refusal of the player) */
-                    if (code !== "popup_closed_by_user" && code !== "access_denied" && typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "google", undefined, {
+                    var reason = rawCode === "popup_closed_by_user" || rawCode === "access_denied" ? "cancelled"
+                        : rawCode === "popup_blocked_by_browser" ? "popup-blocked"
+                        : rawCode === "idpiframe_initialization_failed" ? "iframe-init"
+                        : /cookie/i.test(rawCode) ? "cookies-disabled"
+                        : /token|expired/i.test(rawCode) ? "token-expired"
+                        : /network|fetch|offline|timeout/i.test(rawCode) ? "network"
+                        : "other";
+                    /* #264 DCE-03 / #290: classify real failures accurately without claiming popups/cookies without evidence */
+                    if (reason !== "cancelled" && typeof window.lmDiagCode === "function") window.lmDiagCode("login.failed", "google", undefined, {
                         stage: 'login', outcome: 'google', obj: 'account',
                         provider: 'google',
-                        errReason: code === 'popup_blocked_by_browser' ? 'popup-blocked' : code === 'idpiframe_initialization_failed' ? 'iframe-init' : /network/i.test(String(code || '')) ? 'network' : /cookie/i.test(String(code || '')) ? 'cookies-disabled' : 'other',
+                        errReason: reason,
                         vis: typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'
                     });
                     if (window.toastr) {
-                        toastr.error(code === "popup_closed_by_user"
-                            ? _lmMT("misc.login.googleCancelled", "Google sign-in was cancelled.")
-                            : _lmMT("misc.login.googleFailed", "Google sign-in failed. Allow popups and third-party cookies for this site, then try again."));
+                        if (reason === "cancelled") toastr.error(_lmMT("misc.login.googleCancelled", "Google sign-in was cancelled."));
+                        else if (reason === "popup-blocked") toastr.error(_lmMT("misc.login.googlePopupBlocked", "Google sign-in popup was blocked by your browser. Allow popups for this site and try again."));
+                        else if (reason === "iframe-init" || reason === "cookies-disabled") toastr.error(_lmMT("misc.login.googleInitFailed", "Google sign-in could not start. Check privacy or cookie settings for this site and try again."));
+                        else if (reason === "token-expired") toastr.error(_lmMT("misc.login.googleExpired", "Google sign-in expired. Please try again."));
+                        else if (reason === "network") toastr.error(_lmMT("misc.login.googleNetwork", "Google sign-in failed due to a network error. Please try again."));
+                        else toastr.error(_lmMT("misc.login.googleFailed", "Google sign-in failed. Please try again."));
                     }
             });
 
@@ -897,6 +907,7 @@
         paccMainActiveId = '';
         paccMainActiveRev = undefined;
         paccMainBlockedPlay = false;
+        if (typeof window.lmMbPaccMainReset === 'function') window.lmMbPaccMainReset();
     }
     // Removing a saved account must not resurrect its earlier Auto snapshot. The current
     // connection still owns its login; this only changes the future Auto choice.
@@ -925,7 +936,7 @@
         if (!app || typeof app._lmQuickStart !== 'function' || typeof app._lmQuickCancel !== 'function') return null;
         var old = app._lmQuickReq;
         if (old && old.profileLogin && old.target === lm && old.generation === generation && app._lmQuickValid(old)) return old;
-        var now = Date.now(), b = lmMbPaccGet(idx);
+        var now = Date.now(), p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
         if (old && (old.target !== lm || old.deadline <= now || old.profileLogin)) old = null;
         var r: LmQuickRequest = {
             id: app._lmQuickSeq = (app._lmQuickSeq || 0) + 1,
@@ -933,7 +944,7 @@
             generation: generation, life: +lm._lmLife || 0, sourceUrl: ws,
             pendingConnect: pending, phase: pending ? 'waiting-connection' : 'waiting-ready',
             startedAt: now, deadline: old ? Math.min(old.deadline, now + 15000) : now + 15000,
-            profileLogin: { idx: idx, binding: b ? b.k === 'acc' ? 'acc:' + b.id : 'guest' : 'auto',
+            profileLogin: { idx: idx, binding: p1Mode,
                 auth: master.authGeneration || 0, account: lmMbAccMainId(),
                 selection: typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.selectCount || 0 : 0,
                 background: !!app._lmBackgroundPlayDispatch, auto: !!app._lmAutoRespDispatch,
@@ -979,8 +990,9 @@
         }
         var idx = lmMbProfileIdx(lm);
         if (idx < 0) return false;
-        var b = lmMbPaccGet(idx), base = paccMainBase;
-        if (!b && base === undefined) return false;
+        var p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
+        var base = paccMainBase;
+        if (p1Mode !== 'guest' && base === undefined) return false;
         // Never retire a live cell or a Play already on its way because a profile was browsed.
         if (!fromPlay && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
             typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight()) return false;
@@ -988,19 +1000,19 @@
         var current = paccMainCredential(), next: PaccMainCredential | null = null;
         // Unknown current identity is not a safe candidate for a profile-driven transfer.
         if ((master.accessToken || lm.loginConfirmed) && !current) return false;
-        if (b && b.k === 'acc') {
-            next = current && current.id === b.id ? current : paccMainBank(b.id);
-        } else if (!b && base) {
+        if (p1Mode === 'auto' && base) {
             // An existing bank record is authoritative, including its invalidation.
             // Only a genuinely unbanked main login may use the retained snapshot.
             next = paccMainBank(base.id) || (!base.banked && !lmMbAccById(base.id) && base.exp - LM_MB_ACC_SKEW > Date.now() ? base : null);
+        } else if (p1Mode === 'auto') {
+            next = current;
         }
         // The saved assignment survives a Guest fallback. Do not displace any live owner.
         if (next && lmMbAccSecondaryUser(next.id)) next = null;
         var sentId = lmMbAccMainSentId();
         if ((current ? current.id : '') === (next ? next.id : '') &&
             ((!lm.accessTokenSent && !lm.loginConfirmed && !sentId) || sentId === (next ? next.id : ''))) {
-            if (!b && (next || base === null)) paccMainForget();
+            if (p1Mode === 'auto' && (next || base === null)) paccMainForget();
             return false;
         }
         // A pending login owns its callbacks; retry the profile choice at the next safe
@@ -1052,7 +1064,7 @@
             }
             paccMainActiveId = next ? next.id : '';
             paccMainActiveRev = next ? lmMbAccById(next.id)?.rev : undefined;
-            if (!b && (next || base === null)) { paccMainBase = undefined; paccMainActiveId = ''; paccMainActiveRev = undefined; }
+            if (p1Mode === 'auto' && (next || base === null)) { paccMainBase = undefined; paccMainActiveId = ''; paccMainActiveRev = undefined; }
             // The core's close-wait can finish before the native socket actually closes.
             // Keep the retiring identity reserved until real closure, not just a generation change.
             if (sentId && lm.socket && lm.socket.readyState < 3) paccMainRetiring = { socket: lm.socket, id: sentId };

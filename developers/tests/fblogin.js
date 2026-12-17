@@ -222,6 +222,7 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const ws = 'wss://arena.agar.io', sockets = [{ readyState: 1 }];
     const connections = [];
     let binding = { k: 'acc', id: 'g:b' };
+    let p1Mode = 'auto';
     let otherOwns = true, carry = 'keep', resets = 0;
     const account = { id: 'g:b', provider: 'google', name: 'B', token: 'jwt.b', exp: 4.6e6, rev: 1 };
     let baseBank = null;
@@ -239,6 +240,8 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         lmMbAccSecondaryUser: (id) => id === account.id && otherOwns ? 'P2' : '',
         lmMbProfileIdx: () => 0,
         lmMbPaccGet: () => binding,
+        lmMbPaccMainMode: () => p1Mode,
+        lmMbPaccMainReset: () => { p1Mode = 'auto'; },
         lmMbUnits: () => [{}],
         LM_MB_ACC_OLD_AGE: 2700000, LM_MB_ACC_SKEW: 120000,
         _clearAccountDomainRuntime: () => { resets++; p.s['loggedIn'] = false; },
@@ -267,7 +270,10 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     };
     p.sent.length = 0;
     const storageBefore = JSON.stringify(p.stored());
+    // #290: assigning a secondary profile ({ k: 'acc', id: 'g:b' }) to P1 never adopts its secondary account or reconnects P1.
+    const secondaryIgnored = !apply() && connections.length === 0 && m.accessToken === 'base-fb';
     lm['play'] = true;
+    p1Mode = 'guest';
     const living = !apply() && connections.length === 0 && m.accessToken === 'base-fb';
     lm['play'] = false;
     carry = 'move';
@@ -278,32 +284,38 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const waiting = m.setNick() === false && call(p, 'lmMbPaccMainChanging') === true && connections.length === 1;
     ready();
     const released = call(p, 'lmMbPaccMainRetiringId') === '' && p.sent.length === 0;
-    check('Profile P1 transition: live cell and unsafe carry stay untouched; occupied account becomes Guest, retiring account stays reserved, Play waits without another reconnect', living && unsafe && guest && waiting && released, JSON.stringify({ living, unsafe, guest, waiting, released, connections: connections.length }));
-    otherOwns = false;
-    const chosen = apply() && Number(connections.length) === 2 && m.accessToken === 'jwt.b' && p.sent.length === 0 && hello(p) === '0';
-    // Browsing another card while this socket opens is a pending choice, not a second connection.
-    binding = null;
+    check('Profile P1 transition (#290): secondary binding leaves P1 untouched; live cell and unsafe carry stay untouched; explicit P1 Guest preserves store, retires main id, and Play waits without extra reconnect', secondaryIgnored && living && unsafe && guest && waiting && released && JSON.stringify(p.stored()) === storageBefore, JSON.stringify({ secondaryIgnored, living, unsafe, guest, waiting, released, connections: connections.length }));
+    // Switching back to Automatic restores the original Facebook login without adopting secondary bindings.
+    p1Mode = 'auto';
+    const auto = apply() && Number(connections.length) === 2 && m.accessToken === 'base-fb' && p.sent.length === 0;
+    // Browsing another card while P1 Automatic is already settled does nothing.
     const rapid = apply() && Number(connections.length) === 2;
     ready();
-    const bSent = p.sent.join() === 'jwt.b';
-    const auto = apply() && Number(connections.length) === 3 && m.accessToken === 'base-fb' && p.sent.join() === 'jwt.b';
+    const baseRestored = p.sent.join() === 'base-fb';
+    check('Profile P1 transition (#290): P1 Automatic restores the original main Facebook login without rewriting saved preference or adopting secondary account bindings', auto && rapid && baseRestored && JSON.stringify(p.stored()) === storageBefore && connections.every((c) => c.url === ws) && resets === 2, JSON.stringify({ auto, rapid, baseRestored, resets, connections: connections.length }));
+    p1Mode = 'guest';
+    const againGuest = apply();
     ready();
-    check('Profile P1 transition: free assigned Google account uses its own token only on new socket; Auto restores the original Facebook login without rewriting the saved preference', chosen && rapid && bSent && auto && p.sent.join() === 'jwt.b,base-fb' &&
-        JSON.stringify(p.stored()) === storageBefore && connections.every((c) => c.url === ws) && resets === 3, JSON.stringify({ chosen, rapid, bSent, auto, resets, connections: connections.length }));
-    binding = { k: 'acc', id: 'g:b' };
-    const again = apply();
+    baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 0, rev: 2 };
+    p1Mode = 'auto';
+    const invalidGuest = !apply() && m.accessToken === null;
     ready();
-    const beforeRefusal = connections.length;
-    m._lmRefusedLogout(11);
-    const refused = m.accessToken === null && account.exp === 0 && hello(p) === '0' && JSON.stringify(p.stored()) === storageBefore;
-    lm['loginConfirmed'] = false;
-    lm['accessTokenSent'] = false;
-    lm['_lmAuthAccountId'] = '';
-    const noLoop = !apply() && connections.length === beforeRefusal;
-    binding = null;
-    const restore = apply() && m.accessToken === 'base-fb';
+    check('Profile P1 Auto: an invalidated bank account cannot be restored from an older retained credential', againGuest && invalidGuest && m.accessToken === null && hello(p) === '0');
+    // A real renewed bank record is usable. Explicit removal invalidates only the future Auto choice, not a live socket.
+    baseBank.exp = 4.6e6;
+    const renewed = apply() && m.accessToken === 'base-fb';
     ready();
-    check('Profile P1 transition: refused temporary credential falls back to Guest without erasing Auto, cannot immediately resend, and Auto can restore the original account', again && refused && noLoop && restore && JSON.stringify(p.stored()) === storageBefore, JSON.stringify({ again, refused, noLoop, restore }));
+    p1Mode = 'guest';
+    const tempGuest = apply() && m.accessToken === null;
+    ready();
+    const beforeRemove = connections.length;
+    baseBank = null;
+    if (typeof p.s['lmMbPaccMainRemoved'] === 'function')
+        call(p, 'lmMbPaccMainRemoved', 'f:42');
+    const untouched = connections.length === beforeRemove && m.accessToken === null;
+    p1Mode = 'auto';
+    const removedGuest = !apply() && m.accessToken === null;
+    check('Profile P1 Auto: removal preserves current session and cannot revive the removed saved login', renewed && tempGuest && untouched && removedGuest && m.accessToken === null);
     const app = { _lmBackgroundPlayDispatch: true };
     const reg = { selectCount: 9, selectWhy: 'switch-respawn', noteP1Focus() { focusMarks++; }, clearP1Focus() { focusMarks = 0; } };
     let spawns = 0, onPlays = 0, focusMarks = 0, solo = false;
@@ -334,76 +346,54 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
         send(token); };
     lm['_lmSpawnReady'] = () => lm['isSocketOpen']() && !!lm['clientKey'];
     lm['_lmLife'] = 1;
-    account.exp = 4.6e6;
-    binding = { k: 'acc', id: 'g:b' };
+    // Restore main base-fb session for deferred-Play P1 Guest -> Automatic tests
+    baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 4.6e6, rev: 3 };
+    m.doLoginWithFB('base-fb', 3600, '42', true);
+    ready();
+    p1Mode = 'guest';
     const deferred = m.setNick() === false && !!app._lmQuickReq && spawns === 0;
     const joined = m.setNick() === false && spawns === 0;
     ready();
-    lm['loginConfirmed'] = false;
-    app._lmQuickWake(lm);
-    const beforeConfirm = spawns === 0 && !!app._lmQuickReq;
-    lm['loginConfirmed'] = true;
-    app._lmQuickWake(lm);
     app._lmQuickWake(lm);
     const exactlyOnce = Number(spawns) === 1 && onPlays === 1 && focusMarks === 1;
     lm['play'] = true;
     lm['_lmLife'] = 2;
     app._lmQuickNotifySpawn(lm);
     const settled = !app._lmQuickReq;
-    check('Profile P1 continuation: explicit Tab/Play with Quick Respawn disabled waits for confirmed login, joins duplicate presses and spawns exactly once with the survivor focus mark', deferred && joined && beforeConfirm && exactlyOnce && settled, JSON.stringify({ deferred, joined, beforeConfirm, exactlyOnce, settled, spawns, focusMarks, onPlays }));
+    check('Profile P1 continuation: explicit Tab/Play with Quick Respawn disabled waits for Guest transition, joins duplicate presses and spawns exactly once with the survivor focus mark', deferred && joined && exactlyOnce && settled, JSON.stringify({ deferred, joined, exactlyOnce, settled, spawns, focusMarks, onPlays }));
     lm['play'] = false;
-    binding = null;
+    p1Mode = 'auto';
     app._lmBackgroundPlayDispatch = false;
     solo = true;
     const soloPlanned = m.setNick() === false && !!app._lmQuickReq;
     ready();
+    lm['loginConfirmed'] = false;
+    app._lmQuickWake(lm);
+    const beforeConfirm = spawns === 1 && !!app._lmQuickReq;
+    lm['loginConfirmed'] = true;
     app._lmQuickWake(lm);
     const soloOnce = Number(spawns) === 2 && onPlays === 2;
     lm['play'] = true;
     lm['_lmLife'] = 3;
     app._lmQuickNotifySpawn(lm);
-    check('Profile P1 continuation: solo reconnect automatic session focus reset preserves the user Play', soloPlanned && soloOnce && !app._lmQuickReq, JSON.stringify({ soloPlanned, soloOnce, spawns }));
+    check('Profile P1 continuation: solo Automatic restore waits for confirmed login and preserves user Play', soloPlanned && beforeConfirm && soloOnce && !app._lmQuickReq, JSON.stringify({ soloPlanned, beforeConfirm, soloOnce, spawns }));
     lm['play'] = false;
-    binding = { k: 'acc', id: 'g:b' };
+    p1Mode = 'guest';
     const stalePlanned = m.setNick() === false && !!app._lmQuickReq;
-    binding = null;
+    p1Mode = 'auto';
     ready();
     app._lmQuickWake(lm);
     const staleCancelled = !app._lmQuickReq && Number(spawns) === 2;
-    check('Profile P1 continuation: a newer profile policy cancels the queued Play before spawn', stalePlanned && staleCancelled);
-    // Return to the original login, then create a fresh deferred request.
+    check('Profile P1 continuation: a newer P1 mode change cancels the queued Play before spawn', stalePlanned && staleCancelled);
     apply();
     ready();
-    binding = { k: 'acc', id: 'g:b' };
+    p1Mode = 'guest';
     const focusPlanned = m.setNick() === false && !!app._lmQuickReq;
     reg.selectWhy = 'switch';
     reg.selectCount++;
     ready();
     app._lmQuickWake(lm);
     check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
-    // Auto's original snapshot must not override a newer bank invalidation.
-    baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 0, rev: 2 };
-    binding = null;
-    const invalidGuest = apply() && m.accessToken === null;
-    ready();
-    check('Profile P1 Auto: an invalidated bank account cannot be restored from an older retained credential', invalidGuest && m.accessToken === null && hello(p) === '0');
-    // A real renewed bank record is usable. Explicit removal invalidates only the
-    // future Auto choice, not a live socket or an unrelated assigned account.
-    baseBank.exp = 4.6e6;
-    const renewed = apply() && m.accessToken === 'base-fb';
-    ready();
-    binding = { k: 'acc', id: 'g:b' };
-    const temporary = apply() && m.accessToken === 'jwt.b';
-    ready();
-    const beforeRemove = connections.length;
-    baseBank = null;
-    if (typeof p.s['lmMbPaccMainRemoved'] === 'function')
-        call(p, 'lmMbPaccMainRemoved', 'f:42');
-    const untouched = connections.length === beforeRemove && m.accessToken === 'jwt.b' && lm['loginConfirmed'] === true;
-    binding = null;
-    const removedGuest = apply() && m.accessToken === null;
-    ready();
-    check('Profile P1 Auto: removal does not disconnect the current account and cannot revive the removed saved login', renewed && temporary && untouched && removedGuest && m.accessToken === null);
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */
@@ -861,6 +851,31 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     q.advance(15000);
     check('9d. agar.io, a saved Google login whose silent sign-in gave no token: the login buttons come back after 15 s with one notice; a Google login in time keeps the menu', shownAtLoad === '1' && hello(p) === '0' && again === 1 && p.toasts.filter((t) => /googleAgain/.test(t.msg)).length === 1 && !warned(p, /blocked/i) &&
         hello(q) === '1' && !q.toasts.some((t) => /googleAgain/.test(t.msg)) && q.m().context === 'google', JSON.stringify({ shownAtLoad, hello: hello(p), again, toasts: p.toasts, q: hello(q), qToasts: q.toasts }));
+}
+{
+    /* #290: Google sign-in failure toasts distinguish cancellation, blocked popup, init/cookie, expiry, network, and generic failure */
+    let onFail = null;
+    const gErrPage = () => {
+        const p = page({ fb: 'none' });
+        const doc = p.s['document'];
+        const origGet = doc.getElementById;
+        const gBtn = { id: 'gplusLogin', addEventListener() { }, style: {} };
+        doc.getElementById = (id) => id === 'gplusLogin' ? gBtn : origGet(id);
+        const auth = { attachClickHandler(_b, _o, _ok, fail) { onFail = fail; }, currentUser: { listen() { }, get() { } }, isSignedIn: { get: () => false }, signIn() { return null; }, signOut() { } };
+        p.s['gapi'] = { load: (_n, cb) => { cb(); }, auth2: { init: () => auth } };
+        call(p, 'gapiAsyncInit');
+        return p;
+    };
+    const ep = gErrPage();
+    const fire = (error) => { if (onFail)
+        onFail({ error }); return (ep.toasts[ep.toasts.length - 1] || {}).msg || ''; };
+    const mCancel1 = fire('popup_closed_by_user'), mCancel2 = fire('access_denied');
+    const mPopup = fire('popup_blocked_by_browser'), mInit = fire('idpiframe_initialization_failed');
+    const mExp = fire('token_expired'), mNet = fire('network_error'), mOther = fire('unknown_provider_err');
+    check('9e. (#290) Google sign-in failures distinguish cancelled, popup-blocked, init, expiry, network, and generic without false popup/cookie claims', /googleCancelled/.test(mCancel1) && /googleCancelled/.test(mCancel2) &&
+        /googlePopupBlocked/.test(mPopup) && /googleInitFailed/.test(mInit) &&
+        /googleExpired/.test(mExp) && /googleNetwork/.test(mNet) &&
+        /googleFailed/.test(mOther) && !/third-party cookies/i.test(mOther), JSON.stringify({ mCancel1, mCancel2, mPopup, mInit, mExp, mNet, mOther }));
 }
 /* 10. (#130) The UID ban list: the real modules/server/snez-api.js, modules/admin/ban-system.js and
  * LMexpress/bannedUID.js against a stub page (a small element tree, localStorage, toasts) and a stub

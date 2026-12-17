@@ -86,12 +86,12 @@
             if ((!p || p.quick) && (typeof defaultmapsettings === 'undefined' || defaultmapsettings.quickResp !== true))
                 return false;
             if (p) {
+                var p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
                 if (!window.master || (window.master.authGeneration || 0) !== p.auth ||
                     typeof lmMbProfileIdx !== 'function' || lmMbProfileIdx(r.target) !== p.idx ||
-                    typeof lmMbPaccGet !== 'function' || typeof lmMbAccMainId !== 'function' || lmMbAccMainId() !== p.account)
+                    typeof lmMbAccMainId !== 'function' || lmMbAccMainId() !== p.account)
                     return false;
-                var b = lmMbPaccGet(p.idx);
-                if ((b ? b.k === 'acc' ? 'acc:' + b.id : 'guest' : 'auto') !== p.binding)
+                if (p1Mode !== p.binding)
                     return false;
                 if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && (lmMbPlayers.selectCount || 0) !== p.selection)
                     return false;

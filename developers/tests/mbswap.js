@@ -9659,15 +9659,15 @@ if (groups.on()) {
         check('Profile login queue: Auto with no main login does not choose an unrelated bank account', auto.sent.length === 0 && auto.spawned.join() === 'hello');
     }
     {
-        const s = scene([acc('main', 1), acc('other', 2)], { v: 1, b: { '0': { k: 'acc', id: 'g:main' } } }, Object.assign({}, p1));
+        const s = scene([acc('main', 1), acc('other', 2)], { v: 1, b: { '0': { k: 'acc', id: 'g:other' } } }, Object.assign({}, p1));
         s.lm['loginConfirmed'] = true;
         const view = s.fn('lmMbPaccView');
-        const match = view(0);
-        s.fn('lmMbPaccSet')(0, { k: 'acc', id: 'g:other' });
-        const mismatch = view(0);
-        check('Profile login view: a selected P1 profile matching the confirmed main account is not a conflict; a different preference cannot masquerade as the actual account', match.state === 'signedIn' && match.acc?.id === 'g:main' && !match.pending && mismatch.acc?.id === 'g:main' && mismatch.pending);
-        // Provider choice changes before a new socket exists: the old account is still
-        // live, and the next login preference must not be presented as confirmed.
+        const mainSet = s.fn('lmMbPaccMainSet');
+        const retainedOnP1 = view(0);
+        mainSet('guest');
+        const p1Guest = view(0);
+        mainSet('auto');
+        // Provider choice changes before a new socket exists: the old account is still live, and the next login preference must not be presented as confirmed.
         s.ctx['master']['accessToken'] = 'jwt.other';
         const changed = view(0);
         const account = s.fn('lmMbAccById');
@@ -9677,7 +9677,8 @@ if (groups.on()) {
         s.lm['loginConfirmed'] = false;
         s.lm['accessTokenSent'] = false;
         const released = owner(account('g:main')) === '' && view(0).state === 'inactive';
-        check('Profile login queue: mutable master choice cannot rename a live P1 account or give it away; the next socket releases the old reservation', changed.acc?.id === 'g:main' && changed.pending && held && released, JSON.stringify({ changed, held, released }));
+        check('Profile login view (#290): P1 keeps main Automatic/Guest independent of retained secondary profile preference; mutable master choice cannot rename a live P1 account', retainedOnP1.policy === 'auto' && retainedOnP1.state === 'signedIn' && retainedOnP1.acc?.id === 'g:main' && !retainedOnP1.pending && retainedOnP1.wantId === 'g:other' &&
+            p1Guest.policy === 'guest' && p1Guest.pending && changed.acc?.id === 'g:main' && changed.pending && held && released, JSON.stringify({ retainedOnP1, p1Guest, changed, held, released }));
         s.lm['loginConfirmed'] = true;
         const unknown = view(0);
         check('Profile login view: a confirmation without matching send provenance never names the new master account', unknown.state === 'signedIn' && unknown.acc === null && unknown.pending);
@@ -9989,16 +9990,31 @@ if (groups.on()) {
         const okAnon = known.state === 'signedIn' && known.anon === false && !!known.acc && gone10.state === 'signedIn' && gone10.anon === true && gone10.acc === null && u10.sent.length === 1;
         const badgeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8');
         const uiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
-        const okTone = /v\.state === 'signedIn' && !p1Other && !v\.anon \? 'ok'/.test(badgeSrc) && /v\.policy === 'guest' \? '' : v\.provider/.test(badgeSrc);
-        check('#240 review PACC-R09: a unit signed in with an account then removed from the list: signed in but anon (no account named, never green); a P1 Guest choice letters Guest, not the main login\'s provider', okAnon && okTone, JSON.stringify({ known: { state: known.state, anon: known.anon }, gone10: { state: gone10.state, anon: gone10.anon, acc: gone10.acc }, okTone }));
+        const okTone = /v\.state === 'signedIn' && !p1Other && !v\.pending && !v\.anon \? 'ok' : 'off'/.test(badgeSrc) && !/lm-pacc-wait/.test(badgeSrc);
+        check('#240 review PACC-R09 (#290): a unit signed in with an account then removed from the list is signed in anon (never green); badges use only green/red/grey', okAnon && okTone, JSON.stringify({ known: { state: known.state, anon: known.anon }, gone10: { state: gone10.state, anon: gone10.anon, acc: gone10.acc }, okTone }));
         /* PACC-R10: the account menu's confirmation checks the unit and its connection, not only the slot number */
         check('#240 review PACC-R10: the account menu saves a choice only for the same unit on the same connection it was opened for (a replaced unit or a reconnect in that slot: stale)', /now\.unit !== v\.unit \|\| \(!!v\.unit && v\.unit\.connectionGeneration !== vGen\)/.test(uiSrc) && /var vGen = v\.unit \? v\.unit\.connectionGeneration : -1;/.test(uiSrc));
-        /* #240 owner 7686664473 (review 7707592464 outstanding): the account menu offers the game's own options: on
-         * Expanding Land Automatic and Guest, said, and a profile given an Agar.io account is asked to choose (its
-         * binding untouched); the saved Agar.io accounts and their add / sign-in-again buttons only off Expanding Land */
-        const elM = /if \(gameLm && \(gameLm\.isLegendWorld === true \|\| gameLm\.serverType === 'expandingland'\)\) \{\s*line\(L\('game2\.pacc\.elGame'\)\);\s*if \(mineId\)\s*line\(L\('game2\.pacc\.elChoose'\), true\);\s*\}\s*else \{([\s\S]*?)\n {20}\}\n/.exec(uiSrc);
-        const autoGuest = uiSrc.indexOf("button(L('game2.pacc.auto')") >= 0 && uiSrc.indexOf("button(L('game2.pacc.auto')") < (elM ? elM.index : -1);
-        check('#240 owner 7686664473: the profile account menu shows the game\'s own login options (Expanding Land: Automatic and Guest, said; an Agar.io account given asks for a choice, unchanged; the saved Agar.io accounts and their add buttons only on Agar.io)', !!elM && autoGuest && /lmMbAccList\(\)/.test(elM[1] || '') && /game2\.mbAcc\.addGoogle/.test(elM[1] || '') && /game2\.pacc\.reauth/.test(elM[1] || ''));
+        /* #290 compact slot-based menu: P1 has only Automatic and Guest; secondary has Guest, saved accounts, Add FB/Google, no Auto, no Show in Profiles tab, no separate reauth row */
+        const hasP1Only = /if \(v\.slot === 1\)/.test(uiSrc) && uiSrc.indexOf("L('game2.pacc.auto')", uiSrc.indexOf('if (v.slot === 1)')) < uiSrc.indexOf('item(\'off\', \'\', L(\'game2.pacc.guest\'), \'\', v.policy !== \'acc\'');
+        const secPart = uiSrc.slice(uiSrc.indexOf("item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc'"));
+        check('#240 / #290 compact profile account menu: P1 shows only Automatic and Guest; secondary selector has Guest, saved accounts (duplicate disambiguation), Add Facebook/Google, without Automatic, Show in Profiles tab, or separate reauth row', hasP1Only && /lmMbAccList\(\)/.test(secPart) && /aliasCounts\[ak\] > 1/.test(secPart) &&
+            /game2\.mbAcc\.addFacebook/.test(secPart) && /game2\.mbAcc\.addGoogle/.test(secPart) &&
+            !/game2\.pacc\.auto/.test(secPart) && !/game2\.pacc\.view/.test(uiSrc) && !/game2\.pacc\.reauth\b/.test(uiSrc));
+        /* #290: distinct Google accounts sharing a display name keep separate entries by account id (g:sub), while identical id updates in-place */
+        const dCtx = scene([], null, Object.assign({}, p1));
+        dCtx.ctx['_lmDecodeJwtPayload'] = (t) => {
+            if (t === 'tok.1' || t === 'tok.1b')
+                return { sub: 'sub1', exp: Math.floor(far / 1000), name: 'Jim' };
+            if (t === 'tok.2')
+                return { sub: 'sub2', exp: Math.floor(far / 1000), name: 'Jim' };
+            return null;
+        };
+        const saveD = dCtx.fn('lmMbAccSave');
+        saveD('google', 'tok.1');
+        saveD('google', 'tok.2');
+        saveD('google', 'tok.1b');
+        const savedList = dCtx.fn('lmMbAccList')();
+        check('#290 distinct accounts sharing a display name are preserved by id while matching id updates in-place', savedList.length === 2 && savedList[0].id === 'g:sub1' && savedList[0].token === 'tok.1b' && savedList[1].id === 'g:sub2' && savedList[1].name === 'Jim', JSON.stringify(savedList));
     }
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
@@ -10496,12 +10512,14 @@ if (groups.on()) {
         setAttribute(k, v) { this.attrs[k] = v; },
         appendChild(c) { this.children.push(c); }
     });
-    const badges = [mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div')];
+    const badges = [mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div'), mkEl('div')];
     const views = [
-        { policy: 'acc', wantProvider: 'facebook', provider: 'facebook', state: 'signedIn', slot: 2, pending: false, anon: false, want: null, acc: null },
-        { policy: 'acc', wantProvider: 'google', provider: 'google', state: 'reauth', slot: 3, pending: false, anon: false, want: null, acc: null },
-        { policy: 'acc', wantProvider: 'discord', provider: 'discord', state: 'signedIn', slot: 4, pending: false, anon: false, want: null, acc: null },
-        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 5, pending: false, anon: false, want: null, acc: null }
+        { policy: 'acc', wantProvider: 'facebook', provider: 'facebook', state: 'signedIn', slot: 2, pending: false, anon: false, want: null, acc: null, wantId: 'f:1' },
+        { policy: 'acc', wantProvider: 'google', provider: 'google', state: 'reauth', slot: 3, pending: false, anon: false, want: null, acc: null, wantId: 'g:2' },
+        { policy: 'acc', wantProvider: 'discord', provider: 'discord', state: 'signedIn', slot: 1, pending: false, anon: false, want: null, acc: null, wantId: '' },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 5, pending: false, anon: false, want: null, acc: null, wantId: '' },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 0, pending: false, anon: false, want: null, acc: null, wantId: '' },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 0, pending: false, anon: false, want: null, acc: null, wantId: '' }
     ];
     const jq = (sel) => {
         if (sel === '#skins')
@@ -10514,7 +10532,7 @@ if (groups.on()) {
                 closest: () => b ? {
                     length: 1,
                     0: b,
-                    find: (c) => c === '.lm-pacc' ? [b.children.find((x) => x.className.indexOf('lm-pacc') >= 0)] : []
+                    find: (c) => c === '.lm-pacc' ? b.children.filter((x) => x.className.indexOf('lm-pacc') >= 0) : []
                 } : { length: 0 }
             };
         }
@@ -10527,10 +10545,19 @@ if (groups.on()) {
             getElementById: () => ({ id: 'lm-pacc-css' }),
             createElement: (t) => mkEl(t)
         },
-        $: jq, ogario: {}, application: app, profiles: [{}, {}, {}, {}],
+        $: jq, ogario: {}, application: app,
+        profiles: [
+            { nick: 'P2', clanTag: '', skinURL: '', color: '' },
+            { nick: 'P3', clanTag: '', skinURL: '', color: '' },
+            { nick: 'P1', clanTag: '', skinURL: '', color: '' },
+            { nick: 'P5', clanTag: '', skinURL: '', color: '' },
+            { nick: 'Profile #5', clanTag: '', skinURL: '', color: '' },
+            { nick: 'Configured', clanTag: '', skinURL: 'https://example.com/s.png', color: '' }
+        ],
         _lmMergeDescriptors: (t, s) => Object.assign(t, s),
         lmT: (k) => k === 'game2.pacc.guestShort' ? 'Guest' : k,
         _lmG1e: (s) => String(s),
+        lmMbPaccGet: () => null,
         lmMbPaccView: (i) => views[i],
         lmMbPaccName: (_a, p) => p,
         lmMbPaccStateText: (st) => st
@@ -10544,7 +10571,9 @@ if (groups.on()) {
     const ggOk = htmls[1].includes('fa-google') && !htmls[1].includes('<span>G</span>');
     const dcOk = htmls[2].includes('<span>D</span>') && !htmls[2].includes('fa-');
     const guOk = htmls[3].includes('<span>Guest</span>') && !htmls[3].includes('fa-');
-    check('skin-box account badges render only the single left icon for Facebook (f) and Google (G) without duplicate F/G letters', fbOk && ggOk && dcOk && guOk, JSON.stringify({ htmls }));
+    const emptySkipped = badges[4].children.length === 0;
+    const configuredGrey = badges[5].children.length === 1 && badges[5].children[0].className.includes('lm-pacc-off') && htmls[5].includes('<span>Guest</span>');
+    check('#240 / #290 skin-box account badges: icons clean, empty placeholders omit badges, inactive configured profiles keep muted Guest badge', fbOk && ggOk && dcOk && guOk && emptySkipped && configuredGrey, JSON.stringify({ htmls, emptySkipped, configuredGrey }));
 }
 {
     const camSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');

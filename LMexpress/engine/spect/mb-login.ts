@@ -275,6 +275,26 @@ function lmMbAccSecondaryUser(id: string, unit?: Spect | null): string {
     }
     return '';
 }
+function lmMbAccSessionState(a: LmMbAccount | null): 'confirmed' | 'connecting' | 'failed' | 'inactive' {
+    if (!a) return 'inactive';
+    var user = lmMbAccUser(a), now = Date.now();
+    if (user === 'P1') {
+        var lm = window.legendmod;
+        if (lm && lm.serverType === 'agario' && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() &&
+            lm._lmAuthSentSeq === (lm._connectSeq || 0)) {
+            return lm.loginConfirmed === true ? 'confirmed' : 'connecting';
+        }
+    } else if (user) {
+        var sl = parseInt(user.slice(1), 10);
+        var u = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.get === 'function' ? lmMbPlayers.get(sl) as Spect | null : null;
+        if (u && lmMbAccLive(u)) {
+            if (typeof u._lmAccountReady === 'function' && u._lmAccountReady()) return 'confirmed';
+            if (u.accessTokenSent || u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u) return 'connecting';
+        }
+    }
+    return !lmMbAccValid(a, now) || !!a.failAt ? 'failed' : 'inactive';
+}
+window.lmMbAccSessionState = lmMbAccSessionState;
 /* An ordinary main provider answer must not take another player's live/reserved account.
  * Fail before changing main identity or provider storage. No credential or account id in the notice. */
 function lmMbAccMainAllowed(provider: string, token: string, fbId?: string): boolean {
@@ -951,13 +971,8 @@ function lmMbAccAddDone(req: LmMbLoginReq): boolean {
     } else if (lmMbAccUser(a) === 'P1') lmMbAccToast('info', lmT('game2.mbAcc.isMain', [name]));
     else lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
     lmMbAccRender();
-    /* #240 review PACC-R02: a player held for this account decides again now */
-    if (a) {
-        lmMbPaccResume(-1, a.id);
-        var idx = typeof lmMbProfileIdx === 'function' && window.legendmod ? lmMbProfileIdx(window.legendmod) : -1;
-        var b = idx >= 0 ? lmMbPaccGet(idx) : null;
-        if (b && b.k === 'acc' && b.id === a.id && typeof window.lmMbPaccMainApply === 'function') window.lmMbPaccMainApply();
-    }
+    /* #240 review PACC-R02: a player held for this account decides again now (never modifies P1 main login) */
+    if (a) lmMbPaccResume(-1, a.id);
     return true;
 }
 /** @param {LmMbLoginReq | null | undefined} req @returns {boolean} the "Add account" request req still waits for its popup */
@@ -1134,11 +1149,25 @@ function lmMbPaccSet(idx: number, v: LmMbProfAcc | null): boolean {
     }
     lmMbPaccRefresh();
     lmMbPaccResume(idx, '');
-    if (typeof window.lmMbPaccMainApply === 'function' && typeof lmMbProfileIdx === 'function' &&
-        window.legendmod && lmMbProfileIdx(window.legendmod) === idx) window.lmMbPaccMainApply();
     return true;
 }
 window.lmMbPaccSet = lmMbPaccSet;
+var _lmMbPaccP1Guest = false;
+function lmMbPaccMainMode(): 'auto' | 'guest' {
+    return _lmMbPaccP1Guest ? 'guest' : 'auto';
+}
+window.lmMbPaccMainMode = lmMbPaccMainMode;
+function lmMbPaccMainReset(): void {
+    _lmMbPaccP1Guest = false;
+}
+window.lmMbPaccMainReset = lmMbPaccMainReset;
+function lmMbPaccMainSet(mode: 'auto' | 'guest'): boolean {
+    _lmMbPaccP1Guest = mode === 'guest';
+    if (typeof window.lmMbPaccMainApply === 'function') window.lmMbPaccMainApply();
+    lmMbPaccRefresh();
+    return true;
+}
+window.lmMbPaccMainSet = lmMbPaccMainSet;
 /** @param {string} id @param {number} [except] a place not counted @returns {boolean} a profile (other than except) is given account id */
 function lmMbPaccRefs(id: string, except?: number): boolean {
     var all = lmMbPaccAll();
@@ -1363,7 +1392,7 @@ window.lmMbPaccStateText = lmMbPaccStateText;
  * so. Agar.io only (the saved accounts sign in there; Expanding Land: the main menu's login). */
 function lmMbPaccNeedsClick(v: LmMbProfAccView): boolean {
     var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
-    if (gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland')) return false;
+    if (v.slot === 1 || (gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland'))) return false;
     return v.policy === 'acc' && !!v.wantProvider && !!v.wantId && (v.state === 'reauth' || (v.state === 'held' && v.held === 'reauth'));
 }
 /** @param {Spect} unit @returns {boolean} true: the login of this socket is decided here (a guest, or the
@@ -1466,7 +1495,7 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
     var b = lmMbPaccGet(idx);
     var assigned = b && b.k === 'acc' ? lmMbAccById(b.id) : null;
     var v: LmMbProfAccView = {
-        policy: b ? b.k : 'auto', acc: null, slot: 0, provider: '', state: 'inactive', pending: false, unit: null,
+        policy: b && b.k === 'acc' ? 'acc' : 'guest', acc: null, slot: 0, provider: '', state: 'inactive', pending: false, unit: null,
         want: assigned, wantId: b && b.k === 'acc' ? b.id : '', wantProvider: b && b.k === 'acc' ? (b.id.charAt(0) === 'f' ? 'facebook' : 'google') : '', held: '', anon: false
     };
     var app = window.application, max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
@@ -1478,47 +1507,39 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
     }
     var now = Date.now();
     if (v.slot === 1) {
-        /* P1: the main login (master), confirmed by the game server on the main socket */
+        /* P1: always retains main login owner (Automatic or explicit P1 Guest), independent of any secondary preference on the profile */
         var ctx = typeof master !== 'undefined' && master ? master.context : '';
         var lm = window.legendmod;
         var open = !!lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen();
-        /* #240 review PACC-R17: on Expanding Land P1's login is its own (agar-auth.js window._lwAuth: Google,
-         * Discord or Facebook, confirmed by that server: logged_in); shown as it is there, never as agar.io's.
-         * An attempt still running is connecting, none a guest */
         if (lm && (lm.serverType === 'expandingland' || lm.isLegendWorld === true)) {
+            v.policy = 'auto';
             var la = window._lwAuth, lp = la ? String(la.provider || '') : '';
             v.provider = lp === 'google' || lp === 'facebook' || lp === 'discord' ? lp : '';
             var lst = la ? String(la.state || '') : '';
-            /* #240 review PACC-R18: _lwAuth.state survives a logout and a retry (agar-auth.js): signed in only with this
-             * socket's own confirmation (loginConfirmed, set by the login response, reset by every connect) and no
-             * login retry running; a kept logged_in still waiting for that confirmation is connecting */
             var confirmed = lm.loginConfirmed === true && !window._lwAuthRetrying;
             var waiting = lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ||
                 (lst === 'logged_in' && open && (window._lwAuthRetrying === true || lm.accessTokenSent === true));
             v.state = !v.provider ? 'guest' : lst === 'logged_in' && open && confirmed ? 'signedIn' : waiting ? 'connecting' : 'inactive';
             return v;
         }
+        v.policy = _lmMbPaccP1Guest ? 'guest' : 'auto';
         v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';
         var mainId = lmMbAccMainId();
         var sentId = lmMbAccMainSentId();
         var live = !!lm && lm.serverType === 'agario' && open && (lm.loginConfirmed === true || lm.accessTokenSent === true);
         if (live) {
             v.state = lm!.loginConfirmed === true ? 'signedIn' : 'connecting';
-            // Provider and account are from the socket's actual send. Master may already point
-            // at a different account. Unknown identity stays unknown rather than being guessed.
             v.provider = lm!._lmAuthSentSeq === (lm!._connectSeq || 0) ? lm!._lmAuthAccountProvider || '' : '';
             v.acc = sentId ? lmMbAccById(sentId) : null;
             v.anon = !v.acc && !sentId;
         } else v.state = v.provider ? 'inactive' : 'guest';
-        v.pending = !!b && (b.k === 'guest' ? live || !!v.provider : b.id !== (live ? sentId : mainId));
+        v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : lm!.loginConfirmed === true);
         return v;
     }
     if (v.slot >= 2) {
         var unit = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(v.slot) : null;
         var u = unit as Spect | null;
         v.unit = u;
-        /* #240 review PACC-R13: the account this connection really sent (lmMbAccUsedBy: _lmAccId on this
-         * connection), never the first bank entry that still names the unit */
         var actual: LmMbAccount | null = u && u.accessTokenSent && u._lmAccId && u._lmAccIdGen === u.connectionGeneration ? lmMbAccById(u._lmAccId) : null;
         if (actual) { v.acc = actual; v.provider = actual.provider; }
         var ready = !!u && typeof u._lmAccountReady === 'function' && u._lmAccountReady();
@@ -1527,14 +1548,12 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         else if (ready) { v.state = 'signedIn'; v.anon = !actual; }
         else if (u && (u.accessTokenSent || u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)) v.state = 'connecting';
         else v.state = u ? 'guest' : 'inactive';
-        /* the badge's choice made while it plays: shown as waiting for the next login (a login of another
-         * account or of none, never while the chosen one is still being refreshed or held) */
         var logged = ready || !!(u && u.accessTokenSent);
-        v.pending = !!b && !held && (b.k === 'guest' ? !!actual || ready : logged ? !actual || actual.id !== b.id : v.state === 'guest');
+        v.pending = !held && (v.policy === 'guest' ? !!actual || ready : logged ? !actual || actual.id !== v.wantId : v.state === 'guest');
         return v;
     }
-    if (b && b.k === 'guest') v.state = 'guest';
-    else if (b && b.k === 'acc') v.state = !assigned ? 'missing' : lmMbAccValid(assigned, now) || lmMbAccCanRefresh(assigned) ? 'inactive' : 'reauth';
+    if (v.policy === 'guest') v.state = 'guest';
+    else if (v.policy === 'acc') v.state = !assigned ? 'missing' : lmMbAccValid(assigned, now) || lmMbAccCanRefresh(assigned) ? 'inactive' : 'reauth';
     return v;
 }
 window.lmMbPaccView = lmMbPaccView;
