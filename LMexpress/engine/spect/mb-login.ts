@@ -1548,7 +1548,8 @@ function lmMbPaccRealm(): 'agario' | 'expandingland' | 'deltio' | 'none' {
     var lm = window.legendmod;
     if (!lm || lm._accountDomainSwitchTimer || lm._lmConnState === 'practice' || lm._lmConnState === 'idle' || lm._lmConnState === 'connecting' || lm._lmConnState === 'reconnect-wait' || lm._lmConnState === 'closing' || lm._lmConnState === 'replay' || lm._lmConnState === 'gave-up' || lm._lmConnState === 'outdated') return 'none';
     if (lm.serverType === 'agario' && !lm.isLegendWorld) return 'agario';
-    if (lm.serverType === 'expandingland') return 'expandingland';
+    // A gameplay beacon alone does not establish native login eligibility.
+    if (lm.serverType === 'expandingland' && lm._lmElTokenHost === true) return 'expandingland';
     return lm.serverType === 'deltio' ? 'deltio' : 'none';
 }
 window.lmMbPaccRealm = lmMbPaccRealm;
@@ -1557,11 +1558,15 @@ window.lmMbPaccRealm = lmMbPaccRealm;
 function lmMbPaccSyncUi(unavailable?: boolean): void {
     var realm = unavailable ? 'none' : lmMbPaccRealm();
     if (typeof $ === 'function') {
-        var agar = realm === 'agario', el = realm === 'expandingland', social = agar || el;
+        var agar = realm === 'agario', el = realm === 'expandingland';
+        // Discord is installed by the existing supported-site initializer.
+        // Do not assume it exists on every host that can play Expanding Land.
+        var fb = $('.btn-fb'), discord = $('.btn-discord'), google = $('.btn-gplus, #gplusLogin');
+        var social = (agar && !!fb.length) || (el && !!discord.length) || ((agar || el) && !!google.length);
         // Let logged-in CSS govern supported controls.
-        $('.btn-fb').css('display', agar ? '' : 'none').prop('disabled', !agar);
-        $('.btn-discord').css('display', el ? '' : 'none').prop('disabled', !el);
-        $('.btn-gplus, #gplusLogin').css('display', social ? '' : 'none').prop('disabled', !social);
+        fb.css('display', agar ? '' : 'none').prop('disabled', !agar);
+        discord.css('display', el ? '' : 'none').prop('disabled', !el);
+        google.css('display', agar || el ? '' : 'none').prop('disabled', !(agar || el));
         var launcher = $('#helloContainer .btn-login-play');
         launcher.css('display', social ? '' : 'none').prop('disabled', !social || launcher.attr('data-lm-play-off') === '1');
         if (!social) {
@@ -1571,6 +1576,8 @@ function lmMbPaccSyncUi(unavailable?: boolean): void {
         if (realm !== 'agario') $('#logoutbtn[data-lm-reservation]').hide();
         if (realm !== 'agario') $('#lm-mb-accounts').hide();
     }
+    var app = window.application;
+    if (app && typeof app._lmSyncDeltaHud === 'function') app._lmSyncDeltaHud(realm === 'deltio');
     lmMbPaccRefresh(true);
     if (!unavailable) lmMbAccRender();
 }

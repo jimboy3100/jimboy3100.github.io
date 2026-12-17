@@ -1216,6 +1216,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             btnEl.disabled = active !== 'agario';
             discordBtn.style.display = active === 'expandingland' ? '' : 'none';
             discordBtn.disabled = active !== 'expandingland';
+            // Provider installation can finish after the connection opened.
+            if (typeof window.lmMbPaccSyncUi === 'function')
+                window.lmMbPaccSyncUi();
         }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', function () { setTimeout(replaceWithDiscord, 1500); });

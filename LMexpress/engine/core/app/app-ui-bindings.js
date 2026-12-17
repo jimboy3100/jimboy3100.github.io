@@ -96,7 +96,7 @@
             $(document).on("click", "#quick-delta .lm-delta-act", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 var api = window.LM && window.LM.delta, act = this.getAttribute('data-delta-act'), id = Number(this.getAttribute('data-delta-id')) || 0;
-                if (!api)
+                if (!api || typeof window.lmMbPaccRealm !== 'function' || window.lmMbPaccRealm() !== 'deltio')
                     return;
                 /* the Google popup opens inside this click (a popup opened later is blocked) */
                 if (act === 'google') {

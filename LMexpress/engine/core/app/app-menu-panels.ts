@@ -270,7 +270,8 @@
          * sign-in form) as long as a cooldown or a buff counts down. part 'items': the items only. */
         renderDeltaHud(part) {
             var app = this, box = document.getElementById('quick-delta');
-            var open = !!box && this.quickOpenPanel() === 'delta';
+            var open = !!box && this.quickOpenPanel() === 'delta' &&
+                typeof window.lmMbPaccRealm === 'function' && window.lmMbPaccRealm() === 'deltio';
             if (this._lmDeltaHudTimer) { clearInterval(this._lmDeltaHudTimer); this._lmDeltaHudTimer = null; }
             var api = window.LM && window.LM.delta;
             if (api && !this._lmDeltaHudSubs) {
@@ -348,6 +349,7 @@
         },
         /* open one HUD ('menu', 'bots', 'br', 'delta') or none (null); the flags are saved when they change */
         setQuickPanel(which) {
+            if (which === 'delta' && (typeof window.lmMbPaccRealm !== 'function' || window.lmMbPaccRealm() !== 'deltio')) return;
             var s = defaultmapsettings, before = !!s.showQuickMenu + ',' + !!s.showQuickBots;
             lmSettingSet('showQuickMenu', which === 'menu', 'quick panels', false);
             lmSettingSet('showQuickBots', which === 'bots', 'quick panels', false);
@@ -398,6 +400,14 @@
             var lm = window.legendmod;
             return !!this._lmQuickBotsButton && !!(lm && lm.integrity);
         },
+        // Reuse the native panel's existing owner from connection-state updates
+        // without changing the saved Quick Menu or Battle Royale policy.
+        _lmSyncDeltaHud(available) {
+            $('.quick.quick-purchase').toggle(available);
+            if (available) {
+                if (!this._lmDeltaHudSubs) this.renderDeltaHud();
+            } else if (this._lmQuickDelta) this.setQuickPanel(null);
+        },
         syncQuickPanels() {
             var lm = window.legendmod, agar = !!(lm && lm.integrity), known = !!(lm && lm.ws);
             var inBR = agar && known && lm.gameMode === ':battleroyale';
@@ -407,10 +417,7 @@
             $('.quick.quick-br').toggle(inBR);
             /* Purchase (the Delta HUD): on a delt.io server only, as Delta's own client shows its account and items there;
              * its HUD closes when the main connection leaves delt.io */
-            var delta = !!(lm && lm.serverType === 'deltio');
-            $('.quick.quick-purchase').toggle(delta);
-            if (delta && !this._lmDeltaHudSubs) this.renderDeltaHud();
-            if (!delta && this._lmQuickDelta) this.setQuickPanel(null);
+            this._lmSyncDeltaHud(typeof window.lmMbPaccRealm === 'function' && window.lmMbPaccRealm() === 'deltio');
             if (known && inBR !== this._lmQuickInBR) this._lmQuickSwitchBR(inBR);
             if (known && !inBR && this._lmQuickBR) this.setQuickPanel(null);
             /* #266 FX-UI-33: a saved open bots panel is checked once, where the setting is applied (applyQuickPanels:

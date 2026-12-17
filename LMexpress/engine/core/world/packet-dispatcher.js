@@ -2831,11 +2831,22 @@
                  *
                  * THIS LW beacon is authoritative.
                  */
+                var _lmRealmChanged = this.serverType !== 'expandingland' || this.isLegendWorld !== true;
                 lmSetLegendWorld(true, 'el beacon', this);
                 this.serverType =
                     'expandingland';
                 LM.serverType =
                     'expandingland';
+                // The socket may already be open when its native identity is
+                // learned. Refresh only on a real classification change.
+                if (_lmRealmChanged && this === window.legendmod && typeof window.lmMbPaccSyncUi === 'function') {
+                    try {
+                        window.lmMbPaccSyncUi();
+                    }
+                    catch (e) {
+                        console.warn('[LM] Account controls:', e);
+                    }
+                }
                 /* the recording of this connection is an Expanding Land one too (a proxied
                  * address started it as 'private'); never set from a replay */
                 var _lmRecA = window._lmRecLive && window.RecordedProtocol ? window.RecordedProtocol[String(window.temporaryRecordedProtocol)] : null;
