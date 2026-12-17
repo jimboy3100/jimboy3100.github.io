@@ -991,12 +991,6 @@
                 (document.head || document.documentElement).appendChild(css);
             }
             var L = function (k, a) { return String(lmT(k, a)); };
-            var isEmpty = function (prof) {
-                if (typeof lmProfileUnused === 'function')
-                    return lmProfileUnused(prof);
-                return !!prof && typeof prof === 'object' && (!prof.skinURL || !String(prof.skinURL).trim()) &&
-                    (!prof.clanTag || !String(prof.clanTag).trim()) && (!prof.nick || !String(prof.nick).trim() || /^Profile #\d+$/.test(String(prof.nick).trim()));
-            };
             for (var i = 0; i < profiles.length; i++) {
                 var $a = $('#profile-' + i), $box = $a.length ? $a.closest('.skin-box') : $a;
                 if (!$box.length)
@@ -1009,14 +1003,8 @@
                         hiddenBadge.parentNode.removeChild(hiddenBadge);
                     continue;
                 }
-                var bound = typeof window.lmMbPaccGet === 'function' ? !!window.lmMbPaccGet(i) : (v.policy === 'acc' || !!v.wantId);
-                // #290: only genuinely unassigned, unused profiles omit the login badge.
-                if (!(v.slot >= 1) && !bound && isEmpty(profiles[i])) {
-                    var staleBadge = $box.find('.lm-pacc')[0];
-                    if (staleBadge && staleBadge.parentNode)
-                        staleBadge.parentNode.removeChild(staleBadge);
-                    continue;
-                }
+                // #290: every visible Agar.io profile has its own account selector,
+                // even if empty, unassigned, or not playing. Native realm guards above remain.
                 var nameOf = window.lmMbPaccName;
                 var guestNow = (v.slot >= 1 && v.state === 'guest' && !v.acc) || (v.slot !== 1 && v.policy === 'guest');
                 var prov = guestNow ? '' : realm !== 'agario' || v.slot === 1 ? v.provider : v.policy === 'acc' ? v.wantProvider : '';

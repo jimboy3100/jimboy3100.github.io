@@ -10560,10 +10560,21 @@ if (groups.on()) {
     const ggOk = htmls[1]!.includes('fa-google') && !htmls[1]!.includes('<span>G</span>');
     const dcOk = htmls[2]!.includes('<span>D</span>') && !htmls[2]!.includes('fa-');
     const guOk = htmls[3]!.includes('<span>Guest</span>') && !htmls[3]!.includes('fa-');
-    const emptySkipped = badges[4]!.children.length === 0;
+    const emptyGuest = badges[4]!.children.length === 1 && badges[4]!.children[0]!.className.includes('lm-pacc-off') && htmls[4]!.includes('<span>Guest</span>');
     const configuredGrey = badges[5]!.children.length === 1 && badges[5]!.children[0]!.className.includes('lm-pacc-off') && htmls[5]!.includes('<span>Guest</span>');
-    check('#240 / #290 skin-box account badges: icons clean, assigned empty P54 keeps Guest badge, unassigned empty placeholders omit badges, inactive configured profiles keep muted Guest badge',
-        fbOk && ggOk && dcOk && guOk && emptySkipped && configuredGrey, JSON.stringify({ htmls, emptySkipped, configuredGrey }));
+    // Exercise every visible circle even when the slot resolver returns 0.
+    const allProfiles = pCtx['profiles'] as Array<{ nick: string; clanTag: string; skinURL: string; color: string }>;
+    while (allProfiles.length < 54) {
+        const i = allProfiles.length;
+        allProfiles.push({ nick: 'Profile #' + (i + 1), clanTag: '', skinURL: '', color: '' });
+        badges.push(mkEl('div'));
+        views.push({ ...views[4]! });
+    }
+    (app['_lmProfileAccBadges'] as () => void)();
+    (app['_lmProfileAccBadges'] as () => void)();
+    const allVisible = badges.length === 54 && badges.every((b, i) => b.children.length === 1 && b.children[0]!.attrs['data-lm-pacc'] === String(i));
+    check('#240 / #290 every visible Agar.io profile has exactly one clickable account badge, including empty unassigned circles and P54',
+        fbOk && ggOk && dcOk && guOk && emptyGuest && configuredGrey && allVisible, JSON.stringify({ htmls, emptyGuest, configuredGrey, allVisible }));
 }
 {
     // #290 review Finding 3: lmMbAccSessionState checks actual confirmed account & generation, never merely a ready player or reservation.
@@ -10802,6 +10813,18 @@ if (groups.on()) {
         setCalls.length === beforeDormant[0]! + 1 && setCalls.at(-1)?.[0] === 1 &&
         JSON.stringify(setCalls.at(-1)?.[1]) === '{"k":"acc","id":"g:free1"}' &&
         p1SetCalls.length === beforeDormant[1] && addCalls.length === beforeDormant[2]);
+    // Empty unassigned circles must also be configurable without P1 promotion.
+    mView = { slot: 0, policy: 'guest', state: 'guest', provider: '', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+    mBinds[1] = null;
+    const beforeUnassigned = [setCalls.length, p1SetCalls.length, addCalls.length];
+    const unassignedBtns = openMenu(1);
+    const unassignedChoice = unassignedBtns.find(b => String(b.text()).includes('SameG (1)'));
+    unassignedChoice?.handlers['click']?.[0]?.(ev);
+    check('#290 empty unassigned profile badge: saves secondary choice directly without P1 changes or provider initiation',
+        !!unassignedChoice && !unassignedBtns.some(b => String(b.text()).includes('game2.pacc.auto')) &&
+        setCalls.length === beforeUnassigned[0]! + 1 && setCalls.at(-1)?.[0] === 1 &&
+        JSON.stringify(setCalls.at(-1)?.[1]) === '{"k":"acc","id":"g:free1"}' &&
+        p1SetCalls.length === beforeUnassigned[1] && addCalls.length === beforeUnassigned[2]);
     // #290 review Finding 4: Profiles tab (#profile) exposes P1/P2+ switcher via LM.profile.inspect without mutating P1 wallet or adding solo clutter.
     type ProfDom = {
         id: string; innerHTML: string; title?: string; attrs: Record<string, string>; cls: Set<string>;
