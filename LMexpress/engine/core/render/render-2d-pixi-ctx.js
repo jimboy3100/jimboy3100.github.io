@@ -159,12 +159,12 @@
                 const s = R.scale || 1, W = R.canvasWidth || window.innerWidth, H = R.canvasHeight || window.innerHeight;
                 if (!(ext >= 0 && Number.isFinite(ext) && W > 0 && H > 0 && s > 0 && Number.isFinite(cx) && Number.isFinite(cy)))
                     return false;
-                const reach = Math.sqrt(W * W + H * H) / 2 / s + ext, dx = cx - (R.camX || 0), dy = cy - (R.camY || 0);
-                return dx * dx + dy * dy > reach * reach;
+                const dx = Math.abs(cx - (R.camX || 0)), dy = Math.abs(cy - (R.camY || 0));
+                return dx > W / 2 / s + ext || dy > H / 2 / s + ext;
             }
             function lmBigTextLimit(R) {
                 const P = R._lmPixi, n = P && P.specialMaxTextureSize;
-                return Math.min(2048, typeof n === 'number' && n > 0 ? n : 2048);
+                return Math.min(768, typeof n === 'number' && n > 0 ? n : 768);
             }
             function lmBigText(R, key, label, font, px, fill, sc, sw) {
                 const frame = (R._lmPixi && R._lmPixi.frameN) || 0;
@@ -208,7 +208,7 @@
                 const e = { cv: cv, w: w, h: h, bytes: cv.width * cv.height * 4, at: frame };
                 bigTextBytes += e.bytes;
                 bigTexts.set(key, e);
-                while (bigTexts.size > 24 || bigTextBytes > 33554432) {
+                while (bigTexts.size > 64 || bigTextBytes > 33554432) {
                     const first = bigTexts.keys().next().value;
                     if (first === undefined || first === key)
                         break;
@@ -338,8 +338,8 @@
                 if (!(spx > 0.5))
                     return;
                 var still = R._lmPixi?.zoomStill;
-                var want = Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * 6) / 6));
-                /* past the atlas's 256 px: a raster of its own (lmBigText), at most 2048 px high */
+                var want = Math.round(still ? spx : Math.pow(2, Math.round(Math.log2(spx) * (spx > 256 ? 3 : 6)) / (spx > 256 ? 3 : 6)));
+                /* past the atlas's 256 px: a raster of its own (lmBigText), capped at 768 px to avoid multi-megabyte per-sector stalls */
                 var big = want > 256;
                 var rp = Math.max(4, big ? Math.min(want, Math.floor(lmBigTextLimit(R) / 1.4)) : want);
                 /* the font at its raster size; world units per raster pixel */
@@ -347,6 +347,9 @@
                 /* premultiplied texels (as Canvas2D keeps them): the edges filtered towards
                  * transparent, not towards black (the straight texels of the cell labels) */
                 var fill = stroke ? 'rgba(0,0,0,0)' : style, sc = stroke ? style : null, sw = stroke ? (+this.lineWidth || 1) * k / ratio : 0;
+                const wx0 = this._tx(x, y), wy0 = this._ty(x, y);
+                if (lmTextOffView(R, wx0, wy0, label, rfont, rp, sw, ratio))
+                    return;
                 /* its family counts for the font revision (runtime-globals.js) */
                 lmFontUse(this.font);
                 var key = (window._lmFontRev ? window._lmFontRev + '\u0000' : '') + '\u0002' + t + '|' + rfont + '|' + fill + '|' + (sc || '') + '|' + sw;
@@ -366,8 +369,6 @@
                         e = null;
                 }
                 if (!e) {
-                    if (lmTextOffView(R, this._tx(x, y), this._ty(x, y), label, rfont, rp, sw, ratio))
-                        return;
                     bt = lmBigText(R, key, label, rfont, rp, fill, sc, sw);
                     if (!bt)
                         return this._miss(big ? 'text raster' : 'text atlas full');
