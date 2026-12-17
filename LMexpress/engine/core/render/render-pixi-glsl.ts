@@ -1211,8 +1211,11 @@
          * the composed body lit (_lmGlsl3d). A virus (w 2) uses the volumetric spiked surface
          * and its projected exterior (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
          * (the inserts below are empty). */
-        _lmGlslCell(sphere?: boolean) {
+        _lmGlslCell(sphere?: boolean, physicalDepth?: boolean) {
             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
+            // #252: explicit offline opaque-circle variant. The ordinary programs remain
+            // byte-identical; mixed transparency, contours, viruses and labels are not enabled.
+            var depth = function (s: string): string { return S && physicalDepth === true ? s : ''; };
             var gx = S ? 'lm3dGx' : 'skinGx', gy = S ? 'lm3dGy' : 'skinGy';
             return {
                 vs: `#version 300 es
@@ -1263,7 +1266,8 @@
                 flat out float v_skinAlpha;
                 flat out float v_radius;
                 flat out float v_isVirus;${add(`
-                flat out vec4 v_orient;`)}
+                flat out vec4 v_orient;`)}${depth(`
+                flat out float v_depthCenterY;`)}
 
                 void main() {
                     float isVirus =
@@ -1297,7 +1301,8 @@
                     v_isVirus =
                         isVirus;${add(`
 
-                    v_orient = a_orient;`)}
+                    v_orient = a_orient;`)}${depth(`
+                    v_depthCenterY = a_cellPos.y - u_viewCenter.y;`)}
 
                     vec2 worldPos =
                         a_cellPos +
@@ -1344,7 +1349,10 @@
                 flat in float v_skinAlpha;
                 flat in float v_radius;
                 flat in float v_isVirus;${add(`
-                flat in vec4 v_orient;`)}
+                flat in vec4 v_orient;`)}${depth(`
+                flat in float v_depthCenterY;
+                // tan(pitch), sec(pitch), inverse shared depth span in world units
+                uniform vec3 u_physicalDepth;`)}
 
                 uniform sampler2DArray u_skinArray;
                 uniform sampler2DArray u_skinArray2;
@@ -1455,7 +1463,12 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                     vec2 lm3dGx = dFdx(lm3dUv);
                     vec2 lm3dGy = dFdy(lm3dUv);
                     /* #252: device pixels per world unit (a virus's detail level) */
-                    float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);`)}
+                    float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);`)}${depth(`
+                    // Projected centre y = cos(pitch)*groundY - sin(pitch)*radius.
+                    // Invert it at height radius, then add the front surface of the ball.
+                    float d = v_depthCenterY * u_physicalDepth.x + v_radius * u_physicalDepth.y;
+                    d += sqrt(max(0.0, v_radius*v_radius - dot(v_localWorld,v_localWorld)));
+                    gl_FragDepth = clamp(0.5 - d*u_physicalDepth.z, 0.0, 1.0);`)}
 
                     /*
                      * ========================================================

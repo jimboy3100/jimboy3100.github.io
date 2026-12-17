@@ -2549,7 +2549,7 @@ interface DrawRender {
     /* ---- render-pixi-gl.js (shader linking), render-pixi-glsl.js (the GLSL of the PixiJS meshes),
      * render-pixi-skin-gpu.js (the skin texture arrays and their uploads), render-pixi-world.js (the grid) ---- */
     _lmGlLinkProgram: LmGlLinkProgram;
-    _lmGlslCell(sphere?: boolean): LmGlslPair;
+    _lmGlslCell(sphere?: boolean, physicalDepth?: boolean): LmGlslPair;
     /* #222: the GLSL functions of the sphere variants */
     _lmGlsl3d(): string;
     /* #252 3D-02: the volumetric virus surface of the body and jelly fill sphere variants */

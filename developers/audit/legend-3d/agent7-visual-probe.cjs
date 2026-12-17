@@ -122,5 +122,51 @@ if(process.argv.includes('--projection')) {
  R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='projection-'+pitch+'-'+(jelly?'jelly':'circle');");
  R('warm<50','warm<200');
 }
+// Native physical depth experiment: only opaque circular ordinary cells, no live activation.
+if(process.argv.includes('--native-depth')) {
+ R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
+                    var projection=R._lmWorldProjection(cfg.pitch*Math.PI/180), physicalShader=null;
+                    if(!projection)return {why:'missing projection'};
+                    var canonical=JSON.stringify(scene), spheres=scene.map(s=>({id:s.id,red:s.color==='#e52c35',q:projection.sphere(s.x,s.y,s.size,{})}));
+                    env.LM.cells.forEach(c=>{var a=spheres.find(s=>s.id===c.id);c.x=a.q.x;c.y=a.q.y;});
+                    if(cfg.reverse)env.LM.cells.reverse();
+                    var useDepth=function(){
+                       if(!R.lm3dState().on || !P.cells.visible)return;
+                       if(!physicalShader){
+                           var X=window.PIXI,G=R._lmGlslCell(true,true),base=P.cells.shader;
+                           var group=new X.UniformGroup({u_physicalDepth:{value:new Float32Array([projection.sp/projection.cp,1/projection.cp,1/2048]),type:'vec3<f32>'}});
+                           physicalShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.vs,fragment:G.fs,name:'lm-cell-physical-witness'}),resources:{lmCell:P.cellU,lmPass:base.resources['lmPass'],u_skinArray:base.resources['u_skinArray'],u_skinArray2:base.resources['u_skinArray2'],lmPhysical:group}});
+                       }
+                       P.cells.shader=physicalShader;
+                    };
+ `);
+ R('                        var shown = presentFrame(R, P);','                        useDepth();\n                        var shown = presentFrame(R, P);');
+ R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var count=0,bad=0,overlap=0,redWins=0,greenWins=0,outside=0,hash=2166136261;
+                    for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+                        var wx=(x+.5-W/2)/cfg.scale,wy=(H/2-y-.5)/cfg.scale;
+                        var ds=spheres.map(a=>({a,d:projection.sphereDepth(wx,wy,a.q),edge:Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)}));
+                        if(ds.some(a=>a.edge<3/cfg.scale))continue;
+                        ds=ds.filter(a=>Number.isFinite(a.d)).sort((a,b)=>b.d-a.d);
+                        var k=(y*W+x)*4;
+                        if(!ds.length){if(px[k+3]>2)outside++;continue;}
+                        if(ds.length>1&&ds[0].d-ds[1].d<1.5)continue;
+                        for(var ch=0;ch<4;ch++)hash=Math.imul(hash^px[k+ch],16777619)>>>0;
+                        var red=px[k]>px[k+1]+12,green=px[k+1]>px[k]+12;
+                        count++;if(ds.length>1){overlap++;if(ds[0].a.red)redWins++;else greenWins++;}
+                        if(px[k+3]<250||!(ds[0].a.red?red:green))bad++;
+                    }
+                    var answer={good:good&&!!physicalShader&&bodyCount===2&&bad===0&&outside===0&&overlap>0&&canonical===JSON.stringify(scene),state,glError,ink,bodyCount,count,bad,outside,hash,overlap,redWins,greenWins,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(px)};
+                    if(physicalShader){P.cells.shader=P.lm3d.cell;physicalShader.destroy(true);}`);
+ R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)","shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
+ R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const pitch of [0,30,50]) for(const reverse of [false,true]) {const transparent=false;');
+ R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,reverse,jelly:false,labels:false,skins:false');
+ R('showMass:true,noNames:false','showMass:false,noNames:true');
+ R("cellPhysicsMode:'jelly',cellContours:false","cellPhysicsMode:'classic',cellContours:false");
+ R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-depth-'+pitch+'-'+(reverse?'reverse':'forward');");
+ R('warm<50','warm<200');
+ R('var qy = ci === 0 ? 1 : ci === 1 ? 0.18 : 0;','var qy = c.id === 10 ? 1 : 0.18;');
+ R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(pitch)||depthHashes.get(pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(pitch,res.hash);");
+}
 const out=ts.transpileModule(s,{fileName:'agent7-visual.ts',compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,strict:true}}).outputText;
 fs.writeFileSync('developers/tests/.agent7-visual.js',out);console.log('Prepared isolated browser probe');
