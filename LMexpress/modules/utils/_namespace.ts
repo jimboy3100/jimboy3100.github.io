@@ -543,7 +543,108 @@
         /* the sections kept together: the profile list with the settings (their profile count), the key bindings with the
          * commands they were saved with */
         var LM_STORE_PAIRS: Array<[string, string]> = [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']];
+        /* #301: shared versioned-register merge for both sync endpoints. Pure: callers
+         * supply canonical values, validate at the owning schema and commit atomically.
+         * No wall clock, storage, network or gameplay dependency. A legacy disagreement
+         * is deliberately unresolved, not evidence that either preference is newer. */
+        var syncV2: LmSyncMergeCore = (function (): LmSyncMergeCore {
+            var maxRows = 2048, maxClock = Number.MAX_SAFE_INTEGER;
+            var idOk = function (id: unknown): id is string {
+                return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+            };
+            var keyOk = function (key: string): boolean {
+                return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(key) &&
+                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && !lmStoreSecret(key);
+            };
+            var make = function (): LmSyncState {
+                return { v: 2, rows: Object.create(null) as Record<string, LmSyncRegister> };
+            };
+            var stampOk = function (s: unknown): s is LmSyncStamp {
+                return Array.isArray(s) && s.length === 2 && Number.isSafeInteger(s[0]) &&
+                    s[0] > 0 && s[0] <= maxClock && idOk(s[1]);
+            };
+            var bounded = function (s: LmSyncState): boolean {
+                return Object.keys(s.rows).length <= maxRows && JSON.stringify(s).length <= LM_STORE_SECTION_MAX;
+            };
+            var valOk = function (k: string, v: unknown, fit: LmSyncValueCheck): v is string | null {
+                return keyOk(k) && (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
+                    fit(k, v as string | null);
+            };
+            var read = function (raw: unknown, fit: LmSyncValueCheck): LmSyncState | null {
+                try {
+                    if (!lmStoreRec(raw) || raw['v'] !== 2 || Object.keys(raw).length !== 2 ||
+                        !lmStoreRec(raw['rows'])) return null;
+                    var rows = raw['rows'], keys = Object.keys(rows).sort();
+                    if (keys.length > maxRows) return null;
+                    var out = make(), size = 0;
+                    for (var k of keys) {
+                        var row = rows[k];
+                        if (!lmStoreRec(row) || Object.keys(row).length !== 2 ||
+                            !lmStoreOwn(row, 'stamp') || !lmStoreOwn(row, 'value')) return null;
+                        var stamp = row['stamp'], value = row['value'];
+                        if (!valOk(k, value, fit) || (stamp !== null && !stampOk(stamp)) ||
+                            (stamp === null && value === null)) return null;
+                        size += k.length + (value === null ? 0 : value.length);
+                        if (size > LM_STORE_SECTION_MAX) return null;
+                        out.rows[k] = { stamp: stamp === null ? null : [stamp[0], stamp[1]], value: value };
+                    }
+                    return bounded(out) ? out : null;
+                } catch (e) { return null; }
+            };
+            var seed = function (values: Readonly<Record<string, string>>, fit: LmSyncValueCheck): LmSyncState | null {
+                if (!lmStoreRec(values)) return null;
+                var out = make();
+                for (var k of Object.keys(values).sort()) out.rows[k] = { stamp: null, value: values[k]! };
+                return read(out, fit);
+            };
+            var edit = function (state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>,
+                fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null {
+                try {
+                    var out = read(state, fit);
+                    if (!out || !idOk(replica) || !lmStoreRec(changes)) return null;
+                    var n = 0;
+                    for (var row of Object.values(out.rows)) if (row.stamp) n = Math.max(n, row.stamp[0]);
+                    for (var k of Object.keys(changes).sort()) {
+                        var v = changes[k]!, prev = out.rows[k];
+                        if (!valOk(k, v, fit)) return null;
+                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0)) continue;
+                        if (n >= maxClock) return null;
+                        out.rows[k] = { stamp: [++n, replica], value: v };
+                    }
+                    return read(out, fit);
+                } catch (e) { return null; }
+            };
+            var compare = function (a: LmSyncStamp | null, b: LmSyncStamp | null): number {
+                if (!a) return b ? -1 : 0;
+                if (!b) return 1;
+                return a[0] !== b[0] ? (a[0] < b[0] ? -1 : 1) :
+                    a[1] === b[1] ? 0 : a[1] < b[1] ? -1 : 1;
+            };
+            var merge = function (local: LmSyncState, remote: LmSyncState, fit: LmSyncValueCheck): LmSyncMergeResult | null {
+                var a = read(local, fit), b = read(remote, fit);
+                if (!a || !b) return null;
+                var out = make(), changed: string[] = [], legacyConflicts: string[] = [];
+                var keys = Array.from(new Set(Object.keys(a.rows).concat(Object.keys(b.rows)))).sort();
+                if (keys.length > maxRows) return null;
+                for (var k of keys) {
+                    var mine = a.rows[k], theirs = b.rows[k];
+                    if (!mine) { out.rows[k] = theirs!; changed.push(k); continue; }
+                    if (!theirs) { out.rows[k] = mine; continue; }
+                    var cmp = compare(mine.stamp, theirs.stamp);
+                    if (cmp === 0 && mine.value !== theirs.value) {
+                        if (mine.stamp) return null; // equal version, unequal data: refuse, never acknowledge
+                        legacyConflicts.push(k); // no evidence either legacy value is newer
+                    }
+                    var win = cmp < 0 ? theirs : mine;
+                    out.rows[k] = win;
+                    if (win.value !== mine.value) changed.push(k);
+                }
+                return bounded(out) ? { state: out, changed: changed, legacyConflicts: legacyConflicts } : null;
+            };
+            return { read: read, seed: seed, edit: edit, merge: merge };
+        })();
         window.lmStoreRules = {
+            syncV2: syncV2,
             shapes: LM_STORE_SHAPES,
             webhooks: Object.keys(LM_STORE_WEBHOOKS),
             pairs: LM_STORE_PAIRS,

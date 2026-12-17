@@ -89,7 +89,26 @@ interface LmStoreApi {
 interface LmStoreFamily { prefix: string; kind: 'json' | 'text'; bag: string; }
 interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>, families?: LmStoreFamily[]): LmStoreApi; }
 /* #269 window.lmStoreRules (modules/utils/_namespace.js): the one copy of the section rules of export, import and sync */
+/* #301: versioned sync registers, for canonical settings or indivisible groups.
+ * The caller validates and projects stored values; null stamp is an unversioned legacy value.
+ * A null value with a stamp is an explicit deletion/reset marker, not absence. */
+type LmSyncStamp = readonly [number, string];
+interface LmSyncRegister { stamp: LmSyncStamp | null; value: string | null; }
+interface LmSyncState { v: 2; rows: Record<string, LmSyncRegister>; }
+type LmSyncValueCheck = (key: string, value: string | null) => boolean;
+interface LmSyncMergeResult {
+    state: LmSyncState;
+    changed: string[];
+    legacyConflicts: string[];
+}
+interface LmSyncMergeCore {
+    read(raw: unknown, fit: LmSyncValueCheck): LmSyncState | null;
+    seed(values: Readonly<Record<string, string>>, fit: LmSyncValueCheck): LmSyncState | null;
+    edit(state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>, fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null;
+    merge(local: LmSyncState, remote: LmSyncState, fit: LmSyncValueCheck): LmSyncMergeResult | null;
+}
 interface LmStoreRules {
+    readonly syncV2: LmSyncMergeCore;
     readonly shapes: Readonly<Record<string, 'dict' | 'object' | 'array'>>; /* the JSON shape of a synced section */
     readonly webhooks: readonly string[];                /* the Discord webhook keys (secrets, import-only) */
     readonly pairs: ReadonlyArray<[string, string]>;     /* the sections kept together */

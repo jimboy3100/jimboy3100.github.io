@@ -5156,6 +5156,60 @@ if (groups.on()) {
     check('mfx: a sender that left the relay list is dropped at the next tick (MFX-R07)', got612 && left612 && (run(300), idle()), J({ got612, left612 }));
 }
 groups.at('sync');
+/* #301: the shared merge is run exactly as the page and bridge load it. */
+if (groups.on()) {
+    const c = testHelpers.realStoreRules().syncV2;
+    const aId = 'a'.repeat(32), bId = 'b'.repeat(32), cId = 'c'.repeat(32);
+    const fit = (k, v) => {
+        if (k === 'settings.customSkins')
+            return v === 'true' || v === 'false' || v === null;
+        if (k === 'settings.fpsLimit')
+            return v === '60' || v === '90' || v === '144' || v === null;
+        if (k === 'theme.mainColor')
+            return v === '"#fff"' || v === '"#000"' || v === null;
+        return false;
+    };
+    const a = c.seed({ 'settings.customSkins': 'false', 'settings.fpsLimit': '144' }, fit);
+    const b = c.seed({ 'settings.customSkins': 'false', 'settings.fpsLimit': '144' }, fit);
+    const a1 = c.edit(a, aId, { 'settings.customSkins': 'true' }, fit);
+    const b1 = c.edit(b, bId, { 'settings.fpsLimit': '60' }, fit);
+    const ab = c.merge(a1, b1, fit), ba = c.merge(b1, a1, fit);
+    const v = (s, k) => s.rows[k]?.value;
+    check('#301 independent Custom skins and FPS edits survive either delivery order, legacy untouched rows not restamped', v(ab.state, 'settings.customSkins') === 'true' && v(ab.state, 'settings.fpsLimit') === '60' &&
+        J(ab.state) === J(ba.state) && b1.rows['settings.customSkins']?.stamp === null &&
+        a.rows['settings.customSkins']?.value === 'false');
+    const cc = c.edit(c.seed({ 'theme.mainColor': '"#fff"' }, fit), cId, { 'theme.mainColor': '"#000"' }, fit);
+    const orders = [[a1, b1, cc], [a1, cc, b1], [b1, a1, cc], [b1, cc, a1], [cc, a1, b1], [cc, b1, a1]];
+    const merged = orders.map(o => c.merge(c.merge(o[0], o[1], fit).state, o[2], fit).state);
+    check('#301 all six three-peer delivery orders converge and duplicate deliveries do not change state', merged.every(s => J(s) === J(merged[0])) && J(c.merge(merged[0], a1, fit)?.state) === J(merged[0]));
+    const a2 = c.edit(a1, aId, { 'settings.fpsLimit': '90' }, fit);
+    const b2 = c.edit(b1, bId, { 'settings.fpsLimit': '144' }, fit);
+    const race = c.merge(a2, b2, fit), raceReverse = c.merge(b2, a2, fit);
+    const next = c.edit(race.state, aId, { 'settings.fpsLimit': '90' }, fit);
+    check('#301 same-key tie is deterministic; a causal successor wins even without a wall clock', J(race.state) === J(raceReverse.state) && v(race.state, 'settings.fpsLimit') === '144' &&
+        v(c.merge(b2, next, fit).state, 'settings.fpsLimit') === '90');
+    const differing = c.seed({ 'settings.customSkins': 'true', 'settings.fpsLimit': '90' }, fit);
+    const legacy = c.merge(a, differing, fit);
+    const resolved = c.edit(legacy.state, aId, { 'settings.customSkins': 'false' }, fit, ['settings.customSkins']);
+    check('#301 divergent legacy values stay local until an explicit choice; identical ordinary save creates no stamp', legacy.legacyConflicts.length === 2 && v(legacy.state, 'settings.customSkins') === 'false' &&
+        J(c.edit(a, aId, { 'settings.customSkins': 'false' }, fit)) === J(a) &&
+        v(c.merge(differing, resolved, fit).state, 'settings.customSkins') === 'false');
+    const tomb = c.edit(ab.state, aId, { 'settings.customSkins': null }, fit);
+    const late = c.merge(tomb, a1, fit);
+    check('#301 explicit deletion stays distinct from a missing row and cannot be resurrected by old state', v(late.state, 'settings.customSkins') === null && !!late.state.rows['settings.customSkins']?.stamp &&
+        J(c.merge(tomb, c.seed({}, fit), fit)?.state) === J(tomb));
+    const corrupt = JSON.parse(J(a1));
+    corrupt.rows['settings.customSkins'].value = 'false';
+    const invalid = { v: 2, rows: { 'settings.customSkins': { stamp: [0, aId], value: 'true' } } };
+    check('#301 equal-stamp unequal values, invalid revisions/values, unsafe keys and invalid replica are refused', c.merge(a1, corrupt, fit) === null && c.read(invalid, fit) === null &&
+        c.edit(a, aId, { 'settings.customSkins': 'bogus' }, fit) === null &&
+        c.seed({ 'settings.accessToken': 'secret' }, () => true) === null &&
+        c.seed(JSON.parse('{"__proto__":"bad"}'), () => true) === null &&
+        c.edit(a, 'bad', { 'settings.fpsLimit': '60' }, fit) === null);
+    const many = Object.fromEntries(Array.from({ length: 2049 }, (_, i) => ['k' + i, 'true']));
+    check('#301 merge state is bounded and rejects unknown protocol versions', c.seed(many, () => true) === null && c.seed({ k: 'x'.repeat(1000001) }, () => true) === null &&
+        c.read({ v: 1, rows: {} }, fit) === null);
+}
 // ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
 if (groups.on()) {
     const g = ctx;
