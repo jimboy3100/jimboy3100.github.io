@@ -742,7 +742,8 @@
             var wkVisOk = (c: LmCell | null | undefined): c is LmCell => this._lmSpecDrawnLive(c);
             var wkSeq = this._connectSeq || 0;
             var ic0 = this.indexedCells && this.indexedCells[k.cellId];
-            if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();
+            if (window.application && typeof application.onSpectate === 'function' &&
+                ($('#overlays').is(':visible') || (typeof application._lmGameOverMenuPending === 'function' && application._lmGameOverMenuPending()))) application.onSpectate();
             /* the killer is of this connection and this death: a callback above that connected again or
              * spawned leaves him (#146 LM-B52 pass 14a) */
             if ((this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k) return false;

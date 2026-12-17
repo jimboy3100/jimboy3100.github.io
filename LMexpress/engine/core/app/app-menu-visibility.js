@@ -38,7 +38,37 @@
                 pending.defer(lockLeft + 10, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
+            // Only a death-owned menu may be held by the result card.
+            var dying = mode === 'death' || mode === 'death-normal';
+            if (dying && (ogario.play || (typeof lmMbLiving === 'function' && lmMbLiving()) ||
+                (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving()))) {
+                deathMenu = null;
+                pending.cancel();
+                return;
+            }
+            if (dying && lm) {
+                if (!deathMenuCurrent(deathMenu)) {
+                    deathMenu = { conn: lm, seq: lm._connectSeq || 0, socket: lm.socket, life: +lm._lmLife || 0,
+                        session: sessionNow(), rev: this._lmMenuRev || 0, value: value, mode: mode,
+                        waited: false, card: null };
+                }
+                deathMenu.value = value;
+                deathMenu.mode = mode;
+                if (lm._lmGameOverCard && lm._lmGameOverCard.isCurrent() && this._lmGameOverMenuHold(lm._lmGameOverCard))
+                    return;
+                // Stats and the last-cell removal can arrive in either order.
+                // A missing result packet must never strand the player.
+                if (!deathMenu.waited && (defaultmapsettings.gameOverStats || window._forceGameOverStats)) {
+                    deathMenu.waited = true;
+                    pending.defer(500, function () { _lmApp.showMenu(value, mode); });
+                    return;
+                }
+            }
+            else
+                deathMenu = null;
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
+            if (deathMenu)
+                deathMenu.rev = this._lmMenuRev;
             if (byUser)
                 pending.cancel();
             if (mode === 'death') {
@@ -82,6 +112,7 @@
                 return;
             /* a show put off (showMenu above) is not made over what hid the menu since */
             pending.cancel();
+            deathMenu = null;
             if (typeof this._lmCloseMbSlotMenu === 'function')
                 this._lmCloseMbSlotMenu();
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
@@ -104,11 +135,36 @@
         /* drops a show put off (showMenu above) without hiding the menu: a session flushed */
         _lmMenuCancelPending() {
             pending.cancel();
+            deathMenu = null;
+        },
+        _lmGameOverMenuPending() { return deathMenuCurrent(deathMenu) && !!deathMenu.card; },
+        _lmGameOverMenuHold(card) {
+            if (!deathMenuCurrent(deathMenu) || deathMenu.conn._lmGameOverCard !== card || !card.isCurrent())
+                return false;
+            pending.cancel();
+            deathMenu.card = card;
+            deathMenu.waited = true;
+            $('#helloContainer').stop(true, true).hide();
+            $('#overlays').stop(true, true).hide();
+            return true;
+        },
+        _lmGameOverMenuRelease(card, reopen) {
+            if (!deathMenu || deathMenu.card !== card)
+                return;
+            var req = deathMenu;
+            deathMenu = null;
+            if (!reopen || !deathMenuCurrent(req) || window._lmReplayQuiet || this._lmQuickReq)
+                return;
+            req.card = null;
+            deathMenu = req;
+            this.showMenu(req.value, req.mode);
         },
         /* auto-respawn pressed Play for a death (autoResp): the death handlers' showMenu right after it waits for
          * the respawn (showMenu above); hide: the menu goes now (not for a background respawn beside multibox units) */
         _lmMenuAwaitRespawn(hide) {
             this._lmAutoRespAt = Date.now();
+            deathMenu = null;
+            pending.cancel();
             if (hide)
                 $('#overlays').stop().hide();
         },
@@ -217,6 +273,14 @@
         }
     }
     var pending = new LmMenuPending();
+    var deathMenu = null;
+    function deathMenuCurrent(req) {
+        return !!req && req.conn === lmNow() && req.seq === (req.conn._connectSeq || 0) &&
+            req.socket === req.conn.socket && req.life === (+req.conn._lmLife || 0) &&
+            req.session === sessionNow() && req.rev === (application._lmMenuRev || 0) && !ogario.play &&
+            !(typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving()) &&
+            (typeof lmMbLiving !== 'function' || !lmMbLiving());
+    }
     /* EVT-5: the one menu-visibility detector. Legend Mod shows and hides the menu through showMenu / hideMenu
      * above (#266 FX-UI-01: modules/ui/menu, auto-respawn and the death screens too), but writers outside it
      * remain: agar.io's own menu code (MC), the page's userscripts and the fades' last step (jQuery sets

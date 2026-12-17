@@ -289,6 +289,9 @@ interface LmApplication {
     _lmMenuCancelPending?(): void;
     _lmMenuAwaitRespawn(hide: boolean): void;
     _lmMenuRev?: number;
+    _lmGameOverMenuPending(): boolean;
+    _lmGameOverMenuHold(card: LmGameOverCardControl): boolean;
+    _lmGameOverMenuRelease(card: LmGameOverCardControl, reopen: boolean): void;
     _lmMenuVisibleNow?(): boolean;
     skipStats: boolean;
     _lmSkipStatsByAutoResp?: boolean;

@@ -838,7 +838,7 @@
                     case 'gameOverStats':
                         if (window.LMDeathRecap) LMDeathRecap.sync();
                         /* turned off: an open Game Over card goes (#270 RESP-04) */
-                        if (!checked && window.legendmod && legendmod._lmGameOverCard) legendmod._lmGameOverCard.retire();
+                        if (!checked && window.legendmod && legendmod._lmGameOverCard) legendmod._lmGameOverCard.retire(true);
                         break;
                     /* the HEX fields of the in-game colour pickers: off, they go at once; on, an open picker gets one */
                     case 'hexColorFields':
