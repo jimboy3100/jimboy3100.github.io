@@ -759,11 +759,11 @@
             };
             /* Reuse the reserved source (including decoded video and mutable canvas revisions).
              * Pool by texture run, preserving painter order, without a filter or a new raster.
-             * A replay tint or image-alpha glow keeps the existing exact painter until supported. */
-            LP._lmSpherePicture = function (cell, sp, x, y, r, sx, sy, circle) {
+             * Supports prepared replay colour filters and optional image-alpha glow behind the sphere. */
+            LP._lmSpherePicture = function (cell, sp, x, y, r, sx, sy, circle, glow, mask) {
                 var R = this.R, P = R._lmPixi, k = this._lmRemovedK();
                 if (!P || !k || this._clip || this.globalCompositeOperation !== 'source-over' ||
-                    (this.filter && this.filter !== 'none') || !R._lm3dPictureProg(P))
+                    !this._lmRemovedTintOk() || !R._lm3dPictureProg(P))
                     return false;
                 var src = sp.texture && sp.texture.source;
                 if (!src || src.destroyed || !Number.isFinite(src.uid) || !(r > 0 && sx >= 1 && sy >= 1) ||
@@ -771,11 +771,59 @@
                     return false;
                 if (!(this.globalAlpha > 0))
                     return true;
-                var st = R._lm3dRoll(cell), b = this._b('spherePic', src.uid), data = this._room(b, 1), o = b.n * 11;
+                var wx = this._tx(x, y), wy = this._ty(x, y), rk = r * k;
+                if (glow && glow.sp) {
+                    var bx = wx - rk * sx, by = wy - rk * sy, w = 2 * rk * sx, h = 2 * rk * sy;
+                    if (mask) {
+                        this._close();
+                        var scale = R.scale;
+                        var cx = R.canvasWidth * 0.5 + (wx - R.camX) * scale;
+                        var cy = R.canvasHeight * 0.5 + (wy - R.camY) * scale;
+                        mask.filters = null;
+                        mask.clear().circle(cx, cy, rk * scale).fill(0xffffff);
+                        R._lmPxAdd(this.L.c, mask);
+                        var masked = this.L.removedMasked || (this.L.removedMasked = []);
+                        this._lmRemovedPictureGlow(glow, bx, by, w, h);
+                        glow.sp.mask = mask;
+                        masked.push(glow.sp);
+                    }
+                    else {
+                        this._lmRemovedPictureGlow(glow, bx, by, w, h);
+                    }
+                }
+                var f = this.filter && this.filter !== 'none' ? this.filter : '';
+                var t = f ? this._removedTint : null;
+                var st = R._lm3dRoll(cell), b = this._b('spherePic', src.uid);
+                if (b.n > 0 && b.tintCss !== f) {
+                    this._close();
+                    b = this._b('spherePic', src.uid);
+                }
+                b.tintCss = f;
+                if (b.shadowU) {
+                    var su = b.shadowU.uniforms;
+                    var ur = su['u_tintR'], ug = su['u_tintG'], ub = su['u_tintB'];
+                    if (t && t.m && t.m.length >= 9 && ur && ug && ub) {
+                        ur[0] = t.m[0];
+                        ur[1] = t.m[1];
+                        ur[2] = t.m[2];
+                        ur[3] = 1;
+                        ug[0] = t.m[3];
+                        ug[1] = t.m[4];
+                        ug[2] = t.m[5];
+                        ub[0] = t.m[6];
+                        ub[1] = t.m[7];
+                        ub[2] = t.m[8];
+                    }
+                    else if (ur) {
+                        ur[3] = 0;
+                    }
+                    b.shadowU.update();
+                }
+                var data = this._room(b, 1), o = b.n * 11;
                 b.mesh.shader.resources['u_pic'] = src;
-                data[o] = this._tx(x, y);
-                data[o + 1] = this._ty(x, y);
-                data[o + 2] = r * k;
+                data[o] = wx;
+                data[o + 1] = wy;
+                data[o + 2] = rk;
                 data[o + 3] = this.globalAlpha;
                 data[o + 4] = st.px;
                 data[o + 5] = st.py;
@@ -796,7 +844,8 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || look.node !== node || !look.skinSprite)
                     return false;
-                if (!look.skinGlow && this._lmSpherePicture(cell, look.skinSprite, x, y, r, 1, 1, !!node._lmCircle))
+                var circle = !!node._lmCircle;
+                if (this._lmSpherePicture(cell, look.skinSprite, x, y, r, 1, 1, circle, look.skinGlow, circle ? null : look.skinMask))
                     return true;
                 if (!look.skinMask)
                     return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
@@ -827,7 +876,7 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask)
                     return false;
-                if (!look.videoGlow && this._lmSpherePicture(cell, look.videoSprite, x, y, r, sx, sy))
+                if (this._lmSpherePicture(cell, look.videoSprite, x, y, r, sx, sy, false, look.videoGlow, look.videoMask))
                     return true;
                 return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy, look.videoGlow);
             };

@@ -675,6 +675,10 @@
                 add(bufs, e.buf);
                 add(bufs, e.vb);
                 add(bufs, e.ib);
+                if (e.u && e.u.buffer)
+                    add(bufs, e.u.buffer);
+                if (e.shadowU && e.shadowU.buffer)
+                    add(bufs, e.shadowU.buffer);
             }
             function kill(o, arg) {
                 if (!o || o.destroyed || typeof o.destroy !== 'function')
@@ -2761,7 +2765,12 @@
             }
             else if (kind === 'spherePic') {
                 attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_alpha: at(12, 'float32'), i_turn: at(16, 'float32x4'), i_aspect: at(32, 'float32x2'), i_clipRim: at(40, 'float32') };
-                res = { lmDisc: P.fxDisc, u_pic: X.Texture.EMPTY.source };
+                shadowU = new X.UniformGroup({
+                    u_tintR: { value: new Float32Array([1, 0, 0, 0]), type: 'vec4<f32>' },
+                    u_tintG: { value: new Float32Array([0, 1, 0, 0]), type: 'vec4<f32>' },
+                    u_tintB: { value: new Float32Array([0, 0, 1, 0]), type: 'vec4<f32>' }
+                });
+                res = { lmDisc: P.fxDisc, lmPicTint: shadowU, u_pic: X.Texture.EMPTY.source };
             }
             else if (kind === 'sdisc') {
                 attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'), a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2') };

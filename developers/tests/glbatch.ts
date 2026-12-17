@@ -12040,8 +12040,13 @@ async function main(): Promise<void> {
                     { name: 'badge and large skinned body', scale: 1, blur: -1, skin: true, badge: true, large: true, mark: 'heart', f5: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, f7: true },
                     { name: 'cached circle', scale: 1, blur: -1, skin: true, opaque: true },
+                    { name: 'cached circle glow', scale: 1, blur: -1, skin: true, own: true, glow: '#00e9ff', opaque: true },
+                    { name: 'cached circle replay sepia', scale: 1, blur: -1, skin: true, replay: 'sepia', opaque: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, opaque: true },
+                    { name: 'raw wide glow', scale: 1, blur: -1, skin: true, raw: true, own: true, glow: '#ff2080', opaque: true },
                     { name: 'video cover', scale: 1, blur: -1, skin: true, video: true, cover: true, opaque: true },
+                    { name: 'video cover glow', scale: .65, blur: -1, skin: true, video: true, cover: true, own: true, glow: '#20eaff', opaque: true },
+                    { name: 'video cover replay grey', scale: 1, blur: -1, skin: true, video: true, cover: true, replay: 'grey', opaque: true },
                     { name: 'video refreshed frame', scale: 1, blur: -1, skin: true, video: true, cover: true, refresh: true, opaque: true },
                     { name: 'raw tall image', scale: .5, blur: -1, skin: true, raw: true, tall: true, f7: true },
                     { name: 'raw image with marks and shadow', scale: 1, blur: 15, skin: true, raw: true, badge: true, mark: 'smile', f7: true },
@@ -12087,7 +12092,7 @@ async function main(): Promise<void> {
                 ] as Array<{
                     name: string; scale: number; dpr?: number; blur: number; large?: boolean; skin?: boolean; small?: boolean; alpha?: boolean; contour?: boolean;
                     f4?: boolean; band?: boolean; own?: boolean; mark?: string; f5?: boolean; badge?: boolean; raw?: boolean; tall?: boolean; f7?: boolean;
-                    animate?: boolean; video?: boolean; cover?: boolean; refresh?: boolean; unversioned?: boolean; aa?: boolean; image?: boolean; switchToMark?: boolean; opaque?: boolean;
+                    animate?: boolean; video?: boolean; cover?: boolean; refresh?: boolean; unversioned?: boolean; aa?: boolean; image?: boolean; switchToMark?: boolean; opaque?: boolean; replay?: string;
                     glow?: string; f9?: boolean; allOwn?: boolean; sparse?: boolean; offscreen?: boolean; glowOffAfterFirst?: boolean; f10?: boolean; fallback?: boolean; minAlpha?: boolean;
                 }>).map((q): FxSpec => ({
                     sphereWitness: q.opaque ? 'picture' : undefined, name: q.opaque ? '3D skin coverage: ' + q.name : 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
@@ -12097,6 +12102,8 @@ async function main(): Promise<void> {
                     sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function (ctx: GlCanvas2D, R: GlRenderer, LM: GlEnv['LM'], kind: string, app: GlEnv['application'], win: GlWindow, qo: typeof q) {
                         R.cellsColored = {};
                         if (qo.band || qo.own) LM.play = true;
+                        if (qo.replay) { LM._isReplay = true; win.replayGreyScale = qo.replay === 'grey'; win.replaySepia = qo.replay === 'sepia'; win.replayHueRotate = qo.replay === 'hue'; }
+                        var replayCss = qo.replay === 'grey' ? 'grayscale(100%)' : qo.replay === 'sepia' ? 'sepia(100%)' : qo.replay === 'hue' ? 'hue-rotate(90deg)' : '';
                         var oldProfiles = window.profiles;
                         if (qo.glow) { window.profiles = [{ color: qo.glow }]; app.selectedProfile = 0; LM.playerCellsMulti = [{} as GlPageCell]; }
                         R._testSceneFrame = (R._testSceneFrame || 0) + 1;
@@ -12141,6 +12148,7 @@ async function main(): Promise<void> {
                         for (var i = cells.length - 1; i >= 0; i--) {
                             var c = cells[i], fade = rows[i][3], col = c.isPlayerCell ? '#01d9cc' : c.color;
                             target.save(); target.globalAlpha = fade * .6;
+                            if (replayCss) target.filter = replayCss;
                             if (qo.blur >= 0) { target.shadowColor = 'rgba(15,35,90,0.65)'; target.shadowBlur = qo.blur; target.shadowOffsetX = 13; target.shadowOffsetY = -7; }
                             if (qo.band) {
                                 var alpha = target.globalAlpha; target.globalAlpha *= .45;

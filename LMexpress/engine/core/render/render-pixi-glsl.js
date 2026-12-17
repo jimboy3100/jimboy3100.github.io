@@ -754,6 +754,7 @@
                 flat in vec2 v_aspect;
                 flat in float v_alpha, v_rpx, v_clipRim;
                 uniform sampler2D u_pic;
+                uniform vec4 u_tintR, u_tintG, u_tintB;
                 out vec4 fragColor;
                 ${this._lmGlsl3d()}
                 void main() {
@@ -767,7 +768,11 @@
                     float a = c.a * v_alpha * edge;
                     if (a <= 0.001) discard;
                     vec3 rgb = v_turn.w > 0.5 ? clamp(c.rgb / max(c.a, 0.00001), 0.0, 1.0) : c.rgb;
-                    fragColor = vec4(lm3dShade(rgb, n), a);
+                    vec3 shaded = lm3dShade(rgb, n);
+                    if (u_tintR.w > 0.5) {
+                        shaded = clamp(vec3(dot(u_tintR.xyz, shaded), dot(u_tintG.xyz, shaded), dot(u_tintB.xyz, shaded)), 0.0, 1.0);
+                    }
+                    fragColor = vec4(shaded, a);
                 }`
             };
         },

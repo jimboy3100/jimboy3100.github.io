@@ -186,7 +186,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _lmRemovedTintSprite(sp: LmFxSprite): void;
     _lmRemovedPictureDraw(cell: LmCell, img: LmFxPicture | null | undefined, x: number, y: number, w: number, h: number, kind: "skin" | "badge" | "mark"): boolean;
     _lmRemovedSkinDraw(cell: LmCell, node: LmFxPicture, x: number, y: number, r: number): boolean;
-    _lmSpherePicture(cell: LmCell, sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number, circle?: boolean): boolean;
+    _lmSpherePicture(cell: LmCell, sp: LmFxSprite, x: number, y: number, r: number, sx: number, sy: number, circle?: boolean, glow?: LmFxPictureGlow | null, mask?: LmFxGraphic | null): boolean;
     _lmRemovedSpecialDraw(cell: LmCell, name: string, img: LmFxPicture, x: number, y: number, w: number, h: number): boolean;
     _lmRemovedVideoDraw(cell: LmCell, video: LmFxVideo, x: number, y: number, r: number, sx: number, sy: number): boolean;
     _lmRemovedClippedSprite(sp: LmFxSprite, mask: LmFxGraphic, x: number, y: number, r: number, sx: number, sy: number, glow?: LmFxPictureGlow | null): boolean;
@@ -1039,6 +1039,7 @@ interface LmPixiFxBatch {
     u: LmPixiWorldUniformGroup<LmPixiFxLineUniforms> | null;
     shadowU: LmPixiWorldUniformGroup<Record<string, Float32Array>> | null;
     ib: LmPixiWorldBuffer<Uint32Array> | null; idx: Uint32Array | null;
+    tintCss?: string;
     pooled?: boolean; trimAt?: number | undefined; trimPeak?: number; trimData?: number; trimIndex?: number;
 }
 interface LmPixiFxBatchLayer {
@@ -1271,6 +1272,8 @@ interface LmPixiOwnedRun {
 interface LmPixiOwnedPool {
     mesh?: LmPixiOwnedMesh; meshes?: LmPixiOwnedMesh[];
     geom?: LmPixiOwnedGeometry; buf?: LmPixiDestroyable; vb?: LmPixiDestroyable; ib?: LmPixiDestroyable | null; ori?: LmPixiDestroyable | null;
+    u?: { buffer?: LmPixiDestroyable | null } | null;
+    shadowU?: { buffer?: LmPixiDestroyable | null } | null;
 }
 interface LmPixiOwnedFx {
     pools?: Record<string, LmPixiOwnedPool[]>;

@@ -12997,8 +12997,13 @@ async function main() {
                     { name: 'badge and large skinned body', scale: 1, blur: -1, skin: true, badge: true, large: true, mark: 'heart', f5: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, f7: true },
                     { name: 'cached circle', scale: 1, blur: -1, skin: true, opaque: true },
+                    { name: 'cached circle glow', scale: 1, blur: -1, skin: true, own: true, glow: '#00e9ff', opaque: true },
+                    { name: 'cached circle replay sepia', scale: 1, blur: -1, skin: true, replay: 'sepia', opaque: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, opaque: true },
+                    { name: 'raw wide glow', scale: 1, blur: -1, skin: true, raw: true, own: true, glow: '#ff2080', opaque: true },
                     { name: 'video cover', scale: 1, blur: -1, skin: true, video: true, cover: true, opaque: true },
+                    { name: 'video cover glow', scale: .65, blur: -1, skin: true, video: true, cover: true, own: true, glow: '#20eaff', opaque: true },
+                    { name: 'video cover replay grey', scale: 1, blur: -1, skin: true, video: true, cover: true, replay: 'grey', opaque: true },
                     { name: 'video refreshed frame', scale: 1, blur: -1, skin: true, video: true, cover: true, refresh: true, opaque: true },
                     { name: 'raw tall image', scale: .5, blur: -1, skin: true, raw: true, tall: true, f7: true },
                     { name: 'raw image with marks and shadow', scale: 1, blur: 15, skin: true, raw: true, badge: true, mark: 'smile', f7: true },
@@ -13050,6 +13055,13 @@ async function main() {
                         R.cellsColored = {};
                         if (qo.band || qo.own)
                             LM.play = true;
+                        if (qo.replay) {
+                            LM._isReplay = true;
+                            win.replayGreyScale = qo.replay === 'grey';
+                            win.replaySepia = qo.replay === 'sepia';
+                            win.replayHueRotate = qo.replay === 'hue';
+                        }
+                        var replayCss = qo.replay === 'grey' ? 'grayscale(100%)' : qo.replay === 'sepia' ? 'sepia(100%)' : qo.replay === 'hue' ? 'hue-rotate(90deg)' : '';
                         var oldProfiles = window.profiles;
                         if (qo.glow) {
                             window.profiles = [{ color: qo.glow }];
@@ -13133,6 +13145,8 @@ async function main() {
                             var c = cells[i], fade = rows[i][3], col = c.isPlayerCell ? '#01d9cc' : c.color;
                             target.save();
                             target.globalAlpha = fade * .6;
+                            if (replayCss)
+                                target.filter = replayCss;
                             if (qo.blur >= 0) {
                                 target.shadowColor = 'rgba(15,35,90,0.65)';
                                 target.shadowBlur = qo.blur;
