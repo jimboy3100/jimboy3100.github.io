@@ -7914,7 +7914,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
             src.includes('vec3 relief = lm3dToMaterial(-q,tangent);') && src.includes('float D = a2 /') && src.includes('float fr = 0.04 + 0.96*pow(1.0-nv,5.0);') && !src.includes('float flow = sin(8.0 * p.x')) &&
         [C0.fs, J0.fillFs].every(src => !src.includes('lm3dPlainMaterial')));
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs',
-        cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 6 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
+        cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
         cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
         [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
@@ -7926,7 +7926,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         C3.fs.includes('float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;') &&
         C3.fs.includes('float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));') &&
         /if \(lm3dDetail > 0\.001\) \{\s*lm3dV = lm3dVirusSurface\(v_localWorld \/ lm3dR, lm3dH, lm3dCount,\s*lm3dPx, lm3dReach, bodyCoverage > 0\.0 && u_glowPass < 0\.5, lm3dEdge\);\s*bodyCoverage \*= lm3dV\.w;/.test(C3.fs) &&
-        /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+        /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dVirusMaterial\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz, lm3dN, v_skinLayer > -2\.75 \? lm3dDetail : 0\.0\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
         /v_shape = abs\(a_orient\.w\);/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
@@ -7936,12 +7936,12 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         J3.fillFs.includes('lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
         !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
     /* #252 (Agent 2, Agent 5): the volumetric virus in both sphere variants only (bounded: 10 rings, detail from
-     * 22 to 40 device pixels, at most 28 cones round the equator); the shared light (exponent 32, 0.12, curved
+     * 16 to 32 device pixels, at most 28 cones round the equator); the shared light (exponent 32, 0.12, curved
      * ambient, a partly material-coloured highlight) in every 3D program; no classic source names either */
     const vS = R._lmGlsl3dVirus();
-    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), projected fill coverage and independent hazard stroke/alpha; the shared light is the restrained material-aware one',
+    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 16..32 px detail, 28 cones), projected fill coverage and independent hazard stroke/alpha; the shared light is the restrained material-aware one',
         cnt(C3.fs, 'vec4 lm3dVirusSurface(') === 1 && cnt(J3.fillFs, 'vec4 lm3dVirusSurface(') === 1 && cnt(T3.fs, 'lm3dVirus') === 0 && cnt(F3.fs, 'lm3dVirus') === 0 &&
-        /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px)') && vS.includes('height <= 0.0') && C3.fs.includes('lm3dFillRgb = lm3dShade(lm3dFillRgb, lm3dV.xyz)') && !C0.fs.includes('lm3dFillRgb') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
+        /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(16.0, 32.0, px) * smoothstep(0.65, 1.8, height * px)') && vS.includes('height <= 0.0') && C3.fs.includes('lm3dFillRgb = lm3dVirusMaterial(lm3dFillRgb, lm3dV.xyz, lm3dN, lm3dDetail)') && !C0.fs.includes('lm3dFillRgb') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
         J3.fillFs.includes('bool lm3dVir = v_orient.w < -0.5;') && /if \(lm3dVir\) \{[\s\S]*?lm3dVirusSurface\(/.test(J3.fillFs) &&
         C3.fs.includes('float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);') &&
         [C0.fs, J0.fillFs].every((s) => s.indexOf('lm3dVirus') < 0) &&
@@ -7956,7 +7956,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('bool glowOnly =') &&
         C3.fs.includes('float strokeAlpha =') && C3.fs.includes('strokeCoverage;') &&
         !J3.fillFs.includes('outA *= lm3dV.w;') &&
-        J3.fillFs.indexOf('rgb = lm3dShade(rgb, lm3dV.xyz);') < J3.fillFs.lastIndexOf('discard;') &&
+        J3.fillFs.indexOf('rgb = lm3dVirusMaterial(rgb, lm3dV.xyz, lm3dN, lm3dVirusDetail(v_orient.x,v_orient.z));') < J3.fillFs.lastIndexOf('discard;') &&
         J3.fillVs.includes('clamp(-a_orient.w - 1.0, 0.0, 1.0)') &&
         J3.strokeFs === J0.strokeFs && !C0.fs.includes('lm3dVirusConeRim') && !J0.fillFs.includes('lm3dVirusConeRim'));
     check('#252 regular virus: fill, stroke and shifted glow share projected exterior; low-detail Classic stroke/glow blend, shade-free shifted evaluation, independent opacity and no Jelly band change',
@@ -8954,14 +8954,16 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
                 }).every(Boolean);
             }
             dr.scale = 0.2;
+            const medium = R._lm3dJellyVirusContour(vc, raw) !== null;
+            dr.scale = 0.1;
             const low = R._lm3dJellyVirusContour(vc, raw) === null;
             ms['virusSpikes'] = false; dr.scale = 1;
             const off = R._lm3dJellyVirusContour(vc, raw) === null;
             sb['defaultSettings'] = oldSettings; dr.scale = oldScale;
             if (oldSpikes === undefined) delete ms['virusSpikes']; else ms['virusSpikes'] = oldSpikes;
             check('#252 Jelly projection: actual deformed fan, stroke and shifted glow share one pooled sampled perimeter; original points, vivid alpha, low detail and spikes-off preserved; thick inner bands stop at centre',
-                pooled && shrunk && geometry && aligned && lighting && clamped && low && off,
-                JSON.stringify({ pooled, shrunk, geometry, aligned, lighting, clamped, low, off }));
+                pooled && shrunk && geometry && aligned && lighting && clamped && medium && low && off,
+                JSON.stringify({ pooled, shrunk, geometry, aligned, lighting, clamped, medium, low, off }));
         }
         const ej = mk(7002, 20), eo = new Float32Array(4);
         ej.isEjected = true;

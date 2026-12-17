@@ -761,8 +761,8 @@
          * stroke and shifted glow; Jelly retains its independently deformed bands. No extra depth is
          * written or geometry allocated. Bounded:
          * at most 10 rings and one cone per ring (its nearest azimuth); pruned by projected annuli
-         * before any trigonometry; quality caps: no detail under 12 device pixels of radius (full at
-         * 28) or under 0.55 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
+         * before any trigonometry; quality caps: no detail under 16 device pixels of radius (full at
+         * 32) or under 0.65 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
          * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
         _lmGlsl3dVirus() {
             return `
@@ -837,7 +837,25 @@
                     return rim;
                 }
                 float lm3dVirusDetail(float height, float px) {
-                    return smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px);
+                    return smoothstep(16.0, 32.0, px) * smoothstep(0.65, 1.8, height * px);
+                }
+                // #252: distinguish the large-scale ball curvature from the individual cone faces.
+                // Keep a soft reflected fill on the shadow side; do not alter coverage or alpha.
+                vec3 lm3dVirusMaterial(vec3 albedo, vec3 n, vec3 macroN, float detail) {
+                    const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
+                    const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
+                    vec3 oldLit = lm3dShade(albedo,n);
+                    if (detail <= 0.001) return oldLit;
+                    float large = clamp((dot(macroN,L)+0.15)/1.15,0.0,1.0);
+                    float face = max(dot(n,L),0.0);
+                    float nv = clamp(-n.z,0.0,1.0);
+                    float grazing = 1.0-nv;
+                    float fresnel = 0.04+0.96*grazing*grazing*grazing*grazing*grazing;
+                    float spec = pow(max(dot(n,H),0.0),24.0)*face*0.13;
+                    float illumination = 0.16+0.22*large+0.72*face*(0.30+0.70*large);
+                    vec3 lin = albedo*albedo;
+                    vec3 lit = lin*illumination + vec3(spec+fresnel*(0.018+0.04*large));
+                    return mix(oldLit,sqrt(clamp(lit,0.0,1.0)),detail);
                 }
                 vec4 lm3dVirusSurface(vec2 p, float height, float count, float px, float reach, bool shade, out float edge) {
                     const float PI = 3.141592653589793;
@@ -1126,7 +1144,7 @@
                     if (u_pass < 0.5) {
                         float bodyAlpha = clamp(u_fill.a, 0.0, 1.0) * bodyCoverage;
                         if (bodyAlpha <= 0.001) discard;
-                        vec3 bodyRgb = mix(u_fill.rgb, lm3dShade(u_fill.rgb, lm3dV.xyz), shadeDetail);
+                        vec3 bodyRgb = mix(u_fill.rgb, lm3dVirusMaterial(u_fill.rgb, lm3dV.xyz, lm3dN, lm3dDetail), shadeDetail);
                         fragColor = vec4(bodyRgb, bodyAlpha);
                         return;
                     }
@@ -1740,10 +1758,10 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                          * detail; the vivid border remains independent of body alpha (no roll). */
                         vec3 lm3dFillRgb = strokeRgb;
                         if (v_orient.w > 1.5) {
-                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * outAlpha;
+                            premultiplied = lm3dVirusMaterial(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz, lm3dN, v_skinLayer > -2.75 ? lm3dDetail : 0.0) * outAlpha;
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
                             // The optional inner fill is part of the same spiked material.
-                            lm3dFillRgb = lm3dShade(lm3dFillRgb, lm3dV.xyz);
+                            lm3dFillRgb = lm3dVirusMaterial(lm3dFillRgb, lm3dV.xyz, lm3dN, lm3dDetail);
                         }
 
 `)}                        /*

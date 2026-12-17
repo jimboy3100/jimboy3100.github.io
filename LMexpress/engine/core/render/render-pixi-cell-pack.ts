@@ -345,7 +345,7 @@ ${add(`                    if (lm3dVir) {
                         float lm3dEdge;
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z, 0.0, true, lm3dEdge);
-                        rgb = lm3dShade(rgb, lm3dV.xyz);
+                        rgb = lm3dVirusMaterial(rgb, lm3dV.xyz, lm3dN, lm3dVirusDetail(v_orient.x,v_orient.z));
                     } else if (lm3dOn) {
                         if (v_skinLayer < 0.0) {
                             float radiusPx = 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001);
@@ -527,8 +527,8 @@ ${add(`                    if (lm3dVir) {
             if (!cell.isVirus || !cell.points || cell.points.length < 3 || !defaultmapsettings.virusSpikes) return null;
             var rr = cell.size > 0 ? cell.size : 1, ds = defaultSettings;
             var height = Math.max(0, +ds.virusSpikesSize || 0) / rr, px = rr * this._lmJellyGlowPx();
-            if (!(height > 0) || !(px > 22) || !Number.isFinite(px) || !Number.isFinite(height)) return null;
-            var a = Math.min(1, (px - 22) / 18), b = Math.max(0, Math.min(1, (height * px - 0.8) / 1.2));
+            if (!(height > 0) || !(px > 16) || !Number.isFinite(px) || !Number.isFinite(height)) return null;
+            var a = Math.min(1, (px - 16) / 16), b = Math.max(0, Math.min(1, (height * px - 0.65) / 1.15));
             var detail = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
             if (detail <= 0.001) return null;
             var h = Math.max(0.012, Math.min(0.22, height)), base = 1 - h;
