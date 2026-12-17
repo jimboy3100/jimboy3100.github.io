@@ -969,11 +969,15 @@
     // The front and rear cameras (shown only where the device has more than one camera).
     function switchCamera(): void {
         if (!own || starting) return;
+        var scope = sendScope;
+        var allowed = sessionGuard(scope);
+        // A rendered control may outlive its approved owner until the
+        // next tick. Refuse before requesting another camera.
+        if (!allowed()) { stop(); warn(tr('lmx.cam.stoppedRoom')); return; }
         facing = facing === 'user' ? 'environment' : 'user';
         starting = true;
         var op = ++startOp;
-        var scope = sendScope;
-        void mesh.enableCamera(facing, sessionGuard(scope)).then(function (ok) {
+        void mesh.enableCamera(facing, allowed).then(function (ok) {
             if (op !== startOp) return;
             starting = false;
             var track = mesh.camera.track;

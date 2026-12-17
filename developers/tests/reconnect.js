@@ -17725,6 +17725,43 @@ groups.on() && (function teamRelayTransports() {
         check('#245 camera consent: permission granted after leaving play is stopped without publication', pendingLife && !cam.state().sending && !cam.state().starting &&
             !cam.mesh.cameraOn && gumTracks[gumTracks.length - 1].readyState === 'ended');
         ownerConn.play = true;
+        const cameraSwitch = () => byId.get('lm-cam-row')?.children.find(c => c.title === 'lmx.cam.switch');
+        const clickSwitch = (b) => {
+            if (b)
+                for (const fn of b.listeners.get('click') || [])
+                    fn({ preventDefault() { }, stopPropagation() { } });
+        };
+        cam.toggle();
+        await flush();
+        const oldFacing = cameraSwitch();
+        const switchGum = gumCalls.length;
+        clickSwitch(oldFacing);
+        await flush();
+        const switched = !!oldFacing && gumCalls.length === switchGum + 1 &&
+            cam.state().sending && cam.mesh.cameraOn;
+        const staleSwitch = cameraSwitch();
+        const staleGum = gumCalls.length;
+        ownerConn.play = false;
+        clickSwitch(staleSwitch);
+        await flush();
+        check('#245 camera switch: a living owner may change devices, but a stale control cannot request capture after leaving play', switched && !!staleSwitch && gumCalls.length === staleGum &&
+            !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn);
+        ownerConn.play = true;
+        cam.toggle();
+        await flush();
+        const pendingSwitch = cameraSwitch();
+        holdGum = true;
+        clickSwitch(pendingSwitch);
+        await flush();
+        const switchWaiting = cam.state().starting && held.length === 1;
+        ownerConn.play = false;
+        if (held.length)
+            held.shift()();
+        holdGum = false;
+        await flush();
+        check('#245 camera switch: a delayed camera grant cannot revive a retired living owner', !!pendingSwitch && switchWaiting && !cam.state().sending && !cam.state().starting &&
+            !cam.mesh.cameraOn && gumTracks[gumTracks.length - 1].readyState === 'ended');
+        ownerConn.play = true;
         // A relay rename cannot repurpose the same received track under
         // a different cell nickname, even if the old nickname returns.
         const identityPc = FakePc.all[FakePc.all.length - 1];
