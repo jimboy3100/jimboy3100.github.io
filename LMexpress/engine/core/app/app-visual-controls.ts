@@ -92,17 +92,13 @@
         },
     });
 
-    /* The 3D HUD tilt (setTweenMaxEffect; below the merge call, which must open the file). The
-     * mousemove listener is added once and throttled to one tween per animation frame; the canvas fills the window, so the window size is used instead of
-     * reading the canvas size (a forced layout) on every mousemove. Web Animations API with the values
-     * of the former TweenMax calls: perspective 500, origin "center center -400", 2 s Expo.easeOut
-     * toward the mouse and 0.5 s back to flat (TweenLite's default ease, Power1.easeOut). The rotation
-     * is added on top of the HUD's own transform (its hudScale scale); the origin is a second, replacing
-     * animation, since added origins would sum. The stop tween cancels both at its end, so the HUD's own
-     * transform and origin come back. Without element.animate there is no tilt and nothing throws. */
+    /* #302: bounded orthographic 3D rotation, added to each panel's own transform/origin.
+     * Perspective expansion can overlap the clock even with correct base layout. This rotation
+     * has no vertical perspective magnification and needs no box reads during pointer handling.
+     * Keep the 50 ms throttle, the existing ease durations and the shared layout suspension. */
     var TILT_SEL = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
     var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
-    type LmTiltEntry = { ry0: number; rx0: number; ry1: number; rx1: number; persp: number; anim: Animation };
+    type LmTiltEntry = { ry0: number; rx0: number; ry1: number; rx1: number; anim: Animation };
     var tiltState = new WeakMap<Element, LmTiltEntry>();
     var tiltActive: HTMLElement[] = [];
     var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltHasPtr = false, tiltOn = false, tiltAt = 0, tiltLastRy = NaN, tiltLastRx = NaN, tiltDepth = 0;
@@ -112,15 +108,8 @@
     function clampTilt(v: number, lo: number, hi: number) {
         return v < lo ? lo : v > hi ? hi : v;
     }
-    function panelPersp(el: HTMLElement) {
-        var w = el.offsetWidth || 0, h = el.offsetHeight || 0;
-        var d = w > h ? w : h;
-        return Math.max(1200, Math.round(d * d * 0.02));
-    }
-    function tiltTransform(ry: number, rx: number, persp: number) {
-        var p = persp >= 1200 && isFinite(persp) ? persp : 1200;
-        if (!ry && !rx) return 'perspective(' + p + 'px) rotateY(0deg) rotateX(0deg)';
-        return 'perspective(' + p + 'px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+    function tiltTransform(ry: number, rx: number) {
+        return 'rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
     }
     function untrackTilt(el: HTMLElement) {
         tiltState.delete(el);
@@ -184,32 +173,27 @@
                     untrackTilt(ael);
                     continue;
                 }
-                tiltOne(ael, 0, 0, ms, easing, true, acur.persp);
+                tiltOne(ael, 0, 0, ms, easing, true);
             }
             return;
         }
         var els = document.querySelectorAll<HTMLElement>(TILT_SEL);
-        /* Read element box dimensions before starting/cancelling any WAAPI effects */
-        var persps: number[] = [];
-        for (var r = 0; r < els.length; r++) {
-            var rel = els[r];
-            persps.push(rel ? panelPersp(rel) : 1200);
-        }
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
             if (!el || typeof el.animate !== 'function') continue;
-            tiltOne(el, ry, rx, ms, easing, false, persps[i] || 1200);
+            tiltOne(el, ry, rx, ms, easing, false);
         }
     }
-    function tiltOne(el: HTMLElement, ry: number, rx: number, ms: number, easing: string, clear: boolean, persp: number) {
-        var prev = tiltState.get(el), ry0 = 0, rx0 = 0, p0 = persp;
+    function tiltOne(el: HTMLElement, ry: number, rx: number, ms: number, easing: string, clear: boolean) {
+        var prev = tiltState.get(el), ry0 = 0, rx0 = 0;
+        if (!prev && !ry && !rx) return;
+        if (prev && !clear && !prev.anim.onfinish && prev.anim.playState !== 'idle' && prev.ry1 === ry && prev.rx1 === rx) return;
         if (prev) {
             /* start where the running tween is now (its eased progress) */
             var p = prev.anim.effect ? prev.anim.effect.getComputedTiming().progress : null;
             if (p === null || p === undefined || !isFinite(p)) p = 1;
             ry0 = prev.ry0 + (prev.ry1 - prev.ry0) * p;
             rx0 = prev.rx0 + (prev.rx1 - prev.rx0) * p;
-            p0 = prev.persp || persp;
             try { prev.anim.cancel(); } catch (e) { }
         }
         if (clear && ((Math.abs(ry0) < 1e-4 && Math.abs(rx0) < 1e-4) || (typeof el.getClientRects === 'function' && !el.getClientRects().length))) {
@@ -219,7 +203,7 @@
         var anim: Animation | null = null;
         try {
             anim = el.animate(
-                [{ transform: tiltTransform(ry0, rx0, p0) }, { transform: tiltTransform(ry, rx, persp) }],
+                [{ transform: tiltTransform(ry0, rx0) }, { transform: tiltTransform(ry, rx) }],
                 { duration: ms, easing: easing, fill: 'forwards', composite: 'add' }
             );
         } catch (e) { anim = null; }
@@ -227,7 +211,7 @@
             untrackTilt(el);
             return;
         }
-        trackTilt(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, persp: persp, anim: anim });
+        trackTilt(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, anim: anim });
         if (clear) {
             anim.onfinish = function () {
                 var cur = tiltState.get(el);
@@ -252,7 +236,11 @@
         var rx = clampTilt((1 - ny * 2) * 3, -3, 3);
         if (Math.abs(ry) < 1e-9) ry = 0;
         if (Math.abs(rx) < 1e-9) rx = 0;
-        if (tiltLastRy === tiltLastRy && Math.abs(ry - tiltLastRy) < 0.03 && Math.abs(rx - tiltLastRx) < 0.03) return;
+        // Reconcile changed targets even when pointer coordinates have not changed.
+        // Healthy animations with the same destination are reused by tiltOne.
+        if (tiltLastRy === tiltLastRy && Math.abs(ry - tiltLastRy) < 0.03 && Math.abs(rx - tiltLastRx) < 0.03) {
+            ry = tiltLastRy; rx = tiltLastRx;
+        }
         tiltAt = now;
         tiltLastRy = ry;
         tiltLastRx = rx;
