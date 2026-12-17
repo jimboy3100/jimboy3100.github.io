@@ -68,6 +68,30 @@
             c._placeSprite(sp, cx - cw / (2 * s), cy - ch / (2 * s), cw / s, ch / s, 1);
             return true;
         },
+        /* #252 experimental orthographic projection, one camera snapshot for geometry
+         * and its inverse. Ground positions remain authoritative. No live activation
+         * until all world passes and presented-frame input agree on this snapshot. */
+        _lmWorldProjection(this: DrawRender2D, pitch: number): LmWorldProjection | null {
+            const cx = this.camX, cy = this.camY, scale = this.scale, w = this.canvasWidth, h = this.canvasHeight;
+            if (![cx, cy, scale, w, h, pitch].every(Number.isFinite) || scale <= 0.000001 ||
+                w <= 0 || h <= 0 || pitch < 0 || pitch > 55 * Math.PI / 180) return null;
+            const cp = Math.cos(pitch), sp = Math.sin(pitch);
+            const projectY = (y: number, z: number): number => cy + cp * (y - cy) - sp * z;
+            return Object.freeze({
+                cx, cy, scale, width: w, height: h, cp, sp, projectY,
+                project(x: number, y: number, z: number, out: LmWorldProjectedPoint): LmWorldProjectedPoint {
+                    out.x = w / 2 + scale * (x - cx);
+                    out.y = h / 2 + scale * (projectY(y,z) - cy);
+                    out.depth = sp * (y - cy) + cp * z;
+                    return out;
+                },
+                unproject(x: number, y: number, z: number, out: { x: number; y: number }): { x: number; y: number } {
+                    out.x = cx + (x - w / 2) / scale;
+                    out.y = cy + ((y - h / 2) / scale + sp * z) / cp;
+                    return out;
+                }
+            });
+        },
         setView(frameAt?: number, snap?: boolean) {
             /* Frame-time factor (1.0 at 60 fps): camera, zoom and World Spectate pan move alike at every refresh rate, capped
              * at 100 ms (a hidden tab does not jump). frameAt: the frame's preparation time (renderFrame's start, performance.now

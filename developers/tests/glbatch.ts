@@ -733,7 +733,7 @@ interface GlSetupObj {
     host?: GlDiv;
 }
 interface GlCfg {
-    wall3d?: { round: boolean; alpha: number };
+    wall3d?: { round: boolean; alpha: number; pitch?: number };
     scale: number;
     sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
     /* #233: the case's PixiJS frame drawn normal (not ordered): the shadows of the depth tested pass */
@@ -833,7 +833,7 @@ interface CdpMsg {
 }
 interface FxSpec {
     sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
-    wall3d?: { round: boolean; alpha: number };
+    wall3d?: { round: boolean; alpha: number; pitch?: number };
     name: string;
     scale: number;
     dpr?: number | undefined;
@@ -4267,7 +4267,57 @@ function pageLib() {
                 var wall3d: { interior: number; interiorBad: number; outside: number; offEdgeBad32: number } | undefined;
                 if (cfg.wall3d) {
                     wall3d = { interior: 0, interiorBad: 0, outside: 0, offEdgeBad32: 0 };
-                    for (var wy = 0; wy < ph; wy++) for (var wx = 0; wx < pw; wx++) {
+                    if (cfg.wall3d.pitch !== undefined) {
+                        // Independent geometric witness for the fixed 220-radius fixture.
+                        // Test the whole framebuffer, including pixels missing in BOTH renderers.
+                        // At shallow pitch the global pixel percentage is sensitive to edge/area ratio.
+                        const pitch=cfg.wall3d.pitch*Math.PI/180, cp=Math.cos(pitch), sp=Math.sin(pitch);
+                        const ri=240, ro=258, height=27, round=cfg.wall3d.round;
+                        const n=round?Math.ceil(Math.PI*Math.sqrt(ro)):4, margin=1.3;
+                        const inside=new Uint8Array(pw*ph), edge=new Uint8Array(pw*ph);
+                        type P2 = [number,number];
+                        const point=(i:number,r:number,z:number):P2=>{
+                            const x=round?r*Math.cos(i*2*Math.PI/n):(i===0||i===3?-r:r);
+                            const y=round?r*Math.sin(i*2*Math.PI/n):(i<2?-r:r);
+                            return [pw/2+x,ph/2+cp*y-sp*z];
+                        };
+                        const raster=(q:P2[]):void=>{
+                            const x0=Math.max(0,Math.floor(Math.min(...q.map(v=>v[0]))-margin));
+                            const x1=Math.min(pw-1,Math.ceil(Math.max(...q.map(v=>v[0]))+margin));
+                            const y0=Math.max(0,Math.floor(Math.min(...q.map(v=>v[1]))-margin));
+                            const y1=Math.min(ph-1,Math.ceil(Math.max(...q.map(v=>v[1]))+margin));
+                            for(let y=y0;y<=y1;y++) for(let x=x0;x<=x1;x++){
+                                let pos=false,neg=false,near=false;
+                                for(let j=0;j<4;j++){
+                                    const a=q[j]!,b=q[(j+1)%4]!,dx=b[0]-a[0],dy=b[1]-a[1];
+                                    const ux=x+.5-a[0],uy=y+.5-a[1],cross=dx*uy-dy*ux;
+                                    pos ||= cross>1e-8; neg ||= cross< -1e-8;
+                                    const len=dx*dx+dy*dy,t=len>0?Math.max(0,Math.min(1,(ux*dx+uy*dy)/len)):0;
+                                    near ||= (ux-dx*t)**2+(uy-dy*t)**2<=margin*margin;
+                                }
+                                const k=(ph-1-y)*pw+x;
+                                if(!(pos&&neg)) inside[k]=1;
+                                if(near)edge[k]=1;
+                            }
+                        };
+                        for(let i=0;i<n;i++){
+                            const j=(i+1)%n,a=point(i,ro,0),b=point(j,ro,0);
+                            if(b[0]<a[0]-1e-8)raster([a,b,point(j,ro,height),point(i,ro,height)]);
+                            else if(b[0]>a[0]+1e-8)raster([point(j,ri,0),point(i,ri,0),point(i,ri,height),point(j,ri,height)]);
+                            raster([point(i,ri,height),point(j,ri,height),point(j,ro,height),point(i,ro,height)]);
+                        }
+                        for(let k=0;k<inside.length;k++){
+                            if(edge[k])continue;
+                            const i=k*4,d=Math.max(Math.abs(pb[i]-pc[i]),Math.abs(pb[i+1]-pc[i+1]),Math.abs(pb[i+2]-pc[i+2]),Math.abs(pb[i+3]-pc[i+3]));
+                            if(d>32)wall3d.offEdgeBad32++;
+                            if(inside[k]){
+                                wall3d.interior++;
+                                // Translucent faces can overlap; opacity cannot fall below the
+                                // intrinsic material alpha. Both renderers must agree in the interior.
+                                if(d>8||pb[i+3]<cfg.wall3d.alpha-2||pc[i+3]<cfg.wall3d.alpha-2)wall3d.interiorBad++;
+                            }else if(pb[i+3]>2||pc[i+3]>2)wall3d.outside++;
+                        }
+                    } else for (var wy = 0; wy < ph; wy++) for (var wx = 0; wx < pw; wx++) {
                         var ax = Math.abs(wx + .5 - pw / 2), ay = Math.abs(wy + .5 - ph / 2);
                         var wd = cfg.wall3d.round ? Math.hypot(ax, ay) : Math.max(ax, ay);
                         // Fixture radius 220, lip 20, depth 18.
@@ -12836,6 +12886,21 @@ async function main(): Promise<void> {
                         wall._lmArena3dBorder(ctx, -220, -220, 220, 220, translucent ? '#5279ab99' : '#5279ab', 20, round);
                     }.toString() + ')(ctx,R,' + JSON.stringify(round) + ',' + JSON.stringify(translucent) + ');}'
                 }))),
+                ...[false,true].flatMap(round => [
+                    { pitch:30, translucent:false }, { pitch:30, translucent:true },
+                    { pitch:15, translucent:false }, { pitch:50, translucent:false }
+                ].map(({pitch,translucent}) => ({
+                    name: '#252 raised projected wall ' + (round ? 'circle' : 'rectangle') + ' ' + pitch + 'deg ' + (translucent?'translucent':'opaque'),
+                    wall3d: {round,alpha:translucent?153:255,pitch},
+                    scale: 1, layer: 1, litMin: 8, route: true, map: { graphics3d:true },
+                    sceneSrc: 'function(ctx,R,LM,kind){return (' + function (ctx: GlCanvas2D, R: GlRenderer, round: boolean, pitch: number, translucent: boolean) {
+                        const wall = R as unknown as { _lmArena3dReady: () => boolean; _lmWorldProjection: (pitch:number)=>unknown; _lmArena3dBorder: (c: GlCanvas2D,l:number,t:number,r:number,b:number,color:string,width:number,round:boolean,p:unknown)=>void };
+                        wall._lmArena3dReady = () => true;
+                        const p = wall._lmWorldProjection(pitch*Math.PI/180);
+                        if (!p) throw Error('missing experimental projection');
+                        wall._lmArena3dBorder(ctx,-220,-220,220,220,translucent?'#5279ab99':'#5279ab',20,round,p);
+                    }.toString() + ')(ctx,R,'+JSON.stringify(round)+','+pitch+','+JSON.stringify(translucent)+');}'
+                }))),
                 { name: 'waves annulus shader (_lmGlslWaveAnnulus vs Canvas2D)', scale: 0.35, layer: 1, litMin: 8, scene: function (_ctx, R, LM, kind) {
                     var t0 = 1700000000000;
                     LM.Waves = [
@@ -13438,7 +13503,11 @@ async function main(): Promise<void> {
                 // Walls have narrow adjoining faces: certify interior colours/alpha, outside coverage,
                 // and large differences confined to edges. All other FX retain their existing gate.
                 const w = r.wall3d;
-                const wallPass = !!w && w.interior > 1000 && w.interiorBad === 0 && w.outside === 0 && w.offEdgeBad32 === 0 && r.blocksBad === 0 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                const ordinaryPixelsPass = (r.bad32 || 0) < (r.n || 0) * 0.05;
+                const projected = fc.wall3d?.pitch !== undefined;
+                const wallPass = !!w && w.interior > 1000 && w.interiorBad === 0 && w.outside === 0 && w.offEdgeBad32 === 0 &&
+                    (r.blocksBad === 0 || (projected && ordinaryPixelsPass)) && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                if(projected && wallPass && !ordinaryPixelsPass) console.log('     projected wall: generic pixel threshold exceeded; independent geometry/alpha gate and zero bad 4x4 blocks passed (edge AA only)');
                 const okF = r.ok && witnessed(r, fc.name) && !r.linkFail && r.pixiGlError === 0 && (r.n || 0) > 0 && r.miss === 0 && (fc.fallback ? (r.ink || 0) > 0 : r.ink === 0) &&
                     (fc.wall3d ? wallPass : fc.text ? Math.abs((r.inkRatio || 0) - 1) < 0.08 && (r.blocksBad || 0) < (r.blocks || 0) * 0.02 : (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05);
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.wall3d ? 'wall interior and exterior geometry, alpha and edge-localized differences; ink within 5 %' : fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :

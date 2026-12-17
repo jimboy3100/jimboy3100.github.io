@@ -2964,7 +2964,9 @@ interface DrawRender {
     _lmBorderGlowBlur(): number;
     _lmArena3dReady(): boolean;
     _lmArena3dDepth(width: number, span: number): number;
-    _lmArena3dBorder(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void;
+    _lmWorldProjection(pitch: number): LmWorldProjection | null;
+    _lmArena3dBorder(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean, projection?: LmWorldProjection): void;
+    _lmArena3dRaisedWall(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, projection: LmWorldProjection): void;
     _lmArena3dDanger(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void;
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
@@ -3124,3 +3126,7 @@ interface LmPackLook {
     extraRadius: number;
     glowRGB: number[];
 }
+
+/* #252 immutable orthographic projection of canonical world coordinates. */
+interface LmWorldProjectedPoint {x:number;y:number;depth:number}
+interface LmWorldProjection {readonly cx:number;readonly cy:number;readonly scale:number;readonly width:number;readonly height:number;readonly cp:number;readonly sp:number;projectY(y:number,z:number):number;project(x:number,y:number,z:number,out:LmWorldProjectedPoint):LmWorldProjectedPoint;unproject(x:number,y:number,z:number,out:{x:number;y:number}):{x:number;y:number}}

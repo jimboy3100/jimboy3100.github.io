@@ -19,7 +19,7 @@ const start=globals.indexOf('var _lmColorRgbaCache = new Map');
 const end=globals.indexOf('function lmColorInt(',start);
 assert(start>=0&&end>start);
 vm.runInContext(globals.slice(start,end),scope);
-for (const name of ['render-2d-borders-food.js','render-2d-areas.js']) {
+for (const name of ['render-frame.js','render-2d-borders-food.js','render-2d-areas.js']) {
     vm.runInContext(fs.readFileSync(path.join(root,'LMexpress/engine/core/render',name),'utf8'),scope,{filename:name});
 }
 assert.equal(typeof render._lmArena3dBorder,'function','Apply the candidate patch and regenerate first');
@@ -79,4 +79,44 @@ test('BR relief outside safe radius, inside map; clipped decline',()=>{const c=d
     for(const q of c.calls){assert(q.path[0][2]-q.width/2>=300-1e-8);assert(q.path[0][2]+q.width/2<=500)}
     assert.equal(c.globalAlpha,.8);assert.equal(c.shadowBlur,6);assert.equal(danger(recorder(),250,300).calls.length,0);assert.equal(danger(recorder(),0,NaN).calls.length,0)});
 test('bridge recursion consumes feature once',()=>{let calls=0;h._lmPixiFeature=(ctx,paint)=>{calls++;if(calls===1){paint(ctx);return true}return false};assert.equal(border().calls.length,12);assert.equal(calls,2);delete h._lmPixiFeature});
+test('shared projection roundtrips canonical coordinates at declared height',()=>{
+    const r={...h,camX:12345.25,camY:-23456.5,canvasWidth:1600,canvasHeight:900};
+    for(const scale of [.025,.4,1,4]) for(const pitch of [0,15,30,55]){
+        r.scale=scale;const p=r._lmWorldProjection(pitch*Math.PI/180);assert(p&&Object.isFrozen(p));
+        for(const x of [-20000,0,12345.25,40000])for(const y of [-30000,-23456.5,0,20000])for(const z of [0,35,500]){
+            const a=p.project(x,y,z,{x:0,y:0,depth:0}),q=p.unproject(a.x,a.y,z,{x:0,y:0});
+            assert(Math.hypot(q.x-x,q.y-y)<1e-7);
+            assert(Math.abs(a.y-p.height/2-(p.projectY(y,z)-p.cy)*scale)<1e-8);
+        }
+        const g=p.project(r.camX,r.camY,0,{}),s=p.project(r.camX,r.camY,500,{});
+        assert(Math.abs(g.y-s.y-p.sp*500*scale)<1e-8);
+    }
+    for(const pitch of [-1,NaN,Math.PI/2])assert.equal(r._lmWorldProjection(pitch),null);
+});
+test('explicit raised rectangle projects two vertical faces and four top caps',()=>{
+    const r={...h,camX:0,camY:0,canvasWidth:1000,canvasHeight:700},p=r._lmWorldProjection(Math.PI/6);
+    const c=recorder();r._lmArena3dBorder(c,-500,-500,500,500,'#58a5ff80',20,false,p);
+    assert.equal(c.calls.length,6);
+    for(const face of c.calls)assert(Math.abs(face.alpha-.8*128/255)<1e-9);
+    const height=27, d=height*p.sp, first=c.calls[0].path, second=c.calls[1].path;
+    assert(Math.abs(first[0][1]-p.projectY(-520,0))<1e-9);
+    assert(Math.abs(first[0][1]-first[3][1]-d)<1e-9);
+    assert(Math.abs(second[0][1]-p.projectY(538,0))<1e-9);
+    assert(Math.abs(second[0][1]-second[3][1]-d)<1e-9);
+    assert.notEqual(c.calls[0].color,c.calls[2].color);
+    assert.equal(c.globalAlpha,.8);assert.equal(c.shadowBlur,6);
+    const zero=recorder();r._lmArena3dBorder(zero,-500,-500,500,500,'#58a5ff',20,false,r._lmWorldProjection(0));
+    assert.deepEqual(zero.calls,border().calls);
+});
+test('explicit raised circle emits bounded visible quads with nonzero projected height',()=>{
+    const r={...h,camX:0,camY:0,canvasWidth:1000,canvasHeight:700},p=r._lmWorldProjection(Math.PI/6);
+    const c=recorder();r._lmArena3dBorder(c,-500,-500,500,500,'#58a5ff',20,true,p);
+    const cap=c.calls.at(-1),sides=c.calls.slice(0,-1);
+    const faceCount=sides.reduce((n,q)=>n+q.path.length/4,0);
+    assert(faceCount>=30&&faceCount<=128&&sides.length<faceCount);
+    assert(cap.path.length>=128&&cap.path.length<=512&&cap.path.length%4===0);
+    assert(sides.every(q=>q.path.length%4===0)&&c.calls.every(q=>q.path.flat().every(Number.isFinite)&&q.alpha===.8));
+    assert(c.calls.some(q=>Math.abs(q.path[0][0]-q.path[3][0])<1e-9&&Math.abs(q.path[0][1]-q.path[3][1]-27*p.sp)<1e-9));
+    assert.equal(c.globalAlpha,.8);
+});
 console.log('Total',n,'arena checks passed');

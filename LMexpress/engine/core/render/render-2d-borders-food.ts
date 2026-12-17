@@ -94,7 +94,7 @@
          * quads of each band are disjoint, including their corners. They occupy
          * ONLY the exterior of the authoritative rectangle/circle. The original
          * border is still drawn afterwards at its original coordinates. */
-        _lmArena3dBorder(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void {
+        _lmArena3dBorder(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean, projection?: LmWorldProjection): void {
             if (!ctx || !this._lmArena3dReady() || !(Number.isFinite(l) && Number.isFinite(t) &&
                 Number.isFinite(r) && Number.isFinite(b) && r > l && b > t)) return;
             const span = Math.min(r - l, b - t);
@@ -104,7 +104,11 @@
             if (round && Math.abs((r - l) - (b - t)) > 1e-6 * Math.max(r - l, b - t)) return;
             const rgba = lmColorRgba(color);
             if (!rgba || rgba[3] <= 0) return;
-            if (this._lmPixiFeature?.(ctx, c => this._lmArena3dBorder(c, l, t, r, b, color, width, round))) return;
+            if (this._lmPixiFeature?.(ctx, c => this._lmArena3dBorder(c, l, t, r, b, color, width, round, projection))) return;
+            if (projection && projection.sp > 0) {
+                this._lmArena3dRaisedWall(ctx, l,t,r,b,lip,depth,rgba,round,projection);
+                return;
+            }
             ctx.save();
             try {
                 const alpha = ctx.globalAlpha;
@@ -162,6 +166,74 @@
                     }
                 }
             } finally { ctx.restore(); }
+        },
+        /* #252 experimental extruded wall via the existing convex-fill adapter.
+         * Ordinary gameplay supplies no projection. Emit visible vertical faces and cap. */
+        _lmArena3dRaisedWall(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, lip: number, depth: number, rgba: readonly number[], round: boolean, projection: LmWorldProjection): void {
+            const p = projection, cx = (l+r)/2, cy = (t+b)/2, radius = (r-l)/2;
+            if (!(p.sp > 0 && p.cp > 0 && Number.isFinite(p.scale) && p.scale > 0)) return;
+            const h = Math.min(depth * 1.5, 24 / (p.scale * p.sp), Math.min(r-l,b-t) * p.cp / (4*p.sp));
+            const ri = radius+lip, ro = ri+depth;
+            const n = round ? Math.min(128, Math.max(32, Math.ceil(Math.PI * Math.sqrt(Math.max(1,ro*p.scale))))) : 4;
+            const inside: {x:number;y:number}[] = [], outside: {x:number;y:number}[] = [];
+            for (let i=0;i<n;i++) {
+                if (round) {
+                    const a = i * Math.PI*2/n;
+                    inside.push({x:cx+ri*Math.cos(a),y:cy+ri*Math.sin(a)});
+                    outside.push({x:cx+ro*Math.cos(a),y:cy+ro*Math.sin(a)});
+                } else {
+                    const x = i===0 || i===3 ? l : r, y = i<2 ? t : b;
+                    const sx = i===0 || i===3 ? -1 : 1, sy = i<2 ? -1 : 1;
+                    inside.push({x:x+sx*lip,y:y+sy*lip});
+                    outside.push({x:x+sx*(lip+depth),y:y+sy*(lip+depth)});
+                }
+            }
+            const color = (light: number): string => {
+                const channel = (v: number): number => Math.round(255*Math.sqrt(Math.min(1,Math.max(0,v*v*light+0.006))));
+                return 'rgb('+channel(rgba[0] ?? 0)+','+channel(rgba[1] ?? 0)+','+channel(rgba[2] ?? 0)+')';
+            };
+            const trace = (a: {x:number;y:number}, az: number, b0: {x:number;y:number}, bz: number, c: {x:number;y:number}, cz: number, d: {x:number;y:number}, dz: number): void => {
+                ctx.moveTo(a.x,p.projectY(a.y,az)); ctx.lineTo(b0.x,p.projectY(b0.y,bz));
+                ctx.lineTo(c.x,p.projectY(c.y,cz)); ctx.lineTo(d.x,p.projectY(d.y,dz));
+                ctx.closePath();
+            };
+            const quad = (a: {x:number;y:number}, az: number, b0: {x:number;y:number}, bz: number, c: {x:number;y:number}, cz: number, d: {x:number;y:number}, dz: number, light: number): void => {
+                ctx.fillStyle = color(light); ctx.beginPath(); trace(a,az,b0,bz,c,cz,d,dz); ctx.fill();
+            };
+            ctx.save();
+            try {
+                ctx.shadowBlur=0; ctx.globalAlpha *= rgba[3] ?? 0;
+                // The +Y-facing viewer sees outward +Y and inward -Y perimeter
+                // faces. Vertices carry actual 0/h heights, not screen-space offsets.
+                let pendingColor = '';
+                const face = (a: {x:number;y:number}, b0: {x:number;y:number}, light: number): void => {
+                    if (!round) {quad(a,0,b0,0,b0,h,a,h,light); return;}
+                    const nextColor = color(light);
+                    if (nextColor !== pendingColor) {
+                        if (pendingColor) ctx.fill();
+                        pendingColor = nextColor; ctx.fillStyle = nextColor; ctx.beginPath();
+                    }
+                    trace(a,0,b0,0,b0,h,a,h);
+                };
+                for (let i=0;i<n;i++) {
+                    const j=(i+1)%n, a=outside[i]!, b0=outside[j]!, ai=inside[i]!, bi=inside[j]!;
+                    const dx=b0.x-a.x,dy=b0.y-a.y,len=Math.hypot(dx,dy);
+                    if (!(len>0)) continue;
+                    const nx=dy/len, ny=-dx/len;
+                    if(ny>1e-8) face(a,b0,0.28+0.55*Math.max(0,-0.3815*nx-0.5220*ny));
+                    else if(ny < -1e-8) face(bi,ai,0.28+0.55*Math.max(0,0.3815*nx+0.5220*ny));
+                }
+                if (pendingColor) ctx.fill();
+                // A coplanar circular cap is one compound fill, not N separately
+                // antialiased paint operations. The native adapter triangulates its convex subpaths.
+                if (round) {ctx.fillStyle=color(0.95); ctx.beginPath();}
+                for(let i=0;i<n;i++){
+                    const j=(i+1)%n;
+                    if(round) trace(inside[i]!,h,inside[j]!,h,outside[j]!,h,outside[i]!,h);
+                    else quad(inside[i]!,h,inside[j]!,h,outside[j]!,h,outside[i]!,h,0.95);
+                }
+                if (round) ctx.fill();
+            } finally {ctx.restore();}
         },
         /* TH-R01: the Theme slider (0..40) turns the border glow off with 0 (the plain border is
          * drawn); only a missing or invalid value takes the old fallback 15 (Canvas2D, its PixiJS
