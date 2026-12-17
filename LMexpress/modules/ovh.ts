@@ -69,7 +69,10 @@
     function room(): string {
         var lm = game();
         if (!lm || !lm.integrity || !lm.ws) return '';
-        return String(lm.ws).replace(/^(wss:\/\/[^/?#]+?):443(?=[/?#]|$)/i, '$1').replace(/^(ws:\/\/[^/?#]+?):80(?=[/?#]|$)/i, '$1');
+        return canonicalRoom(String(lm.ws));
+    }
+    function canonicalRoom(address: string): string {
+        return address.replace(/^(wss:\/\/[^/?#]+?):443(?=[/?#]|$)/i, '$1').replace(/^(ws:\/\/[^/?#]+?):80(?=[/?#]|$)/i, '$1');
     }
     function nick() {
         var n: string | null | undefined = root.ogarcopythelb && root.ogarcopythelb.nick;
@@ -291,7 +294,8 @@
     function readChat(d: unknown) {
         if (!d || typeof d !== 'object') return;
         var o = d as Record<string, unknown>;
-        if (root.defaultmapsettings?.disableChat || (typeof o['srv'] === 'string' && o['srv'] && o['srv'] !== S.joined)) return;
+        if (typeof o['srv'] === 'string' && o['srv'] && canonicalRoom(o['srv']) !== S.joined) return;
+        if (root.defaultmapsettings?.disableChat) { S.lastOwn.length = 0; return; }
         var name = text(o['name'], 40), line = text(o['text'], CHAT_MAX), c = typeof o['color'] === 'string' && HEX.test(o['color']) ? o['color'] : '';
         if (name && c) {
             S.colors.set(name, c);
@@ -326,7 +330,10 @@
                 // OVH has no shared id. Only pair a likely copy when its
                 // unique, fresh, verified position AND mass corroborate the
                 // unique relay row. A nick or a held twin claim is not enough.
-                var rows = (a.teamPlayers || []).filter(r => r.nick === name), f = frames();
+                // The roster sync may not yet have removed this very member's
+                // adapter row. It is not a second candidate; all other
+                // namesakes still make the association ambiguous.
+                var rows = (a.teamPlayers || []).filter(r => r.nick === name && r.id !== plId), f = frames();
                 var r = rows.length === 1 ? rows[0] : null;
                 if (S.joined === room() && r && typeof r.id === 'number' && r.id !== a.playerID && !S.echo.has(m.id) && r.alive && r.positionInitialized !== false && !r._lmNoDot &&
                     typeof r.updateTime === 'number' && now >= r.updateTime && now - r.updateTime < STALE_MS &&
