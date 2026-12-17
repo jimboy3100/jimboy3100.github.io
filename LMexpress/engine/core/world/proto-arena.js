@@ -245,10 +245,33 @@
              * the server's "Eaten by" for the Game Over card. Skipped when my own multibox
              * unit ate my cell just before (the server sees that unit as another player). */
             if (!fromPrevLife && u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
-                this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now() };
+                var beforeKiller = this._lmKiller;
+                this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now(), seq: this._connectSeq || 0 };
                 /* field 5 (newer servers): the eating cell's id, for "Watch killer" */
-                if (u.lmKiller.cellId)
-                    this._lmKiller.cellId = Number(u.lmKiller.cellId) >>> 0;
+                if (u.lmKiller.cellId) {
+                    var kr = this._lmKiller;
+                    kr.cellId = Number(u.lmKiller.cellId) >>> 0;
+                    if (beforeKiller && beforeKiller.cellId === kr.cellId && beforeKiller.nick === kr.nick &&
+                        beforeKiller.seq === kr.seq && kr.at - beforeKiller.at < 3000) {
+                        kr.x = beforeKiller.x;
+                        kr.y = beforeKiller.y;
+                        kr.coordRev = beforeKiller.coordRev;
+                        kr.canonId = beforeKiller.canonId;
+                        kr.accId = beforeKiller.accId;
+                    }
+                    else {
+                        var kc = this.indexedCells && this.indexedCells[kr.cellId];
+                        if (kc && !kc.removed && !kc.isFood && !kc.isVirus && !kc.isEjected &&
+                            !kc.isPlayerCell && !kc.isPlayerCellMulti &&
+                            (kc.targetNick ?? kc.nick ?? '') === kr.nick) {
+                            kr.x = kc.x;
+                            kr.y = kc.y;
+                            kr.coordRev = this._lmCoordRev || 0;
+                            kr.canonId = kc._lmCanonId;
+                            kr.accId = kc.accID || kc._garixAccountID || undefined;
+                        }
+                    }
+                }
             }
             /*
              * EXPANDING LAND START FX IMMEDIATELY

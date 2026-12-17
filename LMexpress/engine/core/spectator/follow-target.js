@@ -176,7 +176,7 @@
             return true;
         },
         _lmSpecCellPos() {
-            var t = this._lmSpecCell;
+            const t = this._lmSpecCell;
             if (!t)
                 return null;
             /* a follow is of its connection (_connectSeq): on the next server its nick is someone else's */
@@ -255,9 +255,15 @@
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
                 var icGenOk = this._lmSpecGenOk(ic);
-                var acqCell = obsEligible(ic) ? ic : null;
+                /* A protocol nickname is independent of whether the renderer has drawn a label.
+                 * The exact id can have been reused; conflicting identity evidence must not steer. */
+                var killerMatch = (c) => !!c &&
+                    (c.targetNick ?? c.nick ?? '') === t.nick &&
+                    !(t.accId && (c.accID || c._garixAccountID || 0) && (c.accID || c._garixAccountID || 0) !== t.accId) &&
+                    !(t.killerCanon && c._lmCanonId && c._lmCanonId !== t.killerCanon);
+                var acqCell = obsEligible(ic) && killerMatch(ic) ? ic : null;
                 if (!acqCell) {
-                    var acqCanon = (ic && icGenOk && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
+                    var acqCanon = (ic && icGenOk && killerMatch(ic) && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
                     if (!acqCanon && t.canonIds) {
                         for (var tck in t.canonIds) {
                             if (Object.prototype.hasOwnProperty.call(t.canonIds, tck) && t.canonIds[tck]) {
@@ -269,13 +275,16 @@
                     if (acqCanon) {
                         for (var ki = 0; ki < cs.length; ki++) {
                             var kc = cs[ki];
-                            if (obsEligible(kc) && kc._lmCanonId === acqCanon && (!acqCell || betterObs(kc, acqCell)))
+                            if (obsEligible(kc) && killerMatch(kc) && kc._lmCanonId === acqCanon && (!acqCell || betterObs(kc, acqCell)))
                                 acqCell = kc;
                         }
                     }
                     /* no canonical id: the drawn twin of the hidden indexed cell (it was followed before #146) */
-                    if (!acqCell && icGenOk)
-                        acqCell = visTwin(ic);
+                    if (!acqCell && icGenOk && killerMatch(ic)) {
+                        var ktw = visTwin(ic);
+                        if (killerMatch(ktw))
+                            acqCell = ktw;
+                    }
                 }
                 if (acqCell) {
                     var kAcc = (acqCell.accID || acqCell._garixAccountID || 0) | 0;
@@ -297,7 +306,7 @@
                     var kCanonHist = {};
                     if (acqCell._lmCanonId)
                         kCanonHist[acqCell._lmCanonId] = { t: now, misses: 0, x: acqCell.x, y: acqCell.y, size: acqCell.size, mass: kMassVal };
-                    t.nick = acqCell.nick || '';
+                    t.nick = acqCell.targetNick ?? acqCell.nick ?? '';
                     t.color = acqCell.color;
                     t.id = 0;
                     t.anyColor = false;
@@ -326,16 +335,8 @@
                         this._lmSpecCellStop();
                         return null;
                     }
-                    var _kExp = typeof lmGhostListExpired === 'function' && lmGhostListExpired(this, now);
-                    var kgj = t.nick && !_kExp ? lmGhostOfName(this, t.nick) : -1;
-                    var kg = kgj >= 0 ? this.ghostCells[kgj] : null;
-                    if (kg) {
-                        /* Provisional same-name ghost steer within the acquisition window without claiming confirmed identity or extending t.at. */
-                        t.x = kg.x;
-                        t.y = kg.y;
-                        t.provisional = true;
-                        t.liveMassAt = undefined;
-                    }
+                    /* A same-name ghost is not evidence that it is the eating cell.
+                     * Hold the last verified death position until the exact id is acquired. */
                     return t;
                 }
             }
@@ -419,7 +420,7 @@
                 if (t.accId) {
                     var accKnownMatch = cAcc === t.accId;
                     /* Allow temporarily missing account metadata ONLY for previously tracked identity of matching nick/color. */
-                    if (!accKnownMatch && cAcc === 0 && !seenForeign[c.id] && (c.nick || '') === t.nick && c.color === t.color &&
+                    if (!accKnownMatch && cAcc === 0 && !seenForeign[c.id] && (c.targetNick ?? c.nick ?? '') === t.nick && c.color === t.color &&
                         (tracked[c.id] || (c._lmCanonId && canonTracked[c._lmCanonId]))) {
                         if (tracked[c.id] && !(c.id in prevCellMass) && !canReturnMatch(c, cellHist[c.id]))
                             continue;
@@ -453,7 +454,7 @@
                     trackedCount++;
                     continue;
                 }
-                if ((c.nick || '') !== t.nick || c.color !== t.color) {
+                if ((c.targetNick ?? c.nick ?? '') !== t.nick || c.color !== t.color) {
                     if (tracked[c.id]) {
                         delete tracked[c.id];
                         delete cellHist[c.id];
@@ -611,7 +612,7 @@
                         continue;
                     var hEntry = cellHist[tidNum];
                     var icOld = icMap ? icMap[tidNum] : undefined;
-                    var icMismatch = !!(icOld && (icOld.removed || (icOld.nick || '') !== t.nick || icOld.color !== t.color ||
+                    var icMismatch = !!(icOld && (icOld.removed || (icOld.targetNick ?? icOld.nick ?? '') !== t.nick || icOld.color !== t.color ||
                         (t.accId && ((icOld.accID || icOld._garixAccountID || 0) | 0) !== 0 && ((icOld.accID || icOld._garixAccountID || 0) | 0) !== t.accId)));
                     if (icMismatch || !hEntry || (now - hEntry.t) > historyWindowMs || hEntry.misses >= 60 || unseenIds >= 32) {
                         delete tracked[tidNum];
@@ -665,7 +666,7 @@
                  * ghosts of that nick: either may be his, so the last spot is held (never the first
                  * of the list); none: the last spot is held for 2 s */
                 var _lmExp = typeof lmGhostListExpired === 'function' && lmGhostListExpired(this, now);
-                var gj = t.nick && !_lmExp ? lmGhostOfName(this, t.nick) : -1;
+                var gj = !t.watchKiller && t.nick && !_lmExp ? lmGhostOfName(this, t.nick) : -1;
                 var g = gj >= 0 ? this.ghostCells[gj] : null;
                 /* a free camera still on its way there holds the spot too: free spectate starts
                  * elsewhere (Expanding Land: at the biggest player, then 35 units a tick), and a
@@ -733,7 +734,7 @@
                 cnh[c._lmCanonId] = { t: now0, misses: 0, x: c.x, y: c.y, size: c.size, mass: tm0 };
             }
             var acc = c ? ((c.accID || c._garixAccountID || 0) | 0) : 0;
-            return { nick: c.nick || '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, liveMassAt: now0, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
+            return { nick: c.targetNick ?? c.nick ?? '', color: c.color, x: c.x, y: c.y, mass: m0, tm: tm0, at: now0, liveMassAt: now0, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0, cellIds: ids, canonIds: cn, cellMass: cm, obsMass: om, cellHist: ch, canonHist: cnh, accId: acc || undefined };
         },
         /* #134 LM-B01: a cell of the followed nick and colour is his only near where he was (the
          * follow's last centre, within three radii of his whole mass and at least 1000): his split
@@ -758,7 +759,7 @@
          * @param {LmCell} victimID
          */
         _lmSpecCellEaten(eaterRawID, eaterID, victimID) {
-            var t = this._lmSpecCell;
+            const t = this._lmSpecCell;
             if (!t || t.id || this.play || !this.isFreeSpectate || (t.seq || 0) !== (this._connectSeq || 0))
                 return;
             const rec = t;
@@ -793,9 +794,9 @@
                     return false;
                 if (a._lmCanonId && b._lmCanonId && a._lmCanonId !== b._lmCanonId)
                     return false;
-                if ((a.nick || '') !== (b.nick || '') || a.color !== b.color)
+                if ((a.targetNick ?? a.nick ?? '') !== (b.targetNick ?? b.nick ?? '') || a.color !== b.color)
                     return false;
-                if (!rec.accId && ((a.nick || '') !== rec.nick || a.color !== rec.color))
+                if (!rec.accId && ((a.targetNick ?? a.nick ?? '') !== rec.nick || a.color !== rec.color))
                     return false;
                 return true;
             };
@@ -820,7 +821,7 @@
                 }
             }
             if (!isTrackedVictim) {
-                if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.nick || '') !== rec.nick || victimID.color !== rec.color || !this._lmSpecCellNear(rec, victimID))
+                if (victimID.isFood || victimID.isVirus || victimID.isEjected || (victimID.targetNick ?? victimID.nick ?? '') !== rec.nick || victimID.color !== rec.color || !this._lmSpecCellNear(rec, victimID))
                     return;
                 if (rec.accId ? vAcc !== rec.accId : hasTracked)
                     return;
@@ -842,7 +843,7 @@
             var eAcc = (eaterID.accID || eaterID._garixAccountID || 0) | 0;
             var isSamePlayerMerge = t.accId
                 ? (eAcc === t.accId)
-                : (!eAcc && !(seenForeign && seenForeign[eaterID.id]) && (eaterID.nick || '') === t.nick && eaterID.color === t.color);
+                : (!eAcc && !(seenForeign && seenForeign[eaterID.id]) && (eaterID.targetNick ?? eaterID.nick ?? '') === t.nick && eaterID.color === t.color);
             if (isSamePlayerMerge) {
                 var mergeTwins = [];
                 if (victimID._lmMbTwin && victimID._lmMbTwin !== eaterID && !victimID._lmMbTwin.removed && twinEdgeValid(victimID, victimID._lmMbTwin)) {
@@ -911,7 +912,7 @@
                 }
                 var cAcc = (c.accID || c._garixAccountID || 0) | 0;
                 if (t.accId) {
-                    if (cAcc === t.accId || (cAcc === 0 && (c.nick || '') === t.nick && c.color === t.color &&
+                    if (cAcc === t.accId || (cAcc === 0 && (c.targetNick ?? c.nick ?? '') === t.nick && c.color === t.color &&
                         ((tracked && tracked[c.id]) || (c._lmCanonId && canonTracked && canonTracked[c._lmCanonId]))))
                         stillAlive = true;
                 }
@@ -930,6 +931,10 @@
             }
             if (stillAlive)
                 return;
+            if (t.watchKiller) {
+                this._lmSpecCellStop();
+                return;
+            }
             t.eater = eaterRawID;
             t.eatAt = nowEaten;
             t.next = this._lmSpecCellOf(eaterID);
@@ -937,12 +942,13 @@
             t.deadCanon = victimID._lmCanonId || undefined;
         },
         /* "Watch killer" (Game Over card, lmKiller.cellId): free spectate following the cell that ate
-         * me. Not in view: that id is waited for (_lmSpecCellPos; the leaderboard entry of his nick
+         * me. Not in view: that id is waited for (_lmSpecCellPos; the verified death position
          * meanwhile, or the spot held), never the biggest cell of his nick (#134 LM-B02: another
          * player of that nick was followed). */
         _lmWatchKiller() {
-            var k = this._lmKiller;
-            if (!k || !k.cellId || k.virus || this.play)
+            const k = this._lmKiller;
+            if (!k || !k.cellId || k.virus || this.play || Date.now() - k.at >= 15000 ||
+                (k.seq !== undefined && k.seq !== (this._connectSeq || 0)))
                 return false;
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving()))
                 return false;
@@ -972,13 +978,17 @@
             if (!this.isFreeSpectate || (this._connectSeq || 0) !== wkSeq || this.play || this._lmKiller !== k)
                 return false;
             var ic = this.indexedCells && this.indexedCells[k.cellId];
-            var icOk = wkValid(ic) && wkGenOk(ic) && (!ic0 || ic === ic0);
+            var wkMatch = (c) => !!c &&
+                (c.targetNick ?? c.nick ?? '') === k.nick &&
+                !(k.accId && (c.accID || c._garixAccountID || 0) && (c.accID || c._garixAccountID || 0) !== k.accId) &&
+                !(k.canonId && c._lmCanonId && c._lmCanonId !== k.canonId);
+            var icOk = wkValid(ic) && wkGenOk(ic) && wkMatch(ic) && (!ic0 || ic === ic0);
             var best = icOk && wkVisOk(ic) ? ic : null;
             if (!best && icOk && ic._lmCanonId) {
                 var wcs = this.cells || [];
                 for (var wi = 0; wi < wcs.length; wi++) {
                     var wc = wcs[wi];
-                    if (wkVisOk(wc) && wc._lmCanonId === ic._lmCanonId) {
+                    if (wkVisOk(wc) && wkMatch(wc) && wc._lmCanonId === ic._lmCanonId) {
                         best = wc;
                         break;
                     }
@@ -987,18 +997,31 @@
             /* no canonical id: the drawn twin the hide step linked to the hidden killer cell (#146 B23/B24-R1) */
             if (!best && icOk && ic._lmMbPosDup && !ic._lmMbAmb) {
                 var wtw = ic._lmMbTwin;
-                if (wkVisOk(wtw))
+                if (wkVisOk(wtw) && wkMatch(wtw))
                     best = wtw;
             }
             this._lmSpecLb = null; /* one follow at a time */
             var vx = Number.isFinite(this.viewXTrue) ? this.viewXTrue : (this.playerX || 0), vy = Number.isFinite(this.viewYTrue) ? this.viewYTrue : (this.playerY || 0);
             var now = Date.now();
-            var wkCanonMap = icOk && ic._lmCanonId ? {} : undefined;
-            if (wkCanonMap && ic && ic._lmCanonId)
-                wkCanonMap[ic._lmCanonId] = 1;
+            var wkCanon = k.canonId || (icOk && ic._lmCanonId) || 0;
+            var wkCanonMap = wkCanon ? {} : undefined;
+            if (wkCanonMap)
+                wkCanonMap[wkCanon] = 1;
+            /* The spectate transition can move the camera to the leader. Keep the death
+             * observation in its original coordinate revision, not the new camera centre. */
+            if (k.coordRev === (this._lmCoordRev || 0) && Number.isFinite(k.x) && Number.isFinite(k.y)) {
+                vx = k.x;
+                vy = k.y;
+            }
+            else if (icOk && Number.isFinite(ic.x) && Number.isFinite(ic.y)) {
+                vx = ic.x;
+                vy = ic.y;
+            }
             this._lmSpecCell = best ? this._lmSpecCellOf(best) :
-                /* not in view yet: wait up to 4 s for that id (or provisional leaderboard ghost meanwhile) */
-                { id: k.cellId, nick: k.nick || '', anyColor: true, canonIds: wkCanonMap, x: vx, y: vy, mass: ~~k.mass, at: now, startedAt: now, wait: 4000, provisional: false, seq: this._connectSeq || 0 };
+                { id: k.cellId, nick: k.nick || '', anyColor: true, canonIds: wkCanonMap, killerCanon: wkCanon || undefined,
+                    accId: k.accId, x: vx, y: vy, mass: ~~k.mass, at: now, startedAt: now, wait: 4000,
+                    provisional: false, seq: this._connectSeq || 0, coordRev: this._lmCoordRev || 0 };
+            this._lmSpecCell.watchKiller = true;
             return true;
         }
     });

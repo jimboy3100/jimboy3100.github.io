@@ -9,8 +9,7 @@ interface LmApNamedMarks extends Array<unknown> { [name: string]: unknown; }
 window.autoteammatenicks = [];
 window.targetFood = null;
 /* Autoplay forces no display setting (#129 AP-07: it reads the server's record of each cell, _apX ..
- * _apNick); the ?autoplayplayer= launch settings (auto-join.js) are a session override that
- * lmSetAutoPlay (lib-guard.js) clears when it stops: never saved (STATE-10). */
+ * _apNick). The automatic launch (auto-join.js) also respects all player settings. */
 /* #137 gap 3: one autoplay for every player. A decision (_apDecide) is made for one player at a
  * time: the main player (calcTarget, at each world update of the main connection) or a multibox
  * unit P2-Pn (lmApUnitTick, from the unit's own cursor loop, spect/unit-send.js sendCursor, at most

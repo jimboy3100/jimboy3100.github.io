@@ -3657,6 +3657,8 @@ function verifyAutoJoinLifecycle(): void {
             document: { documentElement: {}, URL: o.url || 'https://legendmod.ml/play' },
             location: { href: 'https://legendmod.ml/play' },
             searchedplayer: 'alice', currentIP: 'arena', stateObj: {},
+            // Real launch must never call the settings override owner, even when it is available.
+            lmSettingsOverride() { throw new Error('auto-join must preserve player settings'); },
             legendmod: { integrity: o.integrity ?? true, gameMode: ':party' },
             /* the real master-client.js below: the owner of the region copies (STATE-8) */
             _lmMaster_config: true, LMagarioheaders: {},

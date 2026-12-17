@@ -54,8 +54,9 @@
             if (forAction && (periodic || !this.play || this.socket !== _lmAimSock ||
                 (this._connectSeq || 0) !== _lmAimGen || (this._lmLife || 0) !== _lmAimLife ||
                 (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) !== _lmAimFocus)) return false;
+            var _lmSpFol = !this.play && this.isFreeSpectate && (this._lmSpecLb != null || !!this._lmSpecCell);
             if (this.isSocketOpen() && this._lmConnIs('live') && (this.clientKey || !legendmod.integrity)) {
-                if (_lmIdle) {
+                if (_lmIdle && !_lmSpFol) {
                     /* switched away during its own crazy double split (window._lmLockBy.to): its aim
                      * stays held, as a unit's (spect.js _lmAimHeld), until that split ends */
                     if (window.lockPosition && window._lmLockBy && window._lmLockBy.to === this) return forAction ? heldAim(this) : false;
@@ -90,7 +91,7 @@
                         cursorX = _viewServerX;
                         cursorY = _viewServerY;
                     }
-                } else if ((LM.dance || window.followStraight) && !this.lineSplitActive) {
+                } else if (!_lmSpFol && (LM.dance || window.followStraight) && !this.lineSplitActive) {
                     /* (a running line split keeps its locked cursor over these) */
                     /* from P1's own centre (lmPlayerPoint), not playerX/Y: that is the camera, which with
                      * "View on middle of the players" sits between the players (the line went the wrong way) */
@@ -119,24 +120,23 @@
                      * one pressed for a unit you switched away from holds that unit, not this one).
                      * It holds autoplay's aim too (#129: your own input first; autoplay sent its next
                      * point between the two splits, and its split or eject after it) */
-                    if (window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
+                    if (!_lmSpFol && window.lockPosition && (!window._lmLockBy || !window._lmLockBy.to || window._lmLockBy.to === this)) {
                         /* no log here: it ran every frame for 40 ms per crazy double split */
                         return forAction ? heldAim(this) : false;
                     }
-                    if (!window.autoPlay) {
+                    if (!window.autoPlay || _lmSpFol) {
                         cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.cursorX) : this.cursorX; //Sonia3
                         cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.cursorY) : this.cursorY; //Sonia3
                         /* a free spectate follow (leaderboard / clicked player) wins over teammate targeting */
-                        var _lmSpFol = !this.play && this.isFreeSpectate && (this._lmSpecLb != null || !!this._lmSpecCell);
                         /* Spectator director (LMexpress/modules/director.js): the point its camera looks at, local
                          * coordinates like the follows below; null while it leaves the camera alone (always while
                          * playing, and while one of the follows below runs) */
-                        var _lmDirP = !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? this._lmDirCam() : null;
+                        var _lmDirP = !_lmSpFol && !this.play && this.isFreeSpectate && this === window.legendmod && window.LMDirector && window.LMDirector.enabled ? this._lmDirCam() : null;
                         if (_lmDirP) {
                             cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(_lmDirP.x) : _lmDirP.x;
                             cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(_lmDirP.y) : _lmDirP.y;
                         }
-                        else if (!this.play && this.targeting && !_lmSpFol || this.pause) {
+                        else if (!_lmSpFol && ((!this.play && this.targeting) || this.pause)) {
                             /* targetX/Y are local (rotated) coordinates: translate like the cursor. */
                             cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(this.targetX) : this.targetX;
                             cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(this.targetY) : this.targetY;
