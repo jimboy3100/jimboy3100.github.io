@@ -1,1 +1,1 @@
-Follow AGENTS.md. Avoid redundant verification, unnecessary output and extra routine build steps.
+Follow [AGENTS.md](AGENTS.md) as the single repository policy. Its owner-approval restrictions on new development infrastructure and recurring token/time costs override older workflow guidance. Read only task-relevant documentation. Do not create additional enforcement mechanisms.
