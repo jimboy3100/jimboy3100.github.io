@@ -623,6 +623,8 @@
             this.chatableServer = false;
             this.fbOnline = [];
             /* A new server is a new Battle Royale lobby. */
+            /* #305: the previous connection's informational native circle is obsolete too. */
+            delete this._lmNativeSafeArea;
             /* the old arena's ring, its target and the last game's ranks go too: they stayed drawn
              * until the next opcode 178 (maxRadius is not per lobby and stays) */
             if (this.battleRoyale) {

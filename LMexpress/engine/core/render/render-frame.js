@@ -258,6 +258,25 @@
                 this.camX = _lmRc.x;
                 this.camY = _lmRc.y;
             }
+            /* #305: keep the BR spectator camera over the confirmed physical rectangle. A viewport
+             * larger than the map is centred on that axis (do not change the player's zoom). Never
+             * clamp a live player's aim, a Multibox life, a replay or an unconfirmed viewport. */
+            if (LM.gameMode === ':battleroyale' && (LM.isFreeSpectate || window.lmSpecMode === 'full') &&
+                !LM.play && !activeHasCells && !_mbAlive && !window._lmEvReplayOn &&
+                !(window.LMPractice && window.LMPractice.on) &&
+                !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM)) && LM.mapOffsetFixed) {
+                var brBorder = lmCoords.confirmedPhysicalBorder(LM);
+                if (brBorder &&
+                    Number.isFinite(this.scale) && this.scale > 0) {
+                    var halfW = this.canvasWidth / this.scale / 2, halfH = this.canvasHeight / this.scale / 2;
+                    if (Number.isFinite(halfW) && halfW > 0 && Number.isFinite(halfH) && halfH > 0) {
+                        this.camX = halfW >= (brBorder.maxX - brBorder.minX) / 2 ?
+                            (brBorder.minX + brBorder.maxX) / 2 : Math.max(brBorder.minX + halfW, Math.min(brBorder.maxX - halfW, this.camX));
+                        this.camY = halfH >= (brBorder.maxY - brBorder.minY) / 2 ?
+                            (brBorder.minY + brBorder.maxY) / 2 : Math.max(brBorder.minY + halfH, Math.min(brBorder.maxY - halfH, this.camY));
+                    }
+                }
+            }
             LM.playerX = this.camX;
             LM.playerY = this.camY;
         },

@@ -707,6 +707,10 @@
          * quad (drawPixiGrid) draws with them. null without
          * a positive finite camera scale and canvas size. */
         _lmGridUniforms() {
+            /* #305: match the Canvas fallback; do not present an unconfirmed BR border as Full Map. */
+            if (LM.gameMode === ':battleroyale' && window.lmSpecMode === 'full' && !lmCoords.confirmedPhysicalBorder(LM)) return null;
+            if (LM.gameMode === ':battleroyale' && (LM.mapOffsetFixed || window.lmSpecMode === 'full') &&
+                (!LM.mapOffsetFixed || !lmCoords.borderValid(LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY))) return null;
             var viewScale = Number(this.scale), width = Number(this.canvasWidth), height = Number(this.canvasHeight);
             if (!this._lmGridGlView(viewScale, width, height)) {
                 return null;
