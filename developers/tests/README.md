@@ -200,8 +200,8 @@ developers/i18n/README.md). The tests:
   run; `changedFiles` and the working-tree `inventory` fail on paths Git hides from status and diff
   (assume-unchanged, skip-worktree) and on unmerged index stages instead of reporting them clean: verify in a
   clean, fully materialized checkout)
-  picks the features whose `paths` (or `tsconfig` files) match the changed files and always adds
-  `architecture` (`generated.js`, `settings.js`, `secrets.js` and `tools/typecheck`); it also lists every quick
+  picks the features whose `paths` match the changed source files. Explicit `--integration` also selects
+  tsconfig ownership and broad architecture checks; the ordinary plan does not. It also lists every quick
   test (a feature's `tests`) whose source names a changed file by its basename, and a changed test itself (its
   `.ts`/`.cts` source or `.js`/`.cjs` output; a file more than 15 tests name, like
   `lib/source-paths.js`, keeps to its feature's set). Being checked by a `tsconfig` alone does not cover a
@@ -209,10 +209,10 @@ developers/i18n/README.md). The tests:
   `types`, `public-site` (the public page scripts of the site's `lib/`), `expanding-land-tools` (the opt-in
   Expanding Land runners), and `sourcepaths`, `i18nenv`, `vmglobal` for the shared helpers of `lib/`.
   `--changed --run` executes that plan ranked: the changed tests, then the tests naming a changed file,
-  then the feature tests, then `repo-integrity` and the architecture checks. Changed `*.md` files select
-  no runtime tests of the code they describe; a deleted or renamed one still selects `repo-integrity`; one a
-  feature lists by a path ending in `.md` still selects that feature; `*.md` under `fixtures/` count as
-  fixtures. `--jobs N` runs N tests at once
+  then the feature tests and deletion-related checks. Changed `*.md` files select no ordinary runtime
+  tests; a deleted or renamed one still selects `repo-integrity`. Explicit integration can check listed
+  documentation contracts. `*.md` under `fixtures/` count as fixtures. Generated hash and source-map
+  bookkeeping, and core bundles accompanying a core source edit, do not add unrelated ordinary tests. `--jobs N` runs N tests at once
   (`lib/node-run.ts`, shared with `run.js`; default 1), `--budget S` starts no test after S seconds and
   prints the ones it skipped, each test may take 300 s, known failures and the time limits of
   `fixtures/test-budgets.json` (`--test-budgets FILE|off`: `OVER BUDGET` fails the run) are handled as in `run.js --node`.
