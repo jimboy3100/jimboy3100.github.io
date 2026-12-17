@@ -322,24 +322,24 @@ groups.on() && (() => {
 groups.on() && (() => {
     const src = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/mb-login.js'), 'utf8');
     const syms = sourceAst.symbols(src, 'mb-login.js');
-    const names = ['.btn-fb', '.btn-discord', '.btn-gplus, #gplusLogin', '#helloContainer .btn-login-play', '#socialLoginContainer', '#lm-mb-accounts', '.lm-pacc'];
+    const names = ['.btn-fb', '.btn-discord', '.btn-gplus, #gplusLogin', '#helloContainer .btn-login-play', '#socialLoginContainer', '#lm-mb-accounts', '.lm-pacc', '#helloContainer .btn-play-guest'];
     const targets = [{ url: AG, type: 'agario' }, { url: EL, type: 'expandingland' }, { url: 'wss://eu.delt.io:443', type: 'deltio' }, { url: 'wss://imsolo.pro:2102/', type: 'none' }];
     let ok = true;
     const failures: string[] = [];
     for (const from of targets) for (const to of targets) {
         if (from === to) continue;
         const w = world({ loggedIn: false }), L = w.LM;
-        const display: Record<string, string> = {}, disabled: Record<string, boolean> = {};
+        const display: Record<string, string> = {}, disabled: Record<string, boolean> = {}; let guestWidth = "";
         let closed = 0, renders = 0;
         let hasDiscord = true, hasGoogle = true;
         const jq = (sel: string) => {
-            const j = { length: sel === names[1] ? Number(hasDiscord) : sel === names[2] ? Number(hasGoogle) : 1, css(_k: string, value: string) { display[sel] = value; return j; },
+            const j = { length: sel === names[1] ? Number(hasDiscord) : sel === names[2] ? Number(hasGoogle) : 1, css(k: string, value: string) { if (k === "width" && sel === names[7]) guestWidth = value; else display[sel] = value; return j; },
                 prop(_k: string, value: boolean) { disabled[sel] = value; return j; }, attr() { return ''; },
                 hide() { display[sel] = 'none'; return j; }, remove() { display[sel] = 'none'; return j; } };
             return j;
         };
         const impl = (new Function('window', '$', 'lmMbPaccRefresh', 'lmMbAccRender',
-            syms.symbol('lmMbPaccRealm') + '\n' + syms.symbol('lmMbPaccSyncUi') + '\nreturn { realm: lmMbPaccRealm, sync: lmMbPaccSyncUi };') as (...a: unknown[]) => { realm(): string; sync(hidden?: boolean): void })(
+            'var _lmPaccPendingLauncher;\n' + syms.symbol('lmMbPaccRealm') + '\n' + syms.symbol('lmMbPaccSyncUi') + '\nreturn { realm: lmMbPaccRealm, sync: lmMbPaccSyncUi };') as (...a: unknown[]) => { realm(): string; sync(hidden?: boolean, targetSocial?: boolean): void })(
                 w.win, jq, (close: boolean) => { if (close) closed++; }, () => { renders++; display['#lm-mb-accounts'] = impl.realm() === 'agario' ? '' : 'none'; });
         w.win['lmMbPaccSyncUi'] = impl.sync;
         // The real connection owner commits serverType before handshaking.
@@ -350,12 +350,12 @@ groups.on() && (() => {
             if (L._lmConnState === 'handshaking') L._lmConnTo('open', 'server data');
         };
         const visible = (s: string) => display[s] !== 'none';
-        const match = (type: string) => visible(names[0]!) === (type === 'agario') &&
+        const supported = (type: string) => type === "agario" || type === "expandingland"; const match = (type: string, pending = false) => visible(names[0]!) === (type === 'agario') &&
             visible(names[1]!) === (type === 'expandingland') &&
             visible(names[2]!) === (type === 'agario' || type === 'expandingland') &&
-            visible(names[3]!) === (type === 'agario' || type === 'expandingland') &&
+            visible(names[3]!) === (supported(type) || pending) && guestWidth === (supported(type) || pending ? '' : '100%') &&
             visible(names[5]!) === (type === 'agario');
-        L.connect(from.url); ready();
+        L.connect(from.url); const firstPending = match('none', supported(from.type)) && disabled[names[3]!] === true; ready();
         const initial = match(from.type);
         display['#socialLoginContainer'] = '';
         if (from.type === 'agario') w.win.agarioUID = 'fixture';
@@ -364,9 +364,9 @@ groups.on() && (() => {
         const beforeClose = closed;
         L.connect(to.url);
         const waiting = !!L._accountDomainSwitchTimer;
-        const during = match('none') && disabled[names[3]!] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
+        const during = match('none', supported(to.type)) && disabled[names[3]!] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
         ready();
-        const after = match(to.type) && impl.realm() === to.type;
+        const after = match(to.type) && impl.realm() === to.type && disabled[names[3]!] === !supported(to.type);
         if (from.type === 'agario' && to.type === 'expandingland') {
             hasDiscord = false;
             impl.sync();
@@ -406,11 +406,11 @@ groups.on() && (() => {
         L._lmConnTo('idle', 'disconnect');
         const disconnected = match('none') && impl.realm() === 'none';
         const mustWait = from.type === 'agario' || from.type === 'expandingland';
-        if (!(initial && during && after && disconnected && renders > 0 && (!mustWait || waiting))) {
-            ok = false; failures.push(from.type + '>' + to.type + ':' + [initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
+        if (!(firstPending && initial && during && after && disconnected && renders > 0 && (!mustWait || waiting))) {
+            ok = false; failures.push(from.type + '>' + to.type + ':' + [firstPending, initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
         }
     }
-    check('#290 R6: actual connection/domain logout/state transitions synchronize provider launcher, social panel, account menus and Settings across twelve realm switches', ok, failures.join(' | '));
+    check('#290 R6 / #314: twelve realm switches preserve provider restrictions, show supported pending launcher disabled, and expand guest width only when launcher hidden', ok, failures.join(' | '));
 })();
 
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
