@@ -90,7 +90,16 @@ compiler bytes and toolchain identity still match; a changed output, source, too
 proof triggers the regular comparison. A cold `--changed` build that seeded any committed outputs
 does not create this proof; the first independent compare must validate them. The proof does not
 replace strict typechecking, staged-pair checks, ledger checks or the other generators. Full
-`--check --all` and `generated.js --all` bypass the proof.
+`--check --all` and `generated.js --all` bypass the proof. Repository index comparisons reuse only local independently
+extracted metadata by source content, generator and compiler identity; every run still reads the
+actual source bytes and rebuilds the complete expected index. `--check-repository-knowledge --all`
+and full generation verification independently extract all metadata. Routine `--write --changed`
+`--verify` runs the real compiler, type and declaration checks but repeats synthetic checker
+injections only on tooling/configuration/declaration changes. Standalone `typecheck.js` and full
+verification retain those fixtures. The generated guard also retains the live knowledge registry
+and line-ending checks on every change but executes its temporary-repository merge/rebase fixture
+only on relevant tooling or attribute changes. Independent repository-index comparison can overlap
+classic comparison because their caches are separate.
 
 ## Incremental builds and merges
 

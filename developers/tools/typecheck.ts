@@ -381,6 +381,7 @@ function compilerRoots(value: unknown, config: string, root: string): Set<string
     if (!list.length) throw new Error(config + ': empty files list');
     const result = new Set<string>();
     const identities = new Set<string>();
+    const realRoot = fs.realpathSync(root);
     for (const name of list) {
         if (!name || !NATIVE_ROOT.test(name) || path.isAbsolute(name)) {
             throw new Error(config + ': non-native or absolute compiler root: ' + name);
@@ -389,7 +390,7 @@ function compilerRoots(value: unknown, config: string, root: string): Set<string
         if (!insideRoot(root, absolute)) throw new Error(config + ': root outside repository: ' + name);
         if (!fs.existsSync(absolute)) throw new Error(config + ': invalid compiler root: ' + name);
         const physical = fs.realpathSync(absolute);
-        if (!insideRoot(fs.realpathSync(root), physical) || !fs.statSync(physical).isFile()) {
+        if (!insideRoot(realRoot, physical) || !fs.statSync(physical).isFile()) {
             throw new Error(config + ': invalid compiler root: ' + name);
         }
         if (result.has(rootKey(absolute)) || identities.has(rootKey(physical))) {
@@ -811,7 +812,7 @@ const WINDOW_INDEX_FIXTURE = 'interface Window { [key: string]: unknown; }\n';
 /* the contract on the given configs (default: every developers/tsconfig*.json); `programs` gives the program
  * of a config already built (the any-flow one of tsconfig.check.json) */
 function windowIndexContract(ts: TsCompiler, configs: string[] = allConfigs(),
-    programs: ReadonlyMap<string, AnyFlowProgram> = new Map()): { problems: string[]; configs: number } {
+    programs: ReadonlyMap<string, AnyFlowProgram> = new Map(), runFixtures = true): { problems: string[]; configs: number } {
     const problems: string[] = [];
     if (!configs.length) return { problems: ['window index contract: no developers/tsconfig*.json'], configs: 0 };
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-'));
@@ -827,7 +828,7 @@ function windowIndexContract(ts: TsCompiler, configs: string[] = allConfigs(),
                     'name built at run time with window.lmWinGet / lmWinSet; no string index on Window or globalThis)');
             }
             /* the self-test needs a Window without one (a second index signature would only be a duplicate) */
-            if (hits.length) continue;
+            if (hits.length || !runFixtures) continue;
             const injected = windowStringIndexes(ts, programWithRoots(ts, base, [fixture]));
             if (!injected.some((hit) => hit.startsWith('Window: ') && hit.indexOf('window-index.d.ts:1)') !== -1)) {
                 problems.push('window index contract: ' + name + ' with a .d.ts declaring ' + WINDOW_INDEX_FIXTURE.trim() +
@@ -848,7 +849,7 @@ interface AnyFlowReport {
     windowIndexConfigs: number;
     ms: number;
 }
-function anyFlow(): AnyFlowReport {
+function anyFlow(runFixtures = true): AnyFlowReport {
     const t0 = Date.now();
     const ts = anyFlowCompiler();
     /* without skipLibCheck: LM's own .d.ts are checked here (ownDeclarationProblems) */
@@ -856,10 +857,11 @@ function anyFlow(): AnyFlowReport {
     const base = anyFlowProgram(ts, CONFIG, undefined, undefined, strictLib);
     const probes = anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib);
     const result = countAnyFlow(ts, base.program, base.roots);
-    const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]!) : ['any-flow: no implementation roots'];
+    const problems = base.roots.length ? [] : ['any-flow: no implementation roots'];
+    if (base.roots.length && runFixtures) problems.push(...anyFlowContract(ts, base, result.files, base.roots[0]!));
     if (base.roots.length) problems.push(...typedWindowContract(ts, base, base.roots[0]!));
-    if (base.roots.length) problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]!));
-    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]));
+    if (base.roots.length && runFixtures) problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]!));
+    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]), runFixtures);
     problems.push(...windowIndex.problems);
     problems.push(...ownDeclarationProblems(ts, base.program), ...ownDeclarationProblems(ts, probes.program)
         .filter((p) => /tests\/probes\//.test(p)));
@@ -870,9 +872,9 @@ function anyFlow(): AnyFlowReport {
 }
 /* anyFlow in a worker thread of this script, so that it runs while the checker processes run (a failure
  * resolves to { error }) */
-function anyFlowInWorker(): Promise<AnyFlowReport | { error: string }> {
+function anyFlowInWorker(runFixtures = true): Promise<AnyFlowReport | { error: string }> {
     return new Promise<AnyFlowReport | { error: string }>((resolve) => {
-        const w = new wt.Worker(__filename, { workerData: { lmAnyFlow: true } });
+        const w = new wt.Worker(__filename, { workerData: { lmAnyFlow: true, runFixtures } });
         w.once('message', (m: AnyFlowReport | { error: string }) => resolve(m));
         w.once('error', (e: Error) => resolve({ error: 'any-flow: ' + e.message }));
         w.once('exit', (code: number) => resolve({ error: 'any-flow: the worker exited with ' + code + ' without a result' }));
@@ -889,7 +891,7 @@ Object.assign(module.exports, api);
 
 if (!wt.isMainThread && wt.parentPort && (wt.workerData as { lmAnyFlow?: unknown } | null)?.lmAnyFlow === true) {
     let report: AnyFlowReport | { error: string };
-    try { report = anyFlow(); } catch (e: unknown) { report = { error: e instanceof Error ? e.message : String(e) }; }
+    try { report = anyFlow((wt.workerData as { runFixtures?: boolean }).runFixtures !== false); } catch (e: unknown) { report = { error: e instanceof Error ? e.message : String(e) }; }
     wt.parentPort.postMessage(report);
 } else if (require.main === module) {
     const t0 = Date.now();

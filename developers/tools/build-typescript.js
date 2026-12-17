@@ -375,14 +375,14 @@ function checkSourceConfig(rows) {
         throw new Error('generated.json outputs do not match TS manifest');
     }
     const { globMatcher } = require('../audit/inventory');
+    const inputSet = new Set(g.inputs);
+    const otherMatchers = fixture.generators.filter(other => other !== g)
+        .map(other => ({ id: other.id, matches: globMatcher(other.outputs) }));
     for (const row of rows) {
-        if (!g.inputs.includes(row.source))
+        if (!inputSet.has(row.source))
             throw new Error('generator input missing: ' + row.source);
-        for (const other of fixture.generators) {
-            if (other === g)
-                continue;
-            const matches = globMatcher(other.outputs);
-            if (matches(row.output))
+        for (const other of otherMatchers) {
+            if (other.matches(row.output))
                 throw new Error('output belongs to existing generator: ' + row.output + ' / ' + other.id);
         }
     }
@@ -1654,18 +1654,45 @@ function repositoryKnowledge(check, rebuild) {
     const ts = loadCompiler();
     const generatorHash = lfSha256(fs.readFileSync(__filename, 'utf8') + '\n' + ts.version);
     const prior = new Map();
-    if (!check && !rebuild && fs.existsSync(target)) {
+    const verifiedPrior = new Map();
+    const cacheFile = path.join(CACHE_DIR, 'repository-metadata-v1.json');
+    const cacheKey = sha256(JSON.stringify([generatorHash, process.version, catalogPolicy,
+        fingerprint(ts.sys.getExecutingFilePath()), fingerprint(path.join(DEV, 'audit/inventory.js'))]));
+    const independent = rebuild || process.env['LM_FULL_GENERATION_CHECK'] === '1';
+    if (!independent) {
+        try {
+            const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+            if (cached.key === cacheKey && Array.isArray(cached.records) &&
+                cached.digest === sha256(JSON.stringify([cacheKey, cached.records]))) {
+                for (const f of cached.records)
+                    if (validCatalogMetadata(f)) {
+                        const k = f.kind + ':' + f.extension + ':' + f.sha256;
+                        verifiedPrior.set(k, f);
+                        prior.set(k, f);
+                    }
+            }
+        }
+        catch {
+            verifiedPrior.clear();
+            prior.clear();
+        }
+    }
+    /* A committed index may speed up a writer, but never proves the
+     * independent comparison. Only locally extracted entries do. */
+    if (!check && !independent && fs.existsSync(target)) {
         try {
             const old = JSON.parse(fs.readFileSync(target, 'utf8'));
             if (old.version === 1 && old.policy === catalogPolicy && old.generatorHash === generatorHash && Array.isArray(old.files) && old.files.length <= paths.length)
                 for (const f of old.files)
-                    if (validCatalogMetadata(f))
-                        prior.set(f.kind + ':' + f.extension + ':' + f.sha256, f);
+                    if (validCatalogMetadata(f)) {
+                        const k = f.kind + ':' + f.extension + ':' + f.sha256;
+                        if (!prior.has(k))
+                            prior.set(k, f);
+                    }
         }
-        catch {
-            prior.clear();
-        }
+        catch { /* local verified entries remain valid */ }
     }
+    const verified = new Map();
     const before = new Map();
     const snapshot = (p) => {
         const abs = path.join(ROOT, p);
@@ -1760,6 +1787,8 @@ function repositoryKnowledge(check, rebuild) {
         rec.metadataSha256 = catalogMetadataHash(rec);
         if (!validCatalogMetadata(rec))
             throw Error('Invalid extracted knowledge metadata: ' + p);
+        if (!old || old.bytes !== rec.bytes || old.lines !== rec.lines || verifiedPrior.get(key) === old)
+            verified.set(key, rec);
         groups.set(key, rec);
     }
     const sortedCounts = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -1781,6 +1810,25 @@ function repositoryKnowledge(check, rebuild) {
         if (JSON.stringify([...new Set(tracked())].filter(p => p !== REPOSITORY_KNOWLEDGE)) !== JSON.stringify(paths))
             throw Error('Tracked paths changed during generation');
         publishProducts([{ source: 'developers/audit/ownership.json', output: REPOSITORY_KNOWLEDGE, bytes }], before);
+    }
+    /* Cache only independently extracted records, and only after the actual
+     * output has passed comparison/publication. Never use a published index
+     * as evidence for its own validity. Every invocation still reads and
+     * hashes the actual source bytes and reconstructs the complete index. */
+    if (verified.size) {
+        const records = [...verified.values()];
+        const tmp = cacheFile + '.' + process.pid + '.tmp';
+        try {
+            fs.mkdirSync(CACHE_DIR, { recursive: true });
+            fs.writeFileSync(tmp, JSON.stringify({ key: cacheKey, records, digest: sha256(JSON.stringify([cacheKey, records])) }));
+            fs.renameSync(tmp, cacheFile);
+        }
+        catch (_) {
+            try {
+                fs.unlinkSync(tmp);
+            }
+            catch (__) { /* optional cache */ }
+        }
     }
     console.log('Repository knowledge: ' + indexed + ' paths, ' + groups.size + ' unique records, ' + Buffer.byteLength(bytes) + ' bytes; ' + parsed + ' extracted, ' + reused + ' reused' + (check ? ' (verified)' : ''));
 }
@@ -1914,7 +1962,12 @@ async function main(argv) {
         }
         /* --verify runs the unique checks of standalone typecheck in the same
          * pipeline. The already required app/probe checks run exactly once. */
-        const flowPending = verify ? tc.anyFlowInWorker() : null;
+        /* Synthetic injections test the checker itself. Retain all checks of
+         * the real program; run the synthetic fixtures for checker/config
+         * changes, explicit full verification or uncertain scope. */
+        const runFixtures = scope.kind !== 'changed' || [...scope.changed].some(p => /^(?:\.gitattributes$|developers\/(?:tools\/|audit\/|types\/|tests\/lib\/|tests\/probes\/|loader\/|tsconfig|typescript\.sources\.json|package(?:-lock)?\.json|tests\/fixtures\/generated\.json))/.test(p) ||
+            /\.d\.[cm]?ts$/.test(p));
+        const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
         let totalFiles = 0;
         for (const cfg of configs) {
             const sem = tc.check(tsc, cfg);
@@ -1935,7 +1988,7 @@ async function main(argv) {
                 throw Error('Typecheck failed: ' + flow.error);
             if (flow.problems.length)
                 throw Error('Typecheck failed: any-flow/declaration contracts:\n' + flow.problems.join('\n'));
-            console.log('Full typecheck: loader projects, dependency contract, any-flow and Window/declaration contracts passed (' + flow.ms + ' ms)');
+            console.log('Typecheck contracts: loader projects, dependency, any-flow and Window/declarations passed (' + flow.ms + ' ms; synthetic fixtures ' + (runFixtures ? 'included' : 'unchanged, reserved for full check') + ')');
         }
         if (before)
             assertSameSnapshot(before, buildSnapshot(rows, verify));

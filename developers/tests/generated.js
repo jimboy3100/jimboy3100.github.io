@@ -279,9 +279,13 @@ async function verifyRemaining() {
         /* Compare-only commands can run independently. Keep invocations of the
          * same generator in one serial group: e.g. classic, source maps and
          * repository knowledge share local compiler/knowledge caches. */
-        const group = groups.get(script) || new Map();
+        /* Repository metadata has its own cache and reads no classic compiler
+         * output cache. Its independent comparison can overlap classic --check. */
+        const groupKey = g.check[0] === 'developers/tools/build-typescript.js' &&
+            g.check[1] === '--check-repository-knowledge' ? script + '#repository-knowledge' : script;
+        const group = groups.get(groupKey) || new Map();
         group.set(commandKey(g.check), [script, ...g.check.slice(1)]);
-        groups.set(script, group);
+        groups.set(groupKey, group);
     }
     /* Classic --check compares allProducts, including the complete source index
      * and TS maps. When both commands are scheduled the separate source-only
@@ -1016,7 +1020,7 @@ async function verifyRemaining() {
      * repository with this .gitattributes and the hooks' merge driver: a merge and a rebase of two branches that both
      * rewrite the indexes finish without a conflict and keep our side, while one source line changed on both branches
      * still stops the merge with a conflict on that source only. */
-    function assertKnowledgeMergeContracts() {
+    function assertKnowledgeMergeContracts(runFixture) {
         const outputs = new Set(cfg.generators.flatMap((g) => g.outputs));
         const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
         for (const k of rebuilds)
@@ -1025,6 +1029,8 @@ async function verifyRemaining() {
             if (k.run)
                 assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
         assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+        if (!runFixture)
+            return; // the live registry checks above still run
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
         /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
            these commands at the real repository's index */
@@ -1100,8 +1106,10 @@ async function verifyRemaining() {
         }
     }
     try {
-        assertKnowledgeMergeContracts();
-        check('knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts', true);
+        const mergeFixture = checkerFixtures || changed === null || changed.some(p => /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
+        assertKnowledgeMergeContracts(mergeFixture);
+        check(mergeFixture ? 'knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts' :
+            'knowledge index registration and rebuild order (synthetic merge fixture unchanged)', true);
     }
     catch (err) {
         check('knowledge indexes merge and rebase as ours and the hooks rebuild them', false, err instanceof Error ? err.message : String(err));
