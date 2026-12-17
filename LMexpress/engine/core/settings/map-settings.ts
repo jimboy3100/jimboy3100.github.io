@@ -1529,7 +1529,7 @@ function lmSyncV2PlanGameplayExtras(source: LmStoredSettings): { updates: Record
  * extras, preset Undo and live application must join the rollout before activation.
  * Invalid/unconverted keys are reported; they never become default choices. */
 function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>, source?: LmStoredSettings):
-    { text: string; explicit: string[]; refused: string[]; localUpdates: Record<string, string | null>; refusedExtras: string[] } | null {
+    { text: string; explicit: string[]; refused: string[]; localUpdates: Record<string, string | null>; refusedExtras: string[]; changedLocal: string[] } | null {
     if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
     var name = 'ogarioSettings', policy = lmSyncV2GameplayPolicy(), own = Object.prototype.hasOwnProperty;
     var before = policy.project(snap.sections);
@@ -1575,7 +1575,11 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
     var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
     if (text === null) return null;
     var extras = source === undefined ? { updates: {}, refused: [] as string[] } : lmSyncV2PlanGameplayExtras(source);
-    return { text: text, explicit: explicit, refused: refused, localUpdates: extras.updates, refusedExtras: extras.refused };
+    var changedLocal: string[] = [];
+    for (var lk of Object.keys(extras.updates)) {
+        if ((snap.sections[lk] ?? null) !== extras.updates[lk]) changedLocal.push(lk);
+    }
+    return { text: text, explicit: explicit, refused: refused, localUpdates: extras.updates, refusedExtras: extras.refused, changedLocal: changedLocal };
 }
 /* Durable gameplay-row owner, exercised in isolation until the import lifecycle
  * can coordinate local sections and apply committed choices without a second save. */
@@ -1589,17 +1593,23 @@ function lmSyncV2ImportGameplay(values: Record<string, unknown>, source?: LmStor
         return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text, ...plan.localUpdates }, plan.explicit) ? plan : null;
     } catch (e) { return null; }
 }
-/* #301 Stage 10b.2: apply only committed canonical gameplay choices.
- * Not installed in the public importer until the other scopes are coordinated.
+/* #301 Stage 10b.2/10b.3b: apply only committed canonical gameplay choices and
+ * refresh admitted local extras without a second ordinary save. Not installed
+ * in the public importer until the remaining scopes and migrations are wired.
  * A failed live effect cannot roll back durable revision metadata. */
-function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>): boolean {
+function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>,
+    outcome?: { need: string[]; failed: string[] }): boolean {
     var store = window.lmStore, name = 'ogarioSettings';
     var wasBatch = app._lmBatchSave, wasImporting = app._lmImporting;
     var own = Object.prototype.hasOwnProperty;
+    var push = (list: string[] | undefined, key: string) => { if (list && list.indexOf(key) === -1) list.push(key); };
     app._lmSettingsReadBlocked = true;
     try {
         var snap = store?.syncV2Snapshot();
         if (!snap || snap.sections[name] !== plan.text || !snap.metadata || !plan.explicit.length) return false;
+        for (var lk of Object.keys(plan.localUpdates)) {
+            if ((snap.sections[lk] ?? null) !== plan.localUpdates[lk]) return false;
+        }
         var policy = lmSyncV2GameplayPolicy(), projection = policy.project(snap.sections);
         if (!projection) return false;
         var bag = JSON.parse(plan.text) as LmStoredSettings, selected = new Set(plan.explicit);
@@ -1615,14 +1625,17 @@ function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<Retur
             }
         }
         if (keys.some(k => k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports')) return false;
-        var before = lmBagRows(lmSettingsUserView());
+        var before = lmBagRows(lmSettingsUserView()), aa = false;
         app._lmBatchSave = true;
         app._lmImporting = true;
         for (var k of keys) {
             var value = lmSettingValue(k, bag[k]);
             if (value === undefined) return false;
             /* A repeated saved choice must not disturb a temporary forced value. */
-            if (JSON.stringify(value) !== lmBagRows(lmSettingsUserView())[k]) app.setSettings(k, value);
+            if (JSON.stringify(value) !== lmBagRows(lmSettingsUserView())[k]) {
+                app.setSettings(k, value);
+                if (k === 'glAntialias') aa = true;
+            }
         }
         var view = lmSettingsUserView(), rows = lmBagRows(view);
         var actual = policy.project({ [name]: JSON.stringify(view) });
@@ -1637,8 +1650,30 @@ function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<Retur
         /* The live tab may still hold unrelated older values. */
         lmBagNote(name, plan.text, rows, true, gone);
         lmSettingsCommit(view);
+        if (aa) {
+            var aaSt = 'reload';
+            try { if (typeof window.lmGlAAState === 'function') aaSt = window.lmGlAAState(); } catch (e) { }
+            if (aaSt === 'reload') push(outcome?.need, 'glAntialias');
+            else if (aaSt === 'refused') push(outcome?.failed, 'glAntialias');
+        }
+        if (own.call(plan.localUpdates, 'lmPresetUndo') && typeof app._lmPresetUndoSync === 'function') {
+            try { app._lmPresetUndoSync(); } catch (e) { push(outcome?.need, 'lmPresetUndo'); }
+        }
+        if (plan.changedLocal.indexOf('lm-mobile-prefs') !== -1) {
+            var mh = window._lmMobileHost;
+            if (mh) {
+                if (typeof mh.reloadPrefs === 'function') {
+                    try { mh.reloadPrefs(); } catch (e) { push(outcome?.need, 'lm-mobile-prefs'); }
+                } else {
+                    push(outcome?.need, 'lm-mobile-prefs');
+                }
+            }
+        }
         var after = store!.syncV2Snapshot();
         if (!after || after.metadata !== snap.metadata || after.sections[name] !== plan.text) return false;
+        for (var lk of Object.keys(plan.localUpdates)) {
+            if ((after.sections[lk] ?? null) !== plan.localUpdates[lk]) return false;
+        }
         app._lmSettingsReadBlocked = false;
         _lmSettingsUnsaved = false;
         return true;
@@ -1650,9 +1685,9 @@ function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<Retur
     }
 }
 /* Flush pending gameplay edits first, then use the durable owner. The caller
- * must report refused fields and a committed-but-not-applied result. */
-function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<string, unknown>):
-    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>; applied: boolean } | null {
+ * must report refused fields, reload needs and a committed-but-not-applied result. */
+function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<string, unknown>, source?: LmStoredSettings):
+    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>; applied: boolean; need: string[]; failed: string[] } | null {
     if (!values || typeof values !== 'object' || Array.isArray(values) ||
         app._lmSettingsReadBlocked || app._lmSettingsLoadPending || app._lmBatchSave) return null;
     try {
@@ -1664,10 +1699,11 @@ function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<strin
             if (k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports') deferred.push(k);
             else clean[k] = values[k];
         }
-        var plan = lmSyncV2ImportGameplay(clean);
+        var plan = lmSyncV2ImportGameplay(clean, source);
         if (!plan) return null;
         plan.refused = plan.refused.concat(deferred);
-        return { plan: plan, applied: lmSyncV2ApplyGameplayImport(app, plan) };
+        var outcome = { need: [] as string[], failed: [] as string[] };
+        return { plan: plan, applied: lmSyncV2ApplyGameplayImport(app, plan, outcome), need: outcome.need, failed: outcome.failed };
     } catch (e) { return null; }
 }
 /* #301: bindings and known inventory are one row. Binding insertion order is

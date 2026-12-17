@@ -5984,6 +5984,48 @@ if (groups.on()) {
         gxPeerSnap.metadata === gxStale.metadata && gxPeerSnap.sections['ogarioSettings'] === gxStale.sections['ogarioSettings']);
     const gxStaleRejected = gx.run("lmSyncV2CommitLocal(" + J(gxStale) + ",{lmPresetUndo:null},[])") === false;
     check('#301 stale gameplay extras snapshot cannot remove newer peer Undo', gxStaleRejected && physical.getItem('lmStore') === gxPeerBytes);
+    /* #301 Stage 10b.3b: wire admitted local extras, reload notices and durable checks into live gameplay import. */
+    const gxl = open();
+    attachGL(gxl);
+    gxl.run("window._gxlUndo=0; window._gxlMob=0; application._lmPresetUndoSync=function(){window._gxlUndo++}; window._lmMobileHost={reloadPrefs:function(){window._gxlMob++}}; window._gxlAa='reload'; window.lmGlAAState=function(){return window._gxlAa}");
+    const gxlSrc = { lmPresetUndo: { fpsLimit: 80 }, 'lm-mobile-prefs': { fixedJoystick: false }, lmGamepad: { map: {} } };
+    const gxlFirst = gxl.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:100}," + J(gxlSrc) + ")");
+    const gxlFirstSnap = gxl.snap();
+    check('#301 live gameplay import commits local extras and refreshes Undo and changed mobile prefs cleanly', gxlFirst?.applied === true && gxlFirst.need.length === 0 && gxlFirst.failed.length === 0 &&
+        gxlFirst.plan.refusedExtras.includes('lmGamepad') &&
+        gxlFirstSnap.sections['lmPresetUndo'] === J(gxlSrc.lmPresetUndo) &&
+        gxlFirstSnap.sections['lm-mobile-prefs'] === J(gxlSrc['lm-mobile-prefs']) &&
+        gxl.run('_gxlUndo') === 1 && gxl.run('_gxlMob') === 1 && gxl.run('defaultmapsettings.fpsLimit') === 100);
+    const gxlClearUndo = gxl.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:120},{'lm-mobile-prefs':{fixedJoystick:false}})");
+    check('#301 live gameplay file omission clears Undo sync without redundant mobile reload when prefs unchanged', gxlClearUndo?.applied === true && gxlClearUndo.need.length === 0 &&
+        gxl.snap().sections['lmPresetUndo'] === null && gxl.run('_gxlUndo') === 2 && gxl.run('_gxlMob') === 1);
+    gxl.run("application._lmPresetUndoSync=function(){throw Error('undo ui fail')}; window._lmMobileHost={reloadPrefs:function(){throw Error('mob reload fail')}}");
+    const gxlReloadNeeds = gxl.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:130,glAntialias:false},{lmPresetUndo:{fpsLimit:120},'lm-mobile-prefs':{fixedJoystick:true}})");
+    gxl.run("window._gxlAa='refused'; window._lmMobileHost={}");
+    const gxlRefusedAa = gxl.run("lmSyncV2ImportGameplayWithLive(application,{glAntialias:true},{'lm-mobile-prefs':{fixedJoystick:false}})");
+    const gxlRepeatAa = gxl.run("lmSyncV2ImportGameplayWithLive(application,{glAntialias:true})");
+    check('#301 live gameplay import reports Undo, mobile and anti-aliasing reload or refusal without rolling back durable commits', gxlReloadNeeds?.applied === true && ['glAntialias', 'lmPresetUndo', 'lm-mobile-prefs'].every(k => gxlReloadNeeds.need.includes(k)) &&
+        gxlRefusedAa?.applied === true && gxlRefusedAa.failed.includes('glAntialias') && gxlRefusedAa.need.includes('lm-mobile-prefs') &&
+        gxlRepeatAa?.applied === true && !gxlRepeatAa.need.includes('glAntialias') && !gxlRepeatAa.failed.includes('glAntialias') &&
+        gxl.snap().sections['lm-mobile-prefs'] === J({ fixedJoystick: false }));
+    const gxlRace = open();
+    attachGL(gxlRace);
+    const gxlRacePlan = gxlRace.run("lmSyncV2ImportGameplay({fpsLimit:110},{lmPresetUndo:{fpsLimit:100}})");
+    const gxlRacePeer = gxlRace.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{lmPresetUndo:JSON.stringify({fpsLimit:90})},[])") === true;
+    const gxlRaceBlocked = gxlRace.run("lmSyncV2ApplyGameplayImport(application," + J(gxlRacePlan) + ")") === false;
+    gxlRace.set('customSkins', false);
+    gxlRace.save();
+    check('#301 live gameplay apply refuses stale local extra snapshot after concurrent replacement', gxlRacePeer && gxlRaceBlocked && gxlRace.run('application._lmSettingsReadBlocked') === true &&
+        settings(gxlRace.snap())['customSkins'] !== false);
+    const gxlTamper = open();
+    attachGL(gxlTamper);
+    gxlTamper.run("window._lmMobileHost={reloadPrefs:function(){lmStore.setItem('lm-mobile-prefs',JSON.stringify({fixedJoystick:false}))}}");
+    const gxlTampered = gxlTamper.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:140},{'lm-mobile-prefs':{fixedJoystick:true}})");
+    const gxlTamperBytes = physical.getItem('lmStore');
+    gxlTamper.set('customSkins', false);
+    gxlTamper.save();
+    check('#301 live gameplay apply detects local extra mutation during refresh and blocks stale ordinary save', gxlTampered?.applied === false && gxlTamper.run('application._lmSettingsReadBlocked') === true &&
+        physical.getItem('lmStore') === gxlTamperBytes);
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
