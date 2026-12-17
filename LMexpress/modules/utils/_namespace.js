@@ -630,7 +630,7 @@
         }
         /* Owner-validated canonical registers and materialized patch. A stale snapshot
          * cannot replace newer sections. Values and revisions share one physical write. */
-        syncV2Commit(expected, updates, meta, policy) {
+        syncV2Commit(expected, updates, meta, policy, local) {
             if (this.docKey !== 'lmStore')
                 return false;
             try {
@@ -693,8 +693,8 @@
                     var oldG = JSON.parse(current.sections['ogarioSettings'] || '{}');
                     var newG = JSON.parse(updates['ogarioSettings'] || '{}');
                     if (!lmStoreRec(oldG) || !lmStoreRec(newG) ||
-                        oldG['profileNumber'] !== newG['profileNumber'] ||
-                        oldG['settingsAutoSync'] !== newG['settingsAutoSync'])
+                        (!local && (oldG['profileNumber'] !== newG['profileNumber'] ||
+                            oldG['settingsAutoSync'] !== newG['settingsAutoSync'])))
                         return false;
                 }
                 if (lmStoreOwn(updates, 'ogarioHotkeys') !== lmStoreOwn(updates, 'ogarioHotkeysKnown'))
@@ -709,7 +709,9 @@
                 if (!before || !after)
                     return false;
                 for (var changedKey of new Set(Object.keys(before).concat(Object.keys(after)))) {
-                    if (before[changedKey] !== after[changedKey] && !state.rows[changedKey])
+                    if (before[changedKey] !== after[changedKey] && !state.rows[changedKey] &&
+                        !(before[changedKey] === undefined && policy.defaults &&
+                            lmStoreOwn(policy.defaults, changedKey) && after[changedKey] === policy.defaults[changedKey]))
                         return false;
                 }
                 if (current.metadata === text && keys.every(k => updates[k] === current.sections[k]))
@@ -922,7 +924,7 @@
             };
             var keyOk = function (key) {
                 return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(key) &&
-                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && !lmStoreSecret(key);
+                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && (!lmStoreSecret(key) || key === 'settings.autoSkipBrewTokens');
             };
             var make = function () {
                 return { v: 2, rows: Object.create(null) };
@@ -935,7 +937,8 @@
                 return Object.keys(s.rows).length <= maxRows && JSON.stringify(s).length <= LM_STORE_SECTION_MAX;
             };
             var valOk = function (k, v, fit) {
-                return keyOk(k) && (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
+                return keyOk(k) && (k !== 'settings.autoSkipBrewTokens' || v === null || v === 'true' || v === 'false') &&
+                    (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
                     fit(k, v);
             };
             var read = function (raw, fit) {
@@ -1042,7 +1045,7 @@
             };
             /* Compare durable canonical rows, not a save's live snapshot.
              * Missing first-save provenance is legacy, not a new edit. */
-            var capture = function (state, replica, before, after, fit, defaults) {
+            var capture = function (state, replica, before, after, fit, defaults, explicit) {
                 var old = seed(before, fit), next = seed(after, fit);
                 var out = state === null ? make() : read(state, fit);
                 if (!old || !next || !out || !idOk(replica))
@@ -1060,25 +1063,29 @@
                     if (known && known.value !== bv &&
                         !(known.value === null && (bv === undefined || bv === def)))
                         return null;
-                    if (!known && prev)
+                    var chosen = !!explicit && explicit.indexOf(k) >= 0;
+                    if (!known && prev && (state === null || bv !== def || chosen))
                         out.rows[k] = prev;
-                    if (bv === nv)
+                    if (bv === nv) {
+                        if (chosen && nv !== undefined)
+                            changes[k] = nv;
                         continue;
-                    if (known && known.value === null && nv === def)
+                    }
+                    if (known && known.value === null && nv === def && !chosen)
                         continue;
                     if (!prev && !known) {
                         if (!now)
                             continue;
-                        if (def === undefined) {
+                        if (def === undefined && !chosen) {
                             out.rows[k] = now;
                             continue;
                         }
-                        if (nv === def)
+                        if (nv === def && !chosen)
                             continue;
                     }
                     changes[k] = nv === undefined ? null : nv;
                 }
-                return edit(out, replica, changes, fit);
+                return edit(out, replica, changes, fit, explicit);
             };
             return { read: read, seed: seed, edit: edit, merge: merge, capture: capture };
         })();

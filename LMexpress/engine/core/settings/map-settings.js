@@ -932,6 +932,14 @@ function lmFoldLegacySettings(s, undo) {
         delete s['virusEatSound'];
         changed = true;
     }
+    if (lmFoldSettingsAliases(s))
+        changed = true;
+    return changed || JSON.stringify([s['massFormat'], s['shortMass']]) !== was;
+}
+/* The alias-only fold is shared by the settings owner and versioned sync. It must not read or write storage. */
+function lmFoldSettingsAliases(s, quiet) {
+    var has = function (k) { return Object.prototype.hasOwnProperty.call(s, k); };
+    var was = JSON.stringify([s['massFormat'], s['shortMass']]), changed = false;
     if (has('massFormat') || has('shortMass')) {
         var mf = has('massFormat') ? (typeof s['massFormat'] === 'number' ? s['massFormat'] : (typeof s['massFormat'] === 'string' && s['massFormat'].trim() !== '' ? Number(s['massFormat']) : NaN)) : NaN;
         /* no mode or 0 ("as Short mass", also what an unusable value fell back to): the switch decides */
@@ -957,7 +965,7 @@ function lmFoldLegacySettings(s, undo) {
             changed = true;
         }
     }
-    if (lmFoldRenderBackend(s))
+    if (lmFoldRenderBackend(s, quiet))
         changed = true;
     if (lmFoldCellPhysics(s))
         changed = true;
@@ -1511,6 +1519,209 @@ function lmBagTouch(name, keys) {
     var t = seen.touch || (seen.touch = Object.create(null));
     for (var i = 0; i < keys.length; i++)
         t[keys[i]] = true;
+}
+/* #301: the gameplay register projection uses the same schema and alias rules as the
+ * local owner. It neither touches live settings nor reads migration state from storage. */
+function lmSyncV2GameplayPolicy() {
+    var own = Object.prototype.hasOwnProperty;
+    var rules = window.lmStoreRules;
+    var groups = {
+        'settings.mergeDisplay': ['mergeTimer', 'mergeRings'],
+        'settings.cursorDisplay': ['cursorTracking', 'bubbleCursorTracker']
+    };
+    var rowFor = function (k) {
+        var def = lmSetting(k);
+        if (!def || !def.rule || k.charAt(0) === '_' || k === 'settingsAutoSync' || k === 'profileNumber' ||
+            k === 'FacebookIDs' || k === 'messageSound' || k === 'commandSound' || k === 'virusSoundurl' ||
+            (rules.isSecret(k) && k !== 'autoSkipBrewTokens'))
+            return null;
+        if (def.rule.alias)
+            k = def.rule.alias;
+        for (var group of Object.keys(groups))
+            if (groups[group].indexOf(k) >= 0)
+                return group;
+        return 'settings.' + k;
+    };
+    var readBag = function (raw) {
+        if (raw === null || raw === undefined)
+            return Object.create(null);
+        if (!rules.usable('ogarioSettings', raw))
+            return null;
+        return JSON.parse(raw);
+    };
+    var projectBag = function (raw) {
+        var bag = readBag(raw);
+        if (!bag)
+            return null;
+        lmFoldSettingsAliases(bag, true);
+        var out = Object.create(null);
+        for (var k of Object.keys(bag).sort()) {
+            var row = rowFor(k);
+            if (!row || row !== 'settings.' + k || own.call(groups, row))
+                continue;
+            var value = lmSettingValue(k, bag[k]);
+            if (value !== undefined)
+                out[row] = JSON.stringify(value);
+        }
+        for (var g of Object.keys(groups)) {
+            var pair = groups[g];
+            if (!own.call(bag, pair[0]) && !own.call(bag, pair[1]))
+                continue;
+            var a = lmSettingValue(pair[0], bag[pair[0]]);
+            var b = lmSettingValue(pair[1], bag[pair[1]]);
+            var first = a === undefined ? LM_SETTINGS_DEFAULTS[pair[0]] : a;
+            var second = b === undefined ? LM_SETTINGS_DEFAULTS[pair[1]] : b;
+            if (g === 'settings.mergeDisplay' && first === true)
+                second = false;
+            if (g === 'settings.cursorDisplay' && second === true)
+                first = true;
+            out[g] = JSON.stringify([first, second]);
+        }
+        return out;
+    };
+    var fit = function (row, value) {
+        if (row.indexOf('settings.') !== 0)
+            return false;
+        try {
+            if (own.call(groups, row)) {
+                if (value === null)
+                    return true;
+                var pair = JSON.parse(value);
+                if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'boolean' || typeof pair[1] !== 'boolean' ||
+                    JSON.stringify(pair) !== value)
+                    return false;
+                return row === 'settings.mergeDisplay' ? !(pair[0] && pair[1]) : !pair[1] || pair[0];
+            }
+            var key = row.slice(9);
+            if (rowFor(key) !== row)
+                return false;
+            if (value === null)
+                return true;
+            var v = lmSettingValue(key, JSON.parse(value));
+            return v !== undefined && JSON.stringify(v) === value;
+        }
+        catch (e) {
+            return false;
+        }
+    };
+    var defaults = projectBag(JSON.stringify(LM_SETTINGS_DEFAULTS));
+    var materialize = function (raw, state, changed) {
+        var bag = readBag(raw);
+        if (!bag)
+            return null;
+        for (var row of changed) {
+            var r = state.rows[row];
+            if (!r || !fit(row, r.value))
+                return null;
+            var keys = groups[row] || [row.slice(9)];
+            var values = r.value === null ? [] : own.call(groups, row) ?
+                JSON.parse(r.value) : [JSON.parse(r.value)];
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (r.value === null) {
+                    delete bag[k];
+                    var aliases = LM_SETTING_COPIES[k];
+                    if (aliases)
+                        for (var alias of Object.keys(aliases))
+                            delete bag[alias];
+                }
+                else {
+                    bag[k] = values[i];
+                    lmSettingCopiesSync(bag, [k]);
+                    if (k === 'highDPI')
+                        bag['_hiDpiOn'] = true;
+                    if (k === 'accessoryPhysics')
+                        bag['_accPhysOn'] = true;
+                }
+            }
+        }
+        return JSON.stringify(bag);
+    };
+    return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
+        defaults: defaults, rowFor: rowFor, materialize: materialize };
+}
+/* #301: the gameplay save owner can commit its merged bag and its revisions together.
+ * The v2 transport will install this adapter; the legacy protocol never calls it. */
+function lmSyncV2SaveGameplay(view, rows) {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules)
+        return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var name = 'ogarioSettings', raw = snap.sections[name] || null;
+        var policy = lmSyncV2GameplayPolicy(), core = window.lmStoreRules.syncV2;
+        var before = policy.project(snap.sections);
+        if (!before)
+            return null;
+        var w = lmBagText(name, raw, view, rows);
+        if (w.text === null)
+            return w;
+        var seen = _lmBagSeen[name], explicit = [], changedGroups = new Set();
+        var local = policy.project({ [name]: JSON.stringify(view) });
+        var merged = policy.project({ [name]: w.text });
+        if (!local || !merged)
+            return null;
+        for (var k of Object.keys(rows)) {
+            var row = policy.rowFor(k);
+            if (!row)
+                continue;
+            if (lmBagTouched(name, k) && explicit.indexOf(row) < 0)
+                explicit.push(row);
+            if ((!seen || lmBagMine(seen, rows, k)) &&
+                (row === 'settings.mergeDisplay' || row === 'settings.cursorDisplay'))
+                changedGroups.add(row);
+        }
+        /* The existing bag merge preserves untouched rows. Coupled display choices must
+         * take both members from the same edit, and old alias copies follow the choice. */
+        var groupRows = Object.create(null);
+        for (var group of ['settings.mergeDisplay', 'settings.cursorDisplay']) {
+            var value = changedGroups.has(group) ? local[group] : before[group] || merged[group];
+            if (value !== undefined)
+                groupRows[group] = { stamp: null, value: value };
+        }
+        var normalized = policy.materialize(w.text, { v: 2, rows: groupRows }, Object.keys(groupRows));
+        if (normalized === null)
+            return null;
+        var bag = JSON.parse(normalized);
+        lmFoldSettingsAliases(bag, true);
+        w.text = JSON.stringify(bag);
+        if (w.obj)
+            for (var key of Object.keys(w.obj)) {
+                if (Object.prototype.hasOwnProperty.call(bag, key))
+                    w.obj[key] = bag[key];
+                else
+                    delete w.obj[key];
+            }
+        for (var key of Object.keys(rows))
+            if (JSON.stringify(bag[key]) !== rows[key])
+                w.kept = true;
+        var after = policy.project({ ...snap.sections, [name]: w.text });
+        if (!after)
+            return null;
+        var replica, prior = null;
+        if (snap.metadata !== null) {
+            var meta = JSON.parse(snap.metadata);
+            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica))
+                return null;
+            prior = core.read(meta.state, policy.fit);
+            if (!prior)
+                return null;
+            replica = meta.replica;
+        }
+        else {
+            var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+            replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        }
+        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit);
+        if (!next || !store.syncV2Commit(snap, { [name]: w.text }, { v: 2, replica: replica, state: next }, policy, true))
+            return null;
+        return w;
+    }
+    catch (e) {
+        return null;
+    }
 }
 /* #212: the row is this tab's: changed since it last read or wrote the store, or written by an explicit action */
 function lmBagMine(seen, rows, k) {

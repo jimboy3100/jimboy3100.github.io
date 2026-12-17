@@ -461,7 +461,7 @@
         /* Owner-validated canonical registers and materialized patch. A stale snapshot
          * cannot replace newer sections. Values and revisions share one physical write. */
         syncV2Commit(expected: LmSyncStorageSnapshot, updates: Readonly<Record<string, string | null>>,
-            meta: LmSyncStorageMeta, policy: LmSyncStoragePolicy): boolean {
+            meta: LmSyncStorageMeta, policy: LmSyncStoragePolicy, local?: boolean): boolean {
             if (this.docKey !== 'lmStore') return false;
             try {
                 this.load();
@@ -511,8 +511,8 @@
                     var oldG: unknown = JSON.parse(current.sections['ogarioSettings'] || '{}');
                     var newG: unknown = JSON.parse(updates['ogarioSettings'] || '{}');
                     if (!lmStoreRec(oldG) || !lmStoreRec(newG) ||
-                        oldG['profileNumber'] !== newG['profileNumber'] ||
-                        oldG['settingsAutoSync'] !== newG['settingsAutoSync']) return false;
+                        (!local && (oldG['profileNumber'] !== newG['profileNumber'] ||
+                        oldG['settingsAutoSync'] !== newG['settingsAutoSync']))) return false;
                 }
                 if (lmStoreOwn(updates, 'ogarioHotkeys') !== lmStoreOwn(updates, 'ogarioHotkeysKnown')) return false;
                 var text = JSON.stringify({ v: 2, replica: meta.replica, state: state });
@@ -522,7 +522,9 @@
                 var before = policy.project(current.sections), after = policy.project(expectedAfter);
                 if (!before || !after) return false;
                 for (var changedKey of new Set(Object.keys(before).concat(Object.keys(after)))) {
-                    if (before[changedKey] !== after[changedKey] && !state.rows[changedKey]) return false;
+                    if (before[changedKey] !== after[changedKey] && !state.rows[changedKey] &&
+                        !(before[changedKey] === undefined && policy.defaults &&
+                            lmStoreOwn(policy.defaults, changedKey) && after[changedKey] === policy.defaults[changedKey])) return false;
                 }
                 if (current.metadata === text && keys.every(k => updates[k] === current.sections[k])) return true;
                 var oldMeta = base['_lmStore'];
@@ -667,7 +669,7 @@
             };
             var keyOk = function (key: string): boolean {
                 return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(key) &&
-                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && !lmStoreSecret(key);
+                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && (!lmStoreSecret(key) || key === 'settings.autoSkipBrewTokens');
             };
             var make = function (): LmSyncState {
                 return { v: 2, rows: Object.create(null) as Record<string, LmSyncRegister> };
@@ -680,7 +682,8 @@
                 return Object.keys(s.rows).length <= maxRows && JSON.stringify(s).length <= LM_STORE_SECTION_MAX;
             };
             var valOk = function (k: string, v: unknown, fit: LmSyncValueCheck): v is string | null {
-                return keyOk(k) && (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
+                return keyOk(k) && (k !== 'settings.autoSkipBrewTokens' || v === null || v === 'true' || v === 'false') &&
+                    (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
                     fit(k, v as string | null);
             };
             var read = function (raw: unknown, fit: LmSyncValueCheck): LmSyncState | null {
@@ -758,7 +761,7 @@
              * Missing first-save provenance is legacy, not a new edit. */
             var capture = function (state: LmSyncState | null, replica: string,
                 before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>,
-                fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>): LmSyncState | null {
+                fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[]): LmSyncState | null {
                 var old = seed(before, fit), next = seed(after, fit);
                 var out = state === null ? make() : read(state, fit);
                 if (!old || !next || !out || !idOk(replica)) return null;
@@ -773,17 +776,21 @@
                      * provenance: do not infer a local edit from the mismatch. */
                     if (known && known.value !== bv &&
                         !(known.value === null && (bv === undefined || bv === def))) return null;
-                    if (!known && prev) out.rows[k] = prev;
-                    if (bv === nv) continue;
-                    if (known && known.value === null && nv === def) continue;
+                    var chosen = !!explicit && explicit.indexOf(k) >= 0;
+                    if (!known && prev && (state === null || bv !== def || chosen)) out.rows[k] = prev;
+                    if (bv === nv) {
+                        if (chosen && nv !== undefined) changes[k] = nv;
+                        continue;
+                    }
+                    if (known && known.value === null && nv === def && !chosen) continue;
                     if (!prev && !known) {
                         if (!now) continue;
-                        if (def === undefined) { out.rows[k] = now; continue; }
-                        if (nv === def) continue;
+                        if (def === undefined && !chosen) { out.rows[k] = now; continue; }
+                        if (nv === def && !chosen) continue;
                     }
                     changes[k] = nv === undefined ? null : nv;
                 }
-                return edit(out, replica, changes, fit);
+                return edit(out, replica, changes, fit, explicit);
             };
             return { read: read, seed: seed, edit: edit, merge: merge, capture: capture };
         })();

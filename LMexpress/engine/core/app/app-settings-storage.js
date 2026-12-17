@@ -195,8 +195,12 @@
                     if (!this._lmSettingsReadBlocked) {
                         /* #212: another tab's changes stay (lmBagText); a refused read or write notes nothing */
                         if (typeof lmBagText === 'function') {
-                            var rows = lmBagRows(view), w = lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
-                            if (w.text !== null)
+                            var rows = lmBagRows(view), io = window.LM && window.LM.settings;
+                            var v2Save = io && io.syncV2SaveGameplay;
+                            var w = v2Save ? v2Save(view, rows) : lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
+                            if (!w)
+                                throw new Error('[LM] Versioned gameplay settings save refused.');
+                            if (!v2Save && w.text !== null)
                                 (window.lmStore || window.localStorage).setItem(name, w.text);
                             lmBagNote(name, w.text, rows, w.kept, w.gone, w.extra);
                             saved = true;

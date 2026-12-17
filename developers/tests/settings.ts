@@ -4864,6 +4864,90 @@ if (groups.on()) {
 }
 
 groups.at('sync');
+/* #301 real gameplay save owner: schema projection, legacy aliases and durable row capture. */
+if (groups.on()) {
+    type Row = { stamp: readonly [number, string] | null; value: string | null };
+    type State = { v: 2; rows: Record<string, Row> };
+    type Snap = { sections: Record<string, string | null>; metadata: string | null };
+    type Policy = { fit(k: string, v: string | null): boolean; rowFor(k: string): string | null;
+        project(s: Record<string, string | null>): Record<string, string> | null;
+        materialize(raw: string | null, state: State, rows: string[]): string | null };
+    const physical = makeStorage();
+    let refuse = false;
+    const storage = { ...physical, setItem(k: string, v: string) {
+        if (refuse && k === 'lmStore') throw Error('quota');
+        physical.setItem(k, v);
+    } };
+    const files = ['modules/utils/_namespace.js', 'engine/core/settings/map-settings.js',
+        'engine/core/settings/setting-writer.js', 'engine/core/settings/render-backend-pref.js',
+        'engine/core/app/app-settings-storage.js'];
+    const open = () => {
+        const w: Record<string, unknown> = {
+            localStorage: storage, navigator: { language: 'en' }, displayText: { en: {} },
+            defaultSettings: { mainColor: '#01d9cc' }, Settings: {}, ogario: {}, application: {},
+            crypto: { getRandomValues(a: Uint8Array) { a.fill(13); return a; } },
+            console, setTimeout: () => 1, clearTimeout() {},
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        w['window'] = w; const c = vm.createContext(w);
+        for (const f of files) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', f), 'utf8'), c, { filename: f });
+        const run = (s: string) => vm.runInContext(s, c);
+        run("LM.settings.syncV2SaveGameplay = lmSyncV2SaveGameplay; var _testRaw = lmStore.syncV2Snapshot().sections.ogarioSettings; var _testBag = JSON.parse(_testRaw || '{}'); for (var k of Object.keys(_testBag)) lmSettingWrite(k, _testBag[k], 'load'); lmBagLoad('ogarioSettings', _testRaw, lmBagRows(lmSettingsUserView()), _testBag);");
+        return { w, run, snap: () => run('lmStore.syncV2Snapshot()') as Snap,
+            save: () => run("application.saveSettings(defaultmapsettings,'ogarioSettings')"),
+            set: (k: string, v: unknown) => run("lmSettingWrite("+J(k)+","+J(v)+",'user')"),
+            policy: run('lmSyncV2GameplayPolicy()') as Policy };
+    };
+    const a = open();
+    const meta = (s: Snap): State => (JSON.parse(s.metadata || '{}') as {state:State}).state;
+    const settings = (s: Snap): Record<string, unknown> => JSON.parse(s.sections['ogarioSettings'] || '{}');
+    a.save(); const fresh = a.snap();
+    check('#301 gameplay owner saves first defaults without assigning false edit revisions',
+        !!fresh.metadata && Object.keys(meta(fresh).rows).length === 0 && settings(fresh)['customSkins'] === true);
+    a.set('customSkins', false); a.save();
+    const b = open(), before = b.snap();
+    a.set('customSkins', true); a.save(); const skin = a.snap();
+    b.set('fpsLimit', 60); b.save(); const fps = b.snap();
+    check('#301 actual gameplay saves merge stale-tab FPS and Custom skins changes without restamping',
+        settings(fps)['customSkins'] === true && settings(fps)['fpsLimit'] === 60 &&
+        J(meta(fps).rows['settings.customSkins']) === J(meta(skin).rows['settings.customSkins']) &&
+        (meta(fps).rows['settings.fpsLimit']?.stamp?.[0] || 0) > (meta(before).rows['settings.customSkins']?.stamp?.[0] || 0));
+    const legacy = a.policy.project({ ogarioSettings: J({ jellyPhisycs:false, shortMass:false, virMassShots:true,
+        pixiRenderer:false, webgl2Acceleration:true, FacebookIDs:'private', settingsAutoSync:false,
+        profileNumber:15, futureKey:42, autoSkipBrewTokens:true }) })!;
+    const projected = a.policy.project({ ogarioSettings: J({ cellPhysicsMode:'classic', massFormat:1, virMassType:2,
+        renderBackend:'auto', autoSkipBrewTokens:true }) })!;
+    check('#301 real schema canonicalizes aliases, refuses invalid groups and excludes local/private/unknown rows',
+        J(legacy) === J(projected) && !a.policy.fit('settings.jellyPhisycs','false') &&
+        !a.policy.fit('settings.cursorDisplay','[false,true]') && !a.policy.fit('settings.mergeDisplay','[true,true]') &&
+        !a.policy.fit('settings.FacebookIDs','"private"') && !a.policy.fit('settings.unknown','true') &&
+        a.policy.fit('settings.autoSkipBrewTokens','true'), J({ legacy, projected }));
+    const raw = J({ cellPhysicsMode:'jelly', jellyPhisycs:true, futureKey:42, settingsAutoSync:false, profileNumber:15 });
+    const applied = JSON.parse(a.policy.materialize(raw,{v:2,rows:{'settings.cellPhysicsMode':{stamp:null,value:'"liquid"'}}},['settings.cellPhysicsMode']) || '{}');
+    check('#301 winning canonical row regenerates alias without overwriting local or future values',
+        applied.cellPhysicsMode === 'liquid' && applied.jellyPhisycs === false && applied.futureKey === 42 &&
+        applied.settingsAutoSync === false && applied.profileNumber === 15);
+    const c = open(); c.set('cursorTracking', true); c.set('bubbleCursorTracker',false); c.save();
+    const d = open(); c.set('bubbleCursorTracker',true); c.save();
+    d.set('cursorTracking',false); d.save();
+    const group = d.snap(), g = meta(group).rows['settings.cursorDisplay'];
+    check('#301 stale-tab coupled choice is captured and stored as one valid pair',
+        settings(group)['cursorTracking'] === false && settings(group)['bubbleCursorTracker'] === false &&
+        g?.value === '[false,false]');
+    const beforeLocal = d.snap();
+    d.set('settingsAutoSync',false); d.set('profileNumber',20); d.save();
+    const local = d.snap();
+    check('#301 local save permits its own sync toggle and profile count without publishing them',
+        settings(local)['settingsAutoSync'] === false && settings(local)['profileNumber'] === 20 &&
+        J(meta(local)) === J(meta(beforeLocal)));
+    const prior = physical.getItem('lmStore');
+    d.set('customSkins',false); refuse = true;
+    let failed = false; try { d.save(); } catch (e) { failed = true; }
+    refuse = false; const same = physical.getItem('lmStore') === prior;
+    d.save();
+    check('#301 refused actual save retains durable bytes and pending user change for retry',
+        failed && same && settings(d.snap())['customSkins'] === false);
+}
 /* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
 if (groups.on()) {
     type Row = { stamp: readonly [number, string] | null; value: string | null };

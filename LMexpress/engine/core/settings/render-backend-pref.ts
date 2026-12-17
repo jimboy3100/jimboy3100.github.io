@@ -53,7 +53,7 @@ function lmRenderBackendNote(): boolean {
  * that follow it (pixiRenderer: not webgl, webgl2Acceleration: not canvas). A set with a valid
  * renderBackend keeps it; without any of the three keys nothing is added. Returns true when s changed. */
 /** @param {LmStoredSettings} s @returns {boolean} */
-function lmFoldRenderBackend(s: LmStoredSettings): boolean {
+function lmFoldRenderBackend(s: LmStoredSettings, quiet?: boolean): boolean {
     /** @param {string} k */
     var has = function (k: string) { return Object.prototype.hasOwnProperty.call(s, k); };
     var was = JSON.stringify([s['renderBackend'], s['pixiRenderer'], s['webgl2Acceleration']]);
@@ -62,7 +62,7 @@ function lmFoldRenderBackend(s: LmStoredSettings): boolean {
         /* older saves kept "true" / "false" strings */
         var glOff = s['webgl2Acceleration'] === false || s['webgl2Acceleration'] === 'false';
         rb = glOff ? 'canvas' : 'auto';
-        if (!glOff && (s['pixiRenderer'] === false || s['pixiRenderer'] === 'false')) _lmRenderBackend.note = true;
+        if (!quiet && !glOff && (s['pixiRenderer'] === false || s['pixiRenderer'] === 'false')) _lmRenderBackend.note = true;
     }
     if (rb !== undefined) {
         s['renderBackend'] = rb;
