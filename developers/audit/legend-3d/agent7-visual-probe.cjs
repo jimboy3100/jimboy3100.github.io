@@ -123,8 +123,8 @@ if(process.argv.includes('--projection')) {
  R('warm<50','warm<200');
 }
 // Native physical depth experiment: only opaque circular ordinary cells, no live activation.
-if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth') || process.argv.includes('--native-perimeter-depth') || process.argv.includes('--native-virus-depth') || process.argv.includes('--native-jelly-depth') || process.argv.includes('--native-food-depth')) {
- const foodMode=process.argv.includes('--native-food-depth'), jellyMode=process.argv.includes('--native-jelly-depth'), liquidMode=jellyMode&&process.argv.includes('--liquid'), virusMode=process.argv.includes('--native-virus-depth')||(jellyMode&&process.argv.includes('--jelly-virus')), virusLod=process.argv.includes('--virus-mid')?'mid':process.argv.includes('--virus-low')?'low':process.argv.includes('--virus-off')?'off':process.argv.includes('--virus-rim')?'rim':'full', perimeter=process.argv.includes('--native-perimeter-depth'), wallMode=foodMode||jellyMode||virusMode||perimeter||process.argv.includes('--native-wall-depth');
+if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth') || process.argv.includes('--native-perimeter-depth') || process.argv.includes('--native-virus-depth') || process.argv.includes('--native-jelly-depth') || process.argv.includes('--native-food-depth') || process.argv.includes('--native-removed-depth')) {
+ const removedMode=process.argv.includes('--native-removed-depth'), foodMode=process.argv.includes('--native-food-depth'), jellyMode=process.argv.includes('--native-jelly-depth'), liquidMode=jellyMode&&process.argv.includes('--liquid'), virusMode=process.argv.includes('--native-virus-depth')||(jellyMode&&process.argv.includes('--jelly-virus')), virusLod=process.argv.includes('--virus-mid')?'mid':process.argv.includes('--virus-low')?'low':process.argv.includes('--virus-off')?'off':process.argv.includes('--virus-rim')?'rim':'full', perimeter=process.argv.includes('--native-perimeter-depth'), wallMode=removedMode||foodMode||jellyMode||virusMode||perimeter||process.argv.includes('--native-wall-depth');
  const coneSource=fs.readFileSync('developers/audit/legend-3d/agent2-virus-cones.ts','utf8');
  const oracle=virusMode?ts.transpileModule(coneSource.slice(coneSource.indexOf('type Cone ='),coneSource.indexOf('export function verifyVirusCones')),{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText:'';
  R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
@@ -133,6 +133,9 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                     ${oracle}
                     var canonical=JSON.stringify(scene), spheres=scene.map(s=>({id:s.id,red:s.color==='#e52c35',ejected:!!s.ejected,virus:!!s.isVirus,q:projection.sphere(s.x,s.y,s.size,{})}));
                     var physicalBuf=null, bodyMesh=null, packedOK=false;
+                    // Current painter geometry, not stale pre-eat radius/position. Three shrink/fade samples.
+                    var fadePhase=[.15,.5,.85],fadeStage=0,fadeView=1,fadeShader=null,fadeRestore=[],fadePacked=false;
+                    var fadeBodies=cfg.removed?fadePhase.map(t=>[[-140,-40,72,-72,-58],[25,24,52,58,40],[165,100,45,145,82]].map((v,i)=>{var r=v[2]*(1-.7*t),x=v[0]+(v[3]-v[0])*t,y=v[1]+(v[4]-v[1])*t;return {id:2000+i,q:projection.sphere(x,y,r,{}),alpha:1-t,color:['#e9b92f','#e15fe8','#48d8d2'][i]};})):[];
                     var foodMesh=null,foodShader=null,foodParent=null,foodIndex=0,foodState=null,foodBase=null,foodPacked=false;
                     var pellets=cfg.food?[[-50,-60,11],[150,65,11],[150,100,10],[-140,76,10],[100,55,9],[107,57,9],[0,0,10],[177,55,11]].map((v,i)=>({id:1000+i,food:true,q:projection.sphere(v[0],v[1],v[2],{})})):[];
                     spheres.push(...pellets);
@@ -170,7 +173,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                         }
                         return true;
                     };
-                    var walls=cfg.walls&&!cfg.perimeter?[[-155,70,155,100,0,115],[-155,-120,155,-90,0,65]]:[], wallMesh=null, wallBuf=null, wallGeom=null, wallShader=null;
+                    var walls=cfg.walls&&!cfg.perimeter?[[-155,70,155,100,0,cfg.removed?12:115],[-155,-120,155,-90,0,65]]:[], wallMesh=null, wallBuf=null, wallGeom=null, wallShader=null;
                     // Independent ray oracle: slice the regular polygon annulus at x,
                     // then intersect each remaining vertical slab, not GPU triangles.
                     var slices=new Map(), n=cfg.round?Math.ceil(Math.PI*Math.sqrt(168*cfg.scale)):4;
@@ -190,7 +193,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                         return Math.max(-Infinity,...a.map(b=>projection.boxDepth(x,y,x,b[0],x,b[1],0,27)));
                     };
                     var verts=[], lo=Infinity,hi=-Infinity;
-                    spheres.forEach(a=>{lo=Math.min(lo,a.q.depth-a.q.radius);hi=Math.max(hi,a.q.depth+a.q.radius)});
+                    spheres.concat(...fadeBodies).forEach(a=>{lo=Math.min(lo,a.q.depth-a.q.radius);hi=Math.max(hi,a.q.depth+a.q.radius)});
                     var addWall=a=>{for(var i=0;i<a.length;i+=4){lo=Math.min(lo,a[i+2]);hi=Math.max(hi,a[i+2]);}verts.push(...a)};
                     walls.forEach(b=>addWall(projection.boxTriangles(...b)));
                     if(cfg.perimeter)addWall(projection.arenaTriangles(-140,-140,140,140,10,18,27,cfg.round));
@@ -237,10 +240,67 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                            }
                            foodMesh.shader=foodShader;
                        }
+                       if(cfg.removed&&fadeView){
+                           var fs=fadeBodies[fadeStage], X=window.PIXI;
+                           var cells=fs.map(a=>({id:a.id,x:a.q.x,y:a.q.y,size:a.q.radius,startSize:a.q.radius,targetSize:0,removed:true,nick:'',targetNick:'',color:a.color,mass:0,isVirus:false,isFood:false,isEjected:false,isPlayerCell:false,isPlayerCellMulti:false,lmPaintNormalSkinKey:()=>null,lmTeamNickHidden:()=>false,isInView:()=>true}));
+                           env.LM.showCustomSkins=false;var ctx=R._lmPixiRemovedCtx(cells);if(!ctx)throw Error('removed preflight rejected '+JSON.stringify({fxOk:P.fxOk,ink:P.ink,identity:!!R._lmPixiIdentityCtx(3),active:R._lmPixiActive(),state:R.lm3dState(),settings:env.defaultmapsettings.customSkins}));
+                           for(var i=0;i<cells.length;i++){var c=cells[i];ctx.save();ctx.globalAlpha=fs[i].alpha;if(!ctx._lmRemovedBody(c.x,c.y,c.size,c.color,false,c))throw Error('removed body veto');ctx.restore();}
+                           ctx._lmRemovedDone();ctx._close();
+                           var L=P.fx[3], bs=(L.pools.sdisc||[]).slice(0,L.used.sdisc||0), seen=[];
+                           if(!fadeShader){var G=R._lmGlslSoftDisc(true),group=new X.UniformGroup({u_physicalDepth:{value:new Float32Array([projection.sp/projection.cp,1/projection.cp,invSpan]),type:'vec3<f32>'}});fadeShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.vs,fragment:G.fs,name:'lm-removed-physical-witness'}),resources:{lmDisc:P.fxDisc,lmPhysical:group}});}
+                           for(var b of bs){if(!b.n||!b.mesh.visible)continue;for(var j=0;j<b.n;j++){var o=j*13,d=b.data;seen.push([d[o],d[o+1],d[o+2],d[o+6],d[o+7],d[o+10],d[o+12]]);}
+                               var m=b.mesh;fadeRestore.push({mesh:m,parent:m.parent,index:m.parent.getChildIndex(m),shader:m.shader,state:m.state});var st=X.State.for2d();st.depthTest=true;st.depthMask=false;m.state=st;m.shader=fadeShader;bodyMesh.parent.addChild(m);
+                           }
+                           fadePacked=seen.length===fs.length&&seen.every((v,i)=>Math.abs(v[0]-fs[i].q.x)<.001&&Math.abs(v[1]-fs[i].q.y)<.001&&Math.abs(v[2]-fs[i].q.radius)<.001&&Math.abs(v[3]-fs[i].alpha)<.00001&&v[4]===0&&v[5]===-5&&v[6]===-1);
+                           if(!fadePacked)throw Error('removed body batch mismatch '+JSON.stringify(seen));
+                           if(fadeView===2){bodyMesh.visible=false;if(wallMesh)wallMesh.visible=false;}
+                       }
                     };
+                    var restoreFade=function(){for(var a of fadeRestore){a.mesh.shader=a.shader;a.mesh.state=a.state;a.parent.addChildAt(a.mesh,Math.min(a.index,a.parent.children.length));}fadeRestore.length=0;if(cfg.removed&&fadeView===2){bodyMesh.visible=true;if(wallMesh)wallMesh.visible=true;}};
  `);
- R('                        var shown = presentFrame(R, P);','                        useDepth();\n                        var shown = presentFrame(R, P);');
- R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var foodOverlap=0,foodVisible=0,foodBehind=0,ejectOverlap=0,ejectVisible=0;
+ R('                        var shown = presentFrame(R, P);','                        useDepth();\n                        var shown;try{shown=presentFrame(R,P);}finally{restoreFade();}');
+ R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    if(cfg.removed){
+                        var capture=function(mode){fadeView=mode;if(!once())throw Error('removed frame not presented');gl2.finish();var b=new Uint8Array(W*H*4);gl2.readPixels(0,0,W,H,gl2.RGBA,gl2.UNSIGNED_BYTE,b);return b;};
+                        var base=capture(0),phaseResults=[],hash=2166136261,last=null,fail=0,visible=0,hidden=0,stable=0,composited=0,exterior=0,alphaBad=0;
+                        for(fadeStage=0;fadeStage<fadePhase.length;fadeStage++){
+                            var isolated=capture(2),combined=capture(1);last=combined;
+                            var phase={phase:fadePhase[fadeStage],visible:0,hidden:0,composited:0,stable:0,fail:0,alphaBad:0,exterior:0,maxError:0};
+                            for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+                                var wx=(x+.5-W/2)/cfg.scale,wy=(H/2-y-.5)/cfg.scale,k=(y*W+x)*4,edge=3/cfg.scale;
+                                var fs=fadeBodies[fadeStage],all=spheres.concat(fs);
+                                if(all.some(a=>Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)<edge))continue;
+                                var wd=wallRay(wx,wy),near=false;
+                                if(cfg.walls){for(var dx of [-edge,0,edge])for(var dy of [-edge,0,edge])if(Number.isFinite(wallRay(wx+dx,wy+dy))!==Number.isFinite(wd))near=true;}
+                                if(near)continue;
+                                var os=Math.max(wd,...spheres.map(a=>exactDepth(wx,wy,a)));
+                                var hits=fs.map(a=>({a,d:projection.sphereDepth(wx,wy,a.q)})).filter(a=>Number.isFinite(a.d));
+                                // Intersecting translucent surfaces need a separate composition policy.
+                                if(hits.length>1)continue;
+                                var f=hits[0];if(f&&Number.isFinite(os)&&Math.abs(f.d-os)<1.5)continue;
+                                var srcAlpha=isolated[k+3]/255;
+                                if(f&&Math.abs(isolated[k+3]-255*f.a.alpha)>2)phase.alphaBad++;
+                                if(!f&&isolated[k+3]>2)phase.exterior++;
+                                var show=!!f&&f.d>os;
+                                if(f){if(show){phase.visible++;if(Number.isFinite(os))phase.composited++;}else phase.hidden++;}
+                                var maxErr=0;
+                                for(var ch=0;ch<4;ch++){
+                                    // WebGL framebuffer is premultiplied; source-over each channel including alpha.
+                                    var expected=show?isolated[k+ch]+base[k+ch]*(1-srcAlpha):base[k+ch];
+                                    maxErr=Math.max(maxErr,Math.abs(combined[k+ch]-expected));
+                                    hash=Math.imul(hash^combined[k+ch],16777619)>>>0;
+                                }
+                                phase.stable++;phase.maxError=Math.max(phase.maxError,maxErr);if(maxErr>3)phase.fail++;
+                            }
+                            phaseResults.push(phase);stable+=phase.stable;visible+=phase.visible;hidden+=phase.hidden;composited+=phase.composited;fail+=phase.fail;alphaBad+=phase.alphaBad;exterior+=phase.exterior;
+                        }
+                        var err=gl2.getError(),result={good:good&&fadePacked&&fail===0&&alphaBad===0&&exterior===0&&phaseResults.every(p=>p.visible>0&&p.hidden>0&&p.composited>0)&&canonical===JSON.stringify(scene),state,glError:err,ink,bodyCount,fadePacked,stable,visible,hidden,composited,fail,alphaBad,exterior,phaseResults,hash,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(last)};
+                        if(fadeShader)fadeShader.destroy(true);
+                        if(wallMesh){wallMesh.parent.removeChild(wallMesh);wallMesh.destroy();wallShader.destroy(true);wallGeom.destroy();wallBuf.destroy();}
+                        if(physicalShader){bodyMesh.shader=P.lm3d.cell;physicalShader.destroy(true);}
+                        try{P.renderer.destroy();}catch(e){}
+                        return result;
+                    }
+                    var foodOverlap=0,foodVisible=0,foodBehind=0,ejectOverlap=0,ejectVisible=0;
                     var count=0,bad=0,overlap=0,redWins=0,greenWins=0,wallWins=0,wallOverlap=0,cellOverWall=0,outside=0,hash=2166136261,spikeRays=0,changedWinner=0,rimSolid=0,rimGap=0,rimVisible=0,detailLevel=spheres.find(a=>a.virus)?.detail??0;
                     for(var y=0;y<H;y++)for(var x=0;x<W;x++){
                         var wx=(x+.5-W/2)/cfg.scale,wy=(H/2-y-.5)/cfg.scale;
@@ -283,14 +343,15 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                     if(physicalShader){bodyMesh.shader=cfg.jelly?P.lm3d.jelly:P.lm3d.cell;physicalShader.destroy(true);}`);
  R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)",virusMode?(jellyMode?"Object.assign(shape(10,45,40,75,'','#29b842',.4,.22),{isVirus:true}),shape(11,-50,-60,110,'','#e52c35',1.8,.33)":"Object.assign(shape(10,45,40,75,'','#29b842',0,0),{isVirus:true}),shape(11,-50,-60,110,'','#e52c35',0,0)"):jellyMode?"shape(10,45,40,75,'','#29b842',.4,.22),shape(11,-50,-60,110,'','#e52c35',1.8,.33)":foodMode?"Object.assign(shape(10,150,65,35,'','#29b842',0,0),{ejected:true}),shape(11,-50,-60,110,'','#e52c35',0,0)":perimeter?"shape(10,30,156,12,'','#29b842',0,0),shape(11,-50,-95,110,'','#e52c35',0,0)":"shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
  R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const round of '+JSON.stringify(perimeter?[false,true]:[false]) +') for(const pitch of '+JSON.stringify(virusMode&&virusLod!=='full'?(virusLod==='rim'?[0,30,50]:[30]):[0,30,50]) +') for(const reverse of [false,true]) {const transparent=false;');
- R('scale:1.55,jelly:true,labels:true,skins:true','scale:'+(virusLod==='mid'?.32:virusLod==='low'?.16:1.25)+',pitch,reverse,round,food:'+foodMode+',virusLod:'+JSON.stringify(virusLod)+',virus:'+virusMode+',perimeter:'+perimeter+',walls:'+wallMode+',jelly:'+jellyMode+',liquid:'+liquidMode+',labels:false,skins:false');
+ R('scale:1.55,jelly:true,labels:true,skins:true','scale:'+(virusLod==='mid'?.32:virusLod==='low'?.16:1.25)+',pitch,reverse,round,removed:'+removedMode+',food:'+foodMode+',virusLod:'+JSON.stringify(virusLod)+',virus:'+virusMode+',perimeter:'+perimeter+',walls:'+wallMode+',jelly:'+jellyMode+',liquid:'+liquidMode+',labels:false,skins:false');
  R('showMass:true,noNames:false','showMass:false,noNames:true');
  R("cellPhysicsMode:'jelly',cellContours:false","cellPhysicsMode:'"+(liquidMode?'liquid':jellyMode?'jelly':'classic')+"',cellContours:false,virusSpikes:true,virusGlow:false,virColors:false");
+ if(removedMode)R('customSkins:true,vanillaSkins:false','customSkins:false,vanillaSkins:false');
  if(foodMode){R('cellContours:false,virusSpikes:true','cellContours:false,rainbowFood:true,virusSpikes:true');R('settings:{cellsAlpha:0.6}','settings:{cellsAlpha:0.6,foodSize:0}');}
  if(virusMode&&virusLod==='off')R('virusSpikes:true,virusGlow:false,virColors:false','virusSpikes:false,virusGlow:false,virColors:false');
  if(virusMode)R('settings:{cellsAlpha:0.6}',"settings:{cellsAlpha:0.6,virusAlpha:1,virusSpikesSize:18,virusSpikesRatio:.22,virusStrokeSize:0,virusColor:'#29b842',mVirusColor:'#29b842'}");
  R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
- R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(jellyMode?((liquidMode?'liquid-':'jelly-')+(virusMode?'virus-':'')):virusMode?'virus-'+(virusLod==='full'?'':virusLod+'-'):foodMode?'food-':perimeter?'perimeter-':wallMode?'wall-':'')+"depth-'+(round?'round-':'')+pitch+'-'+(reverse?'reverse':'forward');");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(jellyMode?((liquidMode?'liquid-':'jelly-')+(virusMode?'virus-':'')):virusMode?'virus-'+(virusLod==='full'?'':virusLod+'-'):removedMode?'removed-':foodMode?'food-':perimeter?'perimeter-':wallMode?'wall-':'')+"depth-'+(round?'round-':'')+pitch+'-'+(reverse?'reverse':'forward');");
  R('warm<50','warm<200');
  R('var qy = ci === 0 ? 1 : ci === 1 ? 0.18 : 0;','var qy = c.id === 10 ? 1 : 0.18;');
  R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(round+'-'+pitch)||depthHashes.get(round+'-'+pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(round+'-'+pitch,res.hash);");

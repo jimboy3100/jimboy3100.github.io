@@ -2390,7 +2390,7 @@ interface DrawRender {
     _lmPixiRemovedSpecial(Ly: LmFxPictureLayer, cell: LmCell, radius: number, px: number, budget: LmFxEffectBudget, glow: number[] | null, tint?: LmRemovedTint | null): Map<string, LmFxSpecialPicture> | null;
     _lmPixiRemovedGraphic(Ly: LmFxPictureLayer, stroke?: boolean): LmFxGraphic | null;
     _lmPixiRemovedFiltersFree(P: LmPixiState): void;
-    _lmGlslSoftDisc(): LmGlslPair;
+    _lmGlslSoftDisc(physicalDepth?: boolean): LmGlslPair;
     _lmGlslRemovedSphere(): LmGlslPair;
     _lmGlslVirusStar(): string;
     _lmGlslRemovedVirus(): LmGlslPair;

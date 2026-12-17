@@ -62,7 +62,9 @@
                 }`
             };
         },
-        _lmGlslSoftDisc(): LmGlslPair {
+        _lmGlslSoftDisc(physicalDepth?: boolean): LmGlslPair {
+            // Experimental removed-body pass only. Use with depthTest on and depthMask off.
+            var depth = (s: string): string => physicalDepth === true ? s : '';
             return {
                 vs: `#version 300 es
                 in vec2 a_unitPos;
@@ -80,7 +82,8 @@
                 flat out float v_blur;
                 flat out vec4 v_color;
                 flat out vec3 v_grad;
-                flat out vec2 v_gradA;
+                flat out vec2 v_gradA;${depth(`
+                flat out float v_depthCenterY;`)}
                 void main() {
                     float sig = abs(a_blur < 0.0 ? -1.0 - a_blur : a_blur) * 0.5 / u_px;
                     float R = a_radius + 3.0 * sig + 2.0 / u_px;
@@ -89,7 +92,8 @@
                     v_blur = a_blur;
                     v_color = a_color;
                     v_grad = a_grad;
-                    v_gradA = a_gradA;
+                    v_gradA = a_gradA;${depth(`
+                    v_depthCenterY = a_center.y - u_viewCenter.y;`)}
                     vec2 clipPos = (a_center + v_off - u_viewCenter) * u_viewScale;
                     gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);
                 }`,
@@ -102,7 +106,9 @@
                 flat in vec4 v_color;
                 flat in vec3 v_grad;
                 flat in vec2 v_gradA;
-                uniform float u_px;
+                uniform float u_px;${depth(`
+                flat in float v_depthCenterY;
+                uniform vec3 u_physicalDepth;`)}
                 out vec4 fragColor;${this._lmGlsl3d()}
                 float lmErf(float x) {
                     float t = x * x;
@@ -124,14 +130,20 @@
                     return sh * st * 0.39894228 / sg;
                 }
                 void main() {
-                    bool so = v_blur < 0.0;
+                    ${depth(`// Never mix shadows, bands, flashes or other FX into this depth pass.
+                    if (v_blur != 0.0 || v_grad.z != -5.0 || v_gradA.y != -1.0) discard;
+                    gl_FragDepth = gl_FragCoord.z;
+                    `)}bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
                     if (v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0) {
                         vec2 unit = v_off / max(v_r, 0.00001);
                         float radiusPx = v_r * u_px;
                         // The same analytic disc edge and opacity as _lmGlslFood.
                         float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
-                        if (cov <= 0.001) discard;
+                        if (cov <= 0.001) discard;${depth(`
+                        float centerDepth = v_depthCenterY*u_physicalDepth.x + v_r*u_physicalDepth.y;
+                        float front = v_r*sqrt(max(0.0,1.0-dot(unit,unit)));
+                        gl_FragDepth = clamp(0.5-(centerDepth+front)*u_physicalDepth.z,0.0,1.0);`)}
                         float detail = smoothstep(2.5, 5.0, radiusPx);
                         fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), v_color.a * cov);
                         return;
