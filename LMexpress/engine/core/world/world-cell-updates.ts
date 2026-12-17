@@ -286,12 +286,6 @@
                 return 4;
             }
         },
-        //https://github.com/NuclearC/agar.io-protocol
-        megaFFAscore() {
-            if (this.connectionIntegrity) {
-                this.totalPlayerMass += this.playerMass
-            }
-        },
         /** @param {number} x1 @param {number} y1 @param {string} color1 @param {number} length
          * @param {string} sender @param {boolean} moreAnimation */
         sendWaves(x1: number, y1: number, color1: string, length: number, sender: string, moreAnimation: boolean) {

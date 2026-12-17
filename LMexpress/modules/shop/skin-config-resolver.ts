@@ -1,18 +1,7 @@
 // @ts-check
-/* skin-config-resolver.js — Pure data-lookup functions for skin configuration.
- *
- * Extracts: findSkinInConfig, normalizeSkinProductId, normalizePurchaseLookupId,
- * isInvalidConfiguredPurchaseId, getSkinPurchaseIndex, getSkinPurchaseInfo,
- * getSkinPrice, getSkinCardByProductId, getSkinBuyButton,
- * setSkinBuyButtonPending, resolveSkinAssetUrl.
- *
- * These are all pure data lookup / DOM query functions with no side effects
- * beyond caching the purchase index on window. They are defined in
- * skinsAndDeals.js as function declarations (hoisted to window) so they are
- * already on window.* — this module registers canonical copies on LM.shop.*
- * for other modules to call, and sets backward-compat globals only if the
- * originals haven't loaded yet.
- */
+/* Skin configuration lookup, purchase-route resolution and asset URLs.
+ * The purchase index is cached for the current configuration; DOM and button state
+ * belong to shop-button-helpers. Public namespace and legacy aliases remain available. */
 (function () {
     'use strict';
     if (window._lmSkinConfigResolverLoaded) return;
@@ -248,6 +237,33 @@
         return result;
     }
 
+    /* ---- getSkinPurchaseId: legacy purchase-route projection ---- */
+    /** @param {unknown} productId @returns {string | null} null: no soft purchase route */
+    function getSkinPurchaseId(productId: unknown): string | null {
+        var getSkinPurchaseInfo = typeof LM.shop.getSkinPurchaseInfo === 'function'
+            ? LM.shop.getSkinPurchaseInfo
+            : (typeof window.getSkinPurchaseInfo === 'function' ? window.getSkinPurchaseInfo : null);
+
+        if (!getSkinPurchaseInfo) return null;
+
+        var info =
+            getSkinPurchaseInfo(
+                productId,
+                typeof window
+                    .findSkinInConfig ===
+                    'function'
+                    ? window
+                        .findSkinInConfig(
+                            productId
+                        )
+                    : null
+            );
+
+        return info.purchasable
+            ? info.purchaseId
+            : null;
+    }
+
     /* ---- getSkinPrice ---- */
     /** @param {unknown} productId @returns {LmSkinPrice | null} null: neither buyable nor a reward */
     function getSkinPrice(productId: unknown): LmSkinPrice | null {
@@ -265,75 +281,6 @@
                      purchasable: false, purchaseId: null };
         }
         return null;
-    }
-
-    /* ---- getSkinCardByProductId ---- */
-    /** @param {unknown} productId @returns {Element | null} */
-    function getSkinCardByProductId(productId: unknown): Element | null {
-        var cards = document.querySelectorAll('.skin-card');
-        var requestedId = String(productId || '');
-        for (var i = 0; i < cards.length; i++) {
-            if (cards[i].getAttribute('data-product-id') === requestedId) return cards[i];
-        }
-        return null;
-    }
-
-    /* ---- getSkinBuyButton ---- */
-    /** @param {unknown} productId @returns {HTMLButtonElement | null} */
-    function getSkinBuyButton(productId: unknown): HTMLButtonElement | null {
-        var card = getSkinCardByProductId(productId);
-        if (!card) return null;
-        return /** @type {HTMLButtonElement | null} */ ((card.querySelector('.skin-btn-buy[data-skin-action="buy"]')) as HTMLButtonElement | null); /* the card's buy <button> */
-    }
-
-    /* ---- setSkinBuyButtonPending ---- */
-    /** @param {unknown} productId @param {boolean} pending */
-    function setSkinBuyButtonPending(productId: unknown, pending: boolean) {
-        var _t = typeof _lmsdT === 'function' ? _lmsdT : /** @param {string} k */ function (k: string) { return k; };
-        var button = getSkinBuyButton(productId);
-        if (!button) return;
-
-        var info = getSkinPurchaseInfo(productId, findSkinInConfig(productId));
-
-        if (pending) {
-            button.disabled = true;
-            button.setAttribute('data-purchase-state', 'pending');
-            button.style.opacity = '0.5';
-            button.style.cursor = 'not-allowed';
-            button.style.pointerEvents = 'none';
-            button.textContent = _t('lmx.sd.buying');
-            return;
-        }
-
-        button.setAttribute('data-purchase-state',
-            info.purchasable ? 'available' : 'unavailable');
-        button.disabled = !info.purchasable;
-        button.style.opacity = info.purchasable ? '1' : '0.55';
-        button.style.cursor = info.purchasable ? 'pointer' : 'not-allowed';
-        button.style.pointerEvents = info.purchasable ? 'auto' : 'none';
-
-        if (!info.purchasable) {
-            if (info.type === 'REWARD') {
-                button.textContent = _t('lmx.sd.reward');
-            } else if (info.type === 'INAPP') {
-                button.textContent = _t('lmx.sd.offerOnly');
-            } else {
-                button.textContent = _t('lmx.sd.unavailable');
-            }
-            return;
-        }
-
-        if (info.amount !== null && info.amount !== undefined) {
-            if (info.amount === 0) {
-                button.textContent = _t('lmx.sd.get');
-            } else {
-                button.textContent = info.amount.toLocaleString() +
-                    (info.currency === 'dna' ? ' 🧬'
-                        : info.currency === 'coin' ? ' 🪙' : '');
-            }
-        } else {
-            button.textContent = _t('lmx.sd.buy');
-        }
     }
 
     /* ---- resolveSkinAssetUrl ---- */
@@ -363,10 +310,8 @@
     LM.shop.isInvalidConfiguredPurchaseId = isInvalidConfiguredPurchaseId;
     LM.shop.getSkinPurchaseIndex        = getSkinPurchaseIndex;
     LM.shop.getSkinPurchaseInfo         = getSkinPurchaseInfo;
+    LM.shop.getSkinPurchaseId           = getSkinPurchaseId;
     LM.shop.getSkinPrice                = getSkinPrice;
-    LM.shop.getSkinCardByProductId      = getSkinCardByProductId;
-    LM.shop.getSkinBuyButton            = getSkinBuyButton;
-    LM.shop.setSkinBuyButtonPending     = setSkinBuyButtonPending;
     LM.shop.resolveSkinAssetUrl         = resolveSkinAssetUrl;
 
     /* Backward-compat window globals (only if skinsAndDeals.js hasn't defined them yet) */
@@ -378,10 +323,8 @@
         isInvalidConfiguredPurchaseId: isInvalidConfiguredPurchaseId,
         getSkinPurchaseIndex: getSkinPurchaseIndex,
         getSkinPurchaseInfo: getSkinPurchaseInfo,
+        getSkinPurchaseId: getSkinPurchaseId,
         getSkinPrice: getSkinPrice,
-        getSkinCardByProductId: getSkinCardByProductId,
-        getSkinBuyButton: getSkinBuyButton,
-        setSkinBuyButtonPending: setSkinBuyButtonPending,
         resolveSkinAssetUrl: resolveSkinAssetUrl
     };
     for (var name in globals) {

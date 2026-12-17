@@ -3,8 +3,8 @@
 /**
  * skin-grid-helpers.js
  * --------------------
- * Extracted helper functions for the skin-shop grid, pagination,
- * skin-pack modals, deal population, config fetching, and language hooks.
+ * Skin-pack modals, legacy deal selection, and shop language hooks.
+ * Pagination belongs to skin-shop-core.js.
  *
  * Source: skinsAndDeals.js (lines referenced in comments below).
  * Canonical image loading: shop-image-loader.js; version selector: deal-utils.js.
@@ -22,44 +22,10 @@
     /* ------------------------------------------------------------------ */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
-    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (_c, k) { return k; }; /* owner: shop-i18n.js */
     /* the fallback has 5 of the 12 slots, so a slot may be missing */
     /** @type {() => Partial<LmShopTheme>} */
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _sdEscHtml = (LM.shop && LM.shop.escHtml) || function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }; /* owner: deal-utils.js */
-    /* ------------------------------------------------------------------ */
-    /*  3. updatePaginationUI  (L7065-7091)                               */
-    /*     Reads the paging state of skin-shop-core.js (its one owner),   */
-    /*     exposed as LM.shop._skinShopFiltered / _skinShopLoadedPages /  */
-    /*     _skinShopPerPage. Nothing sets window.skinShopFiltered.        */
-    /* ------------------------------------------------------------------ */
-    function updatePaginationUI() {
-        var shop = /** @type {LmShop} */ (LM.shop || {});
-        /** @type {LmShopSkinEntry[]} */
-        var skinShopFiltered = Array.isArray(shop._skinShopFiltered) ? shop._skinShopFiltered : [];
-        var skinShopLoadedPages = typeof shop._skinShopLoadedPages === 'number' ? shop._skinShopLoadedPages : 1;
-        var skinShopPerPage = typeof shop._skinShopPerPage === 'number' ? shop._skinShopPerPage : 60;
-        var grid = document.getElementById('skinGrid');
-        var total = skinShopFiltered ? skinShopFiltered.length : 0;
-        var renderedCount = grid
-            ? grid.querySelectorAll('.skin-card').length
-            : Math.min(skinShopLoadedPages * skinShopPerPage, total);
-        $('#skinCount').text(renderedCount);
-        $('#skinTotal').text(total);
-        var loadMoreButton = $('#skinLoadMore');
-        if (renderedCount < total) {
-            loadMoreButton
-                .prop('disabled', false)
-                .removeAttr('disabled')
-                .attr('aria-disabled', 'false')
-                .css('display', 'block')
-                .show()
-                .text(_lmsdT('lmx.sd.moreLeft', [total - renderedCount]));
-        }
-        else {
-            loadMoreButton.hide();
-        }
-    }
     /* ------------------------------------------------------------------ */
     /*  4. _showSkinPacksModal  (L2932-2976)                              */
     /* ------------------------------------------------------------------ */
@@ -270,26 +236,6 @@
         $("#dealtype").text(_lmsdT('lmx.sd.unknown'));
     }
     /* ------------------------------------------------------------------ */
-    /*  9. getSkinPurchaseId  (L8744-8767)                                */
-    /* ------------------------------------------------------------------ */
-    /** @param {unknown} productId @returns {string | null} null: no soft purchase route */
-    function getSkinPurchaseId(productId) {
-        var getSkinPurchaseInfo = typeof LM.shop.getSkinPurchaseInfo === 'function'
-            ? LM.shop.getSkinPurchaseInfo
-            : (typeof window.getSkinPurchaseInfo === 'function' ? window.getSkinPurchaseInfo : null);
-        if (!getSkinPurchaseInfo)
-            return null;
-        var info = getSkinPurchaseInfo(productId, typeof window
-            .findSkinInConfig ===
-            'function'
-            ? window
-                .findSkinInConfig(productId)
-            : null);
-        return info.purchasable
-            ? info.purchaseId
-            : null;
-    }
-    /* ------------------------------------------------------------------ */
     /*  10. _lmsdLangChanged  (L9115-9131, including hook at L9128-9131)  */
     /* ------------------------------------------------------------------ */
     function _lmsdLangChanged() {
@@ -327,85 +273,18 @@
         window._lmsdLangHooked = true;
         window.LMi18n.onChange(_lmsdLangChanged);
     }
-    /* ------------------------------------------------------------------ */
-    /*  11. _fetchConfigFallback  (L9068-9094)                            */
-    /* ------------------------------------------------------------------ */
-    /**
-     * @param {(owner?: LmConfigLoadOwner) => void} callback runs once window.GameConfiguration is set
-     * @param {LmConfigLoadOwner} [owner]
-     */
-    function _fetchConfigFallback(callback, owner) {
-        var targetUrl = (owner && owner.url) || window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '');
-        var isCurrent = function () {
-            return !owner || !LM.shop || typeof LM.shop._lmIsConfigLoadOwner !== 'function' || LM.shop._lmIsConfigLoadOwner(owner);
-        };
-        /* Invalid responses and transport failures retire the same request. */
-        function settleFailure() {
-            if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
-                LM.shop._lmFailConfigLoad(owner);
-            }
-            else {
-                window._isLoadingGameConfig = false;
-                if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function')
-                    LM.shop._lmSetConfigLoadState('failed', targetUrl);
-            }
-        }
-        $.ajax({
-            url: targetUrl,
-            type: 'GET',
-            timeout: 8000,
-            success: function (info) {
-                if (!isCurrent())
-                    return;
-                if (typeof info === 'string') {
-                    try {
-                        info = JSON.parse(info);
-                    }
-                    catch (e) {
-                        info = null;
-                    }
-                }
-                /* Accept only a real GameConfiguration: anything else (an HTML page, another
-                 * JSON shape) used to be stored and re-requested in an endless loop. */
-                const envelope = info && typeof info === 'object' ? Object(info) : null;
-                if (!envelope || !envelope.gameConfig) {
-                    settleFailure();
-                    console.warn('[Shop] Config URL did not return a GameConfiguration:', targetUrl);
-                    if (typeof toastr !== 'undefined')
-                        toastr.error(lmShopMsg('shop', 'lmx.sd.badConfigUrl'));
-                    return;
-                }
-                if (LM.shop && typeof LM.shop._lmTagConfigProvenance === 'function') {
-                    LM.shop._lmTagConfigProvenance(envelope, targetUrl, true);
-                }
-                window.GameConfiguration = envelope;
-                callback(owner);
-            },
-            error: /** @param {unknown} err */ function (err) {
-                if (!isCurrent())
-                    return;
-                settleFailure();
-                console.warn('[Shop] Config fetch failed:', err);
-            }
-        });
-    }
     /* ================================================================== */
     /*  Register on LM.shop namespace                                     */
     /* ================================================================== */
-    LM.shop.updatePaginationUI = updatePaginationUI;
     LM.shop._showSkinPacksModal = _showSkinPacksModal;
     LM.shop.setNewSkinPackButton = setNewSkinPackButton;
     LM.shop.populateSDlines = populateSDlines;
     LM.shop.populateSD = populateSD;
     LM.shop.findSDescription = findSDescription;
-    LM.shop.getSkinPurchaseId = getSkinPurchaseId;
     LM.shop._lmsdLangChanged = _lmsdLangChanged;
-    LM.shop._fetchConfigFallback = _fetchConfigFallback;
     /* ================================================================== */
     /*  Backward-compatible window globals                                */
     /* ================================================================== */
-    if (typeof window.updatePaginationUI === 'undefined')
-        window.updatePaginationUI = updatePaginationUI;
     if (typeof window._showSkinPacksModal === 'undefined')
         window._showSkinPacksModal = _showSkinPacksModal;
     if (typeof window.setNewSkinPackButton === 'undefined')
@@ -416,10 +295,6 @@
         window.populateSD = populateSD;
     if (typeof window.findSDescription === 'undefined')
         window.findSDescription = findSDescription;
-    if (typeof window.getSkinPurchaseId === 'undefined')
-        window.getSkinPurchaseId = getSkinPurchaseId;
     if (typeof window._lmsdLangChanged === 'undefined')
         window._lmsdLangChanged = _lmsdLangChanged;
-    if (typeof window._fetchConfigFallback === 'undefined')
-        window._fetchConfigFallback = _fetchConfigFallback;
 })();

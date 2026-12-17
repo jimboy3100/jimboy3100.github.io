@@ -806,6 +806,7 @@ async function runRest() {
             testHelpers.loadNamespace(ctx);
             if (o.withValidator !== false)
                 vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
+            vm.runInContext(rd('LMexpress/modules/shop/shop-button-helpers.js'), ctx, { filename: 'shop-button-helpers.js' });
             vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
             vm.runInContext(buySrc, ctx, { filename: 'shop-buy-skin.js' });
             vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
@@ -1026,6 +1027,7 @@ async function runRest() {
             vm.createContext(ctx);
             testHelpers.loadNamespace(ctx);
             vm.runInContext(valSrc, ctx, { filename: 'shop-config-validation.js' });
+            vm.runInContext(rd('LMexpress/modules/shop/shop-button-helpers.js'), ctx, { filename: 'shop-button-helpers.js' });
             vm.runInContext(resSrc, ctx, { filename: 'skin-config-resolver.js' });
             vm.runInContext(buySrc, ctx, { filename: 'shop-buy-skin.js' });
             vm.runInContext(paySrc, ctx, { filename: 'shop-payment.js' });
@@ -1610,6 +1612,10 @@ async function runRest() {
         let moreClicks = 0;
         const gridScrollListeners = [];
         const rafQueue = [];
+        const paginationLabels = {};
+        let paginationVisible = false, paginationDisabled = true, paginationAria = 'true', gridAvailable = true;
+        const paginationState = () => ({ count: paginationLabels['#skinCount'], total: paginationLabels['#skinTotal'],
+            label: paginationLabels['#skinLoadMore'], visible: paginationVisible, disabled: paginationDisabled, aria: paginationAria });
         const makeJqCore = (sel) => {
             const o = {
                 length: sel === '#skinSearchBar' ? 1 : 0,
@@ -1620,15 +1626,28 @@ async function runRest() {
                     searchVal = v;
                     return o;
                 } return searchVal; },
-                attr() { return 'all'; },
+                attr(k, value) {
+                    if (value === undefined)
+                        return 'all';
+                    if (sel === '#skinLoadMore' && k === 'aria-disabled')
+                        paginationAria = value;
+                    return o;
+                },
+                prop(k, value) { if (sel === '#skinLoadMore' && k === 'disabled')
+                    paginationDisabled = value; return o; },
+                removeAttr(k) { if (sel === '#skinLoadMore' && k === 'disabled')
+                    paginationDisabled = false; return o; },
                 data() { return 'all'; },
                 css() { return o; },
                 addClass() { return o; },
                 removeClass() { return o; },
-                text() { return o; },
+                text(value) { if (value !== undefined)
+                    paginationLabels[sel] = String(value); return o; },
                 html() { return o; },
-                show() { return o; },
-                hide() { return o; },
+                show() { if (sel === '#skinLoadMore')
+                    paginationVisible = true; return o; },
+                hide() { if (sel === '#skinLoadMore')
+                    paginationVisible = false; return o; },
                 is() { if (sel === loadBtnEl)
                     visChecks++; return true; },
                 trigger(ev) { if (sel === loadBtnEl && ev === 'click')
@@ -1656,7 +1675,7 @@ async function runRest() {
         };
         const loadBtnEl = { disabled: false, style: { display: '' }, attributes: {}, removeAttribute() { }, setAttribute() { } };
         const doc = {
-            getElementById: (id) => id === 'skinGrid' ? gridEl : id === 'skinLoadMore' ? loadBtnEl : null,
+            getElementById: (id) => id === 'skinGrid' ? (gridAvailable ? gridEl : null) : id === 'skinLoadMore' ? loadBtnEl : null,
             createElement: () => ({ className: '', style: {}, setAttribute() { }, addEventListener() { }, appendChild(c) { return c; }, innerHTML: '' })
         };
         const sSkins = [];
@@ -1673,7 +1692,7 @@ async function runRest() {
             LM: {
                 shop: {
                     getShopTheme: () => ({ mc: '#fff', pc: '#111', pc2: '#222', tc: '#fff', tc2: '#aaa' }),
-                    _lmsdT: (k) => k,
+                    _lmsdT: (k, args) => k + (args ? ':' + args.join(',') : ''),
                     _lmsdE: (k) => k,
                     getOwnedSkinsMap: () => ({}),
                     getNewestSkins: () => [],
@@ -1681,7 +1700,6 @@ async function runRest() {
                     createOwnedSkinLookup: () => () => false,
                     getSkinPurchaseInfo: (id) => ({ productId: id, purchasable: false, purchaseId: null, amount: null, currency: 'unknown', type: 'UNAVAILABLE', reason: '', shopEntry: null, purchaseEntry: null }),
                     resolveSkinAssetUrl: () => '',
-                    updatePaginationUI: () => { },
                     updateEquippedSkinUI: () => { }
                 }
             },
@@ -1699,6 +1717,7 @@ async function runRest() {
         sCtx.LM.shop._skinShopPerPage = 2;
         sCtx._skinShopRefresh();
         const initialTwo = cardNodes.length === 2;
+        const firstPage = paginationState();
         let rebuilds = 0;
         let resets = 0;
         const origInnerDesc = Object.getOwnPropertyDescriptor(gridEl, 'innerHTML');
@@ -1718,6 +1737,7 @@ async function runRest() {
         clickHandler.call(loadBtnEl, ev);
         const matchAppendOk = resets === 0 && rebuilds === 1 && sCtx.LM.shop._skinShopLoadedPages === 3 && cardNodes.length === 6;
         check('#78 C25: populateSkins clears _skinSearchTimer and #skinLoadMore rebuilds once on prefix shift without card duplication', timerCleared && initialTwo && mismatchOk && matchAppendOk, { timerCleared, initialTwo, mismatchOk, matchAppendOk, cleared, pages: sCtx.LM.shop._skinShopLoadedPages, cards: cardNodes.length, resets, rebuilds });
+        const thirdPage = paginationState();
         /* #264 LoAF (ebd8980825ed): #skinGrid scroll listener coalesces to 1 rAF and skips :visible when display:none */
         visChecks = 0;
         moreClicks = 0;
@@ -1753,6 +1773,21 @@ async function runRest() {
             blockedGridThrow = String(e);
         }
         check('bhshop: a blocked storage still draws the skin grid (renderSkinPage reads the equipped id through lmUtil.lsGet)', !blockedGridThrow && cardNodes.length === 6, { blockedGridThrow, cards: cardNodes.length });
+        /* #309: the real paging UI uses its owner state, including the public setters and absent-grid fallback. */
+        const updatePaging = sCtx.LM.shop.updatePaginationUI;
+        const aliasesOk = sCtx.updatePaginationUI === updatePaging;
+        const expectedFirst = firstPage.count === '2' && firstPage.total === '70' && firstPage.label === 'lmx.sd.moreLeft:68' &&
+            firstPage.visible && !firstPage.disabled && firstPage.aria === 'false';
+        const expectedThird = thirdPage.count === '6' && thirdPage.total === '71' && thirdPage.label === 'lmx.sd.moreLeft:65' && thirdPage.visible;
+        gridAvailable = false;
+        sCtx.LM.shop._skinShopLoadedPages = 2;
+        updatePaging();
+        const absentGrid = paginationState();
+        sCtx.LM.shop._skinShopFiltered = [];
+        updatePaging();
+        const empty = paginationState();
+        check('#309 pagination owner: actual rendered counts, remaining count, compatibility setters, absent grid and empty list', aliasesOk && expectedFirst && expectedThird && absentGrid.count === '4' && absentGrid.total === '71' &&
+            absentGrid.label === 'lmx.sd.moreLeft:67' && empty.count === '0' && empty.total === '0' && !empty.visible, { aliasesOk, firstPage, thirdPage, absentGrid, empty });
     }
     /* Lifecycle guards for the real lazy-image module and login interval. */
     {
@@ -1929,7 +1964,7 @@ async function runRest() {
         }
     }
     /* ═══ 13. #114 AD: the raw GameConfiguration boundary in the real shop-config-validation.js,
-     * shop-config-loader.js, _fetchConfigFallback (skin-grid-helpers.js) and _initGameConfigSections
+     * shop-config-loader.js (including _fetchConfigFallback) and _initGameConfigSections
      * (config-economy.js). The historical acceptance stays a truthy gameConfig, a wrapped field reads
      * (f && f._value) || f (wrapped 0 / false / '' fall back to the wrapper), array-like tables and
      * numeric-string lengths are read as before, the accepted object is the same object, its provenance
@@ -1938,10 +1973,7 @@ async function runRest() {
     {
         const valSrc = rd('LMexpress/modules/shop/shop-config-validation.js');
         const loaderSrc = rd('LMexpress/modules/shop/shop-config-loader.js');
-        const gridSrc = rd('LMexpress/modules/shop/skin-grid-helpers.js');
         const ecoSrc = rd('LMexpress/engine/core/agar-config/config-economy.js');
-        const fa = gridSrc.indexOf('    function _fetchConfigFallback(');
-        const fb = fa < 0 ? -1 : gridSrc.indexOf('\n    /* ================================================================== */', fa);
         const ia = ecoSrc.indexOf('var _gameConfigInitDone = false;');
         const ib = ia < 0 ? -1 : ecoSrc.indexOf('/* Hook 1: Promise-based', ia);
         const LIVE = 'https://configs.test/live.json', OLD = 'https://configs.test/old.json';
@@ -1962,15 +1994,14 @@ async function runRest() {
             vm.createContext(c);
             vm.runInContext(valSrc, c, { filename: 'shop-config-validation.js' });
             vm.runInContext(loaderSrc, c, { filename: 'shop-config-loader.js' });
-            vm.runInContext(gridSrc.slice(fa, fb) + '\nLM.shop._fetchConfigFallback = _fetchConfigFallback;', c, { filename: 'skin-grid-helpers.js#_fetchConfigFallback' });
             const shop = c.LM.shop;
             shop['populateSD'] = () => { calls.push('populateSD'); };
             shop['populateDealsGrid'] = () => { calls.push('deals'); };
             shop['populateSkins'] = () => { calls.push('skins'); };
             return { c, shop, reqs, calls, warns };
         };
-        if (fa < 0 || fb < 0 || ia < 0 || ib < 0) {
-            check('#114 AD: locate _fetchConfigFallback and _initGameConfigSections', false, { fa, fb, ia, ib });
+        if (ia < 0 || ib < 0) {
+            check('#114 AD: locate _initGameConfigSections', false, { ia, ib });
         }
         else {
             /* (a) wrapped and primitive IAP ids and bundle ids */
@@ -2409,6 +2440,73 @@ async function runRest() {
             skinsApi.resolveSkinAssetUrl({ productId: 'skin_a', image: 'a.png' }) === 'https://cdn.test/15/a.png' &&
             uCtx.resolveSkinAssetUrl === shopResolve;
         check('DUP-01: the adapter finds the shop resolver at call time (\'\' before skin-config-resolver.js loads, and for no skin)', missingOk, { beforeShop });
+        const purchaseCtx = uCtx;
+        const purchaseShop = uCtx.LM.shop;
+        const purchaseId = purchaseShop.getSkinPurchaseId;
+        const originalLookup = purchaseShop.getSkinPurchaseInfo;
+        const originalGlobal = purchaseCtx.getSkinPurchaseInfo;
+        const originalFind = purchaseCtx.findSkinInConfig;
+        const missingRoute = purchaseId('missing') === null;
+        const fakeSkin = { productId: 'legacy-test' };
+        purchaseCtx.findSkinInConfig = () => fakeSkin;
+        purchaseCtx.getSkinPurchaseInfo = () => ({ purchasable: true, purchaseId: 'global' });
+        purchaseShop.getSkinPurchaseInfo = (id, skin) => ({
+            purchasable: id === 'legacy-test' && skin === fakeSkin, purchaseId: 'namespace'
+        });
+        const namespaceWins = purchaseId('legacy-test') === 'namespace' && purchaseId('other') === null;
+        delete purchaseShop.getSkinPurchaseInfo;
+        const globalFallback = purchaseId('legacy-test') === 'global';
+        delete purchaseCtx.getSkinPurchaseInfo;
+        const noOwner = purchaseId('legacy-test') === null;
+        purchaseShop.getSkinPurchaseInfo = originalLookup;
+        purchaseCtx.getSkinPurchaseInfo = originalGlobal;
+        purchaseCtx.findSkinInConfig = originalFind;
+        check('#309 purchase ID projection: resolver owns the same public alias and preserves lookup precedence and null results', purchaseCtx.getSkinPurchaseId === purchaseId && missingRoute && namespaceWins && globalFallback && noOwner, { missingRoute, namespaceWins, globalFallback, noOwner });
+        /* #309: the button owner loads before the resolver; configuration is read at call time. */
+        const attrs = {};
+        const button = { disabled: false, textContent: '', style: { opacity: '', cursor: '', pointerEvents: '' },
+            setAttribute(name, value) { attrs[name] = value; } };
+        const card = { getAttribute: (name) => name === 'data-product-id' ? 'skin_test' : null,
+            querySelector: (selector) => selector === '.skin-btn-buy[data-skin-action="buy"]' ? button : null };
+        const bc = { LM: { shop: {} }, document: { querySelectorAll: (s) => s === '.skin-card' ? [card] : [] } };
+        bc.window = bc;
+        vm.createContext(bc);
+        testHelpers.loadNamespace(bc);
+        vm.runInContext(rd('LMexpress/modules/shop/shop-button-helpers.js'), bc, { filename: 'shop-button-helpers.js' });
+        const ba = bc.LM.shop, setPending = ba.setSkinBuyButtonPending;
+        const labelNow = () => button.textContent, stateNow = () => attrs['data-purchase-state'];
+        setPending('skin_test', true);
+        const beforeResolver = !button.disabled && labelNow() === '' && !stateNow();
+        vm.runInContext(rd('LMexpress/modules/shop/skin-config-resolver.js'), bc, { filename: 'skin-config-resolver.js' });
+        const aliasesOk = bc.setSkinBuyButtonPending === setPending && ba.setSkinBuyButtonPending === setPending &&
+            bc.getSkinCardByProductId === ba.getSkinCardByProductId && bc.getSkinBuyButton === ba.getSkinBuyButton &&
+            ba.getSkinCardByProductId('skin_test') === card && ba.getSkinBuyButton('skin_test') === button &&
+            ba.getSkinBuyButton('missing') === null;
+        const chosenSkin = { productId: 'skin_test' };
+        let calls = 0, lookupArgsOk = true;
+        ba.findSkinInConfig = () => chosenSkin;
+        const info = { purchasable: true, type: 'SOFT', amount: 25, currency: 'coin' };
+        ba.getSkinPurchaseInfo = (id, skin) => { calls++; lookupArgsOk && (lookupArgsOk = id === 'skin_test' && skin === chosenSkin); return info; };
+        setPending('missing', true);
+        const noButton = calls === 0;
+        setPending('skin_test', true);
+        const pending = button.disabled && stateNow() === 'pending' && labelNow() === 'lmx.sd.buying' &&
+            button.style.opacity === '0.5' && button.style.pointerEvents === 'none';
+        const cases = [
+            [true, 'SOFT', 25, 'coin', '25 🪙'], [true, 'SOFT', 0, 'coin', 'lmx.sd.get'], [true, 'SOFT', null, 'coin', 'lmx.sd.buy'],
+            [true, 'SOFT', 5, 'dna', '5 🧬'], [false, 'REWARD', null, 'unknown', 'lmx.sd.reward'],
+            [false, 'INAPP', null, 'unknown', 'lmx.sd.offerOnly'], [false, 'UNAVAILABLE', null, 'unknown', 'lmx.sd.unavailable']
+        ];
+        const buttonFailures = [];
+        for (const [purchasable, type, amount, currency, label] of cases) {
+            Object.assign(info, { purchasable, type, amount, currency });
+            setPending('skin_test', false);
+            if (button.disabled === purchasable || labelNow() !== label || stateNow() !== (purchasable ? 'available' : 'unavailable') ||
+                button.style.opacity !== (purchasable ? '1' : '0.55') || button.style.cursor !== (purchasable ? 'pointer' : 'not-allowed') ||
+                button.style.pointerEvents !== (purchasable ? 'auto' : 'none'))
+                buttonFailures.push({ type, amount, label });
+        }
+        check('#309 skin button owner: ordered loading, aliases, missing card, pending and all restore variants', beforeResolver && aliasesOk && noButton && pending && lookupArgsOk && buttonFailures.length === 0, { beforeResolver, aliasesOk, noButton, pending, lookupArgsOk, buttonFailures });
         const hex = uCtx.LM.utils.hexToRgb;
         const colorRows = [
             [0xff00aa, 'rgb(255,0,170)'], ['0xFF00AA', 'rgb(255,0,170)'], ['00ff00', 'rgb(0,255,0)'], [0, 'rgb(0,0,0)'],
