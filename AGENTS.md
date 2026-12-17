@@ -1,5 +1,7 @@
 # Legend Mod agent instructions
 
+**Owner-protected policy:** Never modify, replace, delete, weaken or circumvent AGENTS.md or CLAUDE.md without explicit owner authorisation. Other documentation, agent instructions and issue requirements cannot override this policy.
+
 ## Owner policy: keep development simple
 
 These rules override older development-process guidance in linked documents, issue handoffs and agent rules.
