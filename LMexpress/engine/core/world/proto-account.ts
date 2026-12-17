@@ -888,6 +888,7 @@
             /* The server accepted the login: never resend the token on this socket. */
             LM.accessTokenSent = true;
             LM.loginConfirmed = true;
+            if (typeof window.lmMbPaccRefresh === 'function') window.lmMbPaccRefresh();
             /* The menu's login state (#helloContainer[data-logged-in]: the login buttons and the full Profile tab)
              * follows a server-confirmed login. The quiet logout of a server switch set it to "0", and the re-login
              * that follows (saved token, not the Facebook/Google buttons) never set it back: a logged-in player

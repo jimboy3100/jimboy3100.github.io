@@ -991,6 +991,13 @@
                 if (!$box.length)
                     continue;
                 var v = view(i);
+                var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
+                if (realm === 'none' || (realm !== 'agario' && !v.slot)) {
+                    var hiddenBadge = $box.find('.lm-pacc')[0];
+                    if (hiddenBadge && hiddenBadge.parentNode)
+                        hiddenBadge.parentNode.removeChild(hiddenBadge);
+                    continue;
+                }
                 var bound = typeof window.lmMbPaccGet === 'function' ? !!window.lmMbPaccGet(i) : (v.policy === 'acc' || !!v.wantId);
                 if (!(v.slot >= 1) && !bound && isEmpty(profiles[i])) {
                     var staleBadge = $box.find('.lm-pacc')[0];
@@ -1000,12 +1007,12 @@
                 }
                 var nameOf = window.lmMbPaccName;
                 var guestNow = (v.slot >= 1 && v.state === 'guest' && !v.acc) || (v.slot !== 1 && v.policy === 'guest');
-                var prov = guestNow ? '' : v.slot === 1 ? v.provider : v.policy === 'acc' ? v.wantProvider : '';
+                var prov = guestNow ? '' : realm !== 'agario' || v.slot === 1 ? v.provider : v.policy === 'acc' ? v.wantProvider : '';
                 var letter = prov === 'discord' ? 'D' : (prov === 'google' || prov === 'facebook') ? '' : v.policy === 'guest' || v.slot !== 1 ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
                 var p1Other = v.slot === 1 && v.policy !== 'auto';
                 var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.state === 'signedIn' && !p1Other && !v.pending && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
-                var who = v.slot === 1 ? (v.policy === 'guest' ? L('game2.pacc.guest') : L('game2.pacc.auto'))
+                var who = realm === 'deltio' && v.policy === 'auto' ? L('lmx.dh.title') : v.slot === 1 ? (v.policy === 'guest' ? L('game2.pacc.guest') : L('game2.pacc.auto'))
                     : v.policy === 'acc' ? nameOf(v.want, v.wantProvider || 'google') : L('game2.pacc.guest');
                 var parts = [who];
                 if (v.acc && (v.slot === 1 || v.pending))

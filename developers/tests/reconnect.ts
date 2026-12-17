@@ -8316,6 +8316,7 @@ groups.on() && (() => {
         box.querySelector = ((sel: string) => byClass(box, sel.replace(/^\./, ''))) as typeof box.querySelector;
         const master: Record<string, unknown> = { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
         const ctx: Record<string, unknown> = {
+            legendmod: { serverType: 'agario' },
             master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
             setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
             localStorage: { getItem: (k: string) => store[k] || null, setItem(k: string, v: string) { store[k] = v; }, removeItem(k: string) { delete store[k]; } },
@@ -8356,6 +8357,19 @@ groups.on() && (() => {
         p2.log.join() === 'g:jwt.u2.a' && l1.length === 3 && g2.length === 1 && g2[0].token === 'jwt.u2.b' && g2[0].by === 'P2' &&
         f99.length === 1 && f99[0].token === 'fbtok.2', JSON.stringify({ log: p2.log, l1: l1.map((a) => [a.id, a.by]) }));
 
+    const realm = s.ctx['legendmod'] as { serverType: string };
+    const renderAccounts = s.fn<() => void>('lmMbAccRender');
+    const beforeSwitch = store['lmMbAccounts'];
+    let hidden = true;
+    for (const type of ['expandingland', 'deltio', 'private', '']) {
+        realm.serverType = type;
+        renderAccounts();
+        hidden = hidden && s.box.style['display'] === 'none' && !s.fn<(p: string) => boolean>('lmMbAccAdd')('google');
+    }
+    realm.serverType = 'agario';
+    renderAccounts();
+    check('#290 R5: Agar.io Settings bank is hidden outside its realm, Add is unavailable, and returning retains all records',
+        hidden && s.box.style['display'] === '' && store['lmMbAccounts'] === beforeSwitch);
     const r1 = s.rows(), all = s.texts().join(' ');
     const rowOf = (rs: string[][], name: string) => rs.find((r) => r.indexOf(name) >= 0) || [];
     const oldRow = rowOf(r1, 'Old'), u2Row = rowOf(r1, 'U2');

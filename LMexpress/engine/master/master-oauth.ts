@@ -60,7 +60,7 @@
     var _lmGisStartupPrompt: (() => void) | null = null;
     function paccMainIsAgar(): boolean {
         var gl = window.legendmod;
-        return !window.expandingLand && !(gl && (gl.isLegendWorld === true || (gl.serverType && gl.serverType !== "agario")));
+        return gl && gl.serverType ? gl.serverType === 'agario' && !gl.isLegendWorld : !window.expandingLand;
     }
     function paccMainIsGuest(): boolean {
         if (!paccMainIsAgar()) return false;
@@ -939,12 +939,20 @@
     // reservation, never a credential or proof of a server login.
     function paccMainRememberId(provider: 'google' | 'facebook', id: string): void {
         options.userInfo['socialId'] = id && id.length <= 198 ? (provider === 'google' ? 'g:' : 'f:') + id : '';
+        if (paccMainIsAgar()) options.userInfo['agarMainId'] = options.userInfo['socialId'];
     }
-    function paccMainSavedId(): string {
+    function paccMainExpectedId(): string {
         if (paccMainBase) return paccMainBase.id;
         if (options.loginIntent !== '1' || !options.userInfo) return '';
         var id = options.userInfo['socialId'], prefix = options.context === 'google' ? 'g:' : options.context === 'facebook' ? 'f:' : '';
         return prefix && typeof id === 'string' && id.length > 2 && id.length <= 200 && id.indexOf(prefix) === 0 ? id : '';
+    }
+    // Reservation metadata in the existing saved-login record survives an
+    // account-domain logout. It never authorizes or restores a credential.
+    function paccMainSavedId(): string {
+        var current = paccMainIsAgar() ? paccMainExpectedId() : '';
+        var reserved = options.userInfo && options.userInfo['agarMainId'];
+        return current || (typeof reserved === 'string' && /^[gf]:.+$/.test(reserved) && reserved.length <= 200 ? reserved : '');
     }
     self.lmMbPaccMainSavedId = paccMainSavedId;
     function paccMainRestoreMatches(provider: 'google' | 'facebook', id: string): boolean {
@@ -952,7 +960,7 @@
         // match the known saved main identity. Explicit HUD login bypasses
         // this check, but still goes through the account-ownership check.
         var restoring = paccMainRestoreCurrent();
-        var expected = restoring ? paccMainRestore!.id : paccMainSavedId();
+        var expected = restoring ? paccMainRestore!.id : paccMainExpectedId();
         if (!expected || expected === (provider === 'google' ? 'g:' : 'f:') + id) return true;
         if (!master.accessToken && !window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
         if (restoring) paccMainRestoreFailed();
@@ -964,13 +972,15 @@
         return false;
     }
     function paccMainMarkFailed(): void {
-        if (!paccMainIsAgar() || paccMainIsGuest()) return;
+        var lm = window.legendmod;
+        if ((!paccMainIsAgar() && (!lm || lm.serverType !== 'expandingland')) || paccMainIsGuest()) return;
         if (paccMainFailureGen === (master.authGeneration || 0)) return;
         paccMainFailureGen = master.authGeneration || 0;
         if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
     }
     self.lmMbPaccMainState = function (): 'connecting' | 'reauth' | null {
-        if (!paccMainIsAgar() || paccMainIsGuest()) return null;
+        var lm = window.legendmod;
+        if (paccMainIsGuest() || (!paccMainIsAgar() && (!lm || lm.serverType !== 'expandingland'))) return null;
         if (paccMainRestoreCurrent()) return 'connecting';
         if (paccMainFailureGen === (master.authGeneration || 0) ||
             (paccMainRestore && paccMainRestore.auth === (master.authGeneration || 0) && paccMainRestore.deadline <= Date.now())) return 'reauth';
@@ -985,6 +995,8 @@
     function paccMainImplicitAllowed(agar = paccMainIsAgar()): boolean {
         // The request's own realm must still be current. A native EL request
         // does not inherit an obsolete Agar.io restoration hold.
+        var lm = window.legendmod;
+        if (lm && (lm._accountDomainSwitchTimer || (lm.serverType && lm.serverType !== 'agario' && lm.serverType !== 'expandingland'))) return false;
         if (agar !== paccMainIsAgar()) return false;
         if (!agar) return true;
         if (paccMainIsGuest()) return false;
@@ -1009,7 +1021,7 @@
         return paccMainRetiring ? paccMainRetiring.id : '';
     };
     // A user login or logout supersedes a temporary profile choice.
-    function paccMainForget(): void {
+    function paccMainForget(preservePreference?: boolean): void {
         paccMainBase = undefined;
         paccMainSeq = -1;
         paccMainActiveId = '';
@@ -1018,8 +1030,21 @@
         paccMainRestoreWanted = false;
         paccMainRestore = null;
         paccMainFailureGen = -1;
-        if (paccMainIsAgar() && typeof window.lmMbPaccMainReset === 'function') window.lmMbPaccMainReset();
+        if (!preservePreference && paccMainIsAgar() && typeof window.lmMbPaccMainReset === 'function') window.lmMbPaccMainReset();
     }
+    // A Guest/pending session may cross realms without the normal logout.
+    // Retire that realm's implicit intent, but preserve the official reservation
+    // and P1 policy. The destination uses its own native sign-in controls.
+    self.lmMbPaccRealmLeave = function (): void {
+        var keep = paccMainSavedId();
+        paccMainForget(true);
+        options.loginIntent = '0';
+        options.context = null;
+        options.userInfo['socialId'] = '';
+        options.userInfo['agarMainId'] = keep;
+        options.userInfo.picture = '';
+        self.updateStorage();
+    };
     // Removing a saved account must not resurrect its earlier Auto snapshot. The current
     // connection still owns its login; this only changes the future Auto choice.
     self.lmMbPaccMainRemoved = function (id: string): void {
@@ -1036,6 +1061,7 @@
             options.loginIntent = '0';
             options.context = null;
             options.userInfo['socialId'] = '';
+            options.userInfo['agarMainId'] = '';
             options.userInfo.picture = '';
             self.updateStorage();
             if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
@@ -1162,7 +1188,7 @@
             // A new explicit main login intent invalidates older startup callbacks.
             master.authGeneration = (master.authGeneration || 0) + 1;
             paccMainRestore = { target: lm, ws: lm.ws, gen: lm._connectSeq || 0,
-                auth: master.authGeneration, deadline: Date.now() + 15000, id: paccMainSavedId() };
+                auth: master.authGeneration, deadline: Date.now() + 15000, id: paccMainExpectedId() };
             paccMainFailureGen = -1;
             if (options.context === 'facebook') login();
             else if (options.context === 'google') {
@@ -1406,7 +1432,9 @@
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }
-        paccMainForget();
+        var realmSwitch = !!window._isChangingToPrivateServer || !!logoutOpts?.lmRealmSwitch;
+        var keepAgarId = realmSwitch || !paccMainIsAgar() ? paccMainSavedId() : '';
+        paccMainForget(realmSwitch);
         /* The account's data goes through its one reset (agar-auth.js _clearAccountDomainRuntime: user, level, XP,
          * rewards, quests, potions, leagues). On Legend Mod's own sites agar-auth.js's logout wrapper runs it before
          * this; on agar.io that wrapper is not installed, so this logout runs it, once (owner 2026-12-16: logged
@@ -1446,7 +1474,13 @@
         /* the in-memory copy would be written back by the next updateStorage() */
         options.loginIntent = "0";
         options.context = null;
-        if (options.userInfo) { options.userInfo.picture = ""; options.userInfo['socialId'] = ""; }
+        if (options.userInfo) {
+            options.userInfo.picture = ""; options.userInfo['socialId'] = "";
+            options.userInfo['agarMainId'] = keepAgarId;
+        }
+        // Keep only non-credential reservation metadata, not the departed
+        // realm's login intent. Native domain logout still ends its session.
+        if (keepAgarId) self.updateStorage();
         $("#helloContainer").attr("data-logged-in", "0");
 		$('.progress-bar-star3').text(0);
 		$('.progress-bar-star2').text(0);

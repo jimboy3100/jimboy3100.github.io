@@ -946,6 +946,7 @@ function lmMbAccWatch() {
 /* want: the account a profile's badge signs in again ("Sign in again", #240 review PACC-R05): an answer
  * of another account is said as such and the profile keeps its own (lmMbAccAddDone) */
 function lmMbAccAdd(provider: 'google' | 'facebook', want?: string): boolean {
+    if (lmMbPaccRealm() !== 'agario') return false;
     if (window.MultiPending) { lmMbAccToast('info', lmT('game2.mbAcc.busy')); return false; }
     var label = provider === 'google' ? 'Google' : 'Facebook';
     var gBtn = provider === 'google' ? document.getElementById('gplusLogin') : null;
@@ -1185,6 +1186,7 @@ function lmMbPaccMainReset(): void {
 }
 window.lmMbPaccMainReset = lmMbPaccMainReset;
 function lmMbPaccMainSet(mode: 'auto' | 'guest'): boolean {
+    if (lmMbPaccRealm() !== 'agario') return false;
     lmMbPaccAll(true);
     var nextGuest = mode === 'guest';
     var prevGuest = _lmMbPaccP1Guest;
@@ -1402,6 +1404,7 @@ function lmMbPaccHold(unit: Spect, why: string, a: LmMbAccount | null): boolean 
  * whose profile names account id: they decide their login again on the socket they hold (a new choice, a
  * new sign-in); still unusable, they are held again */
 function lmMbPaccResume(idx: number, id: string) {
+    if (lmMbPaccRealm() !== 'agario') return;
     if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers) return;
     var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
     for (var sl = 2; sl <= max; sl++) {
@@ -1540,6 +1543,15 @@ window.lmMbPaccName = lmMbPaccName;
  * the account chosen (want, wantId, wantProvider) and the account a P2-P6 socket really sent (acc,
  * provider) are kept apart: a choice that waits (pending) never shows as the account that plays, and the
  * Profiles tab shows coins and DNA only beside the account they belong to. */
+// Presentation follows the connection's realm, never a saved token or page host.
+function lmMbPaccRealm(): 'agario' | 'expandingland' | 'deltio' | 'none' {
+    var lm = window.legendmod;
+    if (!lm || lm._accountDomainSwitchTimer || lm._lmConnState === 'practice' || lm._lmConnState === 'idle' || lm._lmConnState === 'closing' || lm._lmConnState === 'replay' || lm._lmConnState === 'gave-up' || lm._lmConnState === 'outdated') return 'none';
+    if (lm.serverType === 'agario' && !lm.isLegendWorld) return 'agario';
+    if (lm.serverType === 'expandingland') return 'expandingland';
+    return lm.serverType === 'deltio' ? 'deltio' : 'none';
+}
+window.lmMbPaccRealm = lmMbPaccRealm;
 function lmMbPaccView(idx: number): LmMbProfAccView {
     var b = lmMbPaccGet(idx);
     var assigned = b && b.k === 'acc' ? lmMbAccById(b.id) : null;
@@ -1554,7 +1566,23 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         if (sl === 1 || (app && typeof app._lmMbSlotState === 'function' && app._lmMbSlotState(sl))) v.slot = sl;
         break;
     }
-    var now = Date.now();
+    var now = Date.now(), realm = lmMbPaccRealm();
+    if (realm !== 'agario') {
+        // Never expose or use an Agar.io profile binding in another realm.
+        v.policy = 'guest'; v.want = null; v.wantId = ''; v.wantProvider = '';
+        v.state = v.slot ? 'guest' : 'inactive';
+        if (realm === 'deltio' && v.slot >= 1) {
+            var delta = window.LM && window.LM.delta, da = delta && delta.account;
+            // Delta's native account owner is shared. A kept session or sent
+            // token alone is not confirmation from the game socket.
+            if (da && (da.signedIn || da.pending)) {
+                v.policy = 'auto'; v.provider = 'google';
+                v.state = da.pending ? 'connecting' : 'inactive';
+            }
+            return v;
+        }
+        if (realm !== 'expandingland' || v.slot !== 1) return v;
+    }
     if (v.slot === 1) {
         /* P1: always retains main login owner (Automatic or explicit P1 Guest), independent of any secondary preference on the profile */
         var ctx = typeof master !== 'undefined' && master ? master.context : '';
@@ -1562,13 +1590,17 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         var open = !!lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen();
         if (lm && (lm.serverType === 'expandingland' || lm.isLegendWorld === true)) {
             v.policy = 'auto';
-            var la = window._lwAuth, lp = la ? String(la.provider || '') : '';
+            var la = window._lwAuth, lp = la ? String(la.provider || la.failureProvider || '') : '';
+            var nativeFailure = typeof window.lmMbPaccMainState === 'function' && window.lmMbPaccMainState() === 'reauth';
+            if (!lp && nativeFailure) lp = 'google';
+            if (!lp && (lm.loginConfirmed === true || lm.accessTokenSent === true) && ctx === 'google') lp = ctx;
             v.provider = lp === 'google' || lp === 'facebook' || lp === 'discord' ? lp : '';
             var lst = la ? String(la.state || '') : '';
             var confirmed = lm.loginConfirmed === true && !window._lwAuthRetrying;
             var waiting = lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ||
                 (lst === 'logged_in' && open && (window._lwAuthRetrying === true || lm.accessTokenSent === true));
-            v.state = !v.provider ? 'guest' : lst === 'logged_in' && open && confirmed ? 'signedIn' : waiting ? 'connecting' : 'inactive';
+            v.state = !v.provider ? 'guest' : open && confirmed && (lst === 'logged_in' || lp === ctx) ? 'signedIn' :
+                waiting || (open && lm.accessTokenSent === true && !confirmed) ? 'connecting' : (la && la.failureProvider) || nativeFailure ? 'reauth' : 'inactive';
             return v;
         }
         v.policy = _lmMbPaccP1Guest ? 'guest' : 'auto';
@@ -1651,6 +1683,8 @@ function lmMbAccRender() {
     lmMbPaccRefresh();
     var box = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('lm-mb-accounts') : null;
     if (!box) return;
+    box.style.display = lmMbPaccRealm() === 'agario' ? '' : 'none';
+    if (lmMbPaccRealm() !== 'agario') return;
     if (!box.getAttribute('data-lm-acc')) {
         box.setAttribute('data-lm-acc', '1');
         if (!document.getElementById('lm-mb-acc-style')) {
@@ -1693,7 +1727,7 @@ function lmMbAccRender() {
             var t = ev.target instanceof Element ? ev.target : null;
             var addEl = t && t.closest('[data-lm-acc-add]'), rmEl = t && t.closest('[data-lm-acc-rm]');
             if (addEl) { ev.preventDefault(); lmMbAccAdd(addEl.getAttribute('data-lm-acc-add') === 'facebook' ? 'facebook' : 'google'); }
-            else if (rmEl) { ev.preventDefault(); lmMbAccRemove(rmEl.getAttribute('data-lm-acc-rm') || ''); }
+            else if (rmEl && lmMbPaccRealm() === 'agario') { ev.preventDefault(); lmMbAccRemove(rmEl.getAttribute('data-lm-acc-rm') || ''); }
         });
         /* who plays with which account changes in play: shown again when the pointer comes */
         box.addEventListener('mouseenter', function () { lmMbAccRender(); });

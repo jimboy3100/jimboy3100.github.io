@@ -1131,7 +1131,7 @@ interface LmBotsSettings { nameLM: string; amount: number; ai: boolean; remoteIP
  * lmIntended: handled as the player's Logout button (_isUserManualLogout): not blocked by a reconnect or
  * an auto-login retry, not taken for an unexpected logout; lmQuiet: no "Logged out!" toast (the caller
  * shows its own). Any other argument (a click event) asks for neither. */
-interface LmLogoutOptions { lmIntended?: boolean; lmQuiet?: boolean; }
+interface LmLogoutOptions { lmIntended?: boolean; lmQuiet?: boolean; lmRealmSwitch?: boolean; }
 /* agar-auth.js window.logout: master-oauth.js's logout, which agar-auth.js wraps; the wrapper passes
  * its own arguments on (apply(this, arguments)) */
 interface LmLogout {
@@ -1178,6 +1178,7 @@ interface LmBotBuffers {
 interface LmLwAuth {
     attemptId: number; provider: string | null; state: string; startedAt: number; oauthHandled: boolean; done: boolean;
     tabId: string; googleAttemptId: number; discordAttemptId: number;
+    failureProvider?: string;
 }
 /* config-products.js window.getAgarBoostInfo: one boost from its gameplay, shop and purchase rows
  * (productId: the id it was asked for; the rows: server JSON) */

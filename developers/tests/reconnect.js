@@ -8512,6 +8512,7 @@ groups.on() && (() => {
         box.querySelector = ((sel) => byClass(box, sel.replace(/^\./, '')));
         const master = { context: 'facebook', accessToken: 'fb-p1', _lmFbUserId: '7', accessTokenGPlus: null, accessTokenFB: null };
         const ctx = {
+            legendmod: { serverType: 'agario' },
             master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
             setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
             localStorage: { getItem: (k) => store[k] || null, setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
@@ -8550,6 +8551,18 @@ groups.on() && (() => {
     const l1 = list(), g2 = l1.filter((a) => a.id === 'g:u2'), f99 = l1.filter((a) => a.id === 'f:99');
     check('mbacc a unit\'s login saves its account (who used it); a second login of the same account updates its one entry (Google sub, Facebook user id)', p2.log.join() === 'g:jwt.u2.a' && l1.length === 3 && g2.length === 1 && g2[0].token === 'jwt.u2.b' && g2[0].by === 'P2' &&
         f99.length === 1 && f99[0].token === 'fbtok.2', JSON.stringify({ log: p2.log, l1: l1.map((a) => [a.id, a.by]) }));
+    const realm = s.ctx['legendmod'];
+    const renderAccounts = s.fn('lmMbAccRender');
+    const beforeSwitch = store['lmMbAccounts'];
+    let hidden = true;
+    for (const type of ['expandingland', 'deltio', 'private', '']) {
+        realm.serverType = type;
+        renderAccounts();
+        hidden = hidden && s.box.style['display'] === 'none' && !s.fn('lmMbAccAdd')('google');
+    }
+    realm.serverType = 'agario';
+    renderAccounts();
+    check('#290 R5: Agar.io Settings bank is hidden outside its realm, Add is unavailable, and returning retains all records', hidden && s.box.style['display'] === '' && store['lmMbAccounts'] === beforeSwitch);
     const r1 = s.rows(), all = s.texts().join(' ');
     const rowOf = (rs, name) => rs.find((r) => r.indexOf(name) >= 0) || [];
     const oldRow = rowOf(r1, 'Old'), u2Row = rowOf(r1, 'U2');

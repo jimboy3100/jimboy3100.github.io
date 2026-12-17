@@ -333,6 +333,14 @@
                 closeMbSlotMenu();
                 closeAccMenu();
                 var badge = this, idx = parseInt(badge.getAttribute('data-lm-pacc') || '', 10);
+                var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
+                if (realm === 'none') return;
+                var openedConn = window.legendmod, openedReq = openedConn && openedConn._lmConnReq, openedSeq = openedConn && openedConn._connectSeq;
+                var realmCurrent = function () {
+                    return window.legendmod === openedConn && !!openedConn &&
+                        openedConn._lmConnReq === openedReq && openedConn._connectSeq === openedSeq &&
+                        typeof window.lmMbPaccRealm === 'function' && window.lmMbPaccRealm() === realm;
+                };
                 if (!(idx >= 0) || typeof profiles === 'undefined' || !profiles || !profiles[idx] || typeof window.lmMbPaccView !== 'function') return;
                 /* owner report 2026-12-15: a "sign-in needed" badge (its account's silent sign-in refused or waiting)
                  * starts that account's own sign-in with this click (the provider's popup needs it); its menu opens
@@ -362,17 +370,25 @@
                     if (disabled) $btn.prop('disabled', true).attr('aria-disabled', 'true');
                     if (dotTone) $('<span class="lm-pacc-dot" aria-hidden="true"></span>').appendTo($btn);
                     if (iconProv === 'google' || iconProv === 'facebook') $('<i aria-hidden="true"></i>').addClass('fa fa-' + iconProv).appendTo($btn);
+                    else if (iconProv === 'discord') $('<span aria-hidden="true"></span>').text('D').appendTo($btn);
                     $('<span></span>').css({ flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }).text((active ? '✓ ' : '') + text).appendTo($btn);
                     if (statusText) $('<span></span>').css({ fontSize: '10px', opacity: 0.78, whiteSpace: 'nowrap' }).text(statusText).appendTo($btn);
-                    $btn.on('click', function (e2: LmJqEvent) { e2.preventDefault(); e2.stopPropagation(); if (disabled) return; act(); }).appendTo($menu);
+                    $btn.on('click', function (e2: LmJqEvent) { e2.preventDefault(); e2.stopPropagation(); if (disabled) return; if (!realmCurrent()) { closeAccMenu(); return; } act(); }).appendTo($menu);
                 };
                 var fill = function () {
                     $menu.empty();
                     var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
                     var vGen = v.unit ? v.unit.connectionGeneration : -1;
                     line(L('game2.pacc.menu', [pName + (v.slot ? ' (P' + v.slot + ')' : '')]), true);
-                    var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
-                    var isEl = !!(gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland'));
+                    var isEl = realm === 'expandingland';
+                    if (realm === 'deltio') {
+                        item('off', v.provider, L('lmx.dh.title'), (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state),
+                            true, function () {
+                                closeAccMenu();
+                                if (window.application && typeof window.application.setQuickPanel === 'function') window.application.setQuickPanel('delta');
+                            });
+                        return;
+                    }
                     var choose = function (val: LmMbProfAcc | null, what: string, reauthProv?: 'google' | 'facebook', reauthId?: string) {
                         var now0 = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
                         var staleNow = typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now0.slot !== v.slot ||
@@ -438,10 +454,8 @@
                         return;
                     }
                     if (isEl) {
-                        item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
-                        var mineEl = getB(idx);
+                        item('off', '', L('game2.pacc.guest'), '', true, function () { closeAccMenu(); }, true);
                         line(L('game2.pacc.elGame'));
-                        if (mineEl && mineEl.k === 'acc') line(L('game2.pacc.elChoose'), true);
                         return;
                     }
                     item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });

@@ -170,6 +170,8 @@ interface Window {
     lmMbPaccMainState?: () => 'connecting' | 'reauth' | null;
     lmMbPaccMainRemoved?: (id: string) => void;
     lmMbPaccMainMode?: () => 'auto' | 'guest';
+    lmMbPaccRealm?: () => 'agario' | 'expandingland' | 'deltio' | 'none';
+    lmMbPaccRealmLeave?: () => void;
     lmMbPaccMainSet?: (mode: 'auto' | 'guest') => boolean;
     lmMbPaccMainReset?: () => void;
     lmMbAccSessionState?: (a: LmMbAccount | null, unit?: Spect | null) => 'confirmed' | 'connecting' | 'failed' | 'inactive';

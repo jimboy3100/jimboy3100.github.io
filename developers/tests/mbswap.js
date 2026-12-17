@@ -10602,6 +10602,7 @@ if (groups.on()) {
         _lmG1e: (s) => String(s),
         lmMbPaccGet: () => null,
         lmMbPaccView: (i) => views[i],
+        lmMbPaccRealm: () => 'agario',
         lmMbPaccName: (_a, p) => p,
         lmMbPaccStateText: (st) => st
     };
@@ -10739,6 +10740,7 @@ if (groups.on()) {
         _lmG1tag: (a, b) => a + ':' + b,
         toastr: { warning() { } },
         lmMbPaccView: () => mView,
+        lmMbPaccRealm: () => ['agario', 'expandingland', 'deltio'].includes(String(mLm['serverType'])) ? mLm['serverType'] : 'none',
         lmMbPaccGet: (i) => mBinds[i] || null,
         lmMbPaccSet: (i, v) => { setCalls.push([i, v]); mBinds[i] = v; return true; },
         lmMbPaccMainSet: (m) => { p1SetCalls.push(m); return true; },
@@ -10798,14 +10800,44 @@ if (groups.on()) {
     mLm['serverType'] = 'expandingland';
     mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'discord', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
     const elP1Btns = openMenu(0);
+    const elNativeOnly = elP1Btns.length === 1 && String(elP1Btns[0].text()).includes('game2.pacc.auto') &&
+        bodyBox.children[0].children.some((c) => c.tag === 'div' && String(c.text()).includes('game2.pacc.elGame'));
+    const priorCalls = [p1SetCalls.length, setCalls.length, addCalls.length].join();
+    const ev = { preventDefault() { }, stopPropagation() { } };
+    const types = ['agario', 'expandingland', 'deltio', 'private'];
+    let transitionsOk = true;
+    for (const from of types)
+        for (const to of types) {
+            if (from === to)
+                continue;
+            mLm['serverType'] = from;
+            mView = { slot: 1, policy: 'auto', state: 'inactive', provider: from === 'private' ? '' : 'google', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+            const before = openMenu(0);
+            const expected = from === 'agario' ? 2 : from === 'private' ? 0 : 1;
+            transitionsOk = transitionsOk && before.length === expected;
+            mLm['serverType'] = to;
+            before.forEach(b => b.handlers['click']?.[0]?.(ev));
+            const after = openMenu(0);
+            transitionsOk = transitionsOk && after.length === (to === 'agario' ? 2 : to === 'private' ? 0 : 1);
+        }
+    mView = { slot: 2, policy: 'guest', state: 'guest', provider: '', pending: false, anon: false, unit: { connectionGeneration: 1 }, wantId: '', wantProvider: '' };
+    mLm['serverType'] = 'deltio';
+    const deltaP2 = openMenu(1);
+    mLm['serverType'] = 'expandingland';
+    const elP2 = openMenu(1);
+    mLm['serverType'] = 'private';
+    const privateP2 = openMenu(1);
+    check('#290 R5: all directed realm transitions close out stale actions; native secondary controls are limited and no-login servers have no account menu', transitionsOk && priorCalls === [p1SetCalls.length, setCalls.length, addCalls.length].join() &&
+        deltaP2.length === 1 && String(deltaP2[0].text()).includes('lmx.dh.title') &&
+        elP2.length === 1 && elP2[0].props['disabled'] === true && privateP2.length === 0);
+    mLm['serverType'] = 'expandingland';
     const p1Ok = !!badgeHandler && p1Btns.length === 2 && p1Texts[0].indexOf('game2.pacc.auto') >= 0 && p1Texts[1].indexOf('game2.pacc.guest') >= 0 && p1SetCalls.join() === 'guest';
     const p2Ok = !p2Texts.some((t) => /HideDup \(|game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
         p2Texts.some((t) => t.indexOf('HideDup') >= 0) &&
         !!p1BoundBtn && p1BoundBtn.props['disabled'] === true && addBefore === 0 &&
         p2Texts.some((t) => t.indexOf('SameG (1)') >= 0) && p2Texts.some((t) => t.indexOf('SameG (2)') >= 0) &&
         addCalls.length === 1 && addCalls[0][0] === 'google' && addCalls[0][1] === 'g:free2';
-    const elOk = elP1Btns.length === 1 && String(elP1Btns[0].text()).indexOf('game2.pacc.auto') >= 0 &&
-        bodyBox.children[0].children.some((c) => c.tag === 'div' && String(c.text()).indexOf('game2.pacc.elGame') >= 0);
+    const elOk = elNativeOnly;
     check('#290 review Findings 1 & 6: real badge menu excludes occupied other accounts, disables preserved occupied assignment cleanly, deduplicates names, triggers expired reauth cleanly, and shows EL P1 native Automatic', p1Ok && p2Ok && elOk, JSON.stringify({ p1Texts, p2Texts, p1Disabled: p1BoundBtn?.props['disabled'], addCalls, elP1Count: elP1Btns.length }));
     const mkProfDom = (id = '') => {
         const el = {

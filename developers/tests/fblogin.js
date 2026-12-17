@@ -214,6 +214,28 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     nth(q.fb.statuses, 0, 'matching startup').cb(ok('fixture-same', 3600));
     check('#290 R4-01: Facebook startup rejects another identity, matching startup and explicit switching succeed', rejected && explicit && q.m().accessToken === 'fixture-same' && call(q, 'lmMbPaccMainSavedId') === 'f:42');
 }
+/* #290 R5: the realm's logout ends its session, but not the independent
+ * official reservation/P1 policy. A Guest without a live session also retires
+ * its implicit provider intent on realm departure. */
+{
+    const saved = { loginIntent: '1', context: 'facebook', userInfo: { socialId: 'f:42' } };
+    const p = page({ fb: 'before', stored: saved });
+    let mode = 'guest';
+    p.s['lmMbPaccMainMode'] = () => mode;
+    p.s['lmMbPaccMainReset'] = () => { mode = 'auto'; };
+    call(p, 'logout', { lmIntended: true, lmRealmSwitch: true });
+    const retained = mode === 'guest' && call(p, 'lmMbPaccMainSavedId') === 'f:42' &&
+        p.stored()['loginIntent'] === '0' && !p.m().accessToken;
+    const r = page({ fb: 'before', stored: p.stored() });
+    const reload = call(r, 'lmMbPaccMainSavedId') === 'f:42' && r.fb.statuses.length === 0;
+    call(r, 'logout');
+    const released = call(r, 'lmMbPaccMainSavedId') === '';
+    const q = page({ fb: 'before', stored: saved });
+    call(q, 'lmMbPaccRealmLeave');
+    nth(q.fb.statuses, 0, 'old startup').cb(ok('old-answer'));
+    check('#290 R5: realm departure preserves official reservation and Guest preference but retires implicit login intent; explicit main logout releases reservation', retained && reload && released && call(q, 'lmMbPaccMainSavedId') === 'f:42' &&
+        q.stored()['loginIntent'] === '0' && !q.m().accessToken);
+}
 /* A real main provider callback must respect the current secondary ownership check
  * before writing P1's provider, credentials, login intent or account UI. */
 {

@@ -101,7 +101,10 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         }
         window._lwAuth.attemptId += 1;
         window._lwAuth.provider = provider;
+        delete window._lwAuth.failureProvider;
         window._lwAuth.state = 'waiting_oauth';
+        if (typeof window.lmMbPaccRefresh === 'function')
+            window.lmMbPaccRefresh();
         window._lwAuth.startedAt = Date.now();
         window._lwAuth.oauthHandled = false;
         window._lwAuth.done = false;
@@ -170,6 +173,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         if (message)
             console.error(message);
         window._lwResetAuthState();
+        window._lwAuth.failureProvider = provider || '';
+        if (typeof window.lmMbPaccRefresh === 'function')
+            window.lmMbPaccRefresh();
         window._lwShowLoginFailure(message);
     };
     /** @param {number} attemptId @param {string} provider @returns {boolean} */
@@ -190,7 +196,11 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
                 window._lwAuth.attemptId === attemptId &&
                 window._lwAuth.state !== 'logged_in') {
                 console.warn('[LW AUTH] Login attempt #' + attemptId + ' timed out');
+                var failedProvider = window._lwAuth.provider;
                 window._lwResetAuthState();
+                window._lwAuth.failureProvider = failedProvider || '';
+                if (typeof window.lmMbPaccRefresh === 'function')
+                    window.lmMbPaccRefresh();
                 /* on a non Expanding Land server the login is never sent (see _lw_authServerGate) */
                 var _lwGateNow = (typeof _lw_authServerGate === 'function') ? _lw_authServerGate() : '';
                 window._lwShowLoginFailure(_lwGateNow === 'skip' ? 'not expanding land' : 'timed out');
@@ -1197,7 +1207,15 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             });
             /* Replace the Facebook button with Discord */
             /* the button is in the page (found by querySelector) */
-            /** @type {Node} */ (btnEl.parentNode).replaceChild(discordBtn, btnEl);
+            // Keep the original Facebook button and its handler for Agar.io.
+            // Only the provider supported by the selected realm is visible.
+            if (btnEl.parentNode)
+                btnEl.parentNode.insertBefore(discordBtn, btnEl.nextSibling);
+            var active = window.legendmod && window.legendmod.serverType;
+            btnEl.style.display = active === 'agario' ? '' : 'none';
+            btnEl.disabled = active !== 'agario';
+            discordBtn.style.display = active === 'expandingland' ? '' : 'none';
+            discordBtn.disabled = active !== 'expandingland';
         }
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', function () { setTimeout(replaceWithDiscord, 1500); });

@@ -1759,7 +1759,7 @@
         login() {
             var lm = window.legendmod;
             // P1 Guest is an Agar.io preference, not a native Expanding Land login policy.
-            if (!window.expandingLand && (!lm || (!lm.isLegendWorld && (!lm.serverType || lm.serverType === "agario"))) &&
+            if ((lm && lm.serverType ? lm.serverType === "agario" && !lm.isLegendWorld : !window.expandingLand) &&
                 typeof window.lmMbPaccMainMode === "function" && window.lmMbPaccMainMode() === "guest") {
                 if (typeof window.lmMbPaccMainApply === "function")
                     window.lmMbPaccMainApply();

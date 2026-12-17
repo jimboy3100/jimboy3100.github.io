@@ -230,13 +230,36 @@
                 $('#region').val('Private');
                 _lmSyncPrivateList(c.url);
             }
-            $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').prop('disabled', !(c.serverType === 'agario' || c.serverType === 'expandingland'));
+            // Provider controls follow the selected game, not the page hostname.
+            var agarLogin = c.serverType === 'agario', elLogin = c.serverType === 'expandingland';
+            $('.btn-fb').toggle(agarLogin).prop('disabled', !agarLogin);
+            $('.btn-discord').toggle(elLogin).prop('disabled', !elLogin);
+            $('.btn-gplus, #gplusLogin').toggle(agarLogin || elLogin).prop('disabled', !(agarLogin || elLogin));
+            if (typeof window.lmMbPaccRefresh === 'function')
+                window.lmMbPaccRefresh(true);
+            if (typeof window.lmMbAccRender === 'function') {
+                // connectTarget precedes the authoritative serverType commit.
+                setTimeout(function () { window.lmMbAccRender(); }, 0);
+            }
             /* the tab's visibility as the connection opens (the play gate, ws-lifecycle.js _lmNetDiagVis) */
             if (typeof c.conn._lmNetDiagVis === 'function')
                 c.conn._lmNetDiagVis(!!document.hidden, 0);
             $(".btn-spectate").show();
             _lmWorldSpecSync(c.serverType);
         });
+    if (window._lmHooks) {
+        window._lmHooks.on('disconnectRequested', function (c) {
+            if (c.conn !== window.legendmod)
+                return;
+            $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').hide().prop('disabled', true);
+            if (typeof window.lmMbPaccRefresh === 'function')
+                window.lmMbPaccRefresh(true);
+        });
+        window._lmHooks.on('connectionCloseEnd', function (c) {
+            if (c.conn === window.legendmod && typeof window.lmMbPaccRefresh === 'function')
+                window.lmMbPaccRefresh(true);
+        });
+    }
     /* the main connection's play gate does not judge a hidden tab, nor one shown again 3 s ago */
     try {
         document.addEventListener('visibilitychange', function () {

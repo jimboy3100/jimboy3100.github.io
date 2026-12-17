@@ -287,7 +287,11 @@
             var api = window.LM && window.LM.delta;
             if (api && !this._lmDeltaHudSubs) {
                 this._lmDeltaHudSubs = true;
-                api.on('account', () => { app.renderDeltaHud(); });
+                api.on('account', () => {
+                    app.renderDeltaHud();
+                    if (typeof window.lmMbPaccRefresh === 'function')
+                        window.lmMbPaccRefresh();
+                });
                 api.on('items', () => { app._lmDeltaUseNote(); app.renderDeltaHud('items'); });
             }
             if (!box || !open)
@@ -440,6 +444,8 @@
              * its HUD closes when the main connection leaves delt.io */
             var delta = !!(lm && lm.serverType === 'deltio');
             $('.quick.quick-purchase').toggle(delta);
+            if (delta && !this._lmDeltaHudSubs)
+                this.renderDeltaHud();
             if (!delta && this._lmQuickDelta)
                 this.setQuickPanel(null);
             if (known && inBR !== this._lmQuickInBR)

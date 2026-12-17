@@ -27,8 +27,26 @@
                 this._lmClearWorldSpectatePending();
             /* crossing the account domain (or leaving the servers with accounts) logs out first and
              * connects again after 500 ms */
+            var _leavingRealm = this === window.legendmod && !!this.ws && !!this.serverType && this.serverType !== _earlyType &&
+                this._resumeAccountDomainSwitchTarget !== t;
+            if (_leavingRealm && typeof window.lmMbPaccRefresh === 'function')
+                window.lmMbPaccRefresh(true);
+            // The existing logout owner must see the departing session before
+            // any native authentication state is reset.
             if (this._lmConnAccountSwitch(t, r))
                 return;
+            if (_leavingRealm) {
+                // No live account needed logout, but a pending provider
+                // request still belongs to the old realm.
+                if (window.master && typeof window.master.authGeneration === 'number')
+                    window.master.authGeneration++;
+                if (typeof window._lwResetAuthState === 'function')
+                    window._lwResetAuthState();
+                if (typeof window._lmGisReset === 'function')
+                    window._lmGisReset();
+                if (typeof window.lmMbPaccRealmLeave === 'function')
+                    window.lmMbPaccRealmLeave();
+            }
             if (r.domain)
                 this._lmLastAccountDomain = r.domain;
             /* the page's side of the new target (the region select, the social login and Spectate
@@ -318,7 +336,7 @@
                     (window.master._lmDirectGen === window.master.connectionGeneration &&
                         window.master._lmDirectWs === t)));
             window._isChangingToPrivateServer = true;
-            window.logout();
+            window.logout({ lmIntended: true, lmRealmSwitch: true });
             /* the player's choice wins over a pending auto-reconnect of the old server
              * (it fired in the 500 ms wait and reopened the old server) */
             if (this._reconnTimer) {
