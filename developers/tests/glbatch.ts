@@ -9013,7 +9013,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
         drawRender: {}, legendmod: LMs, defaultmapsettings: ms, defaultSettings: ds, application: { gameMode: ':ffa', setAutoHideCellInfo: (): boolean => false },
         ogario: {}, PIXI: {}, SpecialEffectPlayers: {}, _lmDlVirus: null, lmSkinsShown: (): boolean => false, lmOwnColorPlaying: (): boolean => false,
         lmColorInt: (c: string): number => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); return m ? parseInt(m[1]!, 16) : -1; },
-        lmBodyColorOverride: none, lmJellyFanIndices: none, lmJellyBandIndices: none,
+        lmBodyColorOverride: none, lmJellyFanIndices: none, lmJellyBandIndices: none, lmClockMs: (): number => Date.now(), setTimeout: (): number => 0, clearTimeout: (): void => { },
         _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
     };
     sb['window'] = sb;
@@ -9279,7 +9279,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
         const ws = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8');
         check('#264 round-liquid: liquidContour marks un-deformed non-virus cells with _lmLqRound so Canvas2D fallback skips 128-vertex clip/stroke on circular cached skins',
             /cell\._lmLqRound = !shaped && !cell\.isVirus \? drawRender\._jellyFrameId : 0;/.test(ws) &&
-            /var _lmRoundLiquid =/.test(cm) && /_useDynamicJellyPath && _lmRoundLiquid/.test(cm) &&
+            /var _lmRoundLiquid =/.test(cm) && /_useDynamicJellyPath\s+&&\s+_lmRoundLiquid/.test(cm) &&
             /node\._lmCircle/.test(cm));
     }
     /* #264 label-atlas-perf: batched own-texture stage flushing, _lmMassTex LRU promotion on hit, and
@@ -9369,9 +9369,49 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             if (R['_lmTextIdleTimer']) { clearTimeout(R['_lmTextIdleTimer'] as ReturnType<typeof setTimeout>); R['_lmTextIdleTimer'] = 0; }
             const freedWhenOff = bankDrops === 2 && atlas.banks.length === 0 && R['_lmTextAtlas'] === null && freeCalls === 1;
             void smKey;
+            const keepSkinPut = R['_lmSkinPut'], keepSkinPutGl = R['_lmSkinPutGl'];
+            const origRawStageCopy = keepR['_lmRawGlStageCopy'] as (gl: unknown, a: unknown, st: unknown, list: unknown[]) => void;
+            let lutPremulTrue = 0, lutPremulFalse = 0, lutDraws = 0, fbStatusRet = 0x8CD5, lutFbFalse = 0;
+            const makeLutGl = (): Record<string, unknown> => ({
+                ACTIVE_TEXTURE: 0x84E0, TEXTURE0: 0x84C0, TEXTURE1: 0x84C1, TEXTURE2: 0x84C2, TEXTURE3: 0x84C3,
+                TEXTURE_2D: 0x0DE1, TEXTURE_2D_ARRAY: 0x8C1A, TEXTURE_BINDING_2D: 0x8069, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+                READ_FRAMEBUFFER: 0x8CA8, DRAW_FRAMEBUFFER: 0x8CA9, DRAW_FRAMEBUFFER_BINDING: 0x8CA6, CURRENT_PROGRAM: 0x8B8D,
+                VERTEX_ARRAY_BINDING: 0x85B5, VIEWPORT: 0x0BA2, BLEND: 0x0BE2, DEPTH_TEST: 0x0B71, SCISSOR_TEST: 0x0C11,
+                CULL_FACE: 0x0B44, STENCIL_TEST: 0x0B90, DITHER: 0x0BD0, FRAMEBUFFER_COMPLETE: 0x8CD5, COLOR_ATTACHMENT0: 0x8CE0,
+                UNSIGNED_BYTE: 0x1401, RGBA: 0x1908, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, NEAREST: 0x2600, TRIANGLES: 0x0004,
+                getParameter: (p: number): unknown => p === 0x84E0 ? 0x84C0 : p === 0x0BA2 ? [0, 0, 100, 100] : null,
+                pixelStorei: (p: number, v: unknown): void => {
+                    if (p === 0x9241) {
+                        if (v === true) lutPremulTrue++;
+                        else if (fbStatusRet === 0x8CD5 && v === false && lutDraws === 0) lutPremulFalse++;
+                        else if (fbStatusRet !== 0x8CD5 && v === false) lutFbFalse++;
+                    }
+                },
+                isEnabled: (): boolean => false, enable: (): void => { }, disable: (): void => { },
+                useProgram: (): void => { }, bindVertexArray: (): void => { }, viewport: (): void => { },
+                drawArrays: (mode: number, _f: number, c: number): void => { if (mode === 0x0004 && c === 3) lutDraws++; },
+                checkFramebufferStatus: (): number => fbStatusRet,
+                activeTexture: (): void => { }, bindTexture: (): void => { }, bindFramebuffer: (): void => { },
+                createTexture: (): Record<string, unknown> => ({}), createFramebuffer: (): Record<string, unknown> => ({}),
+                texImage2D: (): void => { }, texSubImage2D: (): void => { }, texParameteri: (): void => { }, framebufferTexture2D: (): void => { },
+                copyTexSubImage2D: (): void => { }, copyTexSubImage3D: (): void => { }, isContextLost: (): boolean => false,
+                deleteTexture: (): void => { }, deleteFramebuffer: (): void => { }
+            });
+            const lutGl = makeLutGl();
+            R['_lmSkinPut'] = { prog: {}, vao: {}, lut: {} };
+            R['_lmSkinPutGl'] = lutGl;
+            const stGpu: Record<string, unknown> = { canvas: { width: 1024, height: 512 }, ctx: {}, tex: null, fb: null, x: 0, y: 0, rowH: 20, w: 64, n: 1, list: [], cost: 0 };
+            origRawStageCopy.call(R, lutGl, { gl: lutGl, banks: [] }, stGpu, []);
+            const stFbFail: Record<string, unknown> = { canvas: { width: 1024, height: 512 }, ctx: {}, tex: null, fb: null, x: 0, y: 0, rowH: 20, w: 64, n: 1, list: [], cost: 0 };
+            fbStatusRet = 0;
+            origRawStageCopy.call(R, lutGl, { gl: lutGl, banks: [] }, stFbFail, []);
+            R['_lmSkinPut'] = keepSkinPut;
+            R['_lmSkinPutGl'] = keepSkinPutGl;
+            const stageLutOk = lutPremulTrue >= 1 && lutPremulFalse === 0 && lutDraws === 1 && !!stGpu['preTex'] && stGpu['unpremulOk'] === true &&
+                lutFbFalse >= 1 && stFbFail['unpremulOk'] === false && stFbFail['preTex'] === null;
             check('#264 label-atlas-perf: batched overflow ownTex stage copies once per flush, _lmMassTex promotes cache hits, and _lmTextIdle preserves bank 0 while active',
-                batchOk && lruOrder === '2,1' && keptBank0 && freedWhenOff,
-                JSON.stringify({ batchOk, flushesBefore, stageFlushes, copy2dCalls, premulQueries, lruOrder, keptBank0, freedWhenOff }));
+                batchOk && lruOrder === '2,1' && keptBank0 && freedWhenOff && stageLutOk,
+                JSON.stringify({ batchOk, flushesBefore, stageFlushes, copy2dCalls, premulQueries, lruOrder, keptBank0, freedWhenOff, stageLutOk }));
         } finally {
             if (R['_lmTextIdleTimer']) clearTimeout(R['_lmTextIdleTimer'] as ReturnType<typeof setTimeout>);
             sb['PIXI'] = keepPixi;
@@ -9506,6 +9546,52 @@ function teamNickChecks(check: (name: string, ok: boolean, info?: string) => voi
         canvas.indexOf('this.lmTeamNickHidden()') >= 0 && pixi.indexOf('cell.lmTeamNickHidden()') >= 0 &&
         canvas.indexOf('hideTeammatesNames') < 0 && pixi.indexOf('hideTeammatesNames') < 0);
 }
+function mergePoolChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    let draws = 0, timerOn = true, secsRet: number | null = 28, setterCalls = 0;
+    const Cell = function (): void { } as unknown as { prototype: object };
+    const sb: Record<string, unknown> = {
+        legendmod: {}, drawRender: { scale: 1, _lmGlAge: 1 }, defaultmapsettings: {},
+        defaultSettings: { massColor: '#ffffff', massFontFamily: 'Ubuntu', massFontWeight: 700, massStrokeColor: '#000000' },
+        application: {}, ogarbasicassembly: Cell, lmLabelFamily: (f: string): string => f,
+        MergeTimerController: { secondsOn: (): boolean => timerOn, seconds: (): number | null => secsRet },
+        document: {
+            createElement: (): Record<string, unknown> => {
+                const cv: Record<string, unknown> = { width: 0, height: 0 };
+                cv['getContext'] = (): Record<string, unknown> => ({
+                    font: '', lineWidth: 2, strokeStyle: '', fillStyle: '', globalAlpha: 1,
+                    scale: (): void => { },
+                    measureText: (t: unknown): { width: number } => ({ width: String(t).length * 8 }),
+                    strokeText: (): void => { draws++; },
+                    fillText: (): void => { draws++; }
+                });
+                return cv;
+            }
+        }
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8'), sb, { filename: 'cell-labels.js' });
+    const drawnImgs: unknown[] = [];
+    const mockCtx = { drawImage: (img: unknown): void => { drawnImgs.push(img); } };
+    const cellProto = Cell.prototype as { drawMerge(ctx: unknown): void };
+    const mkCell = (size: number, massSize: number): Record<string, unknown> => Object.assign(Object.create(cellProto), {
+        size, massSize, scale: 1, margin: 4, x: 0, y: 0, isPlayerCell: true, isVirus: false,
+        strokeMass: true, massStrokeSize: 2, redrawMerge: true,
+        mergeCanvas: { setDrawing: (): void => { setterCalls++; }, setFontSize: (): void => { setterCalls++; }, setScale: (): void => { setterCalls++; }, setTxt: (): void => { setterCalls++; }, drawTxt: (): null => null }
+    });
+    const c1 = mkCell(100, 40) as unknown as { drawMerge(ctx: unknown): void };
+    const c2 = mkCell(100, 40) as unknown as { drawMerge(ctx: unknown): void };
+    c1.drawMerge(mockCtx);
+    c2.drawMerge(mockCtx);
+    const sharedOk = draws === 2 && drawnImgs.length === 2 && drawnImgs[0] === drawnImgs[1] && setterCalls === 0;
+    secsRet = 1;
+    c1.drawMerge(mockCtx);
+    timerOn = false; secsRet = 20;
+    c1.drawMerge(mockCtx);
+    const earlyExitOk = drawnImgs.length === 2 && setterCalls === 0;
+    check('#264 drawMerge: split cells share cached countdown raster canvas and exit early without mutating mergeCanvas',
+        sharedOk && earlyExitOk, JSON.stringify({ draws, imgs: drawnImgs.length, same: drawnImgs[0] === drawnImgs[1], setterCalls, sharedOk, earlyExitOk }));
+}
 function nickHoldChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const sb: Record<string, unknown> = {
         drawRender: {}, legendmod: {}, defaultmapsettings: {}, defaultSettings: {}, application: {},
@@ -9628,6 +9714,7 @@ async function selfTest(): Promise<number> {
     try { nickHoldChecks(check); } catch (e: unknown) { check('#256 nick raster hold checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { skinSheetChecks(check); } catch (e: unknown) { check('2-frame skin sheet checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { teamNickChecks(check); } catch (e: unknown) { check('#270 VIS-04 team nick checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { mergePoolChecks(check); } catch (e: unknown) { check('#264 drawMerge checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

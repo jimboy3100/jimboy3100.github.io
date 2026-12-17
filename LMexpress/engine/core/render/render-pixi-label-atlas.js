@@ -695,7 +695,8 @@
                 _fzSfFail = true;
                 if (typeof this._lmTextStageQuarantine === 'function' && a)
                     this._lmTextStageQuarantine(a, list);
-                st.tex = st.fb = null;
+                st.tex = st.fb = st.preTex = null;
+                st.unpremulOk = undefined;
                 if (this._lmPixi)
                     this._lmPixiTextMiss = true;
                 throw err;

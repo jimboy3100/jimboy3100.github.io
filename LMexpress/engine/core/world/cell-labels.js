@@ -812,67 +812,82 @@ function lmVirusFill(size, mass, mother) {
                 context.globalAlpha = chatBaseAlpha;
             }
         };
+        var _lmMergePool = null;
         /** @this {LmCell} @param {LmCellMarkContext} context */
         this.drawMerge = function (context) {
-            if (this.mergeCanvas && !(this.size <= 40)) {
-                var mergeCanvas = this.mergeCanvas;
-                mergeCanvas.setDrawing(defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
-                mergeCanvas.setFontSize(this.massSize);
-                mergeCanvas.setScale(this.scale);
-                var _mtC = window.MergeTimerController;
-                if (_mtC && _mtC.secondsOn() && this.isPlayerCell && !this.isVirus) {
-                    if (typeof CellTimerTrigger === 'function')
-                        CellTimerTrigger();
-                    /* (window.playerCellsId and its historyMass: written by mergetimer.js only,
-                     * once per accepted update, #266 FX-RENDER-24) */
-                    /* the whole seconds left of the merge timing state (LMexpress/engine/mergetimer.js, armed from
-                     * accepted world updates; the merge rings and sound read the same deadline): null
-                     * while unknown or not counting, also for a multibox unit's cells */
-                    var _mtSec = window.MergeTimerController && typeof window.MergeTimerController.seconds === 'function' ? window.MergeTimerController.seconds(this) : null;
-                    if (_mtSec !== null && _mtSec > 1) {
-                        var customTxt = _mtSec;
-                        /* the seconds as a number: the canvas text calls take its decimal string */
-                        if (this.redrawMerge) {
-                            mergeCanvas.setTxt(((customTxt)));
-                            //this.lastMass = this.mass;
+            if (!this.mergeCanvas || this.size <= 40)
+                return;
+            var _mtC = window.MergeTimerController;
+            if (!_mtC || !_mtC.secondsOn() || !this.isPlayerCell || this.isVirus)
+                return;
+            if (typeof CellTimerTrigger === 'function')
+                CellTimerTrigger();
+            /* (window.playerCellsId and its historyMass: written by mergetimer.js only,
+             * once per accepted update, #266 FX-RENDER-24) */
+            /* the whole seconds left of the merge timing state (LMexpress/engine/mergetimer.js, armed from
+             * accepted world updates; the merge rings and sound read the same deadline): null
+             * while unknown or not counting, also for a multibox unit's cells */
+            var _mtSec = typeof _mtC.seconds === 'function' ? _mtC.seconds(this) : null;
+            if (_mtSec === null || _mtSec <= 1)
+                return;
+            var customTxt = _mtSec;
+            var _dpr3 = window.LM_DPR || 1, _rev = window._lmFontRev || 0;
+            var _mc = defaultSettings.massColor, _mff = defaultSettings.massFontFamily, _mfw = defaultSettings.massFontWeight;
+            var _ms = this.strokeMass, _mss = this.massStrokeSize, _msc = defaultSettings.massStrokeColor;
+            var _fs = this.massSize >= 1 ? this.massSize : 1;
+            var mKey = _rev + '|' + _dpr3 + '|' + _fs + '|' + (_ms ? 1 : 0) + '|' + _mss + '|' + _mc + '|' + _msc + '|' + _mfw + '|' + _mff + '|' + customTxt;
+            if (!_lmMergePool)
+                _lmMergePool = new Map();
+            var data = _lmMergePool.get(mKey);
+            if (data) {
+                _lmMergePool.delete(mKey);
+                _lmMergePool.set(mKey, data);
+            }
+            else {
+                var r = new irenderfromagario();
+                r.setDrawing(_mc, _mff, _mfw, _ms, _mss, _msc);
+                r.setFontSize(_fs);
+                r.setScale(this.scale);
+                if (this.redrawMerge)
+                    r.setTxt(customTxt);
+                data = r.drawTxt(customTxt);
+                if (_lmMergePool.size >= 32) {
+                    var oldest = _lmMergePool.keys().next().value;
+                    if (oldest !== undefined)
+                        _lmMergePool.delete(oldest);
+                }
+                _lmMergePool.set(mKey, data);
+            }
+            var width = ~~(data.width / (this.scale * _dpr3));
+            //console.log(data.width, this.scale, width, this.x - width / 2);
+            var height = ~~(data.height / (this.scale * _dpr3));
+            var textureY = this.margin === 0 ? ~~(this.y + height * 2) : ~~this.y - 4 * this.margin;
+            if (width > 1 && height > 1) {
+                try {
+                    var mx = ~~(this.x - width / 2);
+                    if (this.removed || typeof drawRender === 'undefined' ||
+                        typeof drawRender._lmPixiSuffixLabel !== 'function' ||
+                        !labelPainter._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
+                        if (!this.removed && typeof drawRender !== 'undefined' &&
+                            typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                            drawRender._lmPixiSuffixBarrier(this);
                         }
-                        var data = mergeCanvas.drawTxt(((customTxt)));
-                        var _dpr3 = window.LM_DPR || 1;
-                        var width = ~~(data.width / (this.scale * _dpr3));
-                        //console.log(data.width, this.scale, width, this.x - width / 2);
-                        var height = ~~(data.height / (this.scale * _dpr3));
-                        var textureY = this.margin === 0 ? ~~(this.y + height * 2) : ~~this.y - 4 * this.margin;
-                        if (width > 1 && height > 1) {
-                            try {
-                                var mx = ~~(this.x - width / 2);
-                                if (this.removed || typeof drawRender === 'undefined' ||
-                                    typeof drawRender._lmPixiSuffixLabel !== 'function' ||
-                                    !labelPainter._lmPixiSuffixLabel(this, context, 'merge', data, mx, textureY, width, height)) {
-                                    if (!this.removed && typeof drawRender !== 'undefined' &&
-                                        typeof drawRender._lmPixiSuffixBarrier === 'function') {
-                                        drawRender._lmPixiSuffixBarrier(this);
-                                    }
-                                    context.drawImage(data, mx, textureY, width, height);
-                                }
-                            }
-                            catch (e) { }
-                        }
-                        /* where it went, for canUseWebGLScene (_lmCellMerge) */
-                        var _mgLen = 1;
-                        for (var _mgV = customTxt; _mgV >= 10 && _mgLen < 12; _mgV = ~~(_mgV / 10))
-                            _mgLen++;
-                        this._lmMgW = width;
-                        this._lmMgH = height;
-                        this._lmMgDy = textureY - this.y;
-                        this._lmMgLen = _mgLen;
-                        this._lmMgS = this.size;
-                        this._lmMgZ = drawRender.scale;
-                        this._lmMgF = drawRender._lmGlAge;
+                        context.drawImage(data, mx, textureY, width, height);
                     }
                 }
-                ///
-                //window.counterCell++;
+                catch (e) { }
             }
+            /* where it went, for canUseWebGLScene (_lmCellMerge) */
+            var _mgLen = 1;
+            for (var _mgV = customTxt; _mgV >= 10 && _mgLen < 12; _mgV = ~~(_mgV / 10))
+                _mgLen++;
+            this._lmMgW = width;
+            this._lmMgH = height;
+            this._lmMgDy = textureY - this.y;
+            this._lmMgLen = _mgLen;
+            this._lmMgS = this.size;
+            this._lmMgZ = drawRender.scale;
+            this._lmMgF = drawRender._lmGlAge;
         };
         /** @this {LmCell} @param {LmCellMarkContext} context */
         this.drawMass = function (context) {

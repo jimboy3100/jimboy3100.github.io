@@ -714,6 +714,136 @@
          * UHD (developers/tests/bench.js), against 0.2 ms here. False on a failure: the scratch pair
          * is deleted (the next upload makes both).
          */
+        _lmRawGlUnpremulToTex(gl, holder, fb, dstTex, src, w, h, fullW, fullH) {
+            if ((!this._lmSkinPut || this._lmSkinPutGl !== gl) &&
+                typeof this.initWebGLSkinPut === 'function' && typeof this._lmGlLinkProgram === 'function') {
+                this.initWebGLSkinPut(gl, this._lmGlLinkProgram);
+                this._lmSkinPutGl = gl;
+            }
+            var g = this._lmSkinPut;
+            if (!g || !g.prog || !g.vao || !g.lut || this._lmSkinPutGl !== gl || holder.unpremulOk === false ||
+                typeof gl.useProgram !== 'function' || typeof gl.checkFramebufferStatus !== 'function') {
+                return false;
+            }
+            var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+            var preSet = typeof gl.pixelStorei === 'function';
+            var prevPre = preSet && typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+            var t2 = null, t3 = null;
+            var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+            var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+            var vp = gl.getParameter(gl.VIEWPORT);
+            var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER];
+            var on = [], i = 0;
+            try {
+                var preTex = holder.preTex;
+                var freshPre = !preTex;
+                if (!preTex) {
+                    preTex = gl.createTexture();
+                    if (!preTex)
+                        return false;
+                    holder.preTex = preTex;
+                }
+                gl.activeTexture(gl.TEXTURE3);
+                t3 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                gl.bindTexture(gl.TEXTURE_2D, g.lut);
+                gl.activeTexture(gl.TEXTURE2);
+                t2 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                gl.bindTexture(gl.TEXTURE_2D, preTex);
+                if (freshPre) {
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+                    if (fullW > 0 && fullH > 0) {
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fullW, fullH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    }
+                }
+                if (preSet)
+                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+                if (fullW > 0 && fullH > 0) {
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
+                }
+                else {
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+                    gl.activeTexture(gl.TEXTURE1);
+                    gl.bindTexture(gl.TEXTURE_2D, dstTex);
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                    gl.bindTexture(gl.TEXTURE_2D, null);
+                    gl.activeTexture(gl.TEXTURE2);
+                }
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+                gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dstTex, 0);
+                if (holder.unpremulOk === undefined) {
+                    holder.unpremulOk = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                }
+                if (!holder.unpremulOk) {
+                    if (holder.preTex && typeof gl.deleteTexture === 'function') {
+                        try {
+                            gl.deleteTexture(holder.preTex);
+                        }
+                        catch (e) { }
+                    }
+                    holder.preTex = null;
+                    return false;
+                }
+                for (i = 0; i < caps.length; i++) {
+                    var en = !!gl.isEnabled(caps[i]);
+                    on.push(en);
+                    if (en)
+                        gl.disable(caps[i]);
+                }
+                gl.viewport(0, 0, w, h);
+                gl.useProgram(g.prog);
+                gl.bindVertexArray(g.vao);
+                gl.drawArrays(gl.TRIANGLES, 0, 3);
+                return true;
+            }
+            finally {
+                for (i = 0; i < on.length; i++)
+                    if (on[i]) {
+                        try {
+                            gl.enable(caps[i]);
+                        }
+                        catch (e) { }
+                    }
+                try {
+                    gl.bindVertexArray(vao);
+                }
+                catch (e) { }
+                try {
+                    gl.useProgram(prog);
+                }
+                catch (e) { }
+                if (vp) {
+                    try {
+                        gl.viewport(vp[0], vp[1], vp[2], vp[3]);
+                    }
+                    catch (e) { }
+                }
+                try {
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb);
+                }
+                catch (e) { }
+                try {
+                    gl.activeTexture(gl.TEXTURE2);
+                    gl.bindTexture(gl.TEXTURE_2D, t2);
+                }
+                catch (e) { }
+                try {
+                    gl.activeTexture(gl.TEXTURE3);
+                    gl.bindTexture(gl.TEXTURE_2D, t3);
+                }
+                catch (e) { }
+                if (preSet) {
+                    try {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
+                    }
+                    catch (e) { }
+                }
+                try {
+                    gl.activeTexture(unit);
+                }
+                catch (e) { }
+            }
+        },
         _lmRawGlAtlasPut(gl, a, bank, slot, w, h) {
             var preSet = false, prevPre = false;
             try {
@@ -739,15 +869,25 @@
                 else {
                     gl.bindTexture(gl.TEXTURE_2D, a.upTex);
                 }
-                if (typeof gl.pixelStorei === 'function') {
-                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
-                    preSet = true;
+                var unpremulDone = false;
+                if (!this._lmUpPremul) {
+                    var ah = a.upUnpremul || (a.upUnpremul = { preTex: null, unpremulOk: undefined });
+                    unpremulDone = this._lmRawGlUnpremulToTex(gl, ah, a.upFb, a.upTex, this._textCanvas, w, h, 0, 0);
+                    gl.activeTexture(gl.TEXTURE1);
                 }
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
-                if (preSet) {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
-                    preSet = false;
+                if (!unpremulDone) {
+                    gl.activeTexture(gl.TEXTURE1);
+                    gl.bindTexture(gl.TEXTURE_2D, a.upTex);
+                    if (typeof gl.pixelStorei === 'function') {
+                        prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                        preSet = true;
+                    }
+                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                    if (preSet) {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
+                        preSet = false;
+                    }
                 }
                 gl.bindTexture(gl.TEXTURE_2D, null);
                 /* (no read framebuffer after, as in _lmRawGlAdopt) */
@@ -771,8 +911,17 @@
                             gl.deleteFramebuffer(a.upFb);
                     }
                     catch (e) { }
+                    try {
+                        if (a.upUnpremul && a.upUnpremul.preTex && typeof gl.deleteTexture === 'function')
+                            gl.deleteTexture(a.upUnpremul.preTex);
+                    }
+                    catch (e) { }
                 }
                 a.upTex = a.upFb = null;
+                if (a.upUnpremul) {
+                    a.upUnpremul.preTex = null;
+                    a.upUnpremul.unpremulOk = undefined;
+                }
                 return false;
             }
             finally {
@@ -832,18 +981,27 @@
                     gl.bindTexture(gl.TEXTURE_2D, st.tex);
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 }
-                if (typeof gl.pixelStorei === 'function') {
-                    prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-                    preSet = true;
+                if (!this._lmRawGlUnpremulToTex(gl, st, st.fb, st.tex, st.canvas, st.w, st.y + st.rowH, st.canvas.width, st.canvas.height)) {
+                    gl.activeTexture(gl.TEXTURE1);
+                    gl.bindTexture(gl.TEXTURE_2D, st.tex);
+                    if (typeof gl.pixelStorei === 'function') {
+                        prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                        preSet = true;
+                    }
+                    /* (no read framebuffer after, as in _lmRawGlAdopt) */
+                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
+                    if (preSet) {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
+                        preSet = false;
+                    }
+                    gl.bindTexture(gl.TEXTURE_2D, null);
                 }
-                /* (no read framebuffer after, as in _lmRawGlAdopt) */
-                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
-                if (preSet) {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
-                    preSet = false;
+                else {
+                    gl.activeTexture(gl.TEXTURE1);
+                    gl.bindTexture(gl.TEXTURE_2D, null);
+                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 }
-                gl.bindTexture(gl.TEXTURE_2D, null);
                 // This synchronous copy loop owns unit 1 until finally.
                 // Keep source/destination order; only repeated binds are removed.
                 var boundBank = null;
@@ -881,6 +1039,11 @@
                             gl.deleteFramebuffer(st.fb);
                     }
                     catch (e) { }
+                    try {
+                        if (st.preTex && typeof gl.deleteTexture === 'function')
+                            gl.deleteTexture(st.preTex);
+                    }
+                    catch (e) { }
                 }
                 throw err;
             }
@@ -916,10 +1079,14 @@
                 gl.deleteTexture(atl.upTex);
             if (atl.upFb)
                 gl.deleteFramebuffer(atl.upFb);
+            if (atl.upUnpremul && atl.upUnpremul.preTex)
+                gl.deleteTexture(atl.upUnpremul.preTex);
             if (atl.stage && atl.stage.tex)
                 gl.deleteTexture(atl.stage.tex);
             if (atl.stage && atl.stage.fb)
                 gl.deleteFramebuffer(atl.stage.fb);
+            if (atl.stage && atl.stage.preTex)
+                gl.deleteTexture(atl.stage.preTex);
         },
         /* A label's own texture (_lmPixiTextOwnPut): tex (null: make() gives a new one, from a PixiJS
          * texture source) gets the w x h text, copied on the GPU from the atlas stage (stage: at[2],

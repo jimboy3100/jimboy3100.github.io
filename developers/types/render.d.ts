@@ -621,6 +621,7 @@ interface LmTextAtlas {
     walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<unknown, LmTextEntry>;
     walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<unknown, LmTextEntry>;
     upTex?: WebGLTexture | null; upFb?: WebGLFramebuffer | null;
+    upUnpremul?: { preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined } | null;
     /* the staging canvas of the text pass (_lmTextStageAt); null: no 2D context for it */
     stage?: LmTextStage | null;
 }
@@ -630,6 +631,7 @@ interface LmTextAtlas {
 interface LmTextStage {
     canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
     tex: WebGLTexture | null; fb: WebGLFramebuffer | null;
+    preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined;
     x: number; y: number; rowH: number; w: number; n: number;
     list: { slot: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null; x: number; y: number; w: number; h: number }[];
     cost: number;
@@ -1934,6 +1936,8 @@ interface DrawRender {
     _lmRawGlAdopt(gl: WebGL2RenderingContext, a: LmTextAtlas, e: LmTextEntry, slot: LmAtlasSlot, bank: LmTextAtlasBank): boolean;
     /* _textCanvas (w x h) into slot of bank (null: missing); false: not done */
     _lmRawGlAtlasPut(gl: WebGL2RenderingContext, a: LmTextAtlas, bank: LmTextAtlasBank | null, slot: LmAtlasSlot, w: number, h: number): boolean;
+    /* premultiplied 2D canvas -> unpremultiplied tex via _lmSkinPut LUT draw; false: fallback needed */
+    _lmRawGlUnpremulToTex(gl: WebGL2RenderingContext, holder: { preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined }, fb: WebGLFramebuffer, dstTex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number, fullW: number, fullH: number): boolean;
     /* the stage up once and its labels copied into their slots; throws on a failure */
     _lmRawGlStageCopy(gl: WebGL2RenderingContext, a: LmTextAtlas, st: LmTextStage, list: LmTextStage['list']): void;
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;

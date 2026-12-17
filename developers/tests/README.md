@@ -619,7 +619,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [fblogin](fblogin.ts) | world, moderation | Node | Facebook login on agar.io's own servers (package AUTH-FB-LOGIN). The real engine/master/master-client.js |
 | [generated](generated.ts) | architecture, types, i18n, expanding-land-tools | Node | Generated-artifact guard (owner plan "new 7", 12C: no change to a generated file instead of its |
 | [glbatch](glbatch.ts) | render | Chrome | Cell renderer check in headless Chrome (real GPU when Chrome has one). |
-| [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case |
+| [hooks.test](hooks.test.cts) | hooks | Node | Exercise the remaining Git hooks, explicit preparation and merge behavior in temporary repositories. |
 | [incremental-build](incremental-build.ts) | release only (no feature) | Node | The incremental builds of developers/tools/build-typescript.js and build-node-typescript.js write the same |
 | [legend-legacy](legend-legacy.ts) | legend-legacy | Node | #259 Legend Legacy offline fixtures (synthetic data only, no network): |
 | [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
