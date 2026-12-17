@@ -354,7 +354,7 @@ interface LmDeathRecapApi {
 }
 declare var LMDeathRecap: LmDeathRecapApi;
 /* lmKillerShown: the killer shown by the Game Over card; mass null when not known */
-interface LmKillerShown { nick: string; virus: boolean; mass: number | null; }
+interface LmKillerShown { nick: string; virus: boolean; mass: number | null; cellId?: number | undefined; }
 
 /* a player profile (map-settings.js `profiles`, ogarioPlayerProfiles) */
 interface LmPlayerProfile { nick: string; clanTag: string; skinURL: string; color: string; }

@@ -9608,7 +9608,7 @@ groups.on() && (function followPassesToEater(): void {
     interface FLm {
         play: boolean; isFreeSpectate: boolean; _connectSeq: number; cells: FCell[]; indexedCells: Record<number, FCell>; ghostCells: unknown[];
         viewXTrue: number; viewYTrue: number; _lmSpecCell: FRec | null;
-        _lmSpecCellPos(): FRec | null; _lmSpecCellEaten(eaterRawID: number, eaterID: FCell, victimID: FCell): void; _lmSpecCellOf(c: FCell): FRec;
+        _lmSpecCellPos(): FRec | null; _lmSpecCellEaten(eaterRawID: number, eaterID: FCell, victimID: FCell): void; _lmSpecCellOf(c: FCell): FRec; _lmWatchKiller(): boolean;
     }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
@@ -9836,6 +9836,45 @@ groups.on() && (function followPassesToEater(): void {
             b37Ok && b38Ok && chOk && accOk,
             JSON.stringify([b37Ok, b38Ok, chOk, accOk, pBack37, p38, pCh, pAcc]));
     }
+    /* The previous fix accidentally made the Game Over action Expanding Land-only.
+     * Exercise the actual eat record, shared display rule, and rendered-card gate. */
+    {
+        const wsrc = sourceAst.symbols(rd('LMexpress/engine/core/world/agar-world-updates.js'), 'agar-world-updates.js');
+        const msrc = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+        const rsrc = rd('LMexpress/engine/core/ui/match-results.js');
+        const gate = /var _lmKWatch = ([\s\S]*?);/.exec(rsrc);
+        if (!gate) throw Error('Watch killer gate missing');
+        const watch = new Function('_lmK','_lmKS','return !!(' + gate[1] + ');') as (k:unknown,s:unknown)=>boolean;
+        const victim = {id: 11, size: 78, isPlayerCell: true}, enemy = {id: 21, size: 111, x: 200, y: 300, targetNick: '', _lmCanonId: 17};
+        type K = { nick:string; mass:number; virus:boolean; cellId?:number; finalEat?:boolean; server?:boolean; at:number; seq?:number; life?:number };
+        const lm = {play:true,_connectSeq:3,_lmLife:8,playerCells:[victim],playerCellIDs:[11],_playerCellIDSet:new Set([11]),indexedCells:{11:victim,21:enemy},_lmKiller:null as K|null};
+        const dr = {killer:()=>({nick:'Earlier',virus:false,exact:true})};
+        const win = {legendmod:lm,spects:[],LMEvents:{_has:()=>false},_lmDROn:false,LMDeathRecap:dr};
+        const eat = (new Function('window','legendmod','defaultmapsettings','return ({' + wsrc.symbol('_lmWuEatEvents') + '})._lmWuEatEvents;') as (...a:unknown[])=>Function)(win,lm,{});
+        const show = (new Function('window','legendmod','LMDeathRecap',msrc.symbol('lmKillerShown')+';return lmKillerShown;') as (...a:unknown[])=>(()=>K|null))(win,lm,dr);
+        eat.call(lm,21,enemy,11,victim,true,78);
+        const exact = lm._lmKiller, raw = show();
+        const local = !!exact?.finalEat && raw?.cellId===21 && raw.nick==='' && watch(exact,raw);
+        win._lmDROn=true;
+        const recap = show(), recapAgrees = recap?.cellId===21 && recap.nick==='' && watch(exact,recap);
+        lm._connectSeq++; const stale=!watch(exact,show());lm._connectSeq--;
+        lm._lmLife++; const oldLife=!watch(exact,show());lm._lmLife--;
+        lm.playerCellIDs.push(12);lm._playerCellIDSet.add(12);lm._lmKiller=null;
+        eat.call(lm,21,enemy,11,victim,true,78);
+        const pending = lm._lmKiller as K|null, pendingHidden=!!pending&&!pending.finalEat&&!watch(pending,show());
+        lm.playerCellIDs.pop();lm._playerCellIDSet.delete(12);lm._lmKiller=null;
+        eat.call(lm,21,{...enemy,isPlayerCellMulti:true},11,victim,true,78);
+        const ownHidden = !lm._lmKiller&&!watch(lm._lmKiller,show());
+        lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),cellId:31,seq:3};
+        const server = watch(lm._lmKiller,show());
+        lm._lmKiller={nick:'Virus',mass:100,virus:true,server:true,at:Date.now(),cellId:31,seq:3};
+        const virus = !watch(lm._lmKiller,show());
+        lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),seq:3};
+        const missing = !watch(lm._lmKiller,show());
+        check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved',
+            local&&recapAgrees&&stale&&oldLife&&pendingHidden&&ownHidden&&server&&virus&&missing,
+            JSON.stringify({local,recapAgrees,stale,oldLife,pendingHidden,ownHidden,server,virus,missing}));
+    }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
         const b02Proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
@@ -9869,7 +9908,33 @@ groups.on() && (function followPassesToEater(): void {
         put(L, { id: 21, nick: '', targetNick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
         check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
-            started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+            started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+    }
+    {
+        type ExactLm = FLm & { _lmWatchKiller(): boolean; _lmKiller: unknown; isSpectateEnabled: boolean };
+        const L: ExactLm = Object.assign(mk(), { _lmKiller: null as unknown, isSpectateEnabled: true, sendSpectate() { return true; }, sendFreeSpectate() { return true; } });
+        const actual = put(L, { id: 21, nick: '', color: '#0f0', x: 200, y: 300, size: 200, _lmCanonId: 171 });
+        put(L, { id: 22, nick: '', color: '#0f0', x: 350, y: 400, size: 200 });
+        L._lmKiller = { nick: '', mass: 400, cellId: 21, cellRef: actual, canonId: 171, at: Date.now(), seq: 1, finalEat: true, coordRev: 0, x: 200, y: 300 };
+        const started = L._lmWatchKiller();
+        const p = L._lmSpecCellPos(), first = p?.x === 200 && p.y === 300 && p.id === 21;
+        actual.x = 240; actual.y = 340; actual.size = 95;
+        put(L, { id: 23, nick: '', color: '#0f0', x: 245, y: 345, size: 180 });
+        const moved = L._lmSpecCellPos(), exact = moved?.x === 240 && moved.y === 340;
+        actual.removed = true;
+        const impostor = put(L, { id: 21, nick: '', color: '#0f0', x: 8000, y: 9000, size: 95 });
+        L.ghostCells = [{ nick: '', x: 7000, y: 7000, mass: 100 }];
+        const lost = L._lmSpecCellPos(), held = lost?.x === 240 && lost.y === 340;
+        const twin = put(L, { id: 24, nick: '', color: '#0f0', x: 260, y: 360, size: 95, _lmCanonId: 171 });
+        const recovered = L._lmSpecCellPos(), canonical = recovered?.x === 260 && recovered.y === 360;
+        L._lmSpecCellEaten(impostor.id, impostor, twin);
+        const ended = L._lmSpecCell === null;
+        twin.removed = true; L._lmKiller = { nick: '', mass: 400, cellId: 21, cellRef: actual, canonId: 171, at: Date.now(), seq: 1, finalEat: true, coordRev: 0, x: 200, y: 300 };
+        const restart = L._lmWatchKiller(), lostAtClick = L._lmSpecCellPos();
+        const clickHeld = restart && lostAtClick?.x === 200 && lostAtClick.y === 300;
+        check('Watch killer exact enemy: follows actual unnamed cell even after shrink, rejects identical-name split and reused raw ID, holds verified place instead of ghost, accepts canonical twin and stops on its eat',
+            started && first && exact && held && canonical && ended && clickHeld,
+            JSON.stringify({ started, first, exact, held, canonical, ended, clickHeld }));
     }
     /* #146 LM-B52 (pass 14a): Watch killer follows only when free spectate really started, on the connection
      * and death the killer is of (a menu callback that connected again leaves him) */
