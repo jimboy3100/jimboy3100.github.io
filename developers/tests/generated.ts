@@ -180,6 +180,12 @@ check('native TS manifest and registry agree', nativeEntries.length === (hasNati
 /* without a merge base the changed list leaves out the branch commits: run every generator instead */
 const observed = all ? null : changedFiles(ROOT, base);
 const changed = observed && !observed.fallback ? observed : null;
+/* Synthetic checker tests exercise the tools, not game code. Run them on
+ * changes to the checker, its configuration/toolchain or this test, and
+ * always on a full release check. Actual generated-file checks still run. */
+const checkerFixtures = changed === null || changed.some(p =>
+    /^(?:developers\/tools\/|developers\/tests\/(?:generated\.[cm]?[jt]s|lib\/)|developers\/tsconfig|developers\/types\/|developers\/package(?:-lock)?\.json|developers\/tests\/fixtures\/generated\.json)/.test(p));
+if (!checkerFixtures) console.log('-    synthetic TypeScript checker fixtures: tooling unchanged (full run: --all)');
 if (observed && observed.fallback) console.log('-    no merge base with ' + base + ': every generator runs');
 const safeRel = (p: string): boolean => !!p && !p.includes('\\') && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p) &&
     p.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
@@ -299,6 +305,20 @@ for (const { owner: g } of runs) {
     group.set(commandKey(g.check), [script, ...g.check.slice(1)]);
     groups.set(script, group);
 }
+/* Classic --check compares allProducts, including the complete source index
+ * and TS maps. When both commands are scheduled the separate source-only
+ * comparison is redundant; keep one real check and report its result for
+ * both owners. If only source knowledge is affected, keep its own command. */
+const aliases = new Map<string, string>();
+const classicScript = path.join(ROOT, 'developers/tools/build-typescript.js');
+const classicGroup = groups.get(classicScript);
+const classicKey = commandKey(['developers/tools/build-typescript.js', '--check']);
+const sourceKey = commandKey(['developers/tools/build-typescript.js', '--check-source-knowledge']);
+if (classicGroup?.has(classicKey) && classicGroup.has(sourceKey)) {
+    classicGroup.delete(sourceKey);
+    aliases.set(sourceKey, classicKey);
+    console.log('-    source knowledge comparison covered by classic --check');
+}
 const jobsAt = argv.indexOf('--jobs');
 const requested = jobsAt === -1 ? Math.min(2, os.availableParallelism()) : Number(argv[jobsAt + 1]);
 if (!Number.isInteger(requested) || requested < 1 || requested > 4) throw Error('--jobs must be an integer from 1 to 4');
@@ -306,7 +326,7 @@ console.log('generated compare: ' + [...groups.values()].reduce((n, g) => n + g.
 await nodeRun.pool([...groups.values()], requested, async group => {
     for (const [key, command] of group) {
         const t = Date.now();
-        const r = await nodeRun.runNode(command, { cwd: ROOT, timeout: 120000 });
+        const r = await nodeRun.runNode(command, { cwd: ROOT, timeout: 120000, env: all ? { ...process.env, LM_FULL_GENERATION_CHECK: '1' } : process.env });
         const said = ((r.stdout || '') + (r.stderr || '') + (r.error ? '\n' + r.error.message : '')).trim().split('\n').slice(-3).join(' / ');
         compared.set(key, { status: r.error ? null : r.status, said, ms: Date.now() - t });
     }
@@ -314,7 +334,7 @@ await nodeRun.pool([...groups.values()], requested, async group => {
 const reported = new Set<string>();
 for (const { owner: g, hit, reason } of runs) {
     if (!g.check?.length || !runnable.has(g)) continue;
-    const key = commandKey(g.check), res = compared.get(key);
+    const originalKey = commandKey(g.check), key = aliases.get(originalKey) || originalKey, res = compared.get(key);
     if (!res) throw Error('Missing compare result: ' + g.id);
     const reused = reported.has(key);
     reported.add(key);
@@ -983,19 +1003,19 @@ function assertWindowIndexContracts(): void {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
-try {
+if (checkerFixtures) try {
     assertWindowIndexContracts();
     check('Window index contracts pass (no string index on Window or globalThis in any tsconfig; an injected one fails)', true);
 } catch (err: unknown) {
     check('Window index contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (checkerFixtures) try {
     assertAnyFlowContracts();
     check('any-flow counter contracts pass (Window / Lm* any index / any receiver, a rise names its file)', true);
 } catch (err: unknown) {
     check('any-flow counter contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (checkerFixtures) try {
     assertBrowserConfigContracts();
     check('browser compiler configuration audit contracts pass', true);
 } catch (err: unknown) {

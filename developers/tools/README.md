@@ -73,7 +73,13 @@ verifies the declarations against published JavaScript.
 Generated compare-only commands run with two workers by default (or one on a single-CPU host).
 Use `node developers/tests/generated.js --base HEAD --jobs 1` for serial diagnostics. Identical
 commands run once; commands for the same generator are serial to avoid cache contention. No
-checks are disabled. The core bundler leaves byte-identical files untouched, retaining the shared
+generated-output checks are disabled. Synthetic TypeScript checker fixtures run when checker,
+configuration or toolchain inputs change, and on `generated.js --all`. Classic output comparison
+also covers the source index and TS maps, so the guard does not run that comparison twice.
+The core bundler caches verified pre-revision bundle bytes by ordered source content and toolchain
+in `developers/.cache/core-bundles/`. Every run still plans cuts and compares or writes the complete
+final bundle and map set. `build-core-bundle.js --check --all` and `generated.js --all` bypass that
+cache. Missing or corrupt entries are rebuilt. The core bundler leaves byte-identical files untouched, retaining the shared
 build revision and map validation. Full release checks and Git hooks remain independent.
 
 ## Incremental builds and merges

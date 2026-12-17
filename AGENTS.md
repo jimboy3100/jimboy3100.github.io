@@ -158,6 +158,13 @@ If an unusual generator requires manual work, follow its registry fix command. T
 `--write`, `--check`, `typecheck.js` and full release gate remain available for independent
 verification; never bypass a failed check.
 
+Verification latency is an engineering constraint. Aim for single-digit seconds for trivial edits
+and 5?15 seconds for ordinary warm development feedback where feasible. Select focused checks,
+measure actual wall time, and avoid repeated compilation or unrelated tests. Remove obsolete tests
+or merge duplicate fixtures only when their original coverage is obsolete or demonstrably retained;
+never remove meaningful regression or security coverage merely to make a run faster. Full release
+checks remain independent. Report remaining bottlenecks rather than treating 30?60 seconds as a final target.
+
 | Area | Tests |
 | --- | --- |
 | Multibox, Full Map, spectators | [multibox README](LMexpress/engine/core/multibox/README.md#verification) |
