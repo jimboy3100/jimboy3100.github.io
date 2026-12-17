@@ -426,6 +426,10 @@
             (k.server || (k.finalEat && k.seq === (lm._connectSeq || 0) && k.life === (lm._lmLife || 0)))) {
             return { nick: String(k.nick || ''), virus: !!k.virus, exact: true };
         }
+        // P1 has the protocol death evidence above; a previous attacker must
+        // never be relabelled as its final killer. Keep the existing per-unit recap
+        // inference only for the separately tracked multibox units.
+        if (trackSlot <= 1) return null;
         /* find the eaten event with the LARGEST mass in the 2-second death window,
            not just the most recent one (which could be a tiny pellet eaten after the lethal blow) */
         var since = lastAlive - 2000, bestEat = null, bestA = 0;

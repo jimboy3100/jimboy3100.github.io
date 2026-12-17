@@ -9846,7 +9846,7 @@ groups.on() && (function followPassesToEater(): void {
         if (!gate) throw Error('Watch killer gate missing');
         const watch = new Function('_lmK','_lmKS','return !!(' + gate[1] + ');') as (k:unknown,s:unknown)=>boolean;
         const victim = {id: 11, size: 78, isPlayerCell: true}, enemy = {id: 21, size: 111, x: 200, y: 300, targetNick: '', _lmCanonId: 17};
-        type K = { nick:string; mass:number; virus:boolean; cellId?:number; finalEat?:boolean; server?:boolean; at:number; seq?:number; life?:number };
+        type K = { nick:string; mass:number; virus:boolean; cellId?:number; finalEat?:boolean; server?:boolean; at:number; seq?:number; life?:number; cellRef?:object; coordRev?:number; x?:number; y?:number };
         const lm = {play:true,_connectSeq:3,_lmLife:8,playerCells:[victim],playerCellIDs:[11],_playerCellIDSet:new Set([11]),indexedCells:{11:victim,21:enemy},_lmKiller:null as K|null};
         const dr = {killer:()=>({nick:'Earlier',virus:false,exact:true})};
         const win = {legendmod:lm,spects:[],LMEvents:{_has:()=>false},_lmDROn:false,LMDeathRecap:dr};
@@ -9857,6 +9857,9 @@ groups.on() && (function followPassesToEater(): void {
         const local = !!exact?.finalEat && raw?.cellId===21 && raw.nick==='' && watch(exact,raw);
         win._lmDROn=true;
         const recap = show(), recapAgrees = recap?.cellId===21 && recap.nick==='' && watch(exact,recap);
+        eat.call(lm,22,undefined,11,victim,true,78);
+        const unknownFinal=show()===null && !watch(lm._lmKiller,show());
+        eat.call(lm,21,enemy,11,victim,true,78);
         lm._connectSeq++; const stale=!watch(exact,show());lm._connectSeq--;
         lm._lmLife++; const oldLife=!watch(exact,show());lm._lmLife--;
         lm.playerCellIDs.push(12);lm._playerCellIDSet.add(12);lm._lmKiller=null;
@@ -9866,14 +9869,16 @@ groups.on() && (function followPassesToEater(): void {
         eat.call(lm,21,{...enemy,isPlayerCellMulti:true},11,victim,true,78);
         const ownHidden = !lm._lmKiller&&!watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),cellId:31,seq:3};
+        const serverUnobserved = show()?.nick==='Server' && !watch(lm._lmKiller,show());
+        lm._lmKiller={...lm._lmKiller,cellRef:enemy,coordRev:0,x:200,y:300};
         const server = watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Virus',mass:100,virus:true,server:true,at:Date.now(),cellId:31,seq:3};
         const virus = !watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),seq:3};
         const missing = !watch(lm._lmKiller,show());
         check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved',
-            local&&recapAgrees&&stale&&oldLife&&pendingHidden&&ownHidden&&server&&virus&&missing,
-            JSON.stringify({local,recapAgrees,stale,oldLife,pendingHidden,ownHidden,server,virus,missing}));
+            local&&recapAgrees&&unknownFinal&&stale&&oldLife&&pendingHidden&&ownHidden&&serverUnobserved&&server&&virus&&missing,
+            JSON.stringify({local,recapAgrees,unknownFinal,stale,oldLife,pendingHidden,ownHidden,serverUnobserved,server,virus,missing}));
     }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
@@ -9890,6 +9895,9 @@ groups.on() && (function followPassesToEater(): void {
             sendSpectate() { }, sendFreeSpectate() { this.isFreeSpectate = true; }
         }) as FLm & { _lmKiller: { nick: string; mass: number; cellId: number; at: number }; isSpectateEnabled: boolean; ghostCells: { nick: string; x: number; y: number; mass?: number }[]; _lmWatchKiller(): boolean };
         put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
+        const unobservedRejected = !L._lmWatchKiller() && !L._lmSpecCell;
+        const actualK = { id:21, nick:'K', color:'#0f0', x:0, y:0, size:100 };
+        Object.assign(L._lmKiller,{server:true,cellRef:actualK,coordRev:0,x:0,y:0});
         const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
         const initAt = L._lmSpecCell ? L._lmSpecCell.at : 0;
         const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
@@ -9906,9 +9914,12 @@ groups.on() && (function followPassesToEater(): void {
         L._lmWatchKiller();
         L.cells = L.cells.filter(c => c.id !== 21); delete L.indexedCells[21];
         put(L, { id: 21, nick: '', targetNick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        const rejectedSameName = L._lmSpecCellPos()?.x===0;
+        const observed=Object.assign(actualK,{x:300,y:200});
+        L.indexedCells[21]=observed; L.cells=[observed];
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
         check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
-            started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+            unobservedRejected && rejectedSameName && started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
     {
         type ExactLm = FLm & { _lmWatchKiller(): boolean; _lmKiller: unknown; isSpectateEnabled: boolean };
@@ -9949,7 +9960,7 @@ groups.on() && (function followPassesToEater(): void {
                 () => false, () => -1, { info() { } }, () => '', win, () => 1, app, () => ({ is: () => true }));
             L = Object.assign(Object.create(proto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
-                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now(), server:true, cellRef:{id:21}, coordRev:0,x:0,y:0 },
                 sendSpectate() { sends.push('1'); },
                 sendFreeSpectate(this: WkLm) { sends.push('18@' + this._connectSeq); if (!freeOk) return false; this.isFreeSpectate = true; return true; }
             }) as WkLm;
@@ -9986,7 +9997,7 @@ groups.on() && (function followPassesToEater(): void {
             curLm = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [icRep], indexedCells: { 50: icOrig },
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server:true, cellRef:icOrig, coordRev:0,x:400,y:400 },
                 sendSpectate() { return true; }, sendFreeSpectate(this: WkLm) { this.isFreeSpectate = true; return true; }
             }) as WkLm;
             const repWk = curLm._lmWatchKiller();
@@ -9996,7 +10007,7 @@ groups.on() && (function followPassesToEater(): void {
             const worldRefuse = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _isWorldSpectating: true, _connectSeq: 1, cells: [], indexedCells: {},
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server:true, cellRef:icOrig, coordRev:0,x:400,y:400 },
                 sendSpectate() { return false; }, sendFreeSpectate() { freeCalled++; return true; }
             }) as WkLm & { _lmSpecFree(): boolean };
             const wkWorldBlocked = worldRefuse._lmWatchKiller() === false && worldRefuse._lmSpecFree() === false && freeCalled === 0;

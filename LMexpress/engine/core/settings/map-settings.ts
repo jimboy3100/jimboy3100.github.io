@@ -1258,11 +1258,9 @@ function lmRenameOldHotkeys(map: Record<string, unknown> | null | undefined): bo
     }
     return changed;
 }
-/* The killer shown by the Game Over card ("Eaten by") and kept in the match history: while the
- * death recap records eats (_lmDROn), its rule (deathrecap.js killerNow: the server's
- * report or a confirmed final own-cell eat, else who took the most mass in the last 2 s).
- * The card and recap agree; only a verified exact record supplies a watchable cell id.
- * A recap nickname by itself is never an identity. */
+/* The Game Over card and match history name only a confirmed final eater or
+ * the server's explicit death report. An earlier attacker is not a confirmed killer.
+ * Following additionally requires a witnessed cell incarnation and finite death position. */
 /** @param {number} [now] @returns {LmKillerShown | null} */
 function lmKillerShown(now?: number): LmKillerShown | null {
     now = now || Date.now();
@@ -1273,15 +1271,11 @@ function lmKillerShown(now?: number): LmKillerShown | null {
     /* Agar.io's exact final eat and Expanding Land's server report both have an
      * authoritative cell id; don't promote a recap/name match to a follow target. */
     if (k && (k.server || (k.finalEat && k.seq === (lm._connectSeq || 0) && k.life === (lm._lmLife || 0)))) {
-        return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0, cellId: k.virus ? undefined : k.cellId };
+        var watchable = !k.virus && !!k.cellRef && k.coordRev === (lm._lmCoordRev || 0) &&
+            Number.isFinite(k.x) && Number.isFinite(k.y);
+        return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0, cellId: watchable ? k.cellId : undefined };
     }
-    var r = null;
-    try { r = window._lmDROn && window.LMDeathRecap && typeof LMDeathRecap.killer === 'function' ? LMDeathRecap.killer() : null; } catch (e) { r = null; }
-    if (r && r.exact) {
-        var same = !!(k && !!k.virus === !!r.virus && (r.virus || String(k.nick || '') === String(r.nick || '')));
-        return { nick: String(r.nick || ''), virus: !!r.virus, mass: same && k ? Number(k.mass) || 0 : null };
-    }
-    return k ? { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0 } : null;
+    return null;
 }
 /* S5: one place announces gameplay setting changes. Every path that changes one (switch,
  * slider, text box, select, hotkey toggle, preset, gamepad, import of a part) saves
