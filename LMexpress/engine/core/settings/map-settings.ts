@@ -1260,16 +1260,21 @@ function lmRenameOldHotkeys(map: Record<string, unknown> | null | undefined): bo
 }
 /* The killer shown by the Game Over card ("Eaten by") and kept in the match history: while the
  * death recap records eats (_lmDROn), its rule (deathrecap.js killerNow: the server's
- * report, else who took the most mass in the last 2 s), so the card row and the recap's death step
- * name the same player; else legendmod._lmKiller (at most 15 s old). The mass
- * is the eater's, known only for _lmKiller's player. "Watch killer" keeps _lmKiller.cellId. */
+ * report or a confirmed final own-cell eat, else who took the most mass in the last 2 s).
+ * The card and recap agree; only a verified exact record supplies a watchable cell id.
+ * A recap nickname by itself is never an identity. */
 /** @param {number} [now] @returns {LmKillerShown | null} */
 function lmKillerShown(now?: number): LmKillerShown | null {
     now = now || Date.now();
-    var k = window.legendmod && legendmod._lmKiller;
-    if (!(k && now - (k.at || 0) < 15000)) k = null;
-    /* The server's exact death report is also the Watch killer identity. */
-    if (k && k.server) return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0 };
+    var lm = window.legendmod, k = lm && lm._lmKiller;
+    if (!(k && now >= (k.at || 0) && now - (k.at || 0) < 15000 &&
+        (k.seq === undefined || k.seq === (lm._connectSeq || 0)) &&
+        (k.life === undefined || k.life === (lm._lmLife || 0)))) k = null;
+    /* Agar.io's exact final eat and Expanding Land's server report both have an
+     * authoritative cell id; don't promote a recap/name match to a follow target. */
+    if (k && (k.server || (k.finalEat && k.seq === (lm._connectSeq || 0) && k.life === (lm._lmLife || 0)))) {
+        return { nick: String(k.nick || ''), virus: !!k.virus, mass: Number(k.mass) || 0, cellId: k.virus ? undefined : k.cellId };
+    }
     var r = null;
     try { r = window._lmDROn && window.LMDeathRecap && typeof LMDeathRecap.killer === 'function' ? LMDeathRecap.killer() : null; } catch (e) { r = null; }
     if (r && r.exact) {
