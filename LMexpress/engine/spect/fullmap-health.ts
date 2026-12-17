@@ -44,7 +44,8 @@ window.lmFullMapHealth = function (): LmFullMapHealth {
     if (plan && LM && typeof LM._lmSpecLocal === 'function' && LM._lmSpecLocal()) h.reason = 'replay or Practice (no game server)';
     else if (plan && LM && typeof LM._lmFullMapModeOff === 'function' && LM._lmFullMapModeOff()) h.reason = 'Teams / Battle Royale';
     /* A1: the grid held closed on a private server, the mode kept (LM._lmSpecReconcile) */
-    else if (plan && LM && !LM.integrity) h.reason = 'private server (opens again on agar.io)';
+    else if (plan && LM && (!LM.integrity || LM.serverType === 'sigmally' || LM.serverType === 'senpa' ||
+        LM.serverType === 'raga' || LM.serverType === 'deltio' || (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)))) h.reason = 'private server (opens again on agar.io)';
     else if (plan && LM && LM.integrity && LM._lmFullMapCrowd !== false) {
         h.crowd = LM._lmFullMapCrowd === true;
         h.reason = h.crowd ? 'more than ' + LM_FULLMAP_MAX_PLAYERS + ' players (opens again at ' + LM_FULLMAP_REOPEN_PLAYERS + ' or fewer)' : 'waiting for the player count';
@@ -93,7 +94,7 @@ window.lmFullMapRetry = function (): number {
     var LM = window.legendmod, mode = window.lmSpecMode;
     if (!LM || (mode !== 'full' && mode !== 'ingame')) return 0;
     if (LM._lmSpecLocal() || LM.serverType === 'sigmally' ||
-        LM.serverType === 'senpa' || LM.serverType === 'raga' ||
+        LM.serverType === 'senpa' || LM.serverType === 'raga' || LM.serverType === 'deltio' ||
         (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)) ||
         !LM.isSocketOpen() || !LM._lmConnIs('live')) return 0;
     if (mode === 'full' && (LM._lmFullMapModeOff() || !LM.integrity ||

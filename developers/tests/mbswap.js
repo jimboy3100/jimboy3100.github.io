@@ -3643,9 +3643,44 @@ if (groups.on()) {
     lm._lmFullMapModeOff = () => false;
     lm._lmLbSeq = 2;
     const stale = status().state === 'pending';
+    lm._lmLbSeq = 3;
+    const unavailable = ['sigmally', 'senpa', 'raga', 'deltio'].every(provider => {
+        lm.serverType = provider;
+        return status().state === 'unavailable';
+    });
+    lm.serverType = 'agario';
+    const restored = status().state === 'active';
+    check('#305 unsupported provider status matches existing spectator refusal even with stale integrity', unavailable && restored);
     w.lmSpecMode = 'off';
     const off = status().state === 'off';
     check('#305 status rejects moving/duplicate/invalid/missing rows and incomplete contributions; preserves unavailable and pending status', normal && incomplete && restricted && stale && off);
+}
+/* #305: health reason and manual refusal agree for unsupported providers, even with stale integrity. */
+if (groups.on()) {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'fullmap-health.js'), 'utf8');
+    let attempts = 0;
+    const lm = { serverType: 'agario', integrity: true, _lmSpecLocal: () => false, _lmFullMapModeOff: () => false,
+        isSocketOpen: () => true, _lmConnIs: () => true, _lmLbSeq: 1, _connectSeq: 1, _lmFullMapCrowd: false,
+        mapOffsetFixed: true, _lmFullMapMissing: () => false };
+    const failed = { player: false, tile: 0, socket: null, _lmTileState: 'failed', _reconnectAttempts: 8,
+        _lmRetryPassiveConnect: () => { attempts++; return false; } };
+    const w = { legendmod: lm, lmSpecMode: 'full', spects: [failed], _lmIsRoomUrl: () => false };
+    const fc = vm.createContext({ window: w, Date, performance: { now: () => 1 }, lmFullMapTilePlan: () => ({ tiles: [0] }),
+        Spect: { _lmTileGroupScope: () => { }, _lmTileGroup: { at: 0, since: 0, holdAt: 0 } } });
+    vm.runInContext(src, fc);
+    const health = w['lmFullMapHealth'];
+    const retry = w['lmFullMapRetry'];
+    const allRefused = ['sigmally', 'senpa', 'raga', 'deltio'].every(provider => {
+        lm.serverType = provider;
+        w['lmSpecMode'] = 'full';
+        return health().reason.indexOf('private server') === 0 && retry() === 0 && attempts === 0 && failed._reconnectAttempts === 8;
+    });
+    lm.serverType = 'deltio';
+    w['lmSpecMode'] = 'ingame';
+    const ordinary = { ...failed, tile: null };
+    w['spects'] = [ordinary];
+    const refusedOrdinary = retry() === 0 && attempts === 0 && ordinary._reconnectAttempts === 8;
+    check('#305 diagnostic and manual retry refusal stay consistent for unsupported providers', allRefused && refusedOrdinary);
 }
 /* #137 gap 2, follow views: the real LM._lmFollowSync / _lmFollowWhere of spectator/spect-controller.js
  * with the real lmFollowPlan of spect/viewport-plan.js. Where Full Map is refused (Teams; a crowded

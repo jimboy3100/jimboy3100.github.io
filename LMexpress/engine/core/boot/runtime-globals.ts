@@ -381,6 +381,7 @@ function lmFullMapStatus(): { key: string, args: number[], state: 'off' | 'pendi
         return { key: 'pkg.fmg4w.fullMapModeOff', args: [], state: 'unavailable' };
     }
     if (!lm.integrity || lm.serverType === 'sigmally' || lm.serverType === 'senpa' ||
+        lm.serverType === 'raga' || lm.serverType === 'deltio' ||
         (window._lmIsRoomUrl && window._lmIsRoomUrl(lm.ws))) {
         return { key: 'game2.spPrivateNoFull', args: [], state: 'unavailable' };
     }

@@ -46,7 +46,8 @@ window.lmFullMapHealth = function () {
     else if (plan && LM && typeof LM._lmFullMapModeOff === 'function' && LM._lmFullMapModeOff())
         h.reason = 'Teams / Battle Royale';
     /* A1: the grid held closed on a private server, the mode kept (LM._lmSpecReconcile) */
-    else if (plan && LM && !LM.integrity)
+    else if (plan && LM && (!LM.integrity || LM.serverType === 'sigmally' || LM.serverType === 'senpa' ||
+        LM.serverType === 'raga' || LM.serverType === 'deltio' || (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws))))
         h.reason = 'private server (opens again on agar.io)';
     else if (plan && LM && LM.integrity && LM._lmFullMapCrowd !== false) {
         h.crowd = LM._lmFullMapCrowd === true;
@@ -106,7 +107,7 @@ window.lmFullMapRetry = function () {
     if (!LM || (mode !== 'full' && mode !== 'ingame'))
         return 0;
     if (LM._lmSpecLocal() || LM.serverType === 'sigmally' ||
-        LM.serverType === 'senpa' || LM.serverType === 'raga' ||
+        LM.serverType === 'senpa' || LM.serverType === 'raga' || LM.serverType === 'deltio' ||
         (window._lmIsRoomUrl && window._lmIsRoomUrl(LM.ws)) ||
         !LM.isSocketOpen() || !LM._lmConnIs('live'))
         return 0;
