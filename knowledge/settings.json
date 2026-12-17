@@ -646,7 +646,7 @@
       "default": false
     },
     "cellStrokePlayer": {
-      "label": "Own cell outline (colour: Player 1 ring color in Themes)",
+      "label": "Own cell outline (colour: active player ring colour in Themes)",
       "owner": "cells",
       "default": false
     },

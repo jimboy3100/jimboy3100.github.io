@@ -4343,7 +4343,7 @@
 "settings.mbMultiSplitRange": "Multibox split ranges",
 "settings.mbMultiCursorTracking": "Multibox cursor lines",
 "settings.spawnWaveEffect": "Spawn wave effect",
-"settings.cellStrokePlayer": "Own cell outline (colour: Player 1 ring color in Themes)",
+"settings.cellStrokePlayer": "Own cell outline (colour: active player ring colour in Themes)",
 "settings.customBgSectorsSymbol": "Custom sector symbol",
 "settings.fakeDetector": "Fake / nick-switch detector",
 "settings.settingsAutoSync": "Cross-domain settings sync",

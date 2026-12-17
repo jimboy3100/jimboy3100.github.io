@@ -370,29 +370,17 @@ var _lmMbRingOut: { player: PlayerSlotId | 0, color: string, width: number } = {
  * @param {number} scale
  * @returns {LmMbRing | null} */
 function lmMultiboxRing(cell: LmCell, radius: number, scale: number): LmMbRing | null {
-    var LM = window.legendmod;
-    var mbOn = !!(LM && LM.multiBoxPlayerExists && (typeof lmMbLiving !== 'function' || lmMbLiving() > 1));
-    var ownOutline = !!defaultmapsettings.cellStrokePlayer;
-    if (!mbOn && !ownOutline) return null;
+    if (!defaultmapsettings.cellStrokePlayer) return null;
     if (!(radius > 0) || !Number.isFinite(radius)) return null;
     var player = lmMultiboxRingPlayer(cell);
-    if (!player) return null;
-    if (mbOn && player === lmMultiboxControlledPlayer()) {
-        var ringPct = Number(defaultSettings.mbRingWidth) || LM_MB_RING_SIZE;
-        var width = radius * ringPct / 100;
-        if (scale > 0) width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
-        _lmMbRingOut.player = player;
-        _lmMbRingOut.color = lmMbSlotColor(player);
-        _lmMbRingOut.width = Math.min(width, radius);
-        return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ ((_lmMbRingOut) as LmMbRing);
-    }
-    if (!ownOutline) return null;
-    var outWidth = Math.max(4, Math.min(8, radius * 0.06));
-    if (scale > 0) outWidth = Math.max(outWidth, 3 / scale);
+    if (!player || player !== lmMultiboxControlledPlayer()) return null;
+    var ringPct = Number(defaultSettings.mbRingWidth) || LM_MB_RING_SIZE;
+    var width = radius * ringPct / 100;
+    if (scale > 0) width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
     _lmMbRingOut.player = player;
-    _lmMbRingOut.color = '#FFF906';
-    _lmMbRingOut.width = Math.min(outWidth, radius);
-    return /** @type {LmMbRing} */ ((_lmMbRingOut) as LmMbRing);
+    _lmMbRingOut.color = lmMbSlotColor(player);
+    _lmMbRingOut.width = Math.min(width, radius);
+    return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ ((_lmMbRingOut) as LmMbRing);
 }
 
 /*
