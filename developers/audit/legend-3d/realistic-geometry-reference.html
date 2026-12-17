@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legend 3D | Geometry reference (#252)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151d;color:#eef3f8;font:14px system-ui,sans-serif}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid #29313e}strong{font-size:16px}label,button{font:inherit}label{display:flex;gap:9px;align-items:center}button{background:#2b3847;color:#fff;border:1px solid #46566a;border-radius:4px;padding:7px 12px;cursor:pointer}canvas{width:100%;height:auto;display:block;background:#10151d}footer{padding:10px 20px;color:#aab8c7;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}#status{font-variant-numeric:tabular-nums}input{width:110px}
+</style>
+<header><strong>Legend 3D · actual geometry reference</strong><label>Camera angle <input id="tilt" type="range" min="50" max="90" value="60"><output id="deg">60°</output></label><button id="play">Pause roll</button></header>
+<canvas id="view" width="1200" height="720" aria-label="Depth-tested 3D arena geometry"></canvas>
+<footer><span>Offline audit prototype · no gameplay, network or production integration</span><span id="status">Initializing WebGL2</span></footer>
+<script>
+'use strict';
+/* #252 visual reference only. Shared static indexed primitive meshes, true world geometry,
+ * orthographic camera, depth test and analytic floor contact shadows. No dependencies or network. */
+(() => {
+const canvas=document.getElementById('view'), status=document.getElementById('status'), tilt=document.getElementById('tilt'), deg=document.getElementById('deg'), play=document.getElementById('play');
+const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,preserveDrawingBuffer:true});
+if(!gl){status.textContent='FAIL: WebGL2 unavailable';return}
+const query=new URLSearchParams(location.search);
+tilt.value=String(Math.max(50,Math.min(90,Number(query.get('angle')||60))));
+let running=query.get('still')!=='1', phase=Number(query.get('phase')||0), last=0;
+play.textContent=running?'Pause roll':'Resume roll';
+play.onclick=()=>{running=!running;play.textContent=running?'Pause roll':'Resume roll'};
+const vs='#version 300 es\n'+
+'precision highp float;layout(location=0) in vec3 a_pos;layout(location=1) in vec3 a_normal;'+
+'uniform vec3 u_pos,u_scale;uniform float u_roll,u_sin,u_cos;uniform vec2 u_extent;'+
+'out vec3 v_world,v_n,v_local;'+
+'void main(){float c=cos(u_roll),s=sin(u_roll);mat3 R=mat3(c,s,0.,-s,c,0.,0.,0.,1.);'+
+'v_local=a_pos;v_world=u_pos+R*(a_pos*u_scale);v_n=normalize(R*(a_normal/u_scale));'+
+'vec3 p=v_world;gl_Position=vec4(p.x/u_extent.x,(p.y*u_cos-p.z*u_sin-0.18)/u_extent.y,-(p.y*u_sin+p.z*u_cos)/24.,1.);}';
+const fs='#version 300 es\n'+
+'precision highp float;in vec3 v_world,v_n,v_local;uniform vec3 u_color;uniform float u_roll,u_sin,u_cos;uniform int u_kind;uniform vec4 u_cells[4];out vec4 fragColor;'+
+'vec3 tonemap(vec3 x){return pow(clamp(x,0.,1.),vec3(0.454545));}'+
+'float shadow(vec2 p,vec4 cell){vec2 off=p-cell.xy;float r=cell.z;float contact=exp(-3.3*dot(off,off)/max(r*r,.001));vec2 sh=off-vec2(.55,-.4)*r;return max(.62*contact,.37*exp(-1.7*dot(sh,sh)/max(r*r,.001)));}'+
+'void main(){vec3 N=normalize(v_n),V=vec3(0.,u_sin,u_cos),L=normalize(vec3(-.55,.83,.40));'+
+'if(u_kind==0){vec2 p=v_world.xz;vec2 q=abs(fract(p*.5+.5)-.5);vec2 aa=max(fwidth(p*.5),vec2(.001));float grid=1.-min(smoothstep(0.,aa.x*1.1,q.x),smoothstep(0.,aa.y*1.1,q.y));'+
+'float sh=0.;for(int i=0;i<4;i++)sh=max(sh,shadow(p,u_cells[i]));float wall=exp(-12.*min(4.65-abs(p.x),3.48-abs(p.y)));'+
+'vec3 ground=(vec3(.025,.034,.045)+vec3(.012)*grid)*(1.-max(sh,.23*clamp(wall,0.,1.)));fragColor=vec4(tonemap(ground),1.);return;}'+
+'float rough=u_kind==3?.48:.35;vec3 color=u_color;'+
+'if(u_kind==1||u_kind==4){vec3 p=normalize(v_local);vec3 A=vec3(.8,0.,.6),B=vec3(-.48,.8,-.36),C=vec3(0.,-.6,-.8);float a=max(dot(p,A),0.),b=max(dot(p,B),0.),c=max(dot(p,C),0.);'+
+'vec3 gr=.8*a*a*a*A-.65*b*b*b*B+.55*c*c*c*C;gr-=p*dot(p,gr);float cr=cos(u_roll),sr=sin(u_roll);vec3 bump=mat3(cr,sr,0.,-sr,cr,0.,0.,0.,1.)*gr;N=normalize(N-.4*bump);rough+=.055*(b*b-a*a);'+
+'if(u_kind==4){float stripe=smoothstep(.22,.26,abs(p.x+.24*p.y*p.z));color=mix(color,vec3(.84,.72,.24),stripe*.66);}}'+
+'vec3 H=normalize(V+L);float nv=max(dot(N,V),.001),nl=max(dot(N,L),0.),nh=max(dot(N,H),0.),vh=max(dot(V,H),0.);float a2=rough*rough;a2*=a2;float d=nh*nh*(a2-1.)+1.;float D=a2/max(3.141593*d*d,.0001);float k=(rough+1.)*(rough+1.)*.125;'+
+'float G=nv/(nv*(1.-k)+k)*nl/max(nl*(1.-k)+k,.001);float F=.04+.96*pow(1.-vh,5.);float fr=.04+.96*pow(1.-nv,5.);float spec=min(D*G*F/(4.*nv*max(nl,.001))*nl,.42);'+
+'vec3 refl=reflect(-V,N);float softbox=pow(max(dot(refl,normalize(vec3(-.72,.88,.4))),0.),14.);float env=.045+.14*max(refl.y,0.);float wrap=clamp((dot(N,L)+.25)/1.25,0.,1.);'+
+'vec3 lin=pow(color,vec3(2.2));vec3 rgb=lin*(.20+.82*wrap+.13*max(-dot(N,L),0.))*(1.-.2*fr)+vec3(spec*1.6+fr*env+.035*softbox);'+
+'if(u_kind==3)rgb*=.9+.1*max(N.y,0.);fragColor=vec4(tonemap(rgb),1.);}';
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s}
+const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vs));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+const U={};for(const n of ['pos','scale','roll','sin','cos','extent','color','kind','cells[0]'])U[n]=gl.getUniformLocation(program,'u_'+n);
+function mesh(vertices,indices){const vao=gl.createVertexArray();gl.bindVertexArray(vao);const vbo=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,i*12)}const ibo=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);return{vao,n:indices.length}}
+function sphere(v,idx,r,cx=0,cy=0,cz=0,lat=32,lon=48){const o=v.length/6;for(let i=0;i<=lat;i++){let th=i*Math.PI/lat;for(let j=0;j<=lon;j++){let p=j*2*Math.PI/lon,n=[Math.sin(th)*Math.cos(p),Math.cos(th),Math.sin(th)*Math.sin(p)];v.push(cx+r*n[0],cy+r*n[1],cz+r*n[2],...n)}}for(let i=0;i<lat;i++)for(let j=0;j<lon;j++){let a=o+i*(lon+1)+j,b=a+lon+1;idx.push(a,b,a+1,a+1,b,b+1)}}
+function cross(a,b){return[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+function norm(a){let l=Math.hypot(...a);return a.map(x=>x/l)}
+function spike(v,idx,a){const u=norm(cross(a,Math.abs(a[1])>.9?[1,0,0]:[0,1,0])),w=cross(a,u),o=v.length/6,root=.57,tip=.98,r0=.15,r1=.024,n=12;for(let k=0;k<2;k++)for(let j=0;j<=n;j++){let ang=2*Math.PI*j/n,d=u.map((x,i)=>x*Math.cos(ang)+w[i]*Math.sin(ang)),rr=k?r1:r0,t=k?tip:root;let N=norm(d.map((x,i)=>x+a[i]*(r0-r1)/(tip-root)));v.push(...a.map((x,i)=>x*t+d[i]*rr),...N)}for(let j=0;j<n;j++){let b=o+j,c=b+n+1;idx.push(b,c,b+1,b+1,c,c+1)}sphere(v,idx,r1,...a.map(x=>x*tip),5,8)}
+let v=[],idx=[];sphere(v,idx,1);const ball=mesh(v,idx);
+v=[];idx=[];sphere(v,idx,.68,0,0,0,32,48);for(let i=0;i<34;i++){let y=1-2*(i+.5)/34,r=Math.sqrt(1-y*y),p=i*2.39996323;spike(v,idx,[r*Math.cos(p),y,r*Math.sin(p)])}const virus=mesh(v,idx);
+function box(){let v=[],i=[];const faces=[[[1,0,0],[[1,-1,-1],[1,-1,1],[1,1,1],[1,1,-1]]],[[-1,0,0],[[-1,-1,1],[-1,-1,-1],[-1,1,-1],[-1,1,1]]],[[0,1,0],[[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1]]],[[0,-1,0],[[-1,-1,1],[1,-1,1],[1,-1,-1],[-1,-1,-1]]],[[0,0,1],[[1,-1,1],[-1,-1,1],[-1,1,1],[1,1,1]]],[[0,0,-1],[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1]]]];for(let [n,p] of faces){let o=v.length/6;for(let q of p)v.push(...q,...n);i.push(o,o+1,o+2,o,o+2,o+3)}return mesh(v,i)}
+const cube=box();
+const floor=mesh([-4.65,0,-3.48,0,1,0,4.65,0,-3.48,0,1,0,4.65,0,3.48,0,1,0,-4.65,0,3.48,0,1,0],[0,1,2,0,2,3]);
+function draw(m,p,s,color,kind,roll=0){gl.bindVertexArray(m.vao);gl.uniform3fv(U.pos,p);gl.uniform3fv(U.scale,s);gl.uniform3fv(U.color,color);gl.uniform1i(U.kind,kind);gl.uniform1f(U.roll,roll);gl.drawElements(gl.TRIANGLES,m.n,gl.UNSIGNED_INT,0)}
+const walls=[];for(const z of [-3.65,3.65]){walls.push([[0,.32,z],[4.99,.32,.17]],[[0,.665,z],[5.01,.035,.20]])}for(const x of [-4.82,4.82]){walls.push([[x,.32,0],[.17,.32,3.48]],[[x,.665,0],[.20,.035,3.48]])}
+const pellets=[];let seed=252;function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}for(let i=0;i<80;i++){const x=-4.3+rnd()*8.6,z=-3.2+rnd()*6.4;if(Math.hypot(x+2.55,z+.35)<1.25||Math.hypot(x-.1,z-.35)<1.45||Math.hypot(x-2.65,z+.1)<1.25||Math.hypot(x+.25,z+2.3)<1.05)continue;pellets.push([x,z,.035+.025*rnd(),[[.94,.39,.2],[.2,.7,.98],[.48,.89,.24],[.92,.3,.62]][i%4]])}
+gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.055,.075,.105,1);
+function frame(t){if(last&&running)phase+=Math.min(.035,(t-last)/1000);last=t;
+let angle=Number(tilt.value)*Math.PI/180;deg.textContent=tilt.value+'°';let s=Math.sin(angle),c=Math.cos(angle),dx=.43*Math.sin(phase*1.35);
+gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.uniform1f(U.sin,s);gl.uniform1f(U.cos,c);gl.uniform2f(U.extent,6.1,6.1*canvas.height/canvas.width);
+const cells=[[-2.65+dx,-.35,1.02,0],[.1,.35,1.28,0],[2.65,-.1,.97,0],[-.25,-2.3,.83,0]];
+gl.uniform4fv(U['cells[0]'],cells.flat());
+draw(floor,[0,0,0],[1,1,1],[.14,.2,.26],0);
+for(const [p,scale] of walls)draw(cube,p,scale,[.38,.48,.60],3);
+for(const [x,z,r,col] of pellets)draw(ball,[x,r,z],[r,r,r],col,2);
+draw(ball,[cells[0][0],1.02,-.35],[1.02,1.02,1.02],[.89,.34,.52],1,-dx/1.02);
+draw(ball,[.1,1.28,.35],[1.28,1.28,1.28],[.13,.53,.88],1,.37);
+draw(ball,[2.65,.97,-.1],[.97,.97,.97],[.24,.80,.36],4,-.33);
+draw(virus,[-.25,.84,-2.3],[.83,.83,.83],[.24,.64,.20],2,0);
+const e=gl.getError();status.textContent=e?'FAIL: GL '+e:'WebGL2 · real depth and geometry · GL errors: 0';document.body.dataset.ready=e?'false':'true';requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})()
+</script></html>
