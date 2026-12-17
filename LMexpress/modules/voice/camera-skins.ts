@@ -130,6 +130,11 @@
     // MAX_HIDDEN (the oldest go first)
     var hidden = new Set<string>();
     var blocked = new Set<string>();
+    // Media blocking must never silently evict a prior decision. Overflow
+    // retires camera exchange until a different server/party is observed.
+    var blockRoom = '';
+    var blockOverflow = false;
+    var MAX_BLOCKED = 64;
     // A changed roster label withdraws the peer's original publication.
     // Retire that transport for the rest of its current roster occupancy.
     var retiredLabels = new Set<string>();
@@ -162,7 +167,7 @@
     // decoding and the relay connection end at the next tick); the reconciler keeps ticking and back in live play the
     // receiver joins the same room again. The camera itself never restarts (CAM-R16).
     function receiveWanted(): boolean {
-        return !suspended && receiveOn() && liveWorld() && gameLive();
+        return !blockOverflow && !suspended && receiveOn() && liveWorld() && gameLive();
     }
 
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
@@ -209,6 +214,17 @@
         return r;
     }
 
+    // Blocking follows the actual game room, not our mutable nickname or
+    // the lifetime of a particular transport. An unknown room is not a reset.
+    function syncBlockRoom(room: Room | null): void {
+        if (!room) return;
+        var id = JSON.stringify([room.server, room.party]);
+        if (id === blockRoom) return;
+        blocked.clear();
+        blockOverflow = false;
+        blockRoom = id;
+    }
+
     // The press's scope: its room and the game connection (a reconnect to the same server is another one).
     function scopeOf(room: Room | null): string {
         if (!room) return '';
@@ -244,7 +260,7 @@
     }
 
     function joinedCurrent(): boolean {
-        return !!joinedRoom && !suspended && gameLive() && liveWorld() &&
+        return !blockOverflow && !!joinedRoom && !suspended && gameLive() && liveWorld() &&
             (host !== null || joinedConnection === window.legendmod) &&
             joinedScope !== '' && joinedScope === scopeOf(currentRoom());
     }
@@ -529,7 +545,7 @@
         }
         if (track) {
             var nick = peerNick(peer);
-            if (retiredLabels.has(peer) || !nick || !receiveWanted() || !joinedCurrent()) {
+            if (retiredLabels.has(peer) || !nick || blocked.has(nick) || !receiveWanted() || !joinedCurrent()) {
                 try { track.stop(); } catch (_) { }
                 remoteTracks.delete(peer);
                 refresh();
@@ -596,7 +612,7 @@
 
     function connect(room: Room): void {
         clearReconnect();
-        if (suspended || !gameLive() || !liveWorld()) return;
+        if (blockOverflow || suspended || !gameLive() || !liveWorld()) return;
         var url = relayUrl();
         if (!url) return;
         var gen = ++wsGen;
@@ -846,10 +862,10 @@
             stopCamera();
             warn(tr('lmx.cam.stoppedRoom'));
         }
-        // CAM-R09: the senders hidden or blocked in this session belong to their room
+        // Preview hiding is independent of the room-scoped media block policy.
+        syncBlockRoom(room);
         if (room && room.id !== hiddenRoom) {
             hidden.clear();
-            blocked.clear();
             hiddenRoom = room.id;
         }
         if (joinedRoom && !joinedCurrent()) {
@@ -869,7 +885,7 @@
             closeSocket(true);
         }
         if (room && gaveUp !== null && gaveUp !== room.id) gaveUp = null;
-        var wanted = !!room && (wantSend || receiveWanted()) && gaveUp !== (room ? room.id : null);
+        var wanted = !blockOverflow && !!room && (wantSend || receiveWanted()) && gaveUp !== (room ? room.id : null);
         if (!wanted) {
             if (ws || joinedRoom || reconnectTimer !== null) closeSocket();
         } else if (!ws && reconnectTimer === null && room) {
@@ -893,7 +909,7 @@
     // connection live, the page not hidden). The core checks it again when the browser answers, before the track
     // reaches any connection.
     function sessionGuard(scope: string): () => boolean {
-        return function () { return !suspended && gameLive() && ownerCurrent() && scope !== '' && scopeOf(currentRoom()) === scope; };
+        return function () { return !blockOverflow && !suspended && gameLive() && ownerCurrent() && scope !== '' && scopeOf(currentRoom()) === scope; };
     }
 
     function start(): void {
@@ -901,6 +917,8 @@
         if (!sendSupported) { warn(tr('lmx.cam.unsupported')); return; }
         var room = currentRoom();
         if (!room || !gameLive()) { warn(tr('lmx.cam.needServer')); return; }
+        syncBlockRoom(room);
+        if (blockOverflow) { warn(tr('lmx.cam.blockLimit')); return; }
         // Until secondary publication has verified remote ownership, do not
         // interpret a press on a secondary player as consent to publish P1.
         if (!host && window.multiboxPlayerEnabled) { warn(tr('lmx.cam.selectMain')); return; }
@@ -910,7 +928,7 @@
         // Name the supported slot and bind consent to the state BEFORE the
         // dialog. A changed profile/session must require a new deliberate press.
         if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm('P1: ' + tr('lmx.cam.consent'))) return;
-        if (starting || own || suspended || !gameLive() || scope !== scopeOf(currentRoom()) ||
+        if (blockOverflow || starting || own || suspended || !gameLive() || scope !== scopeOf(currentRoom()) ||
             !ownerCurrent(owner) || (!host && window.multiboxPlayerEnabled)) return;
         if (gaveUp === room.id) gaveUp = null;
         sendOwner = owner;
@@ -1191,7 +1209,22 @@
 
     // Recipient-side media-level sender block: tears down the peer connection immediately and stops receiving media.
     function setBlocked(nick: string, off: boolean): void {
-        updateNickSet(blocked, nick, off);
+        var room = currentRoom();
+        if (!room || !nick || !nick.trim()) return;
+        syncBlockRoom(room);
+        if (off && !blocked.has(nick)) {
+            if (blockOverflow) return;
+            if (blocked.size >= MAX_BLOCKED) {
+                blockOverflow = true;
+                stopCamera();
+                closeSocket();
+                sync();
+                render();
+                warn(tr('lmx.cam.blockLimit'));
+                return;
+            }
+            blocked.add(nick);
+        } else if (!off) blocked.delete(nick);
         refresh();
         mesh.syncPeerPolicy();
         render();
@@ -1267,7 +1300,7 @@
 
     // Cached media belongs to its session and receive policy, not to a proven remote cell owner.
     function publicationCurrent(cam: Cam): boolean {
-        if (cam.gone || suspended || !gameLive() || !liveWorld()) return false;
+        if (blockOverflow || cam.gone || suspended || !gameLive() || !liveWorld()) return false;
         if (cam === own) return ownerCurrent() && sendScope !== '' && sendScope === scopeOf(currentRoom());
         return receiveWanted() && joinedCurrent() && byNick.get(cam.nick) === cam &&
             remoteTracks.get(cam.peer)?.track === cam.track &&

@@ -15380,6 +15380,24 @@
     "ja": "",
     "it": ""
   },
+  "lmx.cam.blockLimit": {
+    "en": "Camera exchange stopped because the room block limit was reached. Existing blocks are retained. Enter a different server or party to use camera skins again.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
   "lmx.cam.stopped": {
     "en": "The live camera skin stopped. Your normal skin is back.",
     "el": "",

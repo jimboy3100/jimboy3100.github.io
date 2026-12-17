@@ -17351,6 +17351,44 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera skins (CAM-R17): a socket that cannot be made on a first receive-only join is retried by the bounded backoff only (6 attempts in all, then given up); the 1 s ticks add none',
             r17.join() === '2,3,4,5,6,6' && !cam!.state().connected, JSON.stringify({ r17, st: cam!.state() }));
         setting('noSkins', true);
+
+        // Room-scoped media blocks survive a nickname change, while the
+        // bounded preview-hide cache is independent. Overflow fails closed.
+        app.partyToken = 'camera-block-policy-test';
+        setting('noSkins', false);
+        fire(1000);
+        for (let i = 0; i < 64; i++) cam!.setBlocked('Blocked-' + i, true);
+        cam!.setBlocked('Blocked-0', true);
+        const blockNames = cam!.state().blocked || [];
+        me.nick = 'CameraBlockRename';
+        fire(1000);
+        const renameBlocks = cam!.state().blocked || [];
+        check('#245 camera block policy: all 64 entries survive a repeated block and a local nickname change',
+            blockNames.length === 64 && blockNames.every(n => renameBlocks.includes(n)) && renameBlocks.length === 64);
+        const blockWs = lastCamWs();
+        const beforeOverflowGum = gumCalls.length;
+        cam!.setBlocked('Blocked-overflow', true);
+        const closedOnOverflow = blockWs.readyState === 3 && !cam!.state().sending &&
+            !cam!.state().starting && !cam!.mesh.cameraOn && cam!.state().peers === 0;
+        cam!.setBlocked('Blocked-1', false);
+        setting('noSkins', true);
+        setting('noSkins', false);
+        me.nick = 'CameraBlockRenameAgain';
+        fire(1000);
+        cam!.toggle();
+        await flush();
+        const overflowHeld = !cam!.state().connected && !cam!.state().sending &&
+            !cam!.state().starting && cam!.state().peers === 0 && gumCalls.length === beforeOverflowGum &&
+            (cam!.state().blocked || []).includes('Blocked-0') &&
+            toasts.includes('lmx.cam.blockLimit');
+        app.partyToken = 'camera-block-policy-next-room';
+        fire(1000);
+        const resetRoom = lastCamWs() !== blockWs && (cam!.state().blocked || []).length === 0 &&
+            !cam!.state().sending && !cam!.state().starting && gumCalls.length === beforeOverflowGum;
+        check('#245 camera block policy: overflow closes exchange, survives unblock/settings/rename and requires a real room change',
+            closedOnOverflow && overflowHeld && resetRoom,
+            JSON.stringify({ closedOnOverflow, overflowHeld, resetRoom }));
+        setting('noSkins', true);
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
