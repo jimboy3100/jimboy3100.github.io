@@ -536,14 +536,14 @@ function lmxPrepareOrderedWrite(html) {
         '}' +
         'if(step.t)el.type=step.t;' +
         '}' +
-        'function failRequired(src){' +
+        'function failStartup(src,stalled){' +
         'if(!live()){abortStale();return;}' +
         'abortStale();' +
         'var boot=(window.LM=window.LM||{}).boot=window.LM.boot||{};' +
-        'boot.requiredFailed=src;boot.initState="failed";boot.initError="Required script failed: "+src;' +
+        'if(!stalled)boot.requiredFailed=src;boot.initState="failed";boot.initError=(stalled?"Ordered optional script timed out: ":"Required script failed: ")+src;' +
         'if(window.init&&window.init._lmStub)window.init._lmStubFailed=true;' +
         'if(!root.getAttribute("data-lmx-init")){' +
-        'root.setAttribute("data-lmx-init-reason","required module failed");' +
+        'root.setAttribute("data-lmx-init-reason",stalled?"page startup stalled":"required module failed");' +
         'root.setAttribute("data-lmx-init","missing");' +
         'try{document.dispatchEvent(new Event("lmx-init-missing"));}catch(e){}' +
         '}' +
@@ -553,24 +553,24 @@ function lmxPrepareOrderedWrite(html) {
         'function spawnNonBlock(step){' +
         'if(!live()){abortStale();return false;}' +
         'var m=validMarker(step.i);' +
-        'if(!m){if(!step.o){failRequired(step.s||("script-"+step.i));return false;}return true;}' +
+        'if(!m){if(!step.o){failStartup(step.s||("script-"+step.i));return false;}return true;}' +
         'var el=document.createElement("script");applyAttrs(el,step);' +
         'el.async=!!step.ay||!step.df;if(step.df)el.defer=true;el.src=step.s;' +
         'if(step.o&&typeof el.addEventListener==="function"){el.addEventListener("error",function(){try{if(typeof el.removeAttribute==="function")el.removeAttribute("data-lmx-independent");}catch(e){}});}' +
-        'if(!live()||!validMarker(step.i)){if(!step.o)failRequired(step.s||("script-"+step.i));return false;}' +
+        'if(!live()||!validMarker(step.i)){if(!step.o)failStartup(step.s||("script-"+step.i));return false;}' +
         'm.parentNode.replaceChild(el,m);' +
         'return true;' +
         '}' +
         'function pump(){' +
         'if(!live()){abortStale();return;}' +
         'var badPlan=validateRequiredPlan(idx);' +
-        'if(badPlan){failRequired(badPlan);return;}' +
+        'if(badPlan){failStartup(badPlan);return;}' +
         'while(live()&&steps.length>idx){' +
         'var step=steps[idx];' +
         'if(step.k===2){idx++;if(!spawnNonBlock(step))return;continue;}' +
         'if(step.k===1){' +
         'idx++;var m=validMarker(step.i);' +
-        'if(!m){failRequired("inline-"+step.i);return;}' +
+        'if(!m){failStartup("inline-"+step.i);return;}' +
         'var el=document.createElement("script");applyAttrs(el,step);el.text=m.textContent||"";m.parentNode.replaceChild(el,m);' +
         'continue;' +
         '}' +
@@ -587,9 +587,11 @@ function lmxPrepareOrderedWrite(html) {
         'var pos=0,settled=false,current=null,wait=null,optTimer=null,optExpired=false;' +
         'if(!live()){abortStale();return;}' +
         'function clean(cancel){clearTimeout(timer);if(optTimer)clearTimeout(optTimer);if(wait){wait.wake=null;wait=null;}if(current){current.clean();if(cancel){current.el.text="";current.el.type="application/x-lmx-cancelled";if(current.el.removeAttribute)try{current.el.removeAttribute("src");}catch(e){}if(current.el.parentNode)try{current.el.parentNode.removeChild(current.el);}catch(e){}}current=null;}if(activeClean===clean)activeClean=null;}' +
-        'function fail(src){if(settled)return;settled=true;clean(true);failRequired(src);}' +
+        'function fail(src,stalled){if(settled)return;settled=true;clean(true);failStartup(src,stalled);}' +
         'function finish(){if(settled)return;settled=true;clean();pump();}' +
-        'var timer=setTimeout(function(){if(settled)return;if(!live()){settled=true;abortStale();return;}for(var r=pos;batch.length>r;r++){if(orderedRequired(batch[r])){fail(batch[pos]&&batch[pos].s||batch[r].s||"ordered script timeout");return;}}settled=true;clean(true);pump();},20000);' +
+        // An activated ordered script may still execute after its tag is removed.
+        // Never resume the page while that execution is unresolved.
+        'var timer=setTimeout(function(){if(settled)return;if(!live()){settled=true;abortStale();return;}if(current&&!orderedRequired(batch[pos])){fail(batch[pos].s,true);return;}for(var r=pos;batch.length>r;r++){if(orderedRequired(batch[r])){fail(batch[pos]&&batch[pos].s||batch[r].s||"ordered script timeout");return;}}settled=true;clean(true);pump();},20000);' +
         'activeClean=clean;' +
         'function advance(){' +
         'if(settled)return;if(!live()){settled=true;abortStale();return;}' +
