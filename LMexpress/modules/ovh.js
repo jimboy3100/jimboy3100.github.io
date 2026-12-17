@@ -127,6 +127,7 @@
         S.sid = '';
         S.joined = '';
         S.echo.clear();
+        S.lastOwn.length = 0;
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try {
@@ -182,6 +183,7 @@
             S.sid = '';
             S.joined = '';
             S.echo.clear();
+            S.lastOwn.length = 0;
             dropMembers();
             if (S.tick)
                 scheduleRetry();
@@ -399,6 +401,8 @@
         if (!d || typeof d !== 'object')
             return;
         var o = d;
+        if (root.defaultmapsettings?.disableChat || (typeof o['srv'] === 'string' && o['srv'] && o['srv'] !== S.joined))
+            return;
         var name = text(o['name'], 40), line = text(o['text'], CHAT_MAX), c = typeof o['color'] === 'string' && HEX.test(o['color']) ? o['color'] : '';
         if (name && c) {
             S.colors.set(name, c);
@@ -413,11 +417,11 @@
         if (!line)
             return;
         var now = Date.now(), isOwn = false;
-        while (S.lastOwn.length && now - S.lastOwn[0].t >= 4000)
+        while (S.lastOwn.length && (now < S.lastOwn[0].t || now - S.lastOwn[0].t >= 4000))
             S.lastOwn.shift();
         for (var oi = 0; oi < S.lastOwn.length; oi++) {
             var own = S.lastOwn[oi];
-            if (own.text === line && own.nick === name) {
+            if (own.text === line && own.nick === name && !Array.from(S.members.values()).some(m => m.nick === name && !S.echo.has(m.id))) {
                 S.lastOwn.splice(oi, 1);
                 if (own.drop)
                     return; /* our own, already shown by the relay or opcode 99 */
@@ -445,7 +449,7 @@
                 // unique relay row. A nick or a held twin claim is not enough.
                 var rows = (a.teamPlayers || []).filter(r => r.nick === name), f = frames();
                 var r = rows.length === 1 ? rows[0] : null;
-                if (S.joined === room() && r && typeof r.id === 'number' && r.alive && r.positionInitialized !== false && !r._lmNoDot &&
+                if (S.joined === room() && r && typeof r.id === 'number' && r.id !== a.playerID && !S.echo.has(m.id) && r.alive && r.positionInitialized !== false && !r._lmNoDot &&
                     typeof r.updateTime === 'number' && now >= r.updateTime && now - r.updateTime < STALE_MS &&
                     m.alive && m.hasPos && now >= m.t && now - m.t < STALE_MS &&
                     f && f.verified(m) && !m.massUnknown && m.mass > 0 && r.mass > 0 &&
