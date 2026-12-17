@@ -981,6 +981,7 @@ function rendererFactory(src: string): RendererBundle {
             'function lmIsReplayConn(lm) { return !!(lm && (lm._lmConnState === "replay" || (typeof lm.ws === "string" && /^(?:wss?:\\/\\/)?imsolo\\.pro\\.replay(?:[:/?#]|$)/i.test(lm.ws)))); }\n' +
             parts.join('\n') + '\n' +
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
+            'if (typeof lmSkinUnpremulLut === \'function\') env.lmSkinUnpremulLut = lmSkinUnpremulLut;\n' +
             'var R = ' + lit + ';\n' +
             'return R;\n}'
     };
@@ -1702,13 +1703,37 @@ function pageLib() {
             px();
             return b;
         }
-        /* the texels of the label l as its own texture gets them from _textCanvas */
+        /* the texels of the label l as its own texture gets them from _textCanvas: read the
+         * premultiplied GPU canvas with UNPACK_PREMULTIPLY_ALPHA_WEBGL and apply lmSkinUnpremulLut()
+         * so it matches Chrome's exact CPU conversion used by _lmRawGlUnpremulToTex rather than
+         * Chrome's +-1 GPU readback approximation on accelerated canvases */
+        var atlasLut: Uint8Array | null = null;
         function ownTexels(l: [string, string, string, string, number], w: number, h: number): Uint8Array {
             R._lmRasterText(l[0], l[1], l[2], l[3], l[4]);
+            if (!atlasLut && R._lmSkinPut && typeof (o.env as unknown as { lmSkinUnpremulLut?: () => Uint8Array }).lmSkinUnpremulLut === 'function') {
+                atlasLut = (o.env as unknown as { lmSkinUnpremulLut: () => Uint8Array }).lmSkinUnpremulLut();
+            }
             gl.bindTexture(gl.TEXTURE_2D, own);
+            var wgl = gl as unknown as { pixelStorei: (p: unknown, v: boolean) => void };
+            var useLut = !(R as unknown as { _lmUpPremul?: boolean })._lmUpPremul && !!atlasLut;
+            var prevPre = !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+            if (useLut) wgl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, R._textCanvas);
+            if (useLut) wgl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
             gl.bindTexture(gl.TEXTURE_2D, null);
-            return read(function () { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, own, 0); }, w, h);
+            var out = read(function () { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, own, 0); }, w, h);
+            if (useLut && atlasLut) {
+                for (var p = 0; p < out.length; p += 4) {
+                    var a = out[p + 3]!;
+                    if (a < 255) {
+                        var row = a * 256;
+                        out[p] = atlasLut[row + out[p]!]!;
+                        out[p + 1] = atlasLut[row + out[p + 1]!]!;
+                        out[p + 2] = atlasLut[row + out[p + 2]!]!;
+                    }
+                }
+            }
+            return out;
         }
         function compare(got: Uint8Array, gw: number, x0: number, y0: number, want: Uint8Array, w: number, h: number): void {
             for (var y = 0; y < h; y++) for (var x = 0; x < w * 4; x++) {
@@ -5801,6 +5826,7 @@ interface SkinR {
     _lmRawGlArrayUnbind(): void;
     _lmRawGlLayerPut(gl: unknown, dst: SkinArr, z: number, size: number, src: object): void;
     _lmRawGlLayerMips(): boolean;
+    _lmRawGlSkinDraw?: (() => boolean) | undefined;
     _lmPixiSkinsMake(): void;
     _lmPixiSkinsReset(): void;
     _lmGlSkinRelease(): void;
@@ -5818,6 +5844,7 @@ interface SkinR {
     _lmRawGlSyncDone(gl: unknown, sync: object): boolean;
     _lmRawGlSyncFree(gl: unknown, sync: object): void;
     _lmSkinQuiet?: { at: number } | null;
+    _lmSkinPendVerify?: { sync: object } | null;
     _lmSkinQuietMs: number;
     _lmSkinQuietWait(q: { video?: boolean }[]): boolean;
     _lmSkinReady?: SkinJobStub[];
@@ -6173,6 +6200,7 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
     build({ gb: 8 });
     signalled = false;
     const ran: string[] = [];
+    const msPurge = R._lmSkinPurge, msUp = R._lmUploadSkinJob, msUpVid = R._lmUploadVideoJob;
     R._lmSkinPurge = (): void => undefined;
     R._lmUploadSkinJob = (j): void => { ran.push(j.name); };
     R._lmUploadVideoJob = (j): void => { ran.push(j.name); };
@@ -6198,11 +6226,93 @@ function skinBudgetChecks(check: (name: string, ok: boolean, info?: string) => v
         ticks.push(ran.join('+'));
     } finally {
         if (rafBefore) g.requestAnimationFrame = rafBefore; else delete g.requestAnimationFrame;
+        R._lmSkinPurge = msPurge;
+        R._lmUploadSkinJob = msUp;
+        R._lmUploadVideoJob = msUpVid;
         R._lmSkinReady = [];
         R._lmSkinRaf = 0;
     }
     check('#214 a fence wait holds only the static uploads: the video jobs of a mixed queue still run (same frame job and budget), the static one once the fence is signalled',
         ticks.join(' | ') === 'v1 | v1+v2 | v1+v2 | v1+v2+s1' && !raf, ticks.join(' | '));
+
+    /* #214 / live-perf: _lmUploadSkinJob defers _lmSkinVerify behind a post-upload fence on an untrusted array
+     * so GPU draw/mipmap work never blocks the upload frame synchronously via gl.readPixels */
+    {
+        build({ gb: 8 });
+        let pvFences = 0, pvFreed = 0, pvSignalled = false, pvReads = 0, pvUploaded = 0;
+        const realTexels = R._lmRawGlLayerTexels, realSkinDraw = R._lmRawGlSkinDraw;
+        const realFence = R._lmRawGlFence, realSyncDone = R._lmRawGlSyncDone, realSyncFree = R._lmRawGlSyncFree;
+        R._lmRawGlSkinDraw = (): boolean => false;
+        R._lmRawGlFence = () => ({ id: ++pvFences });
+        R._lmRawGlSyncDone = () => pvSignalled;
+        R._lmRawGlSyncFree = (): void => { pvFreed++; };
+        R._lmRawGlLayerTexels = (_g, _a, level, _z, _x, _y, n) => {
+            pvReads++;
+            return fill(n, level === 0 ? good : good);
+        };
+        const pvNode1 = Object.assign(pic(255), { width: 512, height: 512 });
+        const pvNode2 = Object.assign(pic(255), { width: 512, height: 512 });
+        const j1 = { video: false, seen: 0, name: 'pv1', node: pvNode1, keys: ['pv1'], gen: R._lmGlGen, clip: false };
+        const j2 = { video: false, seen: 0, name: 'pv2', node: pvNode2, keys: ['pv2'], gen: R._lmGlGen, clip: false };
+        const realPurge = R._lmSkinPurge;
+        R._lmSkinPurge = (): void => undefined;
+        let rafPv: ((t: number) => void) | null = null;
+        const gPv = globalThis as unknown as { requestAnimationFrame?: (cb: (t: number) => void) => number };
+        const rafPvBefore = gPv.requestAnimationFrame;
+        gPv.requestAnimationFrame = (cb): number => { rafPv = cb; return 1; };
+        const realUploadJob = R._lmUploadSkinJob;
+        try {
+            R._lmSkinRaf = 0;
+            /* Pre-fence signalled on frame 2 -> uploads j1 synchronously without blocking on readPixels */
+            R.glSkinArray!._lmPutOk = false;
+            R._lmSkinReady = [j1 as unknown as SkinJobStub, j2 as unknown as SkinJobStub];
+            const realUploadInner = realUploadJob;
+            R._lmUploadSkinJob = function (this: unknown, job: SkinJobStub, bmp: unknown): void { pvUploaded++; realUploadInner.call(this, job, bmp); };
+            R._lmScheduleSkinUploads();
+            pvSignalled = false;
+            (rafPv as ((t: number) => void) | null)?.(16); // pre-fence created, held
+            const holdPre = pvUploaded === 0 && pvFences === 1;
+            pvSignalled = true;
+            (rafPv as ((t: number) => void) | null)?.(32); // pre-fence signalled -> j1 uploads, queues post-upload verify fence, leaves j2 waiting!
+            const afterUp = pvUploaded === 1 && pvReads === 0 && !!R._lmSkinPendVerify &&
+                R.glSkinMap['pv1'] === undefined && R._lmSkinReady!.length === 1 && !!rafPv;
+            pvSignalled = false;
+            (rafPv as ((t: number) => void) | null)?.(48); // post-upload fence still unsignalled -> holds j2, schedules next RAF even while pending verify
+            const waitPost = pvUploaded === 1 && pvReads === 0 && !!R._lmSkinPendVerify && !!rafPv;
+            pvSignalled = true;
+            (rafPv as ((t: number) => void) | null)?.(64); // post-upload fence signalled -> verifies j1, publishes pv1, marks _lmSeen, immediately uploads j2!
+            const donePost = pvReads === 2 && !R._lmSkinPendVerify && !!R.glSkinArray!._lmSeen &&
+                R.glSkinMap['pv1'] !== undefined && R.glSkinNodeMap.get(pvNode1) === R.glSkinMap['pv1'] &&
+                pvUploaded === 2 && R.glSkinMap['pv2'] !== undefined && pvFreed >= 2;
+            /* Also ensure _lmGlSkinRelease frees a pending post-upload verify fence cleanly */
+            build({ gb: 8 });
+            pvFences = 0; pvFreed = 0; pvSignalled = false;
+            R.glSkinArray!._lmPutOk = false;
+            R._lmRawGlFence = () => ({ id: ++pvFences });
+            R._lmRawGlSyncDone = () => pvSignalled;
+            R._lmRawGlSyncFree = (): void => { pvFreed++; };
+            const pvNode3 = Object.assign(pic(255), { width: 512, height: 512 });
+            R._lmUploadSkinJob({ video: false, seen: 0, name: 'pv3', node: pvNode3, keys: ['pv3'], gen: R._lmGlGen, clip: false } as unknown as SkinJobStub, null);
+            const pendingBeforeRel = !!R._lmSkinPendVerify && pvFences === 1;
+            R._lmGlSkinRelease();
+            R._lmGlSkinRelease();
+            const freedOnRel = pendingBeforeRel && !R._lmSkinPendVerify && pvFreed === 1;
+            check('#214 / live-perf deferred post-upload verify: upload tick skips synchronous readPixels, holds static queue until fence signals, publishes both keys & completes queued skin, and releases fence cleanly on reset',
+                holdPre && afterUp && waitPost && donePost && freedOnRel,
+                JSON.stringify({ holdPre, afterUp, waitPost, donePost, freedOnRel, pvReads, pvUploaded, pvFreed, rem: R._lmSkinReady!.length }));
+        } finally {
+            R._lmRawGlLayerTexels = realTexels;
+            R._lmRawGlSkinDraw = realSkinDraw;
+            R._lmRawGlFence = realFence;
+            R._lmRawGlSyncDone = realSyncDone;
+            R._lmRawGlSyncFree = realSyncFree;
+            R._lmSkinPurge = realPurge;
+            R._lmUploadSkinJob = realUploadJob;
+            R._lmSkinReady = [];
+            R._lmSkinRaf = 0;
+            if (rafPvBefore) gPv.requestAnimationFrame = rafPvBefore; else delete gPv.requestAnimationFrame;
+        }
+    }
 
     /* #214 review MS-R03: a level that cannot be read back (null: an incomplete read framebuffer) is no
      * pass: the next skin is asked; 8 skins without a readable or opaque centre leave the array
