@@ -846,6 +846,21 @@ const msgText = (html: string): string | null => {
     check('AgarTool chat: a nick-muted player with a new id stays muted', b.box.length === 0, b.box.join(' | '));
     line('Ann', 'hello');
     check('AgarTool chat: other players are shown', b.box.length === 1 && msgText(b.box[0]) === 'hello', b.box.join(' | '));
+    // #299: the real AgarTool reader resolves the published Delta id, not a nick guess.
+    Object.assign(b.app, { teamPlayers: [{ id: 42, nick: 'Bridge' }] });
+    b.ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'primary', deltaID: 1, agileID: 0 }) };
+    at.state.members.set('bridge-id', { id: 'bridge-id', nick: 'Bridge', og: { a: 43, d: 42, all: [42, 43] } });
+    b.relay('Bridge: same logical send', 42);
+    line('Bridge', 'same logical send');
+    const paired = b.box.length === 2;
+    line('Bridge', 'reverse order');
+    b.relay('Bridge: reverse order', 42);
+    const reverse = b.box.length === 3;
+    at.state.members.set('other-bridge', { id: 'other-bridge', nick: 'Bridge', og: null });
+    b.relay('Bridge: ambiguous', 42);
+    line('Bridge', 'ambiguous');
+    check('#299: actual AgarTool receiver pairs a relay alias in both orders, retains ambiguous senders',
+        paired && reverse && b.box.length === 5, JSON.stringify(b.box));
 }
 
 {
@@ -1895,6 +1910,38 @@ const msgText = (html: string): string | null => {
         JSON.stringify({ dupHidden, asked, marked, lines: b.box.length - before }));
 }
 
+/* #299: a logical send delivered through different correlated routes is
+ * accepted once, while same-route repeated sends remain separate events. */
+{
+    for (const order of [[1,2,4], [4,2,1], [2,1,4]]) {
+        const b = boot();
+        const events: unknown[] = [];
+        b.ctx.LMEvents._has = () => true;
+        b.ctx.LMEvents.emit = (_n, d) => { events.push(d); };
+        const receive = (route: number, peer: number, id: number | string, msg = 'Bob: hello') => {
+            (b.app.displayChatMessage as (...args: unknown[]) => void)('12:00', 101, id, msg, null, null, false, false, route, peer);
+        };
+        const id = (route: number) => route === 1 ? 9 : route === 2 ? 'at:9' : 'ovh:9';
+        for (const route of order) receive(route, 9, id(route));
+        check('#299: correlated transport copies in order ' + order + ' produce one history line, one box row and one event',
+            b.box.length === 1 && b.app.chatHistory.length === 1 && events.length === 1, JSON.stringify({ box: b.box.length, events: events.length }));
+        for (const route of order) receive(route, 9, id(route));
+        check('#299: genuine repeat over the same three routes increments count once',
+            b.app.chatHistory.length === 1 && b.app.chatHistory[0]!.count === 2 && events.length === 2);
+        receive(4, 0, 'ovh:other');
+        receive(1, 10, 10);
+        check('#299: unknown and different same-name senders are not swallowed', b.box.length === 3);
+    }
+    const b = boot();
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    const rx = (route: number, id: unknown) => (b.app.displayChatMessage as (...args: unknown[]) => void)('12:00', 101, id, 'Bob: popup', null, null, false, false, route, 9);
+    rx(1, 9); rx(2, 'at:9'); rx(4, 'ovh:9');
+    check('#299: one popup for correlated copies', b.toasts.length === 1);
+    (b.ctx.legendmod as Record<string, unknown>)['_connectSeq'] = 1;
+    rx(4, 'ovh:9');
+    check('#299: room/connection changes do not consume new messages', b.toasts.length === 2);
+}
 /* Repeated lines: the same text again from the same sender is counted on its first line (×N): one chat
  * box line, one history entry, one popup, also with other lines in between; another text, another
  * sender or 30 s of quiet start a new line; replayed lines are never grouped. */
@@ -7472,6 +7519,35 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const ids = app.teamPlayers.map((p) => String(p.id)).sort().join();
     check('Agarbot.ovh: its players become teammates (ours, another room and a nick and place a relay teammate has left out)',
         !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1', JSON.stringify({ ids, pal }));
+    // #299: real OVH reader exposes a correlation only with unique, fresh
+    // corroborating position/mass evidence (stub only the frame verification).
+    {
+        const keepRows = app.teamPlayers.slice(), keepDisplay = app.displayChatMessage;
+        const frame = ctx['LMTeamFrames'] as { verified: (p: unknown) => boolean };
+        const keepVerified = frame.verified;
+        const peers: unknown[] = [];
+        frame.verified = () => true;
+        app.displayChatMessage = ((...args: unknown[]) => { peers.push(args[9]); }) as typeof keepDisplay;
+        const row = { id: 42, nick: 'Pal', alive: true, x: 500, y: 600, mass: 100, updateTime: Date.now() };
+        app.teamPlayers = [row];
+        srv('42' + JSON.stringify(['updatePos', { p1: { name: 'Pal', isalive: true, x: 500, y: 600, size: 100, lasttime: 101, room } }]));
+        const chat = () => srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', text: 'a copy', srv: room }]));
+        chat();
+        app.teamPlayers.push({ ...row, id: 43 });
+        chat();
+        app.teamPlayers = [{ ...row, x: 5000 }];
+        chat();
+        app.teamPlayers = [Object.assign({}, row, { updateTime: Date.now() - 4000 })];
+        chat();
+        app.teamPlayers = [row];
+        frame.verified = () => false;
+        chat();
+        app.teamPlayers = keepRows;
+        app.displayChatMessage = keepDisplay;
+        frame.verified = keepVerified;
+        check('#299: actual OVH receiver pairs only unique fresh aligned matching evidence, not ambiguous, distant, stale or unknown frames',
+            JSON.stringify(peers) === '[42,0,0,0,0]', JSON.stringify(peers));
+    }
     /* owner report 2026-12-14 (our player three times on the team list, its copies mirrored with Rotate Map on): our own
      * place given back under an id that is not our sid is no teammate, with Rotate Map off and on (vnr 3: our raw frame
      * goes out, y mirrored), and that id stays out once it moves or dies; a real teammate is still shown */

@@ -313,18 +313,35 @@
         if (!a || typeof a.displayChatMessage !== 'function') return;
         /* the chat box takes a nick of up to 15 characters without ": " in it */
         var shown = Array.from(name.replace(/: /g, ' ')).slice(0, NICK_MAX).join('') || 'Unnamed';
-        var plId: LmChatUserId | null;
+        var plId: LmChatUserId | null, peer = 0;
         if (isOwn) {
             plId = a.playerID;
         } else {
             plId = KEY + name;
-            S.members.forEach(function (m) { if (m.nick === name) plId = KEY + m.id; });
+            var matches = Array.from(S.members.values()).filter(m => m.nick === name);
+            if (matches.length === 1) {
+                var m = matches[0]!;
+                plId = KEY + m.id;
+                // OVH has no shared id. Only pair a likely copy when its
+                // unique, fresh, verified position AND mass corroborate the
+                // unique relay row. A nick or a held twin claim is not enough.
+                var rows = (a.teamPlayers || []).filter(r => r.nick === name), f = frames();
+                var r = rows.length === 1 ? rows[0] : null;
+                if (S.joined === room() && r && typeof r.id === 'number' && r.alive && r.positionInitialized !== false && !r._lmNoDot &&
+                    typeof r.updateTime === 'number' && now >= r.updateTime && now - r.updateTime < STALE_MS &&
+                    m.alive && m.hasPos && now >= m.t && now - m.t < STALE_MS &&
+                    f && f.verified(m) && !m.massUnknown && m.mass > 0 && r.mass > 0 &&
+                    Math.abs(m.mass - r.mass) <= Math.max(10, r.mass * 0.15)) {
+                    f.toLocal(m, m.x, m.y, xy);
+                    if (Math.hypot(r.x - xy[0]!, r.y - xy[1]!) <= 300) peer = r.id;
+                }
+            }
             if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId)) return;
             /* muted by nick too: an Agarbot.ovh player gets a new id on every connect */
             if (typeof a.isChatNickMuted === 'function' && a.isChatNickMuted(plId, shown)) return;
         }
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
-        try { a.displayChatMessage(time, 101, plId, shown + ': ' + line); } catch (e) { }
+        try { a.displayChatMessage(time, 101, plId, shown + ': ' + line, null, null, false, isOwn, 4, peer); } catch (e) { }
     }
 
     /* ---------- Agarbot.ovh players as Legend Mod teammates ---------- */
