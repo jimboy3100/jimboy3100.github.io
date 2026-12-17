@@ -10466,9 +10466,11 @@ if (groups.on()) {
 {
     const camSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');
     const ringFnSrc = block(camSrc, 'function lmMultiboxRing(');
-    let livingCount = 1;
+    let ringPlayer = 1;
+    let controlled = 1;
     const rLm = { multiBoxPlayerExists: true };
     const rMap: { cellStrokePlayer: boolean } = { cellStrokePlayer: false };
+    const slotColors: Record<number, string> = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7' };
     const rCtx: Record<string, unknown> = {
         Math, Number,
         legendmod: rLm,
@@ -10477,24 +10479,30 @@ if (groups.on()) {
         LM_MB_RING_SIZE: 6,
         LM_MB_RING_MIN_SCREEN_PX: 2,
         _lmMbRingOut: { player: 0, color: '', width: 0 },
-        lmMbLiving: () => livingCount,
-        lmMultiboxRingPlayer: () => 1,
-        lmMultiboxControlledPlayer: () => 1,
-        lmMbSlotColor: () => '#FF2FD6'
+        lmMultiboxRingPlayer: () => ringPlayer,
+        lmMultiboxControlledPlayer: () => controlled,
+        lmMbSlotColor: (slot: number) => slotColors[slot] || ''
     };
     rCtx['window'] = rCtx;
     vm.createContext(rCtx);
     vm.runInContext((ringFnSrc || '') + '\nfunction callRing(r, s) { var o = lmMultiboxRing({}, r, s); return o ? { player: o.player, color: o.color, width: o.width } : null; }', rCtx);
     const callRing = rCtx['callRing'] as (r: number, s: number) => { player: number; color: string; width: number } | null;
-    const soloOne = callRing(80, 1);
+    const offSolo = callRing(80, 1);
+    ringPlayer = 2; controlled = 2;
+    const offMb = callRing(80, 1);
     rMap.cellStrokePlayer = true;
-    const soloOwnOutline = callRing(80, 1);
-    rMap.cellStrokePlayer = false;
-    livingCount = 2;
-    const mbTwoAlive = callRing(80, 1);
-    check('lmMultiboxRing hides the multibox ring when only one player is living unless Own cell outline is on',
-        !!ringFnSrc && soloOne === null && soloOwnOutline !== null && mbTwoAlive !== null && mbTwoAlive.color === '#FF2FD6',
-        JSON.stringify({ soloOne, soloOwnOutline, mbTwoAlive }));
+    ringPlayer = 1; controlled = 1;
+    const onSoloP1 = callRing(80, 1);
+    ringPlayer = 1; controlled = 2;
+    const onMbInactiveP1 = callRing(80, 1);
+    ringPlayer = 2; controlled = 2;
+    const onMbActiveP2 = callRing(80, 1);
+    check('lmMultiboxRing only draws when Own cell outline is on, only for the active player in its Themes slot colour',
+        !!ringFnSrc && offSolo === null && offMb === null &&
+        onSoloP1 !== null && onSoloP1.player === 1 && onSoloP1.color === '#FF2FD6' &&
+        onMbInactiveP1 === null &&
+        onMbActiveP2 !== null && onMbActiveP2.player === 2 && onMbActiveP2.color === '#00E5FF',
+        JSON.stringify({ offSolo, offMb, onSoloP1, onMbInactiveP1, onMbActiveP2 }));
 }
 
 groups.done();

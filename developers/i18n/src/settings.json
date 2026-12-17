@@ -10485,7 +10485,7 @@
     "it": "Effetto onda alla comparsa"
   },
   "settings.cellStrokePlayer": {
-    "en": "Own cell outline (colour: Player 1 ring color in Themes)",
+    "en": "Own cell outline (colour: active player ring colour in Themes)",
     "el": "",
     "es": "",
     "bg": "",

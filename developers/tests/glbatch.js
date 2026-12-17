@@ -5514,7 +5514,7 @@ const VIDEO_PAGE = String.raw `
         var mk = async function (own) {
             var v = await pixiWorld(newSrc, defaults, { scale: 0.5, map: { showGrid: false, noNames: false, showMass: true, namesStroke: true, massStroke: true, shortMass: false,
                 showCellShadows: false, cellContours: false, virusGlow: false, videoSkins: true, videoDestorted: false, customSkins: true,
-                mbRingsP1: true, mbRingsP2: true, mbRingsActiveOnly: true } });
+                cellStrokePlayer: true, mbRingsP1: true, mbRingsP2: true, mbRingsActiveOnly: true } });
             var env = v.env;
             env.application.setAutoHideCellInfo = function () { return false; };
             env.window.LM_DPR = 1;
@@ -5600,9 +5600,9 @@ const VIDEO_PAGE = String.raw `
             var od = diff(a0.px, a1.px);
             C.add('ordered frame = ordinary frame (every byte within 1)', base(a1, cells) && a1.ord === true && od.max <= 1, Object.assign(info(a1, cells), od));
             /* the active ring: P1 (env.activeSlot unset) has it, P2 and the other cells not */
-            w.env.LM.multiBoxPlayerExists = false;
+            w.env.LM.multiBoxPlayerExists = false; ms.cellStrokePlayer = false;
             var noRings = (await w.settle(cells, 4, opts(false, R))).px;
-            w.env.LM.multiBoxPlayerExists = true;
+            w.env.LM.multiBoxPlayerExists = true; ms.cellStrokePlayer = true;
             var ringP1 = annulus(a0.px, noRings, R, cells[0]), ringP2 = annulus(a0.px, noRings, R, cells[1]), ringNone = annulus(a0.px, noRings, R, cells[5]);
             C.add('the active multibox ring round P1 only', ringP1 > 200 && ringP2 <= 20 && ringNone <= 20, { P1: ringP1, P2: ringP2, other: ringNone });
             w.env.activeSlot = 2;
@@ -11315,7 +11315,7 @@ async function main() {
                 { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 },
                 /* multibox ring colours are theme colours (lmMbSlotColor): PixiJS takes them from the
                  * same ring writer (_lmMbRingPut), no copy of the fixed defaults */
-                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true },
+                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false, cellStrokePlayer: true }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true },
                 /* V1-10: ejected mass among the cells (a nick and skin of its own are not drawn on it) */
                 { name: 'V1-10 ejected mass among the cells, skins and labels on', jelly: false, skins: true, labels: true, ejected: true },
                 { name: 'V1-10 ejected mass among the cells, jelly on, skins and labels on, zoomed in', jelly: true, skins: true, labels: true, ejected: true, scale: 1.1, camX: 300, camY: -200 }

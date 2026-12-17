@@ -684,7 +684,7 @@
             var _glNoMbRing = 
             /* (PixiJS: its ring meshes, render-pixi-fx.js) */
             !(this._lmPixi && this._lmPixi.fxOk) &&
-                !!(LM.multiBoxPlayerExists || defaultmapsettings.cellStrokePlayer);
+                !!defaultmapsettings.cellStrokePlayer;
             /* Chat bubbles (GL text pass or overlay): checked only for the visible cells
              * that show one (below), not for 15 s after any chat line. */
             var _glChatMap = (defaultmapsettings.showChat && this._chatLookup && this._chatLookup.size)
@@ -1301,7 +1301,7 @@
             }
             if (on) {
                 /* the ring lies inside the body */
-                if ((LM.multiBoxPlayerExists || defaultmapsettings.cellStrokePlayer) && lmMultiboxRingPlayer(cell))
+                if (defaultmapsettings.cellStrokePlayer && lmMultiboxRingPlayer(cell) === lmMultiboxControlledPlayer())
                     n = this._lmFxPush(n, x - r, y - r, x + r, y + r, this.GLW.COVER_LABELS);
                 this._lmLabelExt2D(cell);
                 if (this._lmExtW > 0)
