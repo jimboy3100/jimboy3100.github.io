@@ -248,6 +248,19 @@ function rows(v, max) {
         return { count: num(o['count']), visits: num(obj(o['sum'])?.['visits']), dims: obj(o['dimensions']) || {} };
     });
 }
+/* An empty group list is a valid zero-data answer. Missing/null groups or
+ * invalid counters are not evidence of zero traffic: use the existing
+ * upstream-error / stale-answer path rather than caching invented zeros. */
+function requireTrafficGroups(v) {
+    if (!Array.isArray(v))
+        throw new Error('missing traffic groups');
+    const valid = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+    for (const raw of v) {
+        const row = obj(raw);
+        if (!row || !valid(row['count']) || !valid(obj(row['sum'])?.['visits']))
+            throw new Error('invalid traffic counters');
+    }
+}
 const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 function pct(cur, prior) {
     if (prior === null || !(prior > 0))
@@ -269,6 +282,8 @@ function buildReport(data, p) {
     const acc = obj((Array.isArray(obj(obj(data)?.['viewer'])?.['accounts']) ? (obj(obj(data)?.['viewer'])?.['accounts'])[0] : null));
     if (!acc)
         throw new Error('no account in the answer');
+    for (const key of ['total', 'sources', 'pages', ...(p.compare ? ['priorTotal', 'priorSources'] : [])])
+        requireTrafficGroups(acc[key]);
     const total = rows(acc['total'], 1)[0] || { count: 0, visits: 0, dims: {} };
     const totalRaw = Array.isArray(acc['total']) ? obj(acc['total'][0]) : null;
     const sampleInterval = num(obj(totalRaw?.['avg'])?.['sampleInterval']);
