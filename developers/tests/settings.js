@@ -2089,11 +2089,95 @@ if (groups.on()) {
             LZ._lmPanelWidgets(list);
             LZ._lmPanelWidgets(list);
             check('#226 lazy widgets: only the shown category and the rows a search shows are made; the others when they show, once', first === J(['w1']) && J(made) === J(['w1', 'w2', 'w3']) && !('data-lm-lazy' in w3.attrs), J({ first, made }));
+            /* #264 LoAF: _lmPanelWidgets batches all getComputedStyle reads before any removeAttribute or widget creation write */
+            const rwLog = [];
+            const p1 = cmk('p1', null, 'menu-panel'), sp1 = cmk('sp1', p1, 'submenu-panel');
+            const g1 = cmk('g1', sp1, 'options-box'), g2 = cmk('g2', sp1, 'options-box');
+            const c1 = cmk('c1', g1, 'input'), c2 = cmk('c2', g2, 'input');
+            const origRm1 = c1.removeAttribute, origRm2 = c2.removeAttribute;
+            c1.removeAttribute = (k) => { rwLog.push('write:rm1'); origRm1(k); };
+            c2.removeAttribute = (k) => { rwLog.push('write:rm2'); origRm2(k); };
+            p1.querySelectorAll = () => [c1, c2];
+            ctx['getComputedStyle'] = (e) => { rwLog.push('read:' + e.name); return { display: e.display }; };
+            const LZ3 = vm.runInContext('({\n' + mainAst.through('_lmLazyWidgets', '_lmPanelWidgets') + '\n})', ctx);
+            LZ3._lmLazyWidgets([c1, c2], 'switch', (el) => { rwLog.push('write:make:' + el.name); });
+            rwLog.length = 0;
+            LZ3._lmPanelWidgets(p1);
+            const firstWrite = rwLog.findIndex(s => s.startsWith('write:'));
+            const lastRead = rwLog.reduce((m, s, idx) => s.startsWith('read:') ? idx : m, -1);
+            check('#264 LoAF: _lmPanelWidgets completes all getComputedStyle reads before any DOM mutation or widget init', lastRead >= 0 && firstWrite > lastRead, rwLog.join(','));
         }
         finally {
             ctx['getComputedStyle'] = gcs0;
             ctx['ResizeObserver'] = ro0;
         }
+    }
+    /* #264 LoAF: app-visual-controls HUD tilt reuses the constant origin animation and throttles rapid mousemove retargets */
+    {
+        const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-visual-controls.js'), 'utf8');
+        let nowMs = 1000, rafId = 1, animCreated = 0, animCancelled = 0, moveOpts = null;
+        const rafs = {};
+        let moveFn = null;
+        const created = [];
+        const hudEl = {
+            animate(kfs) {
+                animCreated++;
+                const isOrigin = 'transformOrigin' in (kfs[0] || {});
+                const obj = {
+                    isOrigin,
+                    effect: { getComputedTiming: () => ({ progress: 0.5 }) },
+                    onfinish: null,
+                    cancel() { animCancelled++; }
+                };
+                created.push(obj);
+                return obj;
+            }
+        };
+        const vApp = {};
+        const vCtx = {
+            WeakMap, Math, Number, Date,
+            defaultmapsettings: { tweenMaxEffect: true },
+            application: vApp,
+            _lmMergeDescriptors: (t, s) => Object.assign(t, s),
+            innerWidth: 1000, innerHeight: 1000,
+            performance: { now: () => nowMs },
+            requestAnimationFrame: (fn) => { const id = rafId++; rafs[id] = fn; return id; },
+            cancelAnimationFrame: (id) => { delete rafs[id]; },
+            document: {
+                querySelectorAll: () => [hudEl],
+                body: {
+                    addEventListener(ev, fn, opts) { if (ev === 'mousemove') {
+                        moveFn = fn;
+                        moveOpts = opts;
+                    } },
+                    removeEventListener(ev, fn) { if (ev === 'mousemove' && moveFn === fn)
+                        moveFn = null; }
+                }
+            }
+        };
+        vCtx['window'] = vCtx;
+        vm.createContext(vCtx);
+        vm.runInContext(vcSrc, vCtx);
+        vApp['setTweenMaxEffect']();
+        const passiveOk = !!(moveOpts && moveOpts.passive === true && moveFn);
+        moveFn({ pageX: 100, pageY: 100 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const afterFirst = animCreated;
+        nowMs = 1016;
+        moveFn({ pageX: 500, pageY: 500 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const throttledOk = animCreated === afterFirst && Object.keys(rafs).length === 1;
+        nowMs = 1060;
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const reusedOriginOk = animCreated === 3 && animCancelled === 1;
+        vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
+        vApp['setTweenMaxEffect']();
+        created.forEach(a => { if (a.onfinish)
+            a.onfinish(); });
+        check('#264 LoAF: HUD tilt uses passive listener, reuses origin WAAPI animation, throttles <50ms mousemoves, and cancels cleanly on stopTilt', passiveOk && throttledOk && reusedOriginOk && animCancelled >= 4, { passiveOk, afterFirst, animCreated, throttledOk, reusedOriginOk, animCancelled });
     }
 }
 // ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the

@@ -1056,6 +1056,8 @@
             /* #226: a section of the Settings tab another category or the search hides, and a row the search
              * hides, keep their widgets waiting (made when they show: the category or search, _lmSettingsCategory) */
             var secShown = new Map();
+            /* #264 LoAF: batch all visibility/style reads before any removeAttribute or widget creation writes DOM */
+            var ready = [];
             for (var i = 0; i < list.length; i++) {
                 var el = list[i], panel = el.closest('.submenu-panel');
                 if (panel && panel !== root) {
@@ -1079,11 +1081,15 @@
                 }
                 if (el.closest('.lm-ss-hide'))
                     continue;
-                var fn = make[el.getAttribute('data-lm-lazy') || ''];
-                el.removeAttribute('data-lm-lazy');
+                ready.push({ el: el, kind: el.getAttribute('data-lm-lazy') || '' });
+            }
+            for (var j = 0; j < ready.length; j++)
+                ready[j].el.removeAttribute('data-lm-lazy');
+            for (var k = 0; k < ready.length; k++) {
+                var item = ready[k], fn = make[item.kind];
                 if (fn)
                     try {
-                        fn(el);
+                        fn(item.el);
                     }
                     catch (e) { }
             }

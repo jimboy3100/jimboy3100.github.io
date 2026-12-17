@@ -101,7 +101,10 @@
     var TILT_ORIGIN = '50% 50% -400px';
     var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
     var tiltState = new WeakMap<Element, { ry0: number; rx0: number; ry1: number; rx1: number; anim: Animation; origin: Animation }>();
-    var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltOn = false;
+    var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltOn = false, tiltAt = 0, tiltLastRy = NaN, tiltLastRx = NaN;
+    function tiltNow() {
+        return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+    }
     function tiltTransform(ry: number, rx: number) {
         return 'perspective(500px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
     }
@@ -115,6 +118,7 @@
     }
     function tiltOne(el: HTMLElement, ry: number, rx: number, ms: number, easing: string, clear: boolean) {
         var prev = tiltState.get(el), ry0 = 0, rx0 = 0;
+        var origin = prev && !clear && prev.origin ? prev.origin : null;
         if (prev) {
             /* start where the running tween is now (its eased progress) */
             var p = prev.anim.effect ? prev.anim.effect.getComputedTiming().progress : null;
@@ -122,41 +126,54 @@
             ry0 = prev.ry0 + (prev.ry1 - prev.ry0) * p;
             rx0 = prev.rx0 + (prev.rx1 - prev.rx0) * p;
             prev.anim.cancel();
-            prev.origin.cancel();
+            if (!origin && prev.origin) prev.origin.cancel();
         }
         var anim = el.animate([{ transform: tiltTransform(ry0, rx0) }, { transform: tiltTransform(ry, rx) }], { duration: ms, easing: easing, fill: 'forwards', composite: 'add' });
-        var origin = el.animate([{ transformOrigin: TILT_ORIGIN }, { transformOrigin: TILT_ORIGIN }], { duration: ms, fill: 'forwards' });
+        if (!origin) origin = el.animate([{ transformOrigin: TILT_ORIGIN }, { transformOrigin: TILT_ORIGIN }], { duration: ms, fill: 'forwards' });
         tiltState.set(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, anim: anim, origin: origin });
         if (clear) {
             anim.onfinish = function () {
                 var cur = tiltState.get(el);
                 if (!cur || cur.anim !== anim) return;
                 anim.cancel();
-                origin.cancel();
+                origin!.cancel();
                 tiltState.delete(el);
             };
         }
+    }
+    function stepTilt() {
+        tiltRaf = 0;
+        if (!tiltOn) return;
+        var now = tiltNow();
+        if (tiltAt && now - tiltAt < 50) {
+            tiltRaf = requestAnimationFrame(stepTilt);
+            return;
+        }
+        var w = window.innerWidth || 1, h = window.innerHeight || 1;
+        var ry = 0.03 * (tiltX / w * 100 - 100);
+        var rx = -0.03 * (tiltY / h * 100 - 100);
+        if (tiltLastRy === tiltLastRy && Math.abs(ry - tiltLastRy) < 0.03 && Math.abs(rx - tiltLastRx) < 0.03) return;
+        tiltAt = now;
+        tiltLastRy = ry;
+        tiltLastRx = rx;
+        tiltTo(ry, rx, 2000, EXPO_OUT, false);
     }
     function onTiltMove(e: MouseEvent) {
         tiltX = e.pageX;
         tiltY = e.pageY;
         if (tiltRaf) return;
-        tiltRaf = requestAnimationFrame(function () {
-            tiltRaf = 0;
-            var w = window.innerWidth || 1, h = window.innerHeight || 1;
-            var sxPos = tiltX / w * 100 - 100;
-            var syPos = tiltY / h * 100 - 100;
-            tiltTo(0.03 * sxPos, -0.03 * syPos, 2000, EXPO_OUT, false);
-        });
+        tiltRaf = requestAnimationFrame(stepTilt);
     }
     function initTilt() {
         tiltOn = true;
+        tiltAt = 0; tiltLastRy = NaN; tiltLastRx = NaN;
         document.body.removeEventListener('mousemove', onTiltMove);
-        document.body.addEventListener('mousemove', onTiltMove);
+        document.body.addEventListener('mousemove', onTiltMove, { passive: true });
     }
     function stopTilt() {
         if (!tiltOn) return; /* never touch the HUD transforms if tilt was not on */
         tiltOn = false;
+        tiltAt = 0; tiltLastRy = NaN; tiltLastRx = NaN;
         document.body.removeEventListener('mousemove', onTiltMove);
         if (tiltRaf) { cancelAnimationFrame(tiltRaf); tiltRaf = 0; }
         try {
