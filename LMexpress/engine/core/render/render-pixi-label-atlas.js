@@ -1714,8 +1714,8 @@
                 var img = ms.FBTracking ? cell.lmFbBadge() : null;
                 if (img) {
                     var a = c.globalAlpha;
-                    if ((ms.transparentSkins && !(cell.isPlayerCell && !ms.myTransparentSkin)) ||
-                        (cell.isPlayerCell && ms.myTransparentSkin && ds.skinsAlpha < 0.99)) {
+                    if (typeof lmCellSkinFades === 'function' ? lmCellSkinFades(cell) : (((ms.transparentSkins && !(cell.isPlayerCell && !ms.myTransparentSkin)) ||
+                        (cell.isPlayerCell && ms.myTransparentSkin)) && ds.skinsAlpha < 0.99)) {
                         c.globalAlpha = a * ds.skinsAlpha;
                     }
                     c.drawImage(img, cell.x - 1 / 2 * y, cell.y - y, y, y);

@@ -1773,6 +1773,125 @@ void (async function () {
         }
     }
 
+    {
+        /* #292 CFG-02 / CFG-12: Cinematic Hide Chat suppresses world chat bubbles / typing / voice marks
+         * (leaving ordinary non-cinematic hideChat intact) and clears stale chat maps; Cinematic Hide HUD
+         * hides external HUD elements without mutating base classes or hiding replay/cinematic UI. */
+        const nowW = 10000;
+        const envW = loadCineVm(true);
+        const drW = envW.ctx['drawRender'] as Record<string, unknown>;
+        const lkMap = new Map<string, unknown>();
+        const ancMap = new Map<string, unknown>([['staleNick', { id: 1, at: nowW }]]);
+        let lkClears = 0, ancClears = 0;
+        const origLkClear = lkMap.clear.bind(lkMap);
+        const origAncClear = ancMap.clear.bind(ancMap);
+        lkMap.clear = () => { lkClears++; origLkClear(); };
+        ancMap.clear = () => { ancClears++; origAncClear(); };
+        drW['_chatLookup'] = lkMap;
+        drW['_chatAnchors'] = ancMap;
+        const stylesW = new Map<string, { id: string; textContent: string; remove(): void }>();
+        const docW = envW.ctx['document'] as { head: { appendChild(n: { id: string; textContent: string; remove(): void }): void }; getElementById(id: string): unknown; createElement(t: string): Record<string, unknown>; body: { appendChild(n: unknown): void } };
+        const ceOrig = docW.createElement;
+        type NodeW = { id?: string; textContent?: string; checked?: boolean; children: NodeW[]; remove?: () => void; _cbs?: Record<string, Array<(e: unknown) => void>>; addEventListener(e: string, fn: (e: unknown) => void): void; click(): void };
+        const buttonsW: NodeW[] = [], labelsW: NodeW[] = [];
+        docW.head.appendChild = (n) => { if (n.id) stylesW.set(n.id, n); };
+        docW.getElementById = (id: string) => stylesW.get(id) || (id === 'canvas' ? envW.gameCv : id === 'backgroundCanvas' ? envW.bgCv : null);
+        docW.createElement = function (t: string) {
+            const el = ceOrig.call(this, t) as NodeW;
+            el._cbs = el._cbs || {};
+            const origAdd = el.addEventListener;
+            el.addEventListener = function (e: string, fn: (ev: unknown) => void) {
+                (el._cbs![e] = el._cbs![e] || []).push(fn);
+                if (typeof origAdd === 'function') origAdd.call(this, e, fn);
+            };
+            if (t === 'style') {
+                el.remove = function () { if (this.id) stylesW.delete(this.id); };
+            } else if (t === 'button') {
+                el.click = function () { (el._cbs!['click'] || []).forEach((fn) => fn({ preventDefault() { }, stopPropagation() { } })); };
+                buttonsW.push(el);
+            } else if (t === 'label') {
+                labelsW.push(el);
+            }
+            return el;
+        };
+        /* Wire real frame-step + cell-labels chat suppression inside a shared sandbox */
+        const dmsW: Record<string, unknown> = { showChat: true, disableChat: false, hideChat: false, showChatMyOwn: true, voiceShowSpeaking: true, streamMode: false };
+        envW.ctx['defaultmapsettings'] = dmsW;
+        let ownerNow: string | null = null;
+        envW.ctx['lmSettingOverrideOwner'] = (k: string) => k === 'hideChat' ? ownerNow : null;
+        envW.ctx['lmSettingsOverride'] = (o: string, m: Record<string, unknown>) => {
+            if (m['hideChat'] !== undefined) { ownerNow = o; dmsW['hideChat'] = m['hideChat']; }
+        };
+        envW.ctx['lmSettingsClearOverrides'] = (o: string, release?: string[]) => {
+            if (ownerNow === o && (!release || release.includes('hideChat'))) { ownerNow = null; dmsW['hideChat'] = false; }
+        };
+        const fsSrc = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'frame-step.js'), 'utf8');
+        const Cell = function (): void { } as unknown as { prototype: { lmChatLine(): { message: string } | null; size?: number; targetNick?: string; isVirus?: boolean; isEjected?: boolean; isPlayerCell?: boolean; _lmOwnProxy?: unknown } };
+        const clCtx: Record<string, unknown> = {
+            console, Map, Set, Date, Array, Object, Number, String, Boolean, Math,
+            ogarbasicassembly: Cell,
+            defaultmapsettings: dmsW,
+            defaultSettings: {},
+            drawRender: drW,
+            legendmod: { _isPlaying: true, time: nowW },
+            application: { streamingMode: false, lastSentNick: '', chatHistory: [{ nick: 'Player1', message: 'live msg', time: nowW - 100, ownCellChat: false, senderKnown: true }], commandHistory: [] },
+            lmSettingOverrideOwner: (k: string) => k === 'hideChat' ? ownerNow : null,
+            LMReplayStudio: envW.ctx['LMReplayStudio'],
+            _lmMbOwnLive: () => false,
+            _lmStreamerModeActive: () => false,
+            document: { hidden: false, hasFocus: () => true }
+        };
+        clCtx['window'] = clCtx;
+        vm.createContext(clCtx);
+        vm.runInContext(fsSrc, clCtx, { filename: 'frame-step.js' });
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8'), clCtx, { filename: 'cell-labels.js' });
+        const sup = clCtx['lmWorldChatSuppressed'] as () => boolean;
+        const buildLookup = clCtx['lmWorldChatLookup'] as (m: Map<string, unknown>, now: number, myNick: string | null) => void;
+        const cObj = Object.assign(Object.create(Cell.prototype), { size: 100, targetNick: 'Player1', isVirus: false, isEjected: false, isPlayerCell: false });
+        /* Outside cinematic with ordinary hideChat=true and showChat=true: world bubble still shows */
+        dmsW['hideChat'] = true;
+        buildLookup(lkMap, nowW, 'Me');
+        const ordSup = sup();
+        const ordLine = cObj.lmChatLine();
+        const ordBubble = ordLine ? ordLine.message : null;
+        /* Mount project, enable hideChat + hideHud flags, start preview */
+        dmsW['hideChat'] = false;
+        const storedW: Record<string, unknown> = {};
+        (envW.ctx['lmUtil'] as { lsGetJson: () => unknown; lsSetJson: (k: string, v: unknown) => void }).lsGetJson = () => storedW;
+        (envW.ctx['lmUtil'] as { lsSetJson: (k: string, v: unknown) => void }).lsSetJson = (_k, v) => { Object.assign(storedW, v as Record<string, unknown>); };
+        let headW = 0;
+        envW.coreObj['REC'] = { key: 'wss://eu', n: 3, endT: 20000, side: 14000, marks: [] };
+        envW.coreObj['tAt'] = () => headW;
+        envW.coreObj['seekTime'] = (ms: number) => { headW = ms; };
+        (envW.coreObj['P'] as { playing: boolean }).playing = true;
+        envW.cine.mount(docW.createElement('div'));
+        const setFlagW = (name: string, on: boolean): void => {
+            const lb = labelsW.find((l) => l.children[1] && l.children[1].textContent === name), cb = lb && lb.children[0];
+            if (!cb) throw new Error('no flag ' + name);
+            cb.checked = on;
+            (cb._cbs!['change'] || []).forEach((f) => f({ preventDefault() { }, stopPropagation() { } }));
+        };
+        buttonsW.find((b) => b.textContent === 'cinePreview')!.click();
+        setFlagW('cineHideChat', true);
+        setFlagW('cineHideHud', true);
+        const cineActive = (envW.cine as unknown as { isHideChatActive(): boolean }).isHideChatActive() === true;
+        const supDuring = sup();
+        buildLookup(lkMap, nowW, 'Me');
+        const bubbleDuring = cObj.lmChatLine();
+        const mapCleared = lkClears >= 1 && ancClears >= 1 && lkMap.size === 0 && ancMap.size === 0;
+        const cssText = (stylesW.get('lm-cine-privacy-css') || { textContent: '' }).textContent;
+        const extHudCovered = ['#overlays-hud', '#lm-notif-bell', '#lm-dir-bc', '#lm-pr-hud', '#lm-radial', '#lm-shot-chip', '#lm-stats']
+            .every((s) => cssText.includes(s)) && !cssText.includes('#lm-replay-bar') && !cssText.includes('#lm-cine');
+        envW.cine.onHide();
+        const restoredSup = sup();
+        buildLookup(lkMap, nowW, 'Me');
+        const restoredLine = cObj.lmChatLine();
+        const cssCleared = !stylesW.has('lm-cine-privacy-css');
+        check('#292 CFG-02 / CFG-12: Cinematic Hide Chat suppresses world bubbles & clears chat maps while leaving ordinary hideChat intact; Hide HUD covers external HUD selectors without breaking replay controls & cleans up on exit',
+            !ordSup && ordBubble === 'live msg' && cineActive && supDuring && bubbleDuring === null && mapCleared && extHudCovered && !restoredSup && !!restoredLine && restoredLine.message === 'live msg' && cssCleared,
+            JSON.stringify({ ordSup, ordBubble, cineActive, supDuring, bubbleDuring, mapCleared, extHudCovered, restoredSup, restoredMsg: restoredLine && restoredLine.message, cssCleared, cssText }));
+    }
+
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

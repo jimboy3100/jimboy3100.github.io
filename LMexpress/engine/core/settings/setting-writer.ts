@@ -266,4 +266,8 @@ function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unk
     });
     lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
+function lmSettingOverrideOwner(key: string): string | null {
+    var held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
+    return held && (defaultmapsettings as LmSettingsByName)[key] === held.forced ? held.owner : null;
+}
 window._lmCore_setting_writer = true;

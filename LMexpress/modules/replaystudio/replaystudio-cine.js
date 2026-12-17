@@ -835,9 +835,20 @@
      * the one the project asks for now (applied again when a flag or Undo changes it during a preview): a key or
      * style no longer asked for is released. */
     var CINE_OVERRIDE_OWNER = 'replayCinematic';
+    var cineHideChat = false;
+    function clearWorldChatView() {
+        var dr = window.drawRender;
+        if (!dr)
+            return;
+        if (dr._chatLookup && typeof dr._chatLookup.clear === 'function')
+            dr._chatLookup.clear();
+        if (dr._chatAnchors && typeof dr._chatAnchors.clear === 'function')
+            dr._chatAnchors.clear();
+    }
     function applyPrivacyMasks(on, cfg) {
         if (on && cfg) {
             captureRuntimeBackup();
+            cineHideChat = !!cfg.hideChat;
             var forced = {}, release = [];
             if (cfg.hideNames)
                 forced.noNames = true;
@@ -854,9 +865,11 @@
                 maskReleasedUi(hideWas);
             if (typeof lmSettingsOverride === 'function')
                 lmSettingsOverride(CINE_OVERRIDE_OWNER, forced, true);
+            if (cineHideChat)
+                clearWorldChatView();
             var rules = [];
             if (cfg.hideHud)
-                rules.push('#overlays-hud{opacity:0!important;pointer-events:none!important;}');
+                rules.push('#overlays-hud,#lm-notif-bell,#lm-dir-bc,#lm-pr-hud,#lm-radial,#lm-shot-chip,#lm-stats,#lm-event-banner,#lm-net-graph,#lm-mc-l,#lm-mc-r,#lm-mc-sm{opacity:0!important;pointer-events:none!important;}');
             if (cfg.hideChat)
                 rules.push('#chat-box,#toast-container{opacity:0!important;pointer-events:none!important;}');
             if (rules.length) {
@@ -873,6 +886,7 @@
             }
         }
         else {
+            cineHideChat = false;
             var hideWasAll = !!defaultmapsettings.hideChat;
             if (typeof lmSettingsClearOverrides === 'function')
                 lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
@@ -3077,6 +3091,7 @@
         onDispose: onDispose,
         onHide: onHide,
         isBusy: function () { return stateMode === 'preview' || !!activeExport; },
+        isHideChatActive: function () { return cineHideChat; },
         cancel: cancelExport,
         /* #272: a cine editor command of the Hotkeys window (hotkeysCommand hk-cine*): runs only while the editor is
          * shown; false when it did nothing */

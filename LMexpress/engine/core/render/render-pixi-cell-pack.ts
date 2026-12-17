@@ -1192,6 +1192,7 @@ ${add(`                    if (lm3dVir) {
         /* Whether the skin of a cell of the cell or the jelly batch is drawn at the skins alpha
          * (Transparent skins; own cells: My transparent skin). The body alpha is separate. */
         _lmSkinFades(cell) {
+            if (typeof lmCellSkinFades === 'function') return lmCellSkinFades(cell);
             return ((defaultmapsettings.transparentSkins && !(cell.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
                 (cell.isPlayerCell && defaultmapsettings.myTransparentSkin)
             ) && defaultSettings.skinsAlpha < 0.99;
@@ -1651,30 +1652,32 @@ ${add(`                    if (lm3dVir) {
                             bodyHex;
                     }
                     /*
-                     * Never let a malformed/missing color make a GPU body
-                     * completely disappear.
+                     * Never let a malformed/missing/zero-alpha color make a GPU body
+                     * completely disappear; preserve valid intrinsic alpha (< 1)
+                     * to match Canvas2D fillStyle opacity.
                      */
+                    var bodyFallbackHex =
+                        cell.isVirus
+                            ? '#33ff33'
+                            : '#808080';
+                    var _jRgba = typeof lmColorRgba === 'function' ? lmColorRgba(bodyHex) : undefined;
                     if (
                         typeof bodyHex !==
                             'string' ||
                         !bodyHex.trim() ||
-                        bodyHex
-                            .trim()
-                            .toLowerCase() ===
-                            'transparent'
+                        (_jRgba !== undefined
+                            ? (!_jRgba || !(_jRgba[3] > 0))
+                            : bodyHex.trim().toLowerCase() === 'transparent')
                     ) {
                         bodyHex =
-                            '#808080';
+                            bodyFallbackHex;
+                        _jRgba = null;
                     }
                     /*
                      * Parsed colours are cached on the cell, keyed by their
                      * inputs, so the jelly path does not allocate two arrays
                      * per cell per frame. The arrays are only read below.
                      */
-                    var bodyFallbackHex =
-                        cell.isVirus
-                            ? '#33ff33'
-                            : '#808080';
                     if (
                         !cell._jellyBodyRGB ||
                         cell._jellyBodyHex !== bodyHex ||
@@ -1688,6 +1691,7 @@ ${add(`                    if (lm3dVir) {
                                 );
                         cell._jellyBodyHex = bodyHex;
                         cell._jellyBodyFb = bodyFallbackHex;
+                        cell._jellyBodyA = _jRgba && _jRgba[3] > 0 && _jRgba[3] < 1 ? _jRgba[3] : 1;
                     }
                     var bodyRGB =
                         cell._jellyBodyRGB;
@@ -1729,7 +1733,9 @@ ${add(`                    if (lm3dVir) {
                      * ====================================================
                      */
                     var bodyAlpha =
-                        1.0;
+                        typeof cell._jellyBodyA === 'number' && cell._jellyBodyA < 1
+                            ? cell._jellyBodyA
+                            : 1.0;
                     if (
                         cell.isVirus &&
                         defaultmapsettings
@@ -2381,13 +2387,14 @@ ${add(`                    if (lm3dVir) {
                  * (_getFallbackGradient, owner decision D1), so the GPU body gets it as its skin
                  * layer below (viruses and ejected mass keep the grey, as in Canvas2D) */
                 var _avatar = false;
+                var _colorAlpha = 1;
                 if (
                     typeof colorHex !==
                     "string"
                 ) {
                     colorHex =
-                        "#808080";
-                    _avatar = true;
+                        cell.isVirus ? "#33ff33" : "#808080";
+                    _avatar = !cell.isVirus;
                 }
                 // Same raw colour as last frame: reuse the validated value
                 // instead of re-running trim/lowercase/regex per frame.
@@ -2398,12 +2405,14 @@ ${add(`                    if (lm3dVir) {
                     colorHex =
                         cell._gpuColorValid;
                     _avatar = cell._gpuColorFb === true;
+                    _colorAlpha = typeof cell._gpuColorAlpha === 'number' ? cell._gpuColorAlpha : 1;
                 }
                 else {
                     cell._gpuColorRaw =
                         colorHex;
                     colorHex =
                         colorHex.trim();
+                    var _cRgba = typeof lmColorRgba === 'function' ? lmColorRgba(colorHex) : undefined;
                     var _gpuColorLower =
                         colorHex
                             .toLowerCase()
@@ -2413,19 +2422,21 @@ ${add(`                    if (lm3dVir) {
                             );
                     if (
                         !colorHex ||
-                        _gpuColorLower ===
-                            "transparent" ||
-                        /^rgba\([^)]*,0(?:\.0+)?\)$/.test(
-                            _gpuColorLower
-                        )
+                        (_cRgba !== undefined
+                            ? (!_cRgba || !(_cRgba[3] > 0))
+                            : (_gpuColorLower === "transparent" || /^rgba\([^)]*,0(?:\.0+)?\)$/.test(_gpuColorLower)))
                     ) {
                         colorHex =
-                            "#808080";
-                        _avatar = true;
+                            cell.isVirus ? "#33ff33" : "#808080";
+                        _avatar = !cell.isVirus;
+                        _colorAlpha = 1;
+                    } else if (_cRgba && _cRgba[3] < 1) {
+                        _colorAlpha = _cRgba[3];
                     }
                     cell._gpuColorValid =
                         colorHex;
                     cell._gpuColorFb = _avatar;
+                    cell._gpuColorAlpha = _colorAlpha;
                 }
                 var cInt =
                     cell._colorInt;
@@ -2483,7 +2494,9 @@ ${add(`                    if (lm3dVir) {
                  * ========================================================
                  */
                 var bodyAlpha =
-                    1.0;
+                    !_avatar && _colorAlpha > 0 && _colorAlpha < 1
+                        ? _colorAlpha
+                        : 1.0;
                 if (cell.isVirus) {
                     if (
                         defaultmapsettings

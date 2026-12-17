@@ -231,14 +231,14 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassDisp
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow', 'lmSkinArrayBudget',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbAlive', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
-    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
+    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmCellSkinFades', 'lmCellBodyTint', 'lmColorRgba', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow', 'lmRenderBackendPref',
     'lmVirusMassMode', 'lmVirusTextShown', 'lmVirusMother', 'lmVirusLabel', 'lmVirusFill',
     /* the border glow reads its size through the settings' number parser (map-settings.js, d1dd14ad6a) */
     'lmSchemaNumber',
     /* V1-12: Cell.draw's gradient avatar of a cell without a colour (runtime-globals.js) */
     '_djb2Hash', '_getFallbackGradient'];
-const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
+const VARS = ['LM_MB_RING_DEFAULT_COLORS', '_lmMbSlotCol', 'LM_MB_RING_MIN_SCREEN_PX', 'LM_MB_RING_SIZE', '_lmMbRingOut', '_lmColorIntCache', '_lmColorRgbaCache', '_lmCellTintCache', '_lmCellTintFor', '_lmDl', '_lmDlVirus', '_lmDlThr', 'LM_BG_FADE_MS', 'LM_BG_BACK_FADE_MS',
     'LM_VIRUS_SPLIT_MASS', 'LM_MOTHER_BASE_MASS',
     'lmPhysicsRules', '_fallbackGradientCache', '_FALLBACK_GRADIENT_MAX', '_FALLBACK_GRADIENT_SIZE', '_EAT_PULSE_MAGNITUDE', '_lmRenderBackend'];
 function rendererFactory(src) {
@@ -10297,6 +10297,126 @@ function teamNickChecks(check) {
     check('#270 VIS-04: the Canvas2D text and the PixiJS labels use that rule (lmTeamNickHidden), no skin test of their own', canvas.indexOf('this.lmTeamNickHidden()') >= 0 && pixi.indexOf('cell.lmTeamNickHidden()') >= 0 &&
         canvas.indexOf('hideTeammatesNames') < 0 && pixi.indexOf('hideTeammatesNames') < 0);
 }
+/* #292 CFG-03 / CFG-04 / CFG-05 / CFG-07: Label visibility/extents agree across hide settings & auto-hide,
+ * and _lmSkinFades / _canBatch Classic alpha gating share the exact < 0.99 threshold. */
+function cfgLabelAndAlphaChecks(check) {
+    const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
+    const NEW = rendererFactory(src);
+    const make = new Function('return ' + NEW.factory)();
+    const ms = {
+        noNames: false, optimizedNames: false, autoHideNames: false, autoHideMass: false,
+        hideMyName: false, hideTeammatesNames: false, showMass: true, hideMyMass: false, hideEnemiesMass: false,
+        virMassShots: false, virMassType: 2, jellyPhisycs: false, cellPhysicsMode: 'classic',
+        transparentCells: false, transparentSkins: false, myTransparentSkin: false
+    };
+    const ds = { namesScale: 1, massScale: 3, virMassScale: 3, strokeScale: 1, cellsAlpha: 0.99, skinsAlpha: 0.99 };
+    const dr = make({
+        window: { _lmTeammateNickSet: new Set(['Mate']), document: undefined },
+        LM: { play: true, gameMode: ':ffa', cells: [], indexedCells: {} },
+        application: { autoHideCellInfo: (y, _x) => y < 40, setAutoHideCellInfo: (y, _x) => y < 40, customSkinsMap: {} },
+        defaultSettings: ds,
+        defaultmapsettings: ms,
+        ogarcopythelb: {},
+        ogario: { autoHideNames: false, autoHideMass: false, nomass: false, viewScale: 1 }
+    });
+    dr._lmMassEm = () => 0.65;
+    dr._lmNickEm = (c) => (c.targetNick ? c.targetNick.length * 0.6 : 0);
+    const extGpu = (c) => { dr._lmLabelExt(c); return [dr._lmExtW, dr._lmExtH]; };
+    const ext2d = (c) => { dr._lmLabelExt2D(c); return [dr._lmExtW, dr._lmExtH]; };
+    const ownCell = { size: 120, targetNick: 'Player', isPlayerCell: true, isVirus: false, isEjected: false, isFood: false, mass: 144 };
+    const proxyOwn = { size: 120, targetNick: 'Unit2', isPlayerCell: false, _lmOwnProxy: { isPlayerCell: true }, isVirus: false, isEjected: false, isFood: false, mass: 144 };
+    const mateCell = { size: 120, targetNick: 'Mate', isPlayerCell: false, isVirus: false, isEjected: false, isFood: false, mass: 144, lmTeamNickHidden: () => !!ms['hideTeammatesNames'] };
+    const enemyCell = { size: 120, targetNick: 'Foe', isPlayerCell: false, isVirus: false, isEjected: false, isFood: false, mass: 144 };
+    const virusCell = { size: 120, targetNick: '', isPlayerCell: false, isVirus: true, isEjected: false, isFood: false, mass: 144, virMassShots: false };
+    /* CFG-03 exact case from issue #292: own cell radius 120, hideMyName + hideMyMass -> (0,0) in BOTH GPU & Canvas2D bounds */
+    ms['hideMyName'] = true;
+    ms['hideMyMass'] = true;
+    const gOwn = extGpu(ownCell);
+    const cOwn = ext2d(ownCell);
+    const gProx = extGpu(proxyOwn);
+    const cProx = ext2d(proxyOwn);
+    /* CFG-04: hideEnemiesMass + hideTeammatesNames -> teammate has (0,0), enemy mass-off shows nick only; autoHide shrinks tiny cell to (0,0) */
+    ms['hideTeammatesNames'] = true;
+    ms['hideEnemiesMass'] = true;
+    const gMate = extGpu(mateCell);
+    const cMate = ext2d(mateCell);
+    ms['autoHideNames'] = true;
+    ms['autoHideMass'] = true;
+    const tinyEnemy = { size: 30, targetNick: 'Foe', isPlayerCell: false, isVirus: false, isEjected: false, isFood: false, mass: 9 };
+    const cTiny = ext2d(tinyEnemy);
+    const gTiny = extGpu(tinyEnemy);
+    /* Visible virus mass gives positive 2D and GPU extents; virMassShots=true modes 0/3 hides virus label -> (0,0) */
+    const gVir = extGpu(virusCell);
+    const cVir = ext2d(virusCell);
+    ms['virMassShots'] = true;
+    ms['virMassType'] = 0;
+    const gVirOff = extGpu(virusCell);
+    const cVirOff = ext2d(virusCell);
+    /* Visible own label has positive bounds */
+    ms['hideMyName'] = false;
+    ms['hideMyMass'] = false;
+    ms['autoHideNames'] = false;
+    ms['autoHideMass'] = false;
+    const gVis = extGpu(ownCell);
+    const cVis = ext2d(ownCell);
+    check('#292 CFG-03 / CFG-04: GPU & Canvas2D label extents return (0,0) for hidden labels and positive extents when visible (own, proxy, teammate, autoHide, virus)', gOwn[0] === 0 && gOwn[1] === 0 && cOwn[0] === 0 && cOwn[1] === 0 &&
+        gProx[0] === 0 && gProx[1] === 0 && cProx[0] === 0 && cProx[1] === 0 &&
+        gMate[0] === 0 && gMate[1] === 0 && cMate[0] === 0 && cMate[1] === 0 &&
+        gTiny[0] === 0 && gTiny[1] === 0 && cTiny[0] === 0 && cTiny[1] === 0 &&
+        gVir[0] > 0 && gVir[1] > 0 && cVir[0] > 0 && cVir[1] > 0 &&
+        gVirOff[0] === 0 && gVirOff[1] === 0 && cVirOff[0] === 0 && cVirOff[1] === 0 &&
+        gVis[0] > 0 && gVis[1] > 0 && cVis[0] > 0 && cVis[1] > 0 &&
+        extGpu(enemyCell)[0] > 0, JSON.stringify({ gOwn, cOwn, gProx, cProx, gMate, cMate, cTiny, gTiny, gVir, cVir, gVirOff, cVirOff, gVis, cVis }));
+    /* CFG-07: _lmSkinFades consistency at 0.50, 0.98, 0.99, 1.00 */
+    const skinMatrix = [
+        [0.50, true, false, false, true],
+        [0.50, true, false, true, false],
+        [0.50, false, true, true, true],
+        [0.98, true, false, false, true],
+        [0.99, true, true, false, false],
+        [0.99, true, true, true, false],
+        [1.00, true, true, false, false],
+        [1.00, true, true, true, false]
+    ];
+    let skinOk = true;
+    const skinLog = [];
+    for (const [a, ts, mts, own, want] of skinMatrix) {
+        ds['skinsAlpha'] = a;
+        ms['transparentSkins'] = ts;
+        ms['myTransparentSkin'] = mts;
+        const got = dr._lmSkinFades(own ? ownCell : enemyCell);
+        const gotProxy = own ? dr._lmSkinFades(proxyOwn) : got;
+        if (got !== want || (own && gotProxy !== want))
+            skinOk = false;
+        skinLog.push({ a, ts, mts, own, got, gotProxy, want });
+    }
+    check('#292 CFG-07: _lmSkinFades enforces < 0.99 and (own ? myTransparentSkin : transparentSkins) across 0.50, 0.98, 0.99, 1.00 (including _lmOwnProxy)', skinOk, JSON.stringify(skinLog));
+    /* CFG-05 / CFG-07 scene gate threshold parity at 0.99 vs 0.98 for !_ord Classic */
+    if (typeof dr.canUseWebGLScene === 'function') {
+        dr._lmPixi = {};
+        dr._lmPxOrd = false;
+        dr._lmPixiCanvasActive = () => false;
+        dr._lmPixiCan = () => 0;
+        dr._lmPixiTextReady = () => true;
+        dr.glCanvas = {};
+        dr.overlayCtx = {};
+        ms['jellyPhisycs'] = false;
+        ms['cellPhysicsMode'] = 'classic';
+        ms['transparentCells'] = true;
+        ms['transparentSkins'] = true;
+        ms['myTransparentSkin'] = true;
+        ds['cellsAlpha'] = 0.99;
+        ds['skinsAlpha'] = 0.99;
+        dr._lmGlWhy = 0;
+        dr.canUseWebGLScene([enemyCell]);
+        const noFallbackAt99 = dr._lmGlWhy !== dr.GLW.ALPHA;
+        ds['skinsAlpha'] = 0.98;
+        dr._lmGlWhy = 0;
+        dr.canUseWebGLScene([enemyCell]);
+        const fallbackAt98 = dr._lmGlWhy === dr.GLW.ALPHA;
+        check('#292 CFG-05 / CFG-07: !_ord Classic transparency gate aligns on < 0.99 (no gratuitous GLW.ALPHA fallback at 0.99; safe fallback at 0.98)', noFallbackAt99 && fallbackAt98, JSON.stringify({ noFallbackAt99, fallbackAt98 }));
+    }
+}
 function mergePoolChecks(check) {
     let draws = 0, timerOn = true, secsRet = 28, setterCalls = 0;
     const Cell = function () { };
@@ -10578,6 +10698,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#270 VIS-04 team nick checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        cfgLabelAndAlphaChecks(check);
+    }
+    catch (e) {
+        check('#292 CFG-03/04/05/07 checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         mergePoolChecks(check);
@@ -13456,6 +13582,29 @@ async function main() {
                 check('jelly ' + (jelly ? 'on' : 'off') + ', simplified cell colours ' + (on ? 'on' : 'off') + ': ' + nm0 + ' drawn ' + JSON.stringify(want) + ' on PixiJS, its colour unchanged', r.ok && r.glError === 0 && near && r.color === (cl.color || '#ff3b3b'));
                 if (!near)
                     console.log('     got ' + r.px.join(','));
+            }
+        }
+        /* #292 CFG-06: translucent and tinted body colours render with matching RGB & alpha on PixiJS (Classic and Jelly) */
+        const TCOLS = [
+            ['#33669980', 50, 0, '#33669980', [140, 178, 217], 0.502],
+            ['rgba(51, 102, 153, 0.5)', 50, 0, 'rgba(51, 102, 153, 0.5)', [140, 178, 217], 0.5],
+            ['rgb(51 102 153 / 50%)', 50, 0, 'rgb(51 102 153 / 50%)', [140, 178, 217], 0.5],
+            ['steelblue', 50, 0, 'steelblue', [161, 193, 219], 1],
+            ['#4682b4 (steelblue hex)', 50, 0, '#4682b4', [161, 193, 219], 1],
+            ['#000000', 0, 0, '#000000', [0, 0, 0], 1]
+        ];
+        for (const jelly of [false, true]) {
+            for (const [nm0, br, sat, rawCol, wantRgb, wantA] of TCOLS) {
+                const cfg = { scale: 1, jelly: jelly, mode: ':ffa', cell: { color: rawCol, spectator: 0, targetNick: 'Foe' },
+                    map: { noColors: false, oneColoredSpectator: false, noNames: true, showMass: false, virColors: false, virusGlow: false, transparentViruses: false, transparentCells: false, customSkins: false },
+                    settings: { cellBrightness: br, cellSaturation: sat } };
+                const r = await evaluate('__glb.cellPixel(__glbNew, __glbDefaults, ' + JSON.stringify(cfg) + ')');
+                /* Over transparent GL canvas background, premultiplied pixel = wantRgb * wantA */
+                const expR = wantRgb.map((c) => Math.round(c * wantA));
+                const near = expR.every((v, i) => Math.abs(r.px[i] - v) <= 5) && Math.abs(r.px[3] - Math.round(255 * wantA)) <= 5;
+                check('#292 CFG-06 jelly ' + (jelly ? 'on' : 'off') + ', body colour ' + nm0 + ' (br=' + br + '): RGB+alpha matches Canvas2D on PixiJS', r.ok && r.glError === 0 && near);
+                if (!near)
+                    console.log('     got=' + r.px.join(',') + ' want=' + expR.concat(Math.round(255 * wantA)).join(','));
             }
         }
         const su = await evaluate('__glb.skinUploads(__glbOld, __glbNew, __glbDefaults)');

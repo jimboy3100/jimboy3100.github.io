@@ -594,17 +594,18 @@ function lmVirusFill(size, mass, mother) {
         /** @this {LmCell} @param {number} y @returns {number} */
         this.lmLabels = function (y) {
             var ms = defaultmapsettings;
-            if (ms.noNames && !ms.showMass || this._lmDrawNoText)
+            if (this.isFood || this.isEjected || this._lmDrawNoText || (ms.noNames && !ms.showMass))
                 return 0;
             var hide = false;
             /* the main copy drawn for a unit's hidden own cell (_lmOwnProxy) labels as that own cell */
             var own = (this._lmOwnProxy || this).isPlayerCell;
-            if (!own && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass)
+            if (!own && !this.isVirus && (hide = application.setAutoHideCellInfo(y)) && ms.autoHideNames && ms.autoHideMass)
                 return 0;
             var f = 0;
-            if (!(ms.noNames || hide && ms.autoHideNames || own && ms.hideMyName || this.lmTeamNickHidden()))
+            if (!this.isVirus && this.targetNick && !(ms.noNames || hide && ms.autoHideNames || own && ms.hideMyName || this.lmTeamNickHidden()))
                 f = 2;
-            if (!(!ms.showMass || hide && ms.autoHideMass || own && ms.hideMyMass || ms.hideEnemiesMass && !own && !this.isVirus))
+            if (!(!ms.showMass || !(y > 40) || hide && ms.autoHideMass || own && ms.hideMyMass || ms.hideEnemiesMass && !own && !this.isVirus ||
+                (this.isVirus && typeof lmVirusTextShown === 'function' && typeof lmVirusMassMode === 'function' && !lmVirusTextShown(lmVirusMassMode(ms.virMassShots)))))
                 f |= 1;
             return f;
         };
@@ -715,7 +716,10 @@ function lmVirusFill(size, mass, mother) {
          * Removed cells drawn without text (_lmDrawNoText) show none. */
         /** @this {LmCell} */
         this.lmChatLine = function () {
-            var map = defaultmapsettings.showChat ? drawRender._chatLookup : null;
+            if (!defaultmapsettings.showChat || defaultmapsettings.disableChat ||
+                (typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()))
+                return null;
+            var map = drawRender._chatLookup;
             if (!map || !map.size || this._lmDrawNoText || !(this.size > 40) || !this.targetNick)
                 return null;
             var anchors = drawRender._chatAnchors;

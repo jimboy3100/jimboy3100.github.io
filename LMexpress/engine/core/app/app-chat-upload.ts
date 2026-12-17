@@ -837,7 +837,7 @@
                         /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n.
                          * #270 CHAT-01: only a chat on screen (Hide chat hides the chat box as well as the popups):
                          * a line kept in the hidden chat box does not start its video */
-                        var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && !defaultmapsettings.hideChat && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
+                        var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && !(defaultmapsettings.hideChat || defaultmapsettings.disableChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
                         /* #266 FX-CHAT-01: the shown line (its chat box row or popup) goes to the chat owner once
                          * (chat-embeds.js lineShown: MSGCOMMANDS / MSGNICK, the chat box translation); its Legend
@@ -861,9 +861,9 @@
                             (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                 'scrollTop': $('#chat-box').prop('scrollHeight')
                             }, 200) : 0),
-                            void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
+                            void (defaultmapsettings.chatSounds && !(defaultmapsettings.hideChat || defaultmapsettings.disableChat) && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); _lmShown(to && to[0] ? to[0] : null); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
+                        (defaultmapsettings.hideChat || defaultmapsettings.disableChat) || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); _lmShown(to && to[0] ? to[0] : null); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
@@ -909,7 +909,7 @@
                          * _lmTeammateAlertPos; the centre when it is not known or the setting is off) */
                         var _lmAlertPos = plId != null && plId != this.playerID && _lmChatSource !== 'replay' && typeof this._lmTeammateAlertPos === 'function' ? this._lmTeammateAlertPos(plId) : null;
                         var _lmAlertX = _lmAlertPos ? _lmAlertPos.x : undefined, _lmAlertY = _lmAlertPos ? _lmAlertPos.y : undefined;
-                        if (defaultmapsettings.teammatePingSound && !defaultmapsettings.hideChat && plId != null && plId != this.playerID &&
+                        if (defaultmapsettings.teammatePingSound && !(defaultmapsettings.hideChat || defaultmapsettings.disableChat) && plId != null && plId != this.playerID &&
                             !window._lmReplayQuiet && _lmChatSource !== 'replay' && typeof this._lmPlayAudioCue === 'function') {
                             this._lmPlayAudioCue('ping', _lmAlertX, _lmAlertY, { channel: 'commands', family: 'ping', priority: 65, cooldownMs: 400, dedupKey: 'ping:' + String(plId), teamAlert: true });
                         }
@@ -927,8 +927,8 @@
                             (_lmAtBottom ? $('#chat-box').stop(true).animate({
                                 'scrollTop': $('#chat-box').prop('scrollHeight')
                             }, 200) : 0),
-                            void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(!_lmOgHi && window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
+                            void (defaultmapsettings.chatSounds && !(defaultmapsettings.hideChat || defaultmapsettings.disableChat) && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
+                        (defaultmapsettings.hideChat || defaultmapsettings.disableChat) || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; })(!_lmOgHi && window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
                             (_lmOgOld && window.toastr && typeof window.toastr.error === 'function' && toastr.error(Premadeletter0)),
                             defaultmapsettings.chatSounds && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();

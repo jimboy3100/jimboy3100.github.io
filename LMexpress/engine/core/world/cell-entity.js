@@ -215,6 +215,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._jellyBodyRGB = this._jellyBodyRGB;
     this._jellyBodyHex = this._jellyBodyHex;
     this._jellyBodyFb = this._jellyBodyFb;
+    this._jellyBodyA = this._jellyBodyA;
     this._jellyStrokeRGB = this._jellyStrokeRGB;
     this._jellyStrokeHex = this._jellyStrokeHex;
     this._jellyStrokeFb = this._jellyStrokeFb;
@@ -226,6 +227,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this._gpuColorRaw = this._gpuColorRaw;
     this._gpuColorValid = this._gpuColorValid;
     this._gpuColorFb = this._gpuColorFb;
+    this._gpuColorAlpha = this._gpuColorAlpha;
     this._colorBad = this._colorBad;
     this._colorInt = this._colorInt;
     this._colorStr = this._colorStr;

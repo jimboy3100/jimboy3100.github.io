@@ -61,39 +61,24 @@
                 toastr.error(textLanguage[info + 'B']);
             }
         },
-        /* #270 CHAT-02: Disable chat hides the chat while it is on and gives back the Hide chat choice the player had
-         * before it (kept in memory: after a reload it ends shown, as before); the Hide chat key pressed meanwhile is
-         * that choice, and the chat stays hidden until Disable chat goes off */
+        /* #270 CHAT-02 / #292 CFG-01: Disable chat gates visibility/processing directly without
+         * overwriting or caching the player's saved Hide chat preference */
+        _lmChatHidden() {
+            return !!(defaultmapsettings.hideChat || defaultmapsettings.disableChat);
+        },
         setDisableChat() {
-            if (defaultmapsettings.disableChat) {
-                /* #276 A7-LIFE-03: the player's choice (saved), not a value another owner forces now (a Replay Cinematic
-                 * mask): Disable chat off wrote the forced true back as the player's */
-                if (this._lmHideChatPref == null)
-                    this._lmHideChatPref = !!lmSetting('hideChat').saved();
-                lmSettingSet('hideChat', true, 'disableChat', false);
-            }
-            else {
-                var was = this._lmHideChatPref;
-                this._lmHideChatPref = null;
-                lmSettingSet('hideChat', was === true, 'disableChat', false);
-            }
             this.setHideChat();
         },
         hideChat() {
-            if (defaultmapsettings.disableChat) {
-                this._lmHideChatPref = !this._lmHideChatPref;
-                this.displayChatInfo(!this._lmHideChatPref, 'hideChatMsg');
-                return;
-            }
-            /* #276 A7-LIFE-02: the press turns the player's choice (saved), not the value a mask forces now (a Replay
-             * Cinematic mask kept it true: the press wrote true again and again) */
+            /* #276 A7-LIFE-02: toggle the player's saved choice via the single writer even while
+             * Disable chat or a Replay Cinematic mask keeps the effective UI hidden */
             var hideNext = !lmSetting('hideChat').saved();
             lmSettingSet('hideChat', hideNext, 'hotkey', false);
             this.setHideChat();
             this.displayChatInfo(!hideNext, 'hideChatMsg');
         },
         setHideChat() {
-            if (defaultmapsettings.hideChat || defaultmapsettings.disableChat) {
+            if (this._lmChatHidden()) {
                 $('#message-box').hide();
                 if (typeof this._lmDisposeChatMedia === 'function') {
                     this._lmDisposeChatMedia(document.getElementById('toast-container'));
@@ -103,7 +88,7 @@
             this.setShowChatBox();
         },
         setShowChatBox() {
-            if (!defaultmapsettings.hideChat && !defaultmapsettings.disableChat && defaultmapsettings.showChatBox) {
+            if (!this._lmChatHidden() && defaultmapsettings.showChatBox) {
                 $('#chat-box').show();
             }
             else {
