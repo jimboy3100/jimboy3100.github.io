@@ -622,10 +622,45 @@
                     return this._lmTextCached(memo.key, null, text, memo.font || font, fillStyle, strokeStyle, memo.sw);
                 }
             }
+            var nickId = (rev ? rev + '\u0000' : '') + text + '|' + weight + '|' + family + '|' + fillStyle + '|' + (strokeStyle || '') + '|' + (swK === undefined ? 'w' + strokeWidth : swK);
+            var latestMap = this._lmNickLatest;
+            if (miss && (this._lmNickSpent || 0) >= 4 && cache && latestMap) {
+                var shared = latestMap.get(nickId);
+                if (shared && px < shared.px * 1.5 && shared.px < px * 1.5) {
+                    var sharedEntry = cache.get(shared.key);
+                    if (sharedEntry && (sharedEntry.tex || (sharedEntry.slot && !sharedEntry.slot.freed))) {
+                        this._lmNickDeferred = (this._lmNickDeferred || 0) + 1;
+                        memo.text = text;
+                        memo.font = shared.font;
+                        memo.fill = fillStyle;
+                        memo.stroke = strokeStyle;
+                        memo.sw = shared.sw;
+                        memo.rev = rev;
+                        memo.key = shared.key;
+                        memo.px = shared.px;
+                        return this._lmTextCached(shared.key, null, text, shared.font, fillStyle, strokeStyle, shared.sw);
+                    }
+                    latestMap.delete(nickId);
+                }
+            }
             var t0 = miss ? lmClockMs() : 0;
             var out = this.getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo);
-            if (memo.key === key)
+            if (memo.key === key) {
                 memo.px = px;
+                if (out) {
+                    if (!latestMap)
+                        latestMap = this._lmNickLatest = new Map();
+                    latestMap.delete(nickId);
+                    latestMap.set(nickId, { key: key, font: font, sw: memo.sw, px: px });
+                    var maxLatest = (this.glTextCacheMaxSize || 512) * 2;
+                    while (latestMap.size > maxLatest) {
+                        var oldest = latestMap.keys().next();
+                        if (oldest.done)
+                            break;
+                        latestMap.delete(oldest.value);
+                    }
+                }
+            }
             if (miss)
                 this._lmNickSpent = (this._lmNickSpent || 0) + (lmClockMs() - t0);
             return out;
