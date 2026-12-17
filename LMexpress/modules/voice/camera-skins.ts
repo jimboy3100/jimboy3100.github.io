@@ -107,6 +107,7 @@
         conn: LmConnection;
         profile: number | null;
         record: LmPlayerProfile | null;
+        generation: number;
         life: number;
         playing: boolean;
     }
@@ -228,14 +229,15 @@
         var conn = window.legendmod;
         if (!conn) return null;
         var idx = ownerProfile(conn);
-        return { conn: conn, profile: idx, record: ownerRecord(idx), life: Number(conn._lmLife) || 0, playing: conn.play === true };
+        return { conn: conn, profile: idx, record: ownerRecord(idx), generation: Number(conn._connectSeq) || 0, life: Number(conn._lmLife) || 0, playing: conn.play === true };
     }
-    function ownerCurrent(): boolean {
+    function ownerCurrent(owner: SendOwner | null = sendOwner): boolean {
         if (host) return true;
-        var owner = sendOwner, conn = window.legendmod;
+        var conn = window.legendmod;
         if (!owner || !conn || owner.conn !== conn) return false;
         var idx = ownerProfile(conn);
         return idx === owner.profile && ownerRecord(idx) === owner.record &&
+            (Number(conn._connectSeq) || 0) === owner.generation &&
             (Number(conn._lmLife) || 0) === owner.life && (!owner.playing || conn.play === true);
     }
 
@@ -883,13 +885,19 @@
         if (!sendSupported) { warn(tr('lmx.cam.unsupported')); return; }
         var room = currentRoom();
         if (!room || !gameLive()) { warn(tr('lmx.cam.needServer')); return; }
-        // no confirmation dialog, no camera (fail closed)
-        if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm(tr('lmx.cam.consent'))) return;
-        var scope = scopeOf(currentRoom());
-        if (scope !== scopeOf(room) || !gameLive()) return;
+        // Until secondary publication has verified remote ownership, do not
+        // interpret a press on a secondary player as consent to publish P1.
+        if (!host && window.multiboxPlayerEnabled) { warn(tr('lmx.cam.selectMain')); return; }
+        var owner = host ? null : captureOwner();
+        var scope = scopeOf(room);
+        if (!ownerCurrent(owner)) return;
+        // Name the supported slot and bind consent to the state BEFORE the
+        // dialog. A changed profile/session must require a new deliberate press.
+        if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm('P1: ' + tr('lmx.cam.consent'))) return;
+        if (starting || own || suspended || !gameLive() || scope !== scopeOf(currentRoom()) ||
+            !ownerCurrent(owner) || (!host && window.multiboxPlayerEnabled)) return;
         if (gaveUp === room.id) gaveUp = null;
-        sendOwner = host ? null : captureOwner();
-        if (!ownerCurrent()) return;
+        sendOwner = owner;
         sendScope = scope;
         wantSend = true;
         starting = true;

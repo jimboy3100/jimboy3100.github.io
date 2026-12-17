@@ -15948,6 +15948,8 @@ groups.on() && (function teamRelayTransports(): void {
         }
         const toasts: string[] = [];
         let confirmAnswer = false, confirms = 0;
+        let duringConsent: (() => void) | null = null;
+        let consentText = '';
         const settingsLs: Array<(d: { key: string }) => void> = [];
         const winLs = new Map<string, Array<(e: unknown) => void>>();
         const hookLs = new Map<string, Array<(d: unknown) => void>>();
@@ -15985,7 +15987,7 @@ groups.on() && (function teamRelayTransports(): void {
             setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
             requestAnimationFrame: () => 0, cancelAnimationFrame() { },
             addEventListener(k: string, fn: (e: unknown) => void) { const l = winLs.get(k) || []; l.push(fn); winLs.set(k, l); },
-            confirm: () => { confirms++; return confirmAnswer; },
+            confirm: (message: string) => { confirms++; consentText = message; duringConsent?.(); return confirmAnswer; },
             toastr: { warning: (m: string) => { toasts.push(m); } },
             lmT: (k: string) => k,
             LMEvents: { on: (k: string, fn: (d: { key: string }) => void) => { if (k === 'settingsChange') settingsLs.push(fn); } },
@@ -16850,9 +16852,39 @@ groups.on() && (function teamRelayTransports(): void {
         const profileRecords = [{ nick: 'Me2' }, { nick: 'Me2' }];
         win['profiles'] = profileRecords;
         win['lmMbProfileIdx'] = () => assigned;
-        const ownerConn = win['legendmod'] as { _lmLife: number; play: boolean };
+        const ownerConn = win['legendmod'] as { _lmLife: number; play: boolean; _connectSeq: number };
         ownerConn._lmLife = 10;
         ownerConn.play = true;
+        const consentGum = gumCalls.length, consentCount = confirms;
+        for (const source of [2, 3, 4, 5, 6]) {
+            win['multiboxPlayerEnabled'] = source;
+            cam!.toggle();
+        }
+        win['multiboxPlayerEnabled'] = null;
+        await flush();
+        check('#245 camera consent: secondary selection cannot start P1 capture',
+            confirms === consentCount && gumCalls.length === consentGum && !cam!.state().sending && !cam!.state().starting &&
+            toasts.slice(-5).every(t => t === 'lmx.cam.selectMain'));
+        const genBeforeConsent = ownerConn._connectSeq;
+        for (const change of [
+            () => { assigned = 1; },
+            () => { ownerConn._connectSeq++; },
+            () => { ownerConn._lmLife++; },
+            () => { win['multiboxPlayerEnabled'] = 2; },
+            () => { profileRecords[0] = { nick: 'Me2' }; }
+        ]) {
+            duringConsent = change;
+            cam!.toggle();
+            duringConsent = null;
+            assigned = 0;
+            ownerConn._connectSeq = genBeforeConsent;
+            ownerConn._lmLife = 10;
+            win['multiboxPlayerEnabled'] = null;
+        }
+        await flush();
+        check('#245 camera consent: owner changes during confirmation cancel before capture',
+            gumCalls.length === consentGum && confirms === consentCount + 5 && !cam!.state().sending && !cam!.state().starting && !cam!.mesh.cameraOn &&
+            consentText.startsWith('P1: '));
         cam!.toggle();
         await flush();
         const localTrack = gumTracks[gumTracks.length - 1] as { readyState: string };
@@ -23970,7 +24002,7 @@ if (groups.on()) {
             tg: rdT('LMexpress/engine/core/app/app-targeting.js'),
             /* the PPv7 reader (readPpv7 through readMessage) and the leave 12 (readPlayerRemove) too: #228 TT-R06..R08 */
             ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers',
-                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove', 'application/_lmTeamSendOf', 'application/_lmTeamSnapDrop'].map((s) => ppv7.symbol(s)).join(',\n'),
+                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove', 'application/_lmTeamSendOf', 'application/_lmTeamSnapDrop', 'application/_lmVnrFor'].map((s) => ppv7.symbol(s)).join(',\n'),
             codec: rdT('LMexpress/engine/core/protocols/ppv7.js'),
             /* the real teammate entry (positionInitialized, setPosition's observation time _lmPosAt) */
             cell: sourceAst.symbols(rdT('LMexpress/engine/core/ui/gui-context-chat.js'), 'gui-context-chat.js').symbol('/minimapCell'),
@@ -24097,6 +24129,39 @@ if (groups.on()) {
             check('#228 Team Target: ' + name, false, e instanceof Error ? e.stack : String(e));
         }
     };
+    scen('Team Target: non-party mismatched/unknown map cannot select or retain target; matching rotation, Party, authoritative Legend World and Pause hold work', () => {
+        const s = make({ now: 700000 });
+        const app = s.app as unknown as TgApp & { gameMode: string; _lmTargetArrowPt(o: { x: number; y: number }): boolean; _lmTargetMapMatches(t: TgMate): boolean };
+        s.g['lmSessionType'] = () => 'live';
+        Object.assign(s.world, { bgpi: 0, vnr: 1 });
+        const a = s.mate(21, 'A', true, 200, 300, 500), b = s.mate(22, 'B', true, 300, 400, 600);
+        a.lbgpi = 0; b.lbgpi = 1;
+        app.teamPlayers = [a, b];
+        app.setTarget(21);
+        const rejected = !app.targetID && !s.node('#target-hud').shown && !app._lmTargetable(a);
+        app.changeTarget();
+        const selected = app.targetID === 22 && s.node('#target-hud').shown && app._lmTargetArrowPt({ x: 0, y: 0 });
+        app.privateMiniMap = true;
+        b.lbgpi = 2;
+        const arrowGone = !app._lmTargetArrowPt({ x: 0, y: 0 });
+        app._lmTargetReapply();
+        const cleared = !app.targetID && !app.targeting && !s.world.targeting && !app.privateMiniMap && !s.node('#target-hud').shown && !app._lmTargetPos;
+        b.lbgpi = -1; app.setTarget(22);
+        const unknown = !app.targetID;
+        app.gameMode = ':experimental'; app.setTarget(21);
+        const exp = !app.targetID;
+        app.gameMode = ':party'; app.setTarget(21);
+        const party = app.targetID === 21 && s.node('#target-hud').shown;
+        app.gameMode = ':ffa'; app.setPause(true);
+        const hold = s.world.targetX;
+        app._lmTargetHudSync();
+        const pause = !app.targetID && s.world.pause && s.world.targetX === hold;
+        app.setPause(false);
+        s.world['isLegendWorld'] = true; app.setTarget(21);
+        const el = app.targetID === 21 && s.node('#target-hud').shown;
+        return { ok: rejected && selected && arrowGone && cleared && unknown && exp && party && pause && el,
+            info: JSON.stringify({ rejected, selected, arrowGone, cleared, unknown, exp, party, pause, el }) };
+    });
     scen('selecting a living teammate turns targeting on with its live data (distance from the controlled player, sector, combined mass)', () => {
         const { app, world, node, mate } = make();
         app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(12, 'B', false, 900, 900, 400)];

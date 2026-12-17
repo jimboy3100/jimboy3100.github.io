@@ -66,7 +66,7 @@
         /* a teammate the target can be: alive with an observed (positionInitialized; an adapter without the flag
          * counts by its coordinates), finite and, when its time is known (_lmPosAt), fresh position */
         _lmTargetable(tp) {
-            return !!(tp && tp.alive && this._lmTgSeen(tp) && Number.isFinite(tp.x) && Number.isFinite(tp.y) &&
+            return !!(tp && tp.alive && this._lmTargetMapMatches(tp) && this._lmTgSeen(tp) && Number.isFinite(tp.x) && Number.isFinite(tp.y) &&
                 (typeof tp._lmPosAt !== 'number' || this._lmTgFresh(tp._lmPosAt)));
         },
         /* #257 TT-R09: the entry's coordinates are an observed position in our frame: set by an observation
@@ -77,13 +77,30 @@
         _lmTgSeen(tp) {
             return tp.positionInitialized !== false && !tp._lmNoDot;
         },
+        /* Outside Party, a relay position from a different map orientation
+         * must not become a Team Target. Legend World has authoritative
+         * coordinates; external adapters already convert/verify their frame.
+         * Use the same absolute transform as updatevnr, never raw q equality.
+         * No orientation evidence in a non-mirrored/partial world is handled
+         * by its existing position validation; an arena with orientation
+         * state must prove the match (unknown quadrant is not a match). */
+        _lmTargetMapMatches(tp) {
+            var lm = window.legendmod;
+            if (this.gameMode === ':party' || (lm && lm.isLegendWorld)) return true;
+            if (!tp || !lm) return false;
+            if (typeof tp._lmNoDot === 'boolean') return !tp._lmNoDot || typeof lm.bgpi !== 'number';
+            if (typeof lm.bgpi !== 'number' && typeof lm.vnr !== 'number') return true;
+            if (typeof tp.lbgpi !== 'number' || typeof lm.bgpi !== 'number' ||
+                !Number.isInteger(lm.vnr) || lm.vnr < 0 || lm.vnr > 3) return false;
+            return this._lmVnrFor(tp.lbgpi, lm.bgpi) === lm.vnr;
+        },
         /* #257 TT-R12 (review 7720687838): the kept position is usable now: there is one, it is fresh (3 s) and the selected
          * teammate's entry (when the team list has him) still has a verified place (_lmTgSeen). The status line, the summary
          * and the tick check it again between feeds, as the arrow, distance and sector do (_lmTargetLocal) */
         _lmTgUsable() {
             if (!this._lmTargetPos || !this._lmTgFresh(this._lmTargetPosAt)) return false;
             var ti = this.targetID ? this.checkPlayerID(this.targetID) : null, tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
-            return !(tm && !this._lmTgSeen(tm));
+            return !(tm && (!this._lmTgSeen(tm) || !this._lmTargetMapMatches(tm)));
         },
         /* a relay's coordinate or mass: only a finite number (all three relays read numbers; no null, '',
          * true or text ever becomes 0), else null */
@@ -161,7 +178,7 @@
             var pos = this._lmTargetPos, LM = window.legendmod;
             if (!pos || !LM) return false;
             var ti = this.targetID ? this.checkPlayerID(this.targetID) : null, tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
-            if (tm && !this._lmTgSeen(tm)) return false;
+            if (tm && (!this._lmTgSeen(tm) || !this._lmTargetMapMatches(tm))) return false;
             var raw = !!LM.isLegendWorld && (pos.x < 0 || pos.y < 0 || !!(tm && tm._elRawCoords));
             out.x = pos.x - (raw ? 0 : (+LM.mapOffsetX || 0));
             out.y = pos.y - (raw ? 0 : (+LM.mapOffsetY || 0));
@@ -382,7 +399,7 @@
          * only, with targeting on or off, while Show targeting is on and his place is a verified one (TT-R09). The other
          * teammates, the Facebook friend's dot, our own players and "Show selected teammate only" are unchanged. */
         _lmTargetMiniRing(ctx, tm, margin, mult) {
-            if (!defaultmapsettings.showTargeting || !tm || !tm.alive || !this._lmTgSeen(tm)) return;
+            if (!defaultmapsettings.showTargeting || !tm || !tm.alive || !this._lmTgSeen(tm) || !this._lmTargetMapMatches(tm)) return;
             var x = (tm.lastX + margin) * mult, y = (tm.lastY + margin) * mult;
             if (!Number.isFinite(x) || !Number.isFinite(y)) return;
             var th = typeof lmThemeEffective === 'function' ? lmThemeEffective() : null, c: unknown = th ? th.hudMainColor : '';
@@ -422,6 +439,10 @@
                 this.setTargetStatus(0);
                 return;
             }
+            if (!this._lmTargetMapMatches(teamPlayer)) {
+                if (teamPlayer.id === this.targetID) this._lmTargetHudSync();
+                return;
+            }
             this._lmTgLeft = false;
             if (teamPlayer.id !== this.targetID) {
                 /* another teammate: nothing of the previous one stays */
@@ -449,6 +470,7 @@
          * but nothing turns targeting on and the target point is not moved (updateTarget, setTargetStatus). */
         _lmTargetFeed(tp, select) {
             if (!tp || !this.targetID || tp.id !== this.targetID) return;
+            if (!this._lmTargetMapMatches(tp)) { this._lmTargetHudSync(); return; }
             /* #257 TT-R07: a relay reported this life's end (a confirmed death, [Dead]); the team tick's 3 s silence is not
              * one ([No position]). A new life starts without a position of its own ([Waiting for position]).
              * TT-R29: a selection is no report: an entry not alive when selected (never seen alive, silent, or dead before
@@ -664,6 +686,16 @@
         /* The one place that decides what the Team Target HUD shows (Show targeting, the selection, its
          * availability, targeting on/off, the open actions), after every change of them and a HUD rebuild. */
         _lmTargetHudSync() {
+            if (this.targetID) {
+                var idx = this.checkPlayerID(this.targetID), selected = idx !== null ? this.teamPlayers[idx] : null;
+                if (selected && !this._lmTargetMapMatches(selected)) {
+                    // Cancel through the owner: clear selection, reticle,
+                    // follow point, mass/distance and private minimap together.
+                    if (this._lmTargetMenuOpen) { this._lmTargetMenuOpen = false; this._lmTgBlur(); }
+                    this.setTargetStatus(0);
+                    return;
+                }
+            }
             var show = !!defaultmapsettings.showTargeting;
             /* #257 TT-R23: Show targeting off closes the actions as every close does (the keys back to the game) */
             if (!show && this._lmTargetMenuOpen) { this._lmTargetMenuOpen = false; this._lmTgBlur(); }
@@ -741,6 +773,8 @@
          * position (PPv7 nick, skin or quadrant) has no position after that. */
         _lmTargetReapply() {
             if (!this.targetID) return;
+            var idx = this.checkPlayerID(this.targetID), selected = idx !== null ? this.teamPlayers[idx] : null;
+            if (selected && !this._lmTargetMapMatches(selected)) { this._lmTargetHudSync(); return; }
             if (typeof this._lmTargetMass === 'number' && !this._lmTgFresh(this._lmTargetMassAt)) this._lmTargetMass = null;
             /* #257 TT-R12: also a position whose entry's place is no longer a verified one (TT-R09) is dropped here,
              * without waiting for his next feed */
