@@ -86,6 +86,24 @@
                     out.groundY=projectY(y,0); out.depth=sp*(y-cy)+cp*radius;
                     return out;
                 },
+                // Nearest surface along the orthographic view ray. Larger depth is
+                // nearer the viewer; no hit is -Infinity. These are world units,
+                // not the legacy cell-index Z or the GPU's normalized depth.
+                sphereDepth(x: number, y: number, s: LmWorldProjectedSphere): number {
+                    if (!(s.radius>0)) return -Infinity;
+                    const dx=x-s.x,dy=y-s.y,rr=s.radius*s.radius-dx*dx-dy*dy;
+                    return rr>=0 ? s.depth+Math.sqrt(rr) : -Infinity;
+                },
+                boxDepth(x: number, y: number, l: number, t: number, r: number, b: number, minZ: number, maxZ: number): number {
+                    if (!(l<=x && x<=r && t<=b && minZ<=maxZ)) return -Infinity;
+                    // Inverse rotation: worldY=cy+cp*v+sp*d; height=-sp*v+cp*d.
+                    const v=y-cy, baseY=cy+cp*v, baseZ=-sp*v;
+                    const z0=(minZ-baseZ)/cp,z1=(maxZ-baseZ)/cp;
+                    if (sp===0) return baseY>=t&&baseY<=b ? z1 : -Infinity;
+                    const near=Math.min(z1,(b-baseY)/sp),far=Math.max(z0,(t-baseY)/sp);
+                    const eps=32*Number.EPSILON*Math.max(1,Math.abs(near),Math.abs(far),Math.abs(cy),Math.abs(y));
+                    return near+eps>=far ? near : -Infinity;
+                },
                 groundDisc(x: number, y: number, radius: number, out: LmWorldProjectedDisc): LmWorldProjectedDisc {
                     out.x=x; out.y=projectY(y,0); out.rx=radius; out.ry=cp*radius;
                     return out;

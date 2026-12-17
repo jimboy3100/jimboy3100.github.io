@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>#252 physical depth witness</title>
+<style>body{background:#121923;color:#eee;font:14px system-ui}canvas{width:768px;max-width:100%;image-rendering:pixelated}pre{white-space:pre-wrap}</style>
+<h2>Physical depth witness (offline, opaque spheres and wall prisms)</h2><canvas width="384" height="256"></canvas><pre id="result">Starting</pre>
+<script>window.drawRender={};window._lmMergeDescriptors=(a,b)=>Object.defineProperties(a,Object.getOwnPropertyDescriptors(b));</script>
+<script src="../../../LMexpress/engine/core/render/render-frame.js"></script>
+<script>
+'use strict';
+(()=>{const cv=document.querySelector('canvas'),out=document.querySelector('pre'),W=cv.width,H=cv.height;
+try{
+const gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:true,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 unavailable');
+const shader=(type,src)=>{let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+const pr=gl.createProgram();
+gl.attachShader(pr,shader(gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}'));
+gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;uniform vec2 viewport,rot;uniform vec3 sphere,color;uniform vec4 bounds;uniform vec2 height;uniform int kind;out vec4 frag;
+void main(){vec2 p=vec2(gl_FragCoord.x-viewport.x*.5,viewport.y*.5-gl_FragCoord.y);float d;
+if(kind==0){vec2 off=p-sphere.xy;float rad=height.x;float rr=rad*rad-dot(off,off);if(rr<0.)discard;d=sphere.z+sqrt(rr);}
+else{if(p.x<bounds.x||p.x>bounds.z)discard;float by=rot.x*p.y,bz=-rot.y*p.y;float lo=(height.x-bz)/rot.x,hi=(height.y-bz)/rot.x;
+if(rot.y>0.){lo=max(lo,(bounds.y-by)/rot.y);hi=min(hi,(bounds.w-by)/rot.y);}else if(by<bounds.y||by>bounds.w)discard;
+if(hi<lo)discard;d=hi;}
+gl_FragDepth=.5-d/1024.;frag=vec4(color,1.);}
+`));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
+const u={};for(const k of ['viewport','rot','sphere','color','bounds','height','kind'])u[k]=gl.getUniformLocation(pr,k);
+gl.bindVertexArray(gl.createVertexArray());gl.uniform2f(u.viewport,W,H);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LESS);gl.clearColor(0,0,0,1);
+const R=Object.assign(window.drawRender,{camX:0,camY:0,canvasWidth:W,canvasHeight:H,scale:1});
+const objects=[{s:[-42,18,55],c:[255,0,0]},{s:[20,5,45],c:[0,255,0]},{s:[65,65,27],c:[0,0,255]},{b:[-150,80,150,102,0,38],c:[255,255,0]},{b:[-150,-102,150,-80,0,38],c:[255,0,255]}];
+const logs=[];let total=0;
+for(const pitch of [0,15,30,50,55]){
+ const p=R._lmWorldProjection(pitch*Math.PI/180);if(!p)throw Error('projection absent');
+ const arr=objects.map(o=>({...o,q:o.s?p.sphere(...o.s,{}):null}));
+ gl.uniform2f(u.rot,p.cp,p.sp);
+ const draw=order=>{gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);for(const i of order){const o=arr[i];gl.uniform3fv(u.color,o.c.map(v=>v/255));gl.uniform1i(u.kind,o.s?0:1);if(o.s){gl.uniform3f(u.sphere,o.q.x,o.q.y,o.q.depth);gl.uniform2f(u.height,o.q.radius,0);}else{gl.uniform4fv(u.bounds,o.b.slice(0,4));gl.uniform2fv(u.height,o.b.slice(4));}gl.drawArrays(gl.TRIANGLES,0,3);}
+ const data=new Uint8Array(W*H*4);gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,data);return data;};
+ const forward=draw([0,1,2,3,4]),reverse=draw([4,3,2,1,0]);
+ let checked=0,overlap=0,wallWins=0,cellWins=0,bad=0,orderBad=0;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const px=x+.5-W/2,py=H/2-y-.5;
+  const ds=arr.map((o,i)=>({i,d:o.s?p.sphereDepth(px,py,o.q):p.boxDepth(px,py,...o.b)})).filter(a=>Number.isFinite(a.d)).sort((a,b)=>b.d-a.d);
+  // Exclude true depth ties and subpixel silhouette uncertainty, not interior mismatches.
+  const winner=ds[0],margin=.002;
+  if(ds.length>1&&winner.d-ds[1].d<margin)continue;
+  const neighbors=[[.01,0],[-.01,0],[0,.01],[0,-.01]];
+  if(neighbors.some(([dx,dy])=>arr.some((o,i)=>Number.isFinite(o.s?p.sphereDepth(px+dx,py+dy,o.q):p.boxDepth(px+dx,py+dy,...o.b))!==ds.some(a=>a.i===i))))continue;
+  const c=winner?arr[winner.i].c:[0,0,0],k=(y*W+x)*4;
+  checked++;if(ds.length>1)overlap++;
+  if(ds.some(a=>a.i<3)&&ds.some(a=>a.i>=3)){if(winner.i>=3)wallWins++;else cellWins++;}
+  if(c.some((v,i)=>forward[k+i]!==v))bad++;
+  if([0,1,2].some(i=>forward[k+i]!==reverse[k+i]))orderBad++;
+ }
+ logs.push({pitch,checked,overlap,wallWins,cellWins,bad,orderBad});total+=checked;
+ if(bad||orderBad||!overlap||gl.getError())throw Error(JSON.stringify(logs));
+}
+if(!logs.some(r=>r.wallWins>0)||!logs.some(r=>r.cellWins>0))throw Error('No two-way wall overlap witness');
+out.textContent=JSON.stringify({pass:true,total,logs},null,2);document.body.dataset.ready='true';
+}catch(e){out.textContent='FAIL '+e.message;document.body.dataset.ready='false';}
+})();
+</script>

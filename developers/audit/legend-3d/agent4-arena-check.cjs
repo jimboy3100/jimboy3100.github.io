@@ -143,4 +143,27 @@ test('shared projection separates raised sphere centres, ground discs and cullin
         assert.deepEqual(p.groundBounds(500,0,{}),b);
     }
 });
+test('physical depth ray distinguishes sphere surface from centre rank and wall prism',()=>{
+    const r={...h,camX:100,camY:-200,canvasWidth:1600,canvasHeight:900,scale:1};
+    for(const angle of [0,15,30,50,55]){
+        const p=r._lmWorldProjection(angle*Math.PI/180),s=p.sphere(110,-210,40,{});
+        assert(Math.abs(p.sphereDepth(s.x,s.y,s)-(s.depth+40))<1e-10);
+        assert(Math.abs(p.sphereDepth(s.x+40,s.y,s)-s.depth)<1e-10);
+        assert.equal(p.sphereDepth(s.x+41,s.y,s),-Infinity);
+        for(const x of [70,100,130]) for(const y of [-240,-220,-200]) for(const z of [0,15,30]){
+            const py=p.projectY(y,z),d=p.boxDepth(x,py,70,-240,130,-200,0,30);
+            const expected=p.sp*(y-p.cy)+p.cp*z;
+            assert(d>=expected-1e-8);
+            const actualY=p.cy+p.cp*(py-p.cy)+p.sp*d,actualZ=-p.sp*(py-p.cy)+p.cp*d;
+            assert(actualY>=-240-1e-8&&actualY<=-200+1e-8&&actualZ>=-1e-8&&actualZ<=30+1e-8);
+            assert(Math.abs(actualY+200)<1e-8||Math.abs(actualZ-30)<1e-8);
+        }
+        assert.equal(p.boxDepth(131,-220,70,-240,130,-200,0,30),-Infinity);
+    }
+    const p=r._lmWorldProjection(Math.PI/6),a=p.sphere(100,-200,40,{}),b=p.sphere(125,-197,30,{});
+    assert(p.sphereDepth(a.x,a.y,a)>p.sphereDepth(a.x,a.y,b));
+    // At B's outer right the rear sphere no longer covers the ray.
+    assert.equal(p.sphereDepth(b.x+b.radius-1,b.y,a),-Infinity);
+    assert(Number.isFinite(p.sphereDepth(b.x+b.radius-1,b.y,b)));
+});
 console.log('Total',n,'arena checks passed');
