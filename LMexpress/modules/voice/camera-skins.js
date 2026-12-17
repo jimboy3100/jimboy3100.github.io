@@ -117,6 +117,11 @@
     // MAX_HIDDEN (the oldest go first)
     var hidden = new Set();
     var blocked = new Set();
+    // Media blocking must never silently evict a prior decision. Overflow
+    // retires camera exchange until a different server/party is observed.
+    var blockRoom = '';
+    var blockOverflow = false;
+    var MAX_BLOCKED = 64;
     // A changed roster label withdraws the peer's original publication.
     // Retire that transport for the rest of its current roster occupancy.
     var retiredLabels = new Set();
@@ -150,7 +155,7 @@
     // decoding and the relay connection end at the next tick); the reconciler keeps ticking and back in live play the
     // receiver joins the same room again. The camera itself never restarts (CAM-R16).
     function receiveWanted() {
-        return !suspended && receiveOn() && liveWorld() && gameLive();
+        return !blockOverflow && !suspended && receiveOn() && liveWorld() && gameLive();
     }
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
     // state counts as live). Not live: no camera starts, and a live one ends (no restart).
@@ -199,6 +204,18 @@
         r.id = JSON.stringify([r.server, r.tag, r.party, r.nick]);
         return r;
     }
+    // Blocking follows the actual game room, not our mutable nickname or
+    // the lifetime of a particular transport. An unknown room is not a reset.
+    function syncBlockRoom(room) {
+        if (!room || !gameLive())
+            return;
+        var id = JSON.stringify([room.server, room.party]);
+        if (id === blockRoom)
+            return;
+        blocked.clear();
+        blockOverflow = false;
+        blockRoom = id;
+    }
     // The press's scope: its room and the game connection (a reconnect to the same server is another one).
     function scopeOf(room) {
         if (!room)
@@ -238,7 +255,7 @@
             (Number(conn._lmLife) || 0) === owner.life;
     }
     function joinedCurrent() {
-        return !!joinedRoom && !suspended && gameLive() && liveWorld() &&
+        return !blockOverflow && !!joinedRoom && !suspended && gameLive() && liveWorld() &&
             (host !== null || joinedConnection === window.legendmod) &&
             joinedScope !== '' && joinedScope === scopeOf(currentRoom());
     }
@@ -608,7 +625,7 @@
         }
         if (track) {
             var nick = peerNick(peer);
-            if (retiredLabels.has(peer) || !nick || !receiveWanted() || !joinedCurrent()) {
+            if (retiredLabels.has(peer) || !nick || blocked.has(nick) || !receiveWanted() || !joinedCurrent()) {
                 try {
                     track.stop();
                 }
@@ -685,7 +702,7 @@
     }
     function connect(room) {
         clearReconnect();
-        if (suspended || !gameLive() || !liveWorld())
+        if (blockOverflow || suspended || !gameLive() || !liveWorld())
             return;
         var url = relayUrl();
         if (!url)
@@ -1039,10 +1056,10 @@
             stopCamera();
             warn(tr('lmx.cam.stoppedRoom'));
         }
-        // CAM-R09: the senders hidden or blocked in this session belong to their room
+        // Preview hiding is independent of the room-scoped media block policy.
+        syncBlockRoom(room);
         if (room && room.id !== hiddenRoom) {
             hidden.clear();
-            blocked.clear();
             hiddenRoom = room.id;
         }
         if (joinedRoom && !joinedCurrent()) {
@@ -1064,7 +1081,7 @@
         }
         if (room && gaveUp !== null && gaveUp !== room.id)
             gaveUp = null;
-        var wanted = !!room && (wantSend || receiveWanted()) && gaveUp !== (room ? room.id : null);
+        var wanted = !blockOverflow && !!room && (wantSend || receiveWanted()) && gaveUp !== (room ? room.id : null);
         if (!wanted) {
             if (ws || joinedRoom || reconnectTimer !== null)
                 closeSocket();
@@ -1092,7 +1109,7 @@
     // connection live, the page not hidden). The core checks it again when the browser answers, before the track
     // reaches any connection.
     function sessionGuard(scope) {
-        return function () { return !suspended && gameLive() && ownerCurrent() && scope !== '' && scopeOf(currentRoom()) === scope; };
+        return function () { return !blockOverflow && !suspended && gameLive() && ownerCurrent() && scope !== '' && scopeOf(currentRoom()) === scope; };
     }
     function start() {
         if (starting || own || suspended)
@@ -1104,6 +1121,11 @@
         var room = currentRoom();
         if (!room || !gameLive()) {
             warn(tr('lmx.cam.needServer'));
+            return;
+        }
+        syncBlockRoom(room);
+        if (blockOverflow) {
+            warn(tr('lmx.cam.blockLimit'));
             return;
         }
         // Until secondary publication has verified remote ownership, do not
@@ -1122,7 +1144,7 @@
         // dialog. A changed profile/session must require a new deliberate press.
         if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm('P1: ' + tr('lmx.cam.consent')))
             return;
-        if (starting || own || suspended || !gameLive() || scope !== scopeOf(currentRoom()) ||
+        if (blockOverflow || starting || own || suspended || !gameLive() || scope !== scopeOf(currentRoom()) ||
             !ownerCurrent(owner) || (!host && window.multiboxPlayerEnabled))
             return;
         if (gaveUp === room.id)
@@ -1303,7 +1325,7 @@
         var live = !!own || starting;
         var b = document.getElementById('lm-cam-skin-btn');
         if (b) {
-            var label = tr(live ? 'lmx.cam.stop' : 'lmx.cam.start');
+            var label = tr(live ? 'lmx.cam.stop' : blockOverflow ? 'lmx.cam.blockLimit' : 'lmx.cam.start');
             b.setAttribute('aria-pressed', String(live));
             b.setAttribute('aria-busy', String(starting));
             b.setAttribute('aria-label', label);
@@ -1364,8 +1386,8 @@
             }
         }
         nicks.sort();
-        var show = live || (receiveWanted() && nicks.length > 0);
-        var sig = (show ? '1' : '0') + '|' + (own ? 'o' : '') + (starting ? 's' : '') + (multiCam ? 'm' : '') + '|' +
+        var show = live || blockOverflow || (receiveWanted() && nicks.length > 0);
+        var sig = wsGen + '|' + (blockOverflow ? 'B' : '') + (show ? '1' : '0') + '|' + (own ? 'o' : '') + (starting ? 's' : '') + (multiCam ? 'm' : '') + '|' +
             nicks.map(function (n) { return n + (blocked.has(n) ? 'B' : hidden.has(n) ? '-' : '+'); }).join('\u0001');
         if (sig === rowSig)
             return;
@@ -1375,6 +1397,14 @@
             row.removeChild(row.firstChild);
         if (!show)
             return;
+        if (blockOverflow) {
+            var limit = document.createElement('span');
+            limit.setAttribute('role', 'status');
+            limit.title = tr('lmx.cam.blockLimit');
+            limit.textContent = tr('lmx.cam.blockLimitStatus');
+            row.appendChild(limit);
+            return;
+        }
         if (live) {
             var stopBtn = button('', 'fa-video-camera', tr('lmx.cam.stop'), stop);
             stopBtn.style.color = '#e53935';
@@ -1391,7 +1421,8 @@
                 var off = hidden.has(nick);
                 if (!blk) {
                     var nb = button('', off ? 'fa-eye-slash' : 'fa-eye', tr(off ? 'lmx.cam.show' : 'lmx.cam.hide', [nick]), function () {
-                        setHide(nick, !hidden.has(nick));
+                        if (rowSig === sig && joinedCurrent())
+                            setHide(nick, !off);
                     });
                     var label = document.createElement('span');
                     label.textContent = ' ' + nick;
@@ -1401,7 +1432,8 @@
                     row.appendChild(nb);
                 }
                 var bb = button('', 'fa-ban', tr(blk ? 'lmx.cam.unblockPeer' : 'lmx.cam.blockPeer', [nick]), function () {
-                    setBlocked(nick, !blocked.has(nick));
+                    if (rowSig === sig && joinedCurrent())
+                        setBlocked(nick, !blk);
                 });
                 bb.setAttribute('aria-pressed', String(blk));
                 if (blk) {
@@ -1431,7 +1463,26 @@
     }
     // Recipient-side media-level sender block: tears down the peer connection immediately and stops receiving media.
     function setBlocked(nick, off) {
-        updateNickSet(blocked, nick, off);
+        var room = currentRoom();
+        if (!room || !gameLive() || !nick || !nick.trim())
+            return;
+        syncBlockRoom(room);
+        if (off && !blocked.has(nick)) {
+            if (blockOverflow)
+                return;
+            if (blocked.size >= MAX_BLOCKED) {
+                blockOverflow = true;
+                stopCamera();
+                closeSocket();
+                sync();
+                render();
+                warn(tr('lmx.cam.blockLimit'));
+                return;
+            }
+            blocked.add(nick);
+        }
+        else if (!off)
+            blocked.delete(nick);
         refresh();
         mesh.syncPeerPolicy();
         render();
@@ -1512,7 +1563,7 @@
     }
     // Cached media belongs to its session and receive policy, not to a proven remote cell owner.
     function publicationCurrent(cam) {
-        if (cam.gone || suspended || !gameLive() || !liveWorld())
+        if (blockOverflow || cam.gone || suspended || !gameLive() || !liveWorld())
             return false;
         if (cam === own)
             return ownerCurrent() && sendScope !== '' && sendScope === scopeOf(currentRoom());
@@ -1575,7 +1626,7 @@
             return {
                 connected: connected, sending: !!own, starting: starting, receiving: receiveWanted(),
                 room: joinedRoom ? joinedRoom.id : '', gaveUp: gaveUp, peers: mesh.peers.size,
-                shown: Array.from(byNick.keys()), hidden: Array.from(hidden), blocked: Array.from(blocked)
+                shown: Array.from(byNick.keys()), hidden: Array.from(hidden), blocked: Array.from(blocked), blockOverflow: blockOverflow
             };
         },
         setHidden: setHide,
