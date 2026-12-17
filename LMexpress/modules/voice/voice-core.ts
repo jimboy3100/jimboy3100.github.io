@@ -84,6 +84,10 @@ interface LmVoiceMeshOptions {
     /* camera support of this side (#246), or a function asked for each new connection (the standalone page: private
      * rooms only): video is negotiated only with peers that announced it too */
     video?: boolean | (() => boolean);
+    /* A dedicated camera adapter owns no audio, even before its first join. */
+    videoOnly?: boolean;
+    /* Camera-only adapter's receive policy. Ordinary voice is unchanged. */
+    receiveVideo?: () => boolean;
     /* a peer's received camera track, or null when it ended or the peer left */
     onVideo?: (peerId: string, track: MediaStreamTrack | null) => void;
     /* #245: the most each camera send may use (kbit/s, frames/s) once negotiated; absent: the browser's own */
@@ -753,6 +757,7 @@ var LmVoiceCoreLib = (function () {
         // A dedicated camera mesh never negotiates active audio, even when
         // communicating with older camera clients.
         private videoOnly = false;
+        private receiveVideoFn: () => boolean;
         private confirmTimer: ReturnType<typeof setTimeout> | null = null;
         private offRetryTimer: ReturnType<typeof setTimeout> | null = null;
         private configFn: () => RTCConfiguration;
@@ -803,6 +808,8 @@ var LmVoiceCoreLib = (function () {
             this.qualityNetFn = opts.qualityNet;
             var video = opts.video;
             this.videoFn = typeof video === 'function' ? video : function () { return video === true; };
+            this.videoOnly = opts.videoOnly === true;
+            this.receiveVideoFn = opts.receiveVideo || function () { return true; };
             this.onVideoFn = opts.onVideo;
             this.videoMaxKbps = typeof opts.videoMaxKbps === 'number' && opts.videoMaxKbps > 0 ? opts.videoMaxKbps : 0;
             this.videoMaxFps = typeof opts.videoMaxFps === 'number' && opts.videoMaxFps > 0 ? opts.videoMaxFps : 0;
@@ -811,6 +818,11 @@ var LmVoiceCoreLib = (function () {
         // Whether this side may use the camera now (#246); always false for Legend Mod's in-game voice.
         get videoCapable(): boolean {
             try { return this.videoFn() === true; } catch (_) { return false; }
+        }
+
+        private videoReceiveAllowed(): boolean {
+            if (!this.videoOnly) return true;
+            try { return this.receiveVideoFn() === true; } catch (_) { return false; }
         }
 
         // A peer whose speaking can be shown: a speaker this client hears (not deafened, not muted
@@ -1276,10 +1288,13 @@ var LmVoiceCoreLib = (function () {
 
         /* kind 'room': the room changed under the same transport: the roster's epoch is kept as stale, so a late
          * membership of the old room is refused (#266 FX-CHAT-09: the mesh owns it; it was written from outside) */
-        reset(kind?: 'room'): void {
+        reset(kind?: 'room' | 'camera-policy'): void {
+            // Only a deliberate policy change on a dedicated camera mesh
+            // may keep its capture; normal disconnect/reset always stops it.
+            var keepCamera = kind === 'camera-policy' && this.videoOnly;
             var stale = kind === 'room' && this.roster && this.roster.epoch ? this.roster.epoch : null;
             ++this.operation;
-            ++this.cameraOperation;
+            if (!keepCamera) ++this.cameraOperation;
             this.clearConfirmTimer();
             this.membershipConfirmed = false;
             this.mode = 'off';
@@ -1289,7 +1304,7 @@ var LmVoiceCoreLib = (function () {
             this.txState.inputSuppressed = false;
             this.playbackBlocked = false;
             this.capture.close();
-            this.camera.close();
+            if (!keepCamera) this.camera.close();
             this.stopSpeaking();
             this.closeAll();
             this.roster = null;
@@ -1556,7 +1571,10 @@ var LmVoiceCoreLib = (function () {
                             var vKind = vt.receiver && vt.receiver.track ? vt.receiver.track.kind : '';
                             if (vKind !== 'video') continue;
                             if (p.videoOk && !p.videoSender) {
-                                try { vt.direction = 'sendrecv'; } catch (_v) { }
+                                // A camera-only sender can decline reception
+                                // while still offering its approved capture.
+                                if (self.videoOnly) vt.direction = self.videoReceiveAllowed() ? 'sendrecv' : 'sendonly';
+                                else { try { vt.direction = 'sendrecv'; } catch (_v) { } }
                                 preferSmallVideo(vt);
                                 p.videoSender = vt.sender || null;
                             } else {
@@ -1670,7 +1688,7 @@ var LmVoiceCoreLib = (function () {
                 // #246: the offerer adds the camera m-line after the audio one, only for a peer that supports it.
                 var videoSender: RTCRtpSender | null = null;
                 if (isOfferer && videoOk) {
-                    var vTr = newPc.addTransceiver('video', { direction: 'sendrecv' });
+                    var vTr = newPc.addTransceiver('video', { direction: this.videoReceiveAllowed() ? 'sendrecv' : 'sendonly' });
                     preferSmallVideo(vTr);
                     videoSender = vTr.sender || null;
                 }
@@ -1748,6 +1766,10 @@ var LmVoiceCoreLib = (function () {
                 // #246: a camera track goes to the adapter (only where this connection may carry it), never into
                 // the peer's audio element.
                 if (ev.track && ev.track.kind === 'video') {
+                    if (!self.videoReceiveAllowed()) {
+                        try { ev.track.stop(); } catch (_) { }
+                        return;
+                    }
                     if (p.videoOk && self.onVideoFn) {
                         p.videoShown = true;
                         try { self.onVideoFn(info.id, ev.track); } catch (_v) { }

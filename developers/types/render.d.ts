@@ -171,6 +171,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _rdisc(x: number, y: number, r: number, c: number[], a: number): void;
     _disc(x: number, y: number, r: number, c: number[], a: number): void;
     _sdisc(x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void;
+    _lmDeathParticle3d(x: number, y: number, r: number, color: string): boolean;
     _fan(s: LmFxSubpath, c: number[], a: number): void;
     _rectPaint(x: number, y: number, w: number, h: number, stroke: boolean): void;
     fillRect(x: number, y: number, w: number, h: number): void;
@@ -383,6 +384,7 @@ interface LmPixiCtx2D extends CanvasRenderingContext2D {
     _lmBorderShadow?: (x0: number, y0: number, x1: number, y1: number) => boolean;
     _lmGhostFill?: () => boolean;
     _lmRemovedBody?: (x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell) => boolean;
+    _lmDeathParticle3d?: (x: number, y: number, r: number, color: string) => boolean;
     _lmRemovedVirusFill?: (cell: LmCell) => boolean;
     _lmRemovedVirusStroke?: (cell: LmCell) => void;
     _lmRemovedContour?: (x: number, y: number, r: number, width: number, color: string) => boolean;

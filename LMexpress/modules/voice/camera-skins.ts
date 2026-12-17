@@ -81,6 +81,8 @@
     // The local game session that owns this camera membership, including a
     // reconnect to the same server. This is not a remote player identity.
     var joinedScope = '';
+    // Negotiated receive policy of the current membership.
+    var joinedReceive = false;
     var connectTimer: ReturnType<typeof setTimeout> | null = null;
     var reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     var reconnects = 0;
@@ -242,6 +244,8 @@
         },
         speakingEnabled: function () { return false; },
         video: function () { return sendSupported || receiveSupported; },
+        videoOnly: true,
+        receiveVideo: function () { return joinedReceive && receiveWanted(); },
         onVideo: onVideo,
         videoMaxKbps: MAX_KBPS,
         videoMaxFps: MAX_FPS
@@ -494,6 +498,7 @@
          * room (bounded backoff, then given up) and is not tried again from zero by every tick */
         joinedRoom = room;
         joinedScope = scopeOf(room);
+        joinedReceive = receiveWanted();
         try {
             s = new WebSocket(url);
         } catch (_) {
@@ -628,20 +633,27 @@
         if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     }
 
-    function closeSocket(): void {
+    function closeSocket(keepCapture = false): void {
         clearReconnect();
         if (turnTimer !== null) { clearTimeout(turnTimer); turnTimer = null; }
         turnRenewal.clear();
         // the caller (a full room, a refusal, no TURN, the room or the setting) has told the user already
-        retireSend('');
-        if (mesh.mode !== 'off') mesh.leave();
-        else mesh.reset();
+        if (keepCapture) {
+            // A deliberate receive-policy change in the same live game:
+            // retire all old peers, but retain the existing approved capture.
+            mesh.reset('camera-policy');
+        } else {
+            retireSend('');
+            if (mesh.mode !== 'off') mesh.leave();
+            else mesh.reset();
+        }
         ++wsGen;
         var s = ws;
         ws = null;
         connected = false;
         joinedRoom = null;
         joinedScope = '';
+        joinedReceive = false;
         serverTurn = null;
         stopKeepalive();
         if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
@@ -701,6 +713,14 @@
             stopCamera();
             closeSocket();
             if (wasSending) warn(tr('lmx.cam.stoppedRoom'));
+        }
+        // A changed receive choice requires a new negotiation. Rejoin using
+        // the existing relay lifecycle (new peer identity, including when
+        // this side is the answerer). Never retain capture across a game
+        // boundary, permission cancellation or transport failure.
+        if (joinedRoom && wantSend && joinedCurrent() && scopeOf(room) === sendScope &&
+            joinedReceive !== receiveWanted()) {
+            closeSocket(true);
         }
         if (room && gaveUp !== null && gaveUp !== room.id) gaveUp = null;
         var wanted = !!room && (wantSend || receiveWanted()) && gaveUp !== (room ? room.id : null);

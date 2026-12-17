@@ -224,6 +224,36 @@ async function adapterChecks(): Promise<void> {
         !/@\w/.test(wa.QUERY + wa.QUERY_COMPARE) && !/\$prior|priorTotal/.test(wa.QUERY) && /priorSources/.test(wa.QUERY_COMPARE));
     check('query: account-level datasets only, no siteTag, no referrer path', /rumPageloadEventsAdaptiveGroups/.test(wa.QUERY) && !/siteTag|refererPath|userAgent\b|clientIP/i.test(wa.QUERY_COMPARE));
 
+    /* #260 WA-R15: incomplete upstream reports are not zero traffic. A genuine
+     * empty result remains usable, and a malformed refresh retains a stale good answer. */
+    const response = (account: Record<string, unknown>) => ({ status: 200, json: { data: { viewer: { accounts: [account] } } } });
+    const goodEmpty = { total: [], sources: [], pages: [] };
+    const incomplete = [
+        { sources: [], pages: [] },
+        { ...goodEmpty, sources: null },
+        { total: [], sources: [] },
+        { ...goodEmpty, total: [{ count: 5, sum: { visits: null } }] },
+        { ...goodEmpty, pages: [{ count: -1, sum: { visits: 2 } }] }
+    ];
+    const badReports = await Promise.all(incomplete.map(account =>
+        adapter(async () => response(account), clock).handle(q({}))));
+    const emptyReport = await adapter(async () => response(goodEmpty), clock).handle(q({}));
+    const missingPrior = await adapter(async () => response(goodEmpty), clock).handle(q({ compare: '1' }));
+    let malformed = false;
+    const recoveryClock: Clock = { t: clock.t };
+    const recovery = adapter(async () => malformed ? response(incomplete[0]!) :
+        { status: 200, json: fixture(false) }, recoveryClock);
+    await recovery.handle(q({}));
+    recoveryClock.t += wa.CACHE_TTL_MS + 1000;
+    malformed = true;
+    const preserved = await recovery.handle(q({}));
+    check('adapter (#260 WA-R15): malformed totals, sources, pages or comparison data are unavailable, real empty lists are zero, and a bad refresh keeps the last good report stale',
+        badReports.every(x => x.body['ok'] === false && x.body['error'] === 'upstream-error') &&
+        emptyReport.body['ok'] === true && (emptyReport.body as unknown as Report).overview.visits === 0 &&
+        missingPrior.body['ok'] === false && preserved.body['ok'] === true && preserved.body['stale'] === true &&
+        (preserved.body as unknown as Report).overview.visits === 400,
+        { badReports: badReports.map(x => x.body['ok']), emptyReport: emptyReport.body['ok'], missingPrior: missingPrior.body['ok'], stale: preserved.body['stale'] });
+
     /* cache and coalescing */
     calls = 0;
     await a.handle(q({ compare: '1' }));

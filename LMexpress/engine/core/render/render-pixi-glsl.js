@@ -11,7 +11,9 @@
          * gradient of its alpha (factor mix(a0, a1, clamp(dot(offset, g.xy) + g.z))). A blur of
          * -1 - b: the shadow alone (blur b, 0: the hard disc), the cell shadows of the ordered mode. A
          * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
-         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash) */
+         * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash).
+         * Explicit z -4 / a_gradA.y -1: a volumetric death particle (the existing 0.6..1 soft
+         * radial alpha stops). No general gradient, shadow, ring or HUD opts into that marker. */
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es
@@ -53,7 +55,7 @@
                 flat in vec3 v_grad;
                 flat in vec2 v_gradA;
                 uniform float u_px;
-                out vec4 fragColor;
+                out vec4 fragColor;${this._lmGlsl3d()}
                 float lmErf(float x) {
                     float t = x * x;
                     return sign(x) * sqrt(1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t)));
@@ -76,6 +78,14 @@
                 void main() {
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    if (v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float a = v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0);
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, v_r * u_px);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), a);
+                        return;
+                    }
                     if (so && v_grad.z < -2.5) {
                         /* shadow only, gradient z -3: a box of half sizes x, y of a_grad (world units)
                          * blurred by the Gaussian (sigma half the blur): erf along each axis

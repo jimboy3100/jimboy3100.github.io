@@ -6516,6 +6516,36 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
         check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok,
             JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
     }
+    // Exercise the actual installed particle adapter, not a duplicate packing function.
+    const particle = LP['_lmDeathParticle3d'] as (this: object, x: number, y: number, r: number, color: string) => boolean;
+    const flags = R as unknown as Record<string, unknown>;
+    const map = ms as Record<string, unknown>;
+    const batch = { n: 0, data: new Float32Array(26) };
+    const fx = { globalCompositeOperation: 'source-over', globalAlpha: 0.42, _clip: null, filter: 'none',
+        shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, _lmRemovedK: () => 1, _tx: (x: number) => x + 3,
+        _ty: (_x: number, y: number) => y - 2, _b: (kind: string) => { if (kind !== 'sdisc') throw Error(kind); return batch; }, _room: () => batch.data };
+    const oldP = R._lmPixi;
+    Object.assign(flags, { _jellyFrameId: 7, _lm3dDrawnF: 7, _lm3dFoodF: -1, _lmPixi: { ...oldP, gl: {}, state: 'ready' } });
+    map['graphics3d'] = true;
+    const ok3 = particle.call(fx, 20, 30, 12, '#ff3030');
+    const packed = batch.n === 1 && batch.data[0] === 23 && batch.data[1] === 28 && batch.data[2] === 12 &&
+        Math.abs(batch.data[6]! - 0.42) < 1e-6 && batch.data[10] === -4 && batch.data[12] === -1;
+    const tiny = !particle.call(fx, 20, 30, 2, '#ff3030');
+    flags['_lm3dDrawnF'] = 6;
+    const stale = !particle.call(fx, 20, 30, 12, '#ff3030');
+    flags['_lm3dFoodF'] = 7;
+    const foodOnly = particle.call(fx, 20, 30, 12, '#ff3030');
+    Object.assign(flags, { _lm3dFoodF: -1, _lm3dOnF: 9, _glSkinFrame: 9, _lm3dWhyF: 7, _lm3dWhy: '' });
+    batch.n = 0;
+    const emptyReady = particle.call(fx, 20, 30, 12, '#ff3030');
+    flags['_lm3dWhy'] = 'aborted';
+    const aborted = !particle.call(fx, 20, 30, 12, '#ff3030');
+    map['graphics3d'] = false;
+    const off = !particle.call(fx, 20, 30, 12, '#ff3030');
+    R._lmPixi = oldP;
+    check('#252 world death particles: one existing batch instance, position/radius/alpha preserved; fallback for small, stale, aborted and Classic frames; lit food or empty prepared scene valid',
+        ok3 && packed && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1,
+        JSON.stringify({ ok3, packed, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
     made.length = 0; reserved.length = 0;
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)',
@@ -6948,6 +6978,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dJellyVirusContour(c: L3Cell, points: Float64Array): Float64Array | null;
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
+        _lmGlslSoftDisc(): { vs: string; fs: string };
         _lmGlslGhostBlur(): { maskVs: string; maskFs: string; hVs: string; hFs: string; fVs: string; fFs: string };
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
         _lmGlsl3dVirus(): string; _lm3dShow(st: L3Roll): void; _lmPixiAbortCellScene(P: object): void;
@@ -7022,6 +7053,12 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
     const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
     const G = R._lmGlslGhostBlur();
+    const SD = R._lmGlslSoftDisc();
+    check('#252 particle material: explicit reserved marker, original radial alpha stops and shared spherical light; other soft-disc paths unchanged',
+        SD.fs.includes('v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0)') &&
+        SD.fs.includes('smoothstep(2.5, 5.0, v_r * u_px)') && SD.fs.includes('lm3dShade(v_color.rgb, lm3dNormal(unit))') &&
+        SD.fs.includes('if (so && v_grad.z < -2.5)') && SD.fs.includes('bool rad = !so && v_grad.z < -1.5;'));
     check('#252 ghost material: same analytic sphere and alpha coverage as the food variant, independent union opacity and unchanged Gaussian halo',
         G.maskVs === F3.vs && G.maskFs.replace('out vec4 fragColor;\n uniform float u_lmGhostLit;', 'out vec4 fragColor;').replace('if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)', 'if (lm3dRadiusPx > 2.5)') === F3.fs &&
         G.hFs.includes('lmBlur(u_mask, v_uv') && G.fFs.includes('material.rgb / m') && G.fFs.includes('float fa = m * u_body.a, sa = b * u_shadow.a;') &&

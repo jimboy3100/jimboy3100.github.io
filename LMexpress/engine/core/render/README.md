@@ -548,6 +548,11 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   halo, configured opacity, observation matching/culling and layer order are unchanged. The final pass
   restores the surface colour only when this frame's 3D variant is ready; small ghosts ease to flat.
   The bounded raster fallback remains flat, and Classic disjoint ghosts retain the old analytic path.
+  World death particles on the native 3D stage use an explicit soft-disc instance marker
+  (`_lmDeathParticle3d`): shared sphere lighting and the original radial fade stops, same centre,
+  radius, motion, age and fade. Tiny particles, unsupported transforms and other backends retain
+  the cached blob. Ground guides, spawn flash, screen-space cinematic and accessory sprites keep
+  their original semantics. Removed-cell body/skin fades still use the existing painter.
   In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
   from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow
   pass and the ordered runs alike) and the map border gets an exterior bevel (`_lmArena3dBorder`, the Battle

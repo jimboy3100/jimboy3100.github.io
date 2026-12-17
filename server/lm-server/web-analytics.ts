@@ -227,6 +227,18 @@ function rows(v: unknown, max: number): Row[] {
     return { count: num(o['count']), visits: num(obj(o['sum'])?.['visits']), dims: obj(o['dimensions']) || {} };
   });
 }
+/* An empty group list is a valid zero-data answer. Missing/null groups or
+ * invalid counters are not evidence of zero traffic: use the existing
+ * upstream-error / stale-answer path rather than caching invented zeros. */
+function requireTrafficGroups(v: unknown): void {
+  if (!Array.isArray(v)) throw new Error('missing traffic groups');
+  const valid = (n: unknown): boolean => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  for (const raw of v) {
+    const row = obj(raw);
+    if (!row || !valid(row['count']) || !valid(obj(row['sum'])?.['visits']))
+      throw new Error('invalid traffic counters');
+  }
+}
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 export function pct(cur: number, prior: number | null): number | null {
   if (prior === null || !(prior > 0)) return null;
@@ -246,6 +258,8 @@ function cleanPath(v: unknown): string {
 export function buildReport(data: unknown, p: Params): Record<string, unknown> {
   const acc = obj((Array.isArray(obj(obj(data)?.['viewer'])?.['accounts']) ? (obj(obj(data)?.['viewer'])?.['accounts'] as unknown[])[0] : null));
   if (!acc) throw new Error('no account in the answer');
+  for (const key of ['total', 'sources', 'pages', ...(p.compare ? ['priorTotal', 'priorSources'] : [])])
+    requireTrafficGroups(acc[key]);
   const total = rows(acc['total'], 1)[0] || { count: 0, visits: 0, dims: {} };
   const totalRaw = Array.isArray(acc['total']) ? obj((acc['total'] as unknown[])[0]) : null;
   const sampleInterval = num(obj(totalRaw?.['avg'])?.['sampleInterval']);
