@@ -74,6 +74,6 @@ draw(ball,[.1,1.28,.35],[1.28,1.28,1.28],[.13,.53,.88],1,.37);
 draw(ball,[2.65,.97,-.1],[.97,.97,.97],[.24,.80,.36],4,-.33);
 draw(virus,[-.25,.84,-2.3],[.83,.83,.83],[.24,.64,.20],2,0);
 const e=gl.getError();status.textContent=e?'FAIL: GL '+e:'WebGL2 · real depth and geometry · GL errors: 0';document.body.dataset.ready=e?'false':'true';requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
+frame(performance.now());
 })()
 </script></html>
