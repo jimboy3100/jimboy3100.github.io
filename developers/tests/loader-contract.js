@@ -4293,7 +4293,9 @@ function runOrderedRunner(html, preload) {
     vm.runInNewContext(runner[1] ?? '', ctx);
     /* every added script loads, batch after batch */
     const drain = () => {
-        for (let fired = 0, guard = 0; guard < 100; guard++) {
+        for (const t of log.filter(t => t.tagName === 'LINK'))
+            t.fire('load');
+        for (let fired = 0, guard = 0; guard < 150; guard++) {
             const pending = log.filter((t) => t.tagName === 'SCRIPT' && t.src);
             if (pending.length === fired)
                 break;
@@ -4507,11 +4509,9 @@ function verifyOrderedRunnerPreload() {
     assert.ok(firstBatch.length > 0 && later.length > 50, 'play.html: the runner has a first batch and later batches (' + firstBatch.length + ' + ' + later.length + ')');
     const on = runOrderedRunner(html, true);
     const links = on.log.filter((t) => t.tagName === 'LINK');
-    assert.deepEqual(links.map((l) => l.href), later, 'play.html: one preload per external script of the later batches, in page order');
+    assert.deepEqual(links.map((l) => l.href), [...firstBatch, ...later], 'play.html: one preload per ordered script, in page order');
     assert.ok(links.every((l) => l.rel === 'preload' && l.as === 'script' && l.crossOrigin === undefined && l.integrity === undefined), 'play.html: as=script preloads, no crossorigin or integrity where the script has none');
-    const firstLink = on.log.indexOf(links[0]);
-    assert.deepEqual(on.log.slice(0, firstLink).filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), firstBatch, 'play.html: the first batch is added before the preloads');
-    assert.deepEqual(on.log.filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), firstBatch, 'play.html: later batches still wait for the first one');
+    assert.equal(on.log.filter(t => t.tagName === 'SCRIPT' && t.src).length, 0, 'downloads start without activating scripts');
     on.drain();
     assert.deepEqual(on.log.filter((t) => t.tagName === 'SCRIPT' && t.src).map((t) => t.src), allExternal, 'play.html: every script added once, in page order');
     const off = runOrderedRunner(html, false);
@@ -4521,7 +4521,7 @@ function verifyOrderedRunnerPreload() {
     const cors = runOrderedRunner('<body><script src="https://www.legendmod.ml/a.js"></script><script>1</script>' +
         '<script src="https://cdn.example/b.js" crossorigin="anonymous" integrity="sha384-x" referrerpolicy="no-referrer"></script><script type="module" src="https://www.legendmod.ml/m.js"></script></body>', true);
     const cl = cors.log.filter((t) => t.tagName === 'LINK');
-    assert.deepEqual(cl.map((l) => [l.href, l.crossOrigin, l.integrity, l.referrerPolicy]), [['https://cdn.example/b.js', 'anonymous', 'sha384-x', 'no-referrer']], 'a preload carries its script\'s crossorigin, integrity and referrer policy; no module preload');
+    assert.deepEqual(cl.map((l) => [l.href, l.crossOrigin, l.integrity, l.referrerPolicy]), [['https://www.legendmod.ml/a.js', undefined, undefined, undefined], ['https://cdn.example/b.js', 'anonymous', 'sha384-x', 'no-referrer']], 'a preload carries its script\'s crossorigin, integrity and referrer policy; no module preload');
     const typedSteps = steps;
     const voiceStep = typedSteps.find((s) => /\/modules\/voice\/voice-chat\.js$/.test(s.s || ''));
     const postStep = typedSteps.find((s) => /\/modules\/boot\/post-boot\.js$/.test(s.s || ''));
@@ -4544,7 +4544,7 @@ function verifyOrderedRunnerPreload() {
     const optionalOnly = runOrderedRunner('<body><script src="/LMexpress/first.js"></script><script>1</script><script src="/LMexpress/slow.js" data-optional data-lmx-independent></script><script>2</script></body>', false);
     optionalOnly.log.find(t => t.src === '/LMexpress/first.js').fire('load');
     assert.ok(optionalOnly.log.some(t => t.text === '2'), 'independent optional-only section does not wait');
-    /* Mixed [required, optional] batch in shared.ts advances after 4 s optional grace once required loads finish, never stalling past boot-screen's 30 s limit */
+    /* A pending optional preload is skipped after the shared grace; it is never activated. */
     {
         const graceOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script><script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js" data-optional></script><script>window.__trailingRan=true;</script></body>');
         const graceRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(graceOut)[1];
@@ -4554,16 +4554,17 @@ function verifyOrderedRunnerPreload() {
                 reqAdded.push(n);
             else if (n.text)
                 inlineRan.push(n.text); } };
+        const hintsG = [];
         const markersG = [...graceOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
             tagName: 'SCRIPT', parentNode: parentG, isConnected: true, textContent: m[2], getAttribute: (k) => (k === 'data-lmx-script' ? m[1] : null)
         }));
         const timersG = [];
         let tid = 0;
         const gCtx = {
-            document: { documentElement: { contains: () => true }, head: { appendChild() { } }, querySelectorAll: () => markersG,
-                createElement: () => {
+            document: { documentElement: { contains: () => true }, head: { appendChild(t) { hintsG.push(t); } }, querySelectorAll: () => markersG,
+                createElement: (tag) => {
                     const ls = {};
-                    return { tagName: 'SCRIPT', setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
+                    return { tagName: tag.toUpperCase(), relList: { supports: () => true }, setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
                 }
             },
             setTimeout: (fn, ms) => { timersG.push({ fn, ms, cleared: false }); return ++tid; },
@@ -4574,14 +4575,17 @@ function verifyOrderedRunnerPreload() {
         vm.runInNewContext(graceRunner, gCtx);
         assert.ok(timersG.length === 1, 'initial batch timer scheduled');
         assert.ok(timersG[0].ms <= 25000, 'batch timeout sits below boot-screen 30 s stall threshold (' + timersG[0].ms + ')');
+        hintsG[0].fire('load');
         reqAdded.find((t) => t.src === 'https://www.legendmod.ml/LMexpress/LMexpress.js').fire('load');
         assert.equal(inlineRan.length, 0, 'trailing step waits briefly while optional script is in flight');
         const timersAfter = timersG.slice();
         assert.ok(timersAfter.length === 2 && timersAfter[1].ms === 4000, 'optional grace timer armed at 4000 ms once required script loaded');
         timersAfter[1].fn();
-        assert.deepEqual(inlineRan, ['window.__trailingRan=true;'], 'trailing init script runs after optional grace without waiting 45 s');
+        assert.deepEqual(inlineRan, ['window.__trailingRan=true;'], 'trailing init script runs after optional grace');
+        hintsG[1].fire('load');
+        assert.equal(reqAdded.length, 1, 'late optional download is never executed after being skipped');
     }
-    /* #291 LM-01 / LM-02 / LM-03: independent optional async non-blocking, recoverable/core ordered, optional-only 4 s grace, reverse cancel + post-missing init guard */
+    /* #291 LM-01 / LM-02 / LM-03: independent optional downloads, recoverable/core order, optional-only grace and terminal init guard */
     {
         const mixHtml = '<body>' +
             '<script src="https://cdn.example/DisMojiPicker.js" data-optional></script>' +
@@ -4594,6 +4598,7 @@ function verifyOrderedRunnerPreload() {
         const mixRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(mixOut)[1];
         const inserted = [];
         const mixInline = [];
+        const mixHints = [];
         const mixParent = { replaceChild(n) { if (n.src)
                 inserted.push(n);
             else if (n.text)
@@ -4606,10 +4611,10 @@ function verifyOrderedRunnerPreload() {
         const mixCtx = {
             document: {
                 documentElement: { contains: () => true, getAttribute: () => null },
-                head: { appendChild() { } }, querySelectorAll: () => mixMarkers,
-                createElement: () => {
+                head: { appendChild(t) { mixHints.push(t); } }, querySelectorAll: () => mixMarkers,
+                createElement: (tag) => {
                     const ls = {};
-                    return { tagName: 'SCRIPT', setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
+                    return { tagName: tag.toUpperCase(), relList: { supports: () => true }, setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
                 }
             },
             setTimeout: (fn, ms) => { mixTimers.push({ fn, ms, cleared: false }); return ++mTid; },
@@ -4618,27 +4623,26 @@ function verifyOrderedRunnerPreload() {
         };
         mixCtx['window'] = mixCtx;
         vm.runInNewContext(mixRunner, mixCtx);
-        const sOpt = inserted.find((t) => t.src.includes('DisMojiPicker.js'));
-        const sRec = inserted.find((t) => t.src.includes('toastr.min.js'));
-        const sCore = inserted.find((t) => t.src.includes('core-01.js'));
-        const sReq = inserted.find((t) => t.src.includes('lm-i18n.js'));
-        assert.equal(sOpt.async, true, 'LM-01: independent optional script runs async=true so it cannot block required queue');
-        assert.equal(sRec.async, false, 'LM-03: recoverable vendor script stays ordered (async=false)');
-        assert.equal(sCore.async, false, 'LM-03: data-lm-core bundle stays ordered (async=false)');
-        assert.equal(sReq.async, false, 'LM-01: required script keeps ordered execution (async=false)');
-        sRec.fire('load');
-        sCore.fire('load');
-        sReq.fire('load');
-        assert.equal(mixInline.length, 0, 'LM-01: trailing script still gives stalled independent optional script its 4 s grace');
-        assert.equal(mixTimers.length, 2, 'LM-01: 4 s grace timer armed when required scripts finish despite earlier stalled optional script');
-        assert.equal(mixTimers[1].ms, 4000, 'LM-01: grace timeout is 4000 ms');
+        assert.equal(inserted.length, 0, 'downloads do not activate any script before readiness');
+        for (const t of mixHints.slice(1))
+            t.fire('load');
+        assert.equal(inserted.length, 0, 'ready later scripts do not pass an earlier pending dependency');
+        assert.equal(mixTimers[1].ms, 4000, 'optional wait is bounded');
         mixTimers[1].fn();
-        assert.deepEqual(mixInline, ['window.__mixAfter=true;'], 'LM-01: trailing script runs cleanly when earlier optional script stalls');
+        for (const file of ['toastr.min.js', 'core-01.js', 'lm-i18n.js']) {
+            const t = inserted[inserted.length - 1];
+            assert.ok(t.src.includes(file) && t.async === false, 'required and recoverable execution stays ordered: ' + file);
+            t.fire('load');
+        }
+        mixHints[0].fire('load');
+        assert.equal(inserted.length, 3, 'skipped optional preload cannot execute later');
+        assert.deepEqual(mixInline, ['window.__mixAfter=true;'], 'trailing script executes after ordered dependencies');
         const optOnlyHtml = '<body><script src="https://cdn.example/opt1.js" data-optional></script><script src="https://cdn.example/opt2.js" data-optional></script><script>window.__optOnlyDone=1;</script></body>';
         const optOut = sharedCtx.lmxPrepareOrderedWrite(optOnlyHtml);
         const optRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(optOut)[1];
         const optAdded = [];
         const optInline = [];
+        const optHints = [];
         const optParent = {
             replaceChild(n) { n.parentNode = optParent; if (n.src)
                 optAdded.push(n);
@@ -4654,10 +4658,10 @@ function verifyOrderedRunnerPreload() {
         const optCtx = {
             document: {
                 documentElement: { contains: () => true, getAttribute: () => null },
-                head: { appendChild() { } }, querySelectorAll: () => optMarkers,
-                createElement: () => {
+                head: { appendChild(t) { optHints.push(t); } }, querySelectorAll: () => optMarkers,
+                createElement: (tag) => {
                     const ls = {};
-                    return { tagName: 'SCRIPT', removeAttribute() { }, setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
+                    return { tagName: tag.toUpperCase(), relList: { supports: () => true }, removeAttribute() { }, setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
                 }
             },
             setTimeout: (fn, ms) => { optTimers.push({ fn, ms, cleared: false }); return ++oTid; },
@@ -4666,11 +4670,12 @@ function verifyOrderedRunnerPreload() {
         };
         optCtx['window'] = optCtx;
         vm.runInNewContext(optRunner, optCtx);
-        assert.equal(optTimers.length, 1, 'LM-03: optional-only batch skips 20000 ms timer and schedules one 4000 ms timer');
-        assert.equal(optTimers[0].ms, 4000, 'LM-03: optional-only batch timer is 4000 ms');
-        optTimers[0].fn();
-        assert.ok(optAdded.every((t) => t.parentNode === null && t.type === 'application/x-lmx-cancelled'), 'LM-03: stalled optional tags cancelled on 4 s grace expiry');
-        assert.deepEqual(optInline, ['window.__optOnlyDone=1;'], 'LM-03: trailing script executes after 4 s optional-only grace');
+        assert.equal(optTimers[1].ms, 4000, 'LM-03: optional-only waiting is bounded to 4 s');
+        optTimers[1].fn();
+        for (const t of optHints)
+            t.fire('load');
+        assert.equal(optAdded.length, 0, 'stalled optional downloads never become executable tags');
+        assert.deepEqual(optInline, ['window.__optOnlyDone=1;'], 'trailing script executes after optional-only grace');
         const reqOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/req1.js"></script><script src="https://www.legendmod.ml/LMexpress/req2.js"></script><script>window.__lateInline=1;</script></body>');
         const reqRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(reqOut)[1];
         const removeOrder = [];
@@ -4706,10 +4711,10 @@ function verifyOrderedRunnerPreload() {
         reqCtx['window'] = reqCtx;
         vm.runInNewContext(reqRunner, reqCtx);
         reqTimers[0].fn();
-        assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req2.js', 'https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: timeout cancels pending script elements in reverse DOM order');
+        assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: without preload support only the first script is activated and removed on timeout');
+        assert.equal(reqTags.length, 1, 'subsequent script never activated');
         assert.equal(reqAttrs.get('data-lmx-init'), 'missing', 'LM-02: timeout sets data-lmx-init=missing');
         reqTags[0].fire('load');
-        reqTags[1].fire('load');
         assert.equal(reqInline.length, 0, 'LM-02: late script completion after timeout never triggers trailing inline script');
         const shCtx2 = vm.createContext({ Math, Date, JSON, String, RegExp, Object, Array });
         vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), shCtx2);
@@ -4732,7 +4737,7 @@ function verifyOrderedRunnerPreload() {
         assert.equal(lateInitCalled, 0, 'LM-02: lmxAddInitCall refuses window.init() when data-lmx-init is already missing');
         assert.equal(attrs2.get('data-lmx-init'), 'missing', 'LM-02: data-lmx-init remains missing');
     }
-    console.log('ok ordered runner (userscript, extension): ' + later.length + ' later-batch scripts preloaded after the first batch of ' + firstBatch.length + ', order and batches unchanged');
+    console.log('ok ordered runner (userscript, extension): ' + later.length + ' later ordered scripts preloaded, first batch of ' + firstBatch.length + ', activation stays ordered');
 }
 /* #233 (owner 2026-12-14): the userscript menu's "Check for updates" (the real functions of the hosted loader userscript-loader.js) reads
  * the published @version from the address the metadata names as @updateURL, compares it numerically, offers the
