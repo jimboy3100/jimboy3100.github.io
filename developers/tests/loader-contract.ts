@@ -1216,7 +1216,8 @@ interface PlayBootContext extends vm.Context {
  * the boot screen's optional list) and play.html's static tags marked data-optional; every reader checks them */
 const OPTIONAL_EXTRA_MODULES = ['i18n/chat-translation.js', 'ui/leaderboard-skins.js', 'ui/skin-changer.js', 'ui/button-hover.js',
     'ui/copy-tools.js', 'server/agar-versions.js', 'shop/shop-loader.js'];
-const OPTIONAL_STATIC_SCRIPTS = ['utils/foggy.js', 'vendor/DisMojiPicker.js', 'utils/ProLicenceUsersTableJS.js',
+const OPTIONAL_STATIC_SCRIPTS = ['utils/foggy.js', 'vendor/DisMojiPicker.js', 'engine/quadtree.js', 'engine/wasm_quadtree.js',
+    'engine/skinregistry.js', 'engine/skinresolver.js', 'engine/mergetimer.js', 'utils/ProLicenceUsersTableJS.js',
     'modules/voice/voice-chat.js', 'modules/boot/post-boot.js'];
 
 type ScriptPolicy = (host: string, path: string) => 'required' | 'recoverable' | 'optional';
@@ -4793,7 +4794,7 @@ function verifyOrderedRunnerPreload(): void {
     assert.equal(postStep && postStep.df, 1, 'play.html: post-boot.js keeps defer attribute');
     // #291: independent extras must not enter the ordered execution queue;
     // recoverable vendor scripts and optional core bundles retain their order.
-    for (const file of ['foggy.js', 'ProLicenceUsersTableJS.js']) {
+    for (const file of ['foggy.js', 'DisMojiPicker.js', 'quadtree.js', 'wasm_quadtree.js', 'skinregistry.js', 'skinresolver.js', 'mergetimer.js', 'ProLicenceUsersTableJS.js']) {
         const step = typedSteps.find(s => s.s && s.s.endsWith('/' + file)) as { k: number; o?: number; ay?: number } | undefined;
         assert.ok(step && step.k === 2 && step.o === 1 && step.ay === 1, file + ' is an independent optional download');
     }
@@ -4941,7 +4942,9 @@ function verifyOrderedRunnerPreload(): void {
         }));
         const reqAttrs = new Map<string, string>();
         const reqTimers: Array<{ fn: () => void; ms: number }> = [];
+        let reqStops = 0;
         const reqCtx: Record<string, unknown> = {
+            stop: () => { reqStops++; },
             Event: function (t: string) { return { type: t }; },
             document: {
                 documentElement: { contains: () => true, getAttribute: (k: string) => reqAttrs.get(k) ?? null, setAttribute: (k: string, v: string) => reqAttrs.set(k, v) },
@@ -4959,6 +4962,7 @@ function verifyOrderedRunnerPreload(): void {
         reqTimers[0]!.fn();
         assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: without preload support only the first script is activated and removed on timeout');
         assert.equal(reqTags.length, 1, 'subsequent script never activated');
+        assert.equal(reqStops, 1, 'LM-02: terminal failure invokes window.stop() on active document');
         assert.equal(reqAttrs.get('data-lmx-init'), 'missing', 'LM-02: timeout sets data-lmx-init=missing');
         reqTags[0]!.fire!('load');
         assert.equal(reqInline.length, 0, 'LM-02: late script completion after timeout never triggers trailing inline script');

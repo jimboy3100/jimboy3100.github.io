@@ -288,9 +288,13 @@
         tag.addEventListener('load', done);
         tag.addEventListener('error', done);
     }
-    /* The existing skin resolver has a degraded-mode fallback in runtime-globals.js. */
+    /* The existing skin resolver has a degraded-mode fallback in runtime-globals.js.
+     * Avoid a duplicate request while an independent page tag is still downloading. */
+    var skinResActive = window.LMSkinResolver ||
+        (typeof document !== 'undefined' && typeof document.querySelector === 'function' &&
+            !!document.querySelector('script[data-lmx-independent="skin-resolver"]'));
     try {
-        L.add(me.dir, window.LMSkinResolver ? [] : ['skinresolver.js'], me.ver);
+        L.add(me.dir, skinResActive ? [] : ['skinresolver.js'], me.ver);
     }
     catch (e) {
         console.warn('[LM] Optional skin resolver scheduling failed:', e);
