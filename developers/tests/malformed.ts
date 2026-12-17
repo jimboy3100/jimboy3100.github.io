@@ -3919,7 +3919,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         for (const layer of [-1, 0, 5, 200]) for (const f of [0, 0.25, 0.5, 1]) {
             const v = Math.fround((layer >= 0 ? -3 - layer : -2) - 0.49 * f), e = -v - 2;
             const share = (e < 0.75 ? e : e - Math.floor(e)) / 0.49;
-            const dl = v < -2.5, vLayer = Math.floor(-v - 3 + 0.001);
+            const dl = (v < -2.5), vLayer = Math.floor(-v - 3 + 0.001);
             if (!(v < -1.5) || dl !== (layer >= 0) || (dl && vLayer !== layer) || Math.abs(share - f) > 1e-3) codec = false;
         }
         eRes = rows.join(' | ') + ' | ' + fedTxt + ' ' + band + ' | ' + fills + ' | ' + uses + ' | gpu ' + gpu + ',' + codec;
