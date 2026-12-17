@@ -1248,10 +1248,14 @@
                 return !!fromPlay;
             }
             if (!paccMainRestoreWanted) {
-                if (fromPlay && paccMainRestore && paccMainRestore.deadline !== 0) {
+                if (fromPlay && paccMainRestore && paccMainRestoreOwns(paccMainRestore)) {
+                    // Failure retires the provider request, not the selected
+                    // account. Further Play presses must not turn it into Guest.
+                    var alreadyFailed = paccMainFailureGen === (master.authGeneration || 0);
                     paccMainRestore.deadline = 0;
+                    paccMainCancelDeadline();
                     paccMainMarkFailed();
-                    if (window.toastr) toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
+                    if (!alreadyFailed && window.toastr) toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
                     paccMainBlockedPlay = true;
                     return true;
                 }

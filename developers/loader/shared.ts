@@ -31,7 +31,7 @@ interface LmxScriptToken {
 }
 type LmxScriptStep =
     | { i: number; k: 1; t: string; a: LmxAttrPair[] }
-    | { i: number; k: 0 | 2; s: string; t: string; a: LmxAttrPair[]; o: 0 | 1; ay: 0 | 1; df: 0 | 1 };
+    | { i: number; k: 0 | 2; s: string; t: string; a: LmxAttrPair[]; o: 0 | 1; ao?: 0 | 1; ay: 0 | 1; df: 0 | 1 };
 
 /* ---- single owner: with both loaders installed only one takes over agar.io's page. The one that does names
  * itself first, in sessionStorage and on <html>, as "<extension|userscript>:<performance.timeOrigin>". ---- */
@@ -154,16 +154,17 @@ function lmxAddInitCall(html: string, version: string, loaderName?: string): str
     var call = '<script>' +
         '(function () {' +
         ' var root = document.documentElement, timer = null, settled = false;' +
+        ' var rootMissing = function () { try { return !!(root && typeof root.getAttribute === "function" && root.getAttribute("data-lmx-init") === "missing"); } catch (e) { return false; } };' +
         ' var lmxInit = function (s, reason) {' +
         ' clearTimeout(timer); timer = null;' +
-        ' if (settled || !root || document.documentElement !== root) { settled = true; return; }' +
+        ' if (settled || !root || document.documentElement !== root || rootMissing()) { settled = true; return; }' +
         ' settled = true;' +
         ' if (reason) root.setAttribute("data-lmx-init-reason", reason);' +
         ' root.setAttribute("data-lmx-init", s);' +
         ' document.dispatchEvent(new Event("lmx-init-" + s));' +
         ' };' +
         ' var lmxStarted = function (n) {' +
-        ' if (settled || !root || document.documentElement !== root) { clearTimeout(timer); timer = null; settled = true; return; }' +
+        ' if (settled || !root || document.documentElement !== root || rootMissing()) { clearTimeout(timer); timer = null; settled = true; return; }' +
         ' var f = window.init, boot = window.LM && window.LM.boot, state = boot && boot.initState;' +
         ' var pageBoot = window._lmBootStatus;' +
         ' if (pageBoot && pageBoot.stage === "failed") {' +
@@ -176,7 +177,11 @@ function lmxAddInitCall(html: string, version: string, loaderName?: string): str
         ' }' +
         ' timer = setTimeout(function () { lmxStarted(n + 1); }, 100);' +
         ' };' +
-        ' if (typeof window.init === "function") {' +
+        ' var preBoot = window.LM && window.LM.boot;' +
+        ' if (rootMissing() || (preBoot && (preBoot.requiredFailed || preBoot.initState === "failed")) || (window.init && window.init._lmStubFailed)) {' +
+        ' lmxInit("missing", (preBoot && preBoot.requiredFailed) ? "required module failed" : "init state failed");' +
+        ' }' +
+        ' else if (typeof window.init === "function") {' +
         ' try { window.init(' + args + '); lmxStarted(0); }' +
         ' catch (e) { console.error("[LMexpress] init() failed", e); lmxInit("missing", "init threw"); }' +
         ' }' +
@@ -349,9 +354,8 @@ function lmxIsJsScriptType(type: unknown): boolean {
     return !mime || /^(?:text|application)\/(?:x-)?(?:ecma|java|live|j)?script$/i.test(mime);
 }
 
-function lmxIsOptionalScriptUrl(src: unknown, hasOpt: boolean): boolean {
-    if (hasOpt) return true;
-    if (!src) return false;
+function lmxScriptPolicyForUrl(src: unknown): 'required' | 'recoverable' | 'optional' {
+    if (!src) return 'required';
     var h = '', p = '';
     var s = String(src);
     try {
@@ -366,10 +370,16 @@ function lmxIsOptionalScriptUrl(src: unknown, hasOpt: boolean): boolean {
         if (m) { h = m[1]!; p = m[2] || '/'; }
         else { p = s.split(/[?#]/)[0]!; if (p.charAt(0) !== '/') p = '/' + p; }
     }
+    return lmScriptPolicy(h, p);
+}
+
+function lmxIsOptionalScriptUrl(src: unknown, hasOpt: boolean): boolean {
+    if (hasOpt) return true;
+    if (!src) return false;
     /* #253 A3-01: a 'recoverable' vendor plugin is not required here either: the runner goes on to lib-guard.js
      * (it downloads the plugin again; the page's boot screen keeps the failed tag pending until that verdict)
      * instead of failing the boot first; a recovery that fails still fails the boot there. */
-    return lmScriptPolicy(h, p) !== 'required';
+    return lmxScriptPolicyForUrl(src) !== 'required';
 }
 
 /* lm-script-policy:begin */
@@ -421,14 +431,18 @@ function lmxPrepareOrderedWrite(html: string): string {
         var scriptType = /^module$/i.test(String(t.attrs.type || '').trim()) ? 'module' : '';
         if (t.hasSrc) {
             var opt: 0 | 1 = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
+            var policy = lmxScriptPolicyForUrl(t.attrs.src);
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"' + (opt ? ' data-optional' : '') + '></script>';
             // A recoverable vendor or core bundle may be optional on failure but
-            // still has ordered consumers. Only explicitly independent extras may
-            // leave the blocking queue. Their prerequisite scripts have run when
-            // pump reaches their marker.
+            // still has ordered consumers. Explicitly independent extras leave
+            // the blocking queue, and any remaining non-recoverable optional
+            // script runs async inside its batch so it never blocks required scripts.
             var independent = opt === 1 && 'data-lmx-independent' in t.attrs;
             var kind: 0 | 2 = t.nonBlock || independent ? 2 : 0;
-            steps.push({ i: id, k: kind, s: t.attrs.src!, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs || independent) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
+            var ao: 0 | 1 = (kind === 0 && opt === 1 && !('data-lm-core' in t.attrs) && policy !== 'recoverable') ? 1 : 0;
+            var stepRec: LmxScriptStep = { i: id, k: kind, s: t.attrs.src!, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs || independent) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 };
+            if (ao) stepRec.ao = 1;
+            steps.push(stepRec);
         } else {
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '">' + t.body + '</script>';
             steps.push({ i: id, k: 1, t: scriptType, a: extra });
@@ -439,8 +453,10 @@ function lmxPrepareOrderedWrite(html: string): string {
     var payload = JSON.stringify(steps).replace(/</g, '\\u003c');
     var runner = '<script id="lmx-script-runner">(function(){' + /* i18n-ok: code */
         'var steps=' + payload + ',markers={},seen={},dups={},list=document.querySelectorAll("script[data-lmx-script]"),root=document.documentElement,hasOwn=Object.prototype.hasOwnProperty,i,idx=0,aborted=false,activeClean=null;' +
-        'function live(){if(aborted||!root||document.documentElement!==root)return false;var st=window._lmBootStatus,b=window.LM&&window.LM.boot;if((st&&(st.stage==="failed"||st.stage==="stalled"))||(b&&(b.requiredFailed||b.initState==="failed")))return false;return true;}' +
-        'function abortStale(){if(aborted)return;aborted=true;if(activeClean){try{activeClean(true);}catch(e){}}}' +
+        'function rootMissing(){try{return !!(root&&typeof root.getAttribute==="function"&&root.getAttribute("data-lmx-init")==="missing");}catch(e){return false;}}' +
+        'function live(){if(aborted||!root||document.documentElement!==root||rootMissing())return false;var st=window._lmBootStatus,b=window.LM&&window.LM.boot;if((st&&(st.stage==="failed"||st.stage==="stalled"))||(b&&(b.requiredFailed||b.initState==="failed"))||(window.init&&window.init._lmStubFailed))return false;return true;}' +
+        'function clearMarkers(){for(var k in markers){if(hasOwn.call(markers,k)){var m=markers[k];delete markers[k];if(m&&m.parentNode)try{m.type="application/x-lmx-cancelled";m.textContent="";m.parentNode.removeChild(m);}catch(e){}}}}' +
+        'function abortStale(){if(aborted)return;aborted=true;if(activeClean){try{activeClean(true);}catch(e){}}clearMarkers();}' +
         'for(i=0;list.length>i;i++){var mk=list[i],k=mk.getAttribute("data-lmx-script");if(k!==null){if(hasOwn.call(seen,k)){dups[k]=true;delete markers[k];}else{seen[k]=true;markers[k]=mk;}}}' +
         'function applyAttrs(el,step){' +
         'var a=step.a||[],j;' +
@@ -504,37 +520,36 @@ function lmxPrepareOrderedWrite(html: string): string {
         'var left=batch.length,reqLeft=0,hasReq=false,settled=false,items=[],optTimer=null;' +
         'if(!live()){abortStale();return;}' +
         'for(var v=0;batch.length>v;v++){var bs=batch[v];if(!bs.o){reqLeft++;hasReq=true;if(!validMarker(bs.i)){failRequired(bs.s||("script-"+bs.i));return;}}}' +
-        'var timer=setTimeout(function(){' +
+        'var timer=hasReq?setTimeout(function(){' +
         'if(settled)return;settled=true;' +
-        'cleanAll();' +
-        'if(!live()){abortStale();' +
-        'for(var n=0;items.length>n;n++){var it=items[n];if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}' +
-        'return;}' +
         'var bad=null,n;' +
-        'for(n=0;items.length>n;n++){var it=items[n];if(!it.done&&!it.opt&&!bad)bad=it.src;if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}' +
+        'for(n=0;items.length>n;n++){var it=items[n];if(!it.done&&!it.opt&&!bad){bad=it.src;break;}}' +
+        'cleanAll(true);' +
+        'if(!live()){abortStale();return;}' +
         'if(bad){failRequired(bad);return;}' +
         'pump();' +
-        '},20000);' +
-        'function maybeOptGrace(){if(!settled&&hasReq&&reqLeft===0&&left>0&&!optTimer){optTimer=setTimeout(function(){if(settled)return;settled=true;cleanAll();if(!live()){abortStale();return;}pump();},4000);}}' +
-        'function cleanAll(cancel){clearTimeout(timer);if(optTimer){clearTimeout(optTimer);optTimer=null;}if(activeClean===cleanAll)activeClean=null;for(var n=0;items.length>n;n++){var it=items[n];it.clean();if(cancel&&!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}}' +
+        '},20000):null;' +
+        'function maybeOptGrace(){if(!settled&&reqLeft===0&&left>0&&!optTimer){optTimer=setTimeout(function(){if(settled)return;settled=true;cleanAll(true);if(!live()){abortStale();return;}pump();},4000);}}' +
+        'function cleanAll(cancel){if(timer!==null){clearTimeout(timer);timer=null;}if(optTimer!==null){clearTimeout(optTimer);optTimer=null;}if(activeClean===cleanAll)activeClean=null;for(var n=items.length-1;n>=0;n--){var it=items[n];if(cancel&&!it.done){it.done=true;it.clean();it.el.text="";it.el.type="application/x-lmx-cancelled";if(it.el.removeAttribute)try{it.el.removeAttribute("src");}catch(e){}if(it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}else{it.clean();}}}' +
         'activeClean=cleanAll;' +
         'for(var n=0;batch.length>n;n++){(function(step){' +
         'if(settled||!live()){settled=true;abortStale();return;}' +
         'var m=validMarker(step.i);' +
         'if(!m){' +
-        'if(!step.o){settled=true;cleanAll();for(var k=0;items.length>k;k++){var it=items[k];if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}failRequired(step.s||("script-"+step.i));return;}' +
+        'if(!step.o){settled=true;cleanAll(true);failRequired(step.s||("script-"+step.i));return;}' +
         'left--;if(left===0&&!settled){settled=true;cleanAll();pump();}else maybeOptGrace();return;' +
         '}' +
-        'var el=document.createElement("script");applyAttrs(el,step);el.async=false;' +
+        'var el=document.createElement("script");applyAttrs(el,step);el.async=!!step.ao;' +
         'var rec={el:el,src:step.s,opt:!!step.o,done:false,clean:function(){el.removeEventListener("load",onLoad);el.removeEventListener("error",onErr);}};' +
         'function onLoad(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!live()){settled=true;abortStale();return;}left--;if(!rec.opt&&reqLeft>0)reqLeft--;if(left===0){settled=true;cleanAll();pump();}else maybeOptGrace();}' +
-        'function onErr(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!live()){settled=true;abortStale();return;}if(!rec.opt){settled=true;cleanAll();for(var k=0;items.length>k;k++){var it=items[k];if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}failRequired(rec.src);return;}left--;if(left===0){settled=true;cleanAll();pump();}else maybeOptGrace();}' +
+        'function onErr(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!live()){settled=true;abortStale();return;}if(!rec.opt){settled=true;cleanAll(true);failRequired(rec.src);return;}left--;if(left===0){settled=true;cleanAll();pump();}else maybeOptGrace();}' +
         'el.addEventListener("load",onLoad);el.addEventListener("error",onErr);' +
         'items.push(rec);' +
         'el.src=step.s;' +
-        'if(!validMarker(step.i)){rec.clean();items.pop();if(!step.o){settled=true;cleanAll();for(var k=0;items.length>k;k++){var it=items[k];if(!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}failRequired(step.s||("script-"+step.i));return;}left--;if(left===0&&!settled){settled=true;cleanAll();pump();}else maybeOptGrace();return;}' +
+        'if(!validMarker(step.i)){rec.done=true;rec.clean();items.pop();if(!step.o){settled=true;cleanAll(true);failRequired(step.s||("script-"+step.i));return;}left--;if(left===0&&!settled){settled=true;cleanAll();pump();}else maybeOptGrace();return;}' +
         'm.parentNode.replaceChild(el,m);' +
         '})(batch[n]);}' +
+        'if(!settled&&reqLeft===0&&left>0)maybeOptGrace();' +
         '}' +
         'function hint(){' +
         'try{' +

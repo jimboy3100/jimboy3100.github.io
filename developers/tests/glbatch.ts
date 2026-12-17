@@ -9533,6 +9533,107 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             check('#264 label-atlas-perf: batched overflow ownTex stage copies once per flush, _lmMassTex promotes cache hits, and _lmTextIdle preserves bank 0 while active',
                 batchOk && lruOrder === '2,1' && keptBank0 && freedWhenOff && stageLutOk,
                 JSON.stringify({ batchOk, flushesBefore, stageFlushes, copy2dCalls, premulQueries, lruOrder, keptBank0, freedWhenOff, stageLutOk }));
+
+            /* #291 LM-04: deferred standalone ownEntry quarantine/release on stage flush failure + LM-05 unpremul guards & mid-copy context loss */
+            {
+                const keepAtlasFree = sb['lmTextAtlasFree'];
+                sb['lmTextAtlasFree'] = (_alloc: unknown, sl: { freed?: boolean }): void => { if (sl) sl.freed = true; };
+                try {
+                const ownCanvas = { width: 1024, height: 512 };
+                const badStage = { canvas: ownCanvas, ctx: {}, tex: null as unknown, fb: null as unknown, x: 0, y: 0, rowH: 20, w: 64, n: 2, list: [] as unknown[], cost: 0 };
+                const ownAtlas = { gl: fakeGl, banks: [{ tex: {}, start: 0, n: 1, idle: 0, sync: null, due: -1, src: { destroy(): void { } } }], code: [0, 4096], layers: 1, w: 2048, h: 1024, alloc: { w: 2048, h: 1024, maxPages: 4, pages: [[1, 1]], freed: 0 }, reclaimFrame: -1, adoptFrame: -1, adoptN: 0, stage: badStage };
+                const ownCache = new Map<string, Record<string, unknown>>();
+                const cachedOwn: Record<string, unknown> = { atlas: ownAtlas, bytes: 2400, slot: null };
+                const extOwn: Record<string, unknown> = { atlas: ownAtlas, bytes: 0, slot: null };
+                const badSlot = { page: 0, x: 0, y: 0, w: 30, h: 20, freed: false };
+                ownCache.set('own', cachedOwn);
+                R['glTextCache'] = ownCache;
+                R['_lmMassTex'] = new Map();
+                R['_lmTextBytes'] = 2400;
+                R['_lmTextAtlas'] = ownAtlas;
+                R['_lmTextAtlasGet'] = (): unknown => ownAtlas;
+                R['_lmTextAtlasSlot'] = (): null => null;
+                R['_lmRawGlStageCopy'] = (): void => { throw new Error('forced stage flush failure'); };
+                call('_lmTextStore', cachedOwn, 30, 20, [30, 20, 0, 0]);
+                call('_lmTextStore', extOwn, 20, 20, [20, 20, 30, 0]);
+                badStage.list.push({ slot: badSlot, ownTex: null, ownEntry: null, x: 50, y: 0, w: 10, h: 10 });
+                let flushThrew = false;
+                try { call('_lmTextStageFlush'); } catch (_e) { flushThrew = true; }
+                const freedImmediately = cachedOwn['tex'] === null && extOwn['tex'] === null && ownCache.has('own');
+                call('_lmTextRecoverStage');
+                const lm04Ok = flushThrew && freedImmediately && badSlot.freed && !ownCache.has('own') && R['_lmTextBytes'] === 0 &&
+                    cachedOwn['tex'] === null && cachedOwn['pxSrc'] === null && extOwn['tex'] === null && extOwn['pxSrc'] === null;
+
+                let lostFlag = false, maxTexVal = 512, curProgCalls = 0, throwOnRestoreProg = false, preAllocs = 0, readFbAfterFallback: unknown = null, copyDraws = 0;
+                const tex1 = { id: 't1' }, tex2 = { id: 't2' }, fb1 = { id: 'fb1' }, fb2 = { id: 'fb2' }, t2Saved = { id: 't2s' }, t3Saved = { id: 't3s' };
+                const activeBinds = new Map<number, unknown>([[0x84C2, t2Saved], [0x84C3, t3Saved]]);
+                let activeUnit = 0x84C0;
+                const gMock: Record<string, unknown> = {
+                    ACTIVE_TEXTURE: 0x84E0, MAX_TEXTURE_SIZE: 0x0D33, TEXTURE0: 0x84C0, TEXTURE1: 0x84C1, TEXTURE2: 0x84C2, TEXTURE3: 0x84C3,
+                    TEXTURE_2D: 0x0DE1, TEXTURE_2D_ARRAY: 0x8C1A, TEXTURE_BINDING_2D: 0x8069, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+                    READ_FRAMEBUFFER: 0x8CA8, DRAW_FRAMEBUFFER: 0x8CA9, DRAW_FRAMEBUFFER_BINDING: 0x8CA6, CURRENT_PROGRAM: 0x8B8D,
+                    VERTEX_ARRAY_BINDING: 0x85B5, VIEWPORT: 0x0BA2, BLEND: 0x0BE2, DEPTH_TEST: 0x0B71, SCISSOR_TEST: 0x0C11,
+                    CULL_FACE: 0x0B44, STENCIL_TEST: 0x0B90, DITHER: 0x0BD0, FRAMEBUFFER_COMPLETE: 0x8CD5, COLOR_ATTACHMENT0: 0x8CE0,
+                    UNSIGNED_BYTE: 0x1401, RGBA: 0x1908, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, NEAREST: 0x2600, TRIANGLES: 0x0004,
+                    isContextLost: (): boolean => lostFlag,
+                    getParameter: (p: number): unknown => {
+                        if (p === 0x0D33) return maxTexVal;
+                        if (p === 0x84E0) return activeUnit;
+                        if (p === 0x8069) return activeBinds.get(activeUnit) ?? null;
+                        if (p === 0x0BA2) return [0, 0, 100, 100];
+                        return null;
+                    },
+                    activeTexture: (u: number): void => { activeUnit = u; },
+                    bindTexture: (_t: number, x: unknown): void => { activeBinds.set(activeUnit, x); },
+                    bindFramebuffer: (tgt: number, fb: unknown): void => { if (tgt === 0x8CA8) readFbAfterFallback = fb; },
+                    createTexture: (): Record<string, unknown> => ({ id: 'pre' }),
+                    deleteTexture: (): void => { }, deleteFramebuffer: (): void => { },
+                    texParameteri: (): void => { },
+                    texImage2D: (_t: number, _l: number, _ifmt: number, a: unknown): void => { if (typeof a === 'number' && activeUnit === 0x84C2) preAllocs++; },
+                    texSubImage2D: (): void => { },
+                    framebufferTexture2D: (): void => { },
+                    checkFramebufferStatus: (): number => fbStatusRet,
+                    isEnabled: (): boolean => false, enable: (): void => { }, disable: (): void => { },
+                    viewport: (): void => { },
+                    useProgram: (p: unknown): void => { curProgCalls++; if (throwOnRestoreProg && p === null) throw new Error('restore fail'); },
+                    bindVertexArray: (): void => { },
+                    drawArrays: (): void => { copyDraws++; },
+                    pixelStorei: (): void => { },
+                    copyTexSubImage2D: (): void => { lostFlag = true; },
+                    copyTexSubImage3D: (): void => { }
+                };
+                R['_lmSkinPut'] = { prog: { id: 'p' }, vao: { id: 'v' }, lut: { id: 'l' } };
+                R['_lmSkinPutGl'] = gMock;
+                const holder: Record<string, unknown> = {};
+                const srcCv = { width: 512, height: 256 };
+                const tooBig = call('_lmRawGlUnpremulToTex', gMock, holder, fb1, tex1, srcCv, 600, 64, 512, 256);
+                const overMax = call('_lmRawGlUnpremulToTex', gMock, holder, fb1, tex1, srcCv, 513, 64, 0, 0);
+                lostFlag = true;
+                const whileLost = call('_lmRawGlUnpremulToTex', gMock, holder, fb1, tex1, srcCv, 64, 32, 256, 128);
+                lostFlag = false;
+                fbStatusRet = 0;
+                const badFb1 = call('_lmRawGlUnpremulToTex', gMock, holder, fb1, tex1, srcCv, 64, 32, 256, 128);
+                fbStatusRet = 0x8CD5;
+                const goodFb2 = call('_lmRawGlUnpremulToTex', gMock, holder, fb2, tex2, srcCv, 64, 32, 256, 128);
+                const resizeOk = call('_lmRawGlUnpremulToTex', gMock, holder, fb2, tex2, srcCv, 64, 32, 512, 256);
+                throwOnRestoreProg = true;
+                const restoreFail = call('_lmRawGlUnpremulToTex', gMock, holder, fb2, tex2, srcCv, 64, 32, 512, 256);
+                throwOnRestoreProg = false;
+                const restoreCleared = holder['preTex'] === null && holder['unpremulOk'] === undefined && activeBinds.get(0x84C2) === t2Saved && activeBinds.get(0x84C3) === t3Saved;
+                fbStatusRet = 0;
+                let midCopyThrew = false;
+                const stLoss: Record<string, unknown> = { canvas: { width: 256, height: 128 }, tex: { id: 'stTex' }, fb: fb1, x: 0, y: 0, rowH: 20, w: 64, n: 1, list: [], cost: 0 };
+                const lossEntry: Record<string, unknown> = { tex: tex2 };
+                try { origRawStageCopy.call(R, gMock, { gl: gMock, banks: [] }, stLoss, [{ slot: null, ownTex: tex2, ownEntry: lossEntry, x: 0, y: 0, w: 20, h: 20 }]); } catch (_e) { midCopyThrew = true; }
+                fbStatusRet = 0x8CD5;
+                R['_lmSkinPut'] = keepSkinPut;
+                R['_lmSkinPutGl'] = keepSkinPutGl;
+                const lm05Ok = !tooBig && !overMax && !whileLost && !badFb1 && !!goodFb2 && !!resizeOk && preAllocs >= 2 &&
+                    holder['preW'] === 0 && !restoreFail && restoreCleared && readFbAfterFallback === fb1 && midCopyThrew && curProgCalls > 0 && copyDraws >= 2;
+                check('#291 LM-04/LM-05: deferred standalone ownEntry recovers on stage failure and _lmRawGlUnpremulToTex/_lmRawGlStageCopy reject invalid/lost/restore-failed uploads',
+                    lm04Ok && lm05Ok, JSON.stringify({ lm04Ok, lm05Ok, flushThrew, freedImmediately, tooBig, overMax, whileLost, badFb1, goodFb2, resizeOk, preAllocs, restoreFail, restoreCleared, readFbAfterFallback, midCopyThrew }));
+                } finally { sb['lmTextAtlasFree'] = keepAtlasFree; }
+            }
         } finally {
             if (R['_lmTextIdleTimer']) clearTimeout(R['_lmTextIdleTimer'] as ReturnType<typeof setTimeout>);
             sb['PIXI'] = keepPixi;

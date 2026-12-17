@@ -627,6 +627,22 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const passiveTimeout = unansweredRefreshes === 1 && call(unanswered.q, 'lmMbPaccMainState') === 'reauth';
     unanswered.q.fb.statuses[0].cb(ok('late-restore'));
     check('#240 PACC-R23: unanswered restoration refreshes reauth status at its deadline; late provider answer stays retired', passiveTimeout && !unanswered.q.m().accessToken && unanswered.q.fb.statuses.length === 1, JSON.stringify({ passiveTimeout, unansweredRefreshes }));
+    const expired = restoring(true);
+    expired.q.advance(15001);
+    let expiredSpawns = 0;
+    expired.q.s['core']['sendNick'] = () => { expiredSpawns++; return true; };
+    const expiredMaster = expired.q.m();
+    const heldFirst = expiredMaster.setNick() === false;
+    const heldAgain = expiredMaster.setNick() === false;
+    const failureStable = heldFirst && heldAgain && expiredSpawns === 0 &&
+        expired.q.fb.statuses.length === 1 && call(expired.q, 'lmMbPaccMainState') === 'reauth' &&
+        call(expired.q, 'lmMbPaccMainSavedId') === 'f:42';
+    expired.q.s['lmMbPaccMainMode'] = () => 'guest';
+    expired.q.s['lmMbAccMainId'] = () => '';
+    expired.q.s['lmMbAccMainSentId'] = () => '';
+    const explicitGuest = expiredMaster.setNick() === true && expiredSpawns === 1 &&
+        call(expired.q, 'lmMbPaccMainState') === null && expired.q.fb.statuses.length === 1;
+    check('#240 PACC-R24: repeated Play after a failed Automatic restoration does not silently spawn Guest; explicit Guest still plays', failureStable && explicitGuest, JSON.stringify({ heldFirst, heldAgain, failureStable, explicitGuest, expiredSpawns }));
     const mismatch = restoring(true);
     const pendingState = call(mismatch.q, 'lmMbPaccMainState') === 'connecting';
     mismatch.q.fb.statuses[0].cb({ status: 'connected', authResponse: { accessToken: 'different-account', userID: '99', expiresIn: 3600 } });

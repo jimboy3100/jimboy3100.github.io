@@ -696,7 +696,9 @@
                 if (typeof this._lmTextStageQuarantine === 'function' && a)
                     this._lmTextStageQuarantine(a, list);
                 st.tex = st.fb = st.preTex = null;
+                st.preW = st.preH = 0;
                 st.unpremulOk = undefined;
+                st.unpremulFb = st.unpremulTex = null;
                 if (this._lmPixi)
                     this._lmPixiTextMiss = true;
                 throw err;
@@ -714,7 +716,8 @@
         _lmTextStageQuarantine(a, list) {
             var q = this._lmTextStageBad;
             if (!q || q.atlas !== a)
-                q = this._lmTextStageBad = { atlas: a, slots: new Set() };
+                q = this._lmTextStageBad = { atlas: a, slots: new Set(), ownEntries: new Set() };
+            var ownSet = q.ownEntries || (q.ownEntries = new Set());
             for (var i = 0; i < list.length; i++) {
                 var item = list[i];
                 var sl = item && item.slot;
@@ -722,10 +725,12 @@
                     q.slots.add(sl);
                 // Failed stage copies can also target standalone textures.
                 // Retire only the exact texture queued by this stage; a newer
-                // texture may already have replaced it. The cache's normal
-                // missing-backing path removes and recreates the entry.
-                if (item && item.ownTex && item.ownEntry && item.ownEntry.tex === item.ownTex)
+                // texture may already have replaced it, while quarantining the
+                // entry lets _lmTextRecoverStage drop it from caches right away.
+                if (item && item.ownEntry && (!item.ownTex || item.ownEntry.tex === item.ownTex)) {
                     this._lmTextOwnFree(item.ownEntry);
+                    ownSet.add(item.ownEntry);
+                }
             }
             var P = this._lmPixi;
             if (P)
@@ -736,9 +741,16 @@
             if (!q)
                 return;
             this._lmTextStageBad = null;
-            var atlas = q.atlas, slots = q.slots;
-            if (atlas !== this._lmTextAtlas)
+            var atlas = q.atlas, slots = q.slots, owns = q.ownEntries;
+            if (atlas !== this._lmTextAtlas) {
+                if (owns) {
+                    owns.forEach(function (e) {
+                        if (e && !e.tex)
+                            this._lmTextRelease(e);
+                    }, this);
+                }
                 return;
+            }
             var maps = ([this.glTextCache, this._lmMassTex]);
             var bytesKeys = (['_lmTextBytes', '_lmMassBytes']);
             for (var m = 0; m < 2; m++) {
@@ -746,11 +758,21 @@
                 if (!map)
                     continue;
                 map.forEach(function (e, k) {
-                    if (e.atlas !== atlas || !e.slot || !slots.has(e.slot))
+                    var badSlot = !!(e.atlas === atlas && e.slot && slots.has(e.slot));
+                    var badOwn = !!(owns && owns.has(e) && !e.tex);
+                    if (!badSlot && !badOwn)
                         return;
+                    if (owns && owns.has(e))
+                        owns.delete(e);
                     this._lmTextRelease(e);
                     this[bytesKeys[m]] = Math.max(0, (this[bytesKeys[m]] || 0) - (e.bytes || 0));
                     (map).delete(k);
+                }, this);
+            }
+            if (owns) {
+                owns.forEach(function (e) {
+                    if (e && !e.tex)
+                        this._lmTextRelease(e);
                 }, this);
             }
             slots.forEach(function (sl) {
