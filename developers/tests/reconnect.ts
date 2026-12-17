@@ -9888,6 +9888,50 @@ groups.on() && (function followPassesToEater(): void {
             local&&recapAgrees&&unknownFinal&&stale&&oldLife&&pendingHidden&&ownHidden&&serverUnobserved&&earlyServer&&serverNotReplaced&&server&&virus&&missing,
             JSON.stringify({local,recapAgrees,unknownFinal,stale,oldLife,pendingHidden,ownHidden,serverUnobserved,earlyServer,serverNotReplaced,server,virus,missing}));
     }
+    // Real Game Over method and real card gate: preserve the witness and the
+    // object held by an already rendered button, without extending expiry.
+    {
+        const ps = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-arena.js'), 'proto-arena.js');
+        const ms = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+        const gate = /var _lmKWatch = ([\s\S]*?);/.exec(rd('LMexpress/engine/core/ui/match-results.js'));
+        if (!gate) throw Error('Watch killer gate missing');
+        const watch = new Function('_lmK','_lmKS','return !!(' + gate[1] + ');') as (k:unknown,s:unknown)=>boolean;
+        const cell = {id:21}, now = Date.now();
+        type K = {nick:string; mass:number; virus:boolean; cellId?:number; seq?:number; life?:number; at:number; server?:boolean; finalEat?:boolean; cellRef?:object; coordRev?:number; x?:number; y?:number};
+        const witnessed: K = {nick:'K',mass:100,virus:false,cellId:21,seq:7,life:3,at:now,finalEat:true,cellRef:cell,coordRev:0,x:100,y:200};
+        const lm = {_connectSeq:7,_lmLife:3,_lmCoordRev:0,_lmKiller:witnessed as K};
+        const win = {legendmod:lm};
+        let clock = now;
+        const date = {now:()=>clock};
+        const report = new Function('window','defaultmapsettings','_isExpandingLandClient','_rememberExpandingLandPlayerVisual','_startExpandingLandDeathVisual','Date',
+            'return ({'+ps.symbol('_lmProtoGameOver')+'})._lmProtoGameOver;')(win,{gameOverStats:false},()=>true,()=>undefined,()=>undefined,date) as (this:typeof lm,u:unknown,f:boolean,a:boolean)=>void;
+        const show = new Function('window','Date',ms.symbol('lmKillerShown')+';return lmKillerShown;')(win,date) as ()=>K|null;
+        const msg = {lmKiller:{nick:'K',mass:100,cellId:21}};
+        report.call(lm,msg,false,false);
+        const first=lm._lmKiller, firstOk=first===witnessed&&first.server&&watch(first,show());
+        clock+=100; report.call(lm,msg,false,false);
+        const duplicate=lm._lmKiller===first&&first.cellRef===cell&&first.x===100&&first.y===200&&first.at===now&&watch(first,show());
+        clock=now+4000; report.call(lm,msg,false,false);
+        const late=lm._lmKiller===first&&watch(first,show());
+        clock=now+15001; report.call(lm,msg,false,false);
+        const expired=lm._lmKiller===first&&show()===null;
+        lm._lmLife++; report.call(lm,msg,false,false);
+        const next=lm._lmKiller!==first&&!lm._lmKiller.cellRef&&!watch(lm._lmKiller,show())&&lm._lmKiller.life===4;
+        const second=lm._lmKiller;
+        report.call(lm,msg,false,false);
+        const unobserved=lm._lmKiller===second&&!watch(second,show());
+        lm._connectSeq++; report.call(lm,msg,false,false);
+        const reconnect=lm._lmKiller!==second&&!lm._lmKiller.cellRef;
+        const third=lm._lmKiller;
+        report.call(lm,{lmKiller:{nick:'Other',mass:100,cellId:22}},false,false);
+        const changed=lm._lmKiller!==third&&!lm._lmKiller.cellRef&&show()?.nick==='Other';
+        const fourth=lm._lmKiller;
+        report.call(lm,msg,true,false);
+        const oldLife=lm._lmKiller===fourth;
+        check('Watch killer duplicate Game Over reports preserve witnessed identity, open button and expiry; new life/connection/different report never inherit witness',
+            firstOk&&duplicate&&late&&expired&&next&&unobserved&&reconnect&&changed&&oldLife,
+            JSON.stringify({firstOk,duplicate,late,expired,next,unobserved,reconnect,changed,oldLife}));
+    }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
         const b02Proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(

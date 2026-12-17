@@ -216,20 +216,24 @@
              * unit ate my cell just before (the server sees that unit as another player). */
             if (!fromPrevLife && u.lmKiller && !(Date.now() - (this._lmKillerMultiAt || 0) < 3000)) {
                 var beforeKiller = this._lmKiller;
-                this._lmKiller = { nick: String(u.lmKiller.nick || ''), mass: Number(u.lmKiller.mass) || 0, virus: !!u.lmKiller.virus, bot: !!u.lmKiller.bot, server: true, at: Date.now(), seq: this._connectSeq || 0 };
+                var killerAt = Date.now(), killerSeq = this._connectSeq || 0, killerLife = this._lmLife || 0;
+                var killerNick = String(u.lmKiller.nick || ''), killerVirus = !!u.lmKiller.virus;
                 /* field 5 (newer servers): the eating cell's id, for "Watch killer" */
-                if (u.lmKiller.cellId) {
-                    var kr = this._lmKiller;
-                    kr.cellId = Number(u.lmKiller.cellId) >>> 0;
-                    if (beforeKiller && beforeKiller.finalEat && beforeKiller.cellRef &&
-                        beforeKiller.cellId === kr.cellId && beforeKiller.nick === kr.nick &&
-                        beforeKiller.seq === kr.seq && beforeKiller.life === (this._lmLife || 0) &&
-                        kr.at - beforeKiller.at < 3000) {
-                        kr.x = beforeKiller.x; kr.y = beforeKiller.y; kr.coordRev = beforeKiller.coordRev;
-                        kr.canonId = beforeKiller.canonId; kr.accId = beforeKiller.accId; kr.cellRef = beforeKiller.cellRef;
-                    }
-                    // A current same-id/name lookup cannot prove the killer's
-                    // incarnation. Wait for a witnessed eat, otherwise no follow.
+                var killerId = (Number(u.lmKiller.cellId) >>> 0) || undefined;
+                // Keep the record object held by the open card, the witnessed
+                // incarnation and the original expiry for a repeated report.
+                var sameKiller = beforeKiller && beforeKiller.seq === killerSeq && beforeKiller.life === killerLife &&
+                    beforeKiller.cellId === killerId && beforeKiller.nick === killerNick && beforeKiller.virus === killerVirus &&
+                    killerAt >= beforeKiller.at;
+                if (sameKiller && beforeKiller &&
+                    (beforeKiller.server || (killerId && beforeKiller.finalEat && beforeKiller.cellRef && killerAt - beforeKiller.at < 3000))) {
+                    beforeKiller.server = true;
+                    beforeKiller.mass = Number(u.lmKiller.mass) || 0;
+                    beforeKiller.bot = !!u.lmKiller.bot;
+                } else {
+                    // A current same-id/name lookup cannot prove an incarnation.
+                    this._lmKiller = { nick: killerNick, mass: Number(u.lmKiller.mass) || 0, virus: killerVirus,
+                        bot: !!u.lmKiller.bot, server: true, at: killerAt, seq: killerSeq, life: killerLife, cellId: killerId };
                 }
             }
 
