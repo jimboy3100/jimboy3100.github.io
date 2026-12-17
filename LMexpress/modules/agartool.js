@@ -568,14 +568,23 @@
         var a = app();
         if (!a || typeof a.displayChatMessage !== 'function')
             return;
-        var plId;
+        var plId, peer = 0;
         if (isOwn) {
             plId = a.playerID;
         }
         else {
             plId = KEY + name;
-            S.members.forEach(function (m) { if (m.nick === name)
-                plId = KEY + m.id; });
+            var matches = Array.from(S.members.values()).filter(m => m.nick === name);
+            if (matches.length === 1) {
+                var m = matches[0];
+                plId = KEY + m.id;
+                var relay = {};
+                var rows = (a.teamPlayers || []).filter(r => r.nick === name && typeof r.id === 'number');
+                if (rows.length === 1 && roomMatches()) {
+                    relay[Number(rows[0].id)] = true;
+                    peer = ogRelayId(m.og, relay, listRoute());
+                }
+            }
             if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
                 return;
             /* muted by nick too, as the relay chat: an AgarTool player who reconnects gets a new id */
@@ -584,7 +593,7 @@
         }
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try {
-            a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text);
+            a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text, null, null, false, isOwn, 2, peer);
         }
         catch (e) { }
     }

@@ -38,6 +38,8 @@
             $('#messages').empty();
             if (this._lmChatRepeats)
                 this._lmChatRepeats.clear();
+            if (this._lmChatCopies)
+                this._lmChatCopies.clear();
             if (on) {
                 /* #270 CHAT-05: only the chat's own popups (a line with a nick, as _lmTrimChatToasts tells them); the
                  * other notices stay */

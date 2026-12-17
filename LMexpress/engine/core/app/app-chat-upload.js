@@ -47,11 +47,11 @@
                                     break;
                                 }
                             }
-                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val(), false, !o && plId !== this.playerID && legendmod.integrity ? 1 : 0, plId);
                         }
                         //else if (!legendmod.integrity && application.chatHistory[application.chatHistory.length-1].message != msg.split(': ')[1]){
                         else if (!legendmod.integrity && $("#clantag").val() !== "") {
-                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val(), false, !o && plId !== this.playerID && legendmod.integrity ? 1 : 0, plId);
                         }
                     }
                     else {
@@ -696,7 +696,7 @@
         },
         /* unnamed: the label of an Expanding Land guest with no nick (_lmElChatSender), else empty.
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
-        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {
+        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn, route, peer) {
             /** @type {string | null} */
             var mcolor = "";
             if (this._lmRenderingAgileMedia && defaultmapsettings.disableChat)
@@ -860,6 +860,37 @@
                             window.LM.chat.markAgileMediaSeen(rawNick, _lmMediaBody);
                         }
                     }
+                    // #299: pair different transport copies of one send, not
+                    // same-route repeats. Never infer identity from text alone.
+                    var repeatId = plId;
+                    if (caseof === 101 && _lmChatSource !== 'replay' && !localOwn &&
+                        (route === 1 || route === 2 || route === 4) && typeof peer === 'number' && peer > 0 && peer < 0x40000000) {
+                        var st = window.ogarioWS && typeof window.ogarioWS.getRelayState === 'function' ? window.ogarioWS.getRelayState() : null;
+                        var scope = JSON.stringify([legendmod._connectSeq || 0, legendmod.ws, this.lastSentClanTag, this.lastSentPartyToken,
+                            st && st.roomRev, st && st.mode, st && st.deltaID, st && st.agileID, st && st.agileGen]);
+                        var copies = this._lmChatCopies || (this._lmChatCopies = new Map());
+                        if (this._lmChatCopyScope !== scope) {
+                            copies.clear();
+                            this._lmChatCopyScope = scope;
+                        }
+                        var key = JSON.stringify([peer, rawNick, rawText]), now = Date.now();
+                        var pending = (copies.get(key) || []).filter(r => now >= r.at && now - r.at <= 1500);
+                        var copy = pending.find(r => !(r.routes & route));
+                        if (copy)
+                            copy.routes |= route;
+                        else
+                            pending.push({ at: now, routes: route });
+                        copies.delete(key);
+                        if (copies.size >= 200) {
+                            var oldest = copies.keys().next().value;
+                            if (oldest !== undefined)
+                                copies.delete(oldest);
+                        }
+                        copies.set(key, pending.slice(-8));
+                        if (copy)
+                            return;
+                        repeatId = peer;
+                    }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
                     }
@@ -892,7 +923,7 @@
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
                     /* the same line again from the same sender: its first line counts it (×N), nothing new is shown */
-                    var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
+                    var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, repeatId, rawNick, rawText, _lmChatSource === 'replay') : null;
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1)
                         return;
                     /* Only accepted, non-repeated incoming team lines can be spoken.
