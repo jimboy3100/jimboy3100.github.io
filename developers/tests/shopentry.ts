@@ -6404,7 +6404,7 @@ async function runRest(): Promise<void> {
                 _lmScheduleSkinUploads() { },
                 _lmSkinGl: () => ({}), _lmRawGlLost: () => false, _lmRawGlArrayUnbind() { },
                 _lmSkinLayerFree: () => 3, _lmSkinArrayOf: () => ({}), _lmSkinLayerStore() { },
-                _lmSkinMips() { }, _lmSkinPutSame: () => true, _lmSkinGpuPut: () => false,
+                _lmSkinMips() { }, _lmSkinPutSame: () => true, _lmSkinGpuPut: () => false, _lmSkinLayerKey() { },
                 /* #214 read-back of the first skins of an array (render-pixi-skin-gpu.js _lmSkinVerify): the layer keeps its picture */
                 _lmSkinVerify: () => true,
                 _lmRawGlLayerPut(_gl: unknown, _dst: unknown, _slot: number, _sz: number, cv: unknown) {
@@ -6425,7 +6425,7 @@ async function runRest(): Promise<void> {
         b17Ctx['window'] = b17Ctx;
         vm.createContext(b17Ctx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), b17Ctx);
-        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + ',' + gpuSym17.members('_lmSkinSized') + ',' + gpuSym17.members('_lmUploadSkinJob') + '});', b17Ctx);
+        vm.runInContext('window._lmMergeDescriptors(drawRender, {' + packAst.members('_lmSkinLayerOf') + ',' + gpuSym17.members('_lmSkinSized') + ',' + gpuSym17.members('_lmSkinPublishJob') + ',' + gpuSym17.members('_lmUploadSkinJob') + '});', b17Ctx);
         const bd17 = b17Ctx['drawRender'] as {
             glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>;
             _lmSkinLayerOf(k: string, node: unknown, own: boolean): number | undefined;

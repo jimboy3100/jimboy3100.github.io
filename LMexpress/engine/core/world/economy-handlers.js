@@ -15,6 +15,7 @@
                 this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };
             if (!this.user.boosts)
                 this.user.boosts = {};
+            var _lmHadBoostUpdate = false;
             for (var i = 0; i < items.length; i++) {
                 var type = items[i].type;
                 switch (type) {
@@ -59,12 +60,7 @@
                         this.user
                             .boosts[boostWalletProductId] =
                             boostWalletAmount;
-                        if (typeof window
-                            .initBoostDropdown ===
-                            'function') {
-                            window
-                                .initBoostDropdown(true);
-                        }
+                        _lmHadBoostUpdate = true;
                         /*
                          * Any open dedicated Boost Shop can now repaint immediately.
                          */
@@ -221,6 +217,9 @@
                     default:
                         console.log("unknown item", items[i]);
                 }
+            }
+            if (_lmHadBoostUpdate && typeof window.initBoostDropdown === 'function') {
+                window.initBoostDropdown(true);
             }
         },
         /* #141 item 14: a multibox unit's own account economy, read only. msg: one decoded 102 of the

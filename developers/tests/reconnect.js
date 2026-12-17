@@ -26636,6 +26636,87 @@ groups.on() && (() => {
         err = err || String(e);
     }
     check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')', !err && whileRuns === 0 && activated === 1, err);
+    let boostDropdownCalls = 0;
+    const lmBoost = ctx['legendmod'];
+    ctx['initBoostDropdown'] = (fromWallet) => { if (fromWallet === true)
+        boostDropdownCalls++; };
+    lmBoost.updateWalletInfo([
+        { type: 2, productId: 'xp_boost', amount: 1 },
+        { type: 2, productId: 'mass_boost', amount: 2 },
+        { type: 2, productId: 'xp_boost_2x', amount: 3 },
+        { type: 2, productId: 'mass_boost_3x', amount: 4 },
+    ]);
+    const callsAfterFour = boostDropdownCalls;
+    lmBoost.updateWalletInfo([{ type: 1, productId: 'gold', amount: 10 }]);
+    check('economy-handlers updateWalletInfo: multiple type-2 boost items refresh initBoostDropdown once, non-boost updates 0 times', callsAfterFour === 1 && boostDropdownCalls === 1, { callsAfterFour, boostDropdownCalls });
+    pending.push((async () => {
+        let htmlClears = 0;
+        let appendChildCalls = 0;
+        let fallbackAppendCalls = 0;
+        const appendedChildren = [];
+        const hostEl = {
+            appendChild(node) {
+                appendChildCalls++;
+                if (node && Array.isArray(node.children))
+                    appendedChildren.push(...node.children);
+            }
+        };
+        const skinJq = (sel) => ({
+            0: sel === '#player-skins' ? hostEl : undefined,
+            html() { htmlClears++; },
+            append(items) { fallbackAppendCalls++; if (Array.isArray(items))
+                appendedChildren.push(...items); }
+        });
+        const fakeDoc = {
+            createDocumentFragment() {
+                const frag = {
+                    children: [],
+                    appendChild(n) { this.children.push(n); }
+                };
+                return frag;
+            }
+        };
+        const usCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            Object, Array, Promise, $: skinJq, document: fakeDoc,
+            legendmod: {}, application: {},
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        usCtx['window'] = usCtx;
+        vm.createContext(usCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-settings.js'), 'utf8'), usCtx);
+        const lmSkins = usCtx['legendmod'];
+        lmSkins.getImg = (url, productId, cb) => {
+            cb({ id: productId + ':' + url });
+        };
+        lmSkins.user = {
+            skins: {
+                a: { productId: 'skin_a', url: 'https://example.test/a.png' },
+                b: { productId: 'skin_b', url: 'https://example.test/b.png' },
+                dup: { productId: 'skin_a', url: 'https://example.test/a2.png' }
+            }
+        };
+        lmSkins.createSkinsHTML();
+        await Promise.resolve();
+        const afterFirstFlush = {
+            htmlClears,
+            appendChildCalls,
+            fallbackAppendCalls,
+            count: appendedChildren.length,
+            asyncDecode: appendedChildren.every((n) => n.decoding === 'async')
+        };
+        /* Stale generation invalidated synchronously before microtask flushes must not append */
+        lmSkins.createSkinsHTML();
+        lmSkins._skinsHtmlGen = (lmSkins._skinsHtmlGen || 0) + 1;
+        await Promise.resolve();
+        check('user-settings createSkinsHTML: batches async-decoded images into one DocumentFragment flush and cancels stale generations', afterFirstFlush.htmlClears === 1 &&
+            afterFirstFlush.appendChildCalls === 1 &&
+            afterFirstFlush.fallbackAppendCalls === 0 &&
+            afterFirstFlush.count === 2 &&
+            afterFirstFlush.asyncDecode &&
+            appendChildCalls === 1 &&
+            appendedChildren.length === 2, { afterFirstFlush, appendChildCalls, appendedCount: appendedChildren.length });
+    })());
 })();
 groups.done();
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {
