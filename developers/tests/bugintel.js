@@ -865,6 +865,13 @@ async function senderChecks(mod, DatabaseSync) {
         const viewOff = srvOff.view(id('script:asset-menu'));
         const ghOff = fakeGithub();
         await srvOff.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id('script:asset-menu') + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, ghOff);
+        /* A later offline sample must not fill a missing first-sample stage. */
+        const missingStageInc = { kind: 'resource', cls: 'resource', src: 'link', why: 'script', ctx: 'by=asset-menu', n: 1 };
+        const noStageStore = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c.clock });
+        const noStagePost = (b, inc) => noStageStore.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'resource-stage-test', body: JSON.stringify({ v: 3, batchId: b, session: 'sessionstage001', build: '3.710', env: { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgl2' }, incidents: [inc] }) }).status;
+        const missingOk = noStagePost('resstagefirst001', missingStageInc) === 202 && noStagePost('resstagelater001', { ...missingStageInc, ctx: 'by=asset-menu,stage=preload-offline' }) === 202;
+        const noStage = noStageStore.view(id('script:asset-menu'));
+        check('#278 mixed stages and missing first-sample provenance remain distinct without changing incident IDs', missingOk && !!noStage && noStage.resourceStage === '' && J(noStage.resourceStages) === J(['preload-offline']) && /another retained context/.test(noStage.lead?.finding || '') && J(view.resourceStages) === J(['preload-offline', 'preload-online']) && view.resourceStage === 'preload-online' && /Multiple loader\/network contexts/.test(view.lead?.finding || ''));
         const bad = post(3, 'resourcebatchbad1', [{ kind: 'resource', cls: 'resource', src: 'link', why: 'script', ctx: 'by=asset-private-player,stage=preload-offline', n: 1 }]);
         const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/engine/bundle/revision.json'), 'utf8'));
         const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
@@ -920,7 +927,7 @@ async function senderChecks(mod, DatabaseSync) {
         rGate.onAuthorized();
         const rTick = () => new Promise((r) => setImmediate(r));
         const rIncidents = [
-            { id: 'v3-res', kind: 'resource', cls: 'resource', src: 'link', fn: 'script:asset-effects', text: 'failed to load', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'ui', issue: null, reportSchema: 3, serverSchemaVersion: 3, resourceAsset: 'LMexpress/modules/ui/effects.js', resourcePolicy: 'optional', resourceStage: 'preload-offline' },
+            { id: 'v3-res', kind: 'resource', cls: 'resource', src: 'link', fn: 'script:asset-effects', text: 'failed to load', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'ui', issue: null, reportSchema: 3, serverSchemaVersion: 3, resourceAsset: 'LMexpress/modules/ui/effects.js', resourcePolicy: 'optional', resourceStage: 'preload-offline', sampleContext: 'stage=preload-offline', resourceStages: ['preload-offline', 'preload-online'] },
             { id: 'v3-miss', kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'f', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 3, serverSchemaVersion: 3 },
             { id: 'v1-old', kind: 'error', cls: 'first', src: 'LMexpress/b.js', fn: 'g', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.500': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 1, serverSchemaVersion: 3 }
         ];
@@ -960,7 +967,7 @@ async function senderChecks(mod, DatabaseSync) {
             J([...(mod.OPTIONAL_RESOURCE_ASSETS || [])].sort()) === J(expOpt.sort()) &&
             J([...(mod.RECOVERABLE_RESOURCE_ASSETS || [])].sort()) === J(expRec.sort()) &&
             domRes.includes('LMexpress/modules/ui/effects.js (optional)') && domRes.includes('preload-offline') && domRes.includes('not applicable to resource errors') && domRes.includes('no HTTP status code') &&
-            dossierRes.resource?.policy === 'optional' &&
+            dossierRes.resource?.policy === 'optional' && domRes.includes('Observed resource stages') && domRes.includes('preload-online') && domRes.includes('Current registry; verify policy at the reported release.') &&
             domV3Miss.includes('not included in this sample') && domV3Miss.includes('no blocking decision captured') && !domV3Miss.includes('historical v1 report') &&
             domV1Old.includes('historical v1 report') &&
             !J(wire).includes('secret=') && !J(wire).includes('private-player') && !J(wire).includes('external.invalid'), J({ wireLen: clean.length, effectsN: effectsWire?.['n'], view, viewEffects: viewEffects?.resourcePolicy, viewCore2: viewCore2?.resourcePolicy, viewToastr: viewToastr?.resourcePolicy, offOk, viewOff: viewOff?.lead, dossierRes, ok, bad }));
