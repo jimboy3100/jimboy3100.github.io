@@ -846,6 +846,11 @@
          * that socket generation's (mb-looks.js keys: number.generation| and number.generation#; an
          * old close whose unit has a newer socket, ARCH-R05) */
         _lmDropLooks(generation?: ConnectionGeneration) {
+            if (typeof lmMbLooksRetireSource === 'function') {
+                lmMbLooksRetireSource(this.number, generation, false);
+                return;
+            }
+            /* Cached older core: preserve the original map-only retirement. */
             if (typeof _lmMbLooks === 'undefined' || !_lmMbLooks || !_lmMbLooks.size) return;
             var p = this.number + '.';
             if (generation === undefined) {
