@@ -9008,7 +9008,8 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app) => {
+    const goRun = (app, mode = '', finalPosition, serverType = 'agario') => {
+        let markup = '';
         const timers = [];
         const clicks = [];
         const themeHooks = new Set();
@@ -9019,7 +9020,7 @@ if (groups.on()) {
         };
         const closeBtn = { style: {}, addEventListener: (_t, f) => { clicks.push(f); } };
         let made = 0;
-        const conn = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false };
+        const conn = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false, gameMode: mode, serverType };
         const emitted = [];
         const body = { appendChild(x) { x['parentNode'] = { removeChild(y) { y['parentNode'] = null; } }; } };
         const ctx = {
@@ -9033,10 +9034,11 @@ if (groups.on()) {
             lmKillerShown: () => null, _lmPersonalBests: () => ({ best: null }),
             lmMbLiving: () => 0, lmMbAlive: () => false, _isExpandingLandClient: () => false,
             navigator: {}, profiles: [], application: app,
+            $: () => ({ stop: () => ({ show() { } }) }),
             _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
             document: {
                 head: { appendChild() { } },
-                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '' }; },
+                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '', set innerHTML(v) { markup = v; } }; },
                 getElementById: (id) => id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
                 body
             },
@@ -9045,11 +9047,19 @@ if (groups.on()) {
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mrSrc09, ctx);
-        conn.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
+        conn.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition });
         const fire = () => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
         const close = () => clicks.forEach((f) => f({ stopPropagation() { } }));
-        return { conn, el, made, emitted, fire, close, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+        return { conn, el, made, emitted, fire, close, markup, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
     };
+    const br = goRun({ selectedProfile: 0 }, ':battleroyale', 3);
+    const brUnknown = goRun({ selectedProfile: 0 }, ':battleroyale', -1);
+    const ffa = goRun({ selectedProfile: 0 }, ':ffa', 3);
+    const other = goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'expandingland');
+    check('#311: official Battle Royale card uses dedicated title and prominent verified placement; unknown stays unknown, other modes/servers retain Game Over', br.markup.includes('data-i18n="lmx.ui.brResult"') && br.markup.includes('>#3</span>') &&
+        br.markup.indexOf('data-i18n="finalPosition"') < br.markup.indexOf('data-i18n="finalMass"') &&
+        brUnknown.markup.includes('data-i18n="lmx.ui.brResult"') && !brUnknown.markup.includes('>#-1</span>') &&
+        ffa.markup.includes('data-i18n="gameOver"') && other.markup.includes('data-i18n="gameOver"'));
     const goAuto = goRun({ selectedProfile: 0, _auto: true, _lmAutoRespawnDue: () => true });
     const goQuick = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmQuickReq: { id: 1 } });
     const goLate = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmMassHist: [10, 20, 30] });
