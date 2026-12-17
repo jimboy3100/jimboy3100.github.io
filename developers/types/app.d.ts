@@ -408,6 +408,7 @@ interface LmApplication {
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    _lmTargetMapMatches(tp: LmTeamMate | null | undefined): boolean;
     /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
     _lmTgSeen(tp: { positionInitialized?: boolean; _lmNoDot?: boolean }): boolean;
     /* #257 TT-R12: the kept position is there, fresh and (with his entry on the team list) of a verified place */
