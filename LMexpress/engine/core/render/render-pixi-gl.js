@@ -848,8 +848,16 @@
                 // Keep source/destination order; only repeated binds are removed.
                 var boundBank = null;
                 for (var i = 0; i < list.length; i++) {
-                    var p = list[i], sl = p.slot;
-                    if (sl.freed)
+                    var p = list[i];
+                    if (p.ownTex) {
+                        if (!p.ownEntry || p.ownEntry.tex !== p.ownTex)
+                            continue;
+                        gl.bindTexture(gl.TEXTURE_2D, p.ownTex);
+                        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, p.x, p.y, p.w, p.h);
+                        continue;
+                    }
+                    var sl = p.slot;
+                    if (!sl || sl.freed)
                         continue;
                     var bank = this._lmTextAtlasBankOf(a, sl.page);
                     if (!bank)
@@ -919,11 +927,13 @@
          * framebuffer and the premultiply flag come back; every restore is tried and one that throws
          * fails the upload (#74 B4): the GL state the frame goes on with is not known then. The
          * texture written, or null */
-        _lmRawGlOwnPut(gl, tex, make, stage, at, w, h) {
+        _lmRawGlOwnPut(gl, tex, make, stage, at, w, h, defer) {
+            if (defer && tex)
+                return tex;
             var fresh = !tex;
-            var pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
             var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
-            var fb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+            var pre = stage ? false : gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+            var fb = defer ? null : gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
             var binding = null, changedUnit = false, written = false, restored = true;
             try {
                 gl.activeTexture(gl.TEXTURE0);
@@ -941,13 +951,15 @@
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
                     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
                 }
-                if (stage) {
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
-                    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, at[2], at[3], w, h);
-                }
-                else {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                if (!defer) {
+                    if (stage) {
+                        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, stage.fb);
+                        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, at[2], at[3], w, h);
+                    }
+                    else {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !!this._lmUpPremul);
+                        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this._textCanvas);
+                    }
                 }
                 if (gl.isContextLost && gl.isContextLost())
                     throw new Error('own text context lost');
@@ -957,17 +969,21 @@
                 written = false;
             }
             finally {
-                try {
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+                if (!defer) {
+                    try {
+                        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
+                    }
+                    catch (e2) {
+                        restored = false;
+                    }
                 }
-                catch (e2) {
-                    restored = false;
-                }
-                try {
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
-                }
-                catch (e2) {
-                    restored = false;
+                if (!stage) {
+                    try {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+                    }
+                    catch (e2) {
+                        restored = false;
+                    }
                 }
                 if (changedUnit) {
                     try {

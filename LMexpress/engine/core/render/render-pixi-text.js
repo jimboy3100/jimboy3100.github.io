@@ -123,6 +123,7 @@
             var src = reuse ? e.pxSrc : null;
             /* the text into the texture (a new one: a PixiJS texture source of its own), the GL state
              * put back (render-pixi-gl.js); null: not written, or a restore failed (#74 B4) */
+            var defer = !!(stage && at && at.length > 3 && this._lmTextBatchOn);
             var _fzUp = window.clientProfiler && window.clientProfiler.freeze, _fzUpTok = 0, _fzUpFail = false;
             try {
                 if (_fzUp && (_fzUp.diagnosticOnly || _fzUp.on) && _fzUp.enterScope)
@@ -136,7 +137,7 @@
                         viewDimension: '2d', dimensions: '2d', autoGarbageCollect: false
                     });
                     return R.texture.getGlSource(src).texture;
-                }, stage, at, w, h);
+                }, stage, at, w, h, defer);
                 P.rawGl = true;
                 if (tex) {
                     /* published only now: the entry's previous texture goes once the new one is complete */
@@ -149,6 +150,8 @@
                         e.pxH = h;
                         e.pxPinned = -1;
                     }
+                    if (defer)
+                        stage.list.push({ slot: null, ownTex: tex, ownEntry: e, x: at[2], y: at[3], w: w, h: h });
                     return true;
                 }
                 /* failed: a fresh texture is destroyed and the entry keeps the one it had; a reused one

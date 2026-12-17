@@ -344,8 +344,9 @@
                 entry.atlas =  ((a) as LmTextAtlas);
                 return true;
             }
-            /* the stage uploaded now (this text with it): its own texture copies it on the GPU */
-            if (stage) this._lmTextStageFlush();
+            /* flush synchronously only outside a batched text pass; inside one, _lmPixiTextOwnPut
+             * queues its copy into stage.list so one stage texSubImage2D serves all overflow labels */
+            if (stage && !this._lmTextBatchOn) this._lmTextStageFlush();
             /* its own texture: a PixiJS texture source (_lmPixiTextOwnPut) */
             return !!this._lmPixi && typeof this._lmPixiTextOwnPut === 'function' ? this._lmPixiTextOwnPut(entry, w, h, at, stage) : false;
         },
@@ -829,6 +830,8 @@
                 /* unchanged text and style (a backing checked above): lmMassTexDue says 0 for it
                  * whatever the clock, so no clock read (#74 PX-TEXT-EXACT-WORK B) */
                 if (entry.txt === text && entry.style === style) {
+                    pool.delete(cell);
+                    pool.set(cell, entry);
                     if (entry.tex) this._lmTextAdopt(entry);
                     return entry;
                 }
@@ -838,13 +841,19 @@
             var t0 = clock.now();
             var _lmMuCfg = +defaultmapsettings.massUpdateInterval || 0;
             if (_lmMuCfg > 0 && entry && entry.style === style && t0 < entry.due && (entry.tex || (entry.slot && !entry.slot.freed))) {
+                pool.delete(cell);
+                pool.set(cell, entry);
                 if (entry.tex) this._lmTextAdopt(entry);
                 return entry;
             }
             var due = lmMassTexDue(entry, text, style, t0, this._lmMassSpent || 0, 2, this._lmMassForced || 0, 6, this._lmMassBusy);
             if (!due) {
                 if (!entry || entry.txt !== text || entry.style !== style) this._lmMassDeferred = (this._lmMassDeferred || 0) + 1;
-                if (entry && entry.tex) this._lmTextAdopt(entry);
+                if (entry) {
+                    pool.delete(cell);
+                    pool.set(cell, entry);
+                    if (entry.tex) this._lmTextAdopt(entry);
+                }
                 return entry || null;
             }
             if (due === 2) this._lmMassForced = (this._lmMassForced || 0) + 1;
@@ -1102,34 +1111,40 @@
             }
             /* armed also while nothing is held yet: the labels this frame makes after this
              * maintenance are freed if the pass then stops (one timer, it exits when nothing is held) */
+            /* Wait 10 s while WebGL PixiJS stays active (matching bank shrink) so short menu/respawn
+             * pauses do not rebuild bank 0 and every glyph on return; 2 s once PixiJS is off/lost. */
             if (!this._lmTextIdleTimer) {
                 var self = this;
+                var delay = this._lmTextOk() ? 10000 : 2000;
                 var timer = setTimeout(function () {
                     if (self._lmTextIdleTimer === timer) self._lmTextIdle();
-                }, 2000);
+                }, delay);
                 this._lmTextIdleTimer = timer;
             }
         },
-        /* the text pass has not run for 2 s (the PixiJS canvas backend, no PixiJS, no game):
+        /* the text pass has not run for 2 s (no PixiJS / lost) or 10 s (active PixiJS):
          * free every text texture, 64 per timer tick (every 50 ms) until none is left, stopped
-         * when the pass runs again; they are made again when it does */
+         * when the pass runs again; bank 0 stays while WebGL PixiJS remains healthy */
         _lmTextIdle() {
             this._lmTextIdleTimer = 0;
             var self = this;
             var pool = this._lmMassTex, cache = this.glTextCache;
-            if (lmClockMs() - (this._lmTextPassAt || 0) < 2000) {
+            var keepAlive = !!this._lmTextOk(), idleMs = keepAlive ? 10000 : 2000;
+            var elapsed = lmClockMs() - (this._lmTextPassAt || 0);
+            if (elapsed < idleMs) {
                 this._lmTextIdleDraining = false;
+                var atlKeep = this._lmTextAtlas;
                 /* (an atlas holds GPU memory also with no label in it) */
-                if ((pool && pool.size) || (cache && cache.size) || this._lmTextAtlas) {
+                if ((pool && pool.size) || (cache && cache.size) || (atlKeep && (!keepAlive || atlKeep.banks.length > 1))) {
                     var timer = setTimeout(function () {
                         if (self._lmTextIdleTimer === timer) self._lmTextIdle();
-                    }, 2000);
+                    }, Math.max(50, idleMs - elapsed));
                     this._lmTextIdleTimer = timer;
                 }
                 return;
             }
             var gl = this._lmTextGl();
-            var live = gl && !this._lmRawGlLost(gl);
+            var live = !!(gl && !this._lmRawGlLost(gl));
             /* the mass pool and the nick cache: both hold text entries */
             var maps =  (([pool, cache]) as (Map<unknown, LmTextEntry> | null)[]), bytesKey =  ((['_lmMassBytes', '_lmTextBytes']) as ('_lmMassBytes' | '_lmTextBytes')[]), n = 0;
             for (var m = 0; m < 2; m++) {
@@ -1149,11 +1164,15 @@
             this._lmTextIdleDraining = !!((pool && pool.size) || (cache && cache.size));
             var atl = this._lmTextAtlas;
             if (!this._lmTextIdleDraining && atl) {
-                /* Nothing left in it: release all banks using the same
-                 * owner as normal bank shrink, including lost Pixi sources. */
-                while (atl.banks.length) this._lmTextAtlasDrop(atl);
-                if (live && gl && atl.gl === gl) this._lmRawGlAtlasFree(gl, atl);
-                this._lmTextAtlas = null;
+                if (live && keepAlive && atl.gl === gl && atl.banks.length) {
+                    while (atl.banks.length > 1) this._lmTextAtlasDrop(atl);
+                } else {
+                    /* Nothing left in it: release all banks using the same
+                     * owner as normal bank shrink, including lost Pixi sources. */
+                    while (atl.banks.length) this._lmTextAtlasDrop(atl);
+                    if (live && gl && atl.gl === gl) this._lmRawGlAtlasFree(gl, atl);
+                    this._lmTextAtlas = null;
+                }
             }
             if (this._lmTextIdleDraining) {
                 var drainTimer = setTimeout(function () {

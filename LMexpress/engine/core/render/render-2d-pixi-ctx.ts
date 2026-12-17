@@ -245,8 +245,9 @@
                 var R = this.R, P = R._lmPixi;
                 if (b.kind === 'text') {
                     try {
-                        if (P && (!P.textOwner || P.textOwner === this) && R._lmTextBatchN) {
-                            R._lmTextFlush(this.tAlpha);
+                        if (P && (!P.textOwner || P.textOwner === this)) {
+                            if (R._lmTextBatchN) R._lmTextFlush(this.tAlpha);
+                            else if (typeof R._lmTextStageFlush === 'function') R._lmTextStageFlush();
                         }
                     } finally {
                         if (!P || !P.textOwner || P.textOwner === this) {

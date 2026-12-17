@@ -631,7 +631,7 @@ interface LmTextStage {
     canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
     tex: WebGLTexture | null; fb: WebGLFramebuffer | null;
     x: number; y: number; rowH: number; w: number; n: number;
-    list: { slot: LmAtlasSlot; x: number; y: number; w: number; h: number }[];
+    list: { slot: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null; x: number; y: number; w: number; h: number }[];
     cost: number;
 }
 
@@ -1938,7 +1938,7 @@ interface DrawRender {
     _lmRawGlStageCopy(gl: WebGL2RenderingContext, a: LmTextAtlas, st: LmTextStage, list: LmTextStage['list']): void;
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
     /* a label's own texture written (tex null: make() gives it); the texture, or null */
-    _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number): WebGLTexture | null;
+    _lmRawGlOwnPut(gl: WebGL2RenderingContext, tex: WebGLTexture | null, make: () => WebGLTexture | null | undefined, stage: LmTextStage | null | undefined, at: number[] | null | undefined, w: number, h: number, defer?: boolean): WebGLTexture | null;
     /* 115 P22: GPU timer queries (EXT_disjoint_timer_query_webgl2): the extension (null: none); a
      * TIME_ELAPSED query active on gl (anyone's); a new query (null: not made); begin / end; the
      * disjoint flag (read once per poll); a result in ns (-1: not available yet; never waits); delete */

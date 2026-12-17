@@ -9768,6 +9768,111 @@ function gpuPassChecks(check) {
             /var _lmRoundLiquid =/.test(cm) && /_useDynamicJellyPath && _lmRoundLiquid/.test(cm) &&
             /node\._lmCircle/.test(cm));
     }
+    /* #264 label-atlas-perf: batched own-texture stage flushing, _lmMassTex LRU promotion on hit, and
+     * _lmTextIdle preserving bank 0 during brief PixiJS menu/pause breaks */
+    {
+        const keepR = {};
+        const rKeys = ['_lmTextAtlas', '_lmTextAtlasGet', '_lmTextAtlasSlot', '_lmTextAtlasDrop', '_lmTextGl', '_lmTextOk',
+            '_lmPixi', '_lmTextBatchOn', '_lmTextBatchN', '_lmTextFlush', '_lmTextPassAt', '_lmTextFrame', '_lmTextBytes',
+            '_lmMassTex', '_lmMassBytes', '_lmMassTouched', '_lmMassSpent', '_lmMassForced', '_lmMassBusy', '_lmMassLag',
+            '_lmMassDrawn', '_lmMassShown', '_lmTextIdleTimer', '_lmTextIdleDraining', '_lmRawGlStageCopy', '_lmRawGlOwnPut',
+            '_lmRawGlLost', '_lmRawGlAtlasFree', '_lmGlGen', 'glTextCache', '_textCanvas'];
+        for (const k of rKeys)
+            keepR[k] = R[k];
+        const keepPixi = sb['PIXI'];
+        try {
+            let premulQueries = 0, copy2dCalls = 0, stageFlushes = 0, bankDrops = 0, freeCalls = 0;
+            const fakeGl = {
+                ACTIVE_TEXTURE: 0x84E0, TEXTURE0: 0x84C0, TEXTURE1: 0x84C1, TEXTURE_2D: 0x0DE1,
+                TEXTURE_2D_ARRAY: 0x8C1A, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 0x9241,
+                READ_FRAMEBUFFER: 0x8CA8, READ_FRAMEBUFFER_BINDING: 0x8CAA,
+                COLOR_ATTACHMENT0: 0x8CE0, UNSIGNED_BYTE: 0x1401, RGBA: 0x1908,
+                TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800,
+                TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
+                LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812F,
+                getParameter: (p) => { if (p === 0x9241)
+                    premulQueries++; return p === 0x84E0 ? 0x84C0 : null; },
+                activeTexture: () => { }, bindTexture: () => { }, bindFramebuffer: () => { },
+                createTexture: () => ({}), createFramebuffer: () => ({}),
+                texImage2D: () => { }, texSubImage2D: () => { },
+                texParameteri: () => { }, framebufferTexture2D: () => { },
+                copyTexSubImage2D: () => { copy2dCalls++; }, copyTexSubImage3D: () => { },
+                isContextLost: () => false, deleteTexture: () => { }, deleteFramebuffer: () => { }
+            };
+            const stage = { canvas: { width: 1024, height: 512 }, ctx: {}, tex: null, fb: null, x: 0, y: 0, rowH: 0, w: 0, n: 0, list: [], cost: 0 };
+            const atlas = { gl: fakeGl, banks: [{ tex: {}, start: 0, n: 1, idle: 0, sync: null, due: -1, src: { destroy() { } } }, { tex: {}, start: 1, n: 1, idle: 0, sync: null, due: -1, src: { destroy() { } } }], code: [0, 4096], layers: 2, w: 2048, h: 1024, alloc: { w: 2048, h: 1024, maxPages: 4, pages: [], freed: 0 }, reclaimFrame: -1, adoptFrame: -1, adoptN: 0, stage };
+            let nextTexId = 1;
+            sb['PIXI'] = { TextureSource: function () { this['destroyed'] = false; this['destroy'] = () => { this['destroyed'] = true; }; } };
+            R['_lmPixi'] = { text: true, lost: false, frameN: 1, renderer: { texture: { getGlSource: () => ({ texture: { id: nextTexId++ } }) } }, textOwnRetire: [] };
+            R['_lmTextGl'] = () => fakeGl;
+            R['_lmRawGlLost'] = () => false;
+            R['_lmTextAtlas'] = atlas;
+            R['_lmTextAtlasGet'] = () => atlas;
+            R['_lmTextAtlasSlot'] = () => null;
+            R['_lmGlGen'] = 1;
+            R['_lmTextBatchOn'] = true;
+            R['_lmTextBatchN'] = 0;
+            const origStageCopy = keepR['_lmRawGlStageCopy'];
+            R['_lmRawGlStageCopy'] = function (glArg, aArg, stArg, listArg) {
+                stageFlushes++;
+                return origStageCopy.call(R, glArg, aArg, stArg, listArg);
+            };
+            const e1 = {}, e2 = {}, e3 = {};
+            stage.n = 3;
+            stage.w = 90;
+            stage.y = 0;
+            stage.rowH = 20;
+            const s1 = !!call('_lmTextStore', e1, 30, 20, [30, 20, 0, 0]);
+            const s2 = !!call('_lmTextStore', e2, 30, 20, [30, 20, 30, 0]);
+            const s3 = !!call('_lmTextStore', e3, 30, 20, [30, 20, 60, 0]);
+            const flushesBefore = stageFlushes;
+            call('_lmTextStageFlush');
+            const batchOk = s1 && s2 && s3 && flushesBefore === 0 && stageFlushes === 1 && copy2dCalls === 3 && premulQueries === 0 && !!e1['tex'] && !!e2['tex'] && !!e3['tex'];
+            /* _lmMassTex LRU promotion on hit */
+            const mPool = new Map();
+            const cA = { id: 1 }, cB = { id: 2 };
+            const smKey = '';
+            const fullStyle = '700 12px Ubuntu|#fff||0';
+            mPool.set(cA, { tex: null, slot: { freed: false }, w: 10, h: 10, bytes: 400, txt: '100', style: fullStyle, at: 0, due: 1e12, frame: 0, _sm: { fill: '#fff', stroke: '', sw: 0, fontRev: 0, style: fullStyle } });
+            mPool.set(cB, { tex: null, slot: { freed: false }, w: 10, h: 10, bytes: 400, txt: '200', style: fullStyle, at: 0, due: 1e12, frame: 0 });
+            Object.assign(cA, { _lmMassStyle: { font: '700 12px Ubuntu', fill: '#fff', stroke: '', sw: 0, fontRev: 0, style: fullStyle } });
+            R['_lmMassTex'] = mPool;
+            R['_lmTextFrame'] = 2;
+            call('_lmMassTexture', cA, '100', '700 12px Ubuntu', '#fff', '', 0);
+            const lruOrder = [...mPool.keys()].map((x) => x['id']).join(',');
+            /* _lmTextIdle keeps bank 0 while _lmTextOk() is true (10s), releases all when !_lmTextOk() (2s) */
+            const origDrop = keepR['_lmTextAtlasDrop'];
+            R['_lmTextAtlasDrop'] = (a) => { bankDrops++; origDrop.call(R, a); };
+            R['_lmRawGlAtlasFree'] = () => { freeCalls++; };
+            R['glTextCache'] = new Map();
+            R['_lmMassTex'] = new Map();
+            R['_lmTextAtlas'] = atlas;
+            R['_lmTextOk'] = () => true;
+            R['_lmTextPassAt'] = Date.now() - 15000;
+            call('_lmTextIdle');
+            if (R['_lmTextIdleTimer']) {
+                clearTimeout(R['_lmTextIdleTimer']);
+                R['_lmTextIdleTimer'] = 0;
+            }
+            const keptBank0 = bankDrops === 1 && atlas.banks.length === 1 && R['_lmTextAtlas'] === atlas && freeCalls === 0;
+            R['_lmTextOk'] = () => false;
+            R['_lmTextPassAt'] = Date.now() - 3000;
+            call('_lmTextIdle');
+            if (R['_lmTextIdleTimer']) {
+                clearTimeout(R['_lmTextIdleTimer']);
+                R['_lmTextIdleTimer'] = 0;
+            }
+            const freedWhenOff = bankDrops === 2 && atlas.banks.length === 0 && R['_lmTextAtlas'] === null && freeCalls === 1;
+            void smKey;
+            check('#264 label-atlas-perf: batched overflow ownTex stage copies once per flush, _lmMassTex promotes cache hits, and _lmTextIdle preserves bank 0 while active', batchOk && lruOrder === '2,1' && keptBank0 && freedWhenOff, JSON.stringify({ batchOk, flushesBefore, stageFlushes, copy2dCalls, premulQueries, lruOrder, keptBank0, freedWhenOff }));
+        }
+        finally {
+            if (R['_lmTextIdleTimer'])
+                clearTimeout(R['_lmTextIdleTimer']);
+            sb['PIXI'] = keepPixi;
+            Object.assign(R, keepR);
+        }
+    }
     /* #276 A2-GFX-09: deformed GPU food: a pellet the deformation moves onto the screen is packed, one it moves
      * off the screen is not (the raw box padded by the shared _lmDeformCullPad, the moved point by the screen) */
     {
