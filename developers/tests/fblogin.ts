@@ -257,8 +257,16 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         p.stored()['loginIntent'] === '0' && !p.m().accessToken;
     const r = page({ fb: 'before', stored: p.stored() });
     const reload = call(r, 'lmMbPaccMainSavedId') === 'f:42' && r.fb.statuses.length === 0;
+    let returnedMode = 'auto';
+    r.s['lmMbPaccMainMode'] = () => returnedMode;
+    const needsSignIn = call(r, 'lmMbPaccMainState') === 'reauth';
+    returnedMode = 'guest';
+    const guestNeutral = call(r, 'lmMbPaccMainState') === null && call(r, 'lmMbPaccMainSavedId') === 'f:42';
+    returnedMode = 'auto';
     call(r, 'logout');
-    const released = call(r, 'lmMbPaccMainSavedId') === '';
+    const released = call(r, 'lmMbPaccMainSavedId') === '' && call(r, 'lmMbPaccMainState') === null;
+    check('#290 R6-04: returning to official Automatic with a retained reservation requires explicit sign-in; Guest is neutral and explicit logout releases it',
+        reload && needsSignIn && guestNeutral && released);
     const q = page({ fb: 'before', stored: saved });
     call(q, 'lmMbPaccRealmLeave');
     nth(q.fb.statuses, 0, 'old startup').cb(ok('old-answer'));

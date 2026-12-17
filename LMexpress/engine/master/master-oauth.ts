@@ -982,6 +982,9 @@
         var lm = window.legendmod;
         if (paccMainIsGuest() || (!paccMainIsAgar() && (!lm || lm.serverType !== 'expandingland'))) return null;
         if (paccMainRestoreCurrent()) return 'connecting';
+        // A realm logout intentionally clears credentials and implicit login
+        // intent, not the saved main identity. Sign in explicitly on return.
+        if (paccMainIsAgar() && options.loginIntent !== '1' && !master.accessToken && paccMainSavedId()) return 'reauth';
         if (paccMainFailureGen === (master.authGeneration || 0) ||
             (paccMainRestore && paccMainRestore.auth === (master.authGeneration || 0) && paccMainRestore.deadline <= Date.now())) return 'reauth';
         return null;
@@ -1497,6 +1500,7 @@
 		potionsLogout();
         master.logout();
 		continuelogout();
+        if (typeof window.lmMbPaccRefresh === 'function') window.lmMbPaccRefresh();
     };
     self.facebookLogin = function() {
         /* before the SDK is ready: "still loading" until its script has been seen to fail (fbSdkFailed) */

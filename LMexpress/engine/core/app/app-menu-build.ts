@@ -936,7 +936,8 @@
             this.addSliderBox(".multiBox", "multiboxAmount");
             /* the saved multibox accounts: list, add, remove (spect/mb-login.js lmMbAccRender fills it) */
             if (!document.getElementById('lm-mb-accounts')) $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');
-            if (typeof window.lmMbAccRender === 'function') window.lmMbAccRender();
+            if (typeof window.lmMbPaccSyncUi === 'function') window.lmMbPaccSyncUi();
+            else if (typeof window.lmMbAccRender === 'function') window.lmMbAccRender();
             //this.addSliderBox(".massGroup", "hideSizes");
             $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage['exportImport']) + "</button>");
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage['restoreSettings']) + "</a></div>");

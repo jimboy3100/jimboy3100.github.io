@@ -1158,7 +1158,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             // Keep the original Facebook button and its handler for Agar.io.
             // Only the provider supported by the selected realm is visible.
             if (btnEl.parentNode) btnEl.parentNode.insertBefore(discordBtn, btnEl.nextSibling);
-            var active = window.legendmod && window.legendmod.serverType;
+            var active = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
             (btnEl as HTMLElement).style.display = active === 'agario' ? '' : 'none';
             (btnEl as HTMLButtonElement).disabled = active !== 'agario';
             discordBtn.style.display = active === 'expandingland' ? '' : 'none';

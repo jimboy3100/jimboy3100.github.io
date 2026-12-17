@@ -27,7 +27,9 @@
                 lmPlayGate(true);
                 return;
             }
-            $('.btn-play, .btn-play-guest, .btn-login-play, .btn-spectate').prop('disabled', false);
+            $('.btn-play, .btn-play-guest, .btn-spectate').prop('disabled', false);
+            var realm = typeof window.lmMbPaccRealm === 'function' ? window.lmMbPaccRealm() : 'none';
+            $('.btn-login-play').prop('disabled', realm !== 'agario' && realm !== 'expandingland');
         },
         setMainButtons() {
             var app = this;
@@ -230,17 +232,9 @@
                 $('#region').val('Private');
                 _lmSyncPrivateList(c.url);
             }
-            // Provider controls follow the selected game, not the page hostname.
-            var agarLogin = c.serverType === 'agario', elLogin = c.serverType === 'expandingland';
-            $('.btn-fb').toggle(agarLogin).prop('disabled', !agarLogin);
-            $('.btn-discord').toggle(elLogin).prop('disabled', !elLogin);
-            $('.btn-gplus, #gplusLogin').toggle(agarLogin || elLogin).prop('disabled', !(agarLogin || elLogin));
-            if (typeof window.lmMbPaccRefresh === 'function')
-                window.lmMbPaccRefresh(true);
-            if (typeof window.lmMbAccRender === 'function') {
-                // connectTarget precedes the authoritative serverType commit.
-                setTimeout(function () { window.lmMbAccRender(); }, 0);
-            }
+            // The target hook precedes the authoritative serverType commit.
+            if (c.conn === window.legendmod && typeof window.lmMbPaccSyncUi === 'function')
+                window.lmMbPaccSyncUi(true);
             /* the tab's visibility as the connection opens (the play gate, ws-lifecycle.js _lmNetDiagVis) */
             if (typeof c.conn._lmNetDiagVis === 'function')
                 c.conn._lmNetDiagVis(!!document.hidden, 0);
@@ -251,13 +245,8 @@
         window._lmHooks.on('disconnectRequested', function (c) {
             if (c.conn !== window.legendmod)
                 return;
-            $('.btn-fb, .btn-discord, .btn-gplus, #gplusLogin').hide().prop('disabled', true);
-            if (typeof window.lmMbPaccRefresh === 'function')
-                window.lmMbPaccRefresh(true);
-        });
-        window._lmHooks.on('connectionCloseEnd', function (c) {
-            if (c.conn === window.legendmod && typeof window.lmMbPaccRefresh === 'function')
-                window.lmMbPaccRefresh(true);
+            if (typeof window.lmMbPaccSyncUi === 'function')
+                window.lmMbPaccSyncUi(true);
         });
     }
     /* the main connection's play gate does not judge a hidden tab, nor one shown again 3 s ago */
