@@ -4930,44 +4930,51 @@ function verifyOrderedRunnerPreload(): void {
         assert.equal(optAdded.length, 0, 'stalled optional downloads never become executable tags');
         assert.deepEqual(optInline, ['window.__optOnlyDone=1;'], 'trailing script executes after optional-only grace');
 
-        const reqOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/req1.js"></script><script src="https://www.legendmod.ml/LMexpress/req2.js"></script><script>window.__lateInline=1;</script></body>');
-        const reqRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(reqOut)![1]!;
-        const removeOrder: string[] = [];
-        const reqTags: RunnerTag[] = [];
-        const reqInline: string[] = [];
-        const reqParent = {
-            replaceChild(n: RunnerTag) { (n as RunnerTag & { parentNode: unknown }).parentNode = reqParent; if (n.src) reqTags.push(n); else if (n.text) reqInline.push(n.text); },
-            removeChild(n: RunnerTag) { if (n.src) removeOrder.push(n.src); (n as RunnerTag & { parentNode: unknown }).parentNode = null; }
-        };
-        const reqMarkers = [...reqOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
-            tagName: 'SCRIPT', parentNode: reqParent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
-        }));
-        const reqAttrs = new Map<string, string>();
-        const reqTimers: Array<{ fn: () => void; ms: number }> = [];
-        let reqStops = 0;
-        const reqCtx: Record<string, unknown> = {
-            stop: () => { reqStops++; },
-            Event: function (t: string) { return { type: t }; },
-            document: {
-                documentElement: { contains: () => true, getAttribute: (k: string) => reqAttrs.get(k) ?? null, setAttribute: (k: string, v: string) => reqAttrs.set(k, v) },
-                head: { appendChild() { } }, dispatchEvent() { }, querySelectorAll: () => reqMarkers,
-                createElement: () => {
-                    const ls: Record<string, Array<() => void>> = {};
-                    return { tagName: 'SCRIPT', removeAttribute() { }, setAttribute() { }, addEventListener(k: string, fn: () => void) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener(k: string, fn: () => void) { if (ls[k]) ls[k] = ls[k]!.filter((f) => f !== fn); }, fire(k: string) { (ls[k] || []).forEach((f) => f()); } };
-                }
-            },
-            setTimeout: (fn: () => void, ms: number) => { reqTimers.push({ fn, ms }); return reqTimers.length; },
-            clearTimeout() { }
-        };
-        reqCtx['window'] = reqCtx;
-        vm.runInNewContext(reqRunner, reqCtx);
-        reqTimers[0]!.fn();
-        assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: without preload support only the first script is activated and removed on timeout');
-        assert.equal(reqTags.length, 1, 'subsequent script never activated');
-        assert.equal(reqStops, 1, 'LM-02: terminal failure invokes window.stop() on active document');
-        assert.equal(reqAttrs.get('data-lmx-init'), 'missing', 'LM-02: timeout sets data-lmx-init=missing');
-        reqTags[0]!.fire!('load');
-        assert.equal(reqInline.length, 0, 'LM-02: late script completion after timeout never triggers trailing inline script');
+        for (const [optional, withRequired] of [[false, true], [true, true], [true, false]]) {
+            const reqOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/req1.js"' + (optional ? ' data-optional' : '') + '></script>' + (withRequired ? '<script src="https://www.legendmod.ml/LMexpress/req2.js"></script>' : '') + '<script>window.__lateInline=1;</script></body>');
+            const reqRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(reqOut)![1]!;
+            const removeOrder: string[] = [];
+            const reqTags: RunnerTag[] = [];
+            const reqInline: string[] = [];
+            const reqParent = {
+                replaceChild(n: RunnerTag) { (n as RunnerTag & { parentNode: unknown }).parentNode = reqParent; if (n.src) reqTags.push(n); else if (n.text) reqInline.push(n.text); },
+                removeChild(n: RunnerTag) { if (n.src) removeOrder.push(n.src); (n as RunnerTag & { parentNode: unknown }).parentNode = null; }
+            };
+            const reqMarkers = [...reqOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
+                tagName: 'SCRIPT', parentNode: reqParent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
+            }));
+            const reqAttrs = new Map<string, string>();
+            const reqTimers: Array<{ fn: () => void; ms: number }> = [];
+            let reqStops = 0;
+            const reqCtx: Record<string, unknown> = {
+                stop: () => { reqStops++; },
+                Event: function (t: string) { return { type: t }; },
+                document: {
+                    documentElement: { contains: () => true, getAttribute: (k: string) => reqAttrs.get(k) ?? null, setAttribute: (k: string, v: string) => reqAttrs.set(k, v) },
+                    head: { appendChild() { } }, dispatchEvent() { }, querySelectorAll: () => reqMarkers,
+                    createElement: () => {
+                        const ls: Record<string, Array<() => void>> = {};
+                        return { tagName: 'SCRIPT', removeAttribute() { }, setAttribute() { }, addEventListener(k: string, fn: () => void) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener(k: string, fn: () => void) { if (ls[k]) ls[k] = ls[k]!.filter((f) => f !== fn); }, fire(k: string) { (ls[k] || []).forEach((f) => f()); } };
+                    }
+                },
+                setTimeout: (fn: () => void, ms: number) => { reqTimers.push({ fn, ms }); return reqTimers.length; },
+                clearTimeout() { }
+            };
+            reqCtx['window'] = reqCtx;
+            vm.runInNewContext(reqRunner, reqCtx);
+            reqTimers[0]!.fn();
+            assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: without preload support only the first script is activated and removed on timeout');
+            assert.equal(reqTags.length, 1, 'subsequent script never activated');
+            assert.equal(reqStops, 1, 'LM-02: terminal failure invokes window.stop() on active document');
+            assert.equal(reqAttrs.get('data-lmx-init'), 'missing', 'LM-02: timeout sets data-lmx-init=missing');
+            assert.equal(reqAttrs.get('data-lmx-init-reason'), optional ? 'page startup stalled' : 'required module failed', 'LM-02/03: active optional timeout is a stall, not a required resource failure');
+            const failedBoot = (reqCtx['LM'] as { boot: { requiredFailed?: string; initState?: string; initError?: string } }).boot;
+            assert.equal(failedBoot.initState, 'failed');
+            assert.equal(failedBoot.requiredFailed, optional ? undefined : 'https://www.legendmod.ml/LMexpress/req1.js');
+            if (optional) assert.equal(failedBoot.initError, 'Ordered optional script timed out: https://www.legendmod.ml/LMexpress/req1.js');
+            reqTags[0]!.fire!('load');
+            assert.equal(reqInline.length, 0, 'LM-02: late script completion after timeout never triggers trailing inline script');
+        }
 
         const shCtx2 = vm.createContext({ Math, Date, JSON, String, RegExp, Object, Array }) as { lmxAddInitCall(h: string, v: string): string };
         vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), shCtx2);

@@ -945,7 +945,7 @@ function lmMbAccWatch() {
  * popup opens for the account list only (no unit, never the main player's login). */
 /* want: the account a profile's badge signs in again ("Sign in again", #240 review PACC-R05): an answer
  * of another account is said as such and the profile keeps its own (lmMbAccAddDone) */
-function lmMbAccAdd(provider: 'google' | 'facebook', want?: string): boolean {
+function lmMbAccAdd(provider: 'google' | 'facebook', want?: string, onChoice?: () => boolean): boolean {
     if (lmMbPaccRealm() !== 'agario') return false;
     if (window.MultiPending) { lmMbAccToast('info', lmT('game2.mbAcc.busy')); return false; }
     var label = provider === 'google' ? 'Google' : 'Facebook';
@@ -956,6 +956,7 @@ function lmMbAccAdd(provider: 'google' | 'facebook', want?: string): boolean {
     }
     var req: LmMbLoginReq = { unit: null, id: ++_lmMbAccSeq, provider: provider, purpose: 'save' };
     if (want) req.want = want;
+    if (onChoice) req.onChoice = onChoice;
     _lmMbAccReq = req;
     _lmMbAccOpen = true;
     try {
@@ -973,7 +974,15 @@ function lmMbAccAddDone(req: LmMbLoginReq): boolean {
     var a = lmMbAccByToken(req.provider === 'google' ? master.accessTokenGPlus : master.accessTokenFB);
     var name = a ? a.name || lmT('game2.mbAcc.unnamed', [a.provider === 'google' ? 'Google' : 'Facebook']) : '';
     var want = req.want || '';
+    /* A badge-originated add or mismatch offers the saved result in the same menu.
+     * Never rewrite the requested profile binding in the provider callback. */
+    lmMbAccRender();
+    var reopened = false;
+    if (a && (!want || a.id !== want) && req.onChoice) {
+        try { reopened = req.onChoice(); } catch (e) { /* stale UI: use the existing notice */ }
+    }
     if (!a) lmMbAccToast('warning', lmT('game2.mbAcc.notSaved'));
+    else if (reopened) { /* the existing account menu is the choice */ }
     else if (want && a.id !== want) {
         /* signed in again for a profile, but the provider answered with another account: no success for
          * the profile's own one, which it keeps (its binding is not changed here) */
@@ -981,7 +990,6 @@ function lmMbAccAddDone(req: LmMbLoginReq): boolean {
         lmMbAccToast('warning', lmT('game2.pacc.reauthOther', [name, lmMbPaccName(wa, want.charAt(0) === 'f' ? 'facebook' : 'google')]));
     } else if (lmMbAccUser(a) === 'P1') lmMbAccToast('info', lmT('game2.mbAcc.isMain', [name]));
     else lmMbAccToast('info', lmT('game2.mbAcc.saved', [name]));
-    lmMbAccRender();
     /* #240 review PACC-R02: a player held for this account decides again now (never modifies P1 main login) */
     if (a) lmMbPaccResume(-1, a.id);
     return true;

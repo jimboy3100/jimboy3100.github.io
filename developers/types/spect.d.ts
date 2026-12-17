@@ -126,7 +126,7 @@ interface LmSpect102At { life: number; active: boolean; }
 /* lmMbLoginReq: the owner of a multibox login popup (ogario.v4.master.js keeps it) */
 /* purpose 'multi': a unit waits for it (unit); 'save': Settings > MultiBox "Add account" (unit null,
  * the answer only saved to the account list, spect/mb-login.js lmMbAccAdd) */
-interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; want?: string; }
+interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; want?: string; onChoice?: () => boolean; }
 /* spect/mb-login.js: a saved multibox account (localStorage 'lmMbAccounts': id, provider, name, email,
  * token, exp, used, by); unit / busy / waiters / failAt live in memory only */
 interface LmMbAccount {
