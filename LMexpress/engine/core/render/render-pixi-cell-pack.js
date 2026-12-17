@@ -171,7 +171,8 @@
          * of a body: x, y, z of the turn, w 1 + 1 / s for a lit ball, 0 for a contour ring; a virus
          * -(1 + 1 / s) with x, y, z its spike height, count and pixel radius: #252 _lmGlsl3dVirus),
          * the skin sampled from the turned fan's membrane within the body's texture
-         * radius and the composed fill lit (_lmGlsl3d). The bands keep their programs. Without it
+         * radius and the composed fill lit (_lmGlsl3d). Projected virus fill and bands share the
+         * same sampled perimeter; the bands keep their programs. Without it
          * the sources are the classic ones, unchanged. */
         _lmGlslJelly(sphere) {
             var S = sphere === true, add = function (s) { return S ? s : ''; };
@@ -219,7 +220,8 @@
                     // #252: the existing fan has one centre UV and a perimeter. Its interpolated radial
                     // fraction reaches 1 on every outline edge, not merely on the outline vertices.
                     vec2 local = a_uv * 2.0 - 1.0;
-                    v_membraneRho = abs(a_orient.w) > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0;`)}
+                    v_membraneRho = a_orient.w < -0.5 ? clamp(-a_orient.w - 1.0, 0.0, 1.0) :
+                        (abs(a_orient.w) > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0);`)}
                 }`,
                 fillFs: `#version 300 es
                 precision highp float;
@@ -350,13 +352,12 @@
                         }
                     }
 ${add(`                    if (lm3dVir) {
-                        // The spiked surface follows the membrane's unit disc; its projected
-                        // coverage clips the composed material, not the independent hazard bands.
+                        // The spiked surface follows the original membrane coordinates.
+                        // The shared projected fan and bands already own the silhouette.
                         float lm3dEdge;
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z, 0.0, true, lm3dEdge);
                         rgb = lm3dShade(rgb, lm3dV.xyz);
-                        outA *= lm3dV.w;
                     } else if (lm3dOn) rgb = lm3dShade(rgb, lm3dLightN);
 `)}                    /*
                      * Do not allow completely transparent geometry to poison
@@ -531,6 +532,84 @@ ${add(`                    if (lm3dVir) {
                 s[i * 3 + 2] = p.rl;
             }
             return s;
+        },
+        /* #252: sample the same sphere/cone radial exterior as lm3dVirusConeRim at the
+         * existing Jelly perimeter's directions. Use one scratch array (points followed by
+         * at most ten ring descriptors); the third point slot stores its original radial
+         * fraction for _lm3dJellyPut. Never modify Cell.points, its packed cache or its radius.
+         * The existing fan/band tessellation is shared, so the outline cannot detach from
+         * the fill. Lower detail blends the radius back to the original membrane. */
+        _lm3dJellyVirusContour(cell, points) {
+            if (!cell.isVirus || !cell.points || cell.points.length < 3 || !defaultmapsettings.virusSpikes)
+                return null;
+            var rr = cell.size > 0 ? cell.size : 1, ds = defaultSettings;
+            var height = Math.max(0, +ds.virusSpikesSize || 0) / rr, px = rr * this._lmJellyGlowPx();
+            if (!(height > 0) || !(px > 22) || !Number.isFinite(px) || !Number.isFinite(height))
+                return null;
+            var a = Math.min(1, (px - 22) / 18), b = Math.max(0, Math.min(1, (height * px - 0.8) / 1.2));
+            var detail = a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+            if (detail <= 0.001)
+                return null;
+            var h = Math.max(0.012, Math.min(0.22, height)), base = 1 - h;
+            var count = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
+            var eq = Math.max(4, Math.min(Math.floor(count + 0.5), 28, Math.max(4, Math.floor(px * 0.70))));
+            var rings = Math.max(3, Math.min(10, Math.floor(eq * 0.5 + 0.5)));
+            var step = Math.PI / rings, maxWidth = Math.min(h * 0.85, base * step * 0.44);
+            var n = cell.points.length, first = n * 3, end = first;
+            var out = this._lm3dJellyVirusXY;
+            if (!out || out.length < first + 90)
+                out = this._lm3dJellyVirusXY = new Float64Array(Math.max(first + 90, 474));
+            // Precompute ring constants once per body, not once per point.
+            for (var i = 0; i < rings; i++) {
+                var theta = (i + 0.5) * step, st = Math.sin(theta), ct = Math.cos(theta);
+                var nc = Math.max(3, Math.floor(eq * st + 0.5)), sector = 2 * Math.PI / nc;
+                var width = Math.min(maxWidth, base * sector * st * 0.44, base * st * Math.sin(sector * 0.5) * 0.94);
+                var root = Math.max(0.1, Math.sqrt(Math.max(0, base * base - width * width)) - 0.004);
+                var center = root * st;
+                if (Math.max(st, center + width) <= base)
+                    continue;
+                var ex = Math.max(width * Math.abs(ct), 0.00001), tip = (1 - root) * st;
+                var tx = tip > ex ? ex * ex / tip : 0, ty = tip > ex ? width * Math.sqrt(Math.max(0, 1 - (ex / tip) * (ex / tip))) : 0;
+                out[end++] = sector;
+                out[end++] = (i % 2) * 0.5;
+                out[end++] = st;
+                out[end++] = center;
+                out[end++] = width;
+                out[end++] = ex;
+                out[end++] = tx;
+                out[end++] = ty;
+                out[end++] = tip > ex ? tip - tx : 0;
+            }
+            var cx = cell.x, cy = cell.y;
+            for (i = 0; i < n; i++) {
+                var k = i * 3, x = points[k] - cx, y = points[k + 1] - cy;
+                if (!Number.isFinite(x) || !Number.isFinite(y) || (x === 0 && y === 0))
+                    return null;
+                var phi = Math.atan2(y, x), rim = base;
+                for (var j = first; j < end; j += 9) {
+                    var sec = out[j], stagger = out[j + 1], ts = out[j + 2], ce = out[j + 3];
+                    var wi = out[j + 4], e = out[j + 5], txr = out[j + 6], tyr = out[j + 7], dxr = out[j + 8];
+                    var delta = phi - (Math.floor(phi / sec - stagger + 0.5) + stagger) * sec;
+                    var cos = Math.cos(delta), sin = Math.abs(Math.sin(delta));
+                    if (cos <= 0)
+                        continue;
+                    var cw = cos * wi, se = sin * e, cs = ce * sin;
+                    var A = cw * cw + se * se, disc = A - cs * cs;
+                    if (disc >= 0)
+                        rim = Math.max(rim, (ce * cos * wi * wi + e * wi * Math.sqrt(disc)) / Math.max(A, 1e-12));
+                    var denom = tyr * cos + dxr * sin;
+                    if (tyr > 0 && denom > 1e-8) {
+                        var hit = tyr * ts / denom;
+                        if (hit * cos >= ce + txr)
+                            rim = Math.max(rim, hit);
+                    }
+                }
+                var rho = 1 - detail * (1 - Math.min(1, rim));
+                out[k] = cx + x * rho;
+                out[k + 1] = cy + y * rho;
+                out[k + 2] = rho;
+            }
+            return out;
         },
         /*
          * Fill vertices of one jelly body (format above): the centre, then this
@@ -869,6 +948,7 @@ ${add(`                    if (lm3dVir) {
              * rim 0.05; per vertex on the CPU, no other program); else the colour as given */
             var l3 = lit && lit > 0 && this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? lit : 0;
             var cr = r, cg = g, cb = b;
+            var projectedVirus = cell.isVirus && points === this._lm3dJellyVirusXY && innerOffset < 0;
             for (var e = 0; e <
                 n; e++) {
                 var epx = points[e * 3];
@@ -879,8 +959,11 @@ ${add(`                    if (lm3dVir) {
                     cg = g + (Math.sqrt(Math.min(1, g * g * kd + 0.05)) - g) * l3;
                     cb = b + (Math.sqrt(Math.min(1, b * b * kd + 0.05)) - b) * l3;
                 }
-                d[o] = epx + nx[e] * innerOffset + offX;
-                d[o + 1] = epy + ny[e] * innerOffset + offY;
+                // A very thick projected virus stroke may reach the centre, but must not
+                // turn the inner edge inside out or draw a new disconnected polygon.
+                var inner = projectedVirus ? Math.max(innerOffset, -(epx - cell.x) * nx[e] - (epy - cell.y) * ny[e]) : innerOffset;
+                d[o] = epx + nx[e] * inner + offX;
+                d[o + 1] = epy + ny[e] * inner + offY;
                 d[o + 2] = cr;
                 d[o + 3] = cg;
                 d[o + 4] = cb;
@@ -1687,9 +1770,14 @@ ${add(`                    if (lm3dVir) {
                 }
                 var fillAlpha = dlVirusLayer >= 0 ? bodyAlpha * LM_DL_VIRUS_A : skinRes.alpha;
                 var packedSkinAlpha = nativeVideo ? -2 : Math.max(0, Math.min(1, fillAlpha));
+                // Only the active 3D variant projects this render-only perimeter. All subsequent
+                // virus bands consume the exact same points (including the shifted glow).
+                var virusContour = _l3o && cell.isVirus ? this._lm3dJellyVirusContour(cell, points) : null;
+                if (virusContour)
+                    points = virusContour;
                 var fillStart = this._lmJellyWriteFill(cell, points, textureRadius, bodyRGB, jellyRing ? 0 : bodyAlpha, dlVirusLayer >= 0 ? dlVirusLayer : skinRes.layer, packedSkinAlpha, z);
                 if (_l3o)
-                    this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride, textureRadius);
+                    this._lm3dJellyPut(_l3o, _l3v0, fillStart, this._glJellyVertexCount, cell, !cell.isVirus, nativeVideo || skinRes.anim === true, this.glJellyVertexData, this.glJellyStride, textureRadius, virusContour);
                 var strokeStart = this
                     ._glJellyStrokeVertexCount;
                 var jellyBands = 0;

@@ -9603,7 +9603,7 @@ groups.on() && (function nativeRttHistory(): void {
  * another connection keep the follow; the eat of his last cell in view moves the follow to the eater, which
  * it then follows. The world update calls it for each eat (agar-world-updates.js _lmWuEatEvents). */
 groups.on() && (function followPassesToEater(): void {
-    interface FCell { id: number; nick: string; color: string; x: number; y: number; size: number; targetSize?: number; accID?: number; _lmCanonId?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
+    interface FCell { id: number; nick: string; targetNick?: string; color: string; x: number; y: number; size: number; targetSize?: number; accID?: number; _lmCanonId?: number; removed?: boolean; isFood?: boolean; isVirus?: boolean; isEjected?: boolean }
     interface FRec { id?: number; nick: string; color?: string; x: number; y: number; mass: number; at: number; seq: number; next?: FRec | null; eater?: number }
     interface FLm {
         play: boolean; isFreeSpectate: boolean; _connectSeq: number; cells: FCell[]; indexedCells: Record<number, FCell>; ghostCells: unknown[];
@@ -9836,8 +9836,7 @@ groups.on() && (function followPassesToEater(): void {
             b37Ok && b38Ok && chOk && accOk,
             JSON.stringify([b37Ok, b38Ok, chOk, accOk, pBack37, p38, pCh, pAcc]));
     }
-    /* #134 LM-B02: Watch killer waits up to 4 s for exact killer cell id; a fresh ghost steers provisionally
-     * without refreshing t.at or outliving the hard 4 s acquisition deadline */
+    /* Watch killer holds its verified position and never steers by nickname alone. */
     {
         const b02Proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
             () => false,
@@ -9855,19 +9854,21 @@ groups.on() && (function followPassesToEater(): void {
         const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
         const initAt = L._lmSpecCell ? L._lmSpecCell.at : 0;
         const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
-        /* Fresh ghost within 4s moves provisionally without extending t.at or clearing t.id */
+        /* A same-name ghost and a different player reusing the id must not steer. */
         L.ghostCells = [{ nick: 'K', x: 7000, y: 500, mass: 120 }];
+        put(L, { id: 21, nick: 'Wrong', color: '#f00', x: 8000, y: 500, size: 120 });
         const pGhost = L._lmSpecCellPos() as (FLm['_lmSpecCell'] & { provisional?: boolean }) | null;
-        const provOk = !!pGhost && pGhost.x === 7000 && pGhost.id === 21 && pGhost.at === initAt && pGhost.provisional === true;
+        const provOk = !!pGhost && pGhost.x === 0 && pGhost.id === 21 && pGhost.at === initAt && !pGhost.provisional;
         /* Simulate elapsed > 4s even while ghost still exists -> expires cleanly */
         if (L._lmSpecCell) (L._lmSpecCell as { startedAt?: number; at: number }).startedAt = Date.now() - 5000;
         const pExpired = L._lmSpecCellPos();
         const expiredOk = pExpired === null && L._lmSpecCell === null;
         /* Restart Watch killer and let exact killer id 21 appear -> confirmed */
         L._lmWatchKiller();
-        put(L, { id: 21, nick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        L.cells = L.cells.filter(c => c.id !== 21); delete L.indexedCells[21];
+        put(L, { id: 21, nick: '', targetNick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
-        check('134 LM-B02 Watch killer: ignores other nick cell, provisional ghost leaves t.at immutable & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
+        check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')',
             started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
     /* #146 LM-B52 (pass 14a): Watch killer follows only when free spectate really started, on the connection

@@ -238,7 +238,7 @@
                 stats.unshift({ icon: '\ud83d\udde1\ufe0f', k: 'eatenBy', label: _lmTH('eatenBy', ''), value: _lmKName + (_lmKS.virus || _lmKS.mass == null ? '' : ' (' + fmtMass(_lmKS.mass) + ')'), accent: true });
             }
             /* "Watch killer": only when the server sent the eating cell's id (lmKiller field 5) */
-            var _lmKWatch = _lmK && Date.now() - _lmK.at < 15000 && _lmK.cellId && !_lmK.virus;
+            var _lmKWatch = _lmK && _lmK.server && _lmKS && _lmKS.nick === _lmK.nick && !_lmKS.virus && Date.now() - _lmK.at < 15000 && _lmK.cellId && !_lmK.virus;
             /* the mass graph of the life that just ended, when it has enough points */
             var _lmGraph = window.application && application._lmMassHist && application._lmMassHist.length >= 3 ? application._lmMassHist.slice() : null;
             /* Build HTML */
@@ -447,7 +447,7 @@
                 closeBtn.addEventListener('click', function (e) { e.stopPropagation(); dismissGameOver(); });
             var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
             if (watchBtn)
-                watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent())
+                watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent() || _lmGoWatchSelf._lmKiller !== _lmK)
                     return; if (_lmGoWatchSelf._lmWatchKiller())
                     dismissGameOver(); });
             /* One action: share the image natively, or save it where file sharing is unavailable.

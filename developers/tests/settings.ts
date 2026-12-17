@@ -1297,15 +1297,15 @@ if (groups.on()) {
         const src = _lmReadSource(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
         return /\b(?:legendmod5|lm5|defaultmapsettings)\s*(?:\.[\w$]+|\[[^\]]*\])\s*=(?!=)/.test(src);
     });
-    check('autoplay.js and auto-join.js write no setting directly (the override layer does)', noLm5.length === 0 || (console.log('   ' + noLm5.join(', ')), false));
+    check('autoplay.js and auto-join.js write no setting directly', noLm5.length === 0 || (console.log('   ' + noLm5.join(', ')), false));
     /* #129 AP-07: autoplay reads the server's record of each cell, so switching it on forces no display;
-     * switching it off still clears the 'autoplay' owner (the ?autoplayplayer= launch settings) */
+     * switching it off still clears legacy cached-launch overrides for compatibility */
     vm.runInContext(sourceAst.symbols(_lmReadSource('LMexpress/engine/core/boot/lib-guard.js'), 'lib-guard.js').symbol('lmSetAutoPlay'), ctx);
     S.showMass = false; S['noNames'] = true;
     run('window.autoPlay = false; lmSetAutoPlay(true)');
     check('lmSetAutoPlay(true): the display of the player stays (no forced mass or names)', S.showMass === false && S['noNames'] === true, J([S.showMass, S['noNames']]));
     run("lmSettingsOverride('autoplay', { macroFeeding: 3 }); lmSetAutoPlay(false)");
-    check('lmSetAutoPlay(false): the launch settings of the autoplay owner are given back', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
+    check('lmSetAutoPlay(false): legacy cached-launch settings are restored', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
     /* #270 SET-01/02: a locked hold (Replay Cinematic's privacy masks) stays in effect through the player's writes
      * (the No names / Hide chat hotkeys: lmSettingSet; the settings window: lmSettingWrite 'user'; a load), which are
      * his values under it; one key released (lmSettingsClearOverrides(owner, keys)) gets his value back, the
@@ -5934,7 +5934,7 @@ if (groups.on()) {
     texts.forEach(([s, t]) => { let m: RegExpExecArray | null; keyRe.lastIndex = 0; while ((m = keyRe.exec(t))) mirrorUse.push(m[1] + '@' + s); });
     const heldSrc = texts.filter(([, t]) => /lmSettingsOverride\(/.test(t)).map(([, t]) => t).join('\n');
     check('#253 ROOT-A11-08: no page source reads a gameplay setting through window.ogario / legendmod but autoZoom, and no override owner holds autoZoom: the override layer skipping the ogario copy has no effect',
-        mirrorUse.length > 0 && mirrorUse.every((u) => u.indexOf('autoZoom@') === 0) && !/autoZoom/.test(heldSrc) && /lmSettingsOverride\('autoplay'/.test(heldSrc),
+        mirrorUse.length > 0 && mirrorUse.every((u) => u.indexOf('autoZoom@') === 0) && !/autoZoom/.test(heldSrc) && heldSrc.length > 0,
         J({ mirrorUse }));
 }
 

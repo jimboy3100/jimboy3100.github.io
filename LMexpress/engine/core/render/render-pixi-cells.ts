@@ -4282,21 +4282,21 @@
          * radius of the largest disc about its centre inside this frame's outline (the nearest outline
          * edge, in world units: tr is the skin radius; st.jr, frame st.jf), the ball its nick is
          * printed on (_lm3dNick), so the rolled nick stays inside a dented or squeezed membrane */
-        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void {
+        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, virusContour?: LmJellyPacked | null): void {
             var v, k;
             for (v = v0; v < fill; v++) o[v * 4] = o[v * 4 + 1] = o[v * 4 + 2] = o[v * 4 + 3] = 0;
             if (v1 <= fill) return;
             this._lm3dPut4(o, fill * 4, cell, lit, still);
-            var qx = o[fill * 4]!, qy = o[fill * 4 + 1]!, qz = o[fill * 4 + 2]!, sum = 0, sg = 1;
+            var qx = o[fill * 4]!, qy = o[fill * 4 + 1]!, qz = o[fill * 4 + 2]!, sum = 0;
             if (!lit) {
                 /* #252: a virus: -w, and x, y, z its spike height in radii (the Virus spikes size, 0
                  * with them off), the outline's spike count and its radius in device pixels (the
-                 * detail level of _lmGlsl3dVirus); no turn and no state */
+                 * detail level of _lmGlsl3dVirus); negative w is -(1 + original membrane
+                 * fraction) for the projected fan, -1 at the centre; no turn and no state */
                 var ds = defaultSettings, rr = cell.size > 0 ? cell.size : 1;
                 qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr : 0;
                 qy = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
                 qz = rr * this._lmJellyGlowPx();
-                sg = -1;
             }
             /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */
             var lk = (v1 - 1) * stride, lx = 2 * (d[lk + 2]! - 0.5), ly = 2 * (d[lk + 3]! - 0.5), m2 = Infinity;
@@ -4312,11 +4312,12 @@
                 if (n2 < m2) m2 = n2;
                 lx = ax; ly = ay;
                 k = v * 4;
-                o[k] = qx; o[k + 1] = qy; o[k + 2] = qz; o[k + 3] = sg * (1 + inv);
+                o[k] = qx; o[k + 1] = qy; o[k + 2] = qz;
+                o[k + 3] = lit ? 1 + inv : -(1 + (virusContour ? virusContour[(v - fill - 1) * 3 + 2]! : 1));
             }
             k = fill * 4;
             o[k] = qx; o[k + 1] = qy; o[k + 2] = qz;
-            o[k + 3] = sg * (1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1));
+            o[k + 3] = lit ? 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1) : -1;
             var st = lit ? cell._lm3d : null;
             if (st) {
                 var jr = Math.sqrt(m2) * tr;

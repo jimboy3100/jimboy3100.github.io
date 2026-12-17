@@ -527,8 +527,13 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   At full detail the regular virus stroke (a third lit) and shifted glow follow the same projected
   exterior distance, blending back to the Classic outline at lower detail. Body opacity remains
   independent of stroke/glow. The fill is clipped to the original disc or fan; the existing quad
-  bounds, gameplay radius and ground hazard guides are unchanged. Jelly retains the independently
-  deformed bands (projected Jelly exterior stroke is not implemented). No extra depth is written.
+  bounds, gameplay radius and ground hazard guides are unchanged. Jelly samples the same radial
+  cone exterior at its existing membrane points in one reused scratch array, then packs the fan,
+  stroke and shifted glow from that shared projected perimeter. The fill carries the original
+  membrane radial fraction for lighting; it is not clipped again by a different per-pixel contour.
+  This is a sampled polygon (limited by the original Jelly point count, not the analytic regular
+  silhouette); the physics points, texture radius, Simple fill marker and band ordering stay intact.
+  No extra depth is written.
   Bounded: 10 rings and one cone per ring at most,
   pruned before trigonometry, detail only from 22
   device pixels of radius (full at 40) and at most 28 cones round the equator. The jelly fill's normal is

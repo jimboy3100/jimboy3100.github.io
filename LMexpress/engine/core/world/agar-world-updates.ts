@@ -579,7 +579,21 @@
                 !(this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) &&
                 !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }) &&
                 !(this._lmKiller && this._lmKiller.server && Date.now() - this._lmKiller.at < 3000)) {
-                this._lmKiller = { nick: String(eaterID.targetNick || ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now() };
+                this._lmKiller = { nick: String(eaterID.targetNick || ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now(),
+                    cellId: eaterID.isVirus ? undefined : eaterRawID, seq: _txSeq, coordRev: this._lmCoordRev || 0,
+                    x: eaterID.x, y: eaterID.y, canonId: eaterID._lmCanonId, accId: eaterID.accID || eaterID._garixAccountID || undefined };
+            }
+            /* Game Over may arrive before the eat packet. Enrich only the server's exact
+             * eating cell, never a different eater with the same nickname. */
+            var reportedKiller = this._lmKiller;
+            if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server &&
+                reportedKiller.cellId === eaterRawID && reportedKiller.seq === _txSeq &&
+                reportedKiller.nick === (eaterID.targetNick ?? eaterID.nick ?? '') &&
+                !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && !eaterID.isVirus && !eaterID.isFood && !eaterID.isEjected) {
+                reportedKiller.x = eaterID.x; reportedKiller.y = eaterID.y;
+                reportedKiller.coordRev = this._lmCoordRev || 0;
+                reportedKiller.canonId = eaterID._lmCanonId;
+                reportedKiller.accId = eaterID.accID || eaterID._garixAccountID || undefined;
             }
             /* my multibox unit ate my cell: a server lmKiller report right after would name that unit */
             if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && (eaterID.isPlayerCellMulti ||

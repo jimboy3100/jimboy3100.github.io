@@ -7291,7 +7291,7 @@ function legend3dChecks(check) {
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
     /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
-    check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged', /v_membraneRho = abs\(a_orient\.w\) > 0\.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
+    check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged', J3.fillVs.includes('v_membraneRho = a_orient.w < -0.5 ? clamp(-a_orient.w - 1.0, 0.0, 1.0) :') && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
         J3.fillFs.includes('lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
         !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
     /* #252 (Agent 2, Agent 5): the volumetric virus in both sphere variants only (bounded: 10 rings, detail from
@@ -7312,8 +7312,9 @@ function legend3dChecks(check) {
         C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('float bodyAlpha =') &&
         C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('bool glowOnly =') &&
         C3.fs.includes('float strokeAlpha =') && C3.fs.includes('strokeCoverage;') &&
-        J3.fillFs.indexOf('outA *= lm3dV.w;') > J3.fillFs.indexOf('rgb = lm3dShade(rgb, lm3dV.xyz);') &&
-        J3.fillFs.indexOf('outA *= lm3dV.w;') < J3.fillFs.lastIndexOf('discard;') &&
+        !J3.fillFs.includes('outA *= lm3dV.w;') &&
+        J3.fillFs.indexOf('rgb = lm3dShade(rgb, lm3dV.xyz);') < J3.fillFs.lastIndexOf('discard;') &&
+        J3.fillVs.includes('clamp(-a_orient.w - 1.0, 0.0, 1.0)') &&
         J3.strokeFs === J0.strokeFs && !C0.fs.includes('lm3dVirusConeRim') && !J0.fillFs.includes('lm3dVirusConeRim'));
     check('#252 regular virus: fill, stroke and shifted glow share projected exterior; low-detail Classic stroke/glow blend, shade-free shifted evaluation, independent opacity and no Jelly band change', C3.fs.includes('strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);') &&
         C3.fs.includes('halfStroke + aa, abs(lm3dEdge) * lm3dR);') &&
@@ -8268,16 +8269,89 @@ function legend3dChecks(check) {
         vd[36] = 0.5;
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
         const pxR = 100 * (dr.scale || 1);
-        const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3] < -1.5 && Math.abs(vo[v * 4] - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2] - pxR) < 1e-3);
+        const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3] === (v === 0 ? -1 : -2) && Math.abs(vo[v * 4] - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2] - pxR) < 1e-3);
         ms['virusSpikes'] = false;
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
-        const offV = vo[0] === 0 && vo[3] < -1.5;
+        const offV = vo[0] === 0 && vo[3] === -1 && vo[7] === -2;
         sb['defaultSettings'] = oldDs;
         if (oldSp === undefined)
             delete ms['virusSpikes'];
         else
             ms['virusSpikes'] = oldSp;
-        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + 1 / s) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state', okV && offV && vj._lm3d === undefined, Array.from(vo).join());
+        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + original membrane fraction) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state', okV && offV && vj._lm3d === undefined, Array.from(vo).join());
+        // Use the real perimeter/fill/band writers; all three render-only paths consume
+        // the same sampled points, without mutating the world-owned perimeter.
+        {
+            const oldSettings = sb['defaultSettings'], oldSpikes = ms['virusSpikes'], oldScale = dr.scale;
+            sb['defaultSettings'] = { textAlpha: 1, virusSpikesSize: 20, virusSpikesRatio: 0.46 };
+            ms['virusSpikes'] = true;
+            dr.scale = 1;
+            const n = 96, raw = new Float64Array(n * 3);
+            const vc = Object.assign(mk(7003, 100), { isVirus: true, points: Array.from({ length: n }, (_, i) => ({ i })) });
+            for (let i = 0; i < n; i++) {
+                const a = i * Math.PI * 2 / n;
+                const r = 100 + 12 * Math.sin(3 * a) + (i % 2 ? -3 : 3);
+                raw[3 * i] = vc.x + r * Math.cos(a);
+                raw[3 * i + 1] = vc.y + r * Math.sin(a);
+                raw[3 * i + 2] = r;
+            }
+            const original = raw.slice();
+            const p = R._lm3dJellyVirusContour(vc, raw);
+            const pooled = !!p && R._lm3dJellyVirusContour(vc, raw) === p;
+            const shrunk = !!p && Array.from({ length: n }, (_, i) => p[3 * i + 2]).some(r => r < 0.95);
+            const geometry = !!p && Array.from({ length: n }, (_, i) => {
+                const k = 3 * i, r = p[k + 2];
+                return r >= 0.8 - 1e-10 && r <= 1 && Math.abs(p[k] - vc.x - (raw[k] - vc.x) * r) < 1e-10 &&
+                    Math.abs(p[k + 1] - vc.y - (raw[k + 1] - vc.y) * r) < 1e-10;
+            }).every(Boolean) && raw.every((v, i) => v === original[i]);
+            const P = R;
+            let aligned = false, lighting = false, clamped = false;
+            if (p) {
+                P.glJellyVertexData = new Float32Array((n + 1) * 11);
+                P.glJellyStrokeVertexData = new Float32Array(n * 6 * 7);
+                P.glJellyStride = 11;
+                P.glJellyStrokeStride = 7;
+                P._glJellyVertexCount = P._glJellyStrokeVertexCount = 0;
+                P._glJellyOffX = 0;
+                P._glJellyOffY = 0;
+                P._lmJellyWriteFill(vc, p, 120, [0.2, 0.8, 0.2], 0.3, -1, 0, 0.2);
+                const o = new Float32Array((n + 1) * 4);
+                R._lm3dJellyPut(o, 0, 0, n + 1, vc, false, false, P.glJellyVertexData, 11, 120, p);
+                P._glJellyOffX = 5;
+                P._glJellyOffY = 3;
+                P.writeWebGLJellyStrokeBand(vc, p, 2, 10, 0, 0, 1, 0.45, 0, 0.21);
+                P._glJellyOffX = 0;
+                P._glJellyOffY = 0;
+                P.writeWebGLJellyStrokeBand(vc, p, -2, 2, 1, 0, 0, 1, 1, 0.2, false, true, 0.35);
+                const fd = P.glJellyVertexData, sd = P.glJellyStrokeVertexData;
+                aligned = P._glJellyVertexCount === n + 1 && P._glJellyStrokeVertexCount === 4 * n &&
+                    Array.from({ length: n }, (_, i) => {
+                        const f = (i + 1) * 11, b = (2 * n + 2 * i) * 7, g = 2 * i * 7;
+                        return Math.abs((sd[b] + sd[b + 7]) / 2 - fd[f]) < 2e-5 &&
+                            Math.abs((sd[b + 1] + sd[b + 8]) / 2 - fd[f + 1]) < 2e-5 &&
+                            Math.abs(sd[g] - sd[b + 7] - 5) < 2e-5 && Math.abs(sd[g + 1] - sd[b + 8] - 3) < 2e-5 &&
+                            Math.abs(fd[f + 7] - 0.3) < 1e-6 && sd[b + 5] === 1 && sd[g + 12] === 0;
+                    }).every(Boolean);
+                lighting = o[3] === -1 && Array.from({ length: n }, (_, i) => Math.abs(o[(i + 1) * 4 + 3] + 1 + p[3 * i + 2]) < 1e-6).every(Boolean);
+                P.writeWebGLJellyStrokeBand(vc, p, -200, 2, 1, 0, 0, 1, 1, 0.2, false, true, 0.35);
+                clamped = Array.from({ length: n }, (_, i) => {
+                    const b = (4 * n + 2 * i) * 7;
+                    return Math.abs(sd[b] - vc.x) < 3e-5 && Math.abs(sd[b + 1] - vc.y) < 3e-5;
+                }).every(Boolean);
+            }
+            dr.scale = 0.2;
+            const low = R._lm3dJellyVirusContour(vc, raw) === null;
+            ms['virusSpikes'] = false;
+            dr.scale = 1;
+            const off = R._lm3dJellyVirusContour(vc, raw) === null;
+            sb['defaultSettings'] = oldSettings;
+            dr.scale = oldScale;
+            if (oldSpikes === undefined)
+                delete ms['virusSpikes'];
+            else
+                ms['virusSpikes'] = oldSpikes;
+            check('#252 Jelly projection: actual deformed fan, stroke and shifted glow share one pooled sampled perimeter; original points, vivid alpha, low detail and spikes-off preserved; thick inner bands stop at centre', pooled && shrunk && geometry && aligned && lighting && clamped && low && off, JSON.stringify({ pooled, shrunk, geometry, aligned, lighting, clamped, low, off }));
+        }
         const ej = mk(7002, 20), eo = new Float32Array(4);
         ej.isEjected = true;
         R._lm3dPut4(eo, 0, ej, true, false);

@@ -579,8 +579,8 @@ function lmSetFreeSpectate(conn: LmFreeSpectateConn | null | undefined, on: bool
 }
 /* lmSetAutoPlay: the one writer of window.autoPlay (event-driven EV-6): application.setAutoPlay
  * (app-visibility.js, the J key and the phone's AI button) and the ?autoplayer= launch (auto-join.js).
- * Every set to off clears the 'autoplay' session overrides of setting-writer.js (the launch settings of
- * auto-join.js) (STATE-10); autoplay forces no display (#129 AP-07: it reads the server's record of each
+ * Every set to off clears any legacy 'autoplay' session overrides (compatibility with cached launch
+ * scripts); current autoplay never forces preferences (#129 AP-07: it reads the server's record of each
  * cell, not the drawn masses and names). Returns whether the value changed; a change, and only a change, emits the
  * autoPlayChange hook (_lmHooks), so LMmobile.js's AI and Pause buttons follow it without polling.
  * A classic script's top-level function: window.lmSetAutoPlay. */

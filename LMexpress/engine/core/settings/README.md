@@ -12,9 +12,9 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   writer of a gameplay setting: it validates with `lmSettingValue`, writes and saves through
   `application.saveSettings` unless `save` is false (STATE-11). The session override layer (STATE-10):
   `lmSettingsOverride(owner, map)` forces values that readers see while `lmSettingsUserView()` (save,
-  load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back; autoplay
-  (`lmSetAutoPlay`, `auto-join.js`) is one owner (the `?autoplayplayer=` launch settings; autoplay forces no
-  display, #129); the others are the Replay cinema, Dying Light and the Theme Workshop's sound preview (Keep
+  load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back. Autoplay
+  respects all player preferences, including automatic launches; stopping it clears legacy cached-launch
+  overrides only. Active owners are Replay cinema, Dying Light and the Theme Workshop's sound preview (Keep
   makes the previewed sounds the player's, Revert ends the override; #253 Workstream D). `lmSettingWrite(key, value, mode)` (#232 ARCH-01) is the one validated write under every
   writer (`lmSettingSet`, `application.setSettings`, `loadSettings`, a slider fitted to its range,
   `syncHotkeyOption`, the gamepad tuning, the Dying Light options, the old mouse switch migration, the Theme

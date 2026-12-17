@@ -625,7 +625,8 @@ interface LmLastDisconnect {
 }
 /* who ate the main player: the world update's eat record or the server's lmKiller (server: true, cellId) */
 interface LmKillerRecord {
-    nick: string; mass: number; virus: boolean; bot?: boolean; server?: boolean; at: number; cellId?: number;
+    nick: string; mass: number; virus: boolean; bot?: boolean; server?: boolean; at: number; cellId?: number | undefined;
+    seq?: number; coordRev?: number | undefined; x?: number | undefined; y?: number | undefined; canonId?: number | undefined; accId?: number | undefined;
 }
 /* what a click or tap landed on (follow-target.js _lmSpecClickAt): an element, or another event target
  * (a touch's), which is no canvas */
@@ -639,7 +640,7 @@ interface LmSpecCellRecord {
     id?: number; nick: string; color?: string; anyColor?: boolean; x: number; y: number; mass: number;
     at: number; wait?: number; seq: number;
     /* Watch killer hard acquisition start timestamp & provisional ghost indicator (#134 LM-B02) */
-    startedAt?: number | undefined; provisional?: boolean | undefined;
+    startedAt?: number | undefined; provisional?: boolean | undefined; watchKiller?: boolean; killerCanon?: number | undefined;
     /* tracked cell ids and optional trusted account id for identity-preserving follow (#134 LM-B01/B37/B38) */
     cellIds?: Record<number, number> | undefined; canonIds?: Record<number, number> | undefined; cellMass?: Record<number, number> | undefined; obsMass?: Record<string, number> | undefined; foreignIds?: Record<number, number> | undefined; cellHist?: Record<number, LmSpecCellHistEntry> | undefined; canonHist?: Record<number, LmSpecCellHistEntry> | undefined; accId?: number | undefined;
     /* coordinate orientation revision when captured / transformed (#146 LM-B21) */

@@ -2098,7 +2098,7 @@ interface DrawRender {
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
     _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void;
-    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void;
+    _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, cell: LmCell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, virusContour?: LmJellyPacked | null): void;
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
@@ -2700,6 +2700,8 @@ interface DrawRender {
     _lmPackLk?: LmPackLook;
     _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
+    _lm3dJellyVirusXY?: Float64Array;
+    _lm3dJellyVirusContour(cell: LmCell, points: LmJellyPacked): Float64Array | null;
     /* the Simple fill ring disc of a jelly virus (#276 A2-GFX-02): its perimeter packed as _lmJellyPacked */
     _lmJellyDiscXY: Float64Array;
     glJellyDrawBands: Int32Array;

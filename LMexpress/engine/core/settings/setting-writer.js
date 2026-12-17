@@ -188,7 +188,7 @@ function lmSettingMirror(k) {
         og[k] = defaultmapsettings[k];
 }
 /* STATE-10: the session override layer. An owner forces some settings for a while (autoplay: the
- * ?autoplayplayer= launch settings, auto-join.js);
+ * legacy cached autoplay launch scripts only; current autoplay does not force settings);
  * readers see the forced value, but lmSettingsUserView (map-settings.js: the save, the load commit and
  * the export) reports the player's value, so a save never stores a forced value and sends no
  * settingsChange for it. A held key the player (or a load, an import, lmSettingSet) changes during the
@@ -196,7 +196,7 @@ function lmSettingMirror(k) {
  * owner takes it over and keeps the first player's value. A locked hold (lock: Replay Cinematic's privacy
  * masks, #270 SET-01) keeps its forced value in effect through such a change (lmSettingWrite).
  * #270 SET-04: no two owners hold the same key, so one holder per key is enough. Their keys (2026-12-15):
- * autoplay (auto-join.js: the launch display and skins list), replayCinematic (noNames, hideChat, fpsLimit),
+ * legacy autoplay (cached launch scripts only), replayCinematic (noNames, hideChat, fpsLimit),
  * themeworkshop (messageSound, commandSound, virusSoundurl) and dyinglight (audioPack): disjoint. A new
  * owner of a key another one holds needs an owner stack here first. */
 /* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's
@@ -260,7 +260,7 @@ function lmSettingsHeldChoice(key, value) {
 /* A stored value of the player (loadSettings: the sync pull; a settings history Restore) about to be
  * written over a key an owner holds at its forced value. true: leave the live value as it is: the
  * player's value under the override (no change by the player; written, it ended the override of every
- * held key, autoplay's Classic physics and skins off included), or the forced value itself, which is
+ * held key), or the forced value itself, which is
  * the player's choice now (lmSettingsHeldChoice). false: write it (not held, already changed, or
  * another value: the player's choice). The old Jelly switch is the copy of the held cell physics
  * choice. */
