@@ -1503,6 +1503,7 @@ interface LmApplication {
     setCenteredLb(): void;
     setVanillaSkins(): void;
     setTweenMaxEffect(): void;
+    _lmHudBaseRect?(el: Element): DOMRect;
     displayStats(): void;
     setBlockPopups(): void;
     /* (app-chat-upload.js) app-menu.js */

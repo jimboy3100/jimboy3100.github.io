@@ -372,12 +372,12 @@
             var base = window._lmClockTop;
             if (base === undefined || !(base >= 0)) return;
             if (!t.getClientRects().length) return;
-            var top = base, right = '', m = mm.getBoundingClientRect(), tr = t.getBoundingClientRect(), h = t.offsetHeight;
+            var top = base, right = '', m = (this._lmHudBaseRect?.(mm) || mm.getBoundingClientRect()), tr = (this._lmHudBaseRect?.(t) || t.getBoundingClientRect()), h = t.offsetHeight;
             var lb = document.getElementById('leaderboard-hud'), lbBottom = 0;
             if (lb && lb.getClientRects().length) {
                 /* only a leaderboard above the clock's column counts (a HUD layout may move it away); the
                  * column is the clock's own, or the minimap's while the clock is moved next to it */
-                var lr = lb.getBoundingClientRect(), col = t.style.right && m.width ? m : tr;
+                var lr = (this._lmHudBaseRect?.(lb) || lb.getBoundingClientRect()), col = t.style.right && m.width ? m : tr;
                 if (lr.height && lr.left < col.right && lr.right > col.left) lbBottom = Math.ceil(lr.bottom);
             }
             if (lbBottom) top = lbBottom + 4;
@@ -408,7 +408,7 @@
             for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
                 /* the minimap's rows are HTML elements */
                 if (/** @type {HTMLElement} */ ((c) as HTMLElement).offsetTop >= 0 || !c.getClientRects().length) continue;
-                var r = c.getBoundingClientRect();
+                var r = (this._lmHudBaseRect?.(c) || c.getBoundingClientRect());
                 if (r.height && r.top < rowsTop && across(r)) rowsTop = r.top;
             }
             return rowsTop;
@@ -431,7 +431,7 @@
             var hs = _lmHudScaleNow(), s = hs, ed = window.LMHudEditor;
             var owned = ed && typeof ed.owns === 'function' && (ed.owns('leaderboard') || ed.owns('minimap'));
             if (!owned && mm && lb.getClientRects().length && mm.getClientRects().length) {
-                var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
+                var r = (this._lmHudBaseRect?.(lb) || lb.getBoundingClientRect()), m = (this._lmHudBaseRect?.(mm) || mm.getBoundingClientRect()), oh = lb.offsetHeight;
                 if (oh && m.height && r.left < m.right && r.right > m.left) {
                     var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
                     /* a shown clock the layout does not place goes between the leaderboard and the shortcut row

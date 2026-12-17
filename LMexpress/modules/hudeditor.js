@@ -596,7 +596,7 @@
     /* unscaled size of a box and the parts drawn outside it */
     /** @param {HTMLElement} el @param {HeComp} c @returns {HeBox | null} */
     function measureBox(el, c) {
-        var r = el.getBoundingClientRect();
+        var r = (W.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
         if (!(r.width >= 1 && r.height >= 1))
             return null;
         var ow = el.offsetWidth || r.width, oh = el.offsetHeight || r.height;
@@ -605,7 +605,7 @@
         if (c.extra) {
             var xs = D.querySelectorAll(c.extra);
             for (var i = 0; i < xs.length && i < 40; i++) {
-                var q = xs[i].getBoundingClientRect();
+                var q = (W.application?._lmHudBaseRect?.(xs[i]) || xs[i].getBoundingClientRect());
                 if (!(q.width >= 1 && q.height >= 1))
                     continue;
                 if (q.left < u.l)

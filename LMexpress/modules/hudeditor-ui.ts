@@ -156,7 +156,7 @@
         var el: HTMLElement | null = D.querySelector(comp.sel);
         if (!el) return null;
         if (comp.id === 'time') placeClock();
-        var r = el.getBoundingClientRect(), ghost = false, back: Array<() => void> = [];
+        var r = (W.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect()), ghost = false, back: Array<() => void> = [];
         if (!(r.width >= 1 && r.height >= 1)) {
             /* the main menu: #overlays, hidden with it (the editor closes the menu), is shown invisibly too */
             var host: HTMLElement | null = comp.host ? D.querySelector(comp.host) : null;
@@ -165,7 +165,7 @@
             if (hostOff && host) back.push(unhide(host, false));
             if (W.getComputedStyle(el).display === 'none') back.push(unhide(el, !!comp.shownOnTap));
             if (comp.id === 'time') placeClock();
-            r = el.getBoundingClientRect();
+            r = (W.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
             ghost = true;
         }
         var out = null;
@@ -174,7 +174,7 @@
             if (comp.extra) {
                 var xs = D.querySelectorAll(comp.extra);
                 for (var i = 0; i < xs.length && i < 40; i++) {
-                    var q = xs[i].getBoundingClientRect();
+                    var q = (W.application?._lmHudBaseRect?.(xs[i]) || xs[i].getBoundingClientRect());
                     if (!(q.width >= 1 && q.height >= 1)) continue;
                     u.left = Math.min(u.left, q.left); u.top = Math.min(u.top, q.top);
                     u.right = Math.max(u.right, q.right); u.bottom = Math.max(u.bottom, q.bottom);

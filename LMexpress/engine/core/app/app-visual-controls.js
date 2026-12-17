@@ -58,6 +58,26 @@
         //setNormalLb() {
         //defaultmapsettings.normalLb ? $('#leaderboard-hud h5').html(textLanguage.leaderboard) : $('#leaderboard-hud h5').html('legendmod');
         //},
+        /* Layout readers need the base HUD rectangle, not its temporary visual tilt. */
+        _lmHudBaseRect(el) {
+            if (!tiltState.size)
+                return el.getBoundingClientRect();
+            var suspended = [];
+            try {
+                tiltState.forEach(function (state, target) {
+                    var effect = state.anim.effect;
+                    if (effect && effect.target === target && (target === el || target.contains(el))) {
+                        suspended.push({ effect: effect, target: target });
+                        effect.target = null;
+                    }
+                });
+                return el.getBoundingClientRect();
+            }
+            finally {
+                for (var i = 0; i < suspended.length; i++)
+                    suspended[i].effect.target = suspended[i].target;
+            }
+        },
         setTweenMaxEffect() {
             if (defaultmapsettings.tweenMaxEffect)
                 initTilt();
@@ -95,37 +115,61 @@
             }
         },
     });
-    /* The 3D HUD tilt (setTweenMaxEffect; below the merge call, which must open the file). The
-     * mousemove listener is added once and throttled to one tween per animation frame; the canvas fills the window, so the window size is used instead of
-     * reading the canvas size (a forced layout) on every mousemove. Web Animations API with the values
-     * of the former TweenMax calls: perspective 500, origin "center center -400", 2 s Expo.easeOut
-     * toward the mouse and 0.5 s back to flat (TweenLite's default ease, Power1.easeOut). The rotation
-     * is added on top of the HUD's own transform (its hudScale scale); the origin is a second, replacing
-     * animation, since added origins would sum. The stop tween cancels both at its end, so the HUD's own
-     * transform and origin come back. Without element.animate there is no tilt and nothing throws. */
+    /* #302: keep the panel's own anchor and scale. The former negative Z origin with CSS
+     * perspective magnified even a neutral HUD fivefold. A gentle additive rotation preserves
+     * the underlying 2D transform and requires no origin animation or layout reads on mousemove.
+     * Retarget at most every 50 ms; only this owner's animations are retired on replacement/off. */
     var TILT_SEL = '#leaderboard-hud, #top5-hud, #minimap-hud, #time-hud, #stats-hud';
-    var TILT_ORIGIN = '50% 50% -400px';
     var EXPO_OUT = 'cubic-bezier(0.19, 1, 0.22, 1)', QUAD_OUT = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)';
-    var tiltState = new WeakMap();
+    var tiltState = new Map();
     var tiltRaf = 0, tiltX = 0, tiltY = 0, tiltOn = false, tiltAt = 0, tiltLastRy = NaN, tiltLastRx = NaN;
     function tiltNow() {
         return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     }
     function tiltTransform(ry, rx) {
-        return 'perspective(500px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
+        return 'perspective(1200px) rotateY(' + ry + 'deg) rotateX(' + rx + 'deg)';
     }
     function tiltTo(ry, rx, ms, easing, clear) {
+        tiltState.forEach(function (state, el) {
+            if (!el.isConnected) {
+                state.anim.cancel();
+                tiltState.delete(el);
+            }
+            else if (clear) {
+                try {
+                    tiltOne(el, ry, rx, ms, easing, true);
+                }
+                catch (e) {
+                    state.anim.cancel();
+                    tiltState.delete(el);
+                }
+            }
+        });
+        if (clear)
+            return;
         var els = document.querySelectorAll(TILT_SEL);
         for (var i = 0; i < els.length; i++) {
             var el = els[i];
             if (!el || typeof el.animate !== 'function')
-                return;
-            tiltOne(el, ry, rx, ms, easing, clear);
+                continue;
+            try {
+                tiltOne(el, ry, rx, ms, easing, false);
+            }
+            catch (e) {
+                var failed = tiltState.get(el);
+                if (failed) {
+                    failed.anim.cancel();
+                    tiltState.delete(el);
+                }
+            }
         }
     }
     function tiltOne(el, ry, rx, ms, easing, clear) {
         var prev = tiltState.get(el), ry0 = 0, rx0 = 0;
-        var origin = prev && !clear && prev.origin ? prev.origin : null;
+        if (!prev && ry === 0 && rx === 0)
+            return;
+        if (prev && !clear && prev.ry1 === ry && prev.rx1 === rx && !prev.anim.onfinish)
+            return;
         if (prev) {
             /* start where the running tween is now (its eased progress) */
             var p = prev.anim.effect ? prev.anim.effect.getComputedTiming().progress : null;
@@ -134,20 +178,15 @@
             ry0 = prev.ry0 + (prev.ry1 - prev.ry0) * p;
             rx0 = prev.rx0 + (prev.rx1 - prev.rx0) * p;
             prev.anim.cancel();
-            if (!origin && prev.origin)
-                prev.origin.cancel();
         }
         var anim = el.animate([{ transform: tiltTransform(ry0, rx0) }, { transform: tiltTransform(ry, rx) }], { duration: ms, easing: easing, fill: 'forwards', composite: 'add' });
-        if (!origin)
-            origin = el.animate([{ transformOrigin: TILT_ORIGIN }, { transformOrigin: TILT_ORIGIN }], { duration: ms, fill: 'forwards' });
-        tiltState.set(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, anim: anim, origin: origin });
+        tiltState.set(el, { ry0: ry0, rx0: rx0, ry1: ry, rx1: rx, anim: anim });
         if (clear) {
             anim.onfinish = function () {
                 var cur = tiltState.get(el);
                 if (!cur || cur.anim !== anim)
                     return;
                 anim.cancel();
-                origin.cancel();
                 tiltState.delete(el);
             };
         }
@@ -162,23 +201,27 @@
             return;
         }
         var w = window.innerWidth || 1, h = window.innerHeight || 1;
-        var ry = 0.03 * (tiltX / w * 100 - 100);
-        var rx = -0.03 * (tiltY / h * 100 - 100);
-        if (tiltLastRy === tiltLastRy && Math.abs(ry - tiltLastRy) < 0.03 && Math.abs(rx - tiltLastRx) < 0.03)
-            return;
+        var ry = isFinite(tiltX) ? 3 * Math.max(-1, Math.min(1, 2 * tiltX / w - 1)) : 0;
+        var rx = isFinite(tiltY) ? -3 * Math.max(-1, Math.min(1, 2 * tiltY / h - 1)) : 0;
+        if (tiltLastRy === tiltLastRy && Math.abs(ry - tiltLastRy) < 0.03 && Math.abs(rx - tiltLastRx) < 0.03) {
+            ry = tiltLastRy;
+            rx = tiltLastRx;
+        }
         tiltAt = now;
         tiltLastRy = ry;
         tiltLastRx = rx;
         tiltTo(ry, rx, 2000, EXPO_OUT, false);
     }
     function onTiltMove(e) {
-        tiltX = e.pageX;
-        tiltY = e.pageY;
+        tiltX = e.clientX;
+        tiltY = e.clientY;
         if (tiltRaf)
             return;
         tiltRaf = requestAnimationFrame(stepTilt);
     }
     function initTilt() {
+        if (tiltOn)
+            return;
         tiltOn = true;
         tiltAt = 0;
         tiltLastRy = NaN;

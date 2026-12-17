@@ -910,7 +910,7 @@ if (groups.on()) {
         movedMm === '564px|' && ownedZ === '', movedMm + ' ' + ownedZ);
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
-    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
+    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = \(W\.application\?\._lmHudBaseRect\?\.\(el\) \|\| el\.getBoundingClientRect\(\)\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
     check('clock place: below the leaderboard, else just above the minimap rows (never beside the minimap, owner 2026-12-15), its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
         J(places3) === J(['564px|', '576px|', '530px|', '576px|', '530px|', '552px|', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
@@ -2069,19 +2069,20 @@ if (groups.on()) {
                 lastRead >= 0 && firstWrite > lastRead, rwLog.join(','));
         } finally { ctx['getComputedStyle'] = gcs0; ctx['ResizeObserver'] = ro0; }
     }
-    /* #264 LoAF: app-visual-controls HUD tilt reuses the constant origin animation and throttles rapid mousemove retargets */
+    /* #264 LoAF: app-visual-controls HUD tilt preserves the native origin and throttles rapid mousemove retargets (#302) */
     {
         const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-visual-controls.js'), 'utf8');
         let nowMs = 1000, rafId = 1, animCreated = 0, animCancelled = 0, moveOpts: unknown = null;
         const rafs: Record<number, () => void> = {};
-        let moveFn: ((e: { pageX: number; pageY: number }) => void) | null = null;
-        const created: Array<{ isOrigin: boolean; onfinish: (() => void) | null; cancel(): void }> = [];
+        let moveFn: ((e: { clientX: number; clientY: number }) => void) | null = null;
+        const created: Array<{ isOrigin: boolean; frames: Array<Record<string, unknown>>; onfinish: (() => void) | null; cancel(): void }> = [];
         const hudEl = {
+            isConnected: true,
             animate(kfs: Array<Record<string, unknown>>) {
                 animCreated++;
                 const isOrigin = 'transformOrigin' in (kfs[0] || {});
                 const obj = {
-                    isOrigin,
+                    isOrigin, frames: kfs,
                     effect: { getComputedTiming: () => ({ progress: 0.5 }) },
                     onfinish: null as (() => void) | null,
                     cancel() { animCancelled++; }
@@ -2092,7 +2093,7 @@ if (groups.on()) {
         };
         const vApp: Record<string, unknown> = {};
         const vCtx: Record<string, unknown> = {
-            WeakMap, Math, Number, Date,
+            Map, Math, Number, Date,
             defaultmapsettings: { tweenMaxEffect: true },
             application: vApp,
             _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s),
@@ -2103,7 +2104,7 @@ if (groups.on()) {
             document: {
                 querySelectorAll: () => [hudEl],
                 body: {
-                    addEventListener(ev: string, fn: (e: { pageX: number; pageY: number }) => void, opts?: unknown) { if (ev === 'mousemove') { moveFn = fn; moveOpts = opts; } },
+                    addEventListener(ev: string, fn: (e: { clientX: number; clientY: number }) => void, opts?: unknown) { if (ev === 'mousemove') { moveFn = fn; moveOpts = opts; } },
                     removeEventListener(ev: string, fn: unknown) { if (ev === 'mousemove' && moveFn === fn) moveFn = null; }
                 }
             }
@@ -2113,21 +2114,25 @@ if (groups.on()) {
         vm.runInContext(vcSrc, vCtx);
         (vApp['setTweenMaxEffect'] as () => void)();
         const passiveOk = !!(moveOpts && (moveOpts as { passive?: boolean }).passive === true && moveFn);
-        moveFn!({ pageX: 100, pageY: 100 });
+        moveFn!({ clientX: 100, clientY: 100 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
         const afterFirst = animCreated;
-        nowMs = 1016; moveFn!({ pageX: 500, pageY: 500 });
+        nowMs = 1016; moveFn!({ clientX: 500, clientY: 500 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
         const throttledOk = animCreated === afterFirst && Object.keys(rafs).length === 1;
         nowMs = 1060;
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f) f(); });
-        const reusedOriginOk = animCreated === 3 && animCancelled === 1;
+        const neutral = created[1]?.frames[1]?.['transform'];
+        const first = created[0]?.frames[1]?.['transform'];
+        const nativeOriginOk = animCreated === 2 && animCancelled === 1 && created.every(a => !a.isOrigin);
+        const geometryOk = first === "perspective(1200px) rotateY(-2.4000000000000004deg) rotateX(2.4000000000000004deg)" || (typeof first === "string" && /rotateY\(-2\.4\d*deg\) rotateX\(2\.4\d*deg\)/.test(first));
+        const neutralOk = neutral === "perspective(1200px) rotateY(0deg) rotateX(0deg)";
         vCtx['defaultmapsettings'] = { tweenMaxEffect: false };
         (vApp['setTweenMaxEffect'] as () => void)();
         created.forEach(a => { if (a.onfinish) a.onfinish(); });
-        check('#264 LoAF: HUD tilt uses passive listener, reuses origin WAAPI animation, throttles <50ms mousemoves, and cancels cleanly on stopTilt',
-            passiveOk && throttledOk && reusedOriginOk && animCancelled >= 4,
-            { passiveOk, afterFirst, animCreated, throttledOk, reusedOriginOk, animCancelled });
+        check('#302 HUD tilt: native origin, bounded centred angles, passive listener, <50ms throttle and clean stop',
+            passiveOk && throttledOk && nativeOriginOk && geometryOk && neutralOk && animCancelled === 3,
+            { passiveOk, afterFirst, animCreated, throttledOk, nativeOriginOk, geometryOk, neutralOk, animCancelled });
     }
 }
 

@@ -164,7 +164,7 @@
             return null;
         if (comp.id === 'time')
             placeClock();
-        var r = el.getBoundingClientRect(), ghost = false, back = [];
+        var r = (W.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect()), ghost = false, back = [];
         if (!(r.width >= 1 && r.height >= 1)) {
             /* the main menu: #overlays, hidden with it (the editor closes the menu), is shown invisibly too */
             var host = comp.host ? D.querySelector(comp.host) : null;
@@ -177,7 +177,7 @@
                 back.push(unhide(el, !!comp.shownOnTap));
             if (comp.id === 'time')
                 placeClock();
-            r = el.getBoundingClientRect();
+            r = (W.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
             ghost = true;
         }
         var out = null;
@@ -186,7 +186,7 @@
             if (comp.extra) {
                 var xs = D.querySelectorAll(comp.extra);
                 for (var i = 0; i < xs.length && i < 40; i++) {
-                    var q = xs[i].getBoundingClientRect();
+                    var q = (W.application?._lmHudBaseRect?.(xs[i]) || xs[i].getBoundingClientRect());
                     if (!(q.width >= 1 && q.height >= 1))
                         continue;
                     u.left = Math.min(u.left, q.left);

@@ -3811,7 +3811,7 @@
              * Split / Feed stand on its line): 4x / 16x are placed above it below */
             var lmUi = window.LM && window.LM.ui;
             if (lmUi && typeof lmUi.fitToolbar === 'function') lmUi.fitToolbar();
-            var r = mm ? mm.getBoundingClientRect() : null;
+            var r = mm ? (window.application?._lmHudBaseRect?.(mm) || mm.getBoundingClientRect()) : null;
             /* a HUD layout moved the minimap away from the bottom right: the buttons keep their
              * own corner instead of following it (they would end up off screen) */
             var he = window.LMHudEditor;
@@ -3835,7 +3835,7 @@
                 for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
                     if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn') continue;
                     rpWatch(kids[ci]);
-                    var kq = kids[ci].getBoundingClientRect();
+                    var kq = (window.application?._lmHudBaseRect?.(kids[ci]) || kids[ci].getBoundingClientRect());
                     if (kq.width >= 1 && kq.height >= 1 && kq.top < top) top = kq.top;
                 }
                 var smBottom = vh - top + 6;
@@ -3879,7 +3879,7 @@
             var lim = vw - 4;
             [rootR, mm].forEach(function (el) {
                 if (!el) return;
-                var q = el.getBoundingClientRect();
+                var q = (window.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
                 if (q.width >= 1 && q.height >= 1 && q.bottom > vh - 120 && q.left < lim) lim = q.left;
             });
             var segmented = mobileSegments().length >= 2;
@@ -3890,7 +3890,7 @@
              * shift a group that intersects a hinge into a fitting pane. */
             if (segmented) {
                 [rootR, smallR].forEach(function (el) {
-                    var q = el.getBoundingClientRect();
+                    var q = (window.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
                     if (q.width <= 0 || q.height <= 0) return;
                     var fitted = fitMobileSegment({ x: q.left, y: q.top, w: q.width, h: q.height });
                     if (fitted.w + 0.5 < q.width || fitted.h + 0.5 < q.height) return;
@@ -3927,7 +3927,7 @@
             var out: LmMenuFitRect[] = [];
             var box = function (el: Element | null, soft: boolean) {
                 if (!el) return;
-                var q = el.getBoundingClientRect();
+                var q = (window.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
                 if (q.width < 1 || q.height < 1 || getComputedStyle(el).visibility === 'hidden') return;
                 out.push({ left: Math.round(q.left), top: Math.round(q.top), right: Math.round(q.right), bottom: Math.round(q.bottom), soft: soft });
             };
@@ -3960,7 +3960,7 @@
                 /* no data-lm-base-scale: parseFloat(undefined) is NaN, so 0.75 (the cast) */
                 /* #219 its phone size times the interface scale; never below half of that */
                 var rel = uiRel(), base = (parseFloat(/** @type {string} */ ((lb.dataset['lmBaseScale']) as string)) || 0.75) * rel, s = base;
-                var r = lb.getBoundingClientRect();
+                var r = (window.application?._lmHudBaseRect?.(lb) || lb.getBoundingClientRect());
                 if (!(r.width >= 1 && r.height >= 1)) return; /* leaderboard turned off */
                 var data = document.getElementById('leaderboard-data');
                 /* unscaled size; the mass column is drawn to the left of the box */
@@ -3981,7 +3981,7 @@
                     if (ctlK && !(k === 'multibox' && (ctlK.parentNode === document.body || (typeof drawer !== 'undefined' && ctlK.parentNode === drawer)))) els.push(ctlK);
                 }
                 els.forEach(function (el) {
-                    var q = el.getBoundingClientRect();
+                    var q = (window.application?._lmHudBaseRect?.(el) || el.getBoundingClientRect());
                     if (q.width >= 1 && q.height >= 1 && q.right > left && q.left < r.right && q.top > r.top + 8 && q.top < top) top = q.top;
                 });
                 /* (lb: checked above) */
