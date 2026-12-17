@@ -221,7 +221,7 @@
     }
     /* the page's side of a connect (the connectTarget hook of LM.connect, ws-client.js; ARCH-A8): a server
      * other than agar.io selects the Private region (and lists it); the social login buttons work only
-     * on agar.io and Expanding Land (disabled, not hidden, elsewhere); Expanding Land shows Spectate and
+     * on agar.io and Expanding Land (the connection owner synchronizes their visibility); Expanding Land shows Spectate and
      * World Spectate, the other servers Spectate only */
     if (window._lmHooks)
         window._lmHooks.on('connectTarget', function (c) {
@@ -232,9 +232,6 @@
                 $('#region').val('Private');
                 _lmSyncPrivateList(c.url);
             }
-            // The target hook precedes the authoritative serverType commit.
-            if (c.conn === window.legendmod && typeof window.lmMbPaccSyncUi === 'function')
-                window.lmMbPaccSyncUi(true);
             /* the tab's visibility as the connection opens (the play gate, ws-lifecycle.js _lmNetDiagVis) */
             if (typeof c.conn._lmNetDiagVis === 'function')
                 c.conn._lmNetDiagVis(!!document.hidden, 0);

@@ -1900,9 +1900,18 @@ function lmMbPaccRealm() {
 }
 window.lmMbPaccRealm = lmMbPaccRealm;
 /* One presentation update from the main connection's existing lifecycle.
- * Hide account actions before a target is committed; never mutate saved data. */
-function lmMbPaccSyncUi(unavailable) {
-    var realm = unavailable ? 'none' : lmMbPaccRealm();
+ * A resolved target can reserve the launcher space while provider actions remain unavailable. */
+var _lmPaccPendingLauncher;
+function lmMbPaccSyncUi(unavailable, targetSocial) {
+    var realm = unavailable ? 'none' : lmMbPaccRealm(), lm = window.legendmod;
+    var connecting = !!lm && (!!lm._accountDomainSwitchTimer || lm._lmConnState === 'connecting' || lm._lmConnState === 'reconnect-wait');
+    if (unavailable)
+        _lmPaccPendingLauncher = targetSocial;
+    else if (realm !== 'none' || !connecting)
+        _lmPaccPendingLauncher = undefined;
+    // Only the launcher's layout follows the pending target. The realm still governs every login action.
+    var pending = realm === 'none' && (_lmPaccPendingLauncher === true || (!unavailable && connecting && _lmPaccPendingLauncher === undefined &&
+        !!lm && ((lm.serverType === 'agario' && !lm.isLegendWorld) || (lm.serverType === 'expandingland' && lm._lmElTokenHost === true))));
     if (typeof $ === 'function') {
         var agar = realm === 'agario', el = realm === 'expandingland';
         // Discord is installed by the existing supported-site initializer.
@@ -1914,7 +1923,9 @@ function lmMbPaccSyncUi(unavailable) {
         discord.css('display', el ? '' : 'none').prop('disabled', !el);
         google.css('display', agar || el ? '' : 'none').prop('disabled', !(agar || el));
         var launcher = $('#helloContainer .btn-login-play');
-        launcher.css('display', social ? '' : 'none').prop('disabled', !social || launcher.attr('data-lm-play-off') === '1');
+        var showLauncher = social || pending;
+        launcher.css('display', showLauncher ? '' : 'none').prop('disabled', !social || launcher.attr('data-lm-play-off') === '1');
+        $('#helloContainer .btn-play-guest').css('width', showLauncher ? '' : '100%');
         if (!social) {
             $('#socialLoginContainer').hide();
         }

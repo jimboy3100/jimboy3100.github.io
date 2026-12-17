@@ -1977,12 +1977,8 @@
                     _dpCtx.save();
                     try {
                         _dpCtx.globalAlpha *= _dpAlpha;
-                        var _dpNative = _dpCtx as LmPixiCtx2D;
-                        if (!(_pxO && typeof _dpNative._lmDeathParticle3d === 'function' &&
-                            _dpNative._lmDeathParticle3d(_dpX, _dpY, _dpR, _dp.color))) {
-                            var _blob = _getParticleBlob(_dp.color);
-                            _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
-                        }
+                        var _blob = _getParticleBlob(_dp.color);
+                        _dpCtx.drawImage(_blob, _dpX - _dpR, _dpY - _dpR, _dpR * 2, _dpR * 2);
                     } finally {
                         _dpCtx.restore();
                     }

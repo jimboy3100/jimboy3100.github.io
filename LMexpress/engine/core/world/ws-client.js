@@ -30,7 +30,7 @@
             var _leavingRealm = this === window.legendmod && !!this.ws && !!this.serverType && this.serverType !== _earlyType &&
                 this._resumeAccountDomainSwitchTarget !== t;
             if (_leavingRealm && typeof window.lmMbPaccSyncUi === 'function')
-                window.lmMbPaccSyncUi(true);
+                window.lmMbPaccSyncUi(true, !!r.domain);
             // The existing logout owner must see the departing session before
             // any native authentication state is reset.
             if (this._lmConnAccountSwitch(t, r))
@@ -63,6 +63,16 @@
                 window._lmHooks.emit('connectTarget', { conn: this, url: t, serverType: _earlyType });
             if (!this._lmConnOwns(_lmIntent))
                 return;
+            if (this === window.legendmod && typeof window.lmMbPaccSyncUi === 'function') {
+                try {
+                    window.lmMbPaccSyncUi(true, !!r.domain);
+                }
+                catch (e) {
+                    console.warn('[LM] Account controls:', e);
+                }
+                if (!this._lmConnOwns(_lmIntent))
+                    return;
+            }
             var app = this;
             if (this._lmConnFxTimer) {
                 clearTimeout(this._lmConnFxTimer);
@@ -406,7 +416,7 @@
             }, 500);
             this._accountDomainSwitchTimer = resumeTimer;
             if (this === window.legendmod && typeof window.lmMbPaccSyncUi === 'function')
-                window.lmMbPaccSyncUi(true);
+                window.lmMbPaccSyncUi(true, !!r.domain);
             /* #232 ARCH-R06b: this request reached its logout wait (_lmConnCommitted) */
             this._lmConnCommit = this._lmConnIntent();
             return true;

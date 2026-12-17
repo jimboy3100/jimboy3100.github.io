@@ -1883,7 +1883,7 @@
             if (!el) {
                 el = document.createElement('style');
                 el.id = id;
-                el.textContent = '#profile .agario-profile-panel:not(#exp-bar),#profile .agario-panel-freecoins,#profile .agario-panel-gifting,#profile .agario-shop-panel,#profile #dailyquests-panel,#main-panel .btn-login-play{display:none!important}';
+                el.textContent = '#profile .agario-profile-panel:not(#exp-bar),#profile .agario-panel-freecoins,#profile .agario-panel-gifting,#profile .agario-shop-panel,#profile #dailyquests-panel,#main-panel .btn-login-play{display:none!important}#main-panel .btn-play-guest{width:100%!important}';
                 document.head.appendChild(el);
             }
         },
