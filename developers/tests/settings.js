@@ -2112,7 +2112,7 @@ if (groups.on()) {
             ctx['ResizeObserver'] = ro0;
         }
     }
-    /* #264 LoAF + #302 HUD-TILT-01..06: HUD tilt preserves element transform-origin/anchor, uses symmetric viewport angles & >=1200 perspective, throttles <50ms moves, isolates layout reads via _lmHudWithoutTilt, and cancels cleanly on stopTilt */
+    /* #264 LoAF + #302 HUD-TILT-01..06: HUD tilt preserves element transform-origin/anchor, uses symmetric viewport angles & orthographic rotation, throttles <50ms moves, isolates layout reads via _lmHudWithoutTilt, and cancels cleanly on stopTilt */
     {
         const vcSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'app', 'app-visual-controls.js'), 'utf8');
         let nowMs = 1000, rafId = 1, animCreated = 0, animCancelled = 0, moveOpts = null;
@@ -2175,7 +2175,7 @@ if (groups.on()) {
         vm.runInContext(vcSrc, vCtx);
         vApp['setTweenMaxEffect']();
         const passiveOk = !!(moveOpts && moveOpts.passive === true && moveFn);
-        /* Top-left corner (0,0) -> ry=-3deg, rx=+3deg; tall 700px leaderboard uses perspective(2100px), not 500px; skips element without .animate via continue */
+        /* Top-left corner (0,0) -> ry=-3deg, rx=+3deg; tall 700px leaderboard has no perspective expansion; skips element without .animate via continue */
         moveFn({ clientX: 0, clientY: 0 });
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
@@ -2183,7 +2183,7 @@ if (groups.on()) {
         const cornerKf = String((created[0]?.kfs[1] || {})['transform'] || '');
         const noOriginAnim = created.every(a => a.kfs.every(kf => !('transformOrigin' in kf)));
         const additiveOk = created.every(a => a.opts['composite'] === 'add');
-        const perspScaledOk = cornerKf === 'perspective(9800px) rotateY(-3deg) rotateX(3deg)';
+        const boundedProjectionOk = cornerKf === 'rotateY(-3deg) rotateX(3deg)';
         /* Throttled <50ms move waits in rAF until interval elapses, then viewport center (500,500) -> neutral rotateY(0deg) rotateX(0deg) */
         nowMs = 1016;
         moveFn({ clientX: 500, clientY: 500 });
@@ -2194,7 +2194,7 @@ if (groups.on()) {
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
         const centerKf = String((created[1]?.kfs[1] || {})['transform'] || '');
-        const centerNeutralOk = centerKf === 'perspective(9800px) rotateY(0deg) rotateX(0deg)';
+        const centerNeutralOk = centerKf === 'rotateY(0deg) rotateX(0deg)';
         /* Bottom-right (1200,1200 clamped) -> ry=+3deg, rx=-3deg; non-finite move ignored */
         nowMs = 1120;
         moveFn({ clientX: NaN, clientY: NaN });
@@ -2202,13 +2202,37 @@ if (groups.on()) {
         Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
             f(); });
         const brKf = String((created[2]?.kfs[1] || {})['transform'] || '');
-        const clampedSymOk = brKf === 'perspective(9800px) rotateY(3deg) rotateX(-3deg)';
+        const clampedSymOk = brKf === 'rotateY(3deg) rotateX(-3deg)';
         /* _lmHudWithoutTilt suspends active effect.target during callback (including nested calls once) and restores on exit */
         targetLog.length = 0;
         const withoutTilt = vApp['_lmHudWithoutTilt'];
         const midTarget = withoutTilt(() => withoutTilt(() => created[2]?.effect.target));
         const afterTarget = created[2]?.effect.target;
         const withoutTiltOk = midTarget === null && afterTarget === lbEl && targetLog.length === 2;
+        /* An identical pointer event must discover new/replaced panels without restarting existing ones. */
+        const addedEl = makeHudEl(180, 90);
+        const replacementEl = makeHudEl(180, 90);
+        hudEls = [lbEl, addedEl];
+        const beforeAdd = animCreated, beforeAddCancel = animCancelled;
+        nowMs = 1180;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const addedOk = animCreated === beforeAdd + 1 && animCancelled === beforeAddCancel && created[created.length - 1]?.effect.target === addedEl;
+        addedEl['isConnected'] = false;
+        hudEls = [lbEl, replacementEl];
+        nowMs = 1240;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const replacementOk = animCreated === beforeAdd + 2 && animCancelled === beforeAddCancel + 1 && created[created.length - 1]?.effect.target === replacementEl;
+        replacementEl['isConnected'] = false;
+        hudEls = [lbEl];
+        nowMs = 1300;
+        moveFn({ clientX: 1200, clientY: 1200 });
+        Object.keys(rafs).forEach(k => { const f = rafs[Number(k)]; delete rafs[Number(k)]; if (f)
+            f(); });
+        const reuseOk = animCreated === beforeAdd + 2 && animCancelled === beforeAddCancel + 2;
         /* stopTilt transitions only previously tilted elements, does not animate never-tilted panels, and survives stale onfinish after rapid off/on */
         hudEls = [lbEl, untouchedEl];
         const countBeforeStop = animCreated;
@@ -2231,7 +2255,7 @@ if (groups.on()) {
         vApp['setTweenMaxEffect']();
         created.forEach(a => { if (a.onfinish && a !== stopAnim)
             a.onfinish(); });
-        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-3,3]deg, >=1200 perspective, throttles <50ms, suspends for layout reads, cancels cleanly', passiveOk && noOriginAnim && additiveOk && perspScaledOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5, { passiveOk, noOriginAnim, additiveOk, cornerKf, perspScaledOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
+        check('#264 LoAF + #302 HUD tilt: passive listener, preserves origin, symmetric [-3,3]deg, orthographic rotation, throttles <50ms, suspends for layout reads, cancels cleanly', passiveOk && noOriginAnim && additiveOk && boundedProjectionOk && throttledOk && centerNeutralOk && clampedSymOk && withoutTiltOk && addedOk && replacementOk && reuseOk && onlyTiltedStopped && staleSafeOk && animCancelled >= 5, { passiveOk, noOriginAnim, additiveOk, cornerKf, boundedProjectionOk, throttledOk, centerKf, centerNeutralOk, brKf, clampedSymOk, withoutTiltOk, addedOk, replacementOk, reuseOk, onlyTiltedStopped, staleSafeOk, animCreated, animCancelled });
     }
 }
 // ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the
