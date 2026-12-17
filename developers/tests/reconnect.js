@@ -4891,7 +4891,9 @@ groups.on() && pending.push((async () => {
 groups.on() && (() => {
     const rdU = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
-    const run = (react) => {
+    const lookOwner = sourceAst.symbols(rdU('LMexpress/engine/core/multibox/mb-looks.js'), 'mb-looks.js');
+    const retire = (looks) => new Function('_lmMbLooks', lookOwner.symbol('lmMbLooksRetireSource') + '\nreturn lmMbLooksRetireSource;')(looks);
+    const run = (react, modern = true) => {
         const timers = [], errors = [];
         let tid = 0, unit = null;
         const looks = new Map([['3.4|#f00|A', 1], ['3.4#A', 1], ['3.5|#0f0|B', 1], ['2.4|#00f|C', 1], ['30.4|#fff|D', 1]]);
@@ -4905,7 +4907,7 @@ groups.on() && (() => {
             if (react === 'throw')
                 throw new Error('listener');
         };
-        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});')(() => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S, () => event(), () => 0, undefined, { log() { }, warn() { }, error(m) { errors.push(String(m)); } }, looks);
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'lmMbLooksRetireSource', 'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});')(() => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S, () => event(), () => 0, undefined, { log() { }, warn() { }, error(m) { errors.push(String(m)); } }, looks, modern ? retire(looks) : undefined);
         const sockA = { id: 'A' }, sockB = { id: 'B' };
         const u = Object.assign(Object.create(proto), {
             number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
@@ -4923,6 +4925,22 @@ groups.on() && (() => {
             Array.from(looks.keys()).join(','), errors.length + 'err'].join(' ');
     };
     const none = run('none'), rep = run('replace'), rem = run('remove'), thr = run('throw');
+    check('#309 A2-11: older cached core retirement matches canonical owner in all close scenarios', [none, rep, rem, thr].every((v, i) => v === run(['none', 'replace', 'remove', 'throw'][i], false)));
+    const held = { l: [{}], ep: 7 }, kept = { l: [{}], ep: 8 };
+    const other = { l: [{}], ep: 9 };
+    const m = new Map([['3.0|raw', held], ['3.0#nick', held], ['3.01|raw', kept],
+        ['30.0|raw', other], ['3.5|raw', kept]]);
+    const drop = retire(m);
+    drop(3, 0, false);
+    check('#309 A2-11: exact zero generation retirement preserves record lifetime and other keys', held.ep === 7 && held.l.length === 1 && [...m.keys()].join(',') === '3.01|raw,30.0|raw,3.5|raw');
+    drop(3, undefined, true);
+    check('#309 A2-11: all-generation retirement does not match a longer source number', kept.ep === 0 && kept.l === null && other.ep === 9 && other.l.length === 1 && [...m.keys()].join(',') === '30.0|raw');
+    const main = { l: [{}], ep: 10 }, mainNext = { l: [{}], ep: 11 };
+    const mm = new Map([['0.0|raw', main], ['0.1|raw', mainNext]]);
+    const dropMain = new Function('_lmMbLooks', lookOwner.symbol('lmMbLooksRetireSource') + '\n' +
+        lookOwner.symbol('lmMbLooksDropSrc') + '\nreturn lmMbLooksDropSrc;')(mm);
+    dropMain(0);
+    check('#309 A2-11: existing P1 API retains undefined-as-zero generation and eager record release', main.ep === 0 && main.l === null && mainNext.ep === 11 && mm.size === 1 && mm.get('0.1|raw') === mainNext);
     check('#232 ARCH-R05c: a unit reconnected or removed inside its old socket\'s close notifications keeps its successor: the old close retires only its own generation\'s colours, flushes, resets and retries nothing; a throwing listener is reported once; with none it cleans up and retries once', none === 'none terminate@4+flush@4+reset@4 gen4:none 1retry 2.4|#00f|C,30.4|#fff|D 0err' &&
         rep === 'replace terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
         rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&

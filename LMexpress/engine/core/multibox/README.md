@@ -18,7 +18,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 - The reconciliation family (one classic script each, loaded in this order before `mb-camera-hud.js`;
   split unchanged out of `mb-food-dedup.js`, #80 D2): `mb-feed-match.js` (the frame's feed, draw-only
   and unplaced lists, the retained grids, `lmSrcContributes`, source quality, the twin test, the look
-  share), `mb-looks.js` (the one look store `_lmMbLooks`, split-piece groups, raw names),
+  share), `mb-looks.js` (the one look store `_lmMbLooks`, split-piece groups, raw names, generation-scoped retirement),
   `mb-twins.js` (candidate search, the frame hide step `lmMbFrameHide`, the hand-over `lmMbHandoff`,
   canonical repair, `lmMultiboxPositionTwin`), `mb-observations.js` (the per-connection index
   `_lmSrcObs` and its reset part `lmObsClearIndex`, `lmObsVelocity`), `mb-motion-conf.js` (`lmObsMotionConf`, `lmThrOwnConf`),
