@@ -50,7 +50,7 @@
  * the merged Window interface and globalThis have no string index signature; each run proves the check with
  * a temporary .d.ts that adds one.
  * The check is incremental: tsc keeps what it learned (errors included) in
- * developers/node_modules/.cache/typecheck.tsbuildinfo (not committed) and on the next run reads
+ * developers/.cache/browser-projects/ (not committed, one cache per project/worktree) and on the next run reads
  * again only the files that changed and those that depend on them (a .d.ts change: most of them).
  *
  * To check one more classic page script: write it as a .ts source, register it with its sibling .js output
@@ -531,7 +531,7 @@ function check(tsc, config) {
  * the exact same check() on every project, including effective config and
  * transitive input audits. Workers report failures rather than silently
  * accepting a missing result. Do not start extra workers on a busy host. */
-function parallelBrowserChecks(tsc, configs) {
+function parallelBrowserChecks(tsc, configs, overlap = false) {
     if (configs.length < 2 || os.availableParallelism() < 4 || os.freemem() < 6 * 1024 ** 3) {
         return Promise.resolve(configs.map(config => check(tsc, config)));
     }
@@ -554,7 +554,9 @@ function parallelBrowserChecks(tsc, configs) {
         w.once('error', e => fail('browser checker worker: ' + e.message));
         w.once('exit', code => fail('browser checker worker exited without result: ' + code));
     });
-    return Promise.all([lane(configs.slice(0, 1)), lane(configs.slice(1))]).then(parts => parts.flat());
+    // When the caller also runs generation and a contract worker, use one
+    // compiler lane to avoid three simultaneous heavy compiler workloads.
+    return overlap ? lane(configs) : Promise.all([lane(configs.slice(0, 1)), lane(configs.slice(1))]).then(parts => parts.flat());
 }
 /* the checker's version line (findTsc knows it without starting tsc) */
 function version(tsc) {

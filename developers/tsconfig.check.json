@@ -4,7 +4,7 @@
     "checkJs": false,
     "noEmit": true,
     "incremental": true,
-    "tsBuildInfoFile": "node_modules/.cache/typecheck.tsbuildinfo",
+    "tsBuildInfoFile": ".cache/browser-projects/typecheck.tsbuildinfo",
     "target": "ES2020",
     "lib": [
       "ES2022",

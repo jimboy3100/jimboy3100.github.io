@@ -118,10 +118,13 @@ and directory existence, directory listings and resolution paths, including miss
 Every observed value and the compiler/checker identity must match. The application and probe
 programs are still checked directly, and comprehensive verification bypasses this cache.
 A changed dependency, newly resolved import or invalid cache triggers a fresh program.
-Routine verified classic builds overlap candidate generation and strict project checks using two
-bounded compiler lanes on hosts with at least four logical CPUs and 6 GiB free memory. All projects
-still use the same audited compiler invocation. The application retains its incremental cache;
-publication waits for all diagnostics and contracts. Full checks keep independent verification.
+Routine verified classic builds overlap candidate generation and strict project checks in one
+compiler lane on hosts with at least four logical CPUs and 6 GiB free memory. The contract worker
+starts after generation, so no more than two heavy workloads compete. All four browser projects
+use TypeScript's native incremental cache in `developers/.cache/browser-projects/`, with distinct
+files for the app, probes and each loader, outside potentially shared dependency directories.
+A cold build repopulates these caches. The same audited compiler invocations run and publication
+waits for all diagnostics and contracts. Full checks retain independent verification.
 
 ## Incremental builds and merges
 

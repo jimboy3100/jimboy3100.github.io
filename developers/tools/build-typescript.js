@@ -1943,9 +1943,11 @@ async function main(argv) {
         if (deps.length)
             throw Error('Toolchain contract failure:\n' + deps.join('\n'));
     }
-    const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
-    const checksPending = verify && !runFixtures && compiler?.tsc ? tc.parallelBrowserChecks(compiler.tsc, configs) : null;
+    const checksPending = verify && !runFixtures && compiler?.tsc ? tc.parallelBrowserChecks(compiler.tsc, configs, true) : null;
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
+    // Generation and the CLI checks may overlap; delay the expensive contract
+    // worker until generation has finished to keep at most two heavy lanes.
+    const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE && p.output !== TS_SOURCE_MAPS) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
