@@ -770,7 +770,7 @@
                 /* No body raster or cell lookup: the old band is a direct circle fill. */
                 return this._lmRemovedBody(x, y, r, color, false);
             };
-            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean): boolean {
+            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell): boolean {
                 if (fallbackGradient || this._clip ||
                     this.globalCompositeOperation !== 'source-over') return false;
                 if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
@@ -784,7 +784,24 @@
                  * physical pixels): its edge one physical pixel wide (u_px), no disc bitmap */
                 if (a > 0) {
                     this._lmRemovedShadow(wx, wy, wr, a);
-                    this._disc(wx, wy, wr, c, a);
+                    // Removed bodies are drawn before live-cell preparation. Do not start a
+                    // shader link here or depend on the next scene's frame flags. Only a
+                    // linked variant in this live GPU generation may supply sphere lighting.
+                    // A band has no cell argument. Separate skin/picture and replay-tint
+                    // passes retain the old body, avoiding a partially projected composite.
+                    var R = R0, P = R._lmPixi as (LmPixiState & LmPixiCellState) | null, S = P && P.lm3d;
+                    var look = cell && this._removedLooks && this._removedLooks.get(cell);
+                    if (cell && cell.removed && !cell.isVirus && !cell.isFood && defaultmapsettings.graphics3d &&
+                        P && P.gl && !P.lost && P.state === 'ready' && S && !S.fail && !S.links &&
+                        S.gen === (R._lmGlGen || 0) && R._lm3dWhy === '' && !this._removedTint &&
+                        (!look || (!look.skinSprite && !look.videoSprite && !look.special)) && this._lmRemovedK() > 0) {
+                        var b = this._b('sdisc', 0), data = this._room(b, 1), o = b.n * 13;
+                        data[o] = wx; data[o + 1] = wy; data[o + 2] = wr;
+                        data[o + 3] = c[0]; data[o + 4] = c[1]; data[o + 5] = c[2]; data[o + 6] = a;
+                        data[o + 7] = 0; data[o + 8] = 0; data[o + 9] = 0; data[o + 10] = -5;
+                        data[o + 11] = 1; data[o + 12] = -1;
+                        b.n++;
+                    } else this._disc(wx, wy, wr, c, a);
                 }
                 return true;
             };

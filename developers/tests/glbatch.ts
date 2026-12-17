@@ -6546,6 +6546,32 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
     check('#252 world death particles: one existing batch instance, position/radius/alpha preserved; fallback for small, stale, aborted and Classic frames; lit food or empty prepared scene valid',
         ok3 && packed && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1,
         JSON.stringify({ ok3, packed, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
+    // Removed bodies execute before live-cell preparation: linked current-generation
+    // material, original opacity and shadow order; no band or partial skin projection.
+    const fadeCell = cell(60, '#ff3030'), fadeBatch = { n: 0, data: new Float32Array(13) }, calls: string[] = [];
+    const fadeCtx = { ...fx, _k: () => 1, _removedTint: null as object | null, _removedLooks: new Map<object, object>(),
+        _lmRemovedTintRgba: (v: number[]) => v, _lmRemovedShadow: () => { calls.push('shadow'); },
+        _disc: () => { calls.push('disc'); }, _b: (kind: string) => { calls.push(kind); return fadeBatch; },
+        _room: () => fadeBatch.data };
+    const variant = { gen: 3, links: null as object[] | null, fail: false };
+    Object.assign(flags, { _lmGlGen: 3, _lm3dWhy: '', _lmPixi: { ...oldP, gl: {}, state: 'ready', lm3d: variant } });
+    map['graphics3d'] = true;
+    const litFade = body.call(fadeCtx, 20, 30, 60, '#ff3030', false, fadeCell) && fadeBatch.n === 1 &&
+        calls.join(',') === 'shadow,sdisc' && fadeBatch.data[0] === 23 && fadeBatch.data[1] === 28 && fadeBatch.data[2] === 60 &&
+        Math.abs(fadeBatch.data[6]! - 0.42) < 1e-6 && fadeBatch.data[10] === -5 && fadeBatch.data[12] === -1;
+    const flat = (c?: object): boolean => { calls.length = 0; return body.call(fadeCtx, 20, 30, 60, '#ff3030', false, c) &&
+        calls.join(',') === 'shadow,disc' && fadeBatch.n === 1; };
+    const band = flat();
+    fadeCtx._removedLooks.set(fadeCell, { skinSprite: {} }); const skin = flat(fadeCell); fadeCtx._removedLooks.clear();
+    fadeCtx._removedTint = {}; const tint = flat(fadeCell); fadeCtx._removedTint = null;
+    variant.links = [{}]; const pending = flat(fadeCell); variant.links = null;
+    variant.gen = 2; const generation = flat(fadeCell); variant.gen = 3;
+    flags['_lm3dWhy'] = 'aborted'; const abortedFade = flat(fadeCell); flags['_lm3dWhy'] = '';
+    map['graphics3d'] = false; const classicFade = flat(fadeCell);
+    R._lmPixi = oldP;
+    check('#252 circular removed body: one lit instance with original fade and shadow order; band, skin, tint, pending, stale-generation, aborted and Classic paths remain flat',
+        litFade && band && skin && tint && pending && generation && abortedFade && classicFade,
+        JSON.stringify({ litFade, band, skin, tint, pending, generation, abortedFade, classicFade }));
     made.length = 0; reserved.length = 0;
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
     check('removed fade body over 8192 physical px radius: the list keeps Canvas2D (no native ink, no bitmap, no texture)',
@@ -7054,6 +7080,10 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
     const G = R._lmGlslGhostBlur();
     const SD = R._lmGlslSoftDisc();
+    check('#252 removed-body material: separate explicit marker and the ordinary disc edge/alpha, no texture or particle fade',
+        SD.fs.includes('v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0)') &&
+        SD.fs.includes('if (cov <= 0.001) discard;') && SD.fs.includes('v_color.a * cov);'));
     check('#252 particle material: explicit reserved marker, original radial alpha stops and shared spherical light; other soft-disc paths unchanged',
         SD.fs.includes('v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0') &&
         SD.fs.includes('v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0)') &&
@@ -9662,6 +9692,27 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             try { origRawStageCopy.call(R, badStageGl, { gl: badStageGl, banks: [] }, incompleteStage, []); }
             catch (err) { incompleteRejected = String(err).includes('framebuffer incomplete'); }
             check('#291 incomplete staging framebuffer is rejected before upload/copy', incompleteRejected);
+            // Direct (non-staged) atlas uploads redefine their scratch image.
+            // WebGL can reject the copy without throwing, so an incomplete
+            // framebuffer must retire the scratch handles before publishing a slot.
+            const rawAtlasPut = R['_lmRawGlAtlasPut'] as (gl: unknown, a: unknown, bank: unknown, slot: unknown, w: number, h: number) => boolean;
+            let directCopies = 0, directDeletes = 0, directComplete = false;
+            const directGl = { ...makeLutGl(),
+                checkFramebufferStatus: (): number => directComplete ? 0x8CD5 : 0,
+                copyTexSubImage3D: (): void => { directCopies++; },
+                deleteTexture: (): void => { directDeletes++; },
+                deleteFramebuffer: (): void => { directDeletes++; } };
+            const directAtlas: Record<string, unknown> = { gl: directGl, upTex: null, upFb: null };
+            const directOwner = { _lmUpPremul: true, _textCanvas: { width: 30, height: 20 } };
+            const directBank = { tex: {}, start: 0 }, directSlot = { x: 0, y: 0, page: 0 };
+            const badDirect = rawAtlasPut.call(directOwner, directGl, directAtlas, directBank, directSlot, 30, 20);
+            const directClean = directAtlas['upTex'] === null && directAtlas['upFb'] === null && directDeletes === 2;
+            const noBadCopy = directCopies === 0;
+            directComplete = true;
+            const goodDirect = rawAtlasPut.call(directOwner, directGl, directAtlas, directBank, directSlot, 30, 20);
+            check('#291 LM-05: incomplete direct atlas upload rejects the slot, cleans scratch handles, and retries on a complete framebuffer',
+                !badDirect && directClean && noBadCopy && goodDirect && directCopies === 1,
+                JSON.stringify({ badDirect, directClean, noBadCopy, goodDirect, directCopies }));
             R['_lmSkinPut'] = keepSkinPut;
             R['_lmSkinPutGl'] = keepSkinPutGl;
             const stageLutOk = lutPremulTrue >= 1 && lutPremulFalse === 0 && lutDraws === 1 && !!stGpu['preTex'] && stGpu['unpremulOk'] === true &&

@@ -815,6 +815,8 @@ interface LmCameraSkinsApi {
     toggle(): void;
     start(): void;
     stop(): void;
+    /* Optional for independently cached older camera scripts. */
+    ownerChanged?(): void;
     setHidden(nick: string, hidden: boolean): void;
     setBlocked(nick: string, blocked: boolean): void;
     /* for the checks (developers/tests) */

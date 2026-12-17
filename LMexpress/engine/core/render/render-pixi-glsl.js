@@ -13,7 +13,8 @@
          * gradient z of -2: radial from the centre, t = distance * y, alpha mix(a0, a1, t), rgb times
          * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash).
          * Explicit z -4 / a_gradA.y -1: a volumetric death particle (the existing 0.6..1 soft
-         * radial alpha stops). No general gradient, shadow, ring or HUD opts into that marker. */
+         * radial alpha stops). Explicit z -5 / a_gradA.y -1: the circular removed body with
+         * the ordinary disc's hard edge coverage. No general gradient, shadow, ring or HUD opts in. */
         _lmGlslSoftDisc() {
             return {
                 vs: `#version 300 es
@@ -78,6 +79,16 @@
                 void main() {
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    if (v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        // The same analytic disc edge and opacity as _lmGlslFood.
+                        float cov = clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0);
+                        if (cov <= 0.001) discard;
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), v_color.a * cov);
+                        return;
+                    }
                     if (v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0) {
                         vec2 unit = v_off / max(v_r, 0.00001);
                         float a = v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0);
