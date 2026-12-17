@@ -15,7 +15,7 @@
  * conflict markers; uninstall removes it again.
  *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
  *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, then the
- *     knowledge indexes (KNOWLEDGE_REBUILDS: build-public-versions.cjs, build-typescript.js --write-repository-knowledge), and generated.js --base
+ *     affected knowledge indexes (KNOWLEDGE_REBUILDS), skipping unchanged generator inputs/outputs, and generated.js --base
  *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
  *     to run, and the rewritten outputs are left to commit.
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
@@ -585,7 +585,7 @@ async function prepare(root: string, args: string[]): Promise<number> {
     const classicNeeded = uses('developers/tools/build-typescript.js') || has('developer-source-knowledge') ||
         anyPath(/^developers\/(?:types\/|tsconfig\.(?:check|probes)\.json)/) || schema;
     if (classicNeeded) await run('developers/tools/build-typescript.js', ['--write', '--changed', ref, '--verify']);
-    else if (nodeNeeded || anyPath(/^developers\/(?:tsconfig\..*\.json|loader\/.*\.ts)$/))
+    else if (anyPath(/^developers\/(?:tsconfig\..*\.json|loader\/.*\.ts|types\/|tools\/typecheck\.[jt]s|package(?:-lock)?\.json)/))
         await run('developers/tools/typecheck.js');
     if (has('core-bundle') || anyPath(/^knowledge\/ts-source-maps\.json$/) ||
         (dry && classicNeeded && anyPath(/^LMexpress\/engine\/core\/.*\.ts$/)))
@@ -629,9 +629,39 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     console.log(what + ': building the generated outputs from the merged TypeScript sources' + (base ? ' (sources changed since ' + base + ')' : ''));
     const warnings: string[] = [];
     const rewritten = new Set<string>();
+    /* In an ordinary merge the affected generators are determined from the
+     * registry, including outputs retained by merge=ours. For rebases include
+     * both the merge-base changes and the direct old/new tree difference.
+     * Missing or uncertain inventory falls back to the original full rebuild. */
+    let affected: Set<string> | null = null;
+    let registry: PrepareGenerator[] = [];
+    let inventory: PrepareInventory | null = null;
+    function refresh(): void {
+        if (!base) return;
+        try {
+            if (!inventory) {
+                inventory = require('../audit/inventory.js') as PrepareInventory;
+                registry = (JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/generated.json'), 'utf8')) as { generators: PrepareGenerator[] }).generators;
+            }
+            const paths = inventory.changedFiles(root, base);
+            if (paths.fallback) throw Error('no complete merge-base inventory');
+            const direct = git(root, ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--']);
+            if (direct.status !== 0) throw Error('cannot compare pre-merge and merged trees');
+            affected = prepareAffected(registry, [...new Set([...paths, ...direct.out.split('\0').filter(Boolean)])], inventory.globMatcher);
+        } catch (_) { affected = null; }
+    }
+    const needs = (script: string, args?: readonly string[]): boolean =>
+        affected === null || registry.some(g => g.check[0] === script &&
+            (!args || g.check.slice(1).join(' ') === args.join(' ')) && affected!.has(g.id));
+    refresh();
     for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js'], ['core bundle', 'developers/tools/build-core-bundle.js']]) {
         if (!fs.existsSync(path.join(root, script!))) continue;
+        if (!needs(script!, ['--check']) && !(name === 'classic' && needs(script!, ['--check-source-knowledge']))) {
+            console.log('-    ' + name + ' build: inputs and outputs unchanged');
+            continue;
+        }
         const r = await runNode(root, [path.join(root, script!), '--write', ...scope]);
+        refresh();
         for (const m of r.out.matchAll(/^generated: (.+)$/gm)) rewritten.add((m[1] || '').trim());
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
         if (r.status === 0) console.log('ok   ' + name + ' build (' + r.ms + ' ms): ' + last);
@@ -639,7 +669,12 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     }
     for (const k of KNOWLEDGE_REBUILDS) {
         if (!k.run || !fs.existsSync(path.join(root, k.run[0] || ''))) continue;
+        if (!needs(k.run[0] || '', k.output === 'knowledge/repository-index.json' ? ['--check-repository-knowledge'] : undefined)) {
+            console.log('-    ' + k.output + ': inputs and outputs unchanged');
+            continue;
+        }
         const r = await runNode(root, [path.join(root, k.run[0] || ''), ...k.run.slice(1)]);
+        refresh();
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
         if (r.status === 0) console.log('ok   ' + k.output + ' (' + r.ms + ' ms): ' + last);
         else warnings.push(k.output + ' not rebuilt (' + r.out.trim().split('\n').slice(-6).join(' | ') + '); run node ' + k.run.join(' '));

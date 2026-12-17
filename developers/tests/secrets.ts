@@ -147,7 +147,23 @@ for (const file of files) {
     let st: fs.Stats;
     try { st = fs.lstatSync(abs); } catch (_e) { continue; } /* deleted in the working tree */
     if (!st.isFile()) continue;
-    const buf = fs.readFileSync(abs);
+    /* The binary rule is unchanged: only the first 8000 bytes decide.
+     * Do not read tens of MiB of image/video data just to discard it. Use
+     * the same open descriptor for the prefix and any subsequent text read. */
+    const fd = fs.openSync(abs, 'r');
+    let buf: Buffer;
+    try {
+        const prefix = Buffer.allocUnsafe(Math.min(8000, st.size));
+        let offset = 0;
+        while (offset < prefix.length) {
+            const n = fs.readSync(fd, prefix, offset, prefix.length - offset, offset);
+            if (n === 0) break;
+            offset += n;
+        }
+        if (prefix.subarray(0, offset).includes(0)) { binary++; continue; }
+        /* Positional reads above leave the descriptor at offset zero. */
+        buf = fs.readFileSync(fd);
+    } finally { fs.closeSync(fd); }
     if (buf.subarray(0, 8000).includes(0)) { binary++; continue; }
     read++;
     findings.push(...scanText(file, buf.toString('utf8')));

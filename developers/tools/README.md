@@ -81,6 +81,9 @@ in `developers/.cache/core-bundles/`. Every run still plans cuts and compares or
 final bundle and map set. `build-core-bundle.js --check --all` and `generated.js --all` bypass that
 cache. Missing or corrupt entries are rebuilt. The core bundler leaves byte-identical files untouched, retaining the shared
 build revision and map validation. Full release checks and Git hooks remain independent.
+Node-only changes use the Node builder?s strict checks rather than also starting unrelated browser
+compiler projects. The secret scanner reads just the initial binary-detection prefix of binary assets;
+all text and filename checks remain in force.
 
 ## Incremental builds and merges
 
@@ -95,8 +98,10 @@ full, an incremental and a `--changed` build of a checkout copy byte for byte. `
 whose program files did not change) from its committed output when `generated-hashes.json` still matches it.
 
 Generated outputs carry `merge=ours` in `.gitattributes` (`generated.js` checks that exactly they do); the driver is
-set by `hooks.js install`. After a merge, rebase or cherry-pick, rebuild with both `--write` commands (the post-merge
-and post-rewrite hooks do it) and commit the outputs; until then `generated.js` fails on them.
+set by `hooks.js install`. After a merge or rebase the post-merge/post-rewrite hooks select affected writers from the generated
+registry using both the pre-merge tree difference and merge-base changes. Uncertain inventory falls back
+to the full rebuild; the generated-output guard still checks the result. After a cherry-pick use
+hooks.js prepare --base <previous-commit> as appropriate. Review and commit any regenerated outputs.
 
 ## Multibox Tab-switch trace (#95)
 
