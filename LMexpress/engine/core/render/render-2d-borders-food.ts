@@ -102,33 +102,48 @@
             const lip = width / 2 + Math.max(width, 3 / this.scale) / 2;
             if (!depth || !Number.isFinite(lip) || lip > span * 0.1 || typeof color !== 'string' || !color) return;
             if (round && Math.abs((r - l) - (b - t)) > 1e-6 * Math.max(r - l, b - t)) return;
+            const rgba = lmColorRgba(color);
+            if (!rgba || rgba[3] <= 0) return;
             if (this._lmPixiFeature?.(ctx, c => this._lmArena3dBorder(c, l, t, r, b, color, width, round))) return;
             ctx.save();
             try {
                 const alpha = ctx.globalAlpha;
                 ctx.shadowBlur = 0;
-                ctx.fillStyle = color;
-                ctx.strokeStyle = color;
+                // Lighting changes material RGB, never theme opacity.
+                const shade = (band: number, light: number): string => {
+                    const k = band === 0 ? 0.78 - 0.28 * light : band === 1 ? 0.98 : 0.50 + 0.32 * light;
+                    const lift = band === 0 ? 0.05 : band === 1 ? 0.12 : 0.02;
+                    const ch = (v: number): number => Math.round(255 * Math.min(1, Math.max(0, v * k + (1 - v) * lift)));
+                    return 'rgb(' + ch(rgba[0]) + ',' + ch(rgba[1]) + ',' + ch(rgba[2]) + ')';
+                };
+                const cx = (l + r) / 2, cy = (t + b) / 2, radius = (r - l) / 2;
+                const px = ctx as LmPixiCtx2D;
+                if (round && typeof px._lmWaveStroke === 'function') {
+                    // One continuous annulus in the existing batch.
+                    const c = [rgba[0], rgba[1], rgba[2], rgba[3]];
+                    px._lmWaveStroke(cx, cy, radius + lip + depth / 2, depth, -1, -1, c, c);
+                    return;
+                }
+                ctx.globalAlpha = alpha * rgba[3];
                 for (let band = 0; band < 3; band++) {
                     const inner = lip + depth * (band === 0 ? 0 : band === 1 ? 0.22 : 0.65);
                     const outer = lip + depth * (band === 0 ? 0.22 : band === 1 ? 0.65 : 1);
                     if (round) {
-                        const cx = l + (r - l) / 2, cy = t + (b - t) / 2;
-                        const rr = (r - l) / 2 + (inner + outer) / 2;
+                        const rr = radius + (inner + outer) / 2;
                         ctx.lineWidth = outer - inner;
-                        // Full annulus: no radial caps or fake edges in the arena.
-                        ctx.globalAlpha = alpha * (band === 0 ? 0.72 : band === 1 ? 0.92 : 0.40);
+                        if (band === 1) ctx.strokeStyle = shade(band, 0);
+                        else {
+                            const m = Math.hypot(0.3815, 0.5220), dx = -0.3815 / m * rr, dy = -0.5220 / m * rr;
+                            const g = ctx.createLinearGradient(cx + dx, cy + dy, cx - dx, cy - dy);
+                            g.addColorStop(0, shade(band, m)); g.addColorStop(1, shade(band, -m));
+                            ctx.strokeStyle = g;
+                        }
                         ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
                         continue;
                     }
                     for (let side = 0; side < 4; side++) {
-                        // CPU face cue uses Agent 5's light (-.3815,-.5220,-.7629),
-                        // and the nominal bevel/side normal (30/70 degrees from upward).
                         const sideLight = side === 0 ? 0.5220 : side === 1 ? -0.3815 : side === 2 ? -0.5220 : 0.3815;
-                        const diffuse = Math.max(0, 0.7629 * (band === 0 ? 0.866 : 0.342) + sideLight * (band === 0 ? -0.500 : 0.940));
-                        // The top cap faces the shared light; the bevel faces inward,
-                        // and the outer side has less ambient light. Keep theme alpha.
-                        ctx.globalAlpha = alpha * (band === 0 ? 0.48 + 0.40 * diffuse : band === 1 ? 0.92 : 0.22 + 0.40 * diffuse);
+                        ctx.fillStyle = shade(band, sideLight);
                         ctx.beginPath();
                         if (side === 0) {
                             ctx.moveTo(l - inner, t - inner); ctx.lineTo(r + inner, t - inner);

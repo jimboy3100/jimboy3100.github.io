@@ -242,8 +242,25 @@
                     float d = length(v_off), p = max(u_px, 0.0001);
                     float a = clamp((v_r.y - d) * p + 0.5, 0.0, 1.0);
                     if (v_r.x > 0.0) a -= clamp((v_r.x - d) * p + 0.5, 0.0, 1.0);
-                    float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
-                    vec4 c = mix(v_c0, v_c1, t);
+                    vec4 c;
+                    if (v_g.x < 0.0 && v_g.y < 0.0) {
+                        // #252: reserved negative gradient pair selects solid wall material.
+                        float light = dot(v_off / max(d, 0.0001), vec2(-0.3815, -0.5220));
+                        vec3 base = v_c0.rgb;
+                        vec3 reflection = vec3(1.0) - base;
+                        vec3 bevel = base * (0.78 - 0.28 * light) + reflection * 0.05;
+                        vec3 cap = base * 0.98 + reflection * 0.12;
+                        vec3 side = base * (0.50 + 0.32 * light) + reflection * 0.02;
+                        float depth = max(v_r.y - v_r.x, 0.0001);
+                        float q = clamp((d - v_r.x) / depth, 0.0, 1.0);
+                        float edge = min(0.10, 0.5 / (p * depth));
+                        vec3 rgb = mix(bevel, cap, smoothstep(0.22 - edge, 0.22 + edge, q));
+                        rgb = mix(rgb, side, smoothstep(0.65 - edge, 0.65 + edge, q));
+                        c = vec4(clamp(rgb, 0.0, 1.0), v_c0.a);
+                    } else {
+                        float t = clamp((d - v_g.x) / max(v_g.y - v_g.x, 0.0001), 0.0, 1.0);
+                        c = mix(v_c0, v_c1, t);
+                    }
                     float outA = c.a * max(0.0, a);
                     if (outA < 0.002) discard;
                     fragColor = vec4(c.rgb, outA);

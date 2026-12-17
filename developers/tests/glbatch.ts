@@ -733,6 +733,7 @@ interface GlSetupObj {
     host?: GlDiv;
 }
 interface GlCfg {
+    wall3d?: { round: boolean; alpha: number };
     scale: number;
     sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
     /* #233: the case's PixiJS frame drawn normal (not ordered): the shadows of the depth tested pass */
@@ -832,6 +833,7 @@ interface CdpMsg {
 }
 interface FxSpec {
     sphereWitness?: 'disc' | 'union' | 'picture' | undefined;
+    wall3d?: { round: boolean; alpha: number };
     name: string;
     scale: number;
     dpr?: number | undefined;
@@ -4260,9 +4262,31 @@ function pageLib() {
                     blk++;
                     if (Math.max(Math.abs(sa[0] - sb[0]), Math.abs(sa[1] - sb[1]), Math.abs(sa[2] - sb[2]), Math.abs(sa[3] - sb[3])) > 16 * 24) blkBad++;
                 }
+                // The wall has independent analytic coverage and alpha criteria.
+                // Differences from separate Canvas antialiased faces must stay at the joins.
+                var wall3d: { interior: number; interiorBad: number; outside: number; offEdgeBad32: number } | undefined;
+                if (cfg.wall3d) {
+                    wall3d = { interior: 0, interiorBad: 0, outside: 0, offEdgeBad32: 0 };
+                    for (var wy = 0; wy < ph; wy++) for (var wx = 0; wx < pw; wx++) {
+                        var ax = Math.abs(wx + .5 - pw / 2), ay = Math.abs(wy + .5 - ph / 2);
+                        var wd = cfg.wall3d.round ? Math.hypot(ax, ay) : Math.max(ax, ay);
+                        // Fixture radius 220, lip 20, depth 18.
+                        var edge = Math.min(...[240,243.96,251.7,258].map(v=>Math.abs(wd-v)));
+                        if (!cfg.wall3d.round) edge = Math.min(edge, Math.abs(ax-ay)/Math.SQRT2);
+                        var wi = (wy*pw+wx)*4;
+                        var diff = Math.max(...[0,1,2,3].map(v=>Math.abs(pb[wi+v]-pc[wi+v])));
+                        if ((wd<238.8 || wd>259.2) && pb[wi+3]>2) wall3d.outside++;
+                        if (edge>1.3 && diff>32) wall3d.offEdgeBad32++;
+                        if (wd>240 && wd<258 && edge>1.3) {
+                            wall3d.interior++;
+                            if (diff>8 || Math.abs(pb[wi+3]-cfg.wall3d.alpha)>2 || Math.abs(pc[wi+3]-cfg.wall3d.alpha)>2) wall3d.interiorBad++;
+                        }
+                    }
+                }
                 var res: {
                     ok: boolean; n: number; bad8: number; bad32: number; max: number; mean: number; inkRatio: number;
                     blocks: number; blocksBad: number; miss: number; missWhy: string; ink: number; linkFail: string; pixiGlError: number; presentOk: boolean;
+                    wall3d?: typeof wall3d;
                     pngGl?: string; pngPixi?: string;
                     sphereUsed?: boolean; alphaBad?: number; bodyStable?: number; bodyChanged?: number;
                 } = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
@@ -4272,6 +4296,7 @@ function pageLib() {
                         !!P.fx?.some(layer => (layer.pools[cfg.sphereWitness === 'picture' ? 'spherePic' : 'sphere'] || []).some(batch => { const b = batch as { n: number; mesh: { visible: boolean } }; return b.n > 0 && b.mesh.visible; }));
                     res.alphaBad = alphaBad; res.bodyStable = bodyStable; res.bodyChanged = bodyChanged;
                 }
+                if (wall3d) res.wall3d = wall3d;
                 if (cfg.dump && dp === 1) { res.pngGl = png(pc); res.pngPixi = png(pb); }
                 try { P.renderer.destroy(); } catch (_e) { }
                 B.host.remove();
@@ -4956,6 +4981,7 @@ interface PixiFxRes {
     alphaBad?: number;
     bodyStable?: number;
     bodyChanged?: number;
+    wall3d?: { interior: number; interiorBad: number; outside: number; offEdgeBad32: number };
     why?: string;
     /* every PixiJS present of the case witnessed (presentFrame) */
     presentOk?: boolean;
@@ -12796,6 +12822,18 @@ async function main(): Promise<void> {
                     ctx.beginPath(); ctx.moveTo(-300, -900); ctx.lineTo(300, -900); ctx.stroke();
                     ctx.beginPath(); ctx.moveTo(400, -900); ctx.lineTo(280, -970); ctx.lineTo(280, -830); ctx.closePath(); ctx.fill(); ctx.restore();
                 } },
+                ...[false, true].flatMap(round => [false, true].map(translucent => ({
+                    name: '#252 solid arena wall ' + (round ? 'circle' : 'rectangle') + (translucent ? ' translucent' : ' opaque'),
+                    wall3d: { round, alpha: translucent ? 153 : 255 },
+                    scale: 1, layer: 1, litMin: 8, route: true,
+                    map: { graphics3d: true },
+                    sceneSrc: 'function(ctx,R,LM,kind){return (' + function (ctx: GlCanvas2D, R: GlRenderer, round: boolean, translucent: boolean) {
+                        // Test the real map FX adapter and shader, independent of body prelink timing.
+                        const wall = R as unknown as { _lmArena3dReady: () => boolean; _lmArena3dBorder: (c: GlCanvas2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean) => void };
+                        wall._lmArena3dReady = () => true;
+                        wall._lmArena3dBorder(ctx, -220, -220, 220, 220, translucent ? '#5279ab99' : '#5279ab', 20, round);
+                    }.toString() + ')(ctx,R,' + JSON.stringify(round) + ',' + JSON.stringify(translucent) + ');}'
+                }))),
                 { name: 'waves annulus shader (_lmGlslWaveAnnulus vs Canvas2D)', scale: 0.35, layer: 1, litMin: 8, scene: function (_ctx, R, LM, kind) {
                     var t0 = 1700000000000;
                     LM.Waves = [
@@ -13394,9 +13432,14 @@ async function main(): Promise<void> {
                     if (!ok3) pf2++;
                     continue;
                 }
+                if (fc.wall3d) console.log('     wall analytic geometry: ' + JSON.stringify(r.wall3d));
+                // Walls have narrow adjoining faces: certify interior colours/alpha, outside coverage,
+                // and large differences confined to edges. All other FX retain their existing gate.
+                const w = r.wall3d;
+                const wallPass = !!w && w.interior > 1000 && w.interiorBad === 0 && w.outside === 0 && w.offEdgeBad32 === 0 && r.blocksBad === 0 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
                 const okF = r.ok && witnessed(r, fc.name) && !r.linkFail && r.pixiGlError === 0 && (r.n || 0) > 0 && r.miss === 0 && (fc.fallback ? (r.ink || 0) > 0 : r.ink === 0) &&
-                    (fc.text ? Math.abs((r.inkRatio || 0) - 1) < 0.08 && (r.blocksBad || 0) < (r.blocks || 0) * 0.02 : (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05);
-                console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
+                    (fc.wall3d ? wallPass : fc.text ? Math.abs((r.inkRatio || 0) - 1) < 0.08 && (r.blocksBad || 0) < (r.blocks || 0) * 0.02 : (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05);
+                console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.wall3d ? 'wall interior and exterior geometry, alpha and edge-localized differences; ink within 5 %' : fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
                     'alpha > ' + (fc.litMin || 32) + ': under 5 % of the pixels differ by more than 32, ink within 5 %') + '), nothing left out, ' + (fc.fallback ? 'original Canvas fallback' : 'no 2D call'));
                 if (!okF) pf2++;
             }

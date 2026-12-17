@@ -136,7 +136,8 @@
                 d[o + 4] = c[0]; d[o + 5] = c[1]; d[o + 6] = c[2]; d[o + 7] = a; d[o + 8] = 0;
                 b.n++;
             };
-            /* Wave radial-gradient annulus and solid split ring (identity transform). */
+            /* Wave radial-gradient annulus and solid split ring (identity transform).
+             * #252: both gradient radii negative selects the solid circular wall material. */
             LP._lmWaveStroke = function (this: LmFxDrawContext, x: number, y: number, r: number, width: number, g0: number, g1: number, c0: number[], c1: number[]): void {
                 var b = this._b('ann', 0), d = this._room(b, 1), o = b.n * 14, k = this._k();
                 d[o] = this._tx(x, y); d[o + 1] = this._ty(x, y);

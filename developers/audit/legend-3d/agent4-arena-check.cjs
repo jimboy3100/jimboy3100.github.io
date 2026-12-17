@@ -13,6 +13,12 @@ const render = {};
 const scope = vm.createContext({window:{drawRender:render,legendmod:{},ogario:{},
     _lmMergeDescriptors:(dest,src)=>Object.defineProperties(dest,Object.getOwnPropertyDescriptors(src))},
     defaultmapsettings:settings});
+// Run the real colour parser for the same theme values used by the renderer.
+const globals=fs.readFileSync(path.join(root,'LMexpress/engine/core/boot/runtime-globals.js'),'utf8');
+const start=globals.indexOf('var _lmColorRgbaCache = new Map');
+const end=globals.indexOf('function lmColorInt(',start);
+assert(start>=0&&end>start);
+vm.runInContext(globals.slice(start,end),scope);
 for (const name of ['render-2d-borders-food.js','render-2d-areas.js']) {
     vm.runInContext(fs.readFileSync(path.join(root,'LMexpress/engine/core/render',name),'utf8'),scope,{filename:name});
 }
@@ -24,6 +30,7 @@ function recorder(){
     return {calls,globalAlpha:.8,shadowBlur:6,lineWidth:2,fillStyle:'#abc',strokeStyle:'#def',
         save(){stack.push([this.globalAlpha,this.shadowBlur,this.lineWidth,this.fillStyle,this.strokeStyle])},
         restore(){[this.globalAlpha,this.shadowBlur,this.lineWidth,this.fillStyle,this.strokeStyle]=stack.pop()},
+        createLinearGradient(...axis){return {axis,stops:[],addColorStop(t,c){this.stops.push([t,c])}}},
         beginPath(){points=[]},moveTo(x,y){points.push([x,y])},lineTo(x,y){points.push([x,y])},closePath(){},
         fill(){calls.push({type:'quad',path:points,alpha:this.globalAlpha,color:this.fillStyle})},
         arc(x,y,r){points.push([x,y,r])},stroke(){calls.push({type:'arc',path:points,width:this.lineWidth,alpha:this.globalAlpha,color:this.strokeStyle})}};
@@ -44,6 +51,27 @@ test('rectangular face areas equal annulus',()=>{const c=border();const shoelace
 test('circular map bands are concentric and exterior',()=>{const c=border(true);assert.equal(c.calls.length,3);
     for(const q of c.calls){const [x,y,r]=q.path[0];assert.equal(x,0);assert.equal(y,0);assert(r-q.width/2>=520-1e-8)}
     for(let i=0;i<2;i++)assert(Math.abs(c.calls[i].path[0][2]+c.calls[i].width/2-(c.calls[i+1].path[0][2]-c.calls[i+1].width/2))<1e-8)});
+test('solid rectangle uses material colour rather than face opacity',()=>{
+    const c=border();
+    assert(c.calls.every(q=>q.alpha===.8));
+    assert.notEqual(c.calls[0].color,c.calls[2].color);
+    assert.notEqual(c.calls[4].color,c.calls[8].color);
+    const t=recorder();h._lmArena3dBorder(t,-500,-500,500,500,'#58a5ff80',20,false);
+    assert(t.calls.every(q=>Math.abs(q.alpha-.8*128/255)<1e-9));
+    const invisible=recorder();h._lmArena3dBorder(invisible,-500,-500,500,500,'transparent',20,false);assert.equal(invisible.calls.length,0);
+});
+test('round wall gradients face opposite directions; one native annulus preserves theme alpha',()=>{
+    const c=border(true);assert(c.calls.every(q=>q.alpha===.8));
+    assert.notEqual(c.calls[0].color.stops[0][1],c.calls[0].color.stops[1][1]);
+    assert.notEqual(c.calls[2].color.stops[0][1],c.calls[2].color.stops[1][1]);
+    const n=recorder();let calls=0;
+    n._lmWaveStroke=function(x,y,r,w,g0,g1,c0,c1){
+        calls++;assert.equal(x,0);assert.equal(y,0);assert.equal(g0,-1);assert.equal(g1,-1);
+        assert.equal(r-w/2,520);assert.equal(c0[3],128/255);assert.deepEqual(c0,c1);assert.equal(this.globalAlpha,.8);
+    };
+    h._lmArena3dBorder(n,-500,-500,500,500,'#58a5ff80',20,true);
+    assert.equal(calls,1);assert.equal(n.calls.length,0);assert.equal(n.globalAlpha,.8);
+});
 test('invalid inputs and distant LOD safely decline',()=>{for(const [l,t,r,b,w,round] of [[NaN,0,500,500,20,false],[0,0,0,500,20,false],[0,0,500,400,20,true],[0,0,500,500,1e12,false],[0,0,500,500,0,false]]){const c=recorder();h._lmArena3dBorder(c,l,t,r,b,'#123',w,round);assert.equal(c.calls.length,0)}
     for(const scale of [0,NaN,Infinity,.001]){h.scale=scale;assert.equal(border().calls.length,0)}h.scale=1});
 test('18 CSS px screen-depth cap',()=>{for(const s of [.05,.1,.25,.5,1,2,4,10]){h.scale=s;assert(h._lmArena3dDepth(30,1000)*s<=18+1e-9)}h.scale=1});
