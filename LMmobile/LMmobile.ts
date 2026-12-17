@@ -3800,119 +3800,124 @@
             return box;
         }
         function repositionButtons() {
-            uiScaleSync();
-            tabletAware();
-            var mm = document.getElementById('minimap-hud');
-            var vw = window.innerWidth;
-            var vh = window.innerHeight;
-            var GAP = 8;
+            var run = function () {
+                uiScaleSync();
+                tabletAware();
+                var mm = document.getElementById('minimap-hud');
+                var vw = window.innerWidth;
+                var vh = window.innerHeight;
+                var GAP = 8;
 
-            /* the minimap toolbar first (#199 MM-R01 / MM-R02: its touch size by the minimap's scale, a wrap where
-             * Split / Feed stand on its line): 4x / 16x are placed above it below */
-            var lmUi = window.LM && window.LM.ui;
-            if (lmUi && typeof lmUi.fitToolbar === 'function') lmUi.fitToolbar();
-            var r = mm ? mm.getBoundingClientRect() : null;
-            /* a HUD layout moved the minimap away from the bottom right: the buttons keep their
-             * own corner instead of following it (they would end up off screen) */
-            var he = window.LMHudEditor;
-            if (r && he && he.owns && he.owns('minimap') && (r.left + r.width / 2 < vw / 2 || r.top + r.height / 2 < vh / 2)) r = null;
-            /* A 0-sized or off-screen rect is a hidden minimap (option off, HUD hidden): the
-             * fallback, as without one. Returning kept the buttons around the old minimap spot.
-             * A minimap shown again is a size change (its ResizeObserver), so they move back once it shows. */
-            if (r && !(r.width < 10 || r.height < 10 || r.right < 0 || r.bottom < 0)) {
-                // SPLIT/FEED: column to LEFT of minimap, bottom-aligned at 4px
-                var rRight = vw - r.left + GAP;
-                rootR.style.right = rRight + 'px';
-                rootR.style.bottom = '4px';
+                /* the minimap toolbar first (#199 MM-R01 / MM-R02: its touch size by the minimap's scale, a wrap where
+                 * Split / Feed stand on its line): 4x / 16x are placed above it below */
+                var lmUi = window.LM && window.LM.ui;
+                if (lmUi && typeof lmUi.fitToolbar === 'function') lmUi.fitToolbar();
+                var r = mm ? mm.getBoundingClientRect() : null;
+                /* a HUD layout moved the minimap away from the bottom right: the buttons keep their
+                 * own corner instead of following it (they would end up off screen) */
+                var he = window.LMHudEditor;
+                if (r && he && he.owns && he.owns('minimap') && (r.left + r.width / 2 < vw / 2 || r.top + r.height / 2 < vh / 2)) r = null;
+                /* A 0-sized or off-screen rect is a hidden minimap (option off, HUD hidden): the
+                 * fallback, as without one. Returning kept the buttons around the old minimap spot.
+                 * A minimap shown again is a size change (its ResizeObserver), so they move back once it shows. */
+                if (r && !(r.width < 10 || r.height < 10 || r.right < 0 || r.bottom < 0)) {
+                    // SPLIT/FEED: column to LEFT of minimap, bottom-aligned at 4px
+                    var rRight = vw - r.left + GAP;
+                    rootR.style.right = rRight + 'px';
+                    rootR.style.bottom = '4px';
 
-                // 4×/16×: row ABOVE minimap, aligned to right edge
-                /* and above the button rows shown over its top edge (shortcuts, images, commands,
-                 * scripts, administration: absolutely placed children, outside its own box), also one only
-                 * partly above it: the picture-in-picture button stands on the label's line, partly inside
-                 * the box (a phone has no shortcut row), and 4x / 16x were placed over it */
-                var top = r.top;
-                /* (r is only set with a minimap) */
-                for (var ci = 0, kids = mmNeed(mm).children; ci < kids.length; ci++) {
-                    if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn') continue;
-                    rpWatch(kids[ci]);
-                    var kq = kids[ci].getBoundingClientRect();
-                    if (kq.width >= 1 && kq.height >= 1 && kq.top < top) top = kq.top;
+                    // 4×/16×: row ABOVE minimap, aligned to right edge
+                    /* and above the button rows shown over its top edge (shortcuts, images, commands,
+                     * scripts, administration: absolutely placed children, outside its own box), also one only
+                     * partly above it: the picture-in-picture button stands on the label's line, partly inside
+                     * the box (a phone has no shortcut row), and 4x / 16x were placed over it */
+                    var top = r.top;
+                    /* (r is only set with a minimap) */
+                    for (var ci = 0, kids = mmNeed(mm!).children; ci < kids.length; ci++) {
+                        if (!kids[ci].classList.contains('hud') && kids[ci].id !== 'lm-pip-btn') continue;
+                        rpWatch(kids[ci]);
+                        var kq = kids[ci].getBoundingClientRect();
+                        if (kq.width >= 1 && kq.height >= 1 && kq.top < top) top = kq.top;
+                    }
+                    var smBottom = vh - top + 6;
+                    smallR.style.right = Math.max(4, vw - r.right) + 'px';
+                    smallR.style.left = 'auto';
+                    smallR.style.bottom = smBottom + 'px';
+                    /* #219: a minimap made smaller with the interface scale is narrower than the 4x / 16x row,
+                     * which then reached left over the Split / Feed column (4x drawn over Split, a tap on one
+                     * could hit the other): then the row goes above that column, as without a minimap */
+                    var rq0 = drawnBox(rootR), sq0 = drawnBox(smallR);
+                    if (rq0 && sq0 && sq0.left < rq0.right && sq0.right > rq0.left && sq0.bottom > rq0.top) {
+                        smallR.style.bottom = Math.max(smBottom, Math.round(smBottom + sq0.bottom - rq0.top + 6)) + 'px';
+                    }
+                    /* #276 A4-HUD-02: a minimap as high as the screen (a HUD layout's, scaled up) leaves no room above it: the
+                     * row goes above the Split / Feed column (as without a minimap), else beside that column at the bottom */
+                    var sq1 = drawnBox(smallR), rq1 = drawnBox(rootR);
+                    if (sq1 && rq1 && sq1.top < 0) {
+                        smallR.style.right = rRight + 'px';
+                        smallR.style.bottom = Math.round(vh - rq1.top + 6) + 'px';
+                        sq1 = drawnBox(smallR);
+                        if (sq1 && sq1.top < 0) {
+                            smallR.style.right = Math.round(vw - rq1.left + GAP) + 'px';
+                            smallR.style.bottom = '4px';
+                        }
+                    }
+                } else {
+                    // Fallback: no minimap, or a hidden one
+                    rootR.style.right = '14px';
+                    rootR.style.bottom = '4px';
+                    smallR.style.right = '14px';
+                    smallR.style.left = 'auto';
+                    /* #146 LM-C08: above the drawn Split / Feed column (its button scale goes up to 1.5:
+                     * 231 px high, and the fixed 160 px put 4x / 16x inside it), never lower than before */
+                    var rq = rootR.getBoundingClientRect();
+                    smallR.style.bottom = Math.max(160, rq.height >= 1 ? Math.round(vh - rq.top + 6) : 0) + 'px';
                 }
-                var smBottom = vh - top + 6;
-                smallR.style.right = Math.max(4, vw - r.right) + 'px';
-                smallR.style.left = 'auto';
-                smallR.style.bottom = smBottom + 'px';
-                /* #219: a minimap made smaller with the interface scale is narrower than the 4x / 16x row,
-                 * which then reached left over the Split / Feed column (4x drawn over Split, a tap on one
-                 * could hit the other): then the row goes above that column, as without a minimap */
-                var rq0 = drawnBox(rootR), sq0 = drawnBox(smallR);
-                if (rq0 && sq0 && sq0.left < rq0.right && sq0.right > rq0.left && sq0.bottom > rq0.top) {
-                    smallR.style.bottom = Math.max(smBottom, Math.round(smBottom + sq0.bottom - rq0.top + 6)) + 'px';
+                /* The left row ends before the right-hand controls at the bottom (Split / Feed, the minimap)
+                 * and wraps upward from there: with the optional buttons on (quick chat, multibox, ping,
+                 * zoom, free spectate) it ran under Feed, and on a 640 px wide phone past the screen edge.
+                 * The usual row is shorter than the space, so it stays as it was. */
+                var lim = vw - 4;
+                [rootR, mm].forEach(function (el) {
+                    if (!el) return;
+                    var q = el.getBoundingClientRect();
+                    if (q.width >= 1 && q.height >= 1 && q.bottom > vh - 120 && q.left < lim) lim = q.left;
+                });
+                var segmented = mobileSegments().length >= 2;
+                if (segmented) lim = Math.min(lim, mbViewport({ x: 0, y: vh }).right);
+                var dmw = Math.floor(Math.max(48, (lim - 8 - drawer.getBoundingClientRect().left) / (prefs.btnScale || 1))) + 'px';
+                if (drawer.style.maxWidth !== dmw) drawer.style.maxWidth = dmw;
+                /* The default groups keep their existing homes; on a segmented viewport only,
+                 * shift a group that intersects a hinge into a fitting pane. */
+                if (segmented) {
+                    [rootR, smallR].forEach(function (el) {
+                        var q = el.getBoundingClientRect();
+                        if (q.width <= 0 || q.height <= 0) return;
+                        var fitted = fitMobileSegment({ x: q.left, y: q.top, w: q.width, h: q.height });
+                        if (fitted.w + 0.5 < q.width || fitted.h + 0.5 < q.height) return;
+                        if (Math.abs(fitted.x - q.left) > 0.5) el.style.right = (vw - fitted.x - fitted.w) + 'px';
+                        if (Math.abs(fitted.y - q.top) > 0.5) el.style.bottom = (vh - fitted.y - fitted.h) + 'px';
+                    });
                 }
-                /* #276 A4-HUD-02: a minimap as high as the screen (a HUD layout's, scaled up) leaves no room above it: the
-                 * row goes above the Split / Feed column (as without a minimap), else beside that column at the bottom */
-                var sq1 = drawnBox(smallR), rq1 = drawnBox(rootR);
-                if (sq1 && rq1 && sq1.top < 0) {
-                    smallR.style.right = rRight + 'px';
-                    smallR.style.bottom = Math.round(vh - rq1.top + 6) + 'px';
-                    sq1 = drawnBox(smallR);
-                    if (sq1 && sq1.top < 0) {
-                        smallR.style.right = Math.round(vw - rq1.left + GAP) + 'px';
-                        smallR.style.bottom = '4px';
+                /* controls placed in the control editor are not in these groups: they only get
+                 * clamped to the (maybe rotated or resized) screen */
+                layoutRefresh();
+                fitLeaderboard();
+                mbMod().place();
+                /* #233 DLM-R03: the open menu is fitted beside the controls (input-handlers.js _lmMenuFitAvoid):
+                 * fitted again once when they moved (a rotation, the minimap, a button turned on) */
+                if (_lmmTouchOnly && document.body.classList.contains('lm-menu')) {
+                    var sig = menuAvoid().map(function (q) { return q.left + ',' + q.top + ',' + q.right + ',' + q.bottom; }).join(';');
+                    if (sig !== menuAvoidSig) {
+                        menuAvoidSig = sig;
+                        var mf = window.lmMenuFit;
+                        if (mf && typeof mf.queue === 'function') mf.queue();
                     }
                 }
-            } else {
-                // Fallback: no minimap, or a hidden one
-                rootR.style.right = '14px';
-                rootR.style.bottom = '4px';
-                smallR.style.right = '14px';
-                smallR.style.left = 'auto';
-                /* #146 LM-C08: above the drawn Split / Feed column (its button scale goes up to 1.5:
-                 * 231 px high, and the fixed 160 px put 4x / 16x inside it), never lower than before */
-                var rq = rootR.getBoundingClientRect();
-                smallR.style.bottom = Math.max(160, rq.height >= 1 ? Math.round(vh - rq.top + 6) : 0) + 'px';
-            }
-            /* The left row ends before the right-hand controls at the bottom (Split / Feed, the minimap)
-             * and wraps upward from there: with the optional buttons on (quick chat, multibox, ping,
-             * zoom, free spectate) it ran under Feed, and on a 640 px wide phone past the screen edge.
-             * The usual row is shorter than the space, so it stays as it was. */
-            var lim = vw - 4;
-            [rootR, mm].forEach(function (el) {
-                if (!el) return;
-                var q = el.getBoundingClientRect();
-                if (q.width >= 1 && q.height >= 1 && q.bottom > vh - 120 && q.left < lim) lim = q.left;
-            });
-            var segmented = mobileSegments().length >= 2;
-            if (segmented) lim = Math.min(lim, mbViewport({ x: 0, y: vh }).right);
-            var dmw = Math.floor(Math.max(48, (lim - 8 - drawer.getBoundingClientRect().left) / (prefs.btnScale || 1))) + 'px';
-            if (drawer.style.maxWidth !== dmw) drawer.style.maxWidth = dmw;
-            /* The default groups keep their existing homes; on a segmented viewport only,
-             * shift a group that intersects a hinge into a fitting pane. */
-            if (segmented) {
-                [rootR, smallR].forEach(function (el) {
-                    var q = el.getBoundingClientRect();
-                    if (q.width <= 0 || q.height <= 0) return;
-                    var fitted = fitMobileSegment({ x: q.left, y: q.top, w: q.width, h: q.height });
-                    if (fitted.w + 0.5 < q.width || fitted.h + 0.5 < q.height) return;
-                    if (Math.abs(fitted.x - q.left) > 0.5) el.style.right = (vw - fitted.x - fitted.w) + 'px';
-                    if (Math.abs(fitted.y - q.top) > 0.5) el.style.bottom = (vh - fitted.y - fitted.h) + 'px';
-                });
-            }
-            /* controls placed in the control editor are not in these groups: they only get
-             * clamped to the (maybe rotated or resized) screen */
-            layoutRefresh();
-            fitLeaderboard();
-            mbMod().place();
-            /* #233 DLM-R03: the open menu is fitted beside the controls (input-handlers.js _lmMenuFitAvoid):
-             * fitted again once when they moved (a rotation, the minimap, a button turned on) */
-            if (_lmmTouchOnly && document.body.classList.contains('lm-menu')) {
-                var sig = menuAvoid().map(function (q) { return q.left + ',' + q.top + ',' + q.right + ',' + q.bottom; }).join(';');
-                if (sig !== menuAvoidSig) {
-                    menuAvoidSig = sig;
-                    var mf = window.lmMenuFit;
-                    if (mf && typeof mf.queue === 'function') mf.queue();
-                }
-            }
+            };
+            var app = window.application;
+            if (app && typeof app._lmHudWithoutTilt === 'function') app._lmHudWithoutTilt(run);
+            else run();
         }
         var menuAvoidSig = '';
         /* the drawn boxes of the touch controls (each button: the menu fits between them), phones only */

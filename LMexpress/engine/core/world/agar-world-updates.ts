@@ -600,7 +600,12 @@
             /* Game Over may arrive before the eat packet. Enrich only the server's exact
              * eating cell, never a different eater with the same nickname. */
             var reportedKiller = this._lmKiller;
-            if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server &&
+            if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server && !reportedKiller.cellRef &&
+                Date.now() >= reportedKiller.at && Date.now() - reportedKiller.at < 3000 &&
+                this.playerCells.length === 1 && this.playerCells[0] === victimID &&
+                (!this.playerCellIDs || this.playerCellIDs.every(id => id === victimRawID)) &&
+                (!this._playerCellIDSet || this._playerCellIDSet.size === 0 ||
+                    (this._playerCellIDSet.size === 1 && this._playerCellIDSet.has(victimRawID))) &&
                 reportedKiller.cellId === eaterRawID && reportedKiller.seq === _txSeq &&
                 reportedKiller.nick === (eaterID.targetNick ?? eaterID.nick ?? '') &&
                 !eaterID.removed && !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(eaterID, eaterRawID)) &&

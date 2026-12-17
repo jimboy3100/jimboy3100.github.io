@@ -152,45 +152,50 @@
     }
     /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp: HeComp): HeMeasure | null {
-        if (!usable(comp.id)) return null;
-        var el: HTMLElement | null = D.querySelector(comp.sel);
-        if (!el) return null;
-        if (comp.id === 'time') placeClock();
-        var r = el.getBoundingClientRect(), ghost = false, back: Array<() => void> = [];
-        if (!(r.width >= 1 && r.height >= 1)) {
-            /* the main menu: #overlays, hidden with it (the editor closes the menu), is shown invisibly too */
-            var host: HTMLElement | null = comp.host ? D.querySelector(comp.host) : null;
-            var hostOff = !!host && host !== el && W.getComputedStyle(host).display === 'none';
-            if (W.getComputedStyle(el).display !== 'none' && !hostOff) return null;
-            if (hostOff && host) back.push(unhide(host, false));
-            if (W.getComputedStyle(el).display === 'none') back.push(unhide(el, !!comp.shownOnTap));
+        var run = function (): HeMeasure | null {
+            if (!usable(comp.id)) return null;
+            var el: HTMLElement | null = D.querySelector(comp.sel);
+            if (!el) return null;
             if (comp.id === 'time') placeClock();
-            r = el.getBoundingClientRect();
-            ghost = true;
-        }
-        var out = null;
-        if (r.width >= 1 && r.height >= 1) {
-            var u = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-            if (comp.extra) {
-                var xs = D.querySelectorAll(comp.extra);
-                for (var i = 0; i < xs.length && i < 40; i++) {
-                    var q = xs[i].getBoundingClientRect();
-                    if (!(q.width >= 1 && q.height >= 1)) continue;
-                    u.left = Math.min(u.left, q.left); u.top = Math.min(u.top, q.top);
-                    u.right = Math.max(u.right, q.right); u.bottom = Math.max(u.bottom, q.bottom);
-                }
+            var r = el.getBoundingClientRect(), ghost = false, back: Array<() => void> = [];
+            if (!(r.width >= 1 && r.height >= 1)) {
+                /* the main menu: #overlays, hidden with it (the editor closes the menu), is shown invisibly too */
+                var host: HTMLElement | null = comp.host ? D.querySelector(comp.host) : null;
+                var hostOff = !!host && host !== el && W.getComputedStyle(host).display === 'none';
+                if (W.getComputedStyle(el).display !== 'none' && !hostOff) return null;
+                if (hostOff && host) back.push(unhide(host, false));
+                if (W.getComputedStyle(el).display === 'none') back.push(unhide(el, !!comp.shownOnTap));
+                if (comp.id === 'time') placeClock();
+                r = el.getBoundingClientRect();
+                ghost = true;
             }
-            /* offsetWidth is rounded: the computed width keeps the scale of an unscaled box at 1 */
-            var ow = layoutWidth(el) || el.offsetWidth || r.width;
-            out = {
-                main: { left: r.left, top: r.top, width: r.width, height: r.height },
-                union: { left: u.left, top: u.top, width: u.right - u.left, height: u.bottom - u.top },
-                scale: Math.round(r.width / ow * 1000) / 1000 || 1,
-                ghost: ghost
-            };
-        }
-        for (var b = back.length - 1; b >= 0; b--) back[b]();
-        return out;
+            var out = null;
+            if (r.width >= 1 && r.height >= 1) {
+                var u = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+                if (comp.extra) {
+                    var xs = D.querySelectorAll(comp.extra);
+                    for (var i = 0; i < xs.length && i < 40; i++) {
+                        var q = xs[i].getBoundingClientRect();
+                        if (!(q.width >= 1 && q.height >= 1)) continue;
+                        u.left = Math.min(u.left, q.left); u.top = Math.min(u.top, q.top);
+                        u.right = Math.max(u.right, q.right); u.bottom = Math.max(u.bottom, q.bottom);
+                    }
+                }
+                /* offsetWidth is rounded: the computed width keeps the scale of an unscaled box at 1 */
+                var ow = layoutWidth(el) || el.offsetWidth || r.width;
+                out = {
+                    main: { left: r.left, top: r.top, width: r.width, height: r.height },
+                    union: { left: u.left, top: u.top, width: u.right - u.left, height: u.bottom - u.top },
+                    scale: Math.round(r.width / ow * 1000) / 1000 || 1,
+                    ghost: ghost
+                };
+            }
+            for (var b = back.length - 1; b >= 0; b--) back[b]();
+            return out;
+        };
+        var app = W.application;
+        if (app && typeof app._lmHudWithoutTilt === 'function') return app._lmHudWithoutTilt(run);
+        return run();
     }
     /* el shown invisibly for a measurement; returns what puts its own display / visibility back */
     /** @param {HTMLElement} el @param {boolean} imp */

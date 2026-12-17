@@ -9870,15 +9870,23 @@ groups.on() && (function followPassesToEater(): void {
         const ownHidden = !lm._lmKiller&&!watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),cellId:31,seq:3};
         const serverUnobserved = show()?.nick==='Server' && !watch(lm._lmKiller,show());
-        lm._lmKiller={...lm._lmKiller,cellRef:enemy,coordRev:0,x:200,y:300};
+        const serverEnemy={...enemy,id:31,targetNick:'Server'};
+        lm.playerCellIDs.push(12);lm._playerCellIDSet.add(12);
+        eat.call(lm,31,serverEnemy,11,victim,true,78);
+        const earlyServer=!watch(lm._lmKiller,show());
+        lm.playerCellIDs.pop();lm._playerCellIDSet.delete(12);
+        eat.call(lm,31,serverEnemy,11,victim,true,78);
+        const verifiedServer=lm._lmKiller;
+        eat.call(lm,31,{...serverEnemy,x:9000,y:8000},11,victim,true,78);
+        const serverNotReplaced=verifiedServer.cellRef===serverEnemy && verifiedServer.x===200 && verifiedServer.y===300;
         const server = watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Virus',mass:100,virus:true,server:true,at:Date.now(),cellId:31,seq:3};
         const virus = !watch(lm._lmKiller,show());
         lm._lmKiller={nick:'Server',mass:150,virus:false,server:true,at:Date.now(),seq:3};
         const missing = !watch(lm._lmKiller,show());
         check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved',
-            local&&recapAgrees&&unknownFinal&&stale&&oldLife&&pendingHidden&&ownHidden&&serverUnobserved&&server&&virus&&missing,
-            JSON.stringify({local,recapAgrees,unknownFinal,stale,oldLife,pendingHidden,ownHidden,serverUnobserved,server,virus,missing}));
+            local&&recapAgrees&&unknownFinal&&stale&&oldLife&&pendingHidden&&ownHidden&&serverUnobserved&&earlyServer&&serverNotReplaced&&server&&virus&&missing,
+            JSON.stringify({local,recapAgrees,unknownFinal,stale,oldLife,pendingHidden,ownHidden,serverUnobserved,earlyServer,serverNotReplaced,server,virus,missing}));
     }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
