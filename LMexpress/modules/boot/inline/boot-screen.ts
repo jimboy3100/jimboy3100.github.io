@@ -18,6 +18,7 @@
         init?: {_lmStubFailed?: boolean};
         lmT?: (key: string, vars?: unknown) => string;
         _lmEngineBootReady?: boolean;
+        _lmRunnerAbort?: (() => void) | null;
     }
     const w = window as Window & BootScreenRuntime;
     // Keep the structural check compatible with existing VM fixtures
@@ -312,6 +313,7 @@
         try { sessionStorage.setItem('lmx-boot-resources', JSON.stringify(cur)); } catch (e) { }
         clearTimersAndListeners();
         scripts.clear();
+        try { if (typeof w._lmRunnerAbort === 'function') w._lmRunnerAbort(); } catch (e) { }
         renderStallUi(cur, false);
     };
     var onLoad = function (e: Event): void {
@@ -500,6 +502,7 @@
         if (fatalStuck) {
             clearTimersAndListeners();
             scripts.clear();
+            try { if (typeof w._lmRunnerAbort === 'function') w._lmRunnerAbort(); } catch (e) { }
         } else {
             recoveryWait = setInterval(function () {
                 if (gone || fatalStuck) return;

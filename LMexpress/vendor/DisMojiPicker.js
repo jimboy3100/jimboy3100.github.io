@@ -67,5 +67,10 @@
        })
    }
 
+    // Populate #chat-emoticons if it was already rendered before DisMojiPicker arrived asynchronously.
+    try {
+        var $chatEmoticons = $('#chat-emoticons');
+        if ($chatEmoticons.length && !$chatEmoticons.children('.emoji-picker').length) $chatEmoticons.disMojiPicker();
+    } catch (e) { }
 
 })(jQuery);

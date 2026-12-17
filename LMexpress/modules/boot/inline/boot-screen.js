@@ -378,6 +378,11 @@
         catch (e) { }
         clearTimersAndListeners();
         scripts.clear();
+        try {
+            if (typeof w._lmRunnerAbort === 'function')
+                w._lmRunnerAbort();
+        }
+        catch (e) { }
         renderStallUi(cur, false);
     };
     var onLoad = function (e) {
@@ -636,6 +641,11 @@
         if (fatalStuck) {
             clearTimersAndListeners();
             scripts.clear();
+            try {
+                if (typeof w._lmRunnerAbort === 'function')
+                    w._lmRunnerAbort();
+            }
+            catch (e) { }
         }
         else {
             recoveryWait = setInterval(function () {
