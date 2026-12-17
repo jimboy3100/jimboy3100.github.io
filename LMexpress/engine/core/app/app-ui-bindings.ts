@@ -446,21 +446,26 @@
                     item('off', '', L('game2.pacc.guest'), '', v.policy !== 'acc', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
                     var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
                     var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId, nowMs = Date.now();
-                    var rawAliases = accs.map(function (a) { return nameOf(a, a.provider); });
+                    var visible: Array<{ a: LmMbAccount; user: string; active: boolean }> = [];
+                    accs.forEach(function (a) {
+                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a, v.unit) : '';
+                        var active = a.id === (given || mineId);
+                        // Exclude ineligible accounts (occupied by P1 or another active player) unless already saved on this profile.
+                        if (user && !active) return;
+                        visible.push({ a: a, user: user, active: active });
+                    });
+                    var rawAliases = visible.map(function (entry) { return nameOf(entry.a, entry.a.provider); });
                     var aliasCounts: Record<string, number> = {};
-                    for (var ai = 0; ai < accs.length; ai++) {
-                        var ak = accs[ai]!.provider + '\0' + rawAliases[ai];
+                    for (var ai = 0; ai < visible.length; ai++) {
+                        var ak = visible[ai]!.a.provider + '\0' + rawAliases[ai];
                         aliasCounts[ak] = (aliasCounts[ak] || 0) + 1;
                     }
                     var aliasSeen: Record<string, number> = {};
-                    accs.forEach(function (a, aIdx) {
+                    visible.forEach(function (entry, aIdx) {
+                        var a = entry.a, user = entry.user, active = entry.active;
                         var ak = a.provider + '\0' + rawAliases[aIdx];
                         var ord = aliasCounts[ak] > 1 ? (aliasSeen[ak] = (aliasSeen[ak] || 0) + 1) : 0;
                         var alias = ord ? rawAliases[aIdx] + ' (' + ord + ')' : rawAliases[aIdx];
-                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a, v.unit) : '';
-                        var active = a.id === (given || mineId);
-                        // Exclude ineligible accounts (occupied by P1 or another active player) unless already saved on this profile, in which case show non-clickable unavailable status.
-                        if (user && !active) return;
                         if (user) {
                             var unavailDot: 'bad' | 'off' = v.held === 'inUse' ? 'bad' : 'off';
                             item(unavailDot, a.provider, alias, L('game2.mbAcc.inUse', [user]), true, function () { }, true);
@@ -469,6 +474,7 @@
                         var sess = typeof window.lmMbAccSessionState === 'function' ? window.lmMbAccSessionState(a, v.unit) : (typeof lmMbAccValid === 'function' && lmMbAccValid(a, nowMs) && !a.failAt ? 'inactive' : 'failed');
                         var dot: 'ok' | 'bad' | 'off' = sess === 'confirmed' ? 'ok' : sess === 'failed' ? 'bad' : 'off';
                         var st = v.acc && v.acc.id === a.id && v.state === 'signedIn' && !v.anon && v.slot ? L('game2.pacc.st.signedIn') + ' (P' + v.slot + ')'
+                            : sess === 'connecting' ? L('game2.pacc.st.connecting')
                             : sess === 'failed' ? L('game2.mbAcc.expired') : L('game2.mbAcc.free');
                         var needReauth = sess === 'failed' || (active && (v.state === 'reauth' || (v.state === 'held' && v.held !== 'inUse')));
                         item(dot, a.provider, alias, st, active, function () {

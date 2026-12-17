@@ -57,14 +57,27 @@
     /** @type {LmGapiAuthView | null} gapi.auth2 GoogleAuth (Google's library, untyped: compatibility boundary); null before setup */
     interface LmGapiAuthView { attachClickHandler(el: HTMLElement, opts: object, ok: () => void, fail: (err: LmGapiError | null | undefined) => void): unknown; currentUser: {listen(fn: (user: LmGapiUser | null | undefined) => void): unknown; get(): unknown}; isSignedIn: {get(): boolean}; signIn(): unknown; signOut(): unknown; }
     var api: LmGapiAuthView | null = null;
+    var _lmGisStartupPrompt: (() => void) | null = null;
+    function paccMainIsGuest(): boolean {
+        if (window.expandingLand) return false;
+        var gl = window.legendmod;
+        if (gl && (gl.isLegendWorld === true || (gl.serverType && gl.serverType !== "agario"))) return false;
+        if (typeof window.lmMbPaccMainMode === "function") return window.lmMbPaccMainMode() === "guest";
+        try {
+            var raw = self.localStorage ? self.localStorage.getItem("lmMbProfileAcc") : null;
+            if (!raw) return false;
+            var o = JSON.parse(raw) as { v?: unknown; p1?: unknown } | null;
+            return !!o && o.v === 1 && o.p1 === "guest";
+        } catch (e) { return false; }
+    }
     function login() {
         if (l) {
             self.getStorage();
-            if ("1" === options.loginIntent && "facebook" === options.context) {
+            if ("1" === options.loginIntent && "facebook" === options.context && !paccMainIsGuest()) {
                 var statusAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                 self.FB.getLoginStatus(/** @param {LmFbLoginStatus | null | undefined} res */ function(res: LmFbLoginStatus | null | undefined) {
                     var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                    if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context) {
+                    if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context || paccMainIsGuest()) {
                         console.log("[Master] Facebook login status at load dropped: a newer login or a logout came first");
                         return;
                     }
@@ -469,7 +482,7 @@
                 return;
             }
             if (asked && gisAttemptGen !== liveAuthGen) return;
-            if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google")) return;
+            if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google" || paccMainIsGuest())) return;
             if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
                 if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                 if (fallbackBox) fallbackBox.style.display = "none";
@@ -632,20 +645,20 @@
             try {
                 gisInit("", true);
                 gisReady = true;
-                /* like gapi's get(): a player who logged in with Google last time is signed in
-                 * again silently when the browser allows it (no button pops up on failure) */
-                if ("1" === options.loginIntent && options.context === "google") {
+                var startGisPrompt = function () {
+                    if ("1" !== options.loginIntent || options.context !== "google" || paccMainIsGuest()) return;
                     startupPromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
                     /* silent sign-in not possible (cool-down, blocked cookies) or no answer in STARTUP_WAIT_MS:
                      * the saved profile shown at load would look logged in while playing as guest (a late
                      * credential still logs in and shows it again) */
                     var startupNoLogin = function () {
                         var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                        if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google") return;
+                        if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google" || paccMainIsGuest()) return;
                         if (window.loggedIn || pendingRefresh) return;
                         $("#helloContainer").attr("data-logged-in", "0");
                         toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
                     };
+                    endStartup();
                     startupOpen = true;
                     startupTimer = setTimeout(function () {
                         var wasOpen = startupOpen;
@@ -659,7 +672,11 @@
                             if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) startupNoLogin();
                         });
                     } catch (e) { }
-                }
+                };
+                _lmGisStartupPrompt = startGisPrompt;
+                /* like gapi's get(): a player who logged in with Google last time is signed in
+                 * again silently when the browser allows it (no button pops up on failure) */
+                startGisPrompt();
             } catch (e) {
                 console.error("[Master] Google Identity Services init failed:", e);
             }
@@ -778,7 +795,7 @@
     function get() {
         gapiAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         (api as LmGapiAuthView).currentUser.get();
-        if ("1" === options.loginIntent && options.context === "google" && !(api as LmGapiAuthView).isSignedIn.get()) {
+        if ("1" === options.loginIntent && options.context === "google" && !paccMainIsGuest() && !(api as LmGapiAuthView).isSignedIn.get()) {
             /* refused (Chrome's FedCM switched off for the site, a blocked popup, no Google session): the saved login
              * is not real, the login buttons come back now (before, an uncaught rejection and a menu that looked
              * logged in while P1 played as a guest) */
@@ -814,8 +831,9 @@
     /** @type {{ loginIntent: string, context: string | null } | null} */
     var gapiPrevLogin: { loginIntent: string, context: string | null } | null = null;
     /** @param {LmGapiUser | null | undefined} event */
-    function transform(event: LmGapiUser | null | undefined) {
+    function transform(event: LmGapiUser | null | undefined, restoringAuto?: boolean) {
         if (event && api && api.isSignedIn.get() && (gapiMultiReq || ("1" === options.loginIntent && options.context === "google"))) {
+            if (!gapiMultiReq && !gapiPrevLogin && !restoringAuto && paccMainIsGuest()) return;
 			var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
 			if (gapiMultiReq){
 				/* the token goes only to the unit and request of that click (lmMbLoginDone);
@@ -992,7 +1010,19 @@
         if (idx < 0) return false;
         var p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
         var base = paccMainBase;
-        if (p1Mode !== 'guest' && base === undefined) return false;
+        if (p1Mode !== 'guest' && base === undefined) {
+            if (!fromPlay && !master.accessToken && !lm.loginConfirmed && options.loginIntent === '1' && options.context) {
+                if (options.context === 'facebook') login();
+                else if (options.context === 'google') {
+                    if (_lmUseGis()) { if (typeof _lmGisStartupPrompt === 'function') _lmGisStartupPrompt(); }
+                    else if (api && typeof api.isSignedIn?.get === 'function') {
+                        if (api.isSignedIn.get()) transform(api.currentUser.get() as LmGapiUser, true);
+                        else get();
+                    }
+                }
+            }
+            return false;
+        }
         // Never retire a live cell or a Play already on its way because a profile was browsed.
         if (!fromPlay && typeof lmMbPlayers !== 'undefined' && lmMbPlayers &&
             typeof lmMbPlayers.p1PlayInFlight === 'function' && lmMbPlayers.p1PlayInFlight()) return false;
@@ -1308,7 +1338,7 @@
      * flashing "Guest" until the SDK callback fires. */
     (function earlyRestore() {
         self.getStorage();
-        var restored = options.loginIntent === "1" && !!options.context;
+        var restored = options.loginIntent === "1" && !!options.context && !paccMainIsGuest();
         if (restored) {
             /* User was logged in last session — restore UI */
             if (options.userInfo && options.userInfo.picture) {

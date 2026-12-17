@@ -78,6 +78,8 @@ function page(opts) {
     const toast = (kind) => (msg, _title, o) => { toasts.push({ kind, msg, ...(o ? { opts: o } : {}) }); };
     if (opts.stored)
         storage.set('storeObjectInfo', JSON.stringify(opts.stored));
+    if (opts.pacc)
+        storage.set('lmMbProfileAcc', JSON.stringify(opts.pacc));
     const fb = fbStub();
     const s = {
         _lmMaster_config: true,
@@ -443,6 +445,33 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     mbCtx2['lmMbPaccMainReset']();
     const resetClearsP1 = mbCtx2['lmMbPaccMainMode']() === 'auto' && !/"p1":"guest"/.test(reloadStore['lmMbProfileAcc'] || '');
     check('#290 review Finding 5: P1 Guest persists across reload in lmMbProfileAcc without erasing storeObjectInfo, blocks login token send until Automatic restores main login, and resets on HUD login/logout', persistedGuest && loadedGuestMode && reloadBlockedSend && autoRestoredAfterReload && resetClearsP1, JSON.stringify({ persistedGuest, loadedGuestMode, reloadBlockedSend, autoRestoredAfterReload, resetClearsP1, sent: p.sent }));
+    // #290 boot reload regression: earlyRestore() and FB.getLoginStatus startup stay suppressed while p1:'guest' is set,
+    // without calling paccMainForget() to wipe p1:'guest'; switching back to Automatic invokes FB.getLoginStatus and logs in.
+    const pBoot = page({
+        fb: 'before',
+        stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'https://example.com/p.png' } },
+        pacc: { v: 1, p1: 'guest', b: { '2': { k: 'acc', id: 'g:b' } } }
+    });
+    const bootGuestHello = hello(pBoot);
+    const bootStatuses = pBoot.fb.statuses.length;
+    const bootGuestPacc = pBoot.storage.get('lmMbProfileAcc') || '';
+    const pBootLm = pBoot.s['legendmod'];
+    Object.assign(pBootLm, { ws, socket: { readyState: 1 }, _connectSeq: 1, _lmConnState: 'live', clientKey: 1, play: false, loginConfirmed: false, serverType: 'agario', isSocketOpen: () => true });
+    pBoot.s['core'] = { connect() { } };
+    pBoot.s['_clearAccountDomainRuntime'] = () => { };
+    pBoot.s['lmMbProfileIdx'] = () => 0;
+    pBoot.s['lmMbPaccGet'] = () => null;
+    let bootP1Mode = 'guest';
+    pBoot.s['lmMbPaccMainMode'] = () => bootP1Mode;
+    pBoot.s['lmMbPaccMainReset'] = () => { bootP1Mode = 'auto'; };
+    bootP1Mode = 'auto';
+    call(pBoot, 'lmMbPaccMainApply', false);
+    const askedAuto = pBoot.fb.statuses.length === 1;
+    if (askedAuto)
+        pBoot.fb.statuses[0].cb({ status: 'connected', authResponse: { accessToken: 'fb-boot-restored', userID: '42', expiresIn: 3600 } });
+    const bootRestoredTok = pBoot.m().accessToken;
+    check('#290 boot reload guard: persisted p1 guest skips earlyRestore and startup SDK login without wiping guest choice, and Automatic restores via provider', bootGuestHello !== '1' && bootStatuses === 0 && /"p1":"guest"/.test(bootGuestPacc) &&
+        askedAuto && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1', JSON.stringify({ bootGuestHello, bootStatuses, bootGuestPacc, askedAuto, bootRestoredTok }));
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */

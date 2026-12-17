@@ -957,7 +957,7 @@
 "game2.pacc.viewGuest": "Guest: no account data",
 "game2.pacc.viewP1Below": "Below: P1's account. Its buttons act on P1 only.",
 "game2.pacc.viewBack": "Back to P1",
-"game2.pacc.held": "{0} waits and does not play: the account {1} given to its profile is {2}. Choose Guest, Automatic or another account on the profile's account badge, or sign in again there.",
+"game2.pacc.held": "{0} waits and does not play: the account {1} given to its profile is {2}. Choose Guest or another account on the profile's account badge, or sign in again there.",
 "game2.pacc.st.held": "Waiting: choose on the badge",
 "game2.pacc.nowAs": "signed in now with {0}",
 "game2.pacc.stale": "This profile or its account choice changed meanwhile, so nothing was saved. Open its account badge again.",

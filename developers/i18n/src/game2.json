@@ -5994,7 +5994,7 @@
     "it": ""
   },
   "game2.pacc.held": {
-    "en": "{0} waits and does not play: the account {1} given to its profile is {2}. Choose Guest, Automatic or another account on the profile's account badge, or sign in again there.",
+    "en": "{0} waits and does not play: the account {1} given to its profile is {2}. Choose Guest or another account on the profile's account badge, or sign in again there.",
     "el": "",
     "es": "",
     "bg": "",

@@ -10709,12 +10709,13 @@ if (groups.on()) {
     };
     mAccs = [
         { id: 'g:p1', provider: 'google', name: 'P1Acc' },
-        { id: 'g:p3', provider: 'google', name: 'P3Acc' },
+        { id: 'g:p3', provider: 'google', name: 'HideDup' },
+        { id: 'g:eligHideDup', provider: 'google', name: 'HideDup' },
         { id: 'g:free1', provider: 'google', name: 'SameG' },
         { id: 'g:free2', provider: 'google', name: 'SameG', failAt: 10 }
     ];
     mUsers = { 'g:p1': 'P1', 'g:p3': 'P3' };
-    mSess = { 'g:p1': 'confirmed', 'g:p3': 'confirmed', 'g:free1': 'inactive', 'g:free2': 'failed' };
+    mSess = { 'g:p1': 'confirmed', 'g:p3': 'confirmed', 'g:eligHideDup': 'inactive', 'g:free1': 'inactive', 'g:free2': 'failed' };
     mBinds = { 0: { k: 'acc', id: 'g:free1' }, 1: { k: 'acc', id: 'g:p1' } };
     mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'google', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
     const p1Btns = openMenu(0), p1Texts = p1Btns.map((b) => String(b.text()));
@@ -10736,7 +10737,8 @@ if (groups.on()) {
     mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'discord', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
     const elP1Btns = openMenu(0);
     const p1Ok = !!badgeHandler && p1Btns.length === 2 && p1Texts[0].indexOf('game2.pacc.auto') >= 0 && p1Texts[1].indexOf('game2.pacc.guest') >= 0 && p1SetCalls.join() === 'guest';
-    const p2Ok = !p2Texts.some((t) => /P3Acc|game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
+    const p2Ok = !p2Texts.some((t) => /HideDup \(|game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
+        p2Texts.some((t) => t.indexOf('HideDup') >= 0) &&
         !!p1BoundBtn && p1BoundBtn.props['disabled'] === true && addBefore === 0 &&
         p2Texts.some((t) => t.indexOf('SameG (1)') >= 0) && p2Texts.some((t) => t.indexOf('SameG (2)') >= 0) &&
         addCalls.length === 1 && addCalls[0][0] === 'google' && addCalls[0][1] === 'g:free2';
