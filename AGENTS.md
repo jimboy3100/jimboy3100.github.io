@@ -149,7 +149,7 @@ of settings, mbswap or reconnect instead of the full suite (use the suite's `--g
 Choose all relevant groups when a change spans them; broad or uncertain changes need the full suite.
 The default base is HEAD;
 use `--base origin/master` to include committed branch changes. Stage new source files first
-so repository knowledge includes them. Preparation selects affected generators, compiles from
+before preparation. Refresh the optional repository discovery catalog before release, not per edit. Preparation selects affected generators, compiles from
 TypeScript, builds dependent artifacts in order, and performs strict checking. The combined
 classic command `build-typescript.js --write --changed <ref> --verify` also runs loader checks,
 dependency and any-flow/declaration contracts; do not immediately repeat standalone typecheck

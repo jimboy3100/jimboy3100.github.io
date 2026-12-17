@@ -286,8 +286,7 @@ paths (the inventory is the Git index, while file content comes from the worktre
     node developers/tools/build-typescript.js --check-repository-knowledge
 
 Use --all with the write command to discard the previous extraction cache. Changes to the generator or pinned compiler invalidate that cache automatically.
-The check always regenerates independently and compares exact bytes. Include
-the refreshed catalog in the same commit as its inputs. Do not edit it manually.
+The check always regenerates independently and compares exact bytes. Refresh and commit the catalog before release or when working on discovery; routine preparation and merge hooks leave it unchanged. It can lag ordinary development commits. Do not edit it manually.
 
 Schema v1: files are grouped by kind, extension and SHA-256 of UTF-8 LF-normalized
 content. Each entry contains all repository-relative paths for identical content,

@@ -24,7 +24,7 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
 4. **Extension (only when `LMexpress/extension` changed).** Follow the release identity and focused release
    checks of [EXTENSION-RELEASE.md](EXTENSION-RELEASE.md), rebuild both zips with
    `node developers/tools/packaging/extension-zip.js` and commit them.
-5. **Gate.** On the final commit with a clean working tree: `node developers/tools/release.js --gate --dry`
+5. **Gate.** First refresh the optional catalog with node developers/tools/build-typescript.js --write-repository-knowledge and commit it if changed. On the final commit with a clean working tree: `node developers/tools/release.js --gate --dry`
    lists the steps, `node developers/tools/release.js --gate` runs them in this order and stops at the first
    failure:
    1. `node developers/tools/doctor.js`
