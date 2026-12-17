@@ -84,6 +84,13 @@ build revision and map validation. Full release checks and Git hooks remain inde
 Node-only changes use the Node builder?s strict checks rather than also starting unrelated browser
 compiler projects. The secret scanner reads just the initial binary-detection prefix of binary assets;
 all text and filename checks remain in force.
+The classic builder records a local output-equality proof after a successful non-seeded build or
+comparison. A subsequent normal `--check` can reuse it only when the exact input/output snapshot,
+compiler bytes and toolchain identity still match; a changed output, source, tool or corrupt/missing
+proof triggers the regular comparison. A cold `--changed` build that seeded any committed outputs
+does not create this proof; the first independent compare must validate them. The proof does not
+replace strict typechecking, staged-pair checks, ledger checks or the other generators. Full
+`--check --all` and `generated.js --all` bypass the proof.
 
 ## Incremental builds and merges
 

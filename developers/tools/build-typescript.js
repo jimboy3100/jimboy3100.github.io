@@ -435,6 +435,11 @@ function buildSnapshot(rows, fullVerification = false) {
         path.join(DEV, 'tools/publish-snapshot.js'),
         path.join(DEV, 'tools/publish-snapshot.ts'),
         path.join(DEV, 'tests/lib/source-ast.js'),
+        path.join(DEV, 'tests/lib/source-ast.ts'),
+        path.join(DEV, 'audit/inventory.js'),
+        path.join(DEV, 'audit/inventory.ts'),
+        path.join(DEV, 'i18n/extension.js'),
+        path.join(DEV, 'i18n/lib.js'),
         path.join(DEV, 'tests/fixtures/generated.json'),
         path.join(ROOT, LEDGER),
         path.join(ROOT, SOURCE_KNOWLEDGE),
@@ -1130,6 +1135,7 @@ function verifyLedger(rows, digest) {
  *                   --changed build reuses them (--check and the default --write compile them again). */
 const CACHE_DIR = path.join(DEV, '.cache');
 const CLASSIC_CACHE = path.join(CACHE_DIR, 'build-typescript.json');
+const CLASSIC_PROOF = path.join(CACHE_DIR, 'classic-verified-output.json');
 function sha256(data) {
     return crypto.createHash('sha256').update(data).digest('hex');
 }
@@ -1276,7 +1282,10 @@ function compileSources(ts, rows, sources, scope, cacheFile = CLASSIC_CACHE) {
         let entry = null;
         if (hit && hit.sha === sha && (!hit.seeded || scope.kind === 'changed')) {
             entry = hit;
-            stats.cached++;
+            if (hit.seeded)
+                stats.seeded++;
+            else
+                stats.cached++;
         }
         else if (seeding && scope.kind === 'changed' && !scope.changed.has(row.source) && !scope.changed.has(row.output)) {
             const code = seedClassicCode(row, source, ledger);
@@ -1793,6 +1802,38 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, builtMap))];
     return { products, allProducts, stats: compiled.stats };
 }
+/* Reuse only a completed, non-seeded classic emission comparison or publication.
+ * This proof covers output equality, not semantic diagnostics or release tests.
+ * Fingerprint actual input/output bytes, including the compiler implementation.
+ * No Git branch, timestamp or successful exit code alone is sufficient.
+ * An independent --all check always recomputes the outputs. */
+function classicProofKey(ts, snapshot) {
+    return sha256(JSON.stringify([1, path.resolve(ROOT), process.version, ts.version,
+        fingerprint(ts.sys.getExecutingFilePath()), [...snapshot].sort((a, b) => a[0].localeCompare(b[0], 'en'))]));
+}
+function hasClassicProof(key) {
+    try {
+        const proof = JSON.parse(fs.readFileSync(CLASSIC_PROOF, 'utf8'));
+        return proof.version === 1 && proof.key === key && proof.digest === sha256('classic-verified-output:' + key);
+    }
+    catch (_) {
+        return false;
+    }
+}
+function saveClassicProof(key) {
+    const tmp = CLASSIC_PROOF + '.' + process.pid + '.tmp';
+    try {
+        fs.mkdirSync(CACHE_DIR, { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, key, digest: sha256('classic-verified-output:' + key) }));
+        fs.renameSync(tmp, CLASSIC_PROOF);
+    }
+    catch (_) {
+        try {
+            fs.unlinkSync(tmp);
+        }
+        catch (__) { /* optional cache */ }
+    }
+}
 async function main(argv) {
     const mode = argv[0];
     if (mode === '--write-repository-knowledge' || mode === '--check-repository-knowledge') {
@@ -1827,8 +1868,17 @@ async function main(argv) {
     const rows = manifest();
     checkSourceConfig(rows);
     const before = mode === '--parity' ? null : buildSnapshot(rows, verify);
+    const independent = extra[0] === '--all' || process.env['LM_FULL_GENERATION_CHECK'] === '1';
+    if (mode === '--check' && before && !independent) {
+        const key = classicProofKey(ts, before);
+        if (hasClassicProof(key)) {
+            assertSameSnapshot(before, buildSnapshot(rows));
+            console.log('TypeScript check ok: ' + rows.length + ' classic scripts (reused exact verified input/output snapshot)');
+            return;
+        }
+    }
     const tc = require('./typecheck.js');
-    const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
+    const scope = mode === '--parity' || independent ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE && p.output !== TS_SOURCE_MAPS) : withLedger;
@@ -1894,6 +1944,18 @@ async function main(argv) {
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
         }
+        if (before && stats.seeded === 0) {
+            /* Use only the expected post-publication bytes, never accept an
+             * unrelated concurrent edit as part of a successful proof. */
+            const expected = new Map(before);
+            for (const product of allProducts)
+                expected.set(path.join(ROOT, product.output), sha256(Buffer.from(product.bytes, 'utf8')));
+            const actual = buildSnapshot(rows);
+            if ([...actual].every(([file, hash]) => expected.has(file) && expected.get(file) === hash) &&
+                allProducts.every(product => actual.has(path.join(ROOT, product.output)))) {
+                saveClassicProof(classicProofKey(ts, actual));
+            }
+        }
         console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors; ' + describeCompile(stats) + ')');
         return;
     }
@@ -1913,8 +1975,11 @@ async function main(argv) {
     }
     if (stale)
         throw new Error(stale + ' stale TypeScript output(s); run --write');
-    if (before)
+    if (before) {
         assertSameSnapshot(before, buildSnapshot(rows));
+        if (stats.seeded === 0)
+            saveClassicProof(classicProofKey(ts, before));
+    }
     console.log('TypeScript check ok: ' + products.length + ' classic scripts (' + describeCompile(stats) + ')');
 }
 const api = {
