@@ -652,41 +652,48 @@
     }
     /* measure the moved boxes and keep them on screen */
     function check() {
-        var c = comps();
-        if (!c || !hasWork(c))
-            return;
-        var v = view(), changed = false;
-        if (!(v.w > 0 && v.h > 0))
-            return;
-        /** @type {Element[]} */
-        var els = [];
-        for (var i = 0; i < COMPONENTS.length; i++) {
-            var comp = COMPONENTS[i], e = c[comp.id];
-            if (!usable(comp))
-                continue;
-            var el = D.querySelector(comp.sel);
-            if (el && e && e.h)
-                stashInline(el, true);
-            if (!e || !e.h || !el)
-                continue;
-            els.push(el);
-            if (ro && comp.extra) {
-                var xs = D.querySelectorAll(comp.extra);
-                for (var k = 0; k < xs.length && k < 40; k++)
-                    els.push(xs[k]);
+        var run = function () {
+            var c = comps();
+            if (!c || !hasWork(c))
+                return;
+            var v = view(), changed = false;
+            if (!(v.w > 0 && v.h > 0))
+                return;
+            /** @type {Element[]} */
+            var els = [];
+            for (var i = 0; i < COMPONENTS.length; i++) {
+                var comp = COMPONENTS[i], e = c[comp.id];
+                if (!usable(comp))
+                    continue;
+                var el = D.querySelector(comp.sel);
+                if (el && e && e.h)
+                    stashInline(el, true);
+                if (!e || !e.h || !el)
+                    continue;
+                els.push(el);
+                if (ro && comp.extra) {
+                    var xs = D.querySelectorAll(comp.extra);
+                    for (var k = 0; k < xs.length && k < 40; k++)
+                        els.push(xs[k]);
+                }
+                var box = measureBox(el, comp);
+                if (!box)
+                    continue;
+                var ce = clampEntry(withBoost(comp.id, e), box, v);
+                if (!same(ce, eff[comp.id])) {
+                    eff[comp.id] = ce;
+                    changed = true;
+                }
             }
-            var box = measureBox(el, comp);
-            if (!box)
-                continue;
-            var ce = clampEntry(withBoost(comp.id, e), box, v);
-            if (!same(ce, eff[comp.id])) {
-                eff[comp.id] = ce;
-                changed = true;
-            }
-        }
-        watch(els);
-        if (changed)
-            writeStyle(c);
+            watch(els);
+            if (changed)
+                writeStyle(c);
+        };
+        var app = W.application;
+        if (app && typeof app._lmHudWithoutTilt === 'function')
+            app._lmHudWithoutTilt(run);
+        else
+            run();
     }
     /* The long leaderboard fit (application._lmLbFit) leaves the leaderboard alone while a layout
      * moves it or the minimap: when that changes it fits again at once. It ran only when a size
