@@ -17,6 +17,7 @@
         LM?: {boot?: {initState?: string; requiredFailed?: string}};
         init?: {_lmStubFailed?: boolean};
         lmT?: (key: string, vars?: unknown) => string;
+        _lmEngineBootReady?: boolean;
     }
     const w = window as Window & BootScreenRuntime;
     // Keep the structural check compatible with existing VM fixtures
@@ -226,12 +227,22 @@
         counts.initState = state && state.initState || 'idle';
         counts.menuPresent = !!document.getElementById('main-menu');
         counts.reason = counts.failed ? 'required-resource-failed' : counts.executionFailed ? 'required-script-execution-failed' : bootInitFailed() ? 'initialization-failed' : counts.pending || counts.queued ? 'required-resources-pending' : counts.initState !== 'ready' ? 'initialization-pending' : !counts.menuPresent ? 'menu-missing' : '';
+        if ((counts.reason === 'required-resources-pending' || !stage) && missedLoadsReady(counts)) {
+            if (!stage) counts.stage = 'ready';
+            counts.reason = '';
+        }
         w._lmBootStatus = counts;
         return counts;
     };
+    var missedLoadsReady = function (counts: LmBootStatus): boolean {
+        return (parsed || document.readyState === 'interactive' || document.readyState === 'complete') &&
+            !counts.failed && !counts.executionFailed && !counts.queued && !bootInitFailed() &&
+            counts.loaded === 0 && counts.pending > 0 && counts.initState === 'ready' &&
+            counts.menuPresent && w._lmEngineBootReady === true;
+    };
     var ready = function (counts: LmBootStatus): boolean {
         var state = bootState();
-        return !counts.failed && !counts.executionFailed && !counts.pending && !counts.queued && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
+        return !counts.failed && !counts.executionFailed && (!counts.pending || missedLoadsReady(counts)) && !counts.queued && !bootInitFailed() && !!state && state.initState === 'ready' && counts.menuPresent;
     };
     var showProgress = function (counts: LmBootStatus): void {
         // Never sweep, reset or fabricate progress. The ordered runner is appended after

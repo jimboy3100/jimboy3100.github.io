@@ -1184,7 +1184,13 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                             /* never draw a stale perimeter */
                             this._jellyFrameId ===
                                 drawRender._jellyFrameId);
-                        if (_useDynamicJellyPath) {
+                        var _lmRoundLiquid = !!(_useDynamicJellyPath &&
+                            !this.isVirus &&
+                            this._lmLqRound === drawRender._jellyFrameId &&
+                            !drawRender._lmPxSlots &&
+                            !defaultmapsettings.cellContours);
+                        if (_useDynamicJellyPath &&
+                            !(_lmRoundLiquid && this.points.length >= 24)) {
                             /*
                              * NORMAL CELLS AND VIRUSES USE THE SAME AUTHORITATIVE
                              * JELLY PERIMETER.
@@ -1199,6 +1205,12 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                 jellyPointCount; jellyPointIndex++) {
                                 style.lineTo(jellyXY[jellyPointIndex * 3], jellyXY[jellyPointIndex * 3 + 1]);
                             }
+                        }
+                        else if (_lmRoundLiquid &&
+                            this.points.length >= 24) {
+                            var _lqPathRad = this.maxPointRad > 0 ? this.maxPointRad : y;
+                            style.arc(this.x, this.y, _lqPathRad, 0, this.pi2, false);
+                            style.closePath();
                         }
                         else if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') &&
                             this.isVirus) {
@@ -1705,7 +1717,20 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                      * though those points are no longer the
                                      * current rendered perimeter.
                                      */
-                                    if (_useDynamicJellyPath) {
+                                    if (_useDynamicJellyPath &&
+                                        _lmRoundLiquid &&
+                                        !this.removed &&
+                                        node &&
+                                        node._lmCircle &&
+                                        node.width > 0 &&
+                                        !node._failed) {
+                                        if (typeof drawRender._lmPixiSuffixBarrier === 'function') {
+                                            drawRender._lmPixiSuffixBarrier(this);
+                                        }
+                                        var _lqSkinRad = this.maxPointRad > 0 ? this.maxPointRad : y;
+                                        style.drawImage(node, this.x - _lqSkinRad, this.y - _lqSkinRad, _lqSkinRad * 2, _lqSkinRad * 2);
+                                    }
+                                    else if (_useDynamicJellyPath) {
                                         var lineWidth = Math.max(~~(y / 50), 10);
                                         var jellySkinRadius = this.maxPointRad > 0 ? this.maxPointRad : y;
                                         var jsX = this.x - jellySkinRadius - lineWidth;

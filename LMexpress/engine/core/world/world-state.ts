@@ -2082,6 +2082,7 @@
                 var round = Math.sqrt(2 * Math.PI / (n * sinD));
                 for (i = 0; i < n; i++) buf[i * 3 + 2] = round;
             }
+            cell._lmLqRound = !shaped && !cell.isVirus ? drawRender._jellyFrameId : 0;
             var R = cell.size, x = cell.x, y = cell.y;
             var spike = cell.isVirus ? (defaultSettings.virusSpikesSize || 6) : 0;
             var maxR = 0;
