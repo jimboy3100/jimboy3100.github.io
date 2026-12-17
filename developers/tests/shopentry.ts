@@ -2397,8 +2397,9 @@ async function runRest(): Promise<void> {
             }
         };
         c.window = c;
-        const shop = { style: { display: 'block' }, getAttribute: () => null };
-        const pane = { classList: { contains: () => true } };
+        let ariaHidden: string | null = null, paneActive = true;
+        const shop = { style: { display: 'block' }, getAttribute: () => ariaHidden };
+        const pane = { classList: { contains: () => paneActive } };
         const make = () => {
             const img: ImgMock = { src: '', source: 'fixture.png', getAttribute() { return this.source; }, removeAttribute() { this.source = null; } };
             const grid = {
@@ -2423,7 +2424,21 @@ async function runRest(): Promise<void> {
         check('shop images: closed grid receives no stale image load', closing.stopped && !!third.img.source && c._skinShopImageObserver === null);
         shop.style.display = 'none'; c.LM.shop!.observeSkinShopImages(third.grid);
         check('shop images: hidden shop does not allocate observer', observers.length === 3);
-        shop.style.display = 'block'; c.IntersectionObserver = undefined;
+        shop.style.display = 'block';
+        for (const mode of ['aria-hidden', 'inactive-pane']) {
+            const hidden = make();
+            c.LM.shop!.observeSkinShopImages(hidden.grid);
+            const observing = observers.at(-1)!;
+            if (mode === 'aria-hidden') ariaHidden = 'true';
+            else paneActive = false;
+            observing.fn([{ target: hidden.img, isIntersecting: true }]);
+            const count = observers.length;
+            c.LM.shop!.observeSkinShopImages(hidden.grid);
+            check('shop images: ' + mode + ' stops delivery and prevents observer restart',
+                observing.stopped && !!hidden.img.source && c._skinShopImageObserver === null && observers.length === count);
+            ariaHidden = null; paneActive = true;
+        }
+        c.IntersectionObserver = undefined;
         c.LM.shop!.observeSkinShopImages(third.grid);
         check('shop images: browser without observer retains eager loading', third.img.src === 'fixture.png' && c._skinShopImageObserver === null);
     }
@@ -2664,6 +2679,32 @@ async function runRest(): Promise<void> {
             }
             check('#114 AD: _fetchConfigFallback accepts only a current truthy-gameConfig reply (same object, verified non-enumerable provenance) over ' + fbRuns + ' replies',
                 fbRuns === 32 && !fbBad, fbBad);
+            /* #309: invalid payload and network failure share settlement, not notifications. */
+            const settleFailures: unknown[] = [];
+            for (const kind of ['invalid', 'transport']) for (const mode of ['current', 'stale', 'legacy', 'old-loader']) {
+                const h = mkShop(), states: string[] = [], failed: number[] = [], ready: unknown[] = [];
+                const old = { gameConfig: { previous: true } };
+                h.c.GameConfiguration = old;
+                h.c.MiniclipConfigDestination = LIVE;
+                h.c._isLoadingGameConfig = true;
+                h.shop['_lmSetConfigLoadState'] = (state: string, url: string) => states.push(state + ':' + url);
+                h.shop._lmIsConfigLoadOwner = () => mode !== 'stale';
+                h.shop._lmFailConfigLoad = (o) => { failed.push(o.seq); h.c._isLoadingGameConfig = false; };
+                if (mode === 'old-loader') { delete h.shop._lmFailConfigLoad; delete h.shop._lmIsConfigLoadOwner; }
+                h.shop._fetchConfigFallback!((owner) => ready.push(owner), mode === 'legacy' ? undefined : { seq: 5, url: LIVE });
+                if (kind === 'invalid') h.reqs[0]!.success({ missing: true });
+                else h.reqs[0]!.error(new Error('offline'));
+                const stale = mode === 'stale', owned = mode === 'current';
+                const wantWarns = stale ? [] : kind === 'invalid'
+                    ? ['[Shop] Config URL did not return a GameConfiguration:', 'toast lmx.sd.badConfigUrl']
+                    : ['[Shop] Config fetch failed:'];
+                if (h.c.GameConfiguration !== old || ready.length || h.c._isLoadingGameConfig !== stale ||
+                    !same(failed, owned ? [5] : []) ||
+                    !same(states, stale || owned ? [] : ['failed:' + LIVE]) || !same(h.warns, wantWarns))
+                    settleFailures.push({ kind, mode, failed, states, warns: h.warns, loading: h.c._isLoadingGameConfig });
+            }
+            check('#309 fallback failure settlement: owner, stale, legacy and old-loader paths preserve distinct notifications',
+                settleFailures.length === 0, settleFailures);
             /* (d) shown-config purchase / provenance states: verified only for the exact live URL */
             let provBad: unknown = null, provRuns = 0;
             for (const origin of [LIVE, OLD]) for (const verified of [false, true]) for (const target of [LIVE, OLD]) {
@@ -2702,6 +2743,88 @@ async function runRest(): Promise<void> {
             }
             check('#114 AD: shared GameConfiguration promise adopted only by the current owner with a gameConfig and live / no provenance, else the fallback request over ' + raceRuns + ' states',
                 raceRuns === 16 && !raceBad, raceBad);
+            /* #309: an unavailable fallback module must not strand the request owner. */
+            const missingFallbackFailures: unknown[] = [];
+            for (const route of ['direct', 'invalid', 'rejected']) {
+                const h = mkShop(), states: string[] = [];
+                const fallback = h.shop._fetchConfigFallback!;
+                delete h.shop._fetchConfigFallback;
+                h.shop['_lmSetConfigLoadState'] = (state: string, url: string) => states.push(state + ':' + url);
+                const callbacks: { resolve?: (v: unknown) => void; reject?: (v: unknown) => void } = {};
+                if (route !== 'direct') h.c.LMGameConfigurationReady = {
+                    then(f: (v: unknown) => void) {
+                        callbacks.resolve = f;
+                        return { catch(fn: (v: unknown) => void) { callbacks.reject = fn; } };
+                    }
+                };
+                h.c.MiniclipConfigDestination = LIVE;
+                h.shop.LoadGameConfiguration!();
+                if (route === 'invalid') callbacks.resolve!({ missing: true });
+                if (route === 'rejected') callbacks.reject!(new Error('shared request failed'));
+                const settled = !h.c._isLoadingGameConfig && h.reqs.length === 0 &&
+                    h.c.GameConfiguration === null && same(states, ['loading:' + LIVE, 'failed:' + LIVE]);
+                h.shop._fetchConfigFallback = fallback;
+                h.shop.LoadGameConfiguration!();
+                const retried = h.c._isLoadingGameConfig && h.reqs.length === 1 && h.reqs[0]!.url === LIVE;
+                const cfg = { gameConfig: { retry: true } };
+                h.reqs[0]?.success(cfg);
+                if (!settled || !retried || h.c._isLoadingGameConfig || h.c.GameConfiguration !== cfg ||
+                    !same(states, ['loading:' + LIVE, 'failed:' + LIVE, 'loading:' + LIVE, 'loaded:' + LIVE]))
+                    missingFallbackFailures.push({ route, settled, retried, states });
+            }
+            check('#309 configuration owner settles all three missing-fallback paths and retries successfully',
+                missingFallbackFailures.length === 0, missingFallbackFailures);
+            const staleFallback = mkShop(), staleStates: string[] = [];
+            const pending: Array<(v: unknown) => void> = [];
+            delete staleFallback.shop._fetchConfigFallback;
+            staleFallback.shop['_lmSetConfigLoadState'] = (state: string, url: string) => staleStates.push(state + ':' + url);
+            staleFallback.c.LMGameConfigurationReady = { then(f: (v: unknown) => void) { pending.push(f); return { catch() {} }; } };
+            staleFallback.c.MiniclipConfigDestination = LIVE;
+            staleFallback.shop.LoadGameConfiguration!();
+            staleFallback.c.MiniclipConfigDestination = OLD;
+            staleFallback.c._lmShopConfigUrlChosen = true;
+            staleFallback.shop.LoadGameConfiguration!();
+            pending[0]!({ missing: true });
+            check('#309 late shared reply cannot settle a newer request after fallback is unavailable',
+                same(staleStates, ['loading:' + LIVE, 'loading:' + OLD, 'failed:' + OLD]) && !staleFallback.c._isLoadingGameConfig,
+                staleStates);
+            /* #309: an exception after successful acquisition must not start a fallback. */
+            const callbackFaults: unknown[] = [];
+            for (const route of ['valid', 'invalid', 'rejected']) for (const available of [false, true]) for (const stale of [false, true]) {
+                const h = mkShop(), states: string[] = [];
+                if (!available) delete h.shop._fetchConfigFallback;
+                h.shop['_lmSetConfigLoadState'] = (state: string, url: string) => states.push(state + ':' + url);
+                h.shop['populateSD'] = () => { throw new Error('fixture ready callback'); };
+                const cfg = { gameConfig: { shared: true } };
+                let resolveShared!: (v: unknown) => void, rejectShared!: (reason: unknown) => void;
+                h.c.LMGameConfigurationReady = new Promise<unknown>((resolve, reject) => {
+                    resolveShared = resolve; rejectShared = reject;
+                });
+                h.c.MiniclipConfigDestination = LIVE;
+                h.shop.LoadGameConfiguration!();
+                if (stale) {
+                    h.c.MiniclipConfigDestination = OLD;
+                    h.c._lmShopConfigUrlChosen = true;
+                    h.shop.LoadGameConfiguration!();
+                }
+                if (route === 'valid') resolveShared(cfg);
+                else if (route === 'invalid') resolveShared({ missing: true });
+                else rejectShared(new Error('shared failure'));
+                await new Promise<void>((resolve) => setImmediate(resolve));
+                const accepted = !stale && route === 'valid', pendingFallback = available && !accepted;
+                const target = stale ? OLD : LIVE, wantStates = ['loading:' + LIVE];
+                if (stale) wantStates.push('loading:' + OLD);
+                if (accepted) wantStates.push('loaded:' + LIVE);
+                else if (!pendingFallback) wantStates.push('failed:' + target);
+                const wantWarns = stale ? [] : accepted ? ['[Shop] Config ready callback failed:']
+                    : route === 'rejected' ? ['[Shop] Shared config promise failed:'] : [];
+                if (h.c.GameConfiguration !== (accepted ? cfg : null) || h.c._isLoadingGameConfig !== pendingFallback ||
+                    !same(h.reqs.map((r) => r.url), pendingFallback ? [target] : []) ||
+                    !same(states, wantStates) || !same(h.warns, wantWarns))
+                    callbackFaults.push({ route, available, stale, states, warns: h.warns, reqs: h.reqs.map((r) => r.url) });
+            }
+            check('#309 configuration ready callback exception does not re-fetch or fail a loaded catalogue',
+                callbackFaults.length === 0, callbackFaults);
             /* (f) _initGameConfigSections: canonical references, legacy projections, failure and retry */
             type InitWant = { free: unknown; freeMap: unknown; spines: unknown; ok: boolean };
             const U = 'undefined';
@@ -8482,11 +8605,12 @@ async function runRest(): Promise<void> {
             console, $: jq, setTimeout: add, setInterval: add, clearTimeout: (id: number) => { live.delete(id); }, clearInterval: (id: number) => { live.delete(id); },
             document: { activeElement: null, body: {}, getElementById: (id: string) => (id === 'specialShopModal' ? modal : id === 'lm-special-deals-btn' ? { focus() { } } : null) },
             LM: { shop: { stopSkinGridImages() { }, stopLibrarySearch() { } } },
-            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; }
+            _lmStartPromoRefresh: () => { promo++; }, _lmStopPromoRefresh: () => { promo = 0; },
+            _fixtureShopRefresh: () => { }
         };
         sc['window'] = sc;
         vm.createContext(sc);
-        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { }\n' +
+        vm.runInContext('var configPopulateTimer = 0; function injectShopStyles() { } function _theme() { return {}; } function updateShopLoginState() { window._fixtureShopRefresh(); }\n' +
             ['/stopShopViewWork', '/populateShopConfigChoices', '/hideSkinColorPicker', '/closeSpecialShopModal', '/SpecialDeals'].map((n) => ms.symbol(n)).join('\n') + '\n' +
             as.symbol('/startShopLoginSync') + '\nwindow.startShopLoginSync = startShopLoginSync;', sc, { filename: 'shop-modal.js#lifecycle' });
         const seen: string[] = [];
@@ -8500,6 +8624,30 @@ async function runRest(): Promise<void> {
         }
         check('#253 A2-V03 Special Deals window lifecycle (shop-modal.js SpecialDeals / closeSpecialShopModal, shop-auth-state.js startShopLoginSync): 3 cycles: each close ends the configuration wait, the login check and the promo refresh; nothing runs after',
             seen.every((s, i) => s === (i % 2 ? '0/0/none' : '2/1/')) && ran === 0, { seen, ran });
+        /* #309 SHOP-12: an inner start owns the timer even when a refresh reopens the same modal. */
+        const leaked: unknown[] = [];
+        for (const mode of ['normal', 'reenter', 'close-reopen', 'close']) {
+            modal.style.display = '';
+            let refreshes = 0;
+            sc['_fixtureShopRefresh'] = () => {
+                if (++refreshes !== 1 || mode === 'normal') return;
+                if (mode === 'close' || mode === 'close-reopen') vm.runInContext('closeSpecialShopModal()', sc);
+                if (mode === 'close-reopen') modal.style.display = '';
+                if (mode !== 'close') vm.runInContext('startShopLoginSync()', sc);
+            };
+            vm.runInContext('startShopLoginSync()', sc);
+            const expected = mode === 'close' ? 0 : 1;
+            const owner = sc['_shopLoginCheckInterval'] as number | null;
+            const size = live.size, owned = expected ? live.has(owner!) : !owner;
+            const callbacks = Array.from(live.values());
+            vm.runInContext('closeSpecialShopModal()', sc);
+            const afterClose = live.size, beforeRefreshes = refreshes;
+            callbacks.forEach((f) => f());
+            if (size !== expected || !owned || afterClose !== 0 || refreshes !== beforeRefreshes)
+                leaked.push({ mode, size, owned, afterClose, refreshes, beforeRefreshes });
+            live.clear(); /* isolate subsequent cases even when the baseline leaks */
+        }
+        check('#309 SHOP-12: reentrant login refresh preserves exactly one timer and close releases it', leaked.length === 0, leaked);
     }
 
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

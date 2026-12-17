@@ -5466,6 +5466,47 @@ groups.on() && (function foundationPacketReadiness(): void {
     }
 })();
 
+/* #309 A2-07: the real flush must consume its carry before reentrant worldFlush callbacks. */
+groups.on() && (() => {
+    for (const outer of ['keep', 'move', '']) {
+        for (const next of ['plain', 'packet', 'keep', 'move', '', 'none', 'throw']) {
+            const trace: string[] = [];
+            const noop = (): void => { };
+            const conn: Record<string, unknown> = {
+                _connectSeq: 1, socket: {}, connectionIntegrity: false,
+                _lmWorldReset(kind: string) { trace.push(conn['_connectSeq'] + ':world:' + kind); conn['indexedCells'] = {}; },
+                flushSpecsData(carry: string) { trace.push(conn['_connectSeq'] + ':specs:' + carry); }
+            };
+            let entered = false, thrown = false;
+            const w = { legendmod: conn, _lmHooks: { emit(n: string) {
+                if (n !== 'worldFlush' || entered || next === 'none') return;
+                entered = true;
+                if (next === 'throw') throw new Error('listener failure');
+                Object.assign(conn, { _connectSeq: 2, socket: {} });
+                if (next === 'plain') host.flushCellsData.call(conn);
+                else if (next === 'packet') host.flushCellsData.call(conn, false);
+                else host._lmFlushConnection.call(conn, next);
+            } } };
+            const make = new Function('LM', 'drawRender', 'ogario', 'lmMbPlayers', 'lmSetMbUnit', 'lmTimeAlive', 'spects', 'window', '_lmFoodBox',
+                'return ({' + srcAst.members('LM/flushCellsData') + ',\n' + srcAst.members('LM/_lmFlushConnection') + '});') as (...a: unknown[]) => {
+                    flushCellsData(this: unknown, keep?: boolean): void; _lmFlushConnection(this: unknown, carry: string): void
+                };
+            const host = make(conn, {}, {}, { selectPlayer: noop }, noop, noop, [], w, undefined);
+            Object.assign(conn, host);
+            try { host._lmFlushConnection.call(conn, outer); } catch (e) { thrown = e instanceof Error && e.message === 'listener failure'; }
+            const expected = ['1:world:' + (outer === 'keep' ? 'main-lost' : 'connection')];
+            if (next === 'none') expected.push('1:specs:' + outer);
+            else if (next === 'packet') expected.push('2:world:connection-keep-spect');
+            else if (next !== 'throw') {
+                const carry = next === 'plain' ? '' : next;
+                expected.push('2:world:' + (carry === 'keep' ? 'main-lost' : 'connection'), '2:specs:' + carry);
+            }
+            check('#309 A2-07: carry is local to the owning flush (' + outer + ' -> ' + next + ')',
+                trace.join() === expected.join() && conn['_lmMbCarry'] === '' && thrown === (next === 'throw'), trace.join());
+        }
+    }
+})();
+
 /* #146 RA-01-01/02: real flush continuation and real connect/link reset, with synchronous replacement. */
 groups.on() && (() => {
     for (const packet of [true, false]) {
@@ -19145,9 +19186,9 @@ groups.on() && (function matchCardFailure(): void {
         set: (t, k, v) => { t[k] = v; return true; }
     });
     type Card = (cb: (blob: unknown) => void) => void;
-    const make = (canvas: Record<string, unknown>): Card => (new Function('document', 'window', 'console', 'lmT', 'u', 'mc', 'fmtMass', 'fmtTime',
+    const make = (canvas: Record<string, unknown>): Card => (new Function('document', 'window', 'console', 'lmT', 'u', 'mc', 'fmtMass', 'fmtTime', 'brResult',
         code + '\nreturn _lmRenderMatchCard;') as (...a: unknown[]) => Card)(
-        { createElement: () => canvas }, { lmT: (k: string) => k }, { warn: noop }, (k: string) => k, { highestMass: 10 }, '#01d9cc', String, String);
+        { createElement: () => canvas }, { lmT: (k: string) => k }, { warn: noop }, (k: string) => k, { highestMass: 10 }, '#01d9cc', String, String, false);
     const run = (canvas: Record<string, unknown>): { threw: string, calls: unknown[] } => {
         const calls: unknown[] = [];
         let threw = '';

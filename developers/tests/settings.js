@@ -8288,6 +8288,32 @@ if (groups.on()) {
     const secondaryUntouched = banner.style['display'] === 'flex' && arena.battleRoyalePhase === shrinking;
     arena._lmProtoArenaPhase(missing);
     check('#311 R04: actual decoded null phase clears main owner and banner; secondary cannot clear main', missing === null && visibleBefore && secondaryUntouched && hidden() && arena.battleRoyalePhase === null);
+    /* #311 R05: the existing complete ranking result retires the phase banner. */
+    ctx['TextDecoder'] = TextDecoder;
+    ctx['Premadeletter123'] = 'LM';
+    ctx['application'] = { escapeHTML: (v) => v };
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/world/packet-dispatcher.js'), ctx);
+    const makeBr = () => ({ joined: true, started: true, countdown: true, playerRank: 0, rank: [] });
+    const main = arena;
+    main.battleRoyale = makeBr();
+    const notices = [];
+    main._lmUiNotice = (_kind, message) => { notices.push(message); };
+    const result = new DataView(new ArrayBuffer(17));
+    result.setUint8(0, 180);
+    result.setUint32(1, 2, true);
+    result.setUint16(9, 1, true);
+    result.setUint8(11, 65);
+    result.setUint8(12, 0);
+    result.setUint32(13, 1, true);
+    arena._lmProtoArenaPhase(shrinking);
+    main._lmOp180(new DataView(result.buffer, 0, 16));
+    const truncatedKeepsPhase = main.battleRoyale.started && main.battleRoyalePhase === shrinking && banner.style['display'] === 'flex' && notices.length === 0;
+    const secondary = Object.assign(Object.create(main), { battleRoyale: makeBr(), _lmUiNotice() { } });
+    secondary._lmOp180(result);
+    const secondaryKeepsPhase = main.battleRoyale.started && main.battleRoyalePhase === shrinking && banner.style['display'] === 'flex';
+    main._lmOp180(result);
+    check('#311 R05: complete official result clears phase, preserves received ranks; truncated and secondary results do not clear main', truncatedKeepsPhase && secondaryKeepsPhase && hidden() && main.battleRoyalePhase === null && !main.battleRoyale.started &&
+        main.battleRoyale.playerRank === 2 && main.battleRoyale.rank[0]?.place === 1 && main.battleRoyale.rank[0]?.name === 'A' && notices.length === 1);
 }
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
  * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its

@@ -2585,6 +2585,11 @@
             if (this === window.legendmod)
                 window._lmLive?.competitionBR?.(this, 'result', brOwnRank);
             this.battleRoyale.rank = brRanks;
+            /* #311: a complete official match result ends the displayed arena phase. */
+            if (this === window.legendmod && this.serverType === 'agario' && !this.isLegendWorld &&
+                this.gameMode === ':battleroyale' && this.battleRoyalePhase && typeof this._lmProtoArenaPhase === 'function') {
+                this._lmProtoArenaPhase(null);
+            }
             /** @type {string | null} */
             var temp = '<b>[' + Premadeletter123 + ']:</b> <b class="main-color">' + lmT('game2.brRanks') + '</b>';
             for (var i = 0; i < this.battleRoyale.rank.length; i++) {

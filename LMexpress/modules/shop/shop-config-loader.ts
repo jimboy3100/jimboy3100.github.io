@@ -135,6 +135,16 @@
             }
         }
 
+        /* Every fallback path settles its request, even if the optional script failed to load. */
+        function startFallback(owner: LmConfigLoadOwner): void {
+            if (!_lmIsConfigLoadOwner(owner)) return;
+            if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
+                LM.shop._fetchConfigFallback(_onConfigReady, owner);
+            } else {
+                _lmFailConfigLoad(owner);
+            }
+        }
+
         /*
          * Follow agar.io's latest live version unless the user picked a library
          * version or URL; update destination even if an older fetch is in flight.
@@ -261,31 +271,30 @@
                             _onConfigReady(reqOwner);
                         } else {
                             if (_rejectedPromises) _rejectedPromises.add(promiseMeta);
-                            if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
-                                LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
-                            }
+                            startFallback(reqOwner);
                         }
                     })
                     .catch(/** @param {unknown} error */ function(error: unknown) {
                         if (!_lmIsConfigLoadOwner(reqOwner)) return;
+                        // The catalogue is already published; a later UI failure is not an acquisition failure.
+                        if (_inFlightOwner !== reqOwner) {
+                            console.warn('[Shop] Config ready callback failed:', error);
+                            return;
+                        }
                         if (_rejectedPromises) _rejectedPromises.add(promiseMeta);
                         console.warn(
                             '[Shop] Shared config promise failed:',
                             error
                         );
 
-                        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
-                            LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
-                        }
+                        startFallback(reqOwner);
                     });
 
                 return;
             }
         }
 
-        if (LM.shop && typeof LM.shop._fetchConfigFallback === 'function') {
-            LM.shop._fetchConfigFallback(_onConfigReady, reqOwner);
-        }
+        startFallback(reqOwner);
     }
 
     /* ── registration ── */
