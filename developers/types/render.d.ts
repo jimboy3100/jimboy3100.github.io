@@ -169,7 +169,7 @@ interface LmFxDrawContext extends LmFxPathContext {
     _gradColor(g: LmFxGradient): number[] | null;
     _radColor(g: LmFxGradient): number[] | null;
     _rdisc(x: number, y: number, r: number, c: number[], a: number): void;
-    _disc(x: number, y: number, r: number, c: number[], a: number): void;
+    _disc(x: number, y: number, r: number, c: number[], a: number, sphere?: boolean): void;
     _sdisc(x: number, y: number, r: number, c: number[], a: number, blur: number, lin: LmFxGradient | null): void;
     _fan(s: LmFxSubpath, c: number[], a: number): void;
     _rectPaint(x: number, y: number, w: number, h: number, stroke: boolean): void;
@@ -283,7 +283,7 @@ type LmGhostMaskState = LmGhostRasterState | LmGhostGpuState;
 interface LmFxGhostState extends LmPixiState {
     fx?: LmFxRuntimeLayer[] | null;
     fxQuad?: LmPixiWorldBuffer<Float32Array> | null;
-    fxProg?: Record<LmPixiFxKind, LmPixiWorldProgram> | null;
+    fxProg?: Record<Exclude<LmPixiFxKind, 'sphere'>, LmPixiWorldProgram> | null;
     fxView?: unknown;
     fxViewF?: unknown;
     renderer: LmPixiInitRenderer | null;
@@ -1026,7 +1026,7 @@ interface LmPixiOrderedState extends LmPixiShadowParams {
 /* Typed FX buffer ownership, independent of the legacy drawing context.
  * The mesh, its private buffers, and the camera uniform groups share the
  * renderer lifetime; an indexed batch additionally owns its index array. */
-type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow' | 'bstrip';
+type LmPixiFxKind = 'line' | 'gline' | 'ring' | 'disc' | 'sphere' | 'sdisc' | 'tri' | 'bub' | 'ann' | 'danger' | 'bglow' | 'bstrip';
 interface LmPixiFxCamera { x: number; y: number; scale: number; w: number; h: number; cw: number }
 interface LmPixiFxLineUniforms {
     u_halfLineWidth: number; u_dashed: number; u_dashLength: number; u_gapLength: number; u_lmHw: number;
@@ -1046,7 +1046,7 @@ interface LmPixiFxBatchLayer {
 }
 interface LmPixiFxBatchState {
     fxQuad: LmPixiWorldBuffer<Float32Array>;
-    fxProg: Record<LmPixiFxKind, LmPixiWorldProgram>;
+    fxProg: Record<Exclude<LmPixiFxKind, 'sphere'>, LmPixiWorldProgram>;
     fxView: LmPixiWorldUniformGroup<LmPixiWorldView>;
     fxViewF: LmPixiWorldUniformGroup<LmPixiWorldView>;
     fxDisc: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;

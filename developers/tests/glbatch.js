@@ -6804,11 +6804,15 @@ function removedBodyChecks(check) {
     const defaults = new Function('return ' + NEW.defaults)();
     const make = new Function('return ' + NEW.factory)();
     const ms = Object.assign({}, defaults.defaultmapsettings, { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false,
-        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false });
+        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false, graphics3d: false });
     const LM = { play: false, playerCellsMulti: [], gameMode: ':ffa', showCustomSkins: false };
     const win = { legendmod: LM, navigator: {} };
     const R = make({ window: win, LM: LM, application: {}, defaultSettings: defaults.defaultSettings, defaultmapsettings: ms, ogarcopythelb: {}, ogario: {} });
     const discs = [], placed = [], made = [], reserved = [];
+    const sphereModes = [];
+    const linkedProgram = {};
+    let linked = true;
+    R._lm3dFoodProg = () => ms.graphics3d && linked ? linkedProgram : null;
     let ctx = null;
     R._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1 };
     R.canvasWidth = 1600;
@@ -6841,7 +6845,7 @@ function removedBodyChecks(check) {
             _lmRemovedTintRgba: (v) => v, _lmRemovedTintOk: () => true, _lmRemovedTintSprite: () => undefined,
             _tx: (x) => x, _ty: (_x, y) => y, _k: () => 1, _close: () => undefined,
             _lmRemovedShadow: () => undefined,
-            _disc: (x, y, rr, col, a) => { discs.push([x, y, rr, a, col[0]]); },
+            _disc: (x, y, rr, col, a, sphere) => { discs.push([x, y, rr, a, col[0]]); sphereModes.push(!!sphere); },
             _placeSprite: (...a) => { placed.push(a); }
         };
         const drawn = !!planned && body.call(painter, 0, 0, r, '#ff3030', false, c);
@@ -6849,6 +6853,17 @@ function removedBodyChecks(check) {
             Object.keys(R.cellsColored).length === 0 && !(looks && looks.has(c)) &&
             discs.length === 1 && discs[0][2] === r && discs[0][3] === 0.5 && discs[0][4] === 1;
         check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok, JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
+        sphereModes.length = 0;
+        ms.graphics3d = true;
+        linked = true;
+        const lit = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        const band = body.call(painter, 0, 0, r, '#ff3030', false);
+        linked = false;
+        const pending = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        linked = true;
+        ms.graphics3d = false;
+        const classic = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        check('removed circular body uses linked spherical shader only for physical bodies (#252) ' + r, lit && band && pending && classic && sphereModes.join() === 'true,false,false,false', JSON.stringify(sphereModes));
     }
     made.length = 0;
     reserved.length = 0;

@@ -2121,7 +2121,7 @@
             return S.list;
         },
         /* instance (or vertex) floats per kind of the batches below */
-        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
+        _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sphere: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
         /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
         _lmPixiFxMesh(P, kind, depth) {
             var X = window.PIXI as LmPixiApi, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
@@ -2135,7 +2135,7 @@
                 res['lmLine'] = u;
             } else if (kind === 'ring') {
                 attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_inner: at(12, 'float32'), a_color: at(16, 'float32x4'), a_z: at(32, 'float32') };
-            } else if (kind === 'disc') {
+            } else if (kind === 'disc' || kind === 'sphere') {
                 attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_color: at(12, 'float32x4') };
                 res = { lmDisc: P.fxDisc };
             } else if (kind === 'sdisc') {
@@ -2175,7 +2175,9 @@
             }
             var geom = new X.Geometry(ib ? { attributes: attrs, indexBuffer: ib, topology: 'triangle-list' } : { attributes: attrs, topology: 'triangle-strip' });
             if (!ib) geom.instanceCount = 0;
-            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.fxProg[kind], resources: res }) });
+            // The sphere batch shares the food variant program and its existing lifecycle.
+            var program = kind === 'sphere' ? this._lm3dFoodProg(P as unknown as LmPixiWorldState) || P.fxProg.disc : P.fxProg[kind];
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: program, resources: res }) });
             /* every program writes straight (non-premultiplied) colour: the Canvas2D blend */
             m.blendMode = 'normal-npm';
             var s = X.State.for2d();

@@ -291,8 +291,8 @@
                 d[o + 11] = this._gradA0; d[o + 12] = this._gradA1;
                 b.n++;
             };
-            LP._disc = function (this: LmFxDrawContext, x: number, y: number, r: number, c: number[], a: number): void {
-                var b = this._b('disc', 0), d = this._room(b, 1), o = b.n * 7;
+            LP._disc = function (this: LmFxDrawContext, x: number, y: number, r: number, c: number[], a: number, sphere?: boolean): void {
+                var b = this._b(sphere ? 'sphere' : 'disc', 0), d = this._room(b, 1), o = b.n * 7;
                 d[o] = x; d[o + 1] = y; d[o + 2] = r;
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
                 b.n++;
@@ -743,7 +743,7 @@
                 /* No body raster or cell lookup: the old band is a direct circle fill. */
                 return this._lmRemovedBody(x, y, r, color, false);
             };
-            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean): boolean {
+            LP._lmRemovedBody = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, fallbackGradient: boolean, cell?: LmCell): boolean {
                 if (fallbackGradient || this._clip ||
                     this.globalCompositeOperation !== 'source-over') return false;
                 if ((this.shadowBlur || this.shadowOffsetX || this.shadowOffsetY) && !this._removedShadow) return false;
@@ -757,7 +757,9 @@
                  * physical pixels): its edge one physical pixel wide (u_px), no disc bitmap */
                 if (a > 0) {
                     this._lmRemovedShadow(wx, wy, wr, a);
-                    this._disc(wx, wy, wr, c, a);
+                    // Physical bodies use the existing linked 3D pellet program; bands stay flat.
+                    var P = R0._lmPixi;
+                    this._disc(wx, wy, wr, c, a, !!(cell && P && R0._lm3dFoodProg(P as unknown as LmPixiWorldState)));
                 }
                 return true;
             };
