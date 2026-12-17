@@ -20511,8 +20511,9 @@ groups.on() && (function teamboardIdentity() {
     const shared = map(two('https://s.example/a.png', 'https://s.example/a.png'));
     const skinsGot = [skinFor(ab, 'X'), skinFor(ba, 'X'), skinFor(ab, 'X', true), skinFor(shared, 'X'), skinFor(shared, 'X', true)];
     check('#146 LM-TEAM-02: two teammates of one nick with different skins get neither (exact and loose, any order); a skin they share stays', skinsGot[0] === null && skinsGot[1] === null && skinsGot[2] === null && skinsGot[3] === 'https://s.example/a.png' && skinsGot[4] === 'https://s.example/a.png', JSON.stringify(skinsGot));
-    /* RA-13-02: actual shared renderer lookup, not a second implementation. The relay's
-     * name aliases cannot mask an independently resolved explicit game identity. */
+    /* Custom skins win over agar.io server skins when customSkins is enabled, while normalised
+     * gameSkin evidence selects a matching teammate first and ambiguous same-nick rows fall back
+     * to the explicit server skin; customSkins:false and name-only fallback stay intact. */
     const skinA = 'https://s.example/game-a.png', skinB = 'https://s.example/game-b.png';
     const relaySkin = 'https://s.example/relay.png', ownSkin = 'https://s.example/own.png';
     const lookup = app;
@@ -20528,7 +20529,9 @@ groups.on() && (function teamboardIdentity() {
     const get = (id, color = '#ff0000', own = false) => lookup.customSkinKey('X', color, id, !id, own);
     g['_lmTeamSkins'] = map([{ ...row, gameSkin: '' }]);
     const generic = [get('%a'), get('%b'), get(null)];
-    g['_lmTeamSkins'] = map([row]);
+    g['_lmTeamSkins'] = map([{ ...row, gameSkin: 'a' }]);
+    const skinForId = g['lmTeamSkinFor'];
+    const normGameSkin = skinForId(g['_lmTeamSkins'], 'X', false, undefined, 'skin_a', '#ff0000');
     const matched = [get('%a'), get('%b'), get('%a', '#00ff00'), get(ownSkin, '#ff0000', true)];
     g['_lmTeamSkins'] = map([{ ...row, skin: '', skinURL: relaySkin }]);
     const derivedOnly = get('%a');
@@ -20538,12 +20541,12 @@ groups.on() && (function teamboardIdentity() {
     settings['customSkins'] = false;
     const vanillaOnly = get('%a');
     settings['customSkins'] = true;
-    check('RA-13-02: explicit game IDs win over generic aliases; only matching unambiguous relay evidence may override; own URL and name-only behavior stay', generic.join() === [skinA, skinB, relaySkin].join() && matched.join() === [relaySkin, skinB, skinA, ownSkin].join() && ambiguous === skinA && derivedOnly === skinA && vanillaOnly === skinA, JSON.stringify({ generic, matched, ambiguous, derivedOnly, vanillaOnly }));
+    check('RA-13-02: custom skins win over server/vanilla skins when enabled; normalised gameSkin matches teammate rows; ambiguous same-nick rows and customSkins:false fall back to server skin', generic.join() === [relaySkin, relaySkin, relaySkin].join() && matched.join() === [relaySkin, relaySkin, relaySkin, ownSkin].join() && normGameSkin === relaySkin && ambiguous === skinA && derivedOnly === relaySkin && vanillaOnly === skinA, JSON.stringify({ generic, matched, normGameSkin, ambiguous, derivedOnly, vanillaOnly }));
     lookup.top5 = [row];
     g['_lmTeamSkins'] = map(lookup.top5);
     const liveMap = lookup.customSkinsMap, liveCache = lookup.customSkinsCache;
     lookup.flushPartyData();
-    const relayReset = !g['_lmTeamSkins'] && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === skinA;
+    const relayReset = !g['_lmTeamSkins'] && lookup.top5.length === 0 && lookup.customSkinsMap === liveMap && lookup.customSkinsCache === liveCache && get('%a') === relaySkin;
     lookup.top5 = [row];
     g['_lmTeamSkins'] = map(lookup.top5);
     lookup.flushSkinsMap();

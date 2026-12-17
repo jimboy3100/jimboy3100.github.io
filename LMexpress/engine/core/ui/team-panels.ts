@@ -58,7 +58,8 @@ function lmTeamSkinFor(team: LmTeamSkins | null | undefined, nick: string, loose
     if (!team || !nick) return null;
     if (skinId) {
         var evidence = !loose && team.gameExact && team.gameExact.get(nick);
-        return evidence && evidence.skinId === skinId && evidence.color === color ? evidence.url : null;
+        if (!evidence || evidence.color !== color) return null;
+        return evidence.skinId.replace(/^%?(?:skin_)?/i, '').toLowerCase() === skinId.replace(/^%?(?:skin_)?/i, '').toLowerCase() ? evidence.url : null;
     }
     if (!loose) return team.exact.get(nick) || null;
     if (!team.loose.size) return null;

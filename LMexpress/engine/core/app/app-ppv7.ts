@@ -1487,7 +1487,8 @@
             if (typeof lmSessionType === 'function' && lmSessionType() === 'replay') return;
             if (LM.isLegendWorld || !this.isSocketOpen() || !this.playerID) return;
             var rawSkin = typeof window.UserVanillaSkin === 'string' && window.UserVanillaSkin && window.UserVanillaSkin !== 'empty' ? window.UserVanillaSkin : '';
-            var pSkin = rawSkin && rawSkin.indexOf('custom') < 0 ? rawSkin.slice(0, 255) : '';
+            var customIdMatch = rawSkin ? /\/live\/custom_skins\/(skin_custom_[A-Za-z0-9_-]+)\.png(?:[?#]|$)/i.exec(rawSkin) : null;
+            var pSkin = customIdMatch ? customIdMatch[1]! : (rawSkin && rawSkin.indexOf('custom') < 0 ? rawSkin.slice(0, 255) : '');
             var lastSkinUnit = pSkin.charCodeAt(pSkin.length - 1);
             if (lastSkinUnit >= 0xD800 && lastSkinUnit <= 0xDBFF) pSkin = pSkin.slice(0, -1);
             /* REL-09 / REL-10: do not skip empty pSkin when previously sent (explicit clear on removal/custom-skin switch),

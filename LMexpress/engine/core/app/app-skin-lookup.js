@@ -647,6 +647,10 @@
         _lmLkOk(u) {
             if (!u)
                 return null;
+            if (typeof window !== 'undefined' && window._lmBlankSkins && window._lmBlankSkins[u]) {
+                this._lmLkPassed = true;
+                return null;
+            }
             if (this._lmLkVid === false && this._lmSkinIsVideo(u)) {
                 this._lmLkPassed = true;
                 return null;
@@ -778,9 +782,12 @@
             /* a skin id whose Legend Mod skin was passed over (Custom skins off, a video with Video skins
              * off) keeps _lmLkPassed, so the name's own agar.io skin still shows (#270 VIS-R07); an id that
              * resolved to an agar.io skin (serverSkinUrl) wins and allows no name skin (allowNameVanilla) */
-            /* A remote cell's explicit game skin is authoritative over generic relay/name aliases.
-             * A deliberate teammate override needs an exact, unambiguous matching game identity;
-             * our own profile URL remains first. Name-only cells retain the existing fallback. */
+            /* Our own profile URL and an unambiguous exact teammate override win first; custom
+             * skins (party, team list, name/clean-nick aliases) still take priority over agar.io
+             * server/vanilla skins when customSkins is enabled, while vanilla name fallbacks stay
+             * gated by allowNameVanilla so they never override an explicit server skin. When two
+             * teammates share a nick with different skins (LM-TEAM-02), bare nick aliases stay
+             * disabled unless a cell has an exact match. */
             var identifiedTeamUrl = useC && !own && serverSkinUrl ?
                 this._lmLkOk(this.teamSkinUrl(nick, false, skinKey, color ? hexColor : null)) : null;
             var allowNameVanilla = useV && !serverSkinUrl;
@@ -789,9 +796,11 @@
              * for both and could switch skin whenever a frame changed renderer). */
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
                 (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
-            var skinUrl = ownUrl || identifiedTeamUrl || (!own && serverSkinUrl) ||
+            var teamAmbig = !!(useC && !own && typeof window !== 'undefined' && window._lmTeamSkins &&
+                window._lmTeamSkins.exact && window._lmTeamSkins.exact.has(nick) && !window._lmTeamSkins.exact.get(nick));
+            var skinUrl = ownUrl || identifiedTeamUrl ||
                 partyUrl || (useC ? this._lmLkOk(this.teamSkinUrl(nick)) : null) ||
-                (nick ? (this._lmSkinAt(nick, useC, allowNameVanilla) ||
+                (!teamAmbig && nick ? (this._lmSkinAt(nick, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.n0, useC, allowNameVanilla) ||
                     (cleanNick ? (this._lmSkinAt(cleanNick, useC, allowNameVanilla) ||

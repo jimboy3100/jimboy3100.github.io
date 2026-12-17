@@ -4201,6 +4201,32 @@ async function runRest(): Promise<void> {
                         r09.join() === [dogeUrl, dogeUrl].join() &&
                         r08[0] === undefined && r08[1] === remote && r08[2] === remote,
                         { r01, grFlag, r04, r13, r05, r09, r08 });
+                    /* Remote custom skins (customSkinsMap nick, cleanNick, Party nick+color) win over
+                     * vanilla skins (%doge, %turkey) when customSkins is enabled, while unusable custom
+                     * skins (blank, video with videoSkins:false, customSkins:false) keep vanilla fallback. */
+                    {
+                        const prevMode = (world as unknown as { gameMode: string }).gameMode;
+                        const blanks = (sCtx['_lmBlankSkins'] || (sCtx['_lmBlankSkins'] = {})) as Record<string, number>;
+                        const remUrl = 'https://i.imgur.com/remCustom.png';
+                        const ptyUrl = 'https://i.imgur.com/ptyCustom.png';
+                        wApp.cacheCustomSkin('[CLAN] RemUser', '#112233', remUrl);
+                        ms['customSkins'] = true; ms['vanillaSkins'] = true; ms['videoSkins'] = false;
+                        const remWins = a6.customSkinKey('[CLAN] RemUser', '#112233', '%doge', false, false);
+                        const remCleanWins = a6.customSkinKey('[TAG] RemUser', '#445566', '%turkey', false, false);
+                        blanks[remUrl] = 1;
+                        const blankFallback = a6.customSkinKey('[CLAN] RemUser', '#112233', '%doge', false, false);
+                        delete blanks[remUrl];
+                        (world as unknown as { gameMode: string }).gameMode = ':party';
+                        wApp.cacheCustomSkin('PtyUser', '#aa00bb', ptyUrl);
+                        const partyWins = a6.customSkinKey('PtyUser', '#aa00bb', '%turkey', false, false);
+                        ms['customSkins'] = false;
+                        const customOffFallback = a6.customSkinKey('PtyUser', '#aa00bb', '%turkey', false, false);
+                        ms['customSkins'] = true;
+                        (world as unknown as { gameMode: string }).gameMode = prevMode;
+                        check('custom-over-vanilla: remote customSkinsMap/cleanNick/Party custom skins override vanilla cell skins when enabled; unusable or disabled custom skins fall back to vanilla',
+                            remWins === remUrl && remCleanWins === remUrl && blankFallback === dogeUrl && partyWins === ptyUrl && customOffFallback === turkeyUrl,
+                            { remWins, remCleanWins, blankFallback, partyWins, customOffFallback });
+                    }
                 }
                 ms['customSkins'] = true; ms['vanillaSkins'] = true; ms['videoSkins'] = false;
             }
