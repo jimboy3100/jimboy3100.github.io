@@ -84,6 +84,7 @@
     // The local game session that owns this camera membership, including a
     // reconnect to the same server. This is not a remote player identity.
     var joinedScope = '';
+    var joinedConnection: LmConnection | null = null;
     // Negotiated receive policy of the current membership.
     var joinedReceive = false;
     var connectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -243,6 +244,7 @@
 
     function joinedCurrent(): boolean {
         return !!joinedRoom && !suspended && gameLive() && liveWorld() &&
+            (host !== null || joinedConnection === window.legendmod) &&
             joinedScope !== '' && joinedScope === scopeOf(currentRoom());
     }
 
@@ -273,7 +275,7 @@
             return true;
         },
         sendSignal: function (sig): boolean {
-            if (sig.epoch !== (mesh.roster ? mesh.roster.epoch : '')) return false;
+            if (!joinedCurrent() || sig.epoch !== (mesh.roster ? mesh.roster.epoch : '')) return false;
             return send(C.encodeSignalFrame(sig));
         },
         isRelayOnly: relayOnly,
@@ -591,6 +593,7 @@
         /* #245 CAM-R17: the attempt's room first, so a socket that cannot even be made counts as a reconnect of this
          * room (bounded backoff, then given up) and is not tried again from zero by every tick */
         joinedRoom = room;
+        joinedConnection = host ? null : window.legendmod || null;
         joinedScope = scopeOf(room);
         joinedReceive = receiveWanted();
         try {
@@ -739,11 +742,12 @@
         clearRemote();
         var room = joinedRoom;
         refresh();
-        if (!room || !receiveWanted() || !joinedCurrent()) { joinedRoom = null; joinedScope = ''; render(); return; }
+        if (!room || !receiveWanted() || !joinedCurrent()) { joinedRoom = null; joinedScope = ''; joinedConnection = null; render(); return; }
         if (reconnects >= MAX_RECONNECTS) {
             gaveUp = room.id;
             joinedRoom = null;
             joinedScope = '';
+            joinedConnection = null;
             warn(tr('lmx.vr.relayUnavailable'));
             render();
             return;
@@ -753,8 +757,8 @@
         reconnectTimer = setTimeout(function () {
             reconnectTimer = null;
             var now = currentRoom();
-            if (now && scopeOf(now) === retryScope && receiveWanted() && gaveUp !== roomId) connect(now);
-            else { joinedRoom = null; joinedScope = ''; sync(); }
+            if (now && joinedCurrent() && scopeOf(now) === retryScope && receiveWanted() && gaveUp !== roomId) connect(now);
+            else { joinedRoom = null; joinedScope = ''; joinedConnection = null; sync(); }
         }, delay);
         render();
     }
@@ -783,6 +787,7 @@
         connected = false;
         joinedRoom = null;
         joinedScope = '';
+        joinedConnection = null;
         joinedReceive = false;
         serverTurn = null;
         stopKeepalive();
@@ -836,7 +841,7 @@
             blocked.clear();
             hiddenRoom = room.id;
         }
-        if (joinedRoom && (!gameLive() || !room || scopeOf(room) !== joinedScope)) {
+        if (joinedRoom && !joinedCurrent()) {
             // A new game session (even in the same room), room change or
             // disconnect retires the old membership and any publication.
             var wasSending = wantSend || !!own || starting;
@@ -1245,6 +1250,15 @@
         window._lmHooks.on('connectionClosed', onGameBoundary);
     }
 
+    // Cached media belongs to its session and receive policy, not to a proven remote cell owner.
+    function publicationCurrent(cam: Cam): boolean {
+        if (cam.gone || suspended || !gameLive() || !liveWorld()) return false;
+        if (cam === own) return ownerCurrent() && sendScope !== '' && sendScope === scopeOf(currentRoom());
+        return receiveWanted() && joinedCurrent() && byNick.get(cam.nick) === cam &&
+            remoteTracks.get(cam.peer)?.track === cam.track &&
+            !hidden.has(cam.nick) && !blocked.has(cam.nick) && !chatMuted(cam.nick);
+    }
+
     var api: LmCameraSkinsApi = {
         live: false,
         keyFor: function (cell: LmCell): string | null {
@@ -1254,7 +1268,7 @@
             if (suspended || !liveWorld() || !gameLive()) return null;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
             var cam = slot === 1 ? (ownerCurrent() ? own : null) : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
-            if (!cam) return null;
+            if (!cam || !publicationCurrent(cam)) return null;
             // CAM-R07: freshness is checked here, where the key is used (a few reads, no allocation), not only by the
             // periodic refresh: a stale, ended, muted or empty stream gives the ordinary skin at once
             return requestedCamera(cam) ? cam.key : null;
@@ -1264,7 +1278,7 @@
         videoFor: function (nick: string | null): HTMLVideoElement | null {
             if (!api.live || suspended || !gameLive() || !liveWorld()) return null;
             var cam = nick === null ? own : byNick.get(nick);
-            if (!cam) return null;
+            if (!cam || !publicationCurrent(cam)) return null;
             return requestedCamera(cam) ? cam.video : null;
         },
         isKey: function (key: string): boolean {
@@ -1272,8 +1286,7 @@
         },
         element: function (key: string): HTMLVideoElement | null {
             var cam = byKey.get(key);
-            return cam && !cam.gone && liveWorld() && gameLive() && !suspended &&
-                (cam === own ? ownerCurrent() : receiveWanted()) ? cam.video : null;
+            return cam && publicationCurrent(cam) ? cam.video : null;
         },
         mediaStats: async function (): Promise<LmCameraMediaSample | null> {
             if (!joinedCurrent() || typeof mesh.sampleCameraMedia !== 'function') return null;

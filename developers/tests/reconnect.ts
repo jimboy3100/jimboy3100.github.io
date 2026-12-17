@@ -16007,7 +16007,7 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(rdc('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdc('LMexpress/modules/voice/voice-core.js') + '\n' +
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
-            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
+            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; videoFor(n: string | null): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void; setBlocked(n: string, b: boolean): void;
             ownerChanged(): void;
             mediaStats(): Promise<{ peers: Array<{ peer: string; connection: number; status: string; streams: Array<{ stream: string; direction: string; timestamp: number | null; bytes: number | null; frames: number | null; droppedFrames: number | null; relayed: boolean | null }> }> } | null>;
             state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; hidden: string[]; blocked?: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown>; enableMicrophone(): Promise<void> }
@@ -16102,6 +16102,24 @@ groups.on() && (function teamRelayTransports(): void {
             cam!.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam!.keyFor(unit) === null && cam!.keyFor(mine) === null,
             JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam!.keyFor(bob) }));
 
+        // No tick or hook: cached keys must respect the current session and receive policy.
+        const oldGameConn = win['legendmod'];
+        app.serverToken = 'different-room';
+        const immediateRoom = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        app.serverToken = 'tok1';
+        win['legendmod'] = { _connectSeq: 1 };
+        const immediateReplacement = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        win['legendmod'] = oldGameConn;
+        settings['noSkins'] = true;
+        const immediateOptOut = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        settings['noSkins'] = false;
+        muted.add('Bob');
+        const immediateMute = cam!.keyFor(bob) === null && cam!.videoFor('Bob') === null && cam!.element(key1) === null;
+        muted.delete('Bob');
+        check('#245 camera cached lookup: room, replacement connection with same generation, receive setting and mute take effect before tick',
+            immediateRoom && immediateReplacement && immediateOptOut && immediateMute && cam!.keyFor(bob) === key1,
+            JSON.stringify({ immediateRoom, immediateReplacement, immediateOptOut, immediateMute }));
+
         // A newly received element has not been adopted by draw() yet.
         // The adapter must pause its unused preview too, then require a
         // new frame on demand rather than presenting a frozen image.
@@ -16188,6 +16206,12 @@ groups.on() && (function teamRelayTransports(): void {
             pc1!.tr[0]!.sender.track === null && ownBefore === null && cam!.keyFor(mine) === ownKey && ownEl !== el1 && cam!.keyFor(unit) === null &&
             enc['maxBitrate'] === 250000 && enc['maxFramerate'] === 15 && relayVoice === 0,
             JSON.stringify({ refused, gum: gumCalls, sending: cam!.state().sending, enc, own: cam!.keyFor(mine), ownKey }));
+
+        app.partyToken = 'different-party';
+        const immediateOwnScope = cam!.keyFor(mine) === null && cam!.videoFor(null) === null && cam!.element(ownKey) === null;
+        app.partyToken = '';
+        check('#245 own cached camera: every lookup checks the original consent scope before reconciliation',
+            immediateOwnScope && cam!.keyFor(mine) === ownKey);
 
         const eight: Array<[string, string]> = [['p1_1', 'Me'], ['p2_2', 'Bob'], ['p3_3', 'C3'], ['p4_4', 'C4'], ['p5_5', 'C5'], ['p6_6', 'C6'], ['p7_7', 'C7'], ['p8_8', 'C8']];
         w1!.recv(roster(2, 'p1_1', eight));

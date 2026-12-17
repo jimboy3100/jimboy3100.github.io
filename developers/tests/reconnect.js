@@ -16680,6 +16680,21 @@ groups.on() && (function teamRelayTransports() {
         check('#245 camera skins: a teammate\'s camera is one muted stream element (no audio track) whose key his cells get only once frames come; our units never get it', FakePc.all.length === 1 && relayCfg && pc1.tr.map((t) => t.kind).join(',') === 'audio,video' && pc1.tr[0].sender.track === null &&
             !!el1 && el1.muted && el1.srcObject.tracks.length === 1 && el1.srcObject.tracks[0] === rBob && beforeFrames === null &&
             cam.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam.keyFor(unit) === null && cam.keyFor(mine) === null, JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam.keyFor(bob) }));
+        // No tick or hook: cached keys must respect the current session and receive policy.
+        const oldGameConn = win['legendmod'];
+        app.serverToken = 'different-room';
+        const immediateRoom = cam.keyFor(bob) === null && cam.videoFor('Bob') === null && cam.element(key1) === null;
+        app.serverToken = 'tok1';
+        win['legendmod'] = { _connectSeq: 1 };
+        const immediateReplacement = cam.keyFor(bob) === null && cam.videoFor('Bob') === null && cam.element(key1) === null;
+        win['legendmod'] = oldGameConn;
+        settings['noSkins'] = true;
+        const immediateOptOut = cam.keyFor(bob) === null && cam.videoFor('Bob') === null && cam.element(key1) === null;
+        settings['noSkins'] = false;
+        muted.add('Bob');
+        const immediateMute = cam.keyFor(bob) === null && cam.videoFor('Bob') === null && cam.element(key1) === null;
+        muted.delete('Bob');
+        check('#245 camera cached lookup: room, replacement connection with same generation, receive setting and mute take effect before tick', immediateRoom && immediateReplacement && immediateOptOut && immediateMute && cam.keyFor(bob) === key1, JSON.stringify({ immediateRoom, immediateReplacement, immediateOptOut, immediateMute }));
         // A newly received element has not been adopted by draw() yet.
         // The adapter must pause its unused preview too, then require a
         // new frame on demand rather than presenting a frozen image.
@@ -16775,6 +16790,10 @@ groups.on() && (function teamRelayTransports() {
         check('#245 camera skins: the own camera starts only after the explanation is confirmed, asks for video only, goes out on the camera m-line capped at 250 kbit/s and 15 fps, and shows on P1\'s cells; the toolbar button shows it live (full opacity, live colour, no slash, Stop)', btnLive && refused && gumCalls.length === 1 && gumCalls[0].audio === false && !!gumCalls[0].video && cam.state().sending && !!camTrack && camTrack.kind === 'video' &&
             pc1.tr[0].sender.track === null && ownBefore === null && cam.keyFor(mine) === ownKey && ownEl !== el1 && cam.keyFor(unit) === null &&
             enc['maxBitrate'] === 250000 && enc['maxFramerate'] === 15 && relayVoice === 0, JSON.stringify({ refused, gum: gumCalls, sending: cam.state().sending, enc, own: cam.keyFor(mine), ownKey }));
+        app.partyToken = 'different-party';
+        const immediateOwnScope = cam.keyFor(mine) === null && cam.videoFor(null) === null && cam.element(ownKey) === null;
+        app.partyToken = '';
+        check('#245 own cached camera: every lookup checks the original consent scope before reconciliation', immediateOwnScope && cam.keyFor(mine) === ownKey);
         const eight = [['p1_1', 'Me'], ['p2_2', 'Bob'], ['p3_3', 'C3'], ['p4_4', 'C4'], ['p5_5', 'C5'], ['p6_6', 'C6'], ['p7_7', 'C7'], ['p8_8', 'C8']];
         w1.recv(roster(2, 'p1_1', eight));
         await flush();
