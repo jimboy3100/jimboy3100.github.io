@@ -284,6 +284,24 @@ async function serverChecks() {
     clock += 91 * 24 * 3600 * 1000;
     const ex = store.expire();
     check('BGI-04 retention: after 90 days the unlinked incidents, batch ids and sessions expire; an incident linked to an issue keeps its mapping', ex.batches > 0 && ex.sessions > 0 && ex.incidents > 0 && !!store.view(faultId) && store.view(idOf(other)) === null, ex);
+    // Warm intake should reuse fixed statements and preserve exact counts.
+    try {
+        const sqlDb = new DatabaseSync(':memory:');
+        let prepares = 0;
+        const sqlStore = mod.createDiagnostics({ exec: (q) => sqlDb.exec(q), prepare: (q) => { prepares++; return sqlDb.prepare(q); } }, { adminKey: 'key', now: () => clock });
+        const send = (i) => sqlStore.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: '203.0.113.1', body: JSON.stringify({ v: 1, batchId: 'sql' + String(i).padStart(13, '0'), session: 'session000001', build: '3.500', env, incidents: Array.from({ length: 20 }, () => ({ ...fault, n: 3 })) }) });
+        const warm = send(0);
+        const initial = prepares;
+        const results = [1, 2, 3, 4, 5].map(send);
+        const duplicate = send(5);
+        const extraPrepares = prepares - initial;
+        const view = sqlStore.view(faultId);
+        check('diagnostics load: prepared intake reuse, exact event totals and duplicate batch safety', warm.status === 202 && results.every(r => r.status === 202) && duplicate.body['duplicate'] === true && extraPrepares === 0 && view?.occurrences === 360 && view.reports === 6 && sqlStore.summary()['events'] === 360, { extraPrepares, view });
+        sqlDb.close();
+    }
+    catch (e) {
+        check('diagnostics load: prepared intake reuse', false, String(e));
+    }
     await reviewChecks(mod, DatabaseSync, idOf);
     await senderChecks(mod, DatabaseSync);
 }
@@ -488,6 +506,17 @@ async function senderChecks(mod, DatabaseSync) {
     }
     catch (e) {
         check('diagnostics load: routine evidence sampling', false, String(e));
+    }
+    try {
+        const c = senderContext();
+        c.run('lmDiagSetEnabled(true); lmDiagCode("world.stall","playing",undefined,{kind:"stall",ms:260,state:"playing",vis:"visible",ren:"webgl2"}); var w=_lmErrorGroups.byKey["code|code|world.stall|playing"]; w.at=["LMexpress/engine/core/render/render-2d-overlays.js:831 render"];');
+        const sampled = c.run('for(var i=0;i<15;i++) lmDiagRoutineCountOnly("playing","world.stall"); w.n===16 && w.noEv===15 && !lmDiagRoutineCountOnly("playing","world.stall") && !lmDiagRoutineCountOnly("major-playing","world.stall")') === true;
+        const rows = JSON.parse(String(c.run('lmDiagBuild().body'))).incidents;
+        const missing = rows.find(x => x.src === 'world.stall' && !x.ev);
+        check('diagnostics load: short world-stall sampling preserves counts without inherited frames or context; major stalls exempt', sampled && rows.reduce((a, x) => a + x.n, 0) === 16 && missing?.n === 15 && !missing.at && !missing.ctx && !missing.stackSample, rows);
+    }
+    catch (e) {
+        check('diagnostics load: world-stall evidence isolation', false, String(e));
     }
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');
@@ -3839,6 +3868,34 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         stDr.render(fakeNow);
         const noFalseAfterGate = wsStallCalls.length === 2;
         check('#264 world.stall watch window starts on resume from Multibox hold / spawn gate without false multi-second stalls while detecting true stalls', noFalseAfterHold && realShortOk && realMajorOk && noFalseAfterGate, { noFalseAfterHold, realShortOk, realMajorOk, noFalseAfterGate, wsStallCalls });
+        // Drive the real render loop: sampling must never bypass anomalous or major stalls.
+        let sampleCalls = 0, summaries = 0;
+        stCtx['lmDiagRoutineCountOnly'] = (why, code) => { if (why === 'playing' && code === 'world.stall')
+            sampleCalls++; return true; };
+        stCtx['clientProfiler'] = { freeze: { diagnosticOnly: true, summarizeInterval: () => { summaries++; return null; } } };
+        stCtx['lmDiag'] = { enabled: () => true };
+        const frame = (ms) => { fakeNow += ms; stDr.render(fakeNow); };
+        const recover = () => { lmWatch['_lmLastWorldUpdate'] = ++fakeNow; stDr.render(fakeNow); };
+        recover();
+        const beforeSample = wsStallCalls.length;
+        for (let i = 0; i < 5; i++)
+            frame(50);
+        const smallSampled = sampleCalls === 1 && summaries === 0 && wsStallCalls.length === beforeSample;
+        recover();
+        for (let i = 0; i < 3; i++)
+            frame(50);
+        lmWatch['_lmBadPktN'] = 1;
+        frame(50);
+        frame(50);
+        const rejectionKept = sampleCalls === 1 && summaries === 1 && wsStallCalls.at(-1)?.ev['packetRejectedDelta'] === 1;
+        frame(3000);
+        const majorKept = sampleCalls === 1 && summaries === 2 && wsStallCalls.at(-1)?.why === 'major-playing';
+        recover();
+        stCtx['lmDiag'] = { enabled: () => false };
+        for (let i = 0; i < 5; i++)
+            frame(50);
+        const disabledCheap = summaries === 2 && Object.keys(wsStallCalls.at(-1)?.ev || {}).length === 0;
+        check('diagnostics load: render-loop sampling only on ordinary short gaps; rejects, major stalls and disabled reporting behave correctly', smallSampled && rejectionKept && majorKept && disabledCheap, { smallSampled, rejectionKept, majorKept, disabledCheap, sampleCalls, summaries });
     }
     catch (errW) {
         check('#264 world.stall watch window check ran', false, String(errW && errW.stack || errW));

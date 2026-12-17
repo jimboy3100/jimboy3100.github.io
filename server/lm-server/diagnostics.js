@@ -2565,12 +2565,15 @@ function createDiagnostics(db, opts) {
     const perAddress = new Map();
     const wrongKeys = new Map();
     let minute = { start: 0, n: 0 };
+    const metaRead = db.prepare('SELECT value FROM diag_meta WHERE name = ?');
+    const metaAdd = db.prepare('INSERT INTO diag_meta(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = value + excluded.value');
+    const incidentRead = db.prepare('SELECT * FROM diag_incidents WHERE id = ?');
     const meta = (name) => {
-        const r = db.prepare('SELECT value FROM diag_meta WHERE name = ?').get(name);
+        const r = metaRead.get(name);
         return r ? Number(r.value) : 0;
     };
     const addMeta = (name, by) => {
-        db.prepare('INSERT INTO diag_meta(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = value + excluded.value').run(name, by);
+        metaAdd.run(name, by);
     };
     const setMeta = (name, value) => {
         db.prepare('INSERT INTO diag_meta(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value').run(name, value);
@@ -2578,7 +2581,7 @@ function createDiagnostics(db, opts) {
     const audit = (incident, action, detail) => {
         db.prepare('INSERT INTO diag_audit(at, incident, action, detail) VALUES (?, ?, ?, ?)').run(now(), incident, action, detail.slice(0, 300));
     };
-    const row = (id) => db.prepare('SELECT * FROM diag_incidents WHERE id = ?').get(id);
+    const row = (id) => incidentRead.get(id);
     /* the canonical incident of a family (a member's link is one level; a lost canonical: the row itself) */
     const canonicalOf = (r) => {
         let c = r;
@@ -2829,18 +2832,38 @@ function createDiagnostics(db, opts) {
     /** One accepted batch: every incident's delta counts, once per batch id.
      *  #264 DCE-R08 / #254 BGI-R31: a single batch carrying multiple samples or caller chains of one incident
      *  increments `reports` and `environments` once per incident per batch (`ctxs` once per distinct `(incident, ctx)`). */
+    // Prepare fixed intake statements once per store, after schema setup. Bind every value per execution.
+    const intakeSql = {
+        batchSeen: db.prepare('SELECT 1 AS x FROM diag_batches WHERE batch_id = ?'),
+        batchInsert: db.prepare('INSERT INTO diag_batches(batch_id, at) VALUES (?, ?)'),
+        incidentInsert: db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
+            component, private_review, sample_build, sample_ctx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+        markPrivate: db.prepare('UPDATE diag_incidents SET private_review = 1 WHERE id = ?'),
+        countIncident: db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + ?, builds = ?, envs = ?, ctxs = ? WHERE id = ?'),
+        variants: db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?'),
+        upgradeStack: db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?'),
+        evidence: db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?'),
+        metadata: db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?'),
+        status: db.prepare('UPDATE diag_incidents SET status = ?, regression_build = ? WHERE id = ?'),
+        sessionCount: db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?'),
+        sessionExpire: db.prepare('DELETE FROM diag_sessions WHERE incident = ? AND last_at < ? AND session <> ?'),
+        sessionUpsert: db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at'),
+        sessionRefresh: db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?')
+    };
     function ingest(b) {
         return inTransaction(db, () => {
             const t = now();
-            if (db.prepare('SELECT 1 AS x FROM diag_batches WHERE batch_id = ?').get(b.batchId)) {
+            if (intakeSql.batchSeen.get(b.batchId)) {
                 addMeta('duplicateBatches', 1);
                 return { duplicate: true, stored: 0, overflow: 0 };
             }
-            db.prepare('INSERT INTO diag_batches(batch_id, at) VALUES (?, ?)').run(b.batchId, t);
+            intakeSql.batchInsert.run(b.batchId, t);
             if (++batchInserts % BATCH_TRIM_EVERY === 0)
                 trimBatches();
             addMeta('batches', 1);
             addMeta('clientDropped', b.dropped);
+            if (b.incidents.length)
+                addMeta('events', b.incidents.reduce((n, inc) => n + inc.n, 0));
             let batchConfigHash = b.configHash || '';
             if (b.configuration) {
                 if (!batchConfigHash)
@@ -2862,7 +2885,6 @@ function createDiagnostics(db, opts) {
             const seenReport = new Set();
             const seenCtx = new Set();
             for (const inc of b.incidents) {
-                addMeta('events', inc.n);
                 const id = incidentId(inc);
                 let r = row(id);
                 let sampleUpdated = !r;
@@ -2873,14 +2895,13 @@ function createDiagnostics(db, opts) {
                         continue;
                     }
                     const first = inc.cls === 'first';
-                    db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
-            component, private_review, sample_build, sample_ctx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && (inc.privateFlag || looksPrivate(inc.text)) ? 1 : 0, b.build, inc.ctx);
+                    intakeSql.incidentInsert.run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && (inc.privateFlag || looksPrivate(inc.text)) ? 1 : 0, b.build, inc.ctx);
                     r = row(id);
                     if (!r)
                         continue;
                 }
                 else if (inc.cls === 'first' && (inc.privateFlag || looksPrivate(inc.text)) && !r.private_review) {
-                    db.prepare('UPDATE diag_incidents SET private_review = 1 WHERE id = ?').run(id);
+                    intakeSql.markPrivate.run(id);
                 }
                 const firstInBatch = !seenReport.has(id);
                 seenReport.add(id);
@@ -2889,24 +2910,24 @@ function createDiagnostics(db, opts) {
                 if (newCtxInBatch)
                     seenCtx.add(ctxKey);
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
-                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + ?, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
+                intakeSql.countIncident
                     .run(t, inc.n, firstInBatch ? 1 : 0, bump(r.builds, b.build, inc.n), firstInBatch ? bump(r.envs, b.env, 1) : r.envs, newCtxInBatch ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
                 /* #264 DCE-02 / DCE-18: other caller chains of the same fault or boundary are kept as variants */
                 const variants = (inc.cls === 'first' || inc.cls === 'code') ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)
-                    db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
+                    intakeSql.variants.run(variants, id);
                 /* #264 DCE-18: upgrade historical stackless code row when a newer/equal build delivers a detection-site stack */
                 if (inc.cls === 'code' && inc.at.length && r.sample_at === '[]' && compareBuilds(b.build, r.sample_build || '') >= 0) {
-                    db.prepare('UPDATE diag_incidents SET sample_at = ?, sample_build = ?, sample_ctx = ? WHERE id = ?')
+                    intakeSql.upgradeStack
                         .run(JSON.stringify(inc.at), b.build || r.sample_build, inc.ctx, id);
                     sampleUpdated = true;
                     r = row(id) || r;
                 }
                 /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16 / DCE-R20b / DCE-18: registered code evidence + atomic per-episode metadata with provenance */
                 if (inc.ev)
-                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t, inc.ctx, b.revision), id);
+                    intakeSql.evidence.run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t, inc.ctx, b.revision), id);
                 else if (inc.evOther && exports.EVIDENCE[inc.src])
-                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
+                    intakeSql.evidence.run(addEvidenceOther(r.evidence, inc.n), id);
                 if (inc.errType || inc.stackTotal || inc.cause || inc.stackSample || inc.freezeSummary || inc.ops || inc.state || inc.decision || b.settings || batchConfigHash || b.schemaVersion >= 2) {
                     let prevMeta = {};
                     try {
@@ -2958,7 +2979,7 @@ function createDiagnostics(db, opts) {
                             if (batchConfigHash)
                                 nextMeta['configHash'] = batchConfigHash;
                         }
-                        db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(nextMeta), id);
+                        intakeSql.metadata.run(JSON.stringify(nextMeta), id);
                     }
                     else if (sampleUpdated || (compareBuilds(b.build, prevBuild) >= 0 && prevMeta['schema'] !== b.schemaVersion)) {
                         const updMeta = { ...prevMeta };
@@ -2970,7 +2991,7 @@ function createDiagnostics(db, opts) {
                             else
                                 delete updMeta['sampleRevision'];
                         }
-                        db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(updMeta), id);
+                        intakeSql.metadata.run(JSON.stringify(updMeta), id);
                     }
                 }
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
@@ -3000,20 +3021,20 @@ function createDiagnostics(db, opts) {
                         addMeta('oldBuildAfterFix', inc.n);
                 }
                 if (status !== c.status || regressionBuild !== c.regression_build) {
-                    db.prepare('UPDATE diag_incidents SET status = ?, regression_build = ? WHERE id = ?').run(status, regressionBuild, c.id);
+                    intakeSql.status.run(status, regressionBuild, c.id);
                 }
                 if (firstInBatch) {
-                    let seen = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id).n);
+                    let seen = Number(intakeSql.sessionCount.get(id).n);
                     /* #254 BGI-R14: a full session list first lets go of the sessions outside the 24 h the threshold counts (kept
                      * for the 48 h retention otherwise), so a continuing fault's new reporting sessions still count */
                     if (seen >= SESSIONS_PER_INCIDENT) {
-                        seen -= Number(db.prepare('DELETE FROM diag_sessions WHERE incident = ? AND last_at < ? AND session <> ?').run(id, t - DAY, b.session).changes);
+                        seen -= Number(intakeSql.sessionExpire.run(id, t - DAY, b.session).changes);
                     }
                     if (seen < SESSIONS_PER_INCIDENT) {
-                        db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at').run(id, b.session, t);
+                        intakeSql.sessionUpsert.run(id, b.session, t);
                     }
                     else
-                        db.prepare('UPDATE diag_sessions SET last_at = ? WHERE incident = ? AND session = ?').run(t, id, b.session);
+                        intakeSql.sessionRefresh.run(t, id, b.session);
                 }
                 stored++;
             }

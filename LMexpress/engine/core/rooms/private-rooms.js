@@ -2745,7 +2745,7 @@ function lmErrorWireOf(entries, v1Only) {
                 rawWhy = v1StorageWhy;
         }
         /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20 / DCE-22: sample's own coherent frames, evidence, stackSample, freezeSummary, state, decision & ops */
-        var sampleAt = e.alt ? e.alt.at : g.at;
+        var sampleAt = e.noEv || e.evOther ? [] : e.alt ? e.alt.at : g.at;
         var rawEv = cls === 'code' && !e.noEv && !e.evOther ? (e.alt ? e.alt.ev : g.ev) : undefined;
         var ev = rawEv;
         if (isV1 && rawEv) {
@@ -4513,11 +4513,13 @@ var lmPendingLoafTargets = [];
  * settings/state snapshots and stack work on every occurrence. Keep the first
  * sample of each pending run and every 16th repeat; explicitly send unsampled
  * occurrences as evidence-free, never as copies of an unrelated sample. */
-function lmDiagRoutineCountOnly(why) {
-    if (why !== 'repeated-50ms' && why !== 'over-100ms' && why !== 'over-250ms')
+function lmDiagRoutineCountOnly(why, code = 'perf.long-task') {
+    if (!lmDiagState.on)
+        return false;
+    if (code === 'perf.long-task' ? (why !== 'repeated-50ms' && why !== 'over-100ms' && why !== 'over-250ms') : (code !== 'world.stall' || (why !== 'playing' && why !== 'idle')))
         return false;
     var store = window._lmErrorGroups;
-    var g = store && store.byKey['code|code|perf.long-task|' + why];
+    var g = store && store.byKey['code|code|' + code + '|' + why];
     if (!g || g.rearm || !g.ev || g.n <= (g.sent || 0))
         return false;
     // A configuration-bearing sample and count-only records can require separate
@@ -4526,6 +4528,10 @@ function lmDiagRoutineCountOnly(why) {
     var unsampled = (g.noEv || 0) - (g.noEvSent || 0);
     if (pending > unsampled && g.n % 16 === 0)
         return false;
+    if (unsampled > 0 && g.noEvCtx)
+        return false;
+    if (unsampled <= 0)
+        delete g.noEvCtx;
     g.n++;
     g.last = Date.now();
     g.noEv = (g.noEv || 0) + 1;
