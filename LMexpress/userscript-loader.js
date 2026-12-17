@@ -493,8 +493,13 @@ function lmxPrepareOrderedWrite(html) {
         if (t.hasSrc) {
             var opt = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"' + (opt ? ' data-optional' : '') + '></script>';
-            var kind = t.nonBlock ? 2 : 0;
-            steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
+            // A recoverable vendor or core bundle may be optional on failure but
+            // still has ordered consumers. Only explicitly independent extras may
+            // leave the blocking queue. Their prerequisite scripts have run when
+            // pump reaches their marker.
+            var independent = opt === 1 && 'data-lmx-independent' in t.attrs;
+            var kind = t.nonBlock || independent ? 2 : 0;
+            steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs || independent) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
         }
         else {
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '">' + t.body + '</script>';
@@ -506,8 +511,8 @@ function lmxPrepareOrderedWrite(html) {
     var payload = JSON.stringify(steps).replace(/</g, '\\u003c');
     var runner = '<script id="lmx-script-runner">(function(){' + /* i18n-ok: code */
         'var steps=' + payload + ',markers={},seen={},dups={},list=document.querySelectorAll("script[data-lmx-script]"),root=document.documentElement,hasOwn=Object.prototype.hasOwnProperty,i,idx=0,aborted=false,activeClean=null;' +
-        'function live(){if(aborted||!root||document.documentElement!==root)return false;var st=window._lmBootStatus;if(st&&(st.stage==="failed"||st.stage==="stalled"))return false;return true;}' +
-        'function abortStale(){if(aborted)return;aborted=true;if(activeClean){try{activeClean();}catch(e){}}}' +
+        'function live(){if(aborted||!root||document.documentElement!==root)return false;var st=window._lmBootStatus,b=window.LM&&window.LM.boot;if((st&&(st.stage==="failed"||st.stage==="stalled"))||(b&&(b.requiredFailed||b.initState==="failed")))return false;return true;}' +
+        'function abortStale(){if(aborted)return;aborted=true;if(activeClean){try{activeClean(true);}catch(e){}}}' +
         'for(i=0;list.length>i;i++){var mk=list[i],k=mk.getAttribute("data-lmx-script");if(k!==null){if(hasOwn.call(seen,k)){dups[k]=true;delete markers[k];}else{seen[k]=true;markers[k]=mk;}}}' +
         'function applyAttrs(el,step){' +
         'var a=step.a||[],j;' +
@@ -583,7 +588,7 @@ function lmxPrepareOrderedWrite(html) {
         'pump();' +
         '},20000);' +
         'function maybeOptGrace(){if(!settled&&hasReq&&reqLeft===0&&left>0&&!optTimer){optTimer=setTimeout(function(){if(settled)return;settled=true;cleanAll();if(!live()){abortStale();return;}pump();},4000);}}' +
-        'function cleanAll(){clearTimeout(timer);if(optTimer){clearTimeout(optTimer);optTimer=null;}if(activeClean===cleanAll)activeClean=null;for(var n=0;items.length>n;n++)items[n].clean();}' +
+        'function cleanAll(cancel){clearTimeout(timer);if(optTimer){clearTimeout(optTimer);optTimer=null;}if(activeClean===cleanAll)activeClean=null;for(var n=0;items.length>n;n++){var it=items[n];it.clean();if(cancel&&!it.done&&it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}}' +
         'activeClean=cleanAll;' +
         'for(var n=0;batch.length>n;n++){(function(step){' +
         'if(settled||!live()){settled=true;abortStale();return;}' +

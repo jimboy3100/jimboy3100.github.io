@@ -794,6 +794,8 @@
                 gl.useProgram(g.prog);
                 gl.bindVertexArray(g.vao);
                 gl.drawArrays(gl.TRIANGLES, 0, 3);
+                if (gl.isContextLost && gl.isContextLost())
+                    throw new Error('text upload context lost');
                 return true;
             }
             finally {
@@ -976,6 +978,12 @@
                         throw new Error('text stage framebuffer unavailable');
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                     gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.tex, 0);
+                    // The fixed-size stage must be a readable framebuffer even
+                    // when the GPU conversion falls back to a canvas upload.
+                    // Check on allocation, not on every label or frame.
+                    if (typeof gl.checkFramebufferStatus === 'function' &&
+                        gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+                        throw new Error('text stage framebuffer incomplete');
                 }
                 else {
                     gl.bindTexture(gl.TEXTURE_2D, st.tex);
@@ -1026,6 +1034,8 @@
                     }
                     gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, sl.x, sl.y, sl.page - bank.start, p.x, p.y, p.w, p.h);
                 }
+                if (gl.isContextLost && gl.isContextLost())
+                    throw new Error('text stage context lost');
             }
             catch (err) {
                 if (gl && a.gl === gl && !(gl.isContextLost && gl.isContextLost())) {

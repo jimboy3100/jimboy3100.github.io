@@ -9337,6 +9337,11 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             const flushesBefore = stageFlushes;
             call('_lmTextStageFlush');
             const batchOk = s1 && s2 && s3 && flushesBefore === 0 && stageFlushes === 1 && copy2dCalls === 3 && premulQueries === 0 && !!e1['tex'] && !!e2['tex'] && !!e3['tex'];
+            // #291: a failed standalone copy invalidates only the exact queued
+            // texture, not an entry already updated to a newer backing.
+            const failedTex = e1['tex'], failedSrc = e1['pxSrc'] as Record<string, unknown>, newTex = e2['tex'];
+            call('_lmTextStageQuarantine', atlas, [{ slot: null, ownTex: failedTex, ownEntry: e1 }, { slot: null, ownTex: {}, ownEntry: e2 }]);
+            check('#291 failed standalone staging retires only the affected backing', e1['tex'] === null && failedSrc['destroyed'] === true && e2['tex'] === newTex);
 
             /* _lmMassTex LRU promotion on hit */
             const mPool = new Map<Record<string, unknown>, Record<string, unknown>>();
@@ -9390,7 +9395,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
                 isEnabled: (): boolean => false, enable: (): void => { }, disable: (): void => { },
                 useProgram: (): void => { }, bindVertexArray: (): void => { }, viewport: (): void => { },
                 drawArrays: (mode: number, _f: number, c: number): void => { if (mode === 0x0004 && c === 3) lutDraws++; },
-                checkFramebufferStatus: (): number => fbStatusRet,
+                checkFramebufferStatus: (target: number): number => target === 0x8CA9 ? fbStatusRet : 0x8CD5,
                 activeTexture: (): void => { }, bindTexture: (): void => { }, bindFramebuffer: (): void => { },
                 createTexture: (): Record<string, unknown> => ({}), createFramebuffer: (): Record<string, unknown> => ({}),
                 texImage2D: (): void => { }, texSubImage2D: (): void => { }, texParameteri: (): void => { }, framebufferTexture2D: (): void => { },
@@ -9405,6 +9410,12 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             const stFbFail: Record<string, unknown> = { canvas: { width: 1024, height: 512 }, ctx: {}, tex: null, fb: null, x: 0, y: 0, rowH: 20, w: 64, n: 1, list: [], cost: 0 };
             fbStatusRet = 0;
             origRawStageCopy.call(R, lutGl, { gl: lutGl, banks: [] }, stFbFail, []);
+            const badStageGl = { ...lutGl, checkFramebufferStatus: (): number => 0 };
+            const incompleteStage: Record<string, unknown> = { canvas: { width: 1024, height: 512 }, ctx: {}, tex: null, fb: null, x: 0, y: 0, rowH: 20, w: 64, n: 1, list: [], cost: 0 };
+            let incompleteRejected = false;
+            try { origRawStageCopy.call(R, badStageGl, { gl: badStageGl, banks: [] }, incompleteStage, []); }
+            catch (err) { incompleteRejected = String(err).includes('framebuffer incomplete'); }
+            check('#291 incomplete staging framebuffer is rejected before upload/copy', incompleteRejected);
             R['_lmSkinPut'] = keepSkinPut;
             R['_lmSkinPutGl'] = keepSkinPutGl;
             const stageLutOk = lutPremulTrue >= 1 && lutPremulFalse === 0 && lutDraws === 1 && !!stGpu['preTex'] && stGpu['unpremulOk'] === true &&

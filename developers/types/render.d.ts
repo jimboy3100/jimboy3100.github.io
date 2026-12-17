@@ -1796,7 +1796,7 @@ interface DrawRender {
     /* [x, y] of a w x h place on the staging canvas of a, null: none */
     _lmTextStageAt(a: LmTextAtlas, w: number, h: number): number[] | null;
     _lmTextStageFlush(): void;
-    _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null }[]): void;
+    _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null }[]): void;
     _lmTextRecoverStage(): void;
     _lmTextStageBad?: { atlas: LmTextAtlas; slots: Set<LmAtlasSlot> } | null;
     _lmTextRelease(e: LmTextEntry): void;

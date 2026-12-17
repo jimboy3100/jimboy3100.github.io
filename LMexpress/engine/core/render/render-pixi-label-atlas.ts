@@ -599,8 +599,15 @@
             var q = this._lmTextStageBad;
             if (!q || q.atlas !== a) q = this._lmTextStageBad = { atlas: a, slots: new Set() };
             for (var i = 0; i < list.length; i++) {
-                var sl = list[i] && list[i].slot;
+                var item = list[i];
+                var sl = item && item.slot;
                 if (sl && !sl.freed) q.slots.add(sl);
+                // Failed stage copies can also target standalone textures.
+                // Retire only the exact texture queued by this stage; a newer
+                // texture may already have replaced it. The cache's normal
+                // missing-backing path removes and recreates the entry.
+                if (item && item.ownTex && item.ownEntry && item.ownEntry.tex === item.ownTex)
+                    this._lmTextOwnFree(item.ownEntry);
             }
             var P = this._lmPixi;
             if (P) P.textBadFrame = P.frameN || 0;
