@@ -906,6 +906,10 @@
                         var _emitWorldStall = function (stallKindEv, whyTag) {
                             if (typeof window.lmDiagCode !== 'function')
                                 return;
+                            if (window.lmDiag && typeof window.lmDiag.enabled === 'function' && !window.lmDiag.enabled()) {
+                                window.lmDiagCode('world.stall', whyTag);
+                                return;
+                            }
                             var _stPx = drawRender._lmPixi, _stRen = _stPx && typeof drawRender._lmPixiBackendOf === 'function' ? drawRender._lmPixiBackendOf(_stPx) : '';
                             var _stFz = window.clientProfiler && window.clientProfiler.freeze;
                             var _wsStr = String(_fl.ws || '');
@@ -922,6 +926,11 @@
                             var _wRejD = _sameBase ? Math.max(0, Math.min(500, (_fl._lmWuBadN || 0) - (drawRender._lmStallBaseWu || 0))) : 0;
                             var _rafGapMax = Math.max(0, Math.min(300000, Math.round(drawRender._lmStallRafGapMax || 0)));
                             var _rafN = Math.max(0, Math.min(500, Math.floor(drawRender._lmStallRafN || 0)));
+                            // Sample only small, ordinary packet gaps; keep all major stalls,
+                            // slow main-thread frames and packet rejection/abort evidence.
+                            if (stallKindEv === 'stall' && _gap < 500 && _rafGapMax < 150 && !_pRejD && !_pIgnD && !_pAbrD && !_wRejD &&
+                                typeof lmDiagRoutineCountOnly === 'function' && lmDiagRoutineCountOnly(whyTag, 'world.stall'))
+                                return;
                             var _stEv = {
                                 kind: stallKindEv,
                                 ms: Math.max(0, Math.min(300000, Math.round(_gap))),

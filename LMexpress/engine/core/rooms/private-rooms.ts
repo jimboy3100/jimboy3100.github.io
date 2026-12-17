@@ -2081,7 +2081,7 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
             if (!rawWhy) rawWhy = v1StorageWhy;
         }
         /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20 / DCE-22: sample's own coherent frames, evidence, stackSample, freezeSummary, state, decision & ops */
-        var sampleAt = e.alt ? e.alt.at : g.at;
+        var sampleAt = e.noEv || e.evOther ? [] : e.alt ? e.alt.at : g.at;
         var rawEv = cls === 'code' && !e.noEv && !e.evOther ? (e.alt ? e.alt.ev : g.ev) : undefined;
         var ev: LmDiagEvidenceMap | undefined = rawEv;
         if (isV1 && rawEv) {
@@ -3328,6 +3328,31 @@ function lmDiagFlush(): void {
     if (!lmDiagSettingOn()) { lmDiagStop(); return; }
     /* one batch a minute: a retry keeps its own (backoff) time */
     if (st.tries ? Date.now() < st.retryAt : st.lastAt && Date.now() - st.lastAt < LM_DIAG_INTERVAL_MS) return;
+    // Keep the first report prompt. Subsequent low-severity-only batches can wait:
+    // critical errors, connection events and other new work still piggyback all counts.
+    // Retry an already-built batch unchanged, and never delay dropped-count reports.
+    if (!st.pending && st.lastAt && window._lmErrorGroups) {
+        var store = window._lmErrorGroups;
+        var interval = 0;
+        if (store.dropped === st.droppedSent) {
+            for (var i = 0; i < store.list.length; i++) {
+                var g = store.list[i];
+                if (!g || !lmDiagCategory(g) || g.n <= (g.sent || 0)) continue;
+                var wait = g.src === 'perf.long-task' && g.cls === 'code'
+                    ? (g.why === 'repeated-50ms' || g.why === 'over-100ms' ? 300000 : g.why === 'over-250ms' ? 120000 : LM_DIAG_INTERVAL_MS)
+                    : LM_DIAG_INTERVAL_MS;
+                interval = interval ? Math.min(interval, wait) : wait;
+                if (interval === LM_DIAG_INTERVAL_MS) break;
+            }
+        }
+        if (interval > LM_DIAG_INTERVAL_MS) {
+            // Stable per-session jitter (0–29 seconds) avoids a synchronized retry wave.
+            var spread = 0;
+            for (var j = 0; j < st.session.length; j++) spread = (spread * 31 + st.session.charCodeAt(j)) % 30;
+            var remaining = st.lastAt + interval + spread * 1000 - Date.now();
+            if (remaining > 0) { lmDiagSchedule(remaining); return; }
+        }
+    }
     if (!st.pending) st.pending = lmDiagBuild();
     var b = st.pending;
     if (!b || typeof fetch !== 'function') return;
@@ -3477,6 +3502,28 @@ function lmDiagFlush(): void {
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
 var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0, maxStart: 0 };
 var lmPendingLoafTargets: Array<{ t0: number; t1: number; key: string; at: number }> = [];
+/* Routine freezes keep exact counts but need not repeat expensive profiler scans,
+ * settings/state snapshots and stack work on every occurrence. Keep the first
+ * sample of each pending run and every 16th repeat; explicitly send unsampled
+ * occurrences as evidence-free, never as copies of an unrelated sample. */
+function lmDiagRoutineCountOnly(why: string, code = 'perf.long-task'): boolean {
+    if (!lmDiagState.on) return false;
+    if (code === 'perf.long-task' ? (why !== 'repeated-50ms' && why !== 'over-100ms' && why !== 'over-250ms') : (code !== 'world.stall' || (why !== 'playing' && why !== 'idle'))) return false;
+    var store = window._lmErrorGroups;
+    var g = store && store.byKey['code|code|' + code + '|' + why];
+    if (!g || g.rearm || !g.ev || g.n <= (g.sent || 0)) return false;
+    // A configuration-bearing sample and count-only records can require separate
+    // batches. Drain the latter before starting another detailed sample.
+    var pending = g.n - (g.sent || 0);
+    var unsampled = (g.noEv || 0) - (g.noEvSent || 0);
+    if (pending > unsampled && g.n % 16 === 0) return false;
+    if (unsampled > 0 && g.noEvCtx) return false;
+    if (unsampled <= 0) delete g.noEvCtx;
+    g.n++;
+    g.last = Date.now();
+    g.noEv = (g.noEv || 0) + 1;
+    return true;
+}
 function lmDiagMeasuredTask(start: number, ms: number): LmDiagOrigin | undefined {
     try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
@@ -3597,6 +3644,7 @@ function lmDiagLongTasks(on: boolean): void {
                 if (!en || !Number.isFinite(en.startTime) || en.startTime < enabledAt || !Number.isFinite(ms)) continue;
                 if (ms >= 100) {
                     var ltWhy = ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms';
+                    if (lmDiagRoutineCountOnly(ltWhy)) continue;
                     var ltTask = lmDiagMeasuredTask(en!.startTime, ms);
                     lmDiagCode('perf.long-task', ltWhy, undefined, lmDiagPerfSnap(ms, en, ltTask && ltTask.freeze), undefined, undefined, ltTask);
                     if (!(ltTask && ltTask.freeze && ltTask.freeze.loafScripts && ltTask.freeze.loafScripts.length)) {
@@ -3613,6 +3661,7 @@ function lmDiagLongTasks(on: boolean): void {
                         if (lmDiagShortBurst.count >= 3) {
                             var maxBurst = lmDiagShortBurst.maxMs, burstStart = lmDiagShortBurst.maxStart;
                             lmDiagShortBurst.start = 0; lmDiagShortBurst.count = 0; lmDiagShortBurst.maxMs = 0; lmDiagShortBurst.maxStart = 0;
+                            if (lmDiagRoutineCountOnly('repeated-50ms')) continue;
                             var btTask = lmDiagMeasuredTask(burstStart, maxBurst);
                             lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst, en, btTask && btTask.freeze), undefined, undefined, btTask);
                         }

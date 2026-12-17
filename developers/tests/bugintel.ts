@@ -20,7 +20,7 @@ const J = (v: unknown): string => JSON.stringify(v);
 /* 1. client error groups */
 interface Group { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number }
 interface Groups { byKey: Record<string, Group>; list: Group[]; dropped: number }
-interface WireIncident { kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }
+interface WireIncident { kind: string; cls: string; src: string; why?: string; text?: string; at?: string[]; n: number }
 /* the client side, kept for the wire contract checks of part 2 (#254 BGI-R06) */
 const client: {
     note: (kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag?: string) => Group | null;
@@ -351,6 +351,22 @@ async function serverChecks(): Promise<void> {
     check('BGI-04 retention: after 90 days the unlinked incidents, batch ids and sessions expire; an incident linked to an issue keeps its mapping',
         ex.batches > 0 && ex.sessions > 0 && ex.incidents > 0 && !!store.view(faultId) && store.view(idOf(other)) === null, ex);
 
+    // Warm intake should reuse fixed statements and preserve exact counts.
+    try {
+        const sqlDb = new DatabaseSync(':memory:');
+        let prepares = 0;
+        const sqlStore = mod.createDiagnostics({ exec: (q: string) => sqlDb.exec(q), prepare: (q: string) => { prepares++; return sqlDb.prepare(q); } }, { adminKey: 'key', now: () => clock });
+        const send = (i: number) => sqlStore.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: '203.0.113.1', body: JSON.stringify({ v: 1, batchId: 'sql' + String(i).padStart(13, '0'), session: 'session000001', build: '3.500', env, incidents: Array.from({length:20}, () => ({ ...fault, n: 3 })) }) });
+        const warm = send(0);
+        const initial = prepares;
+        const results = [1,2,3,4,5].map(send);
+        const duplicate = send(5);
+        const extraPrepares = prepares - initial;
+        const view = sqlStore.view(faultId);
+        check('diagnostics load: prepared intake reuse, exact event totals and duplicate batch safety', warm.status===202 && results.every(r=>r.status===202) && duplicate.body['duplicate']===true && extraPrepares===0 && view?.occurrences===360 && view.reports===6 && sqlStore.summary()['events']===360, { extraPrepares, view });
+        sqlDb.close();
+    } catch (e) { check('diagnostics load: prepared intake reuse', false, String(e)); }
+
     await reviewChecks(mod, DatabaseSync, idOf);
     await senderChecks(mod, DatabaseSync);
 }
@@ -409,7 +425,7 @@ function senderContext(): SenderCtx {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagRoutineCountOnly', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src: string[] = [];
     for (const n of names) { try { src.push(pr.symbol(n)); } catch (e) { /* missing before stage 2: the checks that use it fail */ } }
     vm.runInContext(src.join('\n'), ctx);
@@ -479,6 +495,70 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     s.advance(5 * 60000);
     check('BGI-03 one batch a minute (a new error does not send sooner), the next batch holds only the counts added since (5 and 1), an empty minute sends nothing',
         within === 1 && s.fetches.length === 2 && !!b2 && J(b2.incidents.map((x) => x.n)) === J([5, 1]), [within, s.fetches.length, b2]);
+
+    try {
+        const c = senderContext();
+        const n = (why: string): number => {
+            const b = JSON.parse(c.fetches[c.fetches.length - 1]!.body) as { incidents: WireIncident[] };
+            return b.incidents.filter(x => x.src === 'perf.long-task' && x.why === why).reduce((a, x) => a + x.n, 0);
+        };
+        c.run('lmDiagSetEnabled(true); lmDiagCode("perf.long-task","over-100ms")');
+        c.advance(60000, true);
+        const first = c.fetches.length === 1 && n('over-100ms') === 1;
+        c.fetches[0]?.resolve(202); await tick();
+        c.run('for(var k=0;k<100;k++) lmDiagCode("perf.long-task","over-100ms"); for(var k=0;k<20;k++) lmDiagCode("perf.long-task","repeated-50ms")');
+        c.advance(299999);
+        const quiet = c.fetches.length === 1;
+        c.advance(30001, true);
+        const grouped = c.fetches.length === 2 && n('over-100ms') === 100 && n('repeated-50ms') === 20;
+        c.fetches[1]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-100ms"); lmDiagCode("world.reconnect-gave-up")');
+        c.advance(60000, true);
+        const urgent = c.fetches.length === 3 && n('over-100ms') === 1 && c.fetches[2]!.body.includes('world.reconnect-gave-up');
+        c.fetches[2]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-250ms")');
+        c.advance(119999);
+        const mediumQuiet = c.fetches.length === 3;
+        c.advance(30001, true);
+        const medium = c.fetches.length === 4 && n('over-250ms') === 1;
+        c.fetches[3]?.resolve(202); await tick();
+        c.run('lmDiagCode("perf.long-task","over-500ms")');
+        c.advance(60000, true);
+        const severe = c.fetches.length === 5 && n('over-500ms') === 1;
+        check('diagnostics load: routine counts, urgent piggyback, medium delay and severe priority', first && quiet && grouped && urgent && mediumQuiet && medium && severe, { first, quiet, grouped, urgent, mediumQuiet, medium, severe });
+    } catch (e) { check('diagnostics load', false, String(e)); }
+
+    try {
+        const run = (sampled: boolean) => {
+            const c = senderContext();
+            c.run('PerformanceObserver = function(cb){this.cb=cb;}; PerformanceObserver.supportedEntryTypes=["longtask"]; PerformanceObserver.prototype.observe=function(){_poCb=this.cb;}; PerformanceObserver.prototype.disconnect=function(){}; document={visibilityState:"visible"}; var scans=0; lmDiagMeasuredTask=function(){scans++; return undefined;}; lmDiagSetEnabled(true);');
+            if (!sampled) c.run('lmDiagRoutineCountOnly=function(){return false;};');
+            const started = process.hrtime.bigint();
+            c.run('_poCb({getEntries:function(){return Array.from({length:160},function(_,i){return {duration:150,startTime:1000+i*200};});}}); _poCb({getEntries:function(){return Array.from({length:6},function(_,i){return {duration:600,startTime:40000+i*700};});}});');
+            const ms = Number(process.hrtime.bigint() - started) / 1e6;
+            const counts = c.run('JSON.parse(JSON.stringify({scans:scans, routine:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].n, unsampled:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].noEv||0, severe:_lmErrorGroups.byKey["code|code|perf.long-task|over-500ms"].n}))') as { scans: number; routine: number; unsampled: number; severe: number };
+            const batch = c.run('lmDiagBuild().body') as string;
+            const wire = JSON.parse(batch).incidents as Array<WireIncident & { ev?: unknown }>;
+            const routine = wire.filter(x => x.why === 'over-100ms');
+            return { c, ms, ...counts, sent: routine.reduce((a,x) => a+x.n,0), noEvidence: routine.filter(x => !x.ev).reduce((a,x) => a+x.n,0) };
+        };
+        const before = run(false), after = run(true);
+        check('diagnostics load: routine evidence sampling preserves exact counts, explicitly marks omitted evidence, severe scans unchanged',
+            before.scans === 166 && after.scans === 16 && after.routine === 160 && after.unsampled === 150 && after.severe === 6 && after.sent === 160 && after.noEvidence === 150,
+            { before: before.scans, after: after.scans, sent: after.sent, noEvidence: after.noEvidence, beforeMs: before.ms, afterMs: after.ms });
+        after.c.run('var g=_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"]; g.sent=10;');
+        check('diagnostics load: drain outstanding evidence-free counts before capturing another routine sample',
+            after.c.run('lmDiagRoutineCountOnly("over-100ms") && g.n===161 && g.noEv===151') === true);
+    } catch (e) { check('diagnostics load: routine evidence sampling', false, String(e)); }
+
+    try {
+        const c = senderContext();
+        c.run('lmDiagSetEnabled(true); lmDiagCode("world.stall","playing",undefined,{kind:"stall",ms:260,state:"playing",vis:"visible",ren:"webgl2"}); var w=_lmErrorGroups.byKey["code|code|world.stall|playing"]; w.at=["LMexpress/engine/core/render/render-2d-overlays.js:831 render"];');
+        const sampled = c.run('for(var i=0;i<15;i++) lmDiagRoutineCountOnly("playing","world.stall"); w.n===16 && w.noEv===15 && !lmDiagRoutineCountOnly("playing","world.stall") && !lmDiagRoutineCountOnly("major-playing","world.stall")') === true;
+        const rows = JSON.parse(String(c.run('lmDiagBuild().body'))).incidents as Array<WireIncident & { ev?: unknown; ctx?: string; stackSample?: unknown }>;
+        const missing = rows.find(x => x.src === 'world.stall' && !x.ev);
+        check('diagnostics load: short world-stall sampling preserves counts without inherited frames or context; major stalls exempt', sampled && rows.reduce((a,x)=>a+x.n,0)===16 && missing?.n===15 && !missing.at && !missing.ctx && !missing.stackSample, rows);
+    } catch (e) { check('diagnostics load: world-stall evidence isolation', false, String(e)); }
 
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');
@@ -3889,6 +3969,29 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         check('#264 world.stall watch window starts on resume from Multibox hold / spawn gate without false multi-second stalls while detecting true stalls',
             noFalseAfterHold && realShortOk && realMajorOk && noFalseAfterGate,
             { noFalseAfterHold, realShortOk, realMajorOk, noFalseAfterGate, wsStallCalls });
+        // Drive the real render loop: sampling must never bypass anomalous or major stalls.
+        let sampleCalls = 0, summaries = 0;
+        stCtx['lmDiagRoutineCountOnly'] = (why: string, code: string) => { if (why === 'playing' && code === 'world.stall') sampleCalls++; return true; };
+        stCtx['clientProfiler'] = { freeze: { diagnosticOnly: true, summarizeInterval: () => { summaries++; return null; } } };
+        stCtx['lmDiag'] = { enabled: () => true };
+        const frame = (ms: number) => { fakeNow += ms; stDr.render(fakeNow); };
+        const recover = () => { lmWatch['_lmLastWorldUpdate'] = ++fakeNow; stDr.render(fakeNow); };
+        recover();
+        const beforeSample = wsStallCalls.length;
+        for (let i=0;i<5;i++) frame(50);
+        const smallSampled = sampleCalls===1 && summaries===0 && wsStallCalls.length===beforeSample;
+        recover();
+        for (let i=0;i<3;i++) frame(50);
+        lmWatch['_lmBadPktN'] = 1;
+        frame(50); frame(50);
+        const rejectionKept = sampleCalls===1 && summaries===1 && wsStallCalls.at(-1)?.ev['packetRejectedDelta']===1;
+        frame(3000);
+        const majorKept = sampleCalls===1 && summaries===2 && wsStallCalls.at(-1)?.why==='major-playing';
+        recover();
+        stCtx['lmDiag'] = { enabled: () => false };
+        for (let i=0;i<5;i++) frame(50);
+        const disabledCheap = summaries===2 && Object.keys(wsStallCalls.at(-1)?.ev || {}).length===0;
+        check('diagnostics load: render-loop sampling only on ordinary short gaps; rejects, major stalls and disabled reporting behave correctly', smallSampled && rejectionKept && majorKept && disabledCheap, {smallSampled,rejectionKept,majorKept,disabledCheap,sampleCalls,summaries});
     } catch (errW) {
         check('#264 world.stall watch window check ran', false, String(errW && (errW as Error).stack || errW));
     }
