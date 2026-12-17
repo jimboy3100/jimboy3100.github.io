@@ -981,6 +981,24 @@ async function verifyRemaining() {
             fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0]), '{"key":"corrupted"}');
             assert.deepEqual(read(), { hits: [], reused: false });
             assert.deepEqual(read(), { hits: [], reused: true });
+            fs.mkdirSync(path.join(dir, 'tests/probes'), { recursive: true });
+            const decl = 'tests/probes/fixture.d.ts';
+            put(decl, 'declare const lmProbeFixture: number;');
+            const probeConfig = config('tsconfig.probe-declarations.json', ['a.ts', decl]);
+            const probeCache = path.join(dir, 'probe-cache');
+            const probe = () => tc.independentProbeDeclarations(ts, probeConfig, probeCache);
+            assert.deepEqual(probe(), { hits: [], reused: false });
+            assert.deepEqual(probe(), { hits: [], reused: true });
+            put(decl, 'declare const lmProbeFixture: MissingFixtureType;');
+            const error = probe();
+            assert.equal(error.reused, false);
+            assert.match(error.hits.join('\n'), /declaration error: .*tests\/probes\/fixture\.d\.ts.*TS2304/);
+            put(decl, 'declare const lmProbeFixture: number; interface Window { [key: string]: unknown; }');
+            const indexError = probe();
+            assert.equal(indexError.reused, false);
+            assert.match(indexError.hits.join('\n'), /window index contract:.*Window:/);
+            put(decl, 'declare const lmProbeFixture: number;');
+            assert.deepEqual(probe(), { hits: [], reused: true });
         }
         finally {
             fs.rmSync(dir, { recursive: true, force: true });

@@ -1683,12 +1683,11 @@ function repositoryKnowledge(check, rebuild) {
         try {
             const old = JSON.parse(fs.readFileSync(target, 'utf8'));
             if (old.version === 1 && old.policy === catalogPolicy && old.generatorHash === generatorHash && Array.isArray(old.files) && old.files.length <= paths.length)
-                for (const f of old.files)
-                    if (validCatalogMetadata(f)) {
-                        const k = f.kind + ':' + f.extension + ':' + f.sha256;
-                        if (!prior.has(k))
-                            prior.set(k, f);
-                    }
+                for (const f of old.files) {
+                    const k = f.kind + ':' + f.extension + ':' + f.sha256;
+                    if (!prior.has(k) && validCatalogMetadata(f))
+                        prior.set(k, f);
+                }
         }
         catch { /* local verified entries remain valid */ }
     }
@@ -1708,6 +1707,7 @@ function repositoryKnowledge(check, rebuild) {
     const groups = new Map();
     let reused = 0, parsed = 0, indexed = 0;
     const realRoot = fs.realpathSync(ROOT);
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     for (const p of paths) {
         const ext = inv.ext(p), row = match(p);
         const cls = ledger.profiles[row?.profiles[ext] || '']?.class || 'unclassified';
@@ -1717,9 +1717,9 @@ function repositoryKnowledge(check, rebuild) {
             continue;
         }
         const abs = path.join(ROOT, p);
-        if (!fs.existsSync(abs))
+        const stat = fs.lstatSync(abs, { throwIfNoEntry: false });
+        if (!stat)
             throw Error('Tracked source missing; stage deletions before generation: ' + p);
-        const stat = fs.lstatSync(abs);
         if (!stat.isFile() || stat.isSymbolicLink()) {
             skip('non-regular');
             continue;
@@ -1739,8 +1739,13 @@ function repositoryKnowledge(check, rebuild) {
             continue;
         }
         let normalized;
+        // Strict UTF-8 validation still happens for every source. LF-only
+        // UTF-8 bytes are already their canonical representation, including BOM.
+        const hasCR = raw.includes(13);
         try {
-            normalized = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw).replace(/\r\n/g, '\n');
+            normalized = decoder.decode(raw);
+            if (hasCR)
+                normalized = normalized.replace(/\r\n/g, '\n');
         }
         catch {
             skip('non-utf8');
@@ -1757,7 +1762,7 @@ function repositoryKnowledge(check, rebuild) {
         const kind = /^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|sh|bat)$/.test(ext) ? 'source' :
             /^(?:releases|news)\//.test(p) || /changelog|history/i.test(p) ? 'history' :
                 ext === 'html' ? 'page' : /^(?:md|txt|tex)$/.test(ext) ? 'documentation' : 'data';
-        const sha256 = lfSha256(normalized), key = kind + ':' + ext + ':' + sha256;
+        const sha256 = hasCR ? lfSha256(normalized) : rawHash, key = kind + ':' + ext + ':' + sha256;
         indexed++;
         counts[kind] = (counts[kind] || 0) + 1;
         const duplicate = groups.get(key);
@@ -1765,7 +1770,7 @@ function repositoryKnowledge(check, rebuild) {
             duplicate.paths.push(p);
             continue;
         }
-        const rec = { paths: [p], kind, extension: ext, sha256, bytes: Buffer.byteLength(normalized), lines: normalized.split('\n').length, metadataSha256: '' };
+        const rec = { paths: [p], kind, extension: ext, sha256, bytes: hasCR ? Buffer.byteLength(normalized) : raw.length, lines: normalized.split('\n').length, metadataSha256: '' };
         const old = prior.get(key);
         if (old && old.bytes === rec.bytes && old.lines === rec.lines) {
             if (old.symbolCount !== undefined)

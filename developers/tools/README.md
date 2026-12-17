@@ -96,7 +96,9 @@ does not create this proof; the first independent compare must validate them. Th
 replace strict typechecking, staged-pair checks, ledger checks or the other generators. Full
 `--check --all` and `generated.js --all` bypass the proof. Repository index comparisons reuse only local independently
 extracted metadata by source content, generator and compiler identity; every run still reads the
-actual source bytes and rebuilds the complete expected index. `--check-repository-knowledge --all`
+actual source bytes and rebuilds the complete expected index. LF-only valid UTF-8 files reuse their raw
+SHA-256 as the normalized SHA-256; CRLF files retain normalization. Every source still undergoes
+path validation, UTF-8 validation and full publication snapshot checks. `--check-repository-knowledge --all`
 and full generation verification independently extract all metadata. Routine `--write --changed`
 `--verify` runs the real compiler, type and declaration checks but repeats synthetic checker
 injections only on tooling/configuration/declaration changes. Standalone `typecheck.js` and full
@@ -118,6 +120,9 @@ and directory existence, directory listings and resolution paths, including miss
 Every observed value and the compiler/checker identity must match. The application and probe
 programs are still checked directly, and comprehensive verification bypasses this cache.
 A changed dependency, newly resolved import or invalid cache triggers a fresh program.
+Routine probe-project declaration and Window/index checks also reuse independently observed
+successful results under the same rules. Full runs rebuild the probe program and rerun its fixtures.
+Application declaration diagnostics and renderer contracts remain mandatory.
 Routine verified classic builds overlap candidate generation and strict project checks in one
 compiler lane on hosts with at least four logical CPUs and 6 GiB free memory. The contract worker
 starts after generation, so no more than two heavy workloads compete. All four browser projects

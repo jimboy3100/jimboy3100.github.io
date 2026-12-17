@@ -918,8 +918,8 @@ interface WindowObservation { method: WindowProofMethod; args: unknown[]; hash: 
 interface WindowProof { key: string; observations: WindowObservation[]; digest: string }
 const windowHash = (value: string | Buffer): string => crypto.createHash('sha256').update(value).digest('hex');
 const observedHash = (value: unknown): string => windowHash(JSON.stringify([value]));
-function windowProofKey(ts: TsCompiler, config: string): string {
-    return windowHash(JSON.stringify([1, path.resolve(config), process.version, ts.version,
+function windowProofKey(ts: TsCompiler, config: string, kind: string): string {
+    return windowHash(JSON.stringify([2, path.resolve(config), kind, process.version, ts.version,
         ts.sys.getCurrentDirectory(), ts.sys.useCaseSensitiveFileNames,
         windowHash(fs.readFileSync(__filename)), windowHash(fs.readFileSync(ts.sys.getExecutingFilePath()))]));
 }
@@ -936,11 +936,13 @@ function windowProofValid(system: ObservedSystem, observations: readonly WindowO
         return true;
     } catch (_) { return false; }
 }
-function independentWindowIndexes(ts: TsCompiler, config: string, cacheDirectory: string): { hits: string[]; reused: boolean } {
+function observedProjectContract(ts: TsCompiler, config: string, cacheDirectory: string,
+    kind: 'window-index' | 'probe-declarations', inspect: (program: import('typescript').Program) => string[],
+    extra?: import('typescript').CompilerOptions): { hits: string[]; reused: boolean } {
     let key: string;
-    try { key = windowProofKey(ts, config); }
-    catch (_) { return { hits: windowStringIndexes(ts, anyFlowProgram(ts, config).program), reused: false }; }
-    const cacheFile = path.join(cacheDirectory, windowHash(path.resolve(config)) + '.json');
+    try { key = windowProofKey(ts, config, kind); }
+    catch (_) { return { hits: inspect(anyFlowProgram(ts, config, undefined, undefined, extra).program), reused: false }; }
+    const cacheFile = path.join(cacheDirectory, windowHash(path.resolve(config) + ':' + kind) + '.json');
     try {
         const proof = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as WindowProof;
         if (proof.key === key && Array.isArray(proof.observations) &&
@@ -972,8 +974,8 @@ function independentWindowIndexes(ts: TsCompiler, config: string, cacheDirectory
         ...(ts.sys.realpath ? { realpath: observe('realpath', ts.sys.realpath) } : {}),
         ...(sys.getEnvironmentVariable ? { getEnvironmentVariable: observe('getEnvironmentVariable', sys.getEnvironmentVariable) } : {})
     };
-    const program = anyFlowProgram(ts, config, undefined, undefined, undefined, system).program;
-    const hits = windowStringIndexes(ts, program);
+    const program = anyFlowProgram(ts, config, undefined, undefined, extra, system).program;
+    const hits = inspect(program);
     const entries = [...observations.values()];
     if (!hits.length && stable && windowProofValid(ts.sys, entries)) {
         const tmp = cacheFile + '.' + process.pid + '.tmp';
@@ -985,6 +987,18 @@ function independentWindowIndexes(ts: TsCompiler, config: string, cacheDirectory
     }
     return { hits, reused: false };
 }
+function independentWindowIndexes(ts: TsCompiler, config: string, cacheDirectory: string): { hits: string[]; reused: boolean } {
+    return observedProjectContract(ts, config, cacheDirectory, 'window-index', program => windowStringIndexes(ts, program));
+}
+function independentProbeDeclarations(ts: TsCompiler, config: string, cacheDirectory: string): { hits: string[]; reused: boolean } {
+    // Match the existing full probe contract: check LM probe declaration
+    // diagnostics without skipLibCheck, and every Window/globalThis index.
+    return observedProjectContract(ts, config, cacheDirectory, 'probe-declarations', program => [
+        ...windowStringIndexes(ts, program).map(hit => 'window index contract: ' + path.basename(config) + ': ' + hit),
+        ...ownDeclarationProblems(ts, program).filter(p => /tests\/probes\//.test(p))
+    ], { skipLibCheck: false });
+}
+
 /* the contract on the given configs (default: every developers/tsconfig*.json); `programs` gives the program
  * of a config already built (the any-flow one of tsconfig.check.json) */
 function windowIndexContract(ts: TsCompiler, configs: string[] = allConfigs(),
@@ -1033,18 +1047,24 @@ function anyFlow(runFixtures = true, reportCounts = true): AnyFlowReport {
     /* without skipLibCheck: LM's own .d.ts are checked here (ownDeclarationProblems) */
     const strictLib = { skipLibCheck: false };
     const base = anyFlowProgram(ts, CONFIG, undefined, undefined, strictLib);
-    const probes = anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib);
+    const probes = runFixtures || reportCounts ? anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib) : null;
     const result = runFixtures || reportCounts ? countAnyFlow(ts, base.program, base.roots) : null;
     const dynamic = result ? result.dynamic : dynamicWindowAccesses(ts, base.program, base.roots);
     const problems = base.roots.length ? [] : ['any-flow: no implementation roots'];
     if (base.roots.length && runFixtures && result) problems.push(...anyFlowContract(ts, base, result.files, base.roots[0]!));
     if (base.roots.length) problems.push(...typedWindowContract(ts, base, base.roots[0]!));
     if (base.roots.length && runFixtures) problems.push(...dynamicWindowContract(ts, base, dynamic, base.roots[0]!));
-    const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]), runFixtures);
-    problems.push(...windowIndex.problems);
-    problems.push(...ownDeclarationProblems(ts, base.program), ...ownDeclarationProblems(ts, probes.program)
-        .filter((p) => /tests\/probes\//.test(p)));
-    const windowIndexConfigs = windowIndex.configs;
+    const configs = allConfigs();
+    const programs = new Map([[CONFIG, base]]);
+    if (probes) programs.set(PROBES_CONFIG, probes);
+    const cachedProbe = !probes && configs.includes(PROBES_CONFIG) ?
+        independentProbeDeclarations(ts, PROBES_CONFIG, path.join(DEV, '.cache', 'probe-declarations')) : null;
+    const windowIndex = windowIndexContract(ts, cachedProbe ? configs.filter(config => config !== PROBES_CONFIG) : configs,
+        programs, runFixtures);
+    problems.push(...windowIndex.problems, ...ownDeclarationProblems(ts, base.program));
+    if (probes) problems.push(...ownDeclarationProblems(ts, probes.program).filter(p => /tests\/probes\//.test(p)));
+    else if (cachedProbe) problems.push(...cachedProbe.hits);
+    const windowIndexConfigs = windowIndex.configs + (cachedProbe ? 1 : 0);
     problems.push(...dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
         'window.lmWinSet of modules/utils/_namespace.js, or declare its fixed names on Window): ' + d));
     return { result, problems, windowIndexConfigs, ms: Date.now() - t0 };
@@ -1065,7 +1085,7 @@ const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiP
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, dynamicWindowAccesses, compareAnyFlow,
     anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
-    allConfigs, windowStringIndexes, windowIndexContract, independentWindowIndexes, relPath, configObject, candidateProgram };
+    allConfigs, windowStringIndexes, windowIndexContract, independentWindowIndexes, independentProbeDeclarations, relPath, configObject, candidateProgram };
 Object.assign(module.exports, api);
 
 if (!wt.isMainThread && wt.parentPort && (wt.workerData as { lmBrowserChecks?: unknown } | null)?.lmBrowserChecks === true) {

@@ -1608,9 +1608,9 @@ function repositoryKnowledge(check: boolean, rebuild: boolean): void {
         try {
             const old = JSON.parse(fs.readFileSync(target,'utf8')) as {version:number; policy:number; generatorHash:string; files:CatalogRecord[]};
             if (old.version===1 && old.policy===catalogPolicy && old.generatorHash===generatorHash && Array.isArray(old.files)&&old.files.length<=paths.length)
-                for (const f of old.files) if(validCatalogMetadata(f)) {
+                for (const f of old.files) {
                     const k = f.kind+':'+f.extension+':'+f.sha256;
-                    if (!prior.has(k)) prior.set(k, f);
+                    if (!prior.has(k) && validCatalogMetadata(f)) prior.set(k, f);
                 }
         } catch { /* local verified entries remain valid */ }
     }
@@ -1629,14 +1629,15 @@ function repositoryKnowledge(check: boolean, rebuild: boolean): void {
     const groups = new Map<string,CatalogRecord>();
     let reused=0, parsed=0, indexed=0;
     const realRoot=fs.realpathSync(ROOT);
+    const decoder = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
     for (const p of paths) {
         const ext=inv.ext(p), row=match(p);
         const cls=ledger.profiles[row?.profiles[ext]||'']?.class||'unclassified';
         const reason=catalogExclusion(p,cls,ext);
         if (reason) {skip(reason);continue;}
         const abs=path.join(ROOT,p);
-        if(!fs.existsSync(abs))throw Error('Tracked source missing; stage deletions before generation: '+p);
-        const stat=fs.lstatSync(abs);
+        const stat=fs.lstatSync(abs, {throwIfNoEntry:false});
+        if(!stat)throw Error('Tracked source missing; stage deletions before generation: '+p);
         if (!stat.isFile() || stat.isSymbolicLink()) {skip('non-regular');continue;}
         const real=path.relative(realRoot,fs.realpathSync(abs)).split(path.sep).join('/');
         if(real!==p&&(process.platform!=='win32'||real.toLowerCase()!==p.toLowerCase())){skip('aliased-path');continue;}
@@ -1644,7 +1645,10 @@ function repositoryKnowledge(check: boolean, rebuild: boolean): void {
         const raw=fs.readFileSync(abs);
         if(raw.length>8*1024*1024){skip('oversize');continue;}
         let normalized: string;
-        try { normalized=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw).replace(/\r\n/g,'\n'); }
+        // Strict UTF-8 validation still happens for every source. LF-only
+        // UTF-8 bytes are already their canonical representation, including BOM.
+        const hasCR = raw.includes(13);
+        try { normalized=decoder.decode(raw); if (hasCR) normalized=normalized.replace(/\r\n/g,'\n'); }
         catch {skip('non-utf8');continue;}
         if (normalized.includes('\0') || !normalized.trim()) {skip('empty-or-binary');continue;}
         const rawHash=crypto.createHash('sha256').update(raw).digest('hex');
@@ -1653,11 +1657,11 @@ function repositoryKnowledge(check: boolean, rebuild: boolean): void {
         const kind=/^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|sh|bat)$/.test(ext)?'source':
             /^(?:releases|news)\//.test(p)||/changelog|history/i.test(p)?'history':
             ext==='html'?'page':/^(?:md|txt|tex)$/.test(ext)?'documentation':'data';
-        const sha256=lfSha256(normalized), key=kind+':'+ext+':'+sha256;
+        const sha256=hasCR?lfSha256(normalized):rawHash, key=kind+':'+ext+':'+sha256;
         indexed++; counts[kind]=(counts[kind]||0)+1;
         const duplicate=groups.get(key);
         if (duplicate) {duplicate.paths.push(p);continue;}
-        const rec:CatalogRecord={paths:[p],kind,extension:ext,sha256,bytes:Buffer.byteLength(normalized),lines:normalized.split('\n').length,metadataSha256:''};
+        const rec:CatalogRecord={paths:[p],kind,extension:ext,sha256,bytes:hasCR?Buffer.byteLength(normalized):raw.length,lines:normalized.split('\n').length,metadataSha256:''};
         const old=prior.get(key);
         if (old && old.bytes===rec.bytes && old.lines===rec.lines) {
             if(old.symbolCount!==undefined)rec.symbolCount=old.symbolCount;
