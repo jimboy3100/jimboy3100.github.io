@@ -138,11 +138,14 @@ For routine development use the change-aware preparation command from the reposi
 
 ```sh
 node developers/tools/hooks.js prepare --dry
-node developers/tools/hooks.js prepare --test settings
+node developers/tools/hooks.js prepare --test settings:schema
 ```
 
-Choose one to three relevant Node tests with repeated `--test <name>` (see the table below or
-`node developers/tools/verify.js --changed --base HEAD --dry`). The default base is HEAD;
+Choose one to three relevant Node tests with repeated `--test <name>[:group[,group]]` (see the table below or
+`node developers/tools/verify.js --changed --base HEAD --dry`). For narrow edits, select the existing scenario groups
+of settings, mbswap or reconnect instead of the full suite (use the suite's `--groups` to list them).
+Choose all relevant groups when a change spans them; broad or uncertain changes need the full suite.
+The default base is HEAD;
 use `--base origin/master` to include committed branch changes. Stage new source files first
 so repository knowledge includes them. Preparation selects affected generators, compiles from
 TypeScript, builds dependent artifacts in order, and performs strict checking. The combined

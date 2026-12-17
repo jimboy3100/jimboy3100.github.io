@@ -51,15 +51,19 @@ Run from the root of your isolated worktree:
 
 ```sh
 node developers/tools/hooks.js prepare --dry
-node developers/tools/hooks.js prepare --test settings
-node developers/tools/hooks.js prepare --base origin/master --test mbswap
+node developers/tools/hooks.js prepare --test settings:schema
+node developers/tools/hooks.js prepare --base origin/master --test mbswap:focus,switch
 ```
 
 The command detects tracked, staged, unstaged and new paths, uses the generated registry to
 select affected writers, and re-evaluates downstream changes after each writer. The dry run
 shows currently known work; generated changes can activate further steps. Stage new source
 files before preparing; the command never stages, commits or pushes. Use up to three explicit
-quick Node test names (see the feature verification plan). A documentation-only edit does not
+quick Node test names (see the feature verification plan). For settings, mbswap and reconnect,
+`--test <name>:<group>[,<group>]` selects the named existing scenario groups. The suite's `--groups`
+inventory validates the selection before build work starts. Omitting the suffix runs the complete
+suite; the full integration and release gates are unchanged. Group selection is explicit and must
+cover the edit; it is not a claim that unselected scenarios passed. A documentation-only edit does not
 compile browser or Node TypeScript. Release history changes remain subject to the release workflow.
 
 The classic builder?s `--write --verify` mode combines its mandatory strict application/probe
@@ -104,7 +108,9 @@ Any-flow analysis classifies receiver types once per compiler program and only i
 names for types with a relevant any index. The analysis still visits every property/element access
 and reports the same counts and forbidden dynamic accesses in full mode. Routine verification
 checks every possible dynamic Window access using the identical predicate; informational any-flow
-counts are reserved for full verification. Strict compiler diagnostics, declaration checks, typed
+counts are reserved for full verification. A syntax proof across the complete compiler program
+also eliminates redundant dynamic-access type resolution when every Window index declaration is
+explicitly numeric. Non-numeric or unusual index declarations retain the semantic scan. Strict compiler diagnostics, declaration checks, typed
 renderer probes and Window/globalThis index checks remain mandatory.
 For independent compiler projects, routine Window/index verification can reuse a local successful
 check in `developers/.cache/window-index/`. Its evidence records compiler filesystem reads, file

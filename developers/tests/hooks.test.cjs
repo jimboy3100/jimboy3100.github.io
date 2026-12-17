@@ -389,6 +389,19 @@ nodeTest.test('prepare selects only owners touched by the input, output or share
     assert.deepEqual(plan(['play.html']), ['bundle', 'knowledge']);
     assert.deepEqual(plan(['server.ts']), ['node', 'knowledge']);
 });
+nodeTest.test('prepare accepts explicit scenario groups without interpreting them as paths or flags', () => {
+    const hooks = require('../tools/hooks.js');
+    assert.deepEqual(hooks.parsePrepareTests(['settings:writer,schema', 'mbswap:focus', 'hooks.test']), [
+        { name: 'settings', groups: ['writer', 'schema'] },
+        { name: 'mbswap', groups: ['focus'] },
+        { name: 'hooks.test', groups: [] }
+    ]);
+    assert.deepEqual(hooks.parsePrepareTests(['settings']), [{ name: 'settings', groups: [] }]);
+    for (const raw of [['settings:'], ['settings:writer,'], ['settings:writer,writer'], ['settings:writer:sync'],
+        ['settings:--all'], ['../settings'], ['generated:all'], ['settings', 'settings:writer'], ['a', 'b', 'c', 'd']]) {
+        assert.throws(() => hooks.parsePrepareTests(raw));
+    }
+});
 nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hooks.js', () => {
     assert.deepEqual([...HOOK_NAMES].sort(), fs.readdirSync(HOOKS).sort());
     for (const h of HOOK_NAMES) {

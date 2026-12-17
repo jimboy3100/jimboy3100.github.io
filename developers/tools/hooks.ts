@@ -521,6 +521,26 @@ function prepareAffected(generators: readonly PrepareGenerator[], changed: reado
         return changed.some(rel => !!match(rel));
     }).map(g => g.id));
 }
+/* Keep full-suite selection available. Group selectors are an explicit
+ * development choice, never substituted for full integration/release suites. */
+const GROUPED_TESTS = new Set(['settings', 'mbswap', 'reconnect']);
+interface PrepareTest { name: string; groups: string[] }
+function parsePrepareTests(raw: readonly string[]): PrepareTest[] {
+    if (raw.length > 3) throw Error('prepare: choose at most three distinct Node test suites');
+    const seen = new Set<string>();
+    return raw.map(value => {
+        const parts = value.split(':');
+        const name = parts[0] || '';
+        if (parts.length > 2 || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(name) || seen.has(name))
+            throw Error('prepare: invalid or repeated test selector ' + value);
+        seen.add(name);
+        const groups = parts.length === 2 ? parts[1]!.split(',') : [];
+        if (parts.length === 2 && (!GROUPED_TESTS.has(name) ||
+            groups.some(g => !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(g)) || new Set(groups).size !== groups.length))
+            throw Error('prepare: invalid scenario groups for ' + value);
+        return { name, groups };
+    });
+}
 /* The generators write in dependency order. Re-read Git changes after a writer,
  * not after every decision; actual output changes, rather than the whole
  * possible output inventory of a compiler, drive the downstream steps.
@@ -533,10 +553,29 @@ async function prepare(root: string, args: string[]): Promise<number> {
         if (arg === '--dry') dry = true;
         else if (arg === '--base' && args[i + 1]) base = args[++i]!;
         else if (arg === '--test' && args[i + 1]) tests.push(args[++i]!);
-        else throw Error('prepare: expected --base <ref>, --dry or --test <name>');
+        else throw Error('prepare: expected --base <ref>, --dry or --test <name>[:group[,group]]');
     }
-    if (tests.length > 3 || new Set(tests).size !== tests.length ||
-        tests.some(n => !/^[a-zA-Z0-9_.-]+$/.test(n) || n === '.' || n === '..')) throw Error('prepare: choose at most three distinct Node test names');
+    const selectedTests = parsePrepareTests(tests);
+    const entries = require('../tests/lib/test-entrypoints.js') as { discoverTestEntries(here: string, aliases: Readonly<Record<string, readonly string[]>>): ReadonlyMap<string, string> };
+    const featureFile = JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/features.json'), 'utf8')) as { legacyTestAliases?: Record<string, string[]>; features?: Record<string, { chrome?: string[] }>; releaseOnly?: string[] };
+    const discovered = selectedTests.length ? entries.discoverTestEntries(path.join(root, 'developers/tests'), featureFile.legacyTestAliases || {}) : new Map<string, string>();
+    const plannedTests: Array<{ file: string; params: string[] }> = [];
+    // Reject invalid test choices before compiling or publishing any files.
+    for (const { name: test, groups } of selectedTests) {
+        const file = discovered.get(test);
+        if (!file) throw Error('prepare: unknown test ' + test);
+        if (test === 'generated' || test === 'run' || test === 'smoke' || test === 'glbatch' ||
+            (featureFile.releaseOnly || []).includes(test) || Object.values(featureFile.features || {}).some(f => (f.chrome || []).includes(test)))
+            throw Error('prepare: use the integration or release gate for ' + test);
+        const script = 'developers/tests/' + file;
+        if (groups.length) {
+            const listed = await runNode(root, [path.join(root, script), '--groups']);
+            const names = new Set(listed.out.trim().split(/\r?\n/));
+            if (listed.status !== 0 || groups.some(g => !names.has(g)))
+                throw Error('prepare: unknown scenario group for ' + test + ' (available: ' + [...names].join(', ') + ')');
+        }
+        plannedTests.push({ file: script, params: groups.length ? ['--group=' + groups.join(',')] : [] });
+    }
     const baseResult = git(root, ['rev-parse', '--verify', '--end-of-options', base + '^{commit}']);
     if (baseResult.status !== 0) throw Error('prepare: invalid base ' + base);
     const headBase = git(root, ['merge-base', baseResult.out.trim(), 'HEAD']);
@@ -557,7 +596,7 @@ async function prepare(root: string, args: string[]): Promise<number> {
     const anyPath = (re: RegExp): boolean => changed.some(p => re.test(p));
     const t0 = Date.now();
     let count = 0;
-    async function run(script: string, params: string[] = []): Promise<void> {
+    async function run(script: string, params: string[] = [], refreshOutputs = true): Promise<void> {
         count++;
         console.log((dry ? 'PLAN ' : 'RUN  ') + 'node ' + [script, ...params].join(' '));
         if (dry) return;
@@ -565,7 +604,7 @@ async function prepare(root: string, args: string[]): Promise<number> {
         if (r.out.trim()) console.log(r.out.trim());
         if (r.status !== 0) throw Error(script + ' failed (' + r.ms + ' ms); prepare stopped');
         console.log('ok   ' + script + ' (' + r.ms + ' ms)');
-        refresh();
+        if (refreshOutputs) refresh();
     }
     console.log('prepare: ' + changed.length + ' changed path(s) since ' + ref.slice(0, 12) + (dry ? ' (dry run, no writes)' : ''));
     if (!changed.length && !tests.length) { console.log('prepare: nothing changed'); return 0; }
@@ -602,16 +641,7 @@ async function prepare(root: string, args: string[]): Promise<number> {
     if (has('test-index')) await run('developers/tools/verify.js', ['--write-docs']);
     if (has('changelog-releases')) console.log('NOTE release history changed: follow developers/RELEASE.md for changelog regeneration.');
     if (changed.length) await run('developers/tools/build-typescript.js', ['--write-repository-knowledge']);
-    for (const test of tests) {
-        const entries = require('../tests/lib/test-entrypoints.js') as { discoverTestEntries(here: string, aliases: Readonly<Record<string, readonly string[]>>): ReadonlyMap<string, string> };
-        const featureFile = JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/features.json'), 'utf8')) as { legacyTestAliases?: Record<string, string[]>; features?: Record<string, { chrome?: string[] }>; releaseOnly?: string[] };
-        const file = entries.discoverTestEntries(path.join(root, 'developers/tests'), featureFile.legacyTestAliases || {}).get(test);
-        if (!file) throw Error('prepare: unknown test ' + test);
-        if (test === 'generated' || test === 'run' || test === 'smoke' || test === 'glbatch' ||
-            (featureFile.releaseOnly || []).includes(test) || Object.values(featureFile.features || {}).some(f => (f.chrome || []).includes(test)))
-            throw Error('prepare: use the integration or release gate for ' + test);
-        await run('developers/tests/' + file);
-    }
+    for (const test of plannedTests) await run(test.file, test.params, false);
     if (!tests.length) console.log('Focused tests: choose 1?3 using node developers/tools/verify.js --changed --base ' + ref + ' --dry, or supply --test <name>.');
     console.log('prepare: ' + count + ' step(s) ' + (dry ? 'planned; generated changes may activate downstream steps' : 'completed (' + (Date.now() - t0) + ' ms)') +
         '. Stage the complete patch and commit; the generated and Git integrity checks still run in the hooks.');
@@ -692,7 +722,7 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     return 0;
 }
 
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>] | post-merge | post-rewrite <amend|rebase>';
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | post-merge | post-rewrite <amend|rebase>';
 async function main(argv: string[]): Promise<number> {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -709,7 +739,7 @@ async function main(argv: string[]): Promise<number> {
     return 2;
 }
 
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e: unknown) => {

@@ -700,8 +700,39 @@ function scanAnyFlow(ts: TsCompiler, program: import('typescript').Program, file
 function countAnyFlow(ts: TsCompiler, program: import('typescript').Program, files: string[]): AnyFlowResult {
     return scanAnyFlow(ts, program, files, true);
 }
+/* anyIndexOwner can report Window only when the index's actual declaration
+ * belongs to an interface named Window. If every such index in the complete
+ * program is explicitly numeric, a string-any index of that owner cannot
+ * exist. This is a conservative syntactic proof, not a heuristic on the
+ * access's spelling. Aliased, inferred or unusual key types fall back to
+ * the complete semantic scan, including local/namespace Window interfaces. */
+function mayHaveWindowStringIndex(ts: TsCompiler, program: import('typescript').Program): boolean {
+    let possible = false;
+    const visit = (n: import('typescript').Node): void => {
+        if (possible) return;
+        if (ts.isInterfaceDeclaration(n) && n.name.text === 'Window') {
+            for (const member of n.members) {
+                if (ts.isIndexSignatureDeclaration(member) &&
+                    (member.parameters.length !== 1 || member.parameters[0]?.type?.kind !== ts.SyntaxKind.NumberKeyword)) {
+                    possible = true;
+                    return;
+                }
+            }
+        }
+        ts.forEachChild(n, visit);
+    };
+    for (const sf of program.getSourceFiles()) {
+        // An interface name is an identifier, not necessarily spelled with
+        // literal ASCII in the file; inspect the AST even for escaped names.
+        visit(sf);
+        if (possible) return true;
+    }
+    return false;
+}
 function dynamicWindowAccesses(ts: TsCompiler, program: import('typescript').Program, files: string[]): string[] {
-    return scanAnyFlow(ts, program, files, false).dynamic;
+    for (const file of files) if (!program.getSourceFile(file))
+        throw new Error('any-flow: ' + relPath(file) + ' is not in the program');
+    return mayHaveWindowStringIndex(ts, program) ? scanAnyFlow(ts, program, files, false).dynamic : [];
 }
 
 /* current against baseline: rises (naming the file and kind), falls and stale entries (files the program no

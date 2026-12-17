@@ -956,10 +956,10 @@ function assertAnyFlowContracts(): void {
         'other.x; loose.a.b; window.foo.bar;'                                   /* anyReceiver: 3 (a, b, bar); window: +1 */
     ].join('\n');
     const options: import('typescript').CompilerOptions = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, lib: ['lib.es5.d.ts'], types: [] };
-    const programOf = (text: string): import('typescript').Program => {
+    const programOf = (text: string, declarations = declText): import('typescript').Program => {
         const host = ts.createCompilerHost(options);
         const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
-        const mem = (f: string): string | undefined => path.resolve(f) === decl ? declText : path.resolve(f) === file ? text : undefined;
+        const mem = (f: string): string | undefined => path.resolve(f) === decl ? declarations : path.resolve(f) === file ? text : undefined;
         host.getSourceFile = (f, lang, ...rest) => { const t = mem(f); return t !== undefined ? ts.createSourceFile(f, t, lang) : getSourceFile(f, lang, ...rest); };
         host.fileExists = (f) => mem(f) !== undefined || fileExists(f);
         host.readFile = (f) => mem(f) ?? readFile(f);
@@ -974,6 +974,17 @@ function assertAnyFlowContracts(): void {
     const extraProgram = programOf(additional);
     assert.deepEqual(tc.dynamicWindowAccesses(ts, extraProgram, [file]), tc.countAnyFlow(ts, extraProgram, [file]).dynamic,
         'routine scan preserves dynamic accesses including optional chains and excludes literal keys');
+    const noWindowIndex = 'interface Window { [n: number]: Window; known: number }\\ndeclare var window: Window; declare var key: string;';
+    for (const [source, declarations] of [
+        ['window[0]; window[key];', noWindowIndex],
+        ['namespace Local { interface Window { [key: string]: any } declare var w: Window; w[key]; }', noWindowIndex],
+        ['window[key];', 'type K = string; interface Window { [key: K]: any } declare var window: Window; declare var key: string;'],
+        ['window[key];', 'interface W\\u0069ndow { [key: string]: any } declare var window: Window; declare var key: string;']
+    ] as const) {
+        const p = programOf(source, declarations);
+        assert.deepEqual(tc.dynamicWindowAccesses(ts, p, [file]), tc.countAnyFlow(ts, p, [file]).dynamic,
+            'routine scan equals full report for numeric-only, scoped, aliased or escaped Window interfaces');
+    }
     const baseline = counted.files;
     const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
     assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises,
