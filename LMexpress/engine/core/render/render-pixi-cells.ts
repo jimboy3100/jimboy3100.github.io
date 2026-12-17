@@ -4000,8 +4000,9 @@
                 }
                 return false;
             }
-            // The optional removed-skin program links separately. Its failure cannot disable live 3D.
-            if (!jelly && !defaultmapsettings.cellContours && P.fxQuad && P.fxDisc &&
+            // Removed ordinary cells use a circle even when their live body was a Jelly/Liquid
+            // fan. Prelink their optional skin program for either live shape; failure is isolated.
+            if (!defaultmapsettings.cellContours && P.fxQuad && P.fxDisc &&
                 typeof lmSkinsShown === 'function' && lmSkinsShown() &&
                 typeof this._lmPixiRemovedSphereReady === 'function') this._lmPixiRemovedSphereReady(P);
             this._lm3dOnF = this._glSkinFrame || 0;

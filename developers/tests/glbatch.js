@@ -6834,6 +6834,43 @@ function removedBodyChecks(check) {
         flags['_lmPxAdd'] = oldAdd;
         check('#252 raw/video spherical fade: cover in both axes, raw resets pooled crop, original alpha/position, source and Classic fallback', landscape && portrait && rawReset && sourceMismatch && badCrop && replaced && classic && updates === 3 && added === 3, JSON.stringify({ landscape, portrait, rawReset, sourceMismatch, badCrop, replaced, classic, updates, added, fallback }));
     }
+    {
+        // Use the real removed-list planner in all three physics modes, with
+        // the GPU reservation isolated. The obsolete polygon must not be read.
+        const pic = { width: 64, height: 64, _lmCircle: true }, app = { customSkinsCache: {}, getCachedSkin: () => pic };
+        const w = { legendmod: { ...LM, showCustomSkins: true }, navigator: {}, application: app };
+        const m = { ...ms, graphics3d: true, customSkins: true, FBTracking: false };
+        const r = make({ window: w, LM: w.legendmod, application: app, defaultSettings: defaults.defaultSettings, defaultmapsettings: m, ogarcopythelb: {}, ogario: {} });
+        const rf = r, mf = m;
+        const sp = { texture: { source: {} } }, slot = {};
+        let count = 0;
+        r._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1 };
+        r.canvasWidth = 1600;
+        r.canvasHeight = 900;
+        r.scale = 1;
+        r._lmPixiIdentityCtx = () => ({ L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 });
+        r._lmCellCullFrame = () => null;
+        r._lmMkClean = () => true;
+        r._lmPixiPublishRemovedEffectBudget = () => undefined;
+        rf['_lmPixiRemovedReserve'] = () => sp;
+        rf['_lm3dRemovedTurn'] = () => ({});
+        rf['_lmPixiRemovedSphereReserve'] = (_p, _c, s) => { if (s !== sp)
+            throw Error('wrong skin source'); count++; return slot; };
+        const c = { ...cell(60, '#ff3030'), lmPaintNormalSkinKey: () => 'fixture' };
+        Object.defineProperty(c, 'points', { get() { throw Error('stale perimeter accessed'); } });
+        const modes = ['classic', 'jelly', 'liquid'].map(mode => {
+            mf['jellyPhisycs'] = mode === 'jelly';
+            mf['cellPhysicsMode'] = mode === 'liquid' ? 'liquid' : 'classic';
+            const p = r._lmPixiRemovedCtx([c]), look = p?._removedLooks?.get(c);
+            return look?.sphereSkin === slot;
+        });
+        mf['cellContours'] = true;
+        const contour = r._lmPixiRemovedCtx([c])?._removedLooks?.get(c);
+        mf['cellContours'] = false;
+        mf['graphics3d'] = false;
+        const off = r._lmPixiRemovedCtx([c])?._removedLooks?.get(c);
+        check('#252 removed-list planner: Classic physics, Jelly and Liquid use the same circular spherical reservation; contours and 3D-off stay flat', modes.every(Boolean) && !!contour && !contour.sphereSkin && !!off && !off.sphereSkin && count === 3, JSON.stringify({ modes, count, contour: !!contour, off: !!off }));
+    }
     made.length = 0;
     reserved.length = 0;
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
@@ -7553,6 +7590,40 @@ function legend3dChecks(check) {
         flags['_lm3dShownF'] = beforeShown;
         check('#252 removed skin turn: only the last presented life, frozen through shrink; rejected after context or id change', unshown && admitted && unchanged && contextRejected && lifeRejected);
     }
+    // A real live fan writes the same material quaternion as a circular body.
+    // The removed painter must retain that turn, not reuse its obsolete polygon.
+    {
+        const flags = R, beforeDraw = flags['_lm3dDrawnF'], beforeShown = flags['_lm3dShownF'];
+        const cases = ['jelly', 'liquid'].map((mode, i) => {
+            ms['jellyPhisycs'] = mode === 'jelly';
+            ms['cellPhysicsMode'] = mode === 'liquid' ? 'liquid' : 'classic';
+            const c = mk(190020 + i, 100);
+            const d = new Float32Array(5 * 11), o = new Float32Array(5 * 4);
+            [[.5, .5], [.9, .5], [.5, .95], [.1, .5], [.5, .15]].forEach((v, j) => { d[j * 11 + 2] = v[0]; d[j * 11 + 3] = v[1]; });
+            frame();
+            R._lm3dJellyPut(o, 0, 0, 5, c, true, false, d, 11, 100);
+            frame();
+            c.x += 10;
+            R._lm3dJellyPut(o, 0, 0, 5, c, true, false, d, 11, 100);
+            const st = c._lm3d, material = [...o.slice(0, 3)];
+            const matches = [st.px, st.py, st.pz].every((v, j) => Math.abs(v - material[j]) < 1e-6);
+            flags['_lm3dDrawnF'] = flags['_lm3dShownF'] = dr._jellyFrameId;
+            c.removed = true;
+            Object.defineProperty(c, 'points', { get() { throw Error('stale perimeter accessed'); } });
+            const first = R._lm3dRemovedTurn(c) === st;
+            st.fadeGen = dr._lmGlGen;
+            frame();
+            c.size = 40;
+            c.x += 50;
+            const held = R._lm3dRemovedTurn(c) === st && [st.px, st.py, st.pz].every((v, j) => Math.abs(v - material[j]) < 1e-6);
+            return matches && first && held;
+        });
+        ms['jellyPhisycs'] = false;
+        ms['cellPhysicsMode'] = 'classic';
+        flags['_lm3dDrawnF'] = beforeDraw;
+        flags['_lm3dShownF'] = beforeShown;
+        check('#252 Jelly/Liquid removed orientation: actual live fan turn is retained through circular shrink without stale points', cases.every(Boolean));
+    }
     const c1 = mk(1, 100);
     R._lm3dRoll(c1);
     move(c1, 5, 10, 0);
@@ -8076,6 +8147,29 @@ function legend3dChecks(check) {
     dr._glSkinFrame++;
     const p3 = R._lm3dPrep(P, false), on3 = R._lm3dOnF === dr._glSkinFrame && adopted === 1;
     check('#222 on: no PixiJS WebGL2 context: classic (backend); its programs still linking: classic (preparing), no orientation written; linked: this frame draws 3D', !p1 && w1 === 'backend' && !p2 && w2 === 'preparing' && made && R._lm3dOnF === dr._glSkinFrame && p3 && on3 && ms['graphics3d'] === true, JSON.stringify({ p1, w1, p2, w2, made, p3, on3, starts, adopted }));
+    {
+        // The live fan's successful preparation starts the optional removed-skin
+        // program too; its failure must never decline the live fan.
+        const flags = R, p = P;
+        const ss = P.lm3d, oldJ = ss['jelly'];
+        const oldReady = flags['_lmPixiRemovedSphereReady'], oldShown = sb['lmSkinsShown'];
+        let calls = 0;
+        ss['jelly'] = {};
+        p['fxQuad'] = {};
+        p['fxDisc'] = {};
+        sb['lmSkinsShown'] = () => true;
+        flags['_lmPixiRemovedSphereReady'] = () => { calls++; return null; };
+        const jellyReady = R._lm3dPrep(P, true) && calls === 1;
+        ms['cellContours'] = true;
+        const contour = R._lm3dPrep(P, true) && calls === 1;
+        ms['cellContours'] = false;
+        ss['jelly'] = oldJ;
+        delete p['fxQuad'];
+        delete p['fxDisc'];
+        flags['_lmPixiRemovedSphereReady'] = oldReady;
+        sb['lmSkinsShown'] = oldShown;
+        check('#252 live Jelly/Liquid warmup: optional removed material starts without blocking the live fan, contour mode excluded', jellyReady && contour);
+    }
     R._lm3dCells(P.cellMax);
     /* review L3D-R05: an ordered frame draws its bodies 3D too: the body mesh and the ordered body runs
      * take the variant, the runs' cell arena gets the orientation stream (once) */

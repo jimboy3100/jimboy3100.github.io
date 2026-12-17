@@ -515,7 +515,9 @@
                     // stencil stays reserved for fallback. No new texture or playback operation.
                     // Cover/stretch is applied by the painter in material coordinates.
                     var sphereSp = look.skinSprite || look.videoSprite;
-                    if (ms.graphics3d && !tint && !ms.jellyPhisycs && ms.cellPhysicsMode !== 'liquid' &&
+                    // Cell.paint deliberately uses circular geometry for removed ordinary
+                    // cells in ALL physics modes. Never read an expired Jelly/Liquid perimeter.
+                    if (ms.graphics3d && !tint &&
                         !ms.cellContours && !q.special && !q.pictureGlow && sphereSp &&
                         q.physical <= 512 && spherePixels + 4 * q.physical * q.physical <= 4 * 1024 * 1024 &&
                         typeof this._lm3dRemovedTurn === 'function') {
