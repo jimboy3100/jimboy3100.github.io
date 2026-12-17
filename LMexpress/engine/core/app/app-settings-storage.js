@@ -272,7 +272,17 @@
             }
             try {
                 var _lmSyncNext = JSON.stringify(option);
-                (window.lmStore || window.localStorage).setItem(name, _lmSyncNext);
+                var v2io = window.LM && window.LM.settings;
+                if (name === 'ogarioPlayerProfiles' && v2io && v2io.syncV2SaveProfilePlan) {
+                    if (!v2io.syncV2SaveProfilePlan([{ key: name, raw: _lmSyncPrev, text: _lmSyncNext }], _lmSyncPrev !== _lmSyncNext))
+                        throw new Error('[LM] Versioned profile save refused.');
+                }
+                else if (name === 'scale_setting' && v2io && v2io.syncV2SaveScale) {
+                    if (!v2io.syncV2SaveScale(_lmSyncNext))
+                        throw new Error('[LM] Versioned scale save refused.');
+                }
+                else
+                    (window.lmStore || window.localStorage).setItem(name, _lmSyncNext);
                 if (name === 'ogarioPlayerProfiles' && typeof lmBagNote === 'function')
                     lmBagNote(name, _lmSyncNext, {});
                 if (_lmSyncTrack && _lmSyncPrev !== _lmSyncNext && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {

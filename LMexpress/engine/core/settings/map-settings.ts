@@ -1587,9 +1587,124 @@ function lmSyncV2SaveCommands(view: Record<string, string>, rows: Record<string,
         return { write: w, before: raw };
     } catch (e) { return null; }
 }
+/* #301: a visible profile list is a single register, never a merge by index.
+ * Only the four profile-owner fields previously used by the game are replicated.
+ * Hidden profiles, local selections and account mappings remain local. */
+function lmSyncV2ProfileScalePolicy(): LmSyncStoragePolicy {
+    var profileRow = 'profiles.visible', scaleRow = 'display.scale';
+    var projectProfiles = (raw: string | null | undefined): string | null => {
+        if (raw == null) return null;
+        var list: unknown = JSON.parse(raw);
+        if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return null;
+        var out: Array<{ nick: string; clanTag: string; skinURL: string; color: string }> = [];
+        for (var item of list as unknown[]) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+            var p = item as Record<string, unknown>;
+            if (typeof p['nick'] !== 'string' || typeof p['clanTag'] !== 'string' ||
+                typeof p['skinURL'] !== 'string' || typeof p['color'] !== 'string' ||
+                !/^(#[0-9a-fA-F]{6})?$/.test(p['color'])) return null;
+            out.push({ nick: p['nick'], clanTag: p['clanTag'], skinURL: p['skinURL'], color: p['color'] });
+        }
+        return JSON.stringify([out.length, out]);
+    };
+    var projectScale = (raw: string | null | undefined): string | null => {
+        if (raw == null) return null;
+        var v = Number(JSON.parse(raw));
+        return isFinite(v) && v > 0 ? JSON.stringify(v) : null;
+    };
+    return { fit: (k, v) => {
+        try {
+            if (k === scaleRow) return v === null || projectScale(v) === v;
+            if (k !== profileRow || v === null) return false;
+            var pair: unknown = JSON.parse(v);
+            return Array.isArray(pair) && pair.length === 2 && Array.isArray(pair[1]) &&
+                pair[0] === pair[1].length && projectProfiles(JSON.stringify(pair[1])) === v;
+        } catch (e) { return false; }
+    }, project: sections => {
+        var out: Record<string, string> = Object.create(null);
+        /* Old damaged values stay local until the existing load owner repairs them. */
+        try {
+            var p = projectProfiles(sections['ogarioPlayerProfiles']);
+            if (p !== null) out[profileRow] = p;
+        } catch (e) { }
+        try {
+            var s = projectScale(sections['scale_setting']);
+            if (s !== null) out[scaleRow] = s;
+        } catch (e) { }
+        return out;
+    } };
+}
+/* #301: local scale is the saved choice, never the temporary power cap. */
+function lmSyncV2SaveScale(raw: string): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    try {
+        var snap = store.syncV2Snapshot(), policy = lmSyncV2ProfileScalePolicy();
+        if (!snap || !policy.fit('display.scale', raw)) return false;
+        return lmSyncV2CommitLocal(snap, { scale_setting: raw }, ['display.scale']);
+    } catch (e) { return false; }
+}
+/* #301: the existing partition owner supplies its exact prior values, including
+ * selections and any local account-remapping step. Document-owned values and
+ * the profile revision commit together. The separate account key is never put
+ * into metadata; keep the existing compare-before-write/conditional rollback. */
+function lmSyncV2SaveProfilePlan(plan: readonly LmProfileWrite[], explicit: boolean): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    var external: LmProfileWrite | null = null, wrote = false, source: LmSyncStorageSnapshot | null = null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return false;
+        source = snap;
+        var updates: Record<string, string | null> = Object.create(null);
+        var allowed = ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'ogarioSettings',
+            'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
+        for (var entry of plan) {
+            if (entry.key === 'lmMbProfileAcc') {
+                if (external || window.localStorage.getItem(entry.key) !== entry.raw) return false;
+                external = entry;
+                continue;
+            }
+            if (allowed.indexOf(entry.key) < 0 || snap.sections[entry.key] !== entry.raw ||
+                Object.prototype.hasOwnProperty.call(updates, entry.key)) return false;
+            updates[entry.key] = entry.text;
+        }
+        var target = updates['ogarioPlayerProfiles'] ?? null;
+        if (target === null) return false;
+        var list: unknown = JSON.parse(target);
+        if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return false;
+        var settings: unknown = JSON.parse(updates['ogarioSettings'] ?? snap.sections['ogarioSettings'] ?? '{}');
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return false;
+        var bag = settings as Record<string, unknown>;
+        if (Object.prototype.hasOwnProperty.call(updates, 'ogarioSettings') && bag['profileNumber'] !== list.length) return false;
+        bag['profileNumber'] = list.length;
+        updates['ogarioSettings'] = JSON.stringify(bag);
+        var projected = lmSyncV2ProfileScalePolicy().project(updates);
+        if (!projected || !projected['profiles.visible']) return false;
+        if (external && external.raw !== external.text) {
+            if (window.localStorage.getItem(external.key) !== external.raw) return false;
+            window.localStorage.setItem(external.key, external.text);
+            wrote = true;
+            if (window.localStorage.getItem(external.key) !== external.text) throw Error('Profile account step refused');
+        }
+        if (lmSyncV2CommitLocal(snap, updates, explicit ? ['profiles.visible'] : [])) return true;
+    } catch (e) { }
+    /* A refused readback can follow a successful physical commit. Never restore
+     * account assignments onto a list that actually changed, or on unknown state. */
+    if (wrote && external) try {
+        var now = store.syncV2Snapshot();
+        if (now && source && now.sections['ogarioPlayerProfiles'] === source.sections['ogarioPlayerProfiles'] &&
+            now.sections['ogarioPlayerProfilesExtra'] === source.sections['ogarioPlayerProfilesExtra'] &&
+            window.localStorage.getItem(external.key) === external.text) {
+            if (external.raw === null) window.localStorage.removeItem(external.key);
+            else window.localStorage.setItem(external.key, external.raw);
+        }
+    } catch (e) { }
+    return false;
+}
 /* #301: all owners share one metadata document and logical counter. */
 function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
-    var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy()];
+    var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy(), lmSyncV2ProfileScalePolicy()];
     if (typeof lmSyncV2ThemePolicy === 'function') parts.push(lmSyncV2ThemePolicy());
     var defaults: Record<string, string> = Object.create(null);
     for (var p of parts) Object.assign(defaults, p.defaults);

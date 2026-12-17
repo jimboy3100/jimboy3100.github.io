@@ -169,7 +169,8 @@
     };
     /* Language stays in raw localStorage for pre-store boot and extension readers. */
     var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
-    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD);
+    var LM_SYNC_V2_PROFILE_LOCAL = ['ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
+    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL);
     class LmStoreDoc implements LmStoreApi {
         private readonly docKey: string;
         private readonly area: () => Storage | null;
@@ -498,7 +499,7 @@
                 var keys = Object.keys(updates), canonical: Record<string, string | null> = Object.create(null);
                 for (var k of keys) {
                     var v = updates[k];
-                    if ((!local && LM_SYNC_V2_HUD.indexOf(k) >= 0) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
+                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
                         (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v)))) return false;
                     if (v !== null && this.rules[k] && !this.rules[k]!(this.spec(k)!.kind === 'json' ? JSON.parse(v) : v)) return false;
                     canonical[k] = v === null ? null : this.spec(k)!.kind === 'json' ? JSON.stringify(JSON.parse(v)) : v;
@@ -506,14 +507,23 @@
                 updates = canonical;
                 /* Profile/account rebinding has its own owner outside lmStore. Until that
                  * owner is integrated, this transaction may not replace its list/count. */
-                if (lmStoreOwn(updates, 'ogarioPlayerProfiles') &&
-                    updates['ogarioPlayerProfiles'] !== current.sections['ogarioPlayerProfiles']) return false;
+                if (lmStoreOwn(updates, 'ogarioPlayerProfiles') && updates['ogarioPlayerProfiles'] !== current.sections['ogarioPlayerProfiles']) {
+                    if (!local || !lmStoreOwn(updates, 'ogarioSettings') || updates['ogarioPlayerProfiles'] === null) return false;
+                    var profileList: unknown = JSON.parse(updates['ogarioPlayerProfiles']!);
+                    var profileSettings: unknown = JSON.parse(updates['ogarioSettings'] || '{}');
+                    if (!Array.isArray(profileList) || !lmStoreRec(profileSettings) || profileSettings['profileNumber'] !== profileList.length) return false;
+                }
                 if (lmStoreOwn(updates, 'ogarioSettings')) {
                     var oldG: unknown = JSON.parse(current.sections['ogarioSettings'] || '{}');
                     var newG: unknown = JSON.parse(updates['ogarioSettings'] || '{}');
                     if (!lmStoreRec(oldG) || !lmStoreRec(newG) ||
                         (!local && (oldG['profileNumber'] !== newG['profileNumber'] ||
                         oldG['settingsAutoSync'] !== newG['settingsAutoSync']))) return false;
+                    var actualList = lmStoreOwn(updates, 'ogarioPlayerProfiles') ? updates['ogarioPlayerProfiles'] : current.sections['ogarioPlayerProfiles'];
+                    if (local && actualList != null && (lmStoreOwn(updates, 'ogarioPlayerProfiles') || oldG['profileNumber'] !== newG['profileNumber'])) {
+                        var actual: unknown = JSON.parse(actualList);
+                        if (!Array.isArray(actual) || newG['profileNumber'] !== actual.length) return false;
+                    }
                 }
                 if (lmStoreOwn(updates, 'ogarioHotkeys') !== lmStoreOwn(updates, 'ogarioHotkeysKnown')) return false;
                 var text = JSON.stringify({ v: 2, replica: meta.replica, state: state });

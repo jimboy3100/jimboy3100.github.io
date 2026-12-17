@@ -4873,9 +4873,9 @@ if (groups.on()) {
         project(s: Record<string, string | null>): Record<string, string> | null;
         materialize(raw: string | null, state: State, rows: string[]): string | null };
     const physical = makeStorage();
-    let refuse = false;
+    let refuse = false, onRefuse: (() => void) | undefined;
     const storage = { ...physical, setItem(k: string, v: string) {
-        if (refuse && k === 'lmStore') throw Error('quota');
+        if (refuse && k === 'lmStore') { if (onRefuse) onRefuse(); throw Error('quota'); }
         physical.setItem(k, v);
     } };
     const files = ['modules/utils/_namespace.js', 'engine/core/settings/map-settings.js',
@@ -5043,6 +5043,67 @@ if (groups.on()) {
     check('#301 explicitly choosing localized default is a real command revision',
         JSON.parse(l.snap().sections['ogarioCommands'] || '{}').comm0 === 'Localized default' &&
         (meta(l.snap()).rows['commands.comm0']?.stamp?.[0] || 0) > (meta(cmd0).rows['commands.comm0']?.stamp?.[0] || 0));
+    const profileOpen = () => {
+        const p = open();
+        p.run("LM.settings.syncV2SaveProfilePlan=lmSyncV2SaveProfilePlan; LM.settings.syncV2SaveScale=lmSyncV2SaveScale; window.profiles=JSON.parse(lmStore.syncV2Snapshot().sections.ogarioPlayerProfiles||'[]'); lmBagNote('ogarioPlayerProfiles',lmStore.syncV2Snapshot().sections.ogarioPlayerProfiles,{});");
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/app/app-profiles.js'), p.w);
+        return p;
+    };
+    const p = profileOpen();
+    const previous = p.snap();
+    p.run("window.profiles=Array.from({length:20},(_,i)=>application._lmProfileNew(i)); application._lmCommitProfilePartition(profiles,[],null,null,false,false)");
+    const baseP = p.snap();
+    check('#301 initial profile partition is unversioned, uses actual list count, preserves prior unrelated revisions',
+        meta(baseP).rows['profiles.visible']?.stamp === null && settings(baseP)['profileNumber'] === 20 &&
+        JSON.parse(baseP.sections['ogarioPlayerProfiles'] || '[]').length === 20 &&
+        J(meta(baseP).rows['commands.comm0']) === J(meta(previous).rows['commands.comm0']));
+    const stale = profileOpen(), owner = profileOpen();
+    owner.run("profiles[0].nick='Owned edit'; profiles[0].authToken='local-only-test'; application.saveSettings(profiles,'ogarioPlayerProfiles')");
+    const edited = owner.snap();
+    stale.run("profiles[1].nick='Stale edit'; application.saveSettings(profiles,'ogarioPlayerProfiles')");
+    const staleAfter = stale.snap();
+    check('#301 actual profile owner refuses stale list replacement, excludes unknown/private fields from register',
+        staleAfter.sections['ogarioPlayerProfiles'] === edited.sections['ogarioPlayerProfiles'] &&
+        JSON.parse(edited.sections['ogarioPlayerProfiles'] || '[]')[0].nick === 'Owned edit' &&
+        JSON.parse(edited.sections['ogarioPlayerProfiles'] || '[]')[0].authToken === 'local-only-test' &&
+        !!meta(edited).rows['profiles.visible']?.stamp && !meta(edited).rows['profiles.visible']?.value?.includes('local-only-test'));
+    const pp = profileOpen();
+    physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
+    const originalAcc = physical.getItem('lmMbProfileAcc'), originalDoc = physical.getItem('lmStore');
+    const shrink = "var _ps=lmStore.syncV2Snapshot(); var _next=profiles.slice(0,19), _extra=profiles.slice(19); var _tail=[{key:'ogarioSettings',raw:_ps.sections.ogarioSettings,text:JSON.stringify(Object.assign(JSON.parse(_ps.sections.ogarioSettings),{profileNumber:19}))},{key:'ogarioSelectedProfile',raw:_ps.sections.ogarioSelectedProfile,text:'0'},{key:'lmMbProfileAcc',raw:localStorage.getItem('lmMbProfileAcc'),text:'{\"v\":1,\"b\":{}}'}]; application._lmCommitProfilePartition(_next,_extra,_ps.sections.ogarioPlayerProfiles,_ps.sections.ogarioPlayerProfilesExtra,true,true,_tail)";
+    refuse = true; const refused = pp.run(shrink) === false; refuse = false;
+    check('#301 profile partition failure preserves document, hidden list, count and local account step',
+        refused && physical.getItem('lmStore') === originalDoc && physical.getItem('lmMbProfileAcc') === originalAcc);
+    const retryP = profileOpen(); const savedP = retryP.run(shrink) === true, shrunk = retryP.snap();
+    check('#301 profile partition commits visible list, hidden list, count and selection together without exposing account assignments',
+        savedP && settings(shrunk)['profileNumber'] === 19 && JSON.parse(shrunk.sections['ogarioPlayerProfiles'] || '[]').length === 19 &&
+        JSON.parse(shrunk.sections['ogarioPlayerProfilesExtra'] || '[]').length === 1 && shrunk.sections['ogarioSelectedProfile'] === '0' &&
+        physical.getItem('lmMbProfileAcc') === '{"v":1,"b":{}}' &&
+        JSON.parse(meta(shrunk).rows['profiles.visible']?.value || 'null')[0] === 19 &&
+        !Object.keys(meta(shrunk).rows).some(r => /account|selected|slots|extra/i.test(r)));
+    const scale = profileOpen();
+    scale.run("application.saveSettings(0.75,'scale_setting')");
+    const scaled = scale.snap();
+    check('#301 scale owner commits independent saved scale without modifying profile or command revisions',
+        scaled.sections['scale_setting'] === '0.75' && meta(scaled).rows['display.scale']?.value === '0.75' &&
+        !!meta(scaled).rows['display.scale']?.stamp &&
+        J(meta(scaled).rows['profiles.visible']) === J(meta(shrunk).rows['profiles.visible']) &&
+        J(meta(scaled).rows['commands.comm0']) === J(meta(shrunk).rows['commands.comm0']));
+    const invalidScale = physical.getItem('lmStore');
+    check('#301 scale refuses invalid values and unchanged saves are idempotent',
+        scale.run("lmSyncV2SaveScale('0')") === false && scale.run("lmSyncV2SaveScale('null')") === false &&
+        scale.run("lmSyncV2SaveScale('0.75')") === true && physical.getItem('lmStore') === invalidScale);
+    const raceP = profileOpen();
+    physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
+    const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
+    concurrent.ogarioPlayerProfiles[0].nick = 'Concurrent list';
+    const concurrentText = J(concurrent);
+    onRefuse = () => physical.setItem('lmStore', concurrentText);
+    refuse = true;
+    const raceFailed = raceP.run("var _r=lmStore.syncV2Snapshot(); var _next=profiles.slice(0,18),_extra=profiles.slice(18).concat(JSON.parse(_r.sections.ogarioPlayerProfilesExtra||'[]')); var _tail=[{key:'ogarioSettings',raw:_r.sections.ogarioSettings,text:JSON.stringify(Object.assign(JSON.parse(_r.sections.ogarioSettings),{profileNumber:18}))},{key:'lmMbProfileAcc',raw:localStorage.getItem('lmMbProfileAcc'),text:'{\"v\":1,\"b\":{}}'}]; application._lmCommitProfilePartition(_next,_extra,_r.sections.ogarioPlayerProfiles,_r.sections.ogarioPlayerProfilesExtra,true,true,_tail)") === false;
+    refuse = false; onRefuse = undefined;
+    check('#301 failed profile save never restores obsolete account binding after a concurrent list replacement',
+        raceFailed && physical.getItem('lmStore') === concurrentText && physical.getItem('lmMbProfileAcc') === '{"v":1,"b":{}}');
 }
 /* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
 if (groups.on()) {
