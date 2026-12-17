@@ -25,6 +25,7 @@
     "prePush": 3000,
     "beforePush": 30000
   },
+  "approvedBenchmarks": {},
   "minimumSamples": 3,
   "warningIncreasePercent": 10,
   "regressionIncreasePercent": 20

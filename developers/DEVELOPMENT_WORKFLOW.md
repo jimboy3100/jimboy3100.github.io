@@ -113,6 +113,47 @@ justified unavoidable regression, with measured evidence and a recorded reason,
 without weakening checks. No benchmark report alone proves correctness; never
 accept an incorrect result merely because it is faster.
 
+When the owner accepts the final workflow, store each controlled benchmark in
+performance-budget.json under approvedBenchmarks, keyed by its stable workload
+name, with the full verified commit SHA, context and individual samples. A report
+can then specify that name in its benchmark field and supply only candidate.
+A matching workload cannot silently substitute a rolling reference. New contexts
+may still be compared ad hoc; that does not reset an approved benchmark.
+
+## Automatic observations
+
+Successful preparation, pre-commit and pre-push runs record their elapsed and
+individual step times in the shared Git directory under lm-workflow-timings.
+No benchmark, extra compilation, test or full-tree hash is run for these records.
+Profile keys include the phase, actual step plan, changed-file extension counts,
+machine, Node version, dependency lock and optional LM_PERFORMANCE_PROFILE
+(e.g. warm-single-agent). Unclassified runs and differing cache/CPU contention
+are observations only; never use them as controlled evidence or correctness receipts.
+
+After three matching observations, retain their median as a fixed local anchor.
+Compare later three-run medians against it, rather than a moving baseline.
+Warn at the policy thresholds without failing valid commits; investigate
+reproducible regressions separately. The local anchor is not the final approved
+benchmark baseline. Profile changes start separate histories. Daily logs are
+bounded to approximately 1 MiB per profile and pruned after 30 days; fixed
+anchors are retained. Concurrent writes are diagnostic only and malformed rows
+are ignored. Do not treat a telemetry failure as a verification failure.
+
+    node developers/tools/hooks.js performance-history
+
+Identical staged/pushed diff fingerprints, or a matching already-generated repository index and preparation plan, repeated on the same day produce an
+advisory note, not permission to skip validation: dependencies and the working
+tree might differ. This does not claim to detect every repeated standalone command.
+Successful pure TAP output is summarized only when all tests pass, with full
+output retained locally; unknown output, warnings and failures stay visible.
+Set LM_VERBOSE_VERIFICATION=1 for the original output.
+
+Compiler file-list, classic source manifest and generator inventory changes may follow actual added or
+deleted files without special approval. Changing compiler settings, generator
+commands, existing coverage mappings, architecture-wide test selection or
+release-only classification requires review. Legitimate new focused tests remain
+permitted. This is a conservative local guard, not a remote access control.
+
 ## Stop condition
 
 Once the optimized workflow is accepted, freeze its architecture. Future work

@@ -404,7 +404,7 @@ nodeTest.test('LM-BUILD-R03: ordinary tests and file lists pass; protected edits
     const cfg = 'developers/tsconfig.node.json';
     base(r, { [policy]: '{}\n', 'AGENTS.md': 'policy\n', [cfg]: '{"compilerOptions":{"strict":true},"files":["a.ts"]}\n' });
     r.put('developers/tests/new-test.ts', 'export {};\n');
-    r.put(cfg, '{"compilerOptions":{"strict":true},"files":["a.ts","new-test.ts"]}\n');
+    r.put(cfg, '{"compilerOptions":{"strict":true},"files":["a.ts","tests/new-test.ts"]}\n');
     assert.equal(r.git('add', '.').status, 0);
     const ordinary = r.hooks('workflow-review', '--staged');
     assert.equal(ordinary.status, 0, ordinary.out);
@@ -431,7 +431,7 @@ nodeTest.test('LM-BUILD-R03: ordinary tests and file lists pass; protected edits
         assert.equal(approved.status, 0, approved.out);
     } finally { delete env['LM_WORKFLOW_APPROVAL']; }
 
-    r.put(cfg, '{"compilerOptions":{"strict":false},"files":["a.ts","new-test.ts"]}\n');
+    r.put(cfg, '{"compilerOptions":{"strict":false},"files":["a.ts","tests/new-test.ts"]}\n');
     assert.equal(r.git('add', cfg).status, 0);
     const options = r.hooks('pre-commit');
     assert.notEqual(options.status, 0, options.out);
@@ -491,6 +491,80 @@ nodeTest.test('LM-BUILD-R03: performance review rejects incomparable or insuffic
     const insufficient = report([100, 101]);
     assert.notEqual(insufficient.status, 0, insufficient.out);
     assert.match(insufficient.out, /at least 3 positive samples/);
+    const fixed = { commit: 'a'.repeat(40), context: ctx, samples: { prepare: [99, 100, 101] } };
+    r.put('developers/performance-budget.json', JSON.stringify({
+        minimumSamples: 3, warningIncreasePercent: 10, regressionIncreasePercent: 20,
+        approvedBenchmarks: { warm: fixed }
+    }));
+    assert.match(report([100, 101, 102]).out, /name it with the benchmark field/);
+    r.put('report.json', JSON.stringify({ benchmark: 'warm', candidate: { context: ctx, samples: { prepare: [125, 126, 127] } } }));
+    const fixedFail = r.hooks('performance-review', 'report.json');
+    assert.notEqual(fixedFail.status, 0, fixedFail.out);
+    assert.match(fixedFail.out, /REGRESSION prepare/);
+    r.put('report.json', JSON.stringify({ benchmark: 'warm', reference: { context: ctx, samples: { prepare: [125, 126, 127] } },
+        candidate: { context: ctx, samples: { prepare: [125, 126, 127] } } }));
+    const substituted = r.hooks('performance-review', 'report.json');
+    assert.notEqual(substituted.status, 0, substituted.out);
+    assert.match(substituted.out, /differs from the fixed approved baseline/);
+});
+
+nodeTest.test('LM-BUILD-R03: registry growth is allowed; weakening, broadening or removing existing coverage is reviewed', () => {
+    const r = repo(), cfg = 'developers/tsconfig.node.json';
+    const generated = 'developers/tests/fixtures/generated.json', features = 'developers/tests/fixtures/features.json';
+    const manifest = 'developers/typescript.sources.json';
+    const g = { id: 'existing', inputs: ['a.ts', 'a.ts'], outputs: ['a.js'], check: ['tool.js', '--check'] };
+    const f = { features: { feature: { paths: ['a.ts'], tests: ['a'] }, architecture: { paths: ['arch.js'], tests: ['generated'] } } };
+    base(r, { 'developers/performance-budget.json': '{}', [cfg]: '{"files":["a.ts"]}', 'developers/a.ts': 'a', 'a.ts': 'a', 'a.js': 'a',
+        [generated]: JSON.stringify({ generators: [g] }), [features]: JSON.stringify(f),
+        [manifest]: JSON.stringify({ version: 1, sources: [{ source: 'a.ts', output: 'a.js' }] }) });
+    r.put('b.ts', 'b'); r.put('b.js', 'b'); r.put('developers/b.ts', 'b');
+    r.put(cfg, '{"files":["a.ts","b.ts"]}');
+    r.put(manifest, JSON.stringify({ version: 1, sources: [{ source: 'a.ts', output: 'a.js' }, { source: 'b.ts', output: 'b.js' }] }));
+    r.put(generated, JSON.stringify({ generators: [{ ...g, inputs: [...g.inputs, 'b.ts'], outputs: [...g.outputs, 'b.js'] }] }));
+    r.put(features, JSON.stringify({ features: { ...f.features, feature: { paths: ['a.ts', 'b.ts'], tests: ['a', 'b'] } } }));
+    assert.equal(r.git('add', '.').status, 0);
+    const allowed = r.hooks('workflow-review', '--staged');
+    assert.match(allowed.out, /no protected changes/);
+    r.put(cfg, '{"files":["b.ts"]}');
+    r.put(manifest, JSON.stringify({ version: 1, sources: [{ source: 'b.ts', output: 'b.js' }] }));
+    r.put(generated, JSON.stringify({ generators: [{ ...g, check: ['tool.js', '--skip'] }] }));
+    r.put(features, JSON.stringify({ features: { ...f.features, feature: { paths: ['a.ts'], tests: [] } } }));
+    assert.equal(r.git('add', '.').status, 0);
+    const refused = r.hooks('pre-commit');
+    assert.notEqual(refused.status, 0, refused.out);
+    for (const p of [cfg, generated, features, manifest]) assert.ok(refused.out.includes(p), refused.out);
+});
+
+nodeTest.test('LM-BUILD-R03: fixed timing anchor detects cumulative drift and is never silently advanced', () => {
+    const hooks = require('../tools/hooks.js') as {
+        recordWorkflowTiming(root: string, operation: string, paths: string[], steps: {name: string; ms: number}[], total: number, input?: string): void;
+        timingComparison(a: number[], b: number[]): { level: string };
+        compactPassingTap(output: string): string;
+    };
+    const r = repo();
+    base(r, { 'developers/performance-budget.json': '{}' });
+    const steps = [{ name: 'compile', ms: 10 }];
+    const logs: string[] = [], original = console.log;
+    console.log = (...args: unknown[]) => { logs.push(args.join(' ')); };
+    try {
+        for (const ms of [100, 100, 100, 105, 110, 115, 120, 125, 130])
+            hooks.recordWorkflowTiming(r.dir, 'pre-commit', ['a.ts'], steps, ms, 'same-diff');
+    } finally { console.log = original; }
+    const dir = path.join(r.dir, '.git', 'lm-workflow-timings');
+    const anchor = fs.readdirSync(dir).find(n => n.endsWith('.anchor.json'));
+    assert.ok(anchor);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, anchor), 'utf8')).samples, [100, 100, 100]);
+    assert.ok(logs.some(l => l.includes('REGRESSION') && l.includes('25.0%')), logs.join('\n'));
+    assert.ok(logs.some(l => l.includes('same staged/pushed diff')));
+    assert.equal(hooks.timingComparison([100, 100, 100], [120, 120, 120]).level, 'WARN');
+    assert.equal(hooks.timingComparison([100, 100, 100], [110, 110, 110]).level, 'OK');
+    const history = r.hooks('performance-history');
+    assert.equal(history.status, 0, history.out);
+    assert.match(history.out, /REGRESSION 25\.0%/);
+    const tap = 'TAP version 13\nok 1 - a\n1..1\n# tests 1\n# suites 0\n# pass 1\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 12\n';
+    assert.match(hooks.compactPassingTap(tap), /1\/1 passed/);
+    assert.equal(hooks.compactPassingTap(tap + 'WARN important\n'), tap + 'WARN important\n');
+    assert.equal(hooks.compactPassingTap(tap.replace('# fail 0', '# fail 1')), tap.replace('# fail 0', '# fail 1'));
 });
 
 nodeTest.test('prepare selects only owners touched by the input, output or shared edit', () => {

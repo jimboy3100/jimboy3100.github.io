@@ -37,6 +37,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const cp = require("node:child_process");
+const crypto = require("node:crypto");
+const os = require("node:os");
 const HOOKS_DIR = 'developers/hooks';
 const HOOK_NAMES = ['commit-msg', 'pre-commit', 'pre-push', 'post-merge', 'post-rewrite'];
 /* the merge driver of the generated outputs in .gitattributes (merge=ours): keeps our side, never conflict markers */
@@ -414,27 +416,120 @@ function workflowChanges(root, args) {
     return changes;
 }
 function protectedWorkflowPath(rel) {
-    return /^(?:AGENTS\.md|CLAUDE\.md|\.claude\/(?:CLAUDE\.md|settings\.json)|\.github\/workflows\/.+|developers\/(?:performance-budget\.json|DEVELOPMENT_WORKFLOW\.md|hooks\/.+|package(?:-lock)?\.json|tools\/(?:hooks|build-typescript|build-node-typescript|typecheck|verify|build-core-bundle|release)\.[jt]s|audit\/inventory\.[jt]s|tests\/(?:generated|run)\.[jt]s|tests\/lib\/(?:generated-plan|known-failures|test-entrypoints|run-report)\.[jt]s|tests\/fixtures\/known-failures\.json))$/.test(rel);
+    return /^(?:AGENTS\.md|CLAUDE\.md|\.gitattributes|\.gitignore|\.claude\/(?:CLAUDE\.md|settings\.json)|\.github\/workflows\/.+|developers\/(?:performance-budget\.json|DEVELOPMENT_WORKFLOW\.md|hooks\/.+|package(?:-lock)?\.json|tools\/(?:hooks|build-typescript|build-node-typescript|typecheck|verify|build-core-bundle|release|gen-settings-types)\.[jt]s|audit\/(?:inventory|deletion-guard)\.[jt]s|tests\/(?:generated|run)\.[jt]s|tests\/lib\/(?:generated-plan|known-failures|test-entrypoints|run-report)\.[jt]s|tests\/fixtures\/known-failures\.json))$/.test(rel);
 }
-function configChangeRequiresReview(change, before, after) {
-    if (!/^developers\/tsconfig\.[^/]+\.json$/.test(change.path))
+/* A registry may grow with the feature, but not silently change existing verification
+ * semantics. Permit inventory-only additions/deletions that match actual Git changes. */
+function registryChangeRequiresReview(change, changes, before, after) {
+    const rel = change.path;
+    const config = /^developers\/tsconfig\.[^/]+\.json$/.test(rel);
+    const generators = rel === 'developers/tests/fixtures/generated.json';
+    const features = rel === 'developers/tests/fixtures/features.json';
+    const manifest = rel === 'developers/typescript.sources.json';
+    if (!config && !generators && !features && !manifest)
         return false;
-    const canonical = (value) => {
-        const obj = JSON.parse(value);
-        // The build maintains explicit file lists as tests and source files are added.
-        delete obj['files'];
-        return JSON.stringify(obj);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const object = (v) => {
+        if (!v || typeof v !== 'object' || Array.isArray(v))
+            throw Error('expected object');
+        return v;
+    };
+    const list = (v) => {
+        if (!Array.isArray(v) || v.some(x => typeof x !== 'string'))
+            throw Error('expected string list');
+        return v;
+    };
+    const without = (v, keys) => Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)));
+    const added = new Set(changes.filter(c => c.status === 'A').map(c => c.path));
+    const deleted = new Set(changes.filter(c => c.status === 'D').map(c => c.path));
+    const inventory = (a, b, prefix) => {
+        const left = list(a), right = list(b);
+        const tracked = (v, set) => !/[*?[\]{}]/.test(v) && set.has(path.posix.normalize(prefix + v));
+        const keptLeft = left.filter(x => right.includes(x)), keptRight = right.filter(x => left.includes(x));
+        return same(keptLeft, keptRight) && left.filter(x => !right.includes(x)).every(x => tracked(x, deleted)) &&
+            right.filter(x => !left.includes(x)).every(x => tracked(x, added));
+    };
+    const append = (a, b) => {
+        const left = list(a ?? []), right = list(b ?? []);
+        return same(left, right.filter(x => left.includes(x))) &&
+            right.filter(x => !left.includes(x)).every(x => !/^(?:\*|developers\/\*|LMexpress\/\*)/.test(x));
     };
     try {
-        const old = before(change.path), next = after(change.path);
-        return old === null || next === null || canonical(old) !== canonical(next);
+        const old = before(rel), next = after(rel);
+        if (old === null || next === null)
+            return true;
+        const a = object(JSON.parse(old)), b = object(JSON.parse(next));
+        if (config)
+            return !same(without(a, ['files']), without(b, ['files'])) || !inventory(a['files'], b['files'], 'developers/');
+        if (manifest) {
+            if (!same(without(a, ['sources']), without(b, ['sources'])))
+                return true;
+            const rows = (v) => {
+                if (!Array.isArray(v))
+                    throw Error('expected sources array');
+                const result = new Map();
+                for (const raw of v) {
+                    const row = object(raw), source = row['source'];
+                    if (typeof source !== 'string' || typeof row['output'] !== 'string' || result.has(source))
+                        throw Error('invalid source row');
+                    result.set(source, row);
+                }
+                return result;
+            };
+            const left = rows(a['sources']), right = rows(b['sources']);
+            for (const [source, row] of left) {
+                if (right.has(source) ? !same(row, right.get(source)) : !deleted.has(source))
+                    return true;
+            }
+            for (const source of right.keys())
+                if (!left.has(source) && !added.has(source))
+                    return true;
+            return !same([...left.keys()].filter(k => right.has(k)), [...right.keys()].filter(k => left.has(k)));
+        }
+        if (generators) {
+            if (!same(without(a, ['generators']), without(b, ['generators'])))
+                return true;
+            const left = a['generators'], right = b['generators'];
+            if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length)
+                return true;
+            return left.some((raw, i) => {
+                const x = object(raw), y = object(right[i]);
+                return !same(without(x, ['inputs', 'outputs']), without(y, ['inputs', 'outputs'])) ||
+                    !inventory(x['inputs'], y['inputs'], '') || !inventory(x['outputs'], y['outputs'], '');
+            });
+        }
+        // New focused test/path associations are allowed; moving/removing coverage or
+        // altering architecture-wide selection, release-only classification or runner options is not.
+        if (!same(without(a, ['features']), without(b, ['features'])))
+            return true;
+        const left = object(a['features']), right = object(b['features']);
+        if (Object.keys(left).some(k => !(k in right)))
+            return true;
+        const fields = ['paths', 'tests', 'chrome', 'probes'];
+        for (const [k, raw] of Object.entries(right)) {
+            const y = object(raw);
+            if (!(k in left)) {
+                if (Object.keys(without(y, fields)).length || fields.some(f => !append([], y[f])))
+                    return true;
+                continue;
+            }
+            const x = object(left[k]);
+            if (k === 'architecture' || k === 'types') {
+                if (!same(x, y))
+                    return true;
+                continue;
+            }
+            if (!same(without(x, fields), without(y, fields)) || fields.some(f => !append(x[f], y[f])))
+                return true;
+        }
+        return false;
     }
     catch (_) {
         return true;
     }
 }
 function workflowReview(root, changes, base, before, after) {
-    const relevant = changes.filter(c => protectedWorkflowPath(c.path) || configChangeRequiresReview(c, before, after));
+    const relevant = changes.filter(c => protectedWorkflowPath(c.path) || registryChangeRequiresReview(c, changes, before, after));
     if (!relevant.length)
         return null;
     // Legacy fixtures have no policy. Introduction and removal are themselves protected.
@@ -442,7 +537,6 @@ function workflowReview(root, changes, base, before, after) {
         git(root, ['cat-file', '-e', base + ':' + WORKFLOW_POLICY]).status !== 0)
         return null;
     const ordered = [...relevant].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    const crypto = require('node:crypto');
     const fingerprint = crypto.createHash('sha256').update(JSON.stringify(ordered.map(c => [c.raw, c.path]))).digest('hex');
     return { fingerprint, paths: ordered.map(c => c.path) };
 }
@@ -492,9 +586,10 @@ function reviewPerformance(root, file) {
         !Number.isFinite(policy.regressionIncreasePercent) || policy.regressionIncreasePercent < policy.warningIncreasePercent)
         throw Error('performance-review: invalid policy');
     const report = JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8'));
-    if (!report.reference || !report.candidate)
-        throw Error('performance-review: reference and candidate required');
-    const ref = report.reference, next = report.candidate;
+    if (!report.candidate)
+        throw Error('performance-review: candidate required');
+    const next = report.candidate;
+    let ref = report.reference;
     const contextKeys = ['machine', 'node', 'typescript', 'fixture', 'cache', 'concurrency', 'command'];
     const context = (s) => JSON.stringify(contextKeys.map(k => {
         const v = s.context?.[k];
@@ -502,6 +597,24 @@ function reviewPerformance(root, file) {
             throw Error('performance-review: missing context ' + k);
         return v;
     }));
+    const approved = policy.approvedBenchmarks || {};
+    const entries = Object.entries(approved);
+    if (report.benchmark !== undefined) {
+        const fixed = typeof report.benchmark === 'string' && Object.hasOwn(approved, report.benchmark) ? approved[report.benchmark] : undefined;
+        if (!fixed || typeof fixed.commit !== 'string' || !/^[0-9a-f]{40,64}$/.test(fixed.commit))
+            throw Error('performance-review: unknown or invalid approved benchmark');
+        if (ref && (context(ref) !== context(fixed) || JSON.stringify(ref.samples) !== JSON.stringify(fixed.samples)))
+            throw Error('performance-review: reference differs from the fixed approved baseline');
+        ref = fixed;
+        console.log('Approved benchmark ' + report.benchmark + ' at ' + fixed.commit.slice(0, 12));
+    }
+    else {
+        if (entries.some(([, fixed]) => context(fixed) === context(next)))
+            throw Error('performance-review: this workload has an approved baseline; name it with the benchmark field');
+        console.log('Ad hoc comparison: not an approved baseline');
+    }
+    if (!ref)
+        throw Error('performance-review: reference required for ad hoc comparison');
     if (context(ref) !== context(next))
         throw Error('performance-review: incomparable workloads or environment');
     const names = Object.keys(ref.samples || {}).sort();
@@ -516,14 +629,249 @@ function reviewPerformance(root, file) {
     let failed = false;
     for (const name of names) {
         const a = median(ref.samples[name]), b = median(next.samples[name]);
-        const delta = 100 * (b - a) / a;
-        const level = delta > policy.regressionIncreasePercent ? 'REGRESSION' : delta > policy.warningIncreasePercent ? 'WARN' : 'OK';
+        const comparison = timingComparison([a], [b], policy.warningIncreasePercent, policy.regressionIncreasePercent);
+        const delta = comparison.change, level = comparison.level;
         if (level === 'REGRESSION')
             failed = true;
         console.log(level + ' ' + name + ': median ' + a.toFixed(1) + ' -> ' + b.toFixed(1) +
             ' ms (' + delta.toFixed(1) + '%); max ' + Math.max(...ref.samples[name]) + ' -> ' + Math.max(...next.samples[name]) + ' ms');
     }
     return failed ? 1 : 0;
+}
+const timingHash = (s) => crypto.createHash('sha256').update(s).digest('hex');
+function medianTiming(values) {
+    const s = [...values].sort((a, b) => a - b);
+    return s[Math.floor((s.length - 1) / 2)] / 2 + s[Math.floor(s.length / 2)] / 2;
+}
+function timingProfile(root, operation, paths, steps) {
+    const label = (process.env['LM_PERFORMANCE_PROFILE'] || 'ordinary-unclassified').slice(0, 100);
+    const sizes = new Map();
+    for (const p of paths) {
+        const ext = path.extname(p).toLowerCase() || '(none)';
+        sizes.set(ext, (sizes.get(ext) || 0) + 1);
+    }
+    const plan = steps.map(s => [s.name.replace(/\b[0-9a-f]{12,64}\b/g, '<ref>'), !!s.skipped]);
+    const cpus = os.cpus();
+    const machine = [os.hostname(), os.platform(), os.arch(), cpus[0]?.model, cpus.length, os.totalmem()];
+    const lock = path.join(root, 'developers/package-lock.json');
+    const lockId = fs.existsSync(lock) ? timingHash(fs.readFileSync(lock, 'utf8')) : '';
+    return { label, key: timingHash(JSON.stringify([1, operation, label, machine, process.version, lockId, [...sizes].sort(), plan])) };
+}
+const timingDirectories = new Map();
+function timingDirectory(root) {
+    const cached = timingDirectories.get(root);
+    if (cached)
+        return cached;
+    const r = git(root, ['rev-parse', '--git-common-dir']);
+    if (r.status !== 0 || !r.out.trim())
+        throw Error('cannot find common Git directory');
+    const dir = path.join(path.resolve(root, r.out.trim()), 'lm-workflow-timings');
+    timingDirectories.set(root, dir);
+    return dir;
+}
+function pruneTimingHistory(dir, day) {
+    // At most once per UTC day; only this tool's old diagnostic logs, never anchors.
+    const marker = path.join(dir, '.pruned-' + day);
+    try {
+        fs.writeFileSync(marker, '', { flag: 'wx' });
+    }
+    catch (e) {
+        if (e.code === 'EEXIST')
+            return;
+        throw e;
+    }
+    const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    for (const name of fs.readdirSync(dir)) {
+        const m = /^(?:[0-9a-f]{64}\.(\d{4}-\d{2}-\d{2})\.jsonl|test-(\d{4}-\d{2}-\d{2})-[0-9a-f-]+\.log|\.pruned-(\d{4}-\d{2}-\d{2}))$/.exec(name);
+        const date = m && (m[1] || m[2] || m[3]);
+        if (date && date < cutoff) {
+            try {
+                fs.unlinkSync(path.join(dir, name));
+            }
+            catch (_) { /* another process or locked log */ }
+        }
+    }
+}
+function timingRows(file) {
+    try {
+        const fd = fs.openSync(file, 'r');
+        try {
+            const size = fs.fstatSync(fd).size, start = Math.max(0, size - 65536);
+            const bytes = Buffer.alloc(Math.min(size, 65536));
+            const n = fs.readSync(fd, bytes, 0, bytes.length, start);
+            return bytes.subarray(0, n).toString('utf8').split('\n').slice(start ? 1 : 0).flatMap(line => {
+                try {
+                    const v = JSON.parse(line);
+                    return typeof v.at === 'string' && Number.isFinite(v.total) && v.total > 0 &&
+                        Array.isArray(v.steps) && v.steps.every(s => typeof s.name === 'string' && Number.isFinite(s.ms)) &&
+                        (v.input === null || typeof v.input === 'string') ? [v] : [];
+                }
+                catch (_) {
+                    return [];
+                }
+            });
+        }
+        finally {
+            fs.closeSync(fd);
+        }
+    }
+    catch (e) {
+        if (e.code === 'ENOENT')
+            return [];
+        throw e;
+    }
+}
+function timingComparison(anchor, recent, warning = 10, regression = 20) {
+    const change = 100 * (medianTiming(recent) / medianTiming(anchor) - 1);
+    return { change, level: change > regression + 1e-9 ? 'REGRESSION' : change > warning + 1e-9 ? 'WARN' : 'OK' };
+}
+function timingLimits(root) {
+    const policy = JSON.parse(fs.readFileSync(path.join(root, WORKFLOW_POLICY), 'utf8'));
+    const warning = policy['warningIncreasePercent'] ?? 10, regression = policy['regressionIncreasePercent'] ?? 20;
+    if (typeof warning !== 'number' || typeof regression !== 'number' || !Number.isFinite(warning) ||
+        !Number.isFinite(regression) || warning < 0 || regression < warning)
+        throw Error('invalid timing thresholds');
+    return { warning, regression };
+}
+function recordWorkflowTiming(root, operation, paths, steps, total, input = null) {
+    // Older/fixture repositories are unaffected. Diagnostic I/O is best-effort.
+    if (!fs.existsSync(path.join(root, WORKFLOW_POLICY)) || !steps.length || total <= 0)
+        return;
+    try {
+        const profile = timingProfile(root, operation, paths, steps), limits = timingLimits(root);
+        const dir = timingDirectory(root);
+        fs.mkdirSync(dir, { recursive: true });
+        const day = new Date().toISOString().slice(0, 10);
+        pruneTimingHistory(dir, day);
+        const file = path.join(dir, profile.key + '.' + day + '.jsonl');
+        const anchorFile = path.join(dir, profile.key + '.anchor.json');
+        const sample = { at: new Date().toISOString(), total, steps: steps.map(s => ({ name: s.name, ms: s.ms, ...(s.skipped ? { skipped: s.skipped } : {}) })), input };
+        const previous = timingRows(file);
+        // Keep per-profile daily output bounded. Never truncate another worktree's samples.
+        if (!fs.existsSync(file) || fs.statSync(file).size < 1024 * 1024)
+            fs.appendFileSync(file, JSON.stringify(sample) + '\n');
+        const recent = [...previous, sample].slice(-3);
+        // Accumulate sparse profiles over up to seven days, newest first. The anchor
+        // itself persists across days and is not reset when a daily log expires.
+        for (let ago = 1; recent.length < 3 && ago < 7; ago++) {
+            const olderDay = new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10);
+            const older = timingRows(path.join(dir, profile.key + '.' + olderDay + '.jsonl'));
+            recent.unshift(...older.slice(-(3 - recent.length)));
+        }
+        if (input && previous.some(s => s.input === input))
+            console.log('NOTE LM-BUILD-R03: same ' + (operation === 'prepare' ? 'observed repository index and preparation plan' : 'staged/pushed diff') +
+                ' observed again today; check whether the retry was necessary (not proof of identical dependencies).');
+        if (recent.length < 3)
+            return;
+        const values = recent.map(s => s.total);
+        let anchor;
+        try {
+            anchor = JSON.parse(fs.readFileSync(anchorFile, 'utf8'));
+        }
+        catch (e) {
+            if (e.code !== 'ENOENT')
+                throw e;
+            anchor = { samples: values };
+            // First observed anchor never silently rolls forward. A competing writer
+            // may win creation; use its anchor instead. No correctness decision depends on it.
+            try {
+                fs.writeFileSync(anchorFile, JSON.stringify(anchor), { flag: 'wx' });
+            }
+            catch (race) {
+                if (race.code !== 'EEXIST')
+                    throw race;
+                anchor = JSON.parse(fs.readFileSync(anchorFile, 'utf8'));
+            }
+        }
+        if (!Array.isArray(anchor.samples) || anchor.samples.length !== 3 ||
+            anchor.samples.some(v => !Number.isFinite(v) || v <= 0))
+            throw Error('invalid timing anchor');
+        const comparison = timingComparison(anchor.samples, values, limits.warning, limits.regression);
+        if (comparison.level !== 'OK')
+            console.log('WARN LM-BUILD-R03 observed ' + operation + ' ' + comparison.level + ': ' +
+                comparison.change.toFixed(1) + '% vs fixed local anchor; profile ' + profile.key.slice(0, 12) +
+                ' (' + profile.label + '). Confirm under controlled comparable conditions; do not retry automatically.');
+    }
+    catch (e) {
+        console.log('NOTE LM-BUILD-R03 timing unavailable: ' + (e instanceof Error ? e.message : String(e)));
+    }
+}
+/* The repository index is already built by preparation. A bounded hash of that
+ * existing artifact plus the base and test plan is only a repeated-work hint:
+ * excluded files, environment, tool dependencies or normalized bytes may differ. */
+function preparationInputHint(root, base, steps) {
+    if (!steps.some(s => s.name.endsWith(' --write-repository-knowledge')))
+        return null;
+    try {
+        const file = path.join(root, 'knowledge/repository-index.json');
+        if (fs.statSync(file).size > 8 * 1024 * 1024)
+            return null;
+        return crypto.createHash('sha256').update(base).update('\0')
+            .update(JSON.stringify(steps.map(s => s.name))).update('\0').update(fs.readFileSync(file)).digest('hex');
+    }
+    catch (_) {
+        return null;
+    }
+}
+function printTimingHistory(root) {
+    const dir = timingDirectory(root);
+    console.log('Performance history (local observations, not verified benchmarks): ' + dir);
+    if (!fs.existsSync(dir))
+        return 0;
+    const day = new Date().toISOString().slice(0, 10), limits = timingLimits(root);
+    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.' + day + '.jsonl')).sort()) {
+        const rows = timingRows(path.join(dir, file));
+        if (!rows.length)
+            continue;
+        const recent = rows.slice(-3).map(s => s.total);
+        const anchorPath = path.join(dir, file.split('.')[0] + '.anchor.json');
+        let against = 'collecting anchor';
+        if (recent.length === 3 && fs.existsSync(anchorPath)) {
+            const anchor = JSON.parse(fs.readFileSync(anchorPath, 'utf8'));
+            if (Array.isArray(anchor.samples) && anchor.samples.length === 3 && anchor.samples.every(v => Number.isFinite(v) && v > 0)) {
+                const c = timingComparison(anchor.samples, recent, limits.warning, limits.regression);
+                against = c.level + ' ' + c.change.toFixed(1) + '% vs fixed anchor';
+            }
+        }
+        console.log(file.slice(0, 12) + ': ' + rows.length + ' recent samples, median ' + medianTiming(recent).toFixed(0) +
+            ' ms; ' + against + '; steps: ' + rows[rows.length - 1].steps.map(s => s.name + ' (' + s.ms + ' ms)').join(', '));
+    }
+    return 0;
+}
+/* Compact successful TAP output only with a complete passing summary and
+ * no non-TAP diagnostic text. Preserve every warning, failure and unknown format. */
+function displayPrepareOutput(root, output) {
+    if (process.env['LM_VERBOSE_VERIFICATION'] === '1')
+        return output;
+    const compact = compactPassingTap(output);
+    if (compact === output)
+        return output;
+    try {
+        const dir = timingDirectory(root);
+        fs.mkdirSync(dir, { recursive: true });
+        const file = path.join(dir, 'test-' + new Date().toISOString().slice(0, 10) + '-' + crypto.randomUUID() + '.log');
+        fs.writeFileSync(file, output, { flag: 'wx' });
+        return compact + '; full log: ' + file;
+    }
+    catch (_) {
+        return output;
+    }
+}
+function compactPassingTap(output) {
+    const lines = output.trim().split(/\r?\n/);
+    if (lines[0] !== 'TAP version 13')
+        return output;
+    const summary = lines.filter(l => /^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) \d+(?:\.\d+)?$/.test(l));
+    const number = (name) => {
+        const found = summary.filter(l => l.startsWith('# ' + name + ' '));
+        return found.length === 1 ? Number(found[0].split(' ')[2]) : NaN;
+    };
+    if (number('tests') !== number('pass') || !(number('tests') > 0) || !Number.isFinite(number('duration_ms')) ||
+        ['fail', 'cancelled', 'skipped', 'todo'].some(n => number(n) !== 0))
+        return output;
+    if (lines.some(l => !/^(?:TAP version 13|# Subtest: .+|ok \d+ - .+|  ---|  \.\.\.|  duration_ms: \d+(?:\.\d+)?|  type: 'test'|1\.\.\d+|# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) \d+(?:\.\d+)?|)$/.test(l)))
+        return output;
+    return 'TAP: ' + number('pass') + '/' + number('tests') + ' passed; duration ' + number('duration_ms').toFixed(0) + ' ms';
 }
 async function preCommit(root) {
     const t0 = Date.now();
@@ -548,7 +896,10 @@ async function preCommit(root) {
             partial.slice(0, 3).join(', ') + (partial.length > 3 ? ', ...' : ''));
     }
     const failed = results.filter((r) => !r.ok).length;
-    console.log('pre-commit ' + (failed ? 'FAILED (' + failed + ' step(s); git commit --no-verify skips the hooks)' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
+    const elapsed = Date.now() - t0;
+    console.log('pre-commit ' + (failed ? 'FAILED (' + failed + ' step(s); git commit --no-verify skips the hooks)' : 'ok') + ' (' + elapsed + ' ms)');
+    if (!failed)
+        recordWorkflowTiming(root, 'pre-commit', files, results, elapsed, timingHash(JSON.stringify(changes)));
     return failed ? 1 : 0;
 }
 /* ---------- pre-push ---------- */
@@ -667,8 +1018,11 @@ async function runPrePush(root, target, full) {
             dirty.slice(0, 3).join(', ') + (dirty.length > 3 ? ', ...' : ''));
     }
     const failed = results.filter((r) => !r.ok).length;
+    const elapsed = Date.now() - t0;
     console.log('pre-push ' + (failed ? 'FAILED (' + failed + ' step(s); push refused. ' + SKIP_ENV + '=<reason> skips with a log entry)' : 'ok') +
-        ' (' + (Date.now() - t0) + ' ms)');
+        ' (' + elapsed + ' ms)');
+    if (!failed)
+        recordWorkflowTiming(root, full ? 'pre-push-full' : 'pre-push-fast', changed, results, elapsed, timingHash(JSON.stringify(changes)));
     return failed ? 1 : 0;
 }
 async function prePush(root, args) {
@@ -787,6 +1141,8 @@ async function prepare(root, args) {
     const anyPath = (re) => changed.some(p => re.test(p));
     const t0 = Date.now();
     let count = 0;
+    const timings = [];
+    const initialPaths = [...changed];
     async function run(script, params = [], refreshOutputs = true) {
         count++;
         console.log((dry ? 'PLAN ' : 'RUN  ') + 'node ' + [script, ...params].join(' '));
@@ -794,9 +1150,10 @@ async function prepare(root, args) {
             return;
         const r = await runNode(root, [path.join(root, script), ...params]);
         if (r.out.trim())
-            console.log(r.out.trim());
+            console.log((r.status === 0 && !refreshOutputs ? displayPrepareOutput(root, r.out) : r.out).trim());
         if (r.status !== 0)
             throw Error(script + ' failed (' + r.ms + ' ms); prepare stopped');
+        timings.push({ name: [script, ...params].join(' '), ms: r.ms });
         console.log('ok   ' + script + ' (' + r.ms + ' ms)');
         if (refreshOutputs)
             refresh();
@@ -864,6 +1221,8 @@ async function prepare(root, args) {
         console.log('Focused tests: choose 1?3 using node developers/tools/verify.js --changed --base ' + ref + ' --dry, or supply --test <name>.');
     console.log('prepare: ' + count + ' step(s) ' + (dry ? 'planned; generated changes may activate downstream steps' : 'completed (' + (Date.now() - t0) + ' ms)') +
         '. Stage the complete patch and commit; the generated and Git integrity checks still run in the hooks.');
+    if (!dry)
+        recordWorkflowTiming(root, 'prepare', initialPaths, timings, Date.now() - t0, preparationInputHint(root, ref, timings));
     return 0;
 }
 /* ---------- post-merge, post-rewrite ---------- */
@@ -954,7 +1313,7 @@ async function rebuildAfter(root, what) {
     console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return 0;
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | workflow-review [--staged|--base <ref>] | performance-review <report.json> | post-merge | post-rewrite <amend|rebase>';
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | workflow-review [--staged|--base <ref>] | performance-review <report.json> | performance-history | post-merge | post-rewrite <amend|rebase>';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -976,6 +1335,8 @@ async function main(argv) {
         return printWorkflowReview(root, argv.slice(1));
     if (cmd === 'performance-review' && argv.length === 2)
         return reviewPerformance(root, argv[1]);
+    if (cmd === 'performance-history' && argv.length === 1)
+        return printTimingHistory(root);
     if (cmd === 'post-merge')
         return rebuildAfter(root, 'post-merge');
     if (cmd === 'post-rewrite')
@@ -983,7 +1344,7 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
 }
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests, compactPassingTap, timingComparison, recordWorkflowTiming };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {
