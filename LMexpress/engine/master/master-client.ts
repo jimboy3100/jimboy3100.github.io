@@ -1637,6 +1637,10 @@
             }
         },
         login() {
+            if (typeof window !== "undefined" && typeof window.lmMbPaccMainMode === "function" && window.lmMbPaccMainMode() === "guest") {
+                if (typeof window.lmMbPaccMainApply === "function") window.lmMbPaccMainApply();
+                return;
+            }
             if (this.accessToken) {
                 if (this.context === "facebook" && self.core && self.core.sendFbToken) {
                     self.core.sendFbToken(this.accessToken);

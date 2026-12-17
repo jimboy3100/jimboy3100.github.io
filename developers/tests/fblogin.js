@@ -26,6 +26,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 const sourceAst = require("./lib/source-ast");
 const root = path.join(__dirname, '..', '..');
 const masterSrc = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', f), 'utf8');
@@ -394,6 +395,54 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     ready();
     app._lmQuickWake(lm);
     check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
+    // #290 review Finding 5: P1 Guest persists in lmMbProfileAcc without erasing storeObjectInfo,
+    // blocks main login token send on reload before socket login, restores on Automatic, and resets on manual HUD login/logout.
+    const reloadStore = { storeObjectInfo: JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }) };
+    const mbCtx = {
+        console, Math, Date, Number, String, Object, Array, JSON, parseInt,
+        localStorage: {
+            getItem: (k) => Object.prototype.hasOwnProperty.call(reloadStore, k) ? reloadStore[k] : null,
+            setItem: (k, v) => { reloadStore[k] = String(v); },
+            removeItem: (k) => { delete reloadStore[k]; }
+        },
+        sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        master: { context: 'facebook', accessToken: 'tok.reloaded' },
+        legendmod: { serverType: 'agario', isLegendWorld: false, play: false, _connectSeq: 1, clientKey: 1, ws, loginConfirmed: false, accessTokenSent: false, isSocketOpen: () => true },
+        application: {},
+        profiles: [{ nick: 'P1', clanTag: '', skinURL: '' }],
+        lmT: (k) => k, _lmG1e: (s) => String(s), toastr: null, LM: {},
+        lmMbProfileIdx: () => 0, lmMbAccRefresh() { }
+    };
+    mbCtx['window'] = mbCtx;
+    vm.createContext(mbCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8'), mbCtx);
+    mbCtx['lmMbPaccMainSet']('guest');
+    const persistedGuest = /"p1":"guest"/.test(reloadStore['lmMbProfileAcc'] || '') && /facebook/.test(reloadStore['storeObjectInfo'] || '');
+    const mbCtx2 = Object.assign({}, mbCtx, {
+        window: undefined, lmMbPaccMainApply: () => { p1Mode = 'guest'; apply(); }
+    });
+    mbCtx2['window'] = mbCtx2;
+    vm.createContext(mbCtx2);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8'), mbCtx2);
+    const loadedGuestMode = mbCtx2['lmMbPaccMainMode']() === 'guest';
+    p.s['lmMbPaccMainMode'] = mbCtx2['lmMbPaccMainMode'];
+    p.sent.length = 0;
+    lm['accessTokenSent'] = false;
+    lm['loginConfirmed'] = false;
+    lm['_lmAuthAccountId'] = '';
+    m.accessToken = 'base-fb';
+    m.context = 'facebook';
+    m.login();
+    const reloadBlockedSend = p.sent.length === 0 && m.accessToken === null && /facebook/.test(JSON.stringify(p.stored()));
+    mbCtx2['lmMbPaccMainSet']('auto');
+    p.s['lmMbPaccMainMode'] = () => 'auto';
+    apply();
+    ready();
+    const autoRestoredAfterReload = p.sent.join() === 'base-fb' && !/"p1":"guest"/.test(reloadStore['lmMbProfileAcc'] || '');
+    mbCtx2['lmMbPaccMainSet']('guest');
+    mbCtx2['lmMbPaccMainReset']();
+    const resetClearsP1 = mbCtx2['lmMbPaccMainMode']() === 'auto' && !/"p1":"guest"/.test(reloadStore['lmMbProfileAcc'] || '');
+    check('#290 review Finding 5: P1 Guest persists across reload in lmMbProfileAcc without erasing storeObjectInfo, blocks login token send until Automatic restores main login, and resets on HUD login/logout', persistedGuest && loadedGuestMode && reloadBlockedSend && autoRestoredAfterReload && resetClearsP1, JSON.stringify({ persistedGuest, loadedGuestMode, reloadBlockedSend, autoRestoredAfterReload, resetClearsP1, sent: p.sent }));
 }
 /* 2. Before the SDK is ready a click says "still loading", not "blocked"; "blocked" only once its script
  * failed (error event, or the 10 s check saw it fail). A slow script is not called blocked at 10 s. */

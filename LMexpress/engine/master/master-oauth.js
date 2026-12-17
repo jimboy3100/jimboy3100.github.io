@@ -1062,7 +1062,7 @@
         // A failed/retired transition must not disable the normal Play/reconnect recovery.
         return ((lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
             (!lm.isSocketOpen() || !lm.clientKey)) ||
-            (!!master.accessToken && lm.isSocketOpen() && !!lm.clientKey && !lm.loginConfirmed);
+            (!!paccMainActiveId && !!master.accessToken && lm.isSocketOpen() && !!lm.clientKey && !lm.loginConfirmed);
     }
     self.lmMbPaccMainChanging = function () {
         var blocked = paccMainBlockedPlay;
@@ -1126,6 +1126,34 @@
             ((!lm.accessTokenSent && !lm.loginConfirmed && !sentId) || sentId === (next ? next.id : ''))) {
             if (p1Mode === 'auto' && (next || base === null))
                 paccMainForget();
+            return false;
+        }
+        // If no social token has gone out on this socket yet, switch to Guest locally without forcing a reconnect.
+        if (p1Mode === 'guest' && !next && !lm.accessTokenSent && !lm.loginConfirmed && !sentId) {
+            if (base === undefined)
+                paccMainBase = current;
+            paccMainActiveId = '';
+            paccMainActiveRev = undefined;
+            lm.loginConfirmed = false;
+            window._clearAccountDomainRuntime('official');
+            master.authGeneration = (master.authGeneration || 0) + 1;
+            master.fbUsers = [];
+            delete master._lmFbFriendsGen;
+            master._lmMonitorProfile = null;
+            master._lmTokenDropped = null;
+            master._lmFbScheduleRefresh(0);
+            master._lmFbUserId = '';
+            gapiPrevLogin = null;
+            if (typeof self._lmGisReset === 'function')
+                self._lmGisReset();
+            continuelogout();
+            $("#helloContainer").attr("data-logged-in", "0");
+            $("#login-facebook, #login-google").attr("class", "menu-bar-button");
+            master.context = '';
+            master.accessToken = null;
+            master._tokenTime = 0;
+            if (typeof lmMbPaccRefresh === 'function')
+                lmMbPaccRefresh();
             return false;
         }
         // A pending login owns its callbacks; retry the profile choice at the next safe

@@ -9627,16 +9627,16 @@ if (groups.on()) {
     const okLogin = autoDecides === true && auto.sent.length === 0 && auto.spawned.join() === 'hello' && !!autoPick && autoPick.id === 'g:a' &&
         gDec && given.sent.join() === 'jwt.b' && given.spawned.length === 0 &&
         guestDec && guest.sent.length === 0 && guest.spawned.join() === 'hello' &&
-        mainDec && mainU.sent.length === 0 && mainU.spawned.join() === 'hello' && mainU._lmPaccHold === -1 &&
+        mainDec && mainU.sent.length === 0 && mainU.spawned.length === 0 && mainU._lmPaccHold === 1 &&
         missDec && missU.sent.length === 0 && missU.spawned.length === 0 && missU._lmPaccHold === 1 &&
-        oldDec && oldU.sent.length === 0 && oldU.spawned.length === 0 && oldU._lmPaccHold === 1 && s3.toasts.length === 2 &&
+        oldDec && oldU.sent.length === 0 && oldU.spawned.length === 0 && oldU._lmPaccHold === 1 && s3.toasts.length === 3 &&
         s3.toasts.every((t) => /game2\.pacc\.held/.test(t)) &&
-        /missing/.test(s3.toasts[0] || '') && /reauth/.test(s3.toasts[1] || '');
+        /inUse/.test(s3.toasts[0] || '') && /missing/.test(s3.toasts[1] || '') && /reauth/.test(s3.toasts[2] || '');
     /* an Automatic player never takes an account given to another profile: with only g:b free it plays without */
     const s3b = scene([acc('b', 2)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' } } }, p1);
     const autoB = s3b.unit(2, 1), autoNone = s3b.fn('lmMbAccPick')(autoB) === null;
     const ownB = s3b.unit(3, 2), ownPick = s3b.fn('lmMbAccPick')(ownB);
-    check('Profile accounts: Auto and occupied accounts spawn as Guest, a valid explicit account is the only one sent; missing or expired explicit accounts keep the sign-in-again hold; legacy account selection respects profile bindings', okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, toasts: s3.toasts, autoNone, ownPick }));
+    check('Profile accounts (#290): Auto spawns as Guest, occupied explicit accounts hold with inUse notice without silent Guest substitution, missing/expired hold cleanly, and legacy selection respects bindings', okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, hold: mainU._lmPaccHold, toasts: s3.toasts, autoNone, ownPick }));
     // An earlier enabled profile wins even if its socket's hello arrives later.
     {
         const s = scene([acc('a', 1), acc('b', 2)], { v: 1, b: { '1': { k: 'acc', id: 'g:a' }, '2': { k: 'acc', id: 'g:a' }, '3': { k: 'acc', id: 'g:b' }, '4': { k: 'acc', id: 'g:a' } } }, { context: '', accessToken: null });
@@ -9645,15 +9645,16 @@ if (groups.on()) {
         decide(late);
         decide(early);
         decide(different);
-        const firstOK = late.spawned.join() === 'hello' && late.sent.length === 0 && early.sent.join() === 'jwt.a' && different.sent.join() === 'jwt.b';
+        const firstOK = late.spawned.length === 0 && late._lmPaccHold === 1 && late.sent.length === 0 && early.sent.join() === 'jwt.a' && different.sent.join() === 'jwt.b';
         const binding = s.fn('lmMbPaccGet');
-        const kept = JSON.stringify(binding(2)) === '{"k":"acc","id":"g:a"}' && s.fn('lmMbPaccView')(2).state === 'guest';
+        const lateView = s.fn('lmMbPaccView')(2);
+        const kept = JSON.stringify(binding(2)) === '{"k":"acc","id":"g:a"}' && lateView.state === 'held' && lateView.held === 'inUse';
         early.closedByUser = true;
         late.connectionGeneration++;
         late.spawned = [];
         decide(late);
-        const nextOK = late.sent.join() === 'jwt.a' && late.spawned.length === 0;
-        check('Profile login queue: earlier enabled unit wins reversed hello order, later duplicate is Guest, distinct accounts work, saved binding survives and next login takes freed account', firstOK && kept && nextOK, JSON.stringify({ firstOK, kept, nextOK }));
+        const nextOK = late.sent.join() === 'jwt.a' && late.spawned.length === 0 && late._lmPaccHold === -1;
+        check('Profile login queue (#290): earlier enabled unit wins reversed hello order, later occupied account holds without silent Guest substitution and preserves binding until freed on next login', firstOK && kept && nextOK, JSON.stringify({ firstOK, kept, nextOK, lateView }));
         const auto = s.unit(5, 5);
         decide(auto);
         check('Profile login queue: Auto with no main login does not choose an unrelated bank account', auto.sent.length === 0 && auto.spawned.join() === 'hello');
@@ -10574,6 +10575,253 @@ if (groups.on()) {
     const emptySkipped = badges[4].children.length === 0;
     const configuredGrey = badges[5].children.length === 1 && badges[5].children[0].className.includes('lm-pacc-off') && htmls[5].includes('<span>Guest</span>');
     check('#240 / #290 skin-box account badges: icons clean, empty placeholders omit badges, inactive configured profiles keep muted Guest badge', fbOk && ggOk && dcOk && guOk && emptySkipped && configuredGrey, JSON.stringify({ htmls, emptySkipped, configuredGrey }));
+}
+{
+    // #290 review Finding 3: lmMbAccSessionState checks actual confirmed account & generation, never merely a ready player or reservation.
+    const stCtx = {
+        console, Math, Date, Number, String, Object, Array, JSON,
+        localStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
+        master: { context: 'google', accessToken: 'tok-next' },
+        legendmod: { serverType: 'agario', isLegendWorld: false, _connectSeq: 2, loginConfirmed: true, accessTokenSent: true, _lmAuthSentSeq: 2, _lmAuthAccountId: 'g:p1sent', isSocketOpen: () => true },
+        lmT: (k) => k, _lmG1e: (s) => String(s), toastr: null, LM: {},
+        lmMbPlayers: {
+            get(sl) { return sl === 2 ? u2 : null; },
+            isCurrent(sp) { return sp === u2; }
+        },
+        lmMbPaccMainRetiringId: () => 'g:retiring',
+        _lmDecodeJwtPayload: (t) => t === 'tok-next' ? { sub: 'next', exp: 9e9 } : null
+    };
+    const u2 = {
+        player: true, slotId: 2, connectionGeneration: 5, closedByUser: false,
+        accessTokenSent: true, _lmAccId: 'g:real2', _lmAccIdGen: 5, _lmAccountReady: () => true
+    };
+    const aRetire = { id: 'g:retiring', provider: 'google', name: 'R', email: '', token: 'tR', exp: Date.now() + 9e5, used: 1, by: '', unit: null };
+    const aNext = { id: 'g:next', provider: 'google', name: 'N', email: '', token: 'tN', exp: Date.now() + 9e5, used: 1, by: '', unit: null };
+    const aP1Sent = { id: 'g:p1sent', provider: 'google', name: 'P1', email: '', token: 't1', exp: Date.now() + 9e5, used: 1, by: '', unit: null };
+    const aWrongUnit = { id: 'g:wrong', provider: 'google', name: 'W', email: '', token: 'tW', exp: Date.now() + 9e5, used: 1, by: '', unit: u2 };
+    const aReal2 = { id: 'g:real2', provider: 'google', name: 'Real2', email: '', token: 't2', exp: Date.now() + 9e5, used: 1, by: '', unit: u2 };
+    stCtx['localStorage'] = { getItem: (k) => k === 'lmMbAccounts' ? JSON.stringify([aRetire, aNext, aP1Sent, aWrongUnit, aReal2]) : null, setItem() { }, removeItem() { } };
+    stCtx['window'] = stCtx;
+    vm.createContext(stCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8'), stCtx);
+    const sessOf = stCtx['lmMbAccSessionState'];
+    const byId = stCtx['lmMbAccById'];
+    const p1SentOk = sessOf(byId('g:p1sent')) === 'confirmed';
+    const retireNotGreen = sessOf(byId('g:retiring')) === 'inactive';
+    const nextNotGreen = sessOf(byId('g:next')) === 'inactive';
+    const wrongRefNotGreen = sessOf(byId('g:wrong')) === 'inactive';
+    const real2Ok = sessOf(byId('g:real2')) === 'confirmed';
+    u2['_lmAccIdGen'] = 4; // stale generation mismatch
+    const staleGenNotGreen = sessOf(byId('g:real2')) === 'inactive';
+    check('#290 review Finding 3: lmMbAccSessionState never shows false green for retiring/pending P1 identities, stale unit generations, or mismatching reservations', p1SentOk && retireNotGreen && nextNotGreen && wrongRefNotGreen && real2Ok && staleGenNotGreen, JSON.stringify({ p1SentOk, retireNotGreen, nextNotGreen, wrongRefNotGreen, real2Ok, staleGenNotGreen }));
+    const mkMenuEl = (tag = 'div') => {
+        const el = {
+            tag, cls: [], attrs: {}, txt: '', props: {}, children: [], handlers: {}, length: 1,
+            find(sel) {
+                const hit = sel === 'button' ? el.children.filter((c) => c.tag === 'button') : el.children.filter((c) => c.cls.includes(sel.replace(/^\./, '')));
+                return Object.assign(hit, { css: () => el, remove: () => el });
+            },
+            css() { return el; },
+            text(s) { if (s === undefined)
+                return el.txt + el.children.map((c) => c.text()).join(''); el.txt = String(s); return el; },
+            toggleClass(c, on) { if (on && !el.cls.includes(c))
+                el.cls.push(c); if (!on)
+                el.cls = el.cls.filter((x) => x !== c); return el; },
+            attr(k, v) { if (v === undefined)
+                return el.attrs[k]; el.attrs[k] = String(v); return el; },
+            prop(k, v) { if (v === undefined)
+                return el.props[k]; el.props[k] = v; return el; },
+            addClass(c) { for (const k of c.split(/\s+/))
+                if (k && !el.cls.includes(k))
+                    el.cls.push(k); return el; },
+            appendTo(p) { p.children.push(el); return el; },
+            append(c) { el.children.push(c); return el; },
+            empty() { el.children.length = 0; return el; },
+            remove() { return el; },
+            on(ev, fn) { (el.handlers[ev] = el.handlers[ev] || []).push(fn); return el; },
+            closest() { return { length: 0 }; },
+            getBoundingClientRect() { return { left: 10, bottom: 20 }; },
+            outerWidth() { return 180; }, outerHeight() { return 120; }, focus() { }
+        };
+        el[0] = el;
+        return el;
+    };
+    const uiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+    const clickBlock = /\$\(document\)\.on\('click', '#skins \.lm-pacc',[\s\S]*?\n\s*\}\);\n\s*\$\(document\)\.on\("click", "#prev-profile"/.exec(uiSrc);
+    let badgeHandler = null;
+    const bodyBox = mkMenuEl('body');
+    let mView = {}, mBinds = {};
+    let mAccs = [];
+    let mUsers = {}, mSess = {};
+    const addCalls = [], setCalls = [], p1SetCalls = [];
+    const mLm = { serverType: 'agario', isLegendWorld: false };
+    const mJq = (sel) => {
+        if (sel === 'body')
+            return bodyBox;
+        if (sel === '.lm-pacc-menu')
+            return Object.assign(mkMenuEl('div'), { remove() { bodyBox.children = []; } });
+        if (typeof sel === 'object' && sel !== null) {
+            if (sel === menuCtx['document']) {
+                return {
+                    on(_ev, a, b) {
+                        if (typeof a === 'string' && a === '#skins .lm-pacc' && typeof b === 'function')
+                            badgeHandler = b;
+                        return this;
+                    },
+                    off() { return this; }
+                };
+            }
+            return Object.assign(mkMenuEl('div'), { closest: () => ({ length: 1 }) });
+        }
+        if (typeof sel === 'string' && sel.startsWith('<'))
+            return mkMenuEl((/^<([a-z]+)/i.exec(sel) || ['', 'div'])[1].toLowerCase());
+        return mkMenuEl('div');
+    };
+    const menuCtx = {
+        JSON, Math, Number, String, Object, Array, Date, parseInt,
+        document: { documentElement: { clientWidth: 1024, clientHeight: 768 }, getElementById: () => null },
+        $: mJq, legendmod: mLm, LM: {}, LMWinStack: null,
+        profiles: [{ nick: 'Main', clanTag: '', skinURL: 'u1' }, { nick: 'Sec', clanTag: '', skinURL: 'u2' }],
+        lmT: (k, a) => a && a.length ? k + ':' + a.join(',') : k,
+        _lmG1tag: (a, b) => a + ':' + b,
+        toastr: { warning() { } },
+        lmMbPaccView: () => mView,
+        lmMbPaccGet: (i) => mBinds[i] || null,
+        lmMbPaccSet: (i, v) => { setCalls.push([i, v]); mBinds[i] = v; return true; },
+        lmMbPaccMainSet: (m) => { p1SetCalls.push(m); return true; },
+        lmMbAccList: () => mAccs,
+        lmMbAccUser: (a) => mUsers[a.id] || '',
+        lmMbAccSessionState: (a) => mSess[a.id] || 'inactive',
+        lmMbAccValid: () => true,
+        lmMbAccAdd: (p, id) => { addCalls.push([p, id]); return true; },
+        lmMbPaccName: (a, p) => a && a.name ? a.name : p,
+        lmMbPaccStateText: (s) => s
+    };
+    menuCtx['window'] = menuCtx;
+    vm.createContext(menuCtx);
+    vm.runInContext('var closeMbSlotMenu = function(){}, closeAccMenu = function(){ $(".lm-pacc-menu").remove(); };\n' +
+        (clickBlock ? clickBlock[0] : '').replace(/\n\s*\$\(document\)\.on\("click", "#prev-profile"$/, ''), menuCtx);
+    const openMenu = (idx) => {
+        bodyBox.children = [];
+        badgeHandler.call({ getAttribute: (k) => k === 'data-lm-pacc' ? String(idx) : '', getBoundingClientRect: () => ({ left: 10, bottom: 20 }), isConnected: true, focus() { } }, { preventDefault() { }, stopPropagation() { } });
+        return bodyBox.children[0] ? bodyBox.children[0].children.filter((c) => c.tag === 'button') : [];
+    };
+    mAccs = [
+        { id: 'g:p1', provider: 'google', name: 'P1Acc' },
+        { id: 'g:p3', provider: 'google', name: 'P3Acc' },
+        { id: 'g:free1', provider: 'google', name: 'SameG' },
+        { id: 'g:free2', provider: 'google', name: 'SameG', failAt: 10 }
+    ];
+    mUsers = { 'g:p1': 'P1', 'g:p3': 'P3' };
+    mSess = { 'g:p1': 'confirmed', 'g:p3': 'confirmed', 'g:free1': 'inactive', 'g:free2': 'failed' };
+    mBinds = { 0: { k: 'acc', id: 'g:free1' }, 1: { k: 'acc', id: 'g:p1' } };
+    mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'google', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+    const p1Btns = openMenu(0), p1Texts = p1Btns.map((b) => String(b.text()));
+    if (p1Btns[1]?.handlers['click']?.[0])
+        p1Btns[1].handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
+    mView = { slot: 2, policy: 'acc', state: 'held', held: 'inUse', pending: false, anon: false, unit: { connectionGeneration: 1 }, wantId: 'g:p1', wantProvider: 'google' };
+    const p2Btns = openMenu(1), p2Texts = p2Btns.map((b) => String(b.text()));
+    const p1BoundBtn = p2Btns.find((b) => String(b.text()).indexOf('P1Acc') >= 0);
+    if (p1BoundBtn?.handlers['click']?.[0])
+        p1BoundBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
+    const addBefore = addCalls.length;
+    const p2ExpiredBtn = p2Btns.find((b) => String(b.text()).indexOf('SameG (2)') >= 0);
+    if (p2ExpiredBtn?.handlers['click']?.[0])
+        p2ExpiredBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
+    const confirmReauthBtn = bodyBox.children[0]?.children.find((c) => c.tag === 'button' && String(c.text()).indexOf('game2.pacc.confirmYes') >= 0);
+    if (confirmReauthBtn?.handlers['click']?.[0])
+        confirmReauthBtn.handlers['click'][0]({ preventDefault() { }, stopPropagation() { } });
+    mLm['serverType'] = 'expandingland';
+    mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'discord', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+    const elP1Btns = openMenu(0);
+    const p1Ok = !!badgeHandler && p1Btns.length === 2 && p1Texts[0].indexOf('game2.pacc.auto') >= 0 && p1Texts[1].indexOf('game2.pacc.guest') >= 0 && p1SetCalls.join() === 'guest';
+    const p2Ok = !p2Texts.some((t) => /P3Acc|game2\.pacc\.auto|game2\.pacc\.view|game2\.pacc\.reauth\b/.test(t)) &&
+        !!p1BoundBtn && p1BoundBtn.props['disabled'] === true && addBefore === 0 &&
+        p2Texts.some((t) => t.indexOf('SameG (1)') >= 0) && p2Texts.some((t) => t.indexOf('SameG (2)') >= 0) &&
+        addCalls.length === 1 && addCalls[0][0] === 'google' && addCalls[0][1] === 'g:free2';
+    const elOk = elP1Btns.length === 1 && String(elP1Btns[0].text()).indexOf('game2.pacc.auto') >= 0 &&
+        bodyBox.children[0].children.some((c) => c.tag === 'div' && String(c.text()).indexOf('game2.pacc.elGame') >= 0);
+    check('#290 review Findings 1 & 6: real badge menu excludes occupied other accounts, disables preserved occupied assignment cleanly, deduplicates names, triggers expired reauth cleanly, and shows EL P1 native Automatic', p1Ok && p2Ok && elOk, JSON.stringify({ p1Texts, p2Texts, p1Disabled: p1BoundBtn?.props['disabled'], addCalls, elP1Count: elP1Btns.length }));
+    const mkProfDom = (id = '') => {
+        const el = {
+            id, innerHTML: '', attrs: {}, cls: new Set(), parentNode: null, children: [],
+            get firstChild() { return el.children[0] || null; },
+            listeners: {},
+            setAttribute(k, v) { el.attrs[k] = String(v); if (k === 'id')
+                el.id = String(v); },
+            getAttribute(k) { return Object.prototype.hasOwnProperty.call(el.attrs, k) ? el.attrs[k] : null; },
+            removeAttribute(k) { delete el.attrs[k]; },
+            hasAttribute(k) { return Object.prototype.hasOwnProperty.call(el.attrs, k); },
+            appendChild(c) { c.parentNode = el; el.children.push(c); return c; },
+            insertBefore(c, ref) { c.parentNode = el; const at = ref ? el.children.indexOf(ref) : -1; if (at >= 0)
+                el.children.splice(at, 0, c);
+            else
+                el.children.unshift(c); return c; },
+            removeChild(c) { const i = el.children.indexOf(c); if (i >= 0)
+                el.children.splice(i, 1); c.parentNode = null; return c; },
+            addEventListener(ev, fn) { (el.listeners[ev] = el.listeners[ev] || []).push(fn); },
+            closest(s) {
+                const key = s.replace(/^\[|\]$/g, '');
+                return Object.prototype.hasOwnProperty.call(el.attrs, key) ? el : null;
+            }
+        };
+        return el;
+    };
+    const profTab = mkProfDom('profile'), headTag = mkProfDom('head'), panelShop = mkProfDom('panel1');
+    profTab.appendChild(panelShop);
+    class FakeEl {
+    }
+    Object.assign(panelShop, { classList: { contains: (c) => panelShop.cls.has(c), add: (c) => panelShop.cls.add(c), remove: (c) => panelShop.cls.delete(c) } });
+    const profDoc = {
+        head: headTag, documentElement: headTag,
+        addEventListener() { },
+        getElementById: (id) => id === 'profile' ? profTab : id === 'lm-pview' ? profTab.children.find((c) => c.id === 'lm-pview') || null : id === 'lm-pview-css' ? { id } : null,
+        createElement: (t) => Object.assign(mkProfDom(), { tagName: t.toUpperCase() })
+    };
+    let mbOpen = false;
+    const p2Unit = { slotId: 2, _lmEconomy: { coins: 777, dna: 42 } };
+    const evHooks = {};
+    const psCtx = {
+        Number, String, Object, Array, JSON, Math, isFinite,
+        document: profDoc, Element: FakeEl,
+        $: Object.assign((sel) => {
+            if (sel === '#profile > *:not(#lm-pview):not(style):not(script)') {
+                const list = profTab.children.filter((c) => c.id !== 'lm-pview');
+                return { each(fn) { for (const x of list)
+                        fn.call(x); } };
+            }
+            return { length: 0, ready() { }, off() { return this; }, on() { return this; } };
+        }, { contains: () => false }),
+        LM: { auth: {}, profile: {}, utils: { escapeHtml: (s) => String(s) } },
+        application: { selectedProfile: 0 },
+        profiles: [{ nick: 'Main', clanTag: '', skinURL: '' }, { nick: 'Alt', clanTag: '', skinURL: '' }],
+        lmMbPlayers: { get: (sl) => mbOpen && sl === 2 ? p2Unit : null },
+        lmMbProfileIdx: (u) => u && u.slotId === 2 ? 1 : 0,
+        lmMbPaccView: (i) => i === 1 ? { policy: 'acc', slot: 2, state: 'signedIn', acc: { id: 'g:2', name: 'Two' }, want: { id: 'g:2' }, wantId: 'g:2', wantProvider: 'google', provider: 'google', unit: p2Unit, pending: false, anon: false } : null,
+        lmMbPaccName: (a) => a && a.name || '',
+        lmMbPaccStateText: (s) => s,
+        lmT: (k) => k,
+        LMEvents: { on(ev, fn) { (evHooks[ev] = evHooks[ev] || []).push(fn); } },
+        lmUtil: { lsGet: () => '0' },
+        _lmUR: String, _lmUE: String
+    };
+    psCtx['window'] = psCtx;
+    vm.createContext(psCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'modules', 'profile', 'profile-sync.js'), 'utf8'), psCtx);
+    const profApi = psCtx['LM'].profile;
+    profApi.viewApply();
+    const soloNoBar = !profDoc.getElementById('lm-pview');
+    mbOpen = true;
+    for (const fn of evHooks['playerAdded'] || [])
+        fn();
+    const barEl = profDoc.getElementById('lm-pview');
+    const mbHasSwitcher = !!barEl && barEl.innerHTML.indexOf('data-lm-pview-slot="1"') >= 0 && barEl.innerHTML.indexOf('data-lm-pview-slot="2"') >= 0 && !panelShop.hasAttribute('inert');
+    profApi.inspect(1);
+    const p2Inspected = !!barEl && barEl.innerHTML.indexOf('777') >= 0 && barEl.innerHTML.indexOf('42') >= 0 && panelShop.hasAttribute('inert');
+    profApi.inspect(null);
+    const p1Restored = !!barEl && !panelShop.hasAttribute('inert') && barEl.innerHTML.indexOf('777') === -1;
+    check('#290 review Finding 4: Profiles tab shows P1/P2+ switcher when Multibox units are open (zero solo clutter), inspects P2 wallet read-only while keeping P1 panels inert, and restores P1 cleanly', soloNoBar && mbHasSwitcher && p2Inspected && p1Restored, JSON.stringify({ soloNoBar, mbHasSwitcher, p2Inspected, p1Restored }));
 }
 {
     const camSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-camera-hud.js'), 'utf8');

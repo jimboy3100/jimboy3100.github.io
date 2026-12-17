@@ -243,28 +243,43 @@
         if (app.selectedProfile !== view.p1 || view.idx === app.selectedProfile || typeof profiles === 'undefined' || !profiles || !profiles[view.idx] || profiles[view.idx] !== view.ref) { view = null; return null; }
         return view.idx;
     }
+    function secPlayers(): Array<{ slot: number; idx: number }> {
+        var out: Array<{ slot: number; idx: number }> = [];
+        if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers || typeof lmMbPlayers.get !== 'function' || typeof lmMbProfileIdx !== 'function') return out;
+        var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+        for (var sl = 2; sl <= max; sl++) {
+            var u = lmMbPlayers.get(sl);
+            if (!u) continue;
+            var pi = lmMbProfileIdx(u);
+            if (pi >= 0 && typeof profiles !== 'undefined' && profiles && profiles[pi]) out.push({ slot: sl, idx: pi });
+        }
+        return out;
+    }
+    function restorePanels(panels: LmJQuery) {
+        panels.each(function (this: HTMLElement) {
+            if (!this.classList.contains('lm-pview-p1')) return;
+            this.classList.remove('lm-pview-p1');
+            /* #240 review PACC-R10: back to what the panel had before the view (its own inert / aria-disabled) */
+            var prior: unknown = null;
+            try { prior = JSON.parse(this.getAttribute('data-lm-pview-prior') || 'null'); } catch (e) { prior = null; }
+            var had = Array.isArray(prior) ? prior : [false, null];
+            if (had[0] !== true) this.removeAttribute('inert');
+            if (typeof had[1] === 'string') this.setAttribute('aria-disabled', had[1]); else this.removeAttribute('aria-disabled');
+            this.removeAttribute('data-lm-pview-prior');
+            if (this.getAttribute('data-lm-pview-title') !== null) {
+                var t = this.getAttribute('data-lm-pview-title') || '';
+                if (t) this.setAttribute('title', t); else this.removeAttribute('title');
+                this.removeAttribute('data-lm-pview-title');
+            }
+        });
+    }
     function viewApply() {
         if (typeof document === 'undefined' || !document.getElementById('profile')) return;
-        var idx = viewIdx(), head = document.getElementById('lm-pview');
+        var idx = viewIdx(), head = document.getElementById('lm-pview'), sec = secPlayers();
         var panels = $(P1_PANELS);
-        if (idx === null) {
+        if (idx === null && !sec.length) {
             if (head && head.parentNode) head.parentNode.removeChild(head);
-            panels.each(function (this: HTMLElement) {
-                if (!this.classList.contains('lm-pview-p1')) return;
-                this.classList.remove('lm-pview-p1');
-                /* #240 review PACC-R10: back to what the panel had before the view (its own inert / aria-disabled) */
-                var prior: unknown = null;
-                try { prior = JSON.parse(this.getAttribute('data-lm-pview-prior') || 'null'); } catch (e) { prior = null; }
-                var had = Array.isArray(prior) ? prior : [false, null];
-                if (had[0] !== true) this.removeAttribute('inert');
-                if (typeof had[1] === 'string') this.setAttribute('aria-disabled', had[1]); else this.removeAttribute('aria-disabled');
-                this.removeAttribute('data-lm-pview-prior');
-                if (this.getAttribute('data-lm-pview-title') !== null) {
-                    var t = this.getAttribute('data-lm-pview-title') || '';
-                    if (t) this.setAttribute('title', t); else this.removeAttribute('title');
-                    this.removeAttribute('data-lm-pview-title');
-                }
-            });
+            restorePanels(panels);
             return;
         }
         if (!document.getElementById('lm-pview-css')) {
@@ -272,32 +287,47 @@
             css.id = 'lm-pview-css';
             css.textContent = '#lm-pview{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.25));border-radius:var(--lm-radius,6px);background:rgba(12,16,24,.6);font-size:12px;line-height:1.4}' +
                 '#lm-pview b{font-weight:700}#lm-pview button{margin-top:4px;padding:1px 8px;color:inherit;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.4);border-radius:var(--lm-radius-s,4px)}' +
+                '#lm-pview .lm-pview-nav{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}#lm-pview .lm-pview-nav button{margin-top:0;font-weight:700}#lm-pview .lm-pview-nav button.active{background:rgba(255,255,255,.26);border-color:currentColor}' +
                 '.lm-pview-p1{opacity:.45;filter:grayscale(40%)}';
             (document.head || document.documentElement).appendChild(css);
         }
+        var navBtns: string[] = [];
+        if (sec.length || idx !== null) {
+            navBtns.push('<button type="button"' + (idx === null ? ' class="active"' : '') + ' aria-pressed="' + (idx === null ? 'true' : 'false') + '" data-lm-pview-slot="1">P1</button>');
+            for (var si = 0; si < sec.length; si++) {
+                var sc = sec[si]!, isCur = idx === sc.idx;
+                navBtns.push('<button type="button"' + (isCur ? ' class="active"' : '') + ' aria-pressed="' + (isCur ? 'true' : 'false') + '" data-lm-pview-slot="' + sc.slot + '" data-lm-pview-idx="' + sc.idx + '">P' + sc.slot + '</button>');
+            }
+        }
+        var navHtml = navBtns.length ? '<div class="lm-pview-nav">' + navBtns.join('') + '</div>' : '';
         var L = function (k: string, a?: unknown[]): string { return String(lmT(k, a)); };
-        var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
-        var nameOf = window.lmMbPaccName as (a: LmMbAccount | null, p: string) => string;
-        var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
-        /* #240 review PACC-R01: the account named is the one the player really signed in with (v.acc), else
-         * the profile's choice; coins and DNA only beside the account they belong to (a confirmed login of
-         * that very account on this player's socket); a choice that waits is named apart */
-        var wantWho = v.policy === 'guest' ? L('game2.pacc.guest') : v.policy === 'auto' ? L('game2.pacc.auto') : v.want ? nameOf(v.want, v.wantProvider || 'google') : L('game2.pacc.st.missing');
-        var who = v.acc ? nameOf(v.acc, v.provider || 'google') : wantWho;
-        var pk = v.acc ? v.provider : v.policy === 'acc' ? v.wantProvider : v.provider;
-        var prov = pk === 'google' ? 'Google' : pk === 'facebook' ? 'Facebook' : '';
-        var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state)].filter(Boolean).join(' · ');
-        var eco = v.state === 'signedIn' && v.unit && v.acc ? v.unit._lmEconomy : null;
-        var known = function (n: number | null | undefined): boolean { return typeof n === 'number' && isFinite(n); };
-        /* coins and DNA only while known (owner order 2026-12-15: nothing shown for an unknown value; #254 BGI-R21: each
-         * on its own, an economy message before the wallet showed "?" for both) */
-        var wallet = eco ? [known(eco.coins) ? '💰 ' + Number(eco.coins).toLocaleString() : '', known(eco.dna) ? '🧬 ' + Number(eco.dna).toLocaleString() : ''].filter(Boolean).join(' · ') : '';
-        var parts = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? [L('game2.pacc.viewGuest')] :
-            wallet ? [wallet] : [];
-        if (v.pending) parts.push(L('game2.pacc.st.pending') + ' (' + wantWho + ')');
-        /* PACC-R09: a confirmed connection whose account this device does not list: said, no wallet */
-        if (v.anon) parts.push(L('game2.pacc.st.anon'));
-        var second = parts.join(' · ');
+        var detailHtml = '';
+        if (idx !== null) {
+            var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
+            var nameOf = window.lmMbPaccName as (a: LmMbAccount | null, p: string) => string;
+            var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
+            /* #240 review PACC-R01: the account named is the one the player really signed in with (v.acc), else
+             * the profile's choice; coins and DNA only beside the account they belong to (a confirmed login of
+             * that very account on this player's socket); a choice that waits is named apart */
+            var wantWho = v.policy === 'guest' ? L('game2.pacc.guest') : v.policy === 'auto' ? L('game2.pacc.auto') : v.want ? nameOf(v.want, v.wantProvider || 'google') : L('game2.pacc.st.missing');
+            var who = v.acc ? nameOf(v.acc, v.provider || 'google') : wantWho;
+            var pk = v.acc ? v.provider : v.policy === 'acc' ? v.wantProvider : v.provider;
+            var prov = pk === 'google' ? 'Google' : pk === 'facebook' ? 'Facebook' : '';
+            var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state)].filter(Boolean).join(' · ');
+            var eco = v.state === 'signedIn' && v.unit && v.acc ? v.unit._lmEconomy : null;
+            var known = function (n: number | null | undefined): boolean { return typeof n === 'number' && isFinite(n); };
+            /* coins and DNA only while known (owner order 2026-12-15: nothing shown for an unknown value; #254 BGI-R21: each
+             * on its own, an economy message before the wallet showed "?" for both) */
+            var wallet = eco ? [known(eco.coins) ? '💰 ' + Number(eco.coins).toLocaleString() : '', known(eco.dna) ? '🧬 ' + Number(eco.dna).toLocaleString() : ''].filter(Boolean).join(' · ') : '';
+            var parts = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? [L('game2.pacc.viewGuest')] :
+                wallet ? [wallet] : [];
+            if (v.pending) parts.push(L('game2.pacc.st.pending') + ' (' + wantWho + ')');
+            /* PACC-R09: a confirmed connection whose account this device does not list: said, no wallet */
+            if (v.anon) parts.push(L('game2.pacc.st.anon'));
+            var second = parts.join(' · ');
+            detailHtml = '<div><b>' + esc(first) + '</b></div>' + (second ? '<div>' + esc(second) + '</div>' : '') +
+                '<button type="button" data-lm-pview-back="1">' + esc(L('game2.pacc.viewBack')) + '</button>';
+        }
         if (!head) {
             head = document.createElement('div');
             head.id = 'lm-pview';
@@ -306,13 +336,24 @@
             var prof = document.getElementById('profile');
             if (prof) prof.insertBefore(head, prof.firstChild);
             head.addEventListener('click', function (ev: MouseEvent) {
-                var t = ev.target instanceof Element ? ev.target.closest('[data-lm-pview-back]') : null;
-                if (t) { ev.preventDefault(); inspect(null); }
+                var back = ev.target instanceof Element ? ev.target.closest('[data-lm-pview-back]') : null;
+                if (back) { ev.preventDefault(); inspect(null); return; }
+                var slotBtn = ev.target instanceof Element ? ev.target.closest('[data-lm-pview-slot]') : null;
+                if (slotBtn) {
+                    ev.preventDefault();
+                    var sl = parseInt(slotBtn.getAttribute('data-lm-pview-slot') || '', 10);
+                    if (sl === 1) { inspect(null); return; }
+                    var pIdx = parseInt(slotBtn.getAttribute('data-lm-pview-idx') || '', 10);
+                    if (pIdx >= 0) inspect(pIdx);
+                }
             });
         }
-        var html = '<div><b>' + esc(first) + '</b></div>' + (second ? '<div>' + esc(second) + '</div>' : '') +
-            '<button type="button" data-lm-pview-back="1">' + esc(L('game2.pacc.viewBack')) + '</button>';
+        var html = navHtml + detailHtml;
         if (head.innerHTML !== html) head.innerHTML = html;
+        if (idx === null) {
+            restorePanels(panels);
+            return;
+        }
         var note = L('game2.pacc.viewP1Below');
         panels.each(function (this: HTMLElement) {
             if (!this.classList.contains('lm-pview-p1')) {
@@ -324,6 +365,11 @@
             this.setAttribute('aria-disabled', 'true');
             if (this.getAttribute('title') !== note) this.setAttribute('title', note);
         });
+    }
+    if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+        window.LMEvents.on('playerAdded', viewApply);
+        window.LMEvents.on('playerRemoved', viewApply);
+        window.LMEvents.on('multiboxSwap', viewApply);
     }
     LM.profile.inspect = inspect;
     LM.profile.viewApply = viewApply;

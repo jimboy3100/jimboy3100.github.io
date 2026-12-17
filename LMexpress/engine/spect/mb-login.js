@@ -322,25 +322,33 @@ function lmMbAccSecondaryUser(id, unit) {
     }
     return '';
 }
-function lmMbAccSessionState(a) {
+function lmMbAccSessionState(a, unit) {
     if (!a)
         return 'inactive';
-    var user = lmMbAccUser(a), now = Date.now();
-    if (user === 'P1') {
-        var lm = window.legendmod;
-        if (lm && lm.serverType === 'agario' && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() &&
-            lm._lmAuthSentSeq === (lm._connectSeq || 0)) {
-            return lm.loginConfirmed === true ? 'confirmed' : 'connecting';
-        }
+    var now = Date.now(), lm = window.legendmod;
+    var p1Sent = lmMbAccMainSentId();
+    if (a.id === p1Sent && lm && lm.serverType === 'agario' && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() &&
+        lm._lmAuthSentSeq === (lm._connectSeq || 0)) {
+        if (lm.loginConfirmed === true)
+            return 'confirmed';
+        if (lm.accessTokenSent === true)
+            return 'connecting';
     }
-    else if (user) {
-        var sl = parseInt(user.slice(1), 10);
-        var u = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.get === 'function' ? lmMbPlayers.get(sl) : null;
-        if (u && lmMbAccLive(u)) {
-            if (typeof u._lmAccountReady === 'function' && u._lmAccountReady())
-                return 'confirmed';
-            if (u.accessTokenSent || u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)
+    if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.get === 'function') {
+        var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+        for (var sl = 2; sl <= max; sl++) {
+            var u = lmMbPlayers.get(sl);
+            if (!u || !lmMbAccLive(u))
+                continue;
+            if (u.accessTokenSent) {
+                if (u._lmAccId === a.id && u._lmAccIdGen === u.connectionGeneration) {
+                    return typeof u._lmAccountReady === 'function' && u._lmAccountReady() ? 'confirmed' : 'connecting';
+                }
+            }
+            else if (a.unit === u && (!unit || u !== unit) &&
+                (u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)) {
                 return 'connecting';
+            }
         }
     }
     return !lmMbAccValid(a, now) || !!a.failAt ? 'failed' : 'inactive';
@@ -616,6 +624,8 @@ function lmMbAccSend(unit, a) {
         unit.sendFbToken(a.token);
     if (!unit.accessTokenSent)
         return false;
+    unit._lmPaccHold = -1;
+    unit._lmPaccHoldWhy = '';
     console.log('[SPECT] Login Tokens - Multi: saved ' + a.provider + ' account');
     lmMbAccUsedBy(a, unit);
     lmMbAccStore();
@@ -1297,8 +1307,10 @@ function lmMbPaccAll(fresh) {
     /* PACC-R08: the stored record is still the one this tab could not remove (a replaced list's): none of it
      * is used (Automatic); what this page holds since (_lmMbPacc) stays */
     if (text !== null && (_lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text))) {
-        if (!_lmMbPaccDetached || !_lmMbPacc)
+        if (!_lmMbPaccDetached || !_lmMbPacc) {
             _lmMbPacc = {};
+            _lmMbPaccP1Guest = false;
+        }
         /* a record not readable at the detachment (or an earlier page's mark) is the first one read since */
         if (_lmMbPaccDetachedText !== text)
             lmMbPaccStale(text);
@@ -1316,6 +1328,7 @@ function lmMbPaccAll(fresh) {
     }
     var out = {};
     _lmMbPaccRO = newer;
+    _lmMbPaccP1Guest = !!(o && !newer && o['p1'] === 'guest');
     var b = o && !newer ? o['b'] : null;
     if (b && typeof b === 'object' && !Array.isArray(b)) {
         var rec = b;
@@ -1346,8 +1359,12 @@ function lmMbPaccStore() {
     if (_lmMbPaccRO)
         return false;
     try {
-        if (keys.length)
-            localStorage.setItem(LM_MB_PACC_KEY, JSON.stringify({ v: 1, b: all }));
+        if (keys.length || _lmMbPaccP1Guest) {
+            var payload = { v: 1, b: all };
+            if (_lmMbPaccP1Guest)
+                payload['p1'] = 'guest';
+            localStorage.setItem(LM_MB_PACC_KEY, JSON.stringify(payload));
+        }
         else
             localStorage.removeItem(LM_MB_PACC_KEY);
     }
@@ -1402,15 +1419,29 @@ function lmMbPaccSet(idx, v) {
 window.lmMbPaccSet = lmMbPaccSet;
 var _lmMbPaccP1Guest = false;
 function lmMbPaccMainMode() {
+    lmMbPaccAll();
     return _lmMbPaccP1Guest ? 'guest' : 'auto';
 }
 window.lmMbPaccMainMode = lmMbPaccMainMode;
 function lmMbPaccMainReset() {
+    lmMbPaccAll();
+    if (!_lmMbPaccP1Guest)
+        return;
     _lmMbPaccP1Guest = false;
+    lmMbPaccStore();
+    lmMbPaccRefresh();
 }
 window.lmMbPaccMainReset = lmMbPaccMainReset;
 function lmMbPaccMainSet(mode) {
-    _lmMbPaccP1Guest = mode === 'guest';
+    lmMbPaccAll(true);
+    var nextGuest = mode === 'guest';
+    var prevGuest = _lmMbPaccP1Guest;
+    _lmMbPaccP1Guest = nextGuest;
+    if (prevGuest !== nextGuest && !lmMbPaccStore() && _lmMbPaccRO) {
+        _lmMbPaccP1Guest = prevGuest;
+        lmMbAccToast('warning', lmT('game2.pacc.readOnly'));
+        return false;
+    }
     if (typeof window.lmMbPaccMainApply === 'function')
         window.lmMbPaccMainApply();
     lmMbPaccRefresh();
@@ -1561,6 +1592,7 @@ function lmMbPaccLocalStep(total) {
         });
     }
     bound.sort(function (x, y) { return x - y; });
+    var p1Keep = !!(o && o['p1'] === 'guest');
     var prev = text;
     return {
         bound: bound,
@@ -1574,7 +1606,12 @@ function lmMbPaccLocalStep(total) {
                 else
                     out[k] = kept[k];
             });
-            return stale || cut ? { key: LM_MB_PACC_KEY, raw: prev, text: JSON.stringify({ v: 1, b: out }) } : null;
+            if (!(stale || cut))
+                return null;
+            var payload = { v: 1, b: out };
+            if (!stale && p1Keep)
+                payload['p1'] = 'guest';
+            return { key: LM_MB_PACC_KEY, raw: prev, text: JSON.stringify(payload) };
         },
         done: function () {
             lmMbPaccAll(true);
@@ -1623,13 +1660,12 @@ function lmMbPaccTold(unit, reason, a) {
     lmMbAccToast('warning', lmT('game2.pacc.held', [who, name, why]));
 }
 /** @param {Spect} unit @param {string} why missing / inUse / reauth / send @param {LmMbAccount | null} a @returns {boolean} true */
-/* An account already occupied is resolved as Guest before this function. For a missing,
- * expired or rejected explicit credential the existing sign-in-again path remains available.
- * #240 review PACC-R02: the account given to unit's profile cannot be used on this socket. The unit does not
- * play as a guest in its place (an explicit account is never replaced without the user's choice): it stays
- * connected and unspawned (_lmPaccHold: this socket; its spawns and respawns wait, unit-spawn.js
- * _lmLoginWaits / _lmSpawnOk) until the user chooses on the profile's badge (lmMbPaccSet) or signs that
- * account in again (lmMbAccAddDone): lmMbPaccResume. Said once per reason and account, not per socket. */
+/* #240 review PACC-R02 / #290: the account given to unit's profile cannot be used on this socket.
+ * The unit does not play as a guest in its place (including occupied/conflicting explicit accounts; an
+ * explicit account is never silently substituted without the user's choice): it stays connected and
+ * unspawned (_lmPaccHold: this socket; its spawns and respawns wait, unit-spawn.js _lmLoginWaits / _lmSpawnOk)
+ * until the user chooses Guest or an eligible account on the badge (lmMbPaccSet) or signs that account
+ * in again (lmMbAccAddDone): lmMbPaccResume. Said once per reason and account, not per socket. */
 function lmMbPaccHold(unit, why, a) {
     unit._lmPaccHold = unit.connectionGeneration;
     var key = why + ':' + (a ? a.id : '');
@@ -1752,8 +1788,11 @@ function lmMbPaccLogin(unit, refused) {
         if (all[ri].unit === unit && all[ri].id !== b.id)
             all[ri].unit = null;
     var a = lmMbAccById(b.id), now = Date.now();
-    if (a && lmMbPaccOccupied(unit, a))
-        return lmMbPaccGuest(unit);
+    if (a && lmMbPaccOccupied(unit, a)) {
+        if (a.unit === unit)
+            a.unit = null;
+        return lmMbPaccHold(unit, 'inUse', a);
+    }
     var why = !a ? 'missing' : refused || (!lmMbAccValid(a, now) && !lmMbAccCanRefresh(a)) ? 'reauth' : '';
     if (why || !a)
         return lmMbPaccHold(unit, why || 'missing', a);
@@ -1784,7 +1823,9 @@ function lmMbPaccLogin(unit, refused) {
             return;
         }
         if (lmMbPaccOccupied(unit, acc)) {
-            lmMbPaccGuest(unit);
+            if (acc.unit === unit)
+                acc.unit = null;
+            lmMbPaccHold(unit, 'inUse', acc);
             return;
         }
         if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && lmMbAccSend(unit, acc)) {

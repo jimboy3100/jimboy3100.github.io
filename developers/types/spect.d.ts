@@ -170,7 +170,7 @@ interface Window {
     lmMbPaccMainMode?: () => 'auto' | 'guest';
     lmMbPaccMainSet?: (mode: 'auto' | 'guest') => boolean;
     lmMbPaccMainReset?: () => void;
-    lmMbAccSessionState?: (a: LmMbAccount | null) => 'confirmed' | 'connecting' | 'failed' | 'inactive';
+    lmMbAccSessionState?: (a: LmMbAccount | null, unit?: Spect | null) => 'confirmed' | 'connecting' | 'failed' | 'inactive';
 }
 /* #240 review 7707592464 PACC-R08 / R12: the bindings for this device's own rewrite of its profile list
  * (lmMbPaccLocalStep): the places bound (left as they are), the write committed with the profile lists

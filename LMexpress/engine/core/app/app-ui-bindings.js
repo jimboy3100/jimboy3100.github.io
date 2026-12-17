@@ -424,11 +424,13 @@
                 var line = function (text, bold) {
                     $('<div></div>').css({ fontSize: '11px', fontWeight: bold ? 700 : 400, opacity: bold ? 1 : 0.8, padding: '1px 2px', overflowWrap: 'anywhere' }).text(text).appendTo($menu);
                 };
-                var item = function (dotTone, iconProv, text, statusText, active, act) {
+                var item = function (dotTone, iconProv, text, statusText, active, act, disabled) {
                     var cls = dotTone ? 'lm-mb-slot-btn lm-pacc-' + dotTone : 'lm-mb-slot-btn';
                     var $btn = $('<button type="button" role="menuitem"></button>').addClass(cls)
-                        .css({ display: 'flex', alignItems: 'center', gap: '5px', textAlign: 'left', color: '#e8edf3', fontWeight: active ? 700 : 400 })
+                        .css({ display: 'flex', alignItems: 'center', gap: '5px', textAlign: 'left', color: '#e8edf3', fontWeight: active ? 700 : 400, opacity: disabled ? 0.58 : 1, cursor: disabled ? 'not-allowed' : 'pointer' })
                         .toggleClass('active', active).attr('aria-checked', active ? 'true' : 'false');
+                    if (disabled)
+                        $btn.prop('disabled', true).attr('aria-disabled', 'true');
                     if (dotTone)
                         $('<span class="lm-pacc-dot" aria-hidden="true"></span>').appendTo($btn);
                     if (iconProv === 'google' || iconProv === 'facebook')
@@ -436,7 +438,8 @@
                     $('<span></span>').css({ flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }).text((active ? '✓ ' : '') + text).appendTo($btn);
                     if (statusText)
                         $('<span></span>').css({ fontSize: '10px', opacity: 0.78, whiteSpace: 'nowrap' }).text(statusText).appendTo($btn);
-                    $btn.on('click', function (e2) { e2.preventDefault(); e2.stopPropagation(); act(); }).appendTo($menu);
+                    $btn.on('click', function (e2) { e2.preventDefault(); e2.stopPropagation(); if (disabled)
+                        return; act(); }).appendTo($menu);
                 };
                 var fill = function () {
                     $menu.empty();
@@ -492,13 +495,15 @@
                             badge.focus();
                     };
                     if (v.slot === 1) {
-                        /* #290: P1 / single player selector has only Automatic (Home HUD main login) and Guest, never secondary accounts or Add buttons */
+                        /* #290: P1 / single player selector has only Automatic (Home HUD main login) and Guest, never secondary accounts or Add buttons.
+                         * On Expanding Land, agar-auth.ts owns native Home HUD sign-in/logout (_lwAuth / opcode 207); show native Automatic without forcing Agar.io Guest switching. */
+                        var mainDot = v.policy === 'auto' && v.state === 'signedIn' && !v.pending && !v.anon ? 'ok' : 'off';
+                        var mainStatus = v.policy === 'auto' && (v.state === 'signedIn' || v.state === 'connecting') ? window.lmMbPaccStateText(v.state) : '';
                         if (isEl) {
+                            item(mainDot, v.provider, L('game2.pacc.auto'), mainStatus, true, function () { closeAccMenu(); });
                             line(L('game2.pacc.elGame'));
                         }
                         else {
-                            var mainDot = v.policy === 'auto' && v.state === 'signedIn' && !v.pending && !v.anon ? 'ok' : 'off';
-                            var mainStatus = v.policy === 'auto' && (v.state === 'signedIn' || v.state === 'connecting') ? window.lmMbPaccStateText(v.state) : '';
                             var chooseMain = function (mode) {
                                 closeAccMenu();
                                 var nowMain = window.lmMbPaccView(idx);
@@ -541,13 +546,22 @@
                         var ak = a.provider + '\0' + rawAliases[aIdx];
                         var ord = aliasCounts[ak] > 1 ? (aliasSeen[ak] = (aliasSeen[ak] || 0) + 1) : 0;
                         var alias = ord ? rawAliases[aIdx] + ' (' + ord + ')' : rawAliases[aIdx];
-                        var sess = typeof window.lmMbAccSessionState === 'function' ? window.lmMbAccSessionState(a) : (typeof lmMbAccValid === 'function' && lmMbAccValid(a, nowMs) && !a.failAt ? 'inactive' : 'failed');
+                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a, v.unit) : '';
+                        var active = a.id === (given || mineId);
+                        // Exclude ineligible accounts (occupied by P1 or another active player) unless already saved on this profile, in which case show non-clickable unavailable status.
+                        if (user && !active)
+                            return;
+                        if (user) {
+                            var unavailDot = v.held === 'inUse' ? 'bad' : 'off';
+                            item(unavailDot, a.provider, alias, L('game2.mbAcc.inUse', [user]), true, function () { }, true);
+                            return;
+                        }
+                        var sess = typeof window.lmMbAccSessionState === 'function' ? window.lmMbAccSessionState(a, v.unit) : (typeof lmMbAccValid === 'function' && lmMbAccValid(a, nowMs) && !a.failAt ? 'inactive' : 'failed');
                         var dot = sess === 'confirmed' ? 'ok' : sess === 'failed' ? 'bad' : 'off';
-                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
-                        var st = user ? (sess === 'confirmed' ? L('game2.pacc.st.signedIn') + ' (' + user + ')' : L('game2.mbAcc.inUse', [user]))
+                        var st = v.acc && v.acc.id === a.id && v.state === 'signedIn' && !v.anon && v.slot ? L('game2.pacc.st.signedIn') + ' (P' + v.slot + ')'
                             : sess === 'failed' ? L('game2.mbAcc.expired') : L('game2.mbAcc.free');
-                        var needReauth = sess === 'failed' || (a.id === (given || mineId) && (v.state === 'reauth' || (v.state === 'held' && v.held !== 'inUse')));
-                        item(dot, a.provider, alias, st, a.id === (given || mineId), function () {
+                        var needReauth = sess === 'failed' || (active && (v.state === 'reauth' || (v.state === 'held' && v.held !== 'inUse')));
+                        item(dot, a.provider, alias, st, active, function () {
                             choose({ k: 'acc', id: a.id }, alias, needReauth ? a.provider : undefined, needReauth ? a.id : undefined);
                         });
                     });
