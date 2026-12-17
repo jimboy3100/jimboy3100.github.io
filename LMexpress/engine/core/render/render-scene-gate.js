@@ -678,13 +678,6 @@
              * Canvas2D.
              */
             var _glMbShadow = lmMbShadowOn();
-            /* No ring program (failed to build): Canvas2D draws the rings, so only a frame
-             * with a ringed cell in the GL view stays on Canvas2D (checked per cell below):
-             * the ring is on the controlled unit only, not on every multibox frame. */
-            var _glNoMbRing = 
-            /* (PixiJS: its ring meshes, render-pixi-fx.js) */
-            !(this._lmPixi && this._lmPixi.fxOk) &&
-                !!defaultmapsettings.cellStrokePlayer;
             /* Chat bubbles (GL text pass or overlay): checked only for the visible cells
              * that show one (below), not for 15 s after any chat line. */
             var _glChatMap = (defaultmapsettings.showChat && this._chatLookup && this._chatLookup.size)
@@ -858,10 +851,6 @@
                         /* _lmCellMerge set the reason */
                         return false;
                     }
-                }
-                /* (the GL ring pass skips cells whose ring goes on the overlay) */
-                if (_glNoMbRing && !_glOut && cell._lmFgLab !== this._glSkinFrame && lmMultiboxRing(cell, cell.size, this.scale)) {
-                    return this._lmNoGL(this.GLW.MB_RING_PROG);
                 }
                 /* Viruses are not special-cased here: jelly on, virus.points[] like any body;
                  * jelly off, the same circle/SDF geometry, in the same GPU depth order. */
@@ -1300,9 +1289,6 @@
                     return n0;
             }
             if (on) {
-                /* the ring lies inside the body */
-                if (defaultmapsettings.cellStrokePlayer && lmMultiboxRingPlayer(cell) === lmMultiboxControlledPlayer())
-                    n = this._lmFxPush(n, x - r, y - r, x + r, y + r, this.GLW.COVER_LABELS);
                 this._lmLabelExt2D(cell);
                 if (this._lmExtW > 0)
                     n = this._lmFxPush(n, x - this._lmExtW, y - this._lmExtH, x + this._lmExtW, y + this._lmExtH, this.GLW.COVER_LABELS);

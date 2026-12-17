@@ -382,35 +382,11 @@ function lmPlayGate(force) {
     return r;
 }
 window.lmPlayGate = lmPlayGate;
-/* one reused result: both renderers read it at once, before the next cell asks */
-/** @type {{ player: PlayerSlotId | 0, color: string, width: number }} */
+/* Own cell outline is retired. Keep this legacy helper and its result shape for older
+ * scripts and renderer fixtures; no saved setting can re-enable the outline. */
 var _lmMbRingOut = { player: 0, color: '', width: 0 };
-/*
- * The ring of this cell, or null for none: { player, color, width }, width in
- * world units. radius = the cell's drawn radius, scale = the camera zoom.
- * The object is reused (no allocation per cell per frame): read it before
- * asking for the next cell's ring.
- */
-/** @param {LmCell} cell
- * @param {number} radius
- * @param {number} scale
- * @returns {LmMbRing | null} */
-function lmMultiboxRing(cell, radius, scale) {
-    if (!defaultmapsettings.cellStrokePlayer)
-        return null;
-    if (!(radius > 0) || !Number.isFinite(radius))
-        return null;
-    var player = lmMultiboxRingPlayer(cell);
-    if (!player || player !== lmMultiboxControlledPlayer())
-        return null;
-    var ringPct = Number(defaultSettings.mbRingWidth) || LM_MB_RING_SIZE;
-    var width = radius * ringPct / 100;
-    if (scale > 0)
-        width = Math.max(width, LM_MB_RING_MIN_SCREEN_PX / scale);
-    _lmMbRingOut.player = player;
-    _lmMbRingOut.color = lmMbSlotColor(player);
-    _lmMbRingOut.width = Math.min(width, radius);
-    return /** @type {LmMbRing} player set to a slot just above (0 returned null) */ (_lmMbRingOut);
+function lmMultiboxRing(_cell, _radius, _scale) {
+    return null;
 }
 /*
  * Multibox camera (drawRender.getMultiboxFrame): another player is kept on

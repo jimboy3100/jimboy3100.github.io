@@ -5367,11 +5367,11 @@ const VIDEO_PAGE = String.raw`
             var noRings = (await w.settle(cells, 4, opts(false, R))).px;
             w.env.LM.multiBoxPlayerExists = true; ms.cellStrokePlayer = true;
             var ringP1 = annulus(a0.px, noRings, R, cells[0]), ringP2 = annulus(a0.px, noRings, R, cells[1]), ringNone = annulus(a0.px, noRings, R, cells[5]);
-            C.add('the active multibox ring round P1 only', ringP1 > 200 && ringP2 <= 20 && ringNone <= 20, { P1: ringP1, P2: ringP2, other: ringNone });
+            C.add('legacy outline setting draws no ring around P1 or other cells', ringP1 <= 20 && ringP2 <= 20 && ringNone <= 20, { P1: ringP1, P2: ringP2, other: ringNone });
             w.env.activeSlot = 2;
             var a2 = await w.settle(cells, 4, opts(false, R));
             var r1b = annulus(a2.px, noRings, R, cells[0]), r2b = annulus(a2.px, noRings, R, cells[1]);
-            C.add('P2 the active player: the ring round P2 only', base(a2, cells) && r2b > 200 && r1b <= 20, { P1: r1b, P2: r2b });
+            C.add('P2 active: no own-cell outline even with legacy settings', base(a2, cells) && r2b <= 20 && r1b <= 20, { P1: r1b, P2: r2b });
             var a2o = await w.settle(cells, 4, opts(true, R));
             C.add('P2 active, ordered = ordinary', base(a2o, cells) && diff(a2.px, a2o.px).max <= 1, diff(a2.px, a2o.px));
             w.env.activeSlot = 1;
@@ -10665,9 +10665,6 @@ async function main(): Promise<void> {
                 { name: 'jelly on, cell contours', jelly: true, map: { noNames: true, showMass: false, cellContours: true } },
                 { name: 'jelly on, transparent cells / skins / viruses', jelly: true, skins: true, map: { noNames: true, showMass: false, transparentCells: true, transparentSkins: true, transparentViruses: true }, settings: { cellsAlpha: 0.6, skinsAlpha: 0.5, virusAlpha: 0.4 } },
                 { name: 'jelly on, zoomed in', jelly: true, skins: true, labels: true, scale: 1.1, camX: 300, camY: -200 },
-                /* multibox ring colours are theme colours (lmMbSlotColor): PixiJS takes them from the
-                 * same ring writer (_lmMbRingPut), no copy of the fixed defaults */
-                { name: 'jelly off, multibox rings, P2 colour set in the theme (mbRingColorP2 magenta)', jelly: false, map: { noNames: true, showMass: false, cellStrokePlayer: true }, settings: { mbRingColorP2: '#ff00ff' }, magenta: true },
                 /* V1-10: ejected mass among the cells (a nick and skin of its own are not drawn on it) */
                 { name: 'V1-10 ejected mass among the cells, skins and labels on', jelly: false, skins: true, labels: true, ejected: true },
                 { name: 'V1-10 ejected mass among the cells, jelly on, skins and labels on, zoomed in', jelly: true, skins: true, labels: true, ejected: true, scale: 1.1, camX: 300, camY: -200 }
@@ -11865,8 +11862,8 @@ async function main(): Promise<void> {
             const nm = 'PixiJS badge + effect ' + JSON.stringify(fc);
             console.log('     ' + nm + ': shown px ' + fr.shown + ' (max diff to Canvas2D ' + fr.shownMax + ', mean ' + fr.shownMean.toFixed(3) + ', >4: ' + fr.over4 + '), covered px ' + fr.covered +
                 ' (changed ' + fr.coveredDiff + '), ring px ' + fr.ringPx + ' (changed ' + fr.ringDiff + '), changed outside them ' + fr.outside);
-            check(nm + ': drawn by the label pass, no GL error', fr.ok && fr.done && fr.ring && fr.glError === 0 && fr.shown > 1000);
-            check(nm + ': the later cell covers them, the ring lies over them (no pixel changed there), nothing else changed', fr.covered > 100 && fr.coveredDiff === 0 && fr.ringPx > 50 && fr.ringDiff === 0 && fr.outside === 0);
+            check(nm + ': drawn by the label pass, no GL error', fr.ok && fr.done && !fr.ring && fr.glError === 0 && fr.shown > 1000);
+            check(nm + ': the later cell covers them, no retired own-cell ring or changes elsewhere', fr.covered > 100 && fr.coveredDiff === 0 && fr.ringPx === 0 && fr.ringDiff === 0 && fr.outside === 0);
             check(nm + ': the same pixels as Canvas2D drawing them (max channel diff <= 4)', fr.over4 === 0);
         }
         /* cell contours of the PixiJS scene against Canvas2D stroking them as Cell.draw does */

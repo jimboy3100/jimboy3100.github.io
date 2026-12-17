@@ -10484,24 +10484,6 @@
     "ja": "スポーン時の波紋エフェクト",
     "it": "Effetto onda alla comparsa"
   },
-  "settings.cellStrokePlayer": {
-    "en": "Own cell outline (colour: active player ring colour in Themes)",
-    "el": "",
-    "es": "",
-    "bg": "",
-    "fr": "",
-    "ar": "",
-    "zh": "",
-    "ru": "",
-    "de": "",
-    "tr": "",
-    "pl": "",
-    "nl": "",
-    "pt": "",
-    "id": "",
-    "ja": "",
-    "it": ""
-  },
   "settings.customBgSectorsSymbol": {
     "en": "Custom sector symbol",
     "el": "Προσαρμοσμένο σύμβολο τομέα",
@@ -10681,24 +10663,6 @@
     "id": "Lebar garis kursor",
     "ja": "カーソル線の太さ",
     "it": "Spessore della linea del cursore"
-  },
-  "settings.mbRingWidth": {
-    "en": "Multibox ring width (%)",
-    "el": "Πάχος κύκλου Multibox (%)",
-    "es": "Grosor del anillo del Multibox (%)",
-    "bg": "Дебелина на пръстена в Multibox (%)",
-    "fr": "Épaisseur de l'anneau Multibox (%)",
-    "ar": "عرض حلقة Multibox (%)",
-    "zh": "Multibox 光環寬度（%）",
-    "ru": "Толщина кольца Multibox (%)",
-    "de": "Multibox-Ringbreite (%)",
-    "tr": "Multibox halka kalınlığı (%)",
-    "pl": "Grubość pierścienia Multibox (%)",
-    "nl": "Breedte Multibox-ring (%)",
-    "pt": "Espessura do anel do Multibox (%)",
-    "id": "Lebar cincin Multibox (%)",
-    "ja": "マルチボックスのリングの太さ（%）",
-    "it": "Spessore dell'anello Multibox (%)"
   },
   "settings.rainbowMapBordersSpeed": {
     "en": "Rainbow borders speed",

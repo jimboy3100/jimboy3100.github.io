@@ -1255,19 +1255,6 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                 if (_fg1) _fg1.restore();
                             }
                         }
-                        /* the GL body's radius: a jelly perimeter does not pulse */
-                        var _glBodyR = (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') ? this.size : y;
-                        var _mbRingFg = _onFg ? lmMultiboxRing(this, _glBodyR, drawRender.scale) : null;
-                        if (_mbRingFg) {
-                            var _fgR = drawRender._lmFgFor(style);
-                            if (_fgR) {
-                                try {
-                                    drawRender.strokeMultiboxRing(_fgR, this.x, this.y, _glBodyR, _mbRingFg);
-                                } finally {
-                                    _fgR.restore();
-                                }
-                            }
-                        }
                     } else {
 
 
@@ -2373,21 +2360,6 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                              * shown by Vanilla skins alone drew them here only) */
                             if (defaultmapsettings.customSkins) {
                                 this.drawSpecialSkin(style, y);
-                            }
-                        }
-                        /* Multibox ring: over the skin, under the nick and mass.
-                         * Cells drawn on the GPU get theirs from PixiJS (_lmPixiMbRings). */
-                        /* around the body as drawn: a jelly perimeter does not pulse */
-                        var _bodyR = _useDynamicJellyPath ? this.size : y;
-                        var _mbRing = lmMultiboxRing(this, _bodyR, drawRender.scale);
-                        if (_mbRing) {
-                            if (this.removed ||
-                                (typeof drawRender._lmPixiSuffixPaintRing === 'function'
-                                    ? !drawRender._lmPixiSuffixPaintRing(this, style, this.x, this.y, _bodyR, _mbRing)
-                                    : (typeof drawRender._lmPixiSuffixRing !== 'function' ||
-                                        !drawRender._lmPixiSuffixRing(this, style, this.x, this.y, _bodyR, _mbRing)))) {
-                                if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') drawRender._lmPixiSuffixBarrier(this);
-                                drawRender.strokeMultiboxRing(style, this.x, this.y, _bodyR, _mbRing);
                             }
                         }
                     } /* end of else-block for non-WebGL body rendering */

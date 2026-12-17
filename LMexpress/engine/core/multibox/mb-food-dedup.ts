@@ -137,18 +137,4 @@ function lmFoodStats(): { on: boolean, pellets: number, observations: number, sp
 }
 window.lmFoodStats = lmFoodStats;
 
-/*
- * ═══════════════════════════════════════════════════════════════════════════
- * MULTIBOX RINGS
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * While multiboxing, the cells of the player you control (player 1 = the
- * main connection, player 2 = the multibox unit) get a ring inside their
- * edge, in that player's colour, LM_MB_RING_SIZE % of the cell's radius
- * wide. It has no settings: it shows which player the mouse and keys move.
- *
- * Both renderers take the ring from lmMultiboxRing(): cell.draw() for
- * Canvas2D, the PixiJS ring meshes (_lmPixiMbRings) for cells drawn on the GPU. The ring is
- * drawn over the skin and under the nick and mass.
- */
 window._lmCore_mb_food_dedup = true;
