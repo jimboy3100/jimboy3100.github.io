@@ -1216,7 +1216,7 @@ const goldenRgb = (s: string): number[] => [1, 3, 5].map((i) => parseInt(s.slice
 /* the grid square of the i-th thing (4 columns of 150, 3 rows of 115 world units) */
 const goldenAt = (i: number): [number, number] => [-225 + (i % 4) * 150, -115 + Math.floor(i / 4) * 115];
 /* labels, skins, glows and rings off: the bodies and their colours alone */
-const GOLDEN_MAP = { noNames: true, showMass: false, customSkins: false, virusGlow: false, virColors: false, mbRingsP1: false, mbRingsP2: false, transparentCells: false, transparentViruses: false, showCellShadows: false, multiBoxShadow: false };
+const GOLDEN_MAP = { noNames: true, showMass: false, customSkins: false, virusGlow: false, virColors: false, cellStrokePlayer: false, mbRingsP1: false, mbRingsP2: false, transparentCells: false, transparentViruses: false, showCellShadows: false, multiBoxShadow: false };
 const GOLDEN_CFG = { scale: 1, camX: -(GOLDEN_TILE[0] + GOLDEN_TILE[2] / 2 - 960), camY: 540 - (GOLDEN_TILE[1] + GOLDEN_TILE[3] / 2), jelly: false };
 
 /* Full Map with 16 connections (the main one and 15 tiles, lib/mbplayers.js) after the real hide step
@@ -2432,7 +2432,7 @@ function pageLib() {
             return { id: id, x: x, y: y, size: r, isVirus: false, maxPointRad: r, pts: pts, color: ['#3388ff', '#33ff66', '#cc33ff'][id % 3], nick: nick, own: own };
         }
         var scene = [disc(1, 40, -150, 45, 'under'), disc(2, 0, 0, 151, 'mate', 1), disc(3, -200, -230, 150, 'big')];
-        var map: Record<string, unknown> = { noNames: true, showMass: false, FBTracking: true };
+        var map: Record<string, unknown> = { noNames: true, showMass: false, FBTracking: true, cellStrokePlayer: true };
         if (cfg.skinAlpha) { map['transparentSkins'] = true; map['myTransparentSkin'] = true; }
         var o = await pxSetup(src, defaults, { scale: cfg.scale, dpr: cfg.dpr, jelly: cfg.jelly, map: map, settings: cfg.skinAlpha ? { skinsAlpha: cfg.skinAlpha } : {} }, scene);
         var R = o.R, env = o.env, dpr = cfg.dpr || 1;
