@@ -58,7 +58,6 @@ interface LmSettingsValues {
     mergeTimer: boolean; /* owner merge timer (engine/mergetimer) */
     shortMass: boolean; /* owner mass, alias massFormat */
     cellContours: boolean; /* owner cells */
-    cellStrokePlayer: boolean; /* owner cells */
     virMassShots: boolean; /* owner mass, alias virMassType */
     virMassType: 0 | 1 | 2 | 3; /* owner mass */
     hideMyMass: boolean; /* owner mass */
@@ -349,7 +348,6 @@ type LmThemeValues = {
     virusGlowColor: string; /* color */
     virusGlowSize: number; /* range [0,40,1] */
     cursorTrackingSize: number; /* range [2,20,1] */
-    mbRingWidth: number; /* range [2,20,1] */
     rainbowMapBordersSpeed: number; /* range [0.2,5,0.2] */
     cellShadowColor: string; /* color */
     cellShadowBlur: number; /* range [0,100,0] */

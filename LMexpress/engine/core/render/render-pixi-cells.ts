@@ -452,7 +452,7 @@
          * the cells Cell.draw draws over the cells, in LM.cells order */
         _lmPixiOrdPass(cellsArray) {
             var P = this._lmPixi as LmPixiCellState, f = this._glSkinFrame, O = this._lmPixiOrdBegin(P);
-            var one = this._lmPxOne || (this._lmPxOne = [null]), ring = !!(window.legendmod && defaultmapsettings.cellStrokePlayer);
+            var one = this._lmPxOne || (this._lmPxOne = [null]);
             try {
                 for (var i = 0; i < cellsArray.length; i++) {
                     var c = cellsArray[i];
@@ -464,8 +464,6 @@
                         this._lmPixiSlotAdd(c);
                         continue;
                     }
-                    /* its multibox ring over the body, under the labels (a cell of _lmGlMarks 0 gets it there) */
-                    if (ring && c._lmFgOk !== f) this._lmPixiRingOne(c);
                     var m0 = this._lmTextBatchN || 0, fl = O.fl;
                     one[0] = c;
                     this._lmTextPassCells(one);
@@ -1295,7 +1293,6 @@
                     /* (#233: the cell shadows and glows by depth) */
                     if (!ordJ && jn > 0) this._lmPixiShadowPass(cellsArray, true);
                     this._lmPixiBands(cellsArray, true);
-                    if (P.fx && !ordJ) this._lmPixiMbRings();
                     if (ordJ) this._lmPixiReplay(P);
                 } finally { try { if (_lmFzCeJ && _lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCeJ); } catch (e) { } }
                 if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);
@@ -1405,9 +1402,6 @@
                     P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0) && !picGlow;
                 }
                 this._lmPixiBands(cellsArray, false);
-                /* the multibox rings over the GPU bodies, under the labels (_lmPixiMbRings; the
-                 * ordered pass draws each with its cell) */
-                if (P.fx && !ord) this._lmPixiMbRings();
                 if (ord) this._lmPixiReplay(P);
             } finally { try { if (_lmFzCeC && _lmFzSc && _lmFzSc.leaveScope) _lmFzSc.leaveScope(_lmFzCeC); } catch (e) { } }
             if (window.clientProfiler) window.clientProfiler.recordWebGL(performance.now() - t0);

@@ -93,7 +93,6 @@ var defaultmapsettings: LmSettingsValues = {
     mergeTimer: false,            /* seconds until each own cell can merge, under the cell (LMexpress/engine/mergetimer.js) */
     shortMass: true,              /* copy of massFormat === 2 for scripts and older versions (lmFoldLegacySettings) */
     cellContours: false,
-    cellStrokePlayer: false,
     virMassShots: true,
     virMassType: 2,
     hideMyMass: false,
@@ -465,7 +464,6 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'map-settings', 'mergetimer'] }, /* the merge text and rings ask MergeTimerController.secondsOn (#266 FX-RENDER-23) */
     shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
-    cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
     virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['render-frame', 'render-pixi-label-atlas', 'render-pixi-cell-pack', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
     virMassType: { owner: 'mass', choices: [0, 1, 2, 3], menu: { 0: 'settings.virMassOff', 1: 'settings.virMassFull', 2: 'settings.virMassShort', 3: 'settings.virMassSimple' }, consumers: ['app-menu', 'app-menu-build', 'cell-labels'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },

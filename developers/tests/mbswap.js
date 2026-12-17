@@ -10584,10 +10584,7 @@ if (groups.on()) {
     ringPlayer = 2;
     controlled = 2;
     const onMbActiveP2 = callRing(80, 1);
-    check('lmMultiboxRing only draws when Own cell outline is on, only for the active player in its Themes slot colour', !!ringFnSrc && offSolo === null && offMb === null &&
-        onSoloP1 !== null && onSoloP1.player === 1 && onSoloP1.color === '#FF2FD6' &&
-        onMbInactiveP1 === null &&
-        onMbActiveP2 !== null && onMbActiveP2.player === 2 && onMbActiveP2.color === '#00E5FF', JSON.stringify({ offSolo, offMb, onSoloP1, onMbInactiveP1, onMbActiveP2 }));
+    check('Retired Own cell outline never draws, even with legacy settings enabled or active Multibox slots', !!ringFnSrc && [offSolo, offMb, onSoloP1, onMbInactiveP1, onMbActiveP2].every(v => v === null), JSON.stringify({ offSolo, offMb, onSoloP1, onMbInactiveP1, onMbActiveP2 }));
 }
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');

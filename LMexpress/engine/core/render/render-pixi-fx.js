@@ -609,74 +609,9 @@
             if (gq >= 0)
                 this._lmTimerEnd(S, gq);
         },
-        /* the multibox rings of the GPU cells after the bodies (buildWebGLMultiboxRingData) */
-        _lmPixiMbRings() {
-            var P = this._lmPixi, LM = window.legendmod;
-            if (!P || !P.mbRing || !LM || !defaultmapsettings.cellStrokePlayer)
-                return;
-            var lists = this._lmMbRingLists || (this._lmMbRingLists = [null, null, null]);
-            lists[0] = LM.playerCells;
-            lists[1] = LM.playerCellsMulti;
-            lists[2] = LM._lmMbProxyCells;
-            var B = P.mbRing, max = 256;
-            if (B.data.length < max * 9)
-                B.data = new Float32Array(max * 9);
-            var n = this.buildWebGLMultiboxRingData(lists, B.data, max);
-            if (!n)
-                return;
-            B.n = n;
-            this._lmPixiFxView(P);
-            this._lmPixiFxSubmit(B);
-            if (B.mesh)
-                B.mesh.visible = true;
-        },
-        /* _lmGlRingOne with PixiJS: this cell's ring as one mesh in the label pass order */
-        _lmPixiRingOne(cell) {
-            var P = this._lmPixi, LM = window.legendmod;
-            if (!P || !P.fxOk || !P.fxProg || !P.fxQuad || !P.textPool || !LM || !defaultmapsettings.cellStrokePlayer)
-                return;
-            var one = this._lmPxRing1 || (this._lmPxRing1 = new Float32Array(9));
-            if (!this._lmMbRingPut(cell, one, 0))
-                return;
-            /* one draw per ring from the frame's ring arena (_lmPxArena); its two shaders (view, y
-             * flipped view) shared, depth tested LEQUAL without writes as the WebGL ring pass */
-            var X = window.PIXI;
-            if (!X)
-                return;
-            var pool = P.ringOne || (P.ringOne = []), k = P.ringOneN || 0;
-            if (!P.ring1Sh) {
-                /* its own program: PixiJS keeps one uniform sync function per program source
-                 * (GlShaderSystem._shaderSyncFunctions[glProgram._key]), built for the first shader
-                 * bound. fxProg.ring also feeds the multibox ring Mesh (_lmPixiMbRings), whose
-                 * groups differ, so the run after that Mesh threw in the sync ('resources'). The
-                 * comment only makes the source, and so the key, differ. */
-                var g = this._lmGlslMbRing();
-                var prog = new X.GlProgram({ vertex: g.vs + '\n/* lm-fx-ring1 */\n', fragment: g.fs, name: 'lm-fx-ring1' });
-                P.ring1Sh = [
-                    new X.Shader({ glProgram: prog, resources: { lmView: P.fxView } }),
-                    new X.Shader({ glProgram: prog, resources: { lmView: P.fxViewF } })
-                ];
-            }
-            var B = pool[k];
-            if (!B) {
-                var A = this._lmPxArena(P, 'ring1', 9, { a_center: [0, 'float32x2'], a_radius: [8, 'float32'], a_inner: [12, 'float32'], a_color: [16, 'float32x4'], a_z: [32, 'float32'] }, ['a_unitPos', P.fxQuad]);
-                var st = X.State.for2d();
-                st.depthTest = true;
-                st.depthMask = false;
-                B = pool[k] = this._lmPxRun(A, P.ring1Sh[0], st);
-            }
-            P.ringOneN = k + 1;
-            /* the labels queued so far are below it */
-            if (this._lmTextBatchN)
-                this._lmTextFlush();
-            /* ordered mode (P7): the bodies of the run too; in the replay filter the y flipped view */
-            this._lmPixiOrdBefore();
-            B.shader = P.ring1Sh[this._lmPxFlip ? 1 : 0];
-            B.base = this._lmPxArenaPut(B.A, one, 0, 1);
-            B.n = 1;
-            this._lmPixiFxView(P);
-            this._lmPxAdd(P.textPool, B.rc);
-        },
+        /* Retired own-cell outlines: compatibility methods for older callers. */
+        _lmPixiMbRings() { },
+        _lmPixiRingOne(_cell) { },
         /* drawPixiBubbleBatchCursor with PixiJS: the same instances (_lmBubblePack) in a bubble
          * mesh over the cells */
         drawPixiBubbles(players, cursorX, cursorY, colorHex, alphaVal) {
