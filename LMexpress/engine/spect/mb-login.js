@@ -1951,14 +1951,14 @@ function lmMbPaccView(idx) {
         var mainId = lmMbAccMainId();
         var sentId = lmMbAccMainSentId();
         var live = !!lm && lm.serverType === 'agario' && open && (lm.loginConfirmed === true || lm.accessTokenSent === true);
+        var mainState = !_lmMbPaccP1Guest && typeof window.lmMbPaccMainState === 'function' ? window.lmMbPaccMainState() : null;
         if (live) {
-            v.state = lm.loginConfirmed === true ? 'signedIn' : 'connecting';
+            v.state = lm.loginConfirmed === true ? 'signedIn' : mainState === 'reauth' ? 'reauth' : 'connecting';
             v.provider = lm._lmAuthSentSeq === (lm._connectSeq || 0) ? lm._lmAuthAccountProvider || '' : '';
             v.acc = sentId ? lmMbAccById(sentId) : null;
             v.anon = !v.acc && !sentId;
         }
         else {
-            var mainState = !_lmMbPaccP1Guest && typeof window.lmMbPaccMainState === 'function' ? window.lmMbPaccMainState() : null;
             v.state = mainState || (v.provider ? 'inactive' : 'guest');
         }
         v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);

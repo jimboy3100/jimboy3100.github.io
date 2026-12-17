@@ -1096,6 +1096,9 @@
         var lm = window.legendmod;
         if (paccMainIsGuest() || (!paccMainIsAgar() && (!lm || lm.serverType !== 'expandingland')))
             return null;
+        var confirming = paccMainAwaiting();
+        if (confirming)
+            return confirming.deadline > Date.now() ? 'connecting' : 'reauth';
         if (paccMainRestoreCurrent())
             return 'connecting';
         if (paccMainFailureGen === (master.authGeneration || 0) ||
@@ -1136,6 +1139,9 @@
     var paccMainChanging = false;
     var paccMainSeq = -1;
     var paccMainWs = '';
+    // A profile-driven P1 Automatic reconnect owns confirmation on this exact connection.
+    // Use the existing Play deadline; no additional timer or authentication request.
+    var paccMainConfirm = null;
     var paccMainBlockedPlay = false;
     var paccMainActiveId = '';
     var paccMainActiveRev;
@@ -1149,6 +1155,7 @@
     function paccMainForget(preservePreference) {
         paccMainBase = undefined;
         paccMainSeq = -1;
+        paccMainConfirm = null;
         paccMainActiveId = '';
         paccMainActiveRev = undefined;
         paccMainBlockedPlay = false;
@@ -1223,6 +1230,7 @@
         if (old && old.profileLogin && old.target === lm && old.generation === generation && app._lmQuickValid(old))
             return old;
         var now = Date.now(), p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
+        var confirming = paccMainAwaiting();
         if (old && (old.target !== lm || old.deadline <= now || old.profileLogin))
             old = null;
         var r = {
@@ -1230,7 +1238,7 @@
             reason: 'profile-login', target: lm, socket: pending ? null : lm.socket,
             generation: generation, life: +lm._lmLife || 0, sourceUrl: ws,
             pendingConnect: pending, phase: pending ? 'waiting-connection' : 'waiting-ready',
-            startedAt: now, deadline: old ? Math.min(old.deadline, now + 15000) : now + 15000,
+            startedAt: now, deadline: Math.min(old ? old.deadline : now + 15000, now + 15000, confirming ? confirming.deadline : Infinity),
             profileLogin: { idx: idx, binding: p1Mode,
                 auth: master.authGeneration || 0, account: lmMbAccMainId(),
                 selection: typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.selectCount || 0 : 0,
@@ -1241,6 +1249,19 @@
         app._lmQuickStart(r);
         return app._lmQuickReq === r ? r : null;
     }
+    function paccMainAwaiting() {
+        var lm = window.legendmod, c = paccMainConfirm;
+        if (!c || !lm || !paccMainIsAgar() || paccMainIsGuest() ||
+            paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws ||
+            c.auth !== (master.authGeneration || 0) || c.id !== lmMbAccMainId())
+            return null;
+        if (lm.loginConfirmed && lmMbAccMainSentId() === c.id) {
+            paccMainConfirm = null;
+            paccMainFailureGen = -1;
+            return null;
+        }
+        return c;
+    }
     function paccMainReady() {
         var lm = window.legendmod;
         if (!lm || paccMainSeq !== (lm._connectSeq || 0) || paccMainWs !== lm.ws)
@@ -1248,7 +1269,7 @@
         // A failed/retired transition must not disable the normal Play/reconnect recovery.
         return ((lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking') &&
             (!lm.isSocketOpen() || !lm.clientKey)) ||
-            (!!paccMainActiveId && !!master.accessToken && lm.isSocketOpen() && !!lm.clientKey && !lm.loginConfirmed);
+            (!!paccMainAwaiting() && lm.isSocketOpen() && !!lm.clientKey);
     }
     self.lmMbPaccMainChanging = function () {
         var blocked = paccMainBlockedPlay;
@@ -1288,6 +1309,21 @@
         if (fromPlay && app && app._lmQuickReq && app._lmQuickReq.profileLogin && !app._lmProfilePlayDispatch &&
             app._lmQuickValid(app._lmQuickReq)) {
             paccMainBlockedPlay = true;
+            return true;
+        }
+        var confirming = paccMainAwaiting();
+        if (confirming && confirming.deadline <= Date.now() &&
+            (lm.isSocketOpen() || lm._lmConnState === 'connecting' || lm._lmConnState === 'handshaking')) {
+            // Do not renew a bounded Play or spawn as Guest on an unconfirmed social session.
+            // A deliberate Guest selection, a fresh official sign-in, or a confirmed late
+            // server reply can resolve it. A timed-out Play is never automatically replayed.
+            if (fromPlay) {
+                var alreadyTimedOut = paccMainFailureGen === (master.authGeneration || 0);
+                paccMainMarkFailed();
+                if (!alreadyTimedOut && window.toastr)
+                    toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
+                paccMainBlockedPlay = true;
+            }
             return true;
         }
         if (paccMainChanging || paccMainReady()) {
@@ -1527,9 +1563,12 @@
             if ((lm._connectSeq || 0) === seq + 1 && (!lm.ws || lm.ws === ws)) {
                 paccMainSeq = seq + 1;
                 paccMainWs = ws;
+                paccMainConfirm = next ? { auth: master.authGeneration || 0, id: next.id, deadline: deferred ? deferred.deadline : Date.now() + 15000 } : null;
             }
-            else
+            else {
                 paccMainSeq = -1;
+                paccMainConfirm = null;
+            }
             if (typeof lmMbPaccRefresh === 'function')
                 lmMbPaccRefresh();
             return true;

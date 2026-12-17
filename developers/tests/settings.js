@@ -14232,7 +14232,7 @@ if (groups.on()) {
     /* #240 PACC-R21: when backup of a damaged partition is refused or truncated (> 65536 chars), defer partition overwrite
      * rather than destroying the only recoverable original, while keeping untouched healthy partitions writable. */
     const dLs = {};
-    let blockBrokenWrite = true;
+    let blockBrokenWrite = true, replaceBrokenWrite = false;
     const dCtx = {
         console,
         defaultSettings: { mainColor: '#ffffff' },
@@ -14241,6 +14241,12 @@ if (groups.on()) {
             setItem: (k, v) => {
                 if (blockBrokenWrite && /\.lmBroken$/.test(k))
                     throw new Error('quota');
+                if (replaceBrokenWrite && /\.lmBroken$/.test(k)) {
+                    // Simulate another tab replacing the recovery copy before our read-back.
+                    const copy = JSON.parse(v);
+                    copy.raw = 'x'.repeat(copy.raw.length);
+                    v = JSON.stringify(copy);
+                }
                 dLs[k] = String(v);
             },
             removeItem: (k) => { delete dLs[k]; }
@@ -14268,6 +14274,14 @@ if (groups.on()) {
     const truncatedExtraProtected = !commitTarget._lmCommitProfilePartition([{ nick: 'Healthy3' }], [{ nick: 'Cut' }], dStore.getItem('ogarioPlayerProfiles'), hugeBroken, true, true) &&
         dStore.getItem('ogarioPlayerProfilesExtra') === hugeBroken;
     check('#240 PACC-R21: unbacked or truncated (>65536) damaged profile partition refuses overwrite while healthy partitions stay writable', refusedKept && healthyAllowed && truncatedExtraProtected, J({ refusedKept, healthyAllowed, truncatedExtraProtected, extraLen: dStore.getItem('ogarioPlayerProfilesExtra')?.length, damaged: commitTarget._lmProfileDamaged }));
+    delete commitTarget._lmProfileWriteBlocked;
+    const exactRaw = '{"original":true}';
+    dStore.setItem('ogarioPlayerProfiles', exactRaw);
+    replaceBrokenWrite = true;
+    commitTarget._lmReadProfileList('ogarioPlayerProfiles');
+    const exactProtected = !commitTarget._lmCommitProfilePartition([{ nick: 'Replacement' }], [], exactRaw, hugeBroken, false, false) &&
+        dStore.getItem('ogarioPlayerProfiles') === exactRaw;
+    check('#240 PACC-R21: a same-length but different backup never authorizes overwriting the damaged profile list', exactProtected);
 }
 if (groups.on()) {
     /* #254 BGI-R10: the real application.setSettings with the real lmDiagSetting / lmDiagOwnSwitch (rooms/private-rooms.js):

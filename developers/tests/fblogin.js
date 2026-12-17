@@ -443,6 +443,23 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     ready();
     app._lmQuickWake(lm);
     check('Profile P1 continuation: a newer user focus choice cancels the old Play', focusPlanned && !app._lmQuickReq && Number(spawns) === 2);
+    // #240: a profile-selected Automatic reconnect may receive a key long before its login answer.
+    // A later explicit Play must wait, even if the reconnect started from the badge without a Play.
+    p1Mode = 'auto';
+    const unconfirmedReconnect = apply();
+    ready();
+    lm['loginConfirmed'] = false;
+    const beforeUnconfirmed = spawns, beforeUnconfirmedConnects = connections.length;
+    const queuedUnconfirmed = m.setNick() === false && !!app._lmQuickReq && spawns === beforeUnconfirmed;
+    p.advance(15001);
+    const deadlineRetired = !app._lmQuickReq && spawns === beforeUnconfirmed;
+    const expiredHeld = m.setNick() === false && !app._lmQuickReq &&
+        spawns === beforeUnconfirmed && connections.length === beforeUnconfirmedConnects &&
+        call(p, 'lmMbPaccMainState') === 'reauth';
+    lm['loginConfirmed'] = true;
+    const noImplicitSpawn = spawns === beforeUnconfirmed && !app._lmQuickReq;
+    const explicitAfterConfirm = m.setNick() === true && spawns === beforeUnconfirmed + 1;
+    check('#240: keyed Automatic transition waits for confirmation, expires once without guest spawn or retry loop, and permits a later explicit confirmed Play', unconfirmedReconnect && queuedUnconfirmed && deadlineRetired && expiredHeld && noImplicitSpawn && explicitAfterConfirm, JSON.stringify({ unconfirmedReconnect, queuedUnconfirmed, deadlineRetired, expiredHeld, noImplicitSpawn, explicitAfterConfirm }));
     // #290 review Finding 5: P1 Guest persists in lmMbProfileAcc without erasing storeObjectInfo,
     // blocks main login token send on reload before socket login, restores on Automatic, and resets on manual HUD login/logout.
     const reloadStore = { storeObjectInfo: JSON.stringify({ loginIntent: '1', context: 'facebook', userInfo: {} }) };

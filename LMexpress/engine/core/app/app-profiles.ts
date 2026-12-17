@@ -155,8 +155,7 @@
                         var bk: unknown = bkText ? JSON.parse(bkText) : null;
                         complete = !!bk && typeof bk === 'object' &&
                             (bk as { n?: unknown }).n === raw.length &&
-                            typeof (bk as { raw?: unknown }).raw === 'string' &&
-                            (bk as { raw: string }).raw.length === raw.length;
+                            (bk as { raw?: unknown }).raw === raw;
                     } catch (eBk) { complete = false; }
                 }
                 if (!complete) {

@@ -180,8 +180,7 @@
                         var bk = bkText ? JSON.parse(bkText) : null;
                         complete = !!bk && typeof bk === 'object' &&
                             bk.n === raw.length &&
-                            typeof bk.raw === 'string' &&
-                            bk.raw.length === raw.length;
+                            bk.raw === raw;
                     }
                     catch (eBk) {
                         complete = false;
