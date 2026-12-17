@@ -399,7 +399,10 @@ function lmFullMapStatus(): { key: string, args: number[], state: 'off' | 'pendi
     var h = window.lmFullMapHealth();
     if (!h.planned) return { key: 'pkg.fmg4w.fmPlanUnavailable', args: [], state: 'failed' };
     var args = [h.covering, h.planned];
-    if (h.covering === h.planned && h.contributing === h.planned) {
+    // Status only: raw diagnostic counts are not proof that all reported entries are ready.
+    if (h.covering === h.planned && h.contributing === h.planned && h.live === h.planned &&
+        h.missing === 0 && h.perTile.length === h.planned &&
+        h.perTile.every((tile, index) => tile.tile === index && tile.state === 'live' && tile.covers && tile.contributes === true)) {
         return { key: 'pkg.fmg4w.fmActive', args: args, state: 'active' };
     }
     if (h.failed || h.refused || h.captcha || h.stalled ||

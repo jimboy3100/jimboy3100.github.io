@@ -6,6 +6,8 @@
 (function () {
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
 
+    // The unavailable-mode notice has one visible instance, even on repeated hotkeys.
+    var modeOffToast: LmJQuery | undefined;
     window._lmMergeDescriptors(LM, {
         /* Spectator toggles: the spectator mode, set here only: 'off', 'ingame' (one spectator following the cursor)
          * or 'full' (the Full Map tiles). window.lmSpecMode holds it, window.fullSpectator /
@@ -32,7 +34,9 @@
                     return;
                 }
                 if (this._lmFullMapModeOff()) {
-                    toastr.warning(lmT('pkg.fmg4w.fullMapModeOff'));
+                    if (!modeOffToast || !modeOffToast[0] || !modeOffToast[0].isConnected) {
+                        modeOffToast = toastr.warning(lmT('pkg.fmg4w.fullMapModeOff'));
+                    }
                     return;
                 }
                 if (!this.integrity) {
