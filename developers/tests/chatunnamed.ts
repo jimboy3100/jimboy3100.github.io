@@ -201,6 +201,8 @@ function boot(lang?: string) {
     vm.runInContext(fancy + '\n' + helpers, ctx);
     vm.runInContext(sendTr, ctx);
     vm.runInContext('application.displayChatMessage = function ' + dcm + ';', ctx);
+    vm.runInContext('application._lmChatScope = function ' + mainAst.members('_lmChatScope') + ';', ctx);
+    vm.runInContext('application._lmChatRepeatKey = function ' + mainAst.members('_lmChatRepeatKey') + ';', ctx);
     vm.runInContext('application._lmChatRepeat = function ' + repeat + ';', ctx);
     vm.runInContext('application._lmElOwnChatEcho = function ' + ownEcho.replace(/^_lmElOwnChatEcho/, '') + ';', ctx);
     vm.runInContext('application.isChatNickMuted = function ' + nickMuted.replace(/^isChatNickMuted/, '') + ';', ctx);
@@ -861,6 +863,69 @@ const msgText = (html: string): string | null => {
     line('Bridge', 'ambiguous');
     check('#299: actual AgarTool receiver pairs a relay alias in both orders, retains ambiguous senders',
         paired && reverse && b.box.length === 5, JSON.stringify(b.box));
+    // The existing dual-ID record can identify a dead or spectating player
+    // even before the relay publishes a live team row.
+    at.state.members.delete('other-bridge');
+    Object.assign(b.app, { teamPlayers: [] });
+    const beforeNoRow = b.box.length;
+    line('Bridge', 'spectating');
+    b.relay('Bridge: spectating', 42);
+    const noRow = b.box.length === beforeNoRow + 1;
+    // Alias metadata arrives between the two copies. Retain the actual AT
+    // member id, re-resolve it on relay arrival, then preserve genuine repeats.
+    at.state.members.set('bridge-id', { id: 'bridge-id', nick: 'Bridge', og: null });
+    line('Bridge', 'late alias');
+    at.state.members.set('bridge-id', { id: 'bridge-id', nick: 'Bridge', og: { a: 43, d: 42, all: [42, 43] } });
+    b.relay('Bridge: late alias', 42);
+    const late = b.box.length === beforeNoRow + 2;
+    line('Bridge', 'late alias');
+    b.relay('Bridge: late alias', 42);
+    const repeat = b.box.length === beforeNoRow + 2 && b.app.chatHistory[b.app.chatHistory.length - 1]!.count === 2;
+    // Unknown route, conflicting claims and conflicting rows cannot prove a match.
+    const beforeConflict = b.box.length;
+    Object.assign(b.app, { teamPlayers: [{ id: 43, nick: 'Bridge' }] });
+    b.relay('Bridge: wrong namespace', 43);
+    line('Bridge', 'wrong namespace');
+    const namespace = b.box.length === beforeConflict + 2;
+    Object.assign(b.app, { teamPlayers: [] });
+    at.state.members.set('conflict', { id: 'conflict', nick: 'Different', og: { a: 99, d: 42, all: [42,99] } });
+    b.relay('Bridge: conflicting ID', 42);
+    line('Bridge', 'conflicting ID');
+    const conflict = b.box.length === beforeConflict + 4;
+    at.state.members.delete('conflict');
+    b.ctx.defaultmapsettings['disableChat'] = true;
+    const beforeDisabled = b.app.chatHistory.length;
+    line('Bridge', 'disabled');
+    b.ctx.defaultmapsettings['disableChat'] = false;
+    const disabled = b.app.chatHistory.length === beforeDisabled;
+    check('#299: actual AgarTool receiver accepts explicit IDs without live rows, resolves delayed aliases, preserves repeats and rejects wrong namespace/conflicting claims',
+        noRow && late && repeat && namespace && conflict && disabled,
+        JSON.stringify({ noRow, late, repeat, namespace, conflict, disabled }));
+    const beforeFailover = b.box.length;
+    b.ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'primary', deltaID: 1, agileID: 2 }),
+        agileTeamPid: (pid: number) => pid === 43 || pid === 99 ? 44 : 0 };
+    Object.assign(b.app, { teamPlayers: [{ id: 44, nick: 'Bridge' }] });
+    b.relay('Bridge: remapped', 44);
+    line('Bridge', 'remapped');
+    const remapped = b.box.length === beforeFailover + 1;
+    at.state.members.set('other-claim', { id: 'other-claim', nick: 'Other', og: { a: 99, d: 45, all: [45,99] } });
+    b.relay('Bridge: remapped conflict', 44);
+    line('Bridge', 'remapped conflict');
+    const remappedConflict = b.box.length === beforeFailover + 3;
+    check('#299: live Agile mapping supersedes stale Delta id, conflicting mapped claims remain distinct',
+        remapped && remappedConflict, JSON.stringify({ remapped, remappedConflict }));
+    const atApi = b.ctx['LMAgarTool'] as { sendChat(text: string, echoed: boolean): boolean };
+    const ownNick = String(b.ctx._nick || 'Me');
+    // Simulate an own echo while chat is disabled, then a later line of
+    // identical text. A stale record must not consume the later line.
+    b.ctx.ogarcopythelb = { nick: ownNick };
+    const beforeEcho = b.box.length;
+    const queued = atApi.sendChat('disabled echo', true);
+    b.ctx.defaultmapsettings['disableChat'] = true;
+    line(ownNick, 'disabled echo');
+    b.ctx.defaultmapsettings['disableChat'] = false;
+    line(ownNick, 'disabled echo');
+    check('#299: AgarTool clears obsolete own echo when chat is disabled', queued && b.box.length === beforeEcho + 1);
 }
 
 {
@@ -910,6 +975,16 @@ const msgText = (html: string): string | null => {
     game.play = false; ticks[0]!(); const death = flags();
     game.play = true; ticks[0]!(); const respawn = flags();
     check('#146 LM-MED-AT-RESPAWN AgarTool: a new life at the same place sends its position (alive + x + y + mass)', first === 255 && death === 72 && respawn === 120, [first, death, respawn].join());
+    // A changed identity is sent ahead of the chat packet, without waiting
+    // for the periodic state tick; unchanged state sends no extra packet.
+    const chatStart = sent.length;
+    (ctx['application'] as { playerID?: number }).playerID = 123;
+    const stateChat = AT.sendChat('alias before chat', false);
+    const firstChat = sent.slice(chatStart).map(p => p[0]).join();
+    const nextChatStart = sent.length;
+    const nextChat = AT.sendChat('unchanged alias', false);
+    check('#299: AgarTool sends changed relay identity before chat and does not resend unchanged state',
+        stateChat && nextChat && firstChat === '161,66' && sent.slice(nextChatStart).map(p => p[0]).join() === '66', firstChat);
     /* a whole player, then a cut update and a cut roster: neither changes the member */
     msg([0xc9].concat(str('p'), str('Original'), str(''), str(''), [1], le(5, 4), le(6, 4), le(100, 4), str('{}')));
     msg([0xc8].concat(le(1, 2), str('p'), [65], str('Changed'), [7]));
@@ -1941,6 +2016,13 @@ const msgText = (html: string): string | null => {
     (b.ctx.legendmod as Record<string, unknown>)['_connectSeq'] = 1;
     rx(4, 'ovh:9');
     check('#299: room/connection changes do not consume new messages', b.toasts.length === 2);
+    const c = boot();
+    let roomRev = 1;
+    c.ctx['ogarioWS'] = { getRelayState: () => ({ roomRev, mode: 'primary', deltaID: c.app.playerID }) };
+    c.relay('Bob: same text', 9);
+    roomRev++;
+    c.relay('Bob: same text', 9);
+    check('#299: a relay-room revision change on the same game connection retires repeat groups', c.box.length === 2 && c.app.chatHistory.length === 2);
 }
 /* Repeated lines: the same text again from the same sender is counted on its first line (×N): one chat
  * box line, one history entry, one popup, also with other lines in between; another text, another
@@ -7533,6 +7615,11 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         srv('42' + JSON.stringify(['updatePos', { p1: { name: 'Pal', isalive: true, x: 500, y: 600, size: 100, lasttime: 101, room } }]));
         const chat = () => srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', text: 'a copy', srv: room }]));
         chat();
+        app.teamPlayers.push({ ...row, id: 'ovh:p1' });
+        chat();
+        app.teamPlayers.push({ ...row, id: 'ovh:other' });
+        chat();
+        app.teamPlayers = [row];
         app.teamPlayers.push({ ...row, id: 43 });
         chat();
         app.teamPlayers = [{ ...row, x: 5000 }];
@@ -7546,7 +7633,16 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         app.displayChatMessage = keepDisplay;
         frame.verified = keepVerified;
         check('#299: actual OVH receiver pairs only unique fresh aligned matching evidence, not ambiguous, distant, stale or unknown frames',
-            JSON.stringify(peers) === '[42,0,0,0,0]', JSON.stringify(peers));
+            JSON.stringify(peers) === '[42,42,0,0,0,0,0]', JSON.stringify(peers));
+        const count = shown.length;
+        srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', text: 'wrong room', srv: 'wss://other' }]));
+        (ctx['defaultmapsettings'] as Record<string, unknown>)['disableChat'] = true;
+        chat();
+        (ctx['defaultmapsettings'] as Record<string, unknown>)['disableChat'] = false;
+        check('#299: OVH rejects a wrong-room packet and disabled chat before display', shown.length === count);
+        srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', text: 'same room explicit port', srv: room.replace('agar.io','agar.io:443') }]));
+        check('#299: OVH canonical room accepts equivalent explicit default port', shown.length === count + 1);
+        shown.length = count; // keep the existing later chat acceptance fixture independent
     }
     /* owner report 2026-12-14 (our player three times on the team list, its copies mirrored with Rotate Map on): our own
      * place given back under an id that is not our sid is no teammate, with Rotate Map off and on (vnr 3: our raw frame
@@ -7632,6 +7728,8 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     }
     srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', color: '#00ff00', text: 'hi team', srv: room }]));
     const chatIn = shown.length === 1 && shown[0]![0] === 'ovh:p1' && shown[0]![1] === 'Pal: hi team';
+    const ovhState = (O._test as unknown as { state: { members: Map<string, { nick: string }> } }).state;
+    for (const [id, m] of ovhState.members) if (m.nick === 'Me') ovhState.members.delete(id);
     const echoedSent = O.sendChat('from relay too', true), ownSent = O.sendChat('only here', false), media = O.sendChat('[img]https://x/y.png[/img]', false);
     srv('42' + JSON.stringify(['chatmsg', { name: 'Me', color: '#ff0000', text: 'from relay too', srv: room }]));
     srv('42' + JSON.stringify(['chatmsg', { name: 'Me', color: '#ff0000', text: 'only here', srv: room }]));
@@ -7640,10 +7738,20 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     check('Agarbot.ovh chat: shown under the player\'s id; ours goes out (not Legend Mod codes), its echo dropped when the relay showed it, else shown as ours',
         chatIn && echoedSent && ownSent && !media && chatOut.length === 2 && chatOut[0]!['srv'] === room && chatOut[0]!['color'] === '#ff0000' &&
         shown.length === 2 && shown[1]![0] === 77 && shown[1]![1] === 'Me: only here' && pal!.color === '#00ff00', JSON.stringify({ shown, chatOut }));
+    O.sendChat('namesake', true);
+    srv('42' + JSON.stringify(['updatePos', { otherMe: { name: 'Me', isalive: true, x: 5000, y: 6000, size: 100, lasttime: 44, room } }]));
+    srv('42' + JSON.stringify(['chatmsg', { name: 'Me', text: 'namesake', srv: room }]));
+    const namesake = shown.length === 3 && shown[2]![0] === 'ovh:otherMe';
+    O.sendChat('stale echo', true);
     const before = socks.length;
     lm['ws'] = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/5-6-7-8';
     O._test.tick();
     const newSession = socks.length === before + 1 && socks[before - 1]!.closed === 1 && !app.teamPlayers.some((p) => String(p.id).indexOf('ovh:') === 0);
+    ws().readyState = 1; ws().onopen!();
+    srv('0{"sid":"me-new"}'); srv('40');
+    srv('42' + JSON.stringify(['chatmsg', { name: 'Me', text: 'stale echo', srv: O.status().room }]));
+    check('#299: OVH preserves an ambiguous namesake and clears echo ownership on room replacement',
+        namesake && shown.length === 4 && shown[3]![0] !== 77, JSON.stringify(shown));
     /* leaving agar.io (a non-agar.io game: no integrity) ends it */
     lm['integrity'] = false; lm['ws'] = 'wss://eu.expanding.land:443';
     O._test.tick();
