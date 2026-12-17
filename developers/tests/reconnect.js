@@ -17469,13 +17469,25 @@ groups.on() && (function teamRelayTransports() {
                 cb();
         }
         const labelBefore = !!labelKey && cam.keyFor(bob) === labelKey;
+        // An older oversized roster must not alter admission or end the
+        // current room; an older rename must not retire the valid peer.
+        ownerWs.recv(roster(camRev - 1, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Other']]));
+        ownerWs.recv(roster(camRev - 1, 'p9_99', eight.slice(0, 7).concat([['p9_99', 'Me2']])));
+        await flush();
+        const staleKept = !identityPc.closed && ownerWs.readyState === 1 && cam.keyFor(bob) === labelKey;
+        const peersBeforeRename = FakePc.all.length;
         ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Other']]));
         await flush();
         const renameRetired = cam.keyFor(bob) === null && cam.keyFor({ slot: 0, targetNick: 'Other' }) === null &&
-            !players[labelKey] && labelTrack.readyState === 'ended' && labelTrack.listenerCount() === 0;
+            !players[labelKey] && labelTrack.readyState === 'ended' && labelTrack.listenerCount() === 0 &&
+            identityPc.closed && cam.state().peers === 0;
         ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Bob']]));
         await flush();
-        check('#245 camera identity: a roster rename retires its previous picture and does not restore it when the old label returns', labelBefore && renameRetired && cam.keyFor(bob) === null, JSON.stringify({ labelBefore, renameRetired, shown: cam.state().shown }));
+        const reverted = FakePc.all.length === peersBeforeRename && cam.state().peers === 0 && cam.keyFor(bob) === null;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_82', 'Bob']]));
+        await flush();
+        const newOccupancy = FakePc.all.length === peersBeforeRename + 1 && cam.state().peers === 1;
+        check('#245 camera identity: stale rosters preserve the peer, relabelling retires both media directions, reverting cannot revive it, a new membership is allowed', labelBefore && staleKept && renameRetired && reverted && newOccupancy, JSON.stringify({ labelBefore, staleKept, renameRetired, reverted, newOccupancy, shown: cam.state().shown }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
