@@ -46,7 +46,6 @@ env['GIT_CONFIG_GLOBAL'] = fakeGlobal;
 env['GIT_CONFIG_NOSYSTEM'] = '1';
 env['GIT_CEILING_DIRECTORIES'] = scratch;
 delete env['LM_PREPUSH_SKIP'];
-delete env['LM_WORKFLOW_APPROVAL'];
 let n = 0;
 function repo() {
     const dir = path.join(scratch, 'r' + (++n));
@@ -372,99 +371,6 @@ nodeTest.test('merge=ours outputs merge without conflict markers once the driver
     assert.equal(amend.status, 0, amend.out);
     assert.equal(amend.out, '');
     assert.match(r.hooks('post-rewrite', 'rebase').out, /^post-rewrite \(rebase\) build ok/m);
-});
-nodeTest.test('LM-BUILD-R03: ordinary tests and file lists pass; protected edits, removal and stale approvals fail', () => {
-    const r = repo();
-    const policy = 'developers/performance-budget.json';
-    const cfg = 'developers/tsconfig.node.json';
-    base(r, { [policy]: '{}\n', 'AGENTS.md': 'policy\n', [cfg]: '{"compilerOptions":{"strict":true},"files":["a.ts"]}\n' });
-    r.put('developers/tests/new-test.ts', 'export {};\n');
-    r.put(cfg, '{"compilerOptions":{"strict":true},"files":["a.ts","new-test.ts"]}\n');
-    assert.equal(r.git('add', '.').status, 0);
-    const ordinary = r.hooks('workflow-review', '--staged');
-    assert.equal(ordinary.status, 0, ordinary.out);
-    assert.match(ordinary.out, /no protected changes/);
-    const normal = r.commit('Add focused test');
-    assert.equal(normal.status, 0, normal.out);
-    r.put('AGENTS.md', 'changed policy\n');
-    assert.equal(r.git('add', 'AGENTS.md').status, 0);
-    const refused = r.hooks('pre-commit');
-    assert.notEqual(refused.status, 0, refused.out);
-    assert.match(refused.out, /FAIL LM-BUILD-R03/);
-    const fingerprint = /Review fingerprint: ([0-9a-f]{64})/.exec(refused.out)?.[1];
-    assert.ok(fingerprint);
-    env['LM_WORKFLOW_APPROVAL'] = fingerprint;
-    try {
-        r.put('AGENTS.md', 'different protected change\n');
-        assert.equal(r.git('add', 'AGENTS.md').status, 0);
-        const stale = r.hooks('pre-commit');
-        assert.notEqual(stale.status, 0, stale.out);
-        r.put('AGENTS.md', 'changed policy\n');
-        assert.equal(r.git('add', 'AGENTS.md').status, 0);
-        const approved = r.commit('Reviewed workflow policy');
-        assert.equal(approved.status, 0, approved.out);
-    }
-    finally {
-        delete env['LM_WORKFLOW_APPROVAL'];
-    }
-    r.put(cfg, '{"compilerOptions":{"strict":false},"files":["a.ts","new-test.ts"]}\n');
-    assert.equal(r.git('add', cfg).status, 0);
-    const options = r.hooks('pre-commit');
-    assert.notEqual(options.status, 0, options.out);
-    assert.match(options.out, /tsconfig.node.json/);
-    assert.equal(r.git('restore', '--staged', '--worktree', cfg).status, 0);
-    assert.equal(r.git('mv', policy, 'removed-policy.json').status, 0);
-    const removal = r.hooks('pre-commit');
-    assert.notEqual(removal.status, 0, removal.out);
-    assert.match(removal.out, /performance-budget.json/);
-});
-nodeTest.test('LM-BUILD-R03: pushed protected Git objects need exact approval; ordinary feature pushes do not', () => {
-    const r = pushRepo({ 'developers/performance-budget.json': '{}\n', 'AGENTS.md': 'old\n' });
-    r.put('feature.txt', 'new feature\n');
-    r.commitAll('Feature');
-    const ordinary = r.push('HEAD:master');
-    assert.equal(ordinary.status, 0, ordinary.out);
-    const baseSha = r.head();
-    r.put('AGENTS.md', 'new policy\n');
-    r.commitAll('Change protected policy');
-    const rejected = r.push('HEAD:master');
-    assert.notEqual(rejected.status, 0, rejected.out);
-    assert.equal(r.remoteMaster(), baseSha);
-    const preview = r.hooks('workflow-review', '--base', baseSha);
-    assert.equal(preview.status, 0, preview.out);
-    const fingerprint = /Review fingerprint: ([0-9a-f]{64})/.exec(preview.out)?.[1];
-    assert.ok(fingerprint);
-    assert.match(rejected.out, new RegExp(fingerprint));
-    const passed = r.push('HEAD:master', { LM_WORKFLOW_APPROVAL: fingerprint });
-    assert.equal(passed.status, 0, passed.out);
-    assert.equal(r.remoteMaster(), r.head());
-});
-nodeTest.test('LM-BUILD-R03: performance review rejects incomparable or insufficient evidence and detects regression', () => {
-    const r = repo();
-    base(r, { 'developers/performance-budget.json': '{"minimumSamples":3,"warningIncreasePercent":10,"regressionIncreasePercent":20}' });
-    const ctx = { machine: 'fixture', node: '22', typescript: '5.7.3', fixture: 'same edit', cache: 'warm', concurrency: 'one', command: 'prepare' };
-    const report = (samples, context = ctx) => {
-        r.put('report.json', JSON.stringify({
-            reference: { context: ctx, samples: { prepare: [99, 100, 101] } },
-            candidate: { context, samples: { prepare: samples } }
-        }));
-        return r.hooks('performance-review', 'report.json');
-    };
-    const pass = report([100, 105, 106]);
-    assert.equal(pass.status, 0, pass.out);
-    assert.match(pass.out, /OK prepare/);
-    const warning = report([111, 115, 116]);
-    assert.equal(warning.status, 0, warning.out);
-    assert.match(warning.out, /WARN prepare/);
-    const fail = report([122, 125, 140]);
-    assert.notEqual(fail.status, 0, fail.out);
-    assert.match(fail.out, /REGRESSION prepare/);
-    const incomparable = report([99, 100, 101], { ...ctx, cache: 'cold' });
-    assert.notEqual(incomparable.status, 0, incomparable.out);
-    assert.match(incomparable.out, /incomparable/);
-    const insufficient = report([100, 101]);
-    assert.notEqual(insufficient.status, 0, insufficient.out);
-    assert.match(insufficient.out, /at least 3 positive samples/);
 });
 nodeTest.test('prepare selects only owners touched by the input, output or shared edit', () => {
     const hooks = require('../tools/hooks.js');

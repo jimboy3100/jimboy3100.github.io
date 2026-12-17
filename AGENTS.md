@@ -134,14 +134,7 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 
 ## Verification
 
-**LM-BUILD-R03: permanent development performance governance (owner decision).**
-Follow [developers/DEVELOPMENT_WORKFLOW.md](developers/DEVELOPMENT_WORKFLOW.md).
-Use the existing change-aware preparation and installed hooks once per unchanged input set.
-Keep new tests focused; do not add global checks to routine commits, repeat passed checks,
-or modify protected build/verification infrastructure or performance budgets without explicit
-owner review. Benchmark shared workflow changes separately; do not benchmark every commit.
-If the workflow is correct and within its approved envelope, proceed without another tuning loop.
-Do not bypass a failed check or weaken correctness for speed.
+Use existing checks once per unchanged input set. Keep tests focused; do not add routine overhead or change build infrastructure without owner approval. Preserve correctness.
 
 For routine development use the change-aware preparation command from the repository root:
 

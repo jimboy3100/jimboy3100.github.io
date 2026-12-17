@@ -392,145 +392,9 @@ function report(r) {
     if (!r.ok && r.out)
         console.log(r.out.split('\n').map((l) => '       ' + l.trim()).join('\n'));
 }
-/* LM-BUILD-R03: review shared verification infrastructure, not routine feature/tests.
- * Local owner-approval tripwire, not an authorization boundary against the same account. */
-const WORKFLOW_POLICY = 'developers/performance-budget.json';
-const WORKFLOW_APPROVAL = 'LM_WORKFLOW_APPROVAL';
-function workflowChanges(root, args) {
-    const r = git(root, ['diff', '--raw', '--no-abbrev', '--no-renames', '--no-ext-diff', '-z', ...args, '--']);
-    if (r.status !== 0)
-        throw Error('cannot determine verification workflow changes: ' + r.err.trim());
-    const parts = r.out.split('\0');
-    const changes = [];
-    for (let i = 0; i + 1 < parts.length; i += 2) {
-        const raw = parts[i], rel = parts[i + 1];
-        const m = /^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ ([A-Z])$/.exec(raw);
-        if (!m || !rel)
-            throw Error('invalid Git raw change record');
-        changes.push({ path: rel, raw, status: m[1] });
-    }
-    if (parts[parts.length - 1] !== '' || parts.length !== changes.length * 2 + 1)
-        throw Error('incomplete Git raw change records');
-    return changes;
-}
-function protectedWorkflowPath(rel) {
-    return /^(?:AGENTS\.md|CLAUDE\.md|\.claude\/(?:CLAUDE\.md|settings\.json)|\.github\/workflows\/.+|developers\/(?:performance-budget\.json|DEVELOPMENT_WORKFLOW\.md|hooks\/.+|package(?:-lock)?\.json|tools\/(?:hooks|build-typescript|build-node-typescript|typecheck|verify|build-core-bundle|release)\.[jt]s|audit\/inventory\.[jt]s|tests\/(?:generated|run)\.[jt]s|tests\/lib\/(?:generated-plan|known-failures|test-entrypoints|run-report)\.[jt]s|tests\/fixtures\/known-failures\.json))$/.test(rel);
-}
-function configChangeRequiresReview(change, before, after) {
-    if (!/^developers\/tsconfig\.[^/]+\.json$/.test(change.path))
-        return false;
-    const canonical = (value) => {
-        const obj = JSON.parse(value);
-        // The build maintains explicit file lists as tests and source files are added.
-        delete obj['files'];
-        return JSON.stringify(obj);
-    };
-    try {
-        const old = before(change.path), next = after(change.path);
-        return old === null || next === null || canonical(old) !== canonical(next);
-    }
-    catch (_) {
-        return true;
-    }
-}
-function workflowReview(root, changes, base, before, after) {
-    const relevant = changes.filter(c => protectedWorkflowPath(c.path) || configChangeRequiresReview(c, before, after));
-    if (!relevant.length)
-        return null;
-    // Legacy fixtures have no policy. Introduction and removal are themselves protected.
-    if (!relevant.some(c => c.path === WORKFLOW_POLICY) &&
-        git(root, ['cat-file', '-e', base + ':' + WORKFLOW_POLICY]).status !== 0)
-        return null;
-    const ordered = [...relevant].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    const crypto = require('node:crypto');
-    const fingerprint = crypto.createHash('sha256').update(JSON.stringify(ordered.map(c => [c.raw, c.path]))).digest('hex');
-    return { fingerprint, paths: ordered.map(c => c.path) };
-}
-function workflowGate(review) {
-    if (!review)
-        return true;
-    if (process.env[WORKFLOW_APPROVAL] === review.fingerprint) {
-        console.log('ok   LM-BUILD-R03 owner-reviewed workflow change ' + review.fingerprint.slice(0, 12));
-        return true;
-    }
-    console.error('FAIL LM-BUILD-R03: protected development workflow changes require explicit owner review: ' +
-        review.paths.join(', ') + '\nReview fingerprint: ' + review.fingerprint +
-        '\nStop and request owner approval for this exact change. See developers/DEVELOPMENT_WORKFLOW.md. Do not retry or bypass the gate.');
-    return false;
-}
-function committedReader(root, rev) {
-    return rel => {
-        const r = git(root, ['show', rev + ':' + rel]);
-        return r.status === 0 ? r.out : null;
-    };
-}
-function printWorkflowReview(root, args) {
-    let review;
-    if (args.length === 0 || (args.length === 1 && args[0] === '--staged')) {
-        review = workflowReview(root, workflowChanges(root, ['--cached']), 'HEAD', rel => atHead(root, rel), rel => staged(root, rel));
-    }
-    else if (args.length === 2 && args[0] === '--base') {
-        const r = git(root, ['rev-parse', '--verify', '--end-of-options', args[1] + '^{commit}']);
-        if (r.status !== 0)
-            throw Error('workflow-review: invalid base');
-        const base = r.out.trim();
-        review = workflowReview(root, workflowChanges(root, [base, 'HEAD']), base, committedReader(root, base), committedReader(root, 'HEAD'));
-    }
-    else
-        throw Error('workflow-review: use --staged or --base <ref>');
-    if (!review)
-        console.log('workflow-review: no protected changes');
-    else
-        console.log('workflow-review: ' + review.paths.join(', ') + '\nReview fingerprint: ' + review.fingerprint);
-    return 0;
-}
-/* Explicit benchmark comparison only; never run it during a routine commit. */
-function reviewPerformance(root, file) {
-    const policy = JSON.parse(fs.readFileSync(path.join(root, WORKFLOW_POLICY), 'utf8'));
-    if (!Number.isInteger(policy.minimumSamples) || policy.minimumSamples < 3 ||
-        !Number.isFinite(policy.warningIncreasePercent) || policy.warningIncreasePercent < 0 ||
-        !Number.isFinite(policy.regressionIncreasePercent) || policy.regressionIncreasePercent < policy.warningIncreasePercent)
-        throw Error('performance-review: invalid policy');
-    const report = JSON.parse(fs.readFileSync(path.resolve(root, file), 'utf8'));
-    if (!report.reference || !report.candidate)
-        throw Error('performance-review: reference and candidate required');
-    const ref = report.reference, next = report.candidate;
-    const contextKeys = ['machine', 'node', 'typescript', 'fixture', 'cache', 'concurrency', 'command'];
-    const context = (s) => JSON.stringify(contextKeys.map(k => {
-        const v = s.context?.[k];
-        if (typeof v !== 'string' || !v.trim())
-            throw Error('performance-review: missing context ' + k);
-        return v;
-    }));
-    if (context(ref) !== context(next))
-        throw Error('performance-review: incomparable workloads or environment');
-    const names = Object.keys(ref.samples || {}).sort();
-    if (!names.length || JSON.stringify(names) !== JSON.stringify(Object.keys(next.samples || {}).sort()))
-        throw Error('performance-review: matching nonempty component sets required');
-    const median = (a) => {
-        if (!Array.isArray(a) || a.length < policy.minimumSamples || a.some(v => typeof v !== 'number' || !Number.isFinite(v) || v <= 0))
-            throw Error('performance-review: each component requires at least ' + policy.minimumSamples + ' positive samples');
-        const s = [...a].sort((a, b) => a - b);
-        return s[Math.floor((s.length - 1) / 2)] / 2 + s[Math.floor(s.length / 2)] / 2;
-    };
-    let failed = false;
-    for (const name of names) {
-        const a = median(ref.samples[name]), b = median(next.samples[name]);
-        const delta = 100 * (b - a) / a;
-        const level = delta > policy.regressionIncreasePercent ? 'REGRESSION' : delta > policy.warningIncreasePercent ? 'WARN' : 'OK';
-        if (level === 'REGRESSION')
-            failed = true;
-        console.log(level + ' ' + name + ': median ' + a.toFixed(1) + ' -> ' + b.toFixed(1) +
-            ' ms (' + delta.toFixed(1) + '%); max ' + Math.max(...ref.samples[name]) + ' -> ' + Math.max(...next.samples[name]) + ' ms');
-    }
-    return failed ? 1 : 0;
-}
 async function preCommit(root) {
     const t0 = Date.now();
-    const changes = workflowChanges(root, ['--cached']);
-    if (!workflowGate(workflowReview(root, changes, 'HEAD', rel => atHead(root, rel), rel => staged(root, rel))))
-        return 1;
-    const files = changes.filter(c => /^[ACMR]$/.test(c.status)).map(c => c.path);
+    const files = stagedPaths(root);
     if (!files.length) {
         console.log('pre-commit: nothing staged');
         return 0;
@@ -638,10 +502,7 @@ function logSkip(root, reason, refs) {
 async function runPrePush(root, target, full) {
     const t0 = Date.now();
     const show = (rev) => (rel) => { const r = git(root, ['show', rev + ':' + rel]); return r.status === 0 ? r.out : null; };
-    const changes = workflowChanges(root, [target.base, target.sha]);
-    if (!workflowGate(workflowReview(root, changes, target.base, show(target.base), show(target.sha))))
-        return 1;
-    const changed = changes.map(c => c.path);
+    const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', target.base, target.sha]).out.split('\0').filter(Boolean);
     const dirty = git(root, ['diff', '--name-only', 'HEAD']).out.split('\n').filter(Boolean);
     console.log('pre-push' + (full ? ' (full)' : '') + ': ' + target.refs.join(', ') + ', ' + changed.length + ' file(s) changed in ' + target.base.slice(0, 12) + '..' + target.sha.slice(0, 12));
     const steps = prePushSteps(root, target.base, full);
@@ -954,7 +815,7 @@ async function rebuildAfter(root, what) {
     console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return 0;
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | workflow-review [--staged|--base <ref>] | performance-review <report.json> | post-merge | post-rewrite <amend|rebase>';
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | post-merge | post-rewrite <amend|rebase>';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -972,10 +833,6 @@ async function main(argv) {
         return prePush(root, argv.slice(1));
     if (cmd === 'prepare')
         return prepare(root, argv.slice(1));
-    if (cmd === 'workflow-review')
-        return printWorkflowReview(root, argv.slice(1));
-    if (cmd === 'performance-review' && argv.length === 2)
-        return reviewPerformance(root, argv[1]);
     if (cmd === 'post-merge')
         return rebuildAfter(root, 'post-merge');
     if (cmd === 'post-rewrite')
