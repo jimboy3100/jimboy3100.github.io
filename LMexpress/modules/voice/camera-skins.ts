@@ -129,6 +129,9 @@
     // MAX_HIDDEN (the oldest go first)
     var hidden = new Set<string>();
     var blocked = new Set<string>();
+    // A changed roster label withdraws the peer's original publication.
+    // Retire that transport for the rest of its current roster occupancy.
+    var retiredLabels = new Set<string>();
     var hiddenRoom = '';
     var MAX_HIDDEN = 64;
     // CAM-R09: the mute/unmute/ended listeners of each received track, removed with it (by peer)
@@ -274,7 +277,7 @@
         isRelayOnly: relayOnly,
         // no sound of camera skins: every peer's audio element stays muted
         isBlockedNick: function () { return true; },
-        isPeerBlocked: function (info) { return !!info.nick && blocked.has(info.nick); },
+        isPeerBlocked: function (info) { return retiredLabels.has(info.id) || (!!info.nick && blocked.has(info.nick)); },
         onUpdate: onMeshUpdate,
         onError: function (msg) {
             if (starting) return;
@@ -491,14 +494,22 @@
     function clearRemote(): void {
         trackOff.forEach(function (off) { off(); });
         trackOff.clear();
+        remoteTracks.forEach(function (publication) {
+            try { publication.track.stop(); } catch (_) { }
+        });
         remoteTracks.clear();
+        retiredLabels.clear();
     }
 
     function onVideo(peer: string, track: MediaStreamTrack | null): void {
+        var previous = remoteTracks.get(peer);
         unwatch(peer);
+        if (previous && previous.track !== track) {
+            try { previous.track.stop(); } catch (_) { }
+        }
         if (track) {
             var nick = peerNick(peer);
-            if (!nick || !receiveWanted() || !joinedCurrent()) {
+            if (retiredLabels.has(peer) || !nick || !receiveWanted() || !joinedCurrent()) {
                 try { track.stop(); } catch (_) { }
                 remoteTracks.delete(peer);
                 refresh();
@@ -625,6 +636,35 @@
         mesh.joinVideoOnly();
     }
 
+    // Use only accepted roster membership, not game nicknames as proof of
+    // identity. A relabelled peer must establish a new membership before
+    // its camera can be used again. The existing peer-block policy closes
+    // both directions, including queued negotiation and retries.
+    function retireRelabelledPeers(next: LmVoiceRoster): void {
+        var old = mesh.roster;
+        if (!old || old.epoch !== next.epoch || old.self !== next.self) {
+            retiredLabels.clear();
+            return;
+        }
+        var present = new Set<string>();
+        for (var i = 0; i < next.peers.length; i++) {
+            var p = next.peers[i]!;
+            present.add(p.id);
+            if (p.id === next.self) continue;
+            for (var j = 0; j < old.peers.length; j++) {
+                var before = old.peers[j]!;
+                if (before.id === p.id && before.nick !== p.nick) {
+                    retiredLabels.add(p.id);
+                    break;
+                }
+            }
+        }
+        // Keep only current, capped roster entries.
+        retiredLabels.forEach(function (id) {
+            if (!present.has(id)) retiredLabels.delete(id);
+        });
+    }
+
     function onFrame(buf: ArrayBuffer): void {
         if (buf.byteLength < 1) return;
         var op = new Uint8Array(buf, 0, 1)[0];
@@ -636,8 +676,15 @@
         var ev = C.parseRelayPacket(buf);
         if (!ev) return;
         if (ev.kind === 'roster') {
+            var old = mesh.roster;
+            // Do not let a stale roster change admission or retire a peer
+            // before the mesh's own revision check.
+            if (ev.roster.phase !== 'off' && old && old.epoch === ev.roster.epoch &&
+                ev.roster.revision <= old.revision) return;
             var r = ev.roster.phase === 'off' ? ev.roster : admitted(ev.roster);
             if (!r) { giveUp(tr('lmx.cam.full', [MAX_PEERS])); return; }
+            if (r.phase === 'off') retiredLabels.clear();
+            else retireRelabelledPeers(r);
             try { mesh.applyRoster(r); } catch (_) { }
         } else if (ev.kind === 'signal') {
             try { mesh.receive(ev.signal); } catch (_) { }
