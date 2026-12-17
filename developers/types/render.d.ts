@@ -2730,7 +2730,7 @@ interface DrawRender {
     /* the accepted bodies of cells in this frame, or null (walk cells) */
     _lmGpuListFor(cells: ArrayLike<LmCell | null | undefined>): LmCell[] | null;
     /* the GLSL of the jelly fill and band programs (shared with the PixiJS jelly meshes) */
-    _lmGlslJelly(sphere?: boolean): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
+    _lmGlslJelly(sphere?: boolean, physicalDepth?: boolean): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
     /* the vertex / index writer of the jelly batch: 1, 0 (no body), -1 (Canvas2D) */
     _lmJellyPack(cellsArray: ArrayLike<LmCell | null | undefined>): number;
     _lmJellyU: LmJellyFrame | undefined;
