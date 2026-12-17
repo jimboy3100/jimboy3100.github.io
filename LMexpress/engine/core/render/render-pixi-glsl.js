@@ -282,14 +282,17 @@
                 }`
             };
         },
+        _lmGlslErf() {
+            return `float lmErf(float x) {
+                    float t = x * x;
+                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
+                }`;
+        },
         /* PX-15B + PX-21: the blurred coverage of one butt stroke segment (axis: start and unit
          * direction, len: its length; u_border: half width, sigma, 1 / (sigma * sqrt 2)), shared by
          * the rectangular border glow and the polyline strips (#74 O8) */
         _lmGlslBorderBlur() {
-            return `float lmErf(float x) {
-                    float t = x * x;
-                    return sign(x) * sqrt(max(0.0, 1.0 - exp(-t * (1.2732395 + 0.147 * t) / (1.0 + 0.147 * t))));
-                }
+            return `${this._lmGlslErf()}
                 float lmRectBlurAxis(vec4 axis, float len) {
                     if (len <= 0.0) return 0.0;
                     vec2 d = v_world - axis.xy, u = axis.zw, n = vec2(-u.y, u.x);
@@ -1012,8 +1015,10 @@
                 uniform vec2 u_glowShift;
                 out vec2 v_off;
                 void main() {
-                    float extra = max(u_virusStrokeWidth * 0.5, 0.0) +
-                        (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0) +
+                    float glowPad = u_virusGlowEnabled > 1.5
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (u_virusGlowEnabled > 0.5 ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float extra = max(u_virusStrokeWidth * 0.5, 0.0) + glowPad +
                         length(u_glowShift) + 2.0 / max(u_px, 0.0001);
                     v_off = a_unitPos * (u_radius + extra);
                     vec2 clipPos = (u_center + v_off - u_viewCenter) * u_viewScale;
@@ -1038,6 +1043,7 @@
                 uniform float u_pass;
                 out vec4 fragColor;
                 const float TAU = 6.28318530717958647692;
+                ${this._lmGlslErf()}
                 ${this._lmGlsl3d()}
                 ${this._lmGlsl3dVirus()}
                 ${this._lmGlslVirusStar()}
@@ -1051,8 +1057,12 @@
                     float lm3dDetail = lm3dVirusDetail(lm3dH, lm3dPx);
                     float lm3dEdge = 1.0 - radial / lm3dR;
                     float halfStroke = max(u_virusStrokeWidth * 0.5, 0.0);
-                    bool hasVirusGlow = u_virusGlowEnabled > 0.5 && u_virusGlowSize > 0.0;
-                    float lm3dReach = (halfStroke + aa + (hasVirusGlow ? max(u_virusGlowSize, 0.0) : 0.0)) / lm3dR;
+                    bool hasVirusGlow = u_virusGlowEnabled > 0.5 && u_virusGlowEnabled < 1.5 && u_virusGlowSize > 0.0;
+                    bool hasStrokeShadow = u_virusGlowEnabled > 1.5 && u_glow.a > 0.0;
+                    float glowWorldPad = hasStrokeShadow
+                        ? 1.5 * max(u_virusGlowSize, 0.0) / max(u_px, 0.0001)
+                        : (hasVirusGlow ? max(u_virusGlowSize, 0.0) : 0.0);
+                    float lm3dReach = (halfStroke + aa + glowWorldPad) / lm3dR;
                     float bodyCoverage = 1.0 - smoothstep(u_radius - aa, u_radius + aa, radial);
                     vec3 lm3dN = lm3dNormal(v_off / lm3dR);
                     vec4 lm3dV = vec4(lm3dN, 1.0);
@@ -1071,7 +1081,7 @@
                     }
                     float strokeCoverage = 0.0;
                     float glowCoverage = 0.0;
-                    if (u_virusStrokeWidth > 0.0 || hasVirusGlow) {
+                    if (u_virusStrokeWidth > 0.0 || hasVirusGlow || hasStrokeShadow) {
                         float strokeRadius = virusStarRadius(v_off, u_radius);
                         float strokeDistance = abs(radial - strokeRadius);
                         if (u_virusStrokeWidth > 0.0) {
@@ -1081,24 +1091,38 @@
                                 strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);
                             }
                         }
-                        if (hasVirusGlow) {
+                        if (hasVirusGlow || hasStrokeShadow) {
                             vec2 glowLocal = v_off - u_glowShift;
                             float glowDistance = abs(length(glowLocal) - virusStarRadius(glowLocal, u_radius));
-                            float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
-                            if (lm3dDetail > 0.001) {
-                                float glowEdge = lm3dEdge;
-                                if (dot(u_glowShift, u_glowShift) > 0.00000001) {
-                                    lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, false, glowEdge);
+                            float glowEdge = lm3dEdge;
+                            if (lm3dDetail > 0.001 && dot(u_glowShift, u_glowShift) > 0.00000001) {
+                                lm3dVirusSurface(glowLocal / lm3dR, lm3dH, lm3dCount, lm3dPx, lm3dReach, false, glowEdge);
+                            }
+                            if (hasVirusGlow) {
+                                float classicGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, glowDistance);
+                                if (lm3dDetail > 0.001) {
+                                    float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
+                                    glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
+                                } else {
+                                    glowCoverage = classicGlow * (1.0 - strokeCoverage);
                                 }
-                                float projectedGlow = 1.0 - smoothstep(halfStroke, halfStroke + u_virusGlowSize, abs(glowEdge) * lm3dR);
-                                glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);
                             } else {
-                                glowCoverage = classicGlow * (1.0 - strokeCoverage);
+                                float distPx = (lm3dDetail > 0.001
+                                    ? mix(glowDistance, abs(glowEdge) * lm3dR, lm3dDetail)
+                                    : glowDistance) * u_px;
+                                float halfStrokePx = halfStroke * u_px;
+                                if (u_virusGlowSize <= 0.001) {
+                                    glowCoverage = 1.0 - smoothstep(max(halfStrokePx - 0.5, 0.0), halfStrokePx + 0.5, distPx);
+                                } else {
+                                    float sg = u_virusGlowSize * 0.5;
+                                    float gk = 1.0 / (sg * 1.41421356);
+                                    glowCoverage = clamp(0.5 * (lmErf((halfStrokePx - distPx) * gk) + lmErf((halfStrokePx + distPx) * gk)), 0.0, 1.0);
+                                }
                             }
                         }
                     }
                     float strokeAlpha = clamp(u_stroke.a, 0.0, 1.0) * strokeCoverage;
-                    float glowAlpha = clamp(u_glow.a, 0.0, 1.0) * glowCoverage * 0.45;
+                    float glowAlpha = clamp(u_glow.a, 0.0, 1.0) * glowCoverage;
                     vec3 shadedStroke = mix(u_stroke.rgb, lm3dShade(u_stroke.rgb, lm3dN), shadeDetail);
                     vec3 strokeRgb = mix(u_stroke.rgb, shadedStroke, 0.35);
                     vec3 premultiplied = u_glow.rgb * glowAlpha;

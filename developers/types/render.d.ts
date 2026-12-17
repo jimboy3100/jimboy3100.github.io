@@ -2388,11 +2388,13 @@ interface DrawRender {
     _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null;
     _lmPixiPollRemovedShader<T extends LmGlLinkSet & { polled: number }>(P: LmPixiCellState, S: T, onFail: () => void): T | null;
     _lmPixiRemovedVirusReady(P: LmPixiCellState): LmRemovedVirusOwner | null;
+    _lmPixiRemovedVirusEligible(P: LmPixiCellState | null | undefined): boolean;
     _lmPixiRemovedVirusCan(P: LmPixiCellState, pendingCount: number, pixels: number, cost: number): boolean;
     _lmPixiRemovedVirusReserve(P: LmPixiCellState): LmRemovedVirusSlot | null;
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;
     _lmGlslDangerRect(): LmGlslPair;
+    _lmGlslErf(): string;
     _lmGlslBorderBlur(): string;
     _lmGlslBorderShadow(): LmGlslPair;
     _lmGlslBorderStrip(): LmGlslPair;

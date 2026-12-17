@@ -570,9 +570,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   painted radius, body alpha, shadow order and independent circle/spike stroke and glow.
   When `virusSpikes` is active in Classic physics, an independently linked volumetric virus
   shader (`P.removedVirus`, sharing `_lmGlsl3d`, `_lmGlsl3dVirus` and `_lmGlslVirusStar`) renders
-  the projected cone silhouettes, outlines and shifted glow in two bounded passes (up to 16
-  slots and 4 MiB physical quad area), preserving body transparency, fade opacity, shadow order
-  and fallback isolation when pending, failed, over budget, replay-tinted or Dying Light.
+  the projected cone silhouettes, outlines, shifted glow and ordinary stroke shadows (`u_virusGlowEnabled == 2`)
+  in two bounded passes (up to 16 slots and 4 MiB two-pass submitted fragment area), preserving body
+  transparency, fade opacity, shadow order, unified planner/painter readiness (`_lmPixiRemovedVirusEligible`)
+  and fallback isolation when pending, failed, aborted, over budget, replay-tinted or Dying Light.
   Jelly/Liquid virus polygon lighting for fades remains unimplemented.
   Dying Light pictures, replay tint, picture glow, special effects and contours retain the previous route.
   Historical replay orientation is not reconstructed.
