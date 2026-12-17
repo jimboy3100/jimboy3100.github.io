@@ -1964,7 +1964,13 @@ impl RelayState {
                     });
                 }
 
-                if let Err(err) = voice::change_mode(&mut members, "self", mode) {
+                let admission = if voice::is_camera_scope(&target_key) {
+                    voice::change_mode_with_limit(&mut members, "self", mode,
+                                                  voice::MAX_CAMERA_PARTICIPANTS)
+                } else {
+                    voice::change_mode(&mut members, "self", mode)
+                };
+                if let Err(err) = admission {
                     g.voice_signal_failures += 1;
                     let code = match err {
                         voice::VoiceError::NotMember => 1u8,
@@ -4203,6 +4209,44 @@ mod tests {
         b.send(Message::Binary(vec![48u8, 7, 1].into())).await.unwrap();
         b.send(Message::Binary(vec![48u8, 7].into())).await.unwrap();
         assert!(tokio::time::timeout(Duration::from_millis(60), a.next()).await.is_err());
+    }
+
+    #[test]
+    fn camera_scope_admission_is_bounded_and_relay_only() {
+        let state = Arc::new(RelayState::with_admin_key(None));
+        let mut guards = Vec::new();
+        let mut rxs = Vec::new();
+        let scope = std::str::from_utf8(voice::CAMERA_SCOPE).unwrap();
+        for i in 0..7u32 {
+            let ip: IpAddr = format!("10.1.0.{}", i + 1).parse().unwrap();
+            let (tx, rx) = outbound::channel_with_metrics(
+                SEND_QUEUE_CAP, MAX_SNAPSHOT_FRAMES, Arc::clone(&state.queue_metrics),
+            );
+            let g = state.try_register(ip, tx).unwrap();
+            state.handle_binary(g.pid, &build_write9("camera_test", ""));
+            guards.push(g);
+            rxs.push(rx);
+        }
+        state.handle_binary(guards[0].pid, &build_voice_join(2, false, scope));
+        assert_eq!(state.inner.lock().unwrap().clients[&guards[0].pid].voice_mode,
+                   voice::VoiceMode::Off);
+        for g in &guards {
+            state.handle_binary(g.pid, &build_voice_join(2, true, scope));
+        }
+        {
+            let inner = state.inner.lock().unwrap();
+            assert_eq!(guards.iter().filter(|g|
+                inner.clients[&g.pid].voice_mode != voice::VoiceMode::Off).count(), 6);
+            assert_eq!(inner.clients[&guards[6].pid].voice_mode, voice::VoiceMode::Off);
+        }
+        state.handle_binary(guards[0].pid, &build_voice_join(0, false, scope));
+        state.handle_binary(guards[6].pid, &build_voice_join(2, true, scope));
+        assert_eq!(state.inner.lock().unwrap().clients[&guards[6].pid].voice_mode,
+                   voice::VoiceMode::Speak);
+        for g in &guards {
+            state.handle_binary(g.pid, &build_voice_join(0, false, scope));
+        }
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
     }
 
     #[test]
