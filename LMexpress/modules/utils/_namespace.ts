@@ -169,7 +169,7 @@
     };
     /* Language stays in raw localStorage for pre-store boot and extension readers. */
     var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
-    var LM_SYNC_V2_RESET_LOCAL = ['lmPresetUndo', 'lm-mobile-prefs'];
+    var LM_SYNC_V2_RESET_LOCAL = ['lmPresetUndo', 'lm-mobile-prefs', 'lmSettingsHistory'];
     var LM_SYNC_V2_PROFILE_LOCAL = ['ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
     var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL, LM_SYNC_V2_RESET_LOCAL);
     class LmStoreDoc implements LmStoreApi {

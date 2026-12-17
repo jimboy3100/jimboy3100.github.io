@@ -99,7 +99,7 @@ interface LmSyncRegister { stamp: LmSyncStamp | null; value: string | null; }
 interface LmSyncState { v: 2; rows: Record<string, LmSyncRegister>; }
 /* #301: the durable value/metadata snapshot, not an export or a wire payload. */
 interface LmSyncStorageSnapshot { sections: Record<string, string | null>; metadata: string | null; }
-interface LmSyncHudPlan { sections: Readonly<Record<string, string | null>>; updates: Record<string, string | null>; }
+interface LmSyncHudPlan { sections: Readonly<Record<string, string | null>>; updates: Record<string, string | null>; touched?: readonly string[]; }
 interface LmSyncStorageMeta { v: 2; replica: string; state: LmSyncState; }
 interface LmSyncBindingsWrite { write: LmBagWrite; values: [string | null, string]; before: [string | null, string | null]; }
 interface LmSyncCommandsWrite { write: LmBagWrite; before: string | null; }

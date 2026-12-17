@@ -5187,6 +5187,53 @@ if (groups.on()) {
         lang.run("lmSyncV2SaveLanguage('9')") === true && physical.getItem('languagemod') === '9' &&
         lang.run('lmSyncV2LanguageConflict(lmStore.syncV2Snapshot())') === false &&
         (meta(lang.snap()).rows['locale.language']?.stamp?.[0] || 0) > (meta(langGerman).rows['locale.language']?.stamp?.[0] || 0));
+
+    const hist = open();
+    hist.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+    hist.run("LM.settings.syncV2CommitHistory=lmSyncV2CommitHistory");
+    hist.set('customSkins', false); hist.save();
+    const historySeed = [{id:'v2-history',t:Date.now(),bag:'ogarioSettings',diff:{customSkins:[true,false]}}];
+    hist.run("lmStore.setItem('lmSettingsHistory',"+J(J(historySeed))+");lmStore.flush()");
+    const histBefore = physical.getItem('lmStore'), histStamp = meta(hist.snap()).rows['settings.customSkins']?.stamp?.[0] || 0;
+    refuse = true;
+    const histRefused = hist.run("LM.settings.rollbackHistory('v2-history')") === false;
+    refuse = false;
+    check('#301 history restore refusal retains the durable history, values and revisions',
+        histRefused && physical.getItem('lmStore') === histBefore);
+    const histOk = hist.run("LM.settings.rollbackHistory('v2-history')") === true;
+    const histAfter = hist.snap();
+    check('#301 actual history restore consumes history and publishes a new explicit revision together',
+        histOk && histAfter.sections['lmSettingsHistory'] === null && settings(histAfter)['customSkins'] === true &&
+        (meta(histAfter).rows['settings.customSkins']?.stamp?.[0] || 0) > histStamp);
+    hist.set('fpsLimit', 120); hist.save();
+    check('#301 subsequent ordinary save retains the restored revision',
+        settings(hist.snap())['fpsLimit'] === 120 && J(meta(hist.snap()).rows['settings.customSkins']) === J(meta(histAfter).rows['settings.customSkins']));
+    const seedHist = (id: string, diff: Record<string, unknown>) =>
+        hist.run("lmStore.setItem('lmSettingsHistory',"+J(J([{id,t:Date.now(),bag:'ogarioSettings',diff}]))+");lmStore.flush()");
+    hist.set('virMassType', 2); hist.set('massFormat', 2); hist.save();
+    seedHist('v2-alias', {virMassShots:[false,true],shortMass:[false,true]});
+    const aliasOk = hist.run("LM.settings.rollbackHistory('v2-alias')") === true;
+    const aliasBag = settings(hist.snap());
+    check('#301 history legacy-only aliases restore canonical choices',
+        aliasOk && aliasBag['virMassType'] === 1 && aliasBag['massFormat'] === 1, J(aliasBag['virMassType'])+' / '+J(aliasBag['massFormat']));
+    hist.set('customSkins', false); hist.save();
+    seedHist('v2-delete', {customSkins:[null,false]});
+    const deleteOk = hist.run("LM.settings.rollbackHistory('v2-delete')") === true;
+    const deleted = hist.snap();
+    hist.set('fpsLimit', 144); hist.save();
+    check('#301 history deletion retains a tombstone through next save',
+        deleteOk && meta(deleted).rows['settings.customSkins']?.value === null &&
+        J(meta(hist.snap()).rows['settings.customSkins']) === J(meta(deleted).rows['settings.customSkins']));
+    hist.set('customSkins', false); hist.save();
+    seedHist('v2-peer', {customSkins:[true,false]});
+    const peerPreview = hist.run("LM.settings.previewRollback('v2-peer')");
+    const peerHistory = open(); peerHistory.set('fpsLimit', 60); peerHistory.save();
+    const peerSnap = peerHistory.snap();
+    const peerOk = !!peerPreview && hist.run("LM.settings.rollbackHistory('v2-peer',"+J(peerPreview)+")") === true;
+    hist.set('showGrid', false); hist.save();
+    check('#301 history and next stale-tab save preserve an independent peer choice',
+        peerOk && settings(hist.snap())['customSkins'] === true && settings(hist.snap())['fpsLimit'] === 60 &&
+        J(meta(hist.snap()).rows['settings.fpsLimit']) === J(meta(peerSnap).rows['settings.fpsLimit']), J({peerOk, current:settings(hist.snap())['customSkins'], fps:settings(hist.snap())['fpsLimit'], expected:meta(peerSnap).rows['settings.fpsLimit'], actual:meta(hist.snap()).rows['settings.fpsLimit']}));
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

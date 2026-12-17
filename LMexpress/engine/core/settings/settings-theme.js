@@ -216,7 +216,7 @@
                  * also when it equals this tab's old one, while the own key holds another (another tab's newer one,
                  * which the next load would show) */
                 if (v === kept[tk]) {
-                    if (typeof lmBagTouched !== 'function' || !lmBagTouched('ogarioThemeSettings', tk))
+                    if (!(plan && plan.touched && plan.touched.indexOf(tk) >= 0) && (typeof lmBagTouched !== 'function' || !lmBagTouched('ogarioThemeSettings', tk)))
                         continue;
                     var cur = read(key);
                     if (cur.ok && (cur.value === v || (cur.value === null && v === '')))

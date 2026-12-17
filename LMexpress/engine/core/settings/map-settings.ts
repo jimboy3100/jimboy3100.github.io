@@ -1795,6 +1795,63 @@ function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string
         return !!next && store.syncV2Commit(snap, updates, { v: 2, replica: replica, state: next }, policy, true);
     } catch (e) { return false; }
 }
+/* #301: history restores are explicit row decisions, not ordinary autosaves.
+ * Keep history consumption and all changed bags in one durable transaction. */
+function lmSyncV2CommitHistory(snap: LmSyncStorageSnapshot, updates: Record<string, string | null>,
+    touched: Partial<Record<LmSettingsHistoryBag, string[]>>): boolean {
+    try {
+        var own = Object.prototype.hasOwnProperty;
+        var allowed = ['ogarioSettings','ogarioThemeSettings','ogarioHotkeys','ogarioHotkeysKnown','lmSettingsHistory',
+            'minimapbckimg','leadbimg','teambimg','canvasbimg','leadbtext','teambtext'];
+        if (!own.call(updates, 'lmSettingsHistory') || Object.keys(updates).some(k => allowed.indexOf(k) < 0)) return false;
+        var explicit = new Set<string>(), reset = new Set<string>();
+        var policies: [LmSettingsHistoryBag, LmSyncGameplayPolicy][] = [
+            ['ogarioSettings',lmSyncV2GameplayPolicy()], ['ogarioThemeSettings',lmSyncV2ThemePolicy()]
+        ];
+        for (var entry of policies) {
+            var name = entry[0], policy = entry[1], keys = touched[name];
+            if (!own.call(updates, name)) continue;
+            if (!keys || updates[name] === null) return false;
+            var old = JSON.parse(snap.sections[name] || '{}') as Record<string, unknown>;
+            var target = JSON.parse(updates[name]!) as Record<string, unknown>;
+            /* Preserve internal migration markers outside the history view. */
+            for (var k of Object.keys(old)) if (k.charAt(0) === '_') target[k] = old[k];
+            /* Changing the profile count needs the partition owner, not a history bag write. */
+            if (name === 'ogarioSettings' && old['profileNumber'] !== target['profileNumber']) return false;
+            /* A deleted canonical setting must not be reconstructed from a stale
+             * alias copy. Remove the entire register's copies before projecting. */
+            for (var key of keys) {
+                var row = policy.rowFor(key);
+                if (!row || own.call(target, key) || row !== (name === 'ogarioSettings' ? 'settings.' : 'theme.') + key) continue;
+                var removed: Record<string, LmSyncRegister> = Object.create(null);
+                removed[row] = { stamp: null, value: null };
+                var clean = policy.materialize(JSON.stringify(target), { v: 2, rows: removed }, [row]);
+                if (clean === null) return false;
+                target = JSON.parse(clean) as Record<string, unknown>;
+            }
+            var raw = JSON.stringify(target), projected = policy.project({ [name]: raw });
+            if (!projected) return false;
+            var rows: Record<string, LmSyncRegister> = Object.create(null);
+            for (var key of keys) {
+                var row = policy.rowFor(key);
+                if (!row) continue;
+                explicit.add(row);
+                var value = projected[row] ?? null;
+                rows[row] = { stamp: null, value: value };
+                if (value === null) reset.add(row);
+            }
+            var fitted = policy.materialize(raw, { v: 2, rows: rows }, Object.keys(rows));
+            if (fitted === null) return false;
+            updates[name] = fitted;
+        }
+        if (own.call(updates,'ogarioHotkeys')) {
+            if (!touched.ogarioHotkeys || updates['ogarioHotkeys'] === null) return false;
+            updates['ogarioHotkeysKnown'] = snap.sections['ogarioHotkeysKnown'] ?? null;
+            explicit.add('input.bindings');
+        }
+        return lmSyncV2CommitLocal(snap, updates, Array.from(explicit), undefined, Array.from(reset));
+    } catch (e) { return false; }
+}
 /* #301: an explicit Restore is a reset even if no record exists yet.
  * Record deletion decisions for every supported row; never infer a newer
  * preference from defaults reconstructed on the next boot. */
