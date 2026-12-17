@@ -1,7 +1,7 @@
 // @ts-check
 /* player-metrics.js — Colour conversion, cell order, player mass and position, cell comparison and opponent colours.
  * Moved unchanged out of world-cell-updates.js (#80 C1): one of its consecutive slices, merged into
- * LM right after own-cell-lifecycle.js (the same property order and descriptors).
+ * LM right after own-cell-lifecycle.js. The cumulative FFA mass counter belongs here.
  */
 (function () {
     var LM = window.legendmod;
@@ -147,6 +147,12 @@
                     p._lmMassMilestoneTop = _lmTopM;
                     app._lmPlayAudioCue('milestone', wx, wy, { channel: 'gameplay', family: 'milestone', priority: 70, cooldownMs: 1200, dedupKey: slotTag + ':milestone', obsAt: _lmNowSnd, epoch: stEpoch });
                 }
+            }
+        },
+        //https://github.com/NuclearC/agar.io-protocol
+        megaFFAscore() {
+            if (this.connectionIntegrity) {
+                this.totalPlayerMass += this.playerMass
             }
         },
         calculatePlayerMassAndPosition() {

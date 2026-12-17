@@ -84,7 +84,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   Slices in load order (#80 C1): `world-cell-updates.js` (Rotate Map `translateX/Y`, waves),
   `private-world-updates.js` (Garix / Sigmally), `cell-identity-scan.js`, `agar-world-updates.js`
   (`_lmWorldWalk`, `updateCells`), `own-cell-lifecycle.js` (death check), `player-metrics.js` (mass,
-  position, cell order), `aim-controller.js` (Scan Trick, line split), `world-init.js` (`setZoom`, `LM.init`).
+  position, cell order, cumulative FFA mass via megaFFAscore), `aim-controller.js` (Scan Trick, line split), `world-init.js` (`setZoom`, `LM.init`).
 - `../protocols/world-reader.js`: `lmWalkWorldLayout(view, offset, onRec, lay)`, the binary walk of a world
   update in one `_lmWuLay` layout (bytes only: no connection, world or page state); `_lmWorldWalk` wraps it.
 - `../protocols/opcode-readers.js` (ARCH-A13): `lmOpcodeReaders`, the byte readers of the opcodes both

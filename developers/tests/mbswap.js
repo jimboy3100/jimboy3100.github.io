@@ -6154,6 +6154,56 @@ if (groups.on()) {
     }
 }
 groups.at('observations');
+/* #309 A2-05: empty and invalid-only lists share the same metrics retirement;
+ * the real nonempty path, including the existing min/max predicate, is unchanged. */
+if (groups.on()) {
+    const src = sourceAst.symbols(read('LMexpress/engine/spect/unit-own.js'));
+    const calc = src.symbol('calculatePlayerMassAndPosition'), recalc = src.symbol('recalculatePlayerMass');
+    const sounds = [], cues = [], masses = [];
+    const ctx = vm.createContext({
+        defaultmapsettings: {},
+        legendmod: { selectBiggestCell: false, _lmStepGameplayCues(_u, ...args) { cues.push(args); } },
+        lmPieceSound(_u, ...args) { sounds.push(args); },
+        lmApplyMassThresholds(_u, mass) { masses.push(mass); }
+    });
+    const proto = vm.runInContext('({' + calc + ',\n' + recalc + '})', ctx);
+    const run = (cells, fallback = false) => {
+        sounds.length = cues.length = masses.length = 0;
+        const u = Object.assign(Object.create(proto), {
+            player: true, active: true, number: 2, _lmLife: 7, _lmCentreLife: 6,
+            playerX: 123, playerY: -456, playerScore: 10, playerSize: 99, playerMass: 99,
+            playerMinMass: 99, playerMaxMass: 99, playerSplitCells: 99,
+            STE: 99, MTE: 99, BMTE: 99, BSTE: 99, TTE: 99, PTE: 99, _lmEvMergeN: 3,
+            getOwnPlayerCells() { return cells; }, transformReady() { return true; }
+        });
+        if (fallback)
+            u.calculatePlayerMassAndPosition();
+        else
+            u.calculatePlayerMassAndPosition(cells);
+        const metrics = ['playerSize', 'playerMass', 'playerMinMass', 'playerMaxMass', 'playerSplitCells', 'STE', 'MTE', 'BMTE', 'BSTE', 'TTE', 'PTE', '_lmEvMergeN'].map(k => u[k]);
+        return { metrics, centre: [u['playerX'], u['playerY'], u['_lmCentreLife']], score: u['playerScore'],
+            sounds: sounds.slice(), cues: cues.slice(), masses: masses.slice() };
+    };
+    const a = run([], true);
+    const invalid = { x: NaN, y: 1, size: 20, targetSize: 30 };
+    const b = run([invalid, { x: 1, y: 1, size: 20, targetSize: 30, removed: true }]);
+    const good = { x: 100, y: 200, size: 40, targetSize: 50 };
+    const mixed = run([invalid, good]);
+    const valid = run([good, { x: 300, y: 400, size: 20, targetSize: 30 }]);
+    const cleared = [a, b].every((r, i) => r.metrics.every(v => v === 0) &&
+        r.centre.join() === '123,-456,6' && r.score === 10 && r.masses.length === 0 &&
+        JSON.stringify(r.sounds) === JSON.stringify([[i ? 2 : 0, true]]) &&
+        JSON.stringify(r.cues) === '[[false,0,0,0,null,null,false,"u2",7]]');
+    const sameMixed = mixed.metrics.slice(0, 5).join() === '40,25,4,16,2' &&
+        mixed.centre.join() === '100,200,7' && mixed.score === 25 && mixed.metrics[11] === 0 &&
+        mixed.masses.join() === '4' && JSON.stringify(mixed.sounds) === '[[2,true]]' &&
+        JSON.stringify(mixed.cues) === '[[true,2,25,3,100,200,true,"u2",7]]';
+    const sameValid = valid.metrics.slice(0, 5).join() === '60,34,4,16,2' &&
+        valid.centre.join() === '200,300,7' && valid.score === 34 && valid.metrics[11] === 0 &&
+        valid.masses.join() === '4' && JSON.stringify(valid.sounds) === '[[2,true]]' &&
+        JSON.stringify(valid.cues) === '[[true,2,34,3,200,300,true,"u2",7]]';
+    check('#309 A2-05: real unit metrics retire empty and invalid-only cells once, preserving mixed and valid metrics/cues', !!calc && !!recalc && cleared && sameMixed && sameValid, JSON.stringify({ a, b, mixed, valid }));
+}
 if (groups.on()) {
     /* #146 LM-B21, LM-B22, LM-B23, LM-B24: Rotate Map follow-target & food dedup coherence + deterministic Full Map observation & killer handoff */
     const appPpv7 = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');

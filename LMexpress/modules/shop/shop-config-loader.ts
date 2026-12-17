@@ -85,6 +85,60 @@
         }
     }
 
+    /* Direct configuration fetch, used when the shared configuration is unavailable. */
+    var lmShopMsg = (LM.shop && LM.shop.lmShopMsg) || function (_c, k) { return k; }; /* owner: shop-i18n.js */
+
+    /**
+     * @param {(owner?: LmConfigLoadOwner) => void} callback runs once window.GameConfiguration is set
+     * @param {LmConfigLoadOwner} [owner]
+     */
+    function _fetchConfigFallback(callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) {
+        var targetUrl = (owner && owner.url) || window.MiniclipConfigDestination || (typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '');
+        var isCurrent = function() {
+            return !owner || !LM.shop || typeof LM.shop._lmIsConfigLoadOwner !== 'function' || LM.shop._lmIsConfigLoadOwner(owner);
+        };
+        $.ajax({
+            url: targetUrl,
+            type: 'GET',
+            timeout: 8000,
+            success: function(info: unknown) {
+                if (!isCurrent()) return;
+                if (typeof info === 'string') {
+                    try { info = JSON.parse(info); } catch(e) { info = null; }
+                }
+                /* Accept only a real GameConfiguration: anything else (an HTML page, another
+                 * JSON shape) used to be stored and re-requested in an endless loop. */
+                const envelope: LmGameConfiguration | null = info && typeof info === 'object' ? Object(info) : null;
+                if (!envelope || !envelope.gameConfig) {
+                    if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
+                        LM.shop._lmFailConfigLoad(owner);
+                    } else {
+                        window._isLoadingGameConfig = false;
+                        if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') LM.shop._lmSetConfigLoadState('failed', targetUrl);
+                    }
+                    console.warn('[Shop] Config URL did not return a GameConfiguration:', targetUrl);
+                    if (typeof toastr !== 'undefined') toastr.error(lmShopMsg('shop', 'lmx.sd.badConfigUrl'));
+                    return;
+                }
+                if (LM.shop && typeof LM.shop._lmTagConfigProvenance === 'function') {
+                    LM.shop._lmTagConfigProvenance(envelope, targetUrl, true);
+                }
+                window.GameConfiguration = envelope;
+                callback(owner);
+            },
+            error: /** @param {unknown} err */ function(err: unknown) {
+                if (!isCurrent()) return;
+                if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
+                    LM.shop._lmFailConfigLoad(owner);
+                } else {
+                    window._isLoadingGameConfig = false;
+                    if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') LM.shop._lmSetConfigLoadState('failed', targetUrl);
+                }
+                console.warn('[Shop] Config fetch failed:', err);
+            }
+        });
+    }
+
     function LoadGameConfiguration() {
         /** @param {LmConfigLoadOwner} [owner] */
         function _onConfigReady(owner?: LmConfigLoadOwner) {
@@ -290,11 +344,14 @@
 
     /* ── registration ── */
 
+    LM.shop._fetchConfigFallback     = _fetchConfigFallback;
     LM.shop.LoadGameConfiguration    = LoadGameConfiguration;
     LM.shop._lmIsConfigLoadOwner     = _lmIsConfigLoadOwner;
     LM.shop._lmFailConfigLoad        = _lmFailConfigLoad;
     LM.shop._lmInvalidateConfigLoads = _lmInvalidateConfigLoads;
     LM.shop.setConfigSource          = setConfigSource;
+
+    if (typeof window._fetchConfigFallback === 'undefined') window._fetchConfigFallback = _fetchConfigFallback;
 
     if (typeof window.LoadGameConfiguration === 'undefined') {
         window.LoadGameConfiguration = LoadGameConfiguration;

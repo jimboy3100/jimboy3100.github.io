@@ -20,7 +20,7 @@
     var skinShopFiltered = [];
     var skinShopLoadedPages = 1;
     var _populateSkinsRetries = 0;
-    // ── Expose state for other modules (e.g. updatePaginationUI) ────────
+    // ── Compatibility accessors for the paging state ────────────────────
     Object.defineProperty(LM.shop, '_skinShopFiltered', {
         get: function () { return skinShopFiltered; },
         set: function (v) { skinShopFiltered = v; },
@@ -56,6 +56,30 @@
     var getShopTheme = (LM.shop && LM.shop.getShopTheme) || function () { return { mc: '#fff', pc: '#1e1e2e', pc2: '#16161e', tc: '#e0e0e0', tc2: '#888' }; }; /* owner: shop-theme.js */
     var _lmsdT = (LM.shop && LM.shop._lmsdT) || function (k) { return k || ''; }; /* owner: shop-i18n.js */
     var _lmsdE = (LM.shop && LM.shop._lmsdE) || function (k) { return k; }; /* owner: shop-i18n.js */
+    /* Render paging controls from this owner's current state and actual grid. */
+    function updatePaginationUI() {
+        var grid = document.getElementById('skinGrid');
+        var total = Array.isArray(skinShopFiltered) ? skinShopFiltered.length : 0;
+        var renderedCount = grid
+            ? grid.querySelectorAll('.skin-card').length
+            : Math.min((typeof skinShopLoadedPages === 'number' ? skinShopLoadedPages : 1) *
+                (typeof skinShopPerPage === 'number' ? skinShopPerPage : 60), total);
+        $('#skinCount').text(renderedCount);
+        $('#skinTotal').text(total);
+        var loadMoreButton = $('#skinLoadMore');
+        if (renderedCount < total) {
+            loadMoreButton
+                .prop('disabled', false)
+                .removeAttr('disabled')
+                .attr('aria-disabled', 'false')
+                .css('display', 'block')
+                .show()
+                .text(_lmsdT('lmx.sd.moreLeft', [total - renderedCount]));
+        }
+        else {
+            loadMoreButton.hide();
+        }
+    }
     function cancelSkinSearch() {
         if (window._skinSearchTimer != null) {
             clearTimeout(window._skinSearchTimer);
@@ -1039,6 +1063,9 @@
         }
     }
     // ── Register on LM.shop + backward-compat window globals ────────────
+    LM.shop.updatePaginationUI = updatePaginationUI;
+    if (typeof window.updatePaginationUI === 'undefined')
+        window.updatePaginationUI = updatePaginationUI;
     LM.shop.populateSkins = populateSkins;
     LM.shop.renderSkinPage = renderSkinPage;
     window.populateSkins = populateSkins;

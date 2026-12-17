@@ -326,6 +326,9 @@ interface LmShop {
     resumeSkinGridImages?: () => void;
     stopSkinGridImages?: () => void;
     /* shop-button-helpers.js */
+    getSkinCardByProductId?: (productId: unknown) => Element | null;
+    getSkinBuyButton?: (productId: unknown) => HTMLButtonElement | null;
+    setSkinBuyButtonPending?: (productId: unknown, pending: boolean) => void;
     setDealButtonsEnabled?: (enabled: boolean, selector?: string) => void;
     /* a method (bivariant opts): the function's JSDoc types opts without undefined, see there */
     withDisabledButtons?(purchaseFn: (reenable: () => void) => void, opts?: LmShopButtonOpts): void;
@@ -363,6 +366,7 @@ interface LmShop {
     _lmStopPromoRefresh?: () => void;
     _lmCheckForOffersManual?: () => void;
     /* shop-config-loader.js: loads window.GameConfiguration, then fills the open tab */
+    _fetchConfigFallback?: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
     LoadGameConfiguration?: () => void;
     _lmIsConfigLoadOwner?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
     _lmFailConfigLoad?: (owner: LmConfigLoadOwner | null | undefined) => boolean;
@@ -374,17 +378,15 @@ interface LmShop {
     refreshDealsTab?: () => void;
     /* the deals search (#dealsSearchBar) shows the cards whose text or skin names hold the query */
     filterDealsGrid?: () => void;
-    /* skin-config-resolver.js: skin rows, purchase routes, the cards' buy buttons */
+    /* skin-config-resolver.js: skin rows, purchase routes and asset URLs */
     findSkinInConfig?: (productId: unknown) => LmShopSkinEntry | null;
     normalizeSkinProductId?: (productId: unknown) => string;
     normalizePurchaseLookupId?: (purchaseId: unknown) => string;
     isInvalidConfiguredPurchaseId?: (purchaseId: unknown) => boolean;
     getSkinPurchaseIndex?: () => LmSkinPurchaseIndex | null;
     getSkinPurchaseInfo?: (productId: unknown, gameplaySkin?: LmShopSkinEntry | null) => LmSkinPurchaseInfo;
+    getSkinPurchaseId?: (productId: unknown) => string | null;
     getSkinPrice?: (productId: unknown) => LmSkinPrice | null;
-    getSkinCardByProductId?: (productId: unknown) => Element | null;
-    getSkinBuyButton?: (productId: unknown) => HTMLButtonElement | null;
-    setSkinBuyButtonPending?: (productId: unknown, pending: boolean) => void;
     resolveSkinAssetUrl?: (productId: unknown, imageName: unknown) => string;
     /* skin-equip.js */
     _sdActionLabel?: (action: string | undefined) => string;
@@ -396,7 +398,8 @@ interface LmShop {
     deleteCustomSkin?: (skinId: string) => void;
     openCustomSkinUploader?: () => void;
     refreshSkinGrid?: () => void;
-    /* skin-shop-core.js: the grid's paging state (accessors on its closure; updatePaginationUI reads them) */
+    /* skin-shop-core.js: grid rendering, paging controls and compatibility state accessors */
+    updatePaginationUI?: () => void;
     populateSkins?: () => void;
     /* the skins and deals searches' accent and case folding */
     foldSkinName?: (s: string | null | undefined) => string;
@@ -407,15 +410,12 @@ interface LmShop {
     _skinShopPerPage?: number;
     _skinShopPage?: number;
     /* skin-grid-helpers.js (loadSkinShopImage, observeSkinShopImages, populateLibConfig: as shop-image-loader.js / deal-utils.js) */
-    updatePaginationUI?: () => void;
     _showSkinPacksModal?: (skinName: string, productId: string) => void;
     setNewSkinPackButton?: (button: HTMLButtonElement, productId: string, displayName: string, purchaseInfo: LmSkinPurchaseInfo) => void;
     populateSDlines?: (select: HTMLSelectElement, i: number) => void;
     populateSD?: () => void;
     findSDescription?: () => void;
-    getSkinPurchaseId?: (productId: unknown) => string | null;
     _lmsdLangChanged?: () => void;
-    _fetchConfigFallback?: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
     /* shop-buy-skin.js: the soft purchase of a skin card */
     buySkin?: (productId: string | null | undefined) => boolean;
     _executeSkinPurchase?: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined) => boolean;
@@ -757,6 +757,9 @@ interface Window {
     updateDealsBalance: () => void;
     updateUploadBalance: () => void;
     /* modules/shop/shop-button-helpers.js */
+    getSkinCardByProductId?: (productId: unknown) => Element | null;
+    getSkinBuyButton?: (productId: unknown) => HTMLButtonElement | null;
+    setSkinBuyButtonPending?: (productId: unknown, pending: boolean) => void;
     _lmSetDealBtns: (enabled: boolean, selector?: string) => void;
     _lmShopButtonHelpersLoaded?: boolean;
     /* modules/shop/shop-buy-skin.js */
@@ -772,6 +775,7 @@ interface Window {
     _lmShopBuySkinLoaded?: boolean;
     buySkin: (productId: string | null | undefined) => boolean;
     /* modules/shop/shop-config-loader.js */
+    _fetchConfigFallback: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
     _lmShopConfigLoaderLoaded?: boolean;
     /* modules/shop/shop-config-validation.js */
     _lmIAPBundleMap: (config: LmGameConfiguration | null | undefined) => Record<string, string> | null;
@@ -838,6 +842,7 @@ interface Window {
     _lmShopUploaderLoaded?: boolean;
     require?: unknown;
     /* modules/shop/skin-config-resolver.js */
+    getSkinPurchaseId: (productId: unknown) => string | null;
     _lmSkinConfigResolverLoaded?: boolean;
     _skinPurchaseIndex?: LmSkinPurchaseIndex;
     _skinPurchaseIndexConfiguration?: unknown;
@@ -863,24 +868,22 @@ interface Window {
     unequipSkin: () => void;
     updateEquippedSkinUI: () => void;
     /* modules/shop/skin-grid-helpers.js */
-    _fetchConfigFallback: (callback: (owner?: LmConfigLoadOwner) => void, owner?: LmConfigLoadOwner) => void;
     _lmSkinGridHelpersLoaded?: boolean;
     _lmsdLangChanged: () => void;
     _lmsdLangHooked?: boolean;
     _showSkinPacksModal: (skinName: string, productId: string) => void;
     findSDescription: () => void;
-    getSkinPurchaseId: (productId: unknown) => string | null;
     populateSD: () => void;
     populateSDlines: (select: HTMLSelectElement, i: number) => void;
     selectVariable: HTMLOptionsCollection;
     setNewSkinPackButton: (button: HTMLButtonElement, productId: string, displayName: string, purchaseInfo: LmSkinPurchaseInfo) => void;
-    updatePaginationUI: () => void;
     /* modules/shop/skin-ownership.js */
     _lmSkinOwnershipLoaded?: boolean;
     getOwnedCustomSkinEntries: (ownedSkinsObj: LmOwnedSkinsMap | null | undefined) => LmShopSkinEntry[];
     getOwnedSkinsMap: () => LmOwnedSkinsMap;
     isSkinOwned: (s: LmShopSkinEntry | null | undefined, ownedSkinsObj?: LmOwnedSkinsMap | null) => boolean;
     /* modules/shop/skin-shop-core.js */
+    updatePaginationUI: () => void;
     _lmSkinMoreObs?: IntersectionObserver | null;
     _lmSkinMoreObsEl?: Element | null;
     _lmSkinShopCoreLoaded?: boolean;
@@ -956,7 +959,7 @@ interface Window {
     MiniclipConfigDestination?: string;
     /* modules/shop/shop-config-loader.js, modules/shop/shop-deals-grid.js, modules/shop/shop-modal.js */
     _dealsShopBuilt?: boolean;
-    /* modules/shop/shop-config-loader.js, modules/shop/shop-modal.js, modules/shop/skin-grid-helpers.js */
+    /* modules/shop/shop-config-loader.js, modules/shop/shop-modal.js */
     _isLoadingGameConfig?: boolean;
     /* modules/shop/shop-config-loader.js, modules/shop/shop-modal.js, modules/shop/skin-shop-core.js */
     _skinShopBuilt?: boolean;
