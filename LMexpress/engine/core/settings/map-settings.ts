@@ -1557,6 +1557,29 @@ function lmSyncV2SaveBindings(view: Record<string, string>, rows: Record<string,
         return { write: w, values: [next, inventory], before: [raw, oldKnown] };
     } catch (e) { return null; }
 }
+/* #301: command imports are deliberate partial edits, as the live import owner
+ * merges supplied commands into the current map. Preserve omitted/unknown local
+ * rows, and publish imported supported choices with their durable revisions. */
+function lmSyncV2ImportCommands(values: Record<string, unknown>): string | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioCommands', policy = lmSyncV2InputPolicy();
+        var merged = JSON.parse(snap.sections[name] ?? '{}') as Record<string, string>;
+        var explicit: string[] = [];
+        for (var k of Object.keys(values)) {
+            var row = 'commands.' + k, value = values[k];
+            if (typeof value !== 'string' || !policy.fit(row, JSON.stringify(value))) continue;
+            merged[k] = value;
+            explicit.push(row);
+        }
+        if (!explicit.length) return null;
+        var raw = JSON.stringify(merged);
+        return lmSyncV2CommitLocal(snap, { [name]: raw }, explicit) ? raw : null;
+    } catch (e) { return null; }
+}
 function lmSyncV2SaveCommands(view: Record<string, string>, rows: Record<string, string>): LmSyncCommandsWrite | null {
     var store = window.lmStore;
     if (!store) return null;

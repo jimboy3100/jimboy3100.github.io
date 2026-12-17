@@ -350,6 +350,15 @@
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
+        /* #301: the opt-in commands import cannot yet coordinate the Legend Mod
+         * pre-phase (including raw language). Refuse that section before any write. */
+        if (LM.settings?.syncV2ImportCommands) {
+            if (window.toastr) {
+                var G = window._lmG1tag;
+                toastr.warning(typeof G === 'function' ? G('game1.tag.settings', 'game1.import.refusedAlone', ['legendSettings']) : window._lmxT('game1.import.refusedAlone', ['legendSettings']));
+            }
+            return true;
+        }
         /* the part of an import still waiting for its main import (importTx): written again, its
          * backup held the values just imported and the language it brings was lost. The import
          * button's timer drops a transaction no main import took (settings-ui.js). */

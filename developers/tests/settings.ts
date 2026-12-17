@@ -5310,6 +5310,57 @@ if (groups.on()) {
     check('#301 history live effect failure reloads committed state without an unversioned rollback',
         liveFailureOk && hist.run('window._testReloaded') === true && liveFailureSnap.sections['lmSettingsHistory'] === null &&
         settings(liveFailureSnap)['customSkins'] === true && meta(liveFailureSnap).rows['settings.customSkins']?.value === 'true');
+    /* #301 Stage 10a: actual main import handler, real command owner and durable revisions. */
+    const im = open();
+    const imAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
+    im.run("Object.assign(application,({"+imAst.symbol('importSettings')+","+imAst.symbol('_lmImportCommandsLive')+"})); LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands");
+    im.run("window._testImport={}; window._testWarnings=[]; window._testDone=[]; window.toastr={warning:function(m){_testWarnings.push(m)},error:function(m){_testWarnings.push(m)}}; window._lmG1tag=function(t,k){return k}; window._lmG1e=String; application._lmImportDone=function(n,f){_testDone.push([n,f])}; window.$=function(x){if(x==='#import-settings')return {blur:function(){},val:function(){return JSON.stringify(_testImport)}}; if(typeof x==='string'&&x.indexOf('#import-')===0)return {prop:function(){return true}}; if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}};return {attr:function(){return x.id},val:function(v){if(arguments.length)_testCommandInput[x.id]=v;else return _testCommandInput[x.id]}}};");
+    const importCmd = (v: object) => im.run("window._testImport="+J(v)+"; application.importSettings()");
+    const oldImport = im.snap();
+    const oldCmds = JSON.parse(oldImport.sections['ogarioCommands'] || '{}');
+    importCmd({ogarioCommands:{comm0:'Imported attack',comm2:'Imported two',comm1:'undefined'},ogarioSettings:{fpsLimit:30}});
+    const imported = im.snap(), ic = JSON.parse(imported.sections['ogarioCommands'] || '{}');
+    check('#301 actual command import commits explicit values and metadata before live application',
+        ic.comm0 === 'Imported attack' && ic.comm2 === 'Imported two' &&
+        meta(imported).rows['commands.comm0']?.value === '"Imported attack"' &&
+        meta(imported).rows['commands.comm2']?.value === '"Imported two"' &&
+        im.run("chatCommand.comm0") === 'Imported attack' && im.run("_testCommandInput.comm2") === 'Imported two');
+    check('#301 command import preserves invalid or omitted values and refuses unconverted gameplay',
+        ic.comm1 === oldCmds.comm1 && J(meta(imported).rows['commands.comm1']) === J(meta(oldImport).rows['commands.comm1']) &&
+        imported.sections['ogarioSettings'] === oldImport.sections['ogarioSettings'] &&
+        im.run("_testWarnings.includes('game1.import.refusedAlone')") === true);
+    const importBytes = physical.getItem('lmStore');
+    refuse = true; importCmd({ogarioCommands:{comm0:'Refused'}}); refuse = false;
+    check('#301 refused import keeps live and durable command values and revisions',
+        physical.getItem('lmStore') === importBytes && im.run('chatCommand.comm0') === 'Imported attack');
+    importCmd({ogarioCommands:{comm0:'undefined'}});
+    check('#301 invalid-only command import makes no durable change', physical.getItem('lmStore') === importBytes);
+    im.run("_testCommandInput.comm3='Ordinary edit'; lmBagTouch('ogarioCommands',['comm3']); hotkeysSetup.saveCommands()");
+    const afterImportSave = im.snap();
+    check('#301 ordinary command save after actual import retains imported revisions',
+        JSON.parse(afterImportSave.sections['ogarioCommands'] || '{}').comm3 === 'Ordinary edit' &&
+        J(meta(afterImportSave).rows['commands.comm0']) === J(meta(imported).rows['commands.comm0']) &&
+        J(meta(afterImportSave).rows['commands.comm2']) === J(meta(imported).rows['commands.comm2']));
+    /* A stale tab must display the newly committed full command map, including a peer deletion. */
+    const imPeer = open();
+    const peerDeletion = imPeer.run("var _peer=lmStore.syncV2Snapshot(),_cmds=JSON.parse(_peer.sections.ogarioCommands);delete _cmds.comm3;_cmds.comm51='Future version';lmSyncV2CommitLocal(_peer,{ogarioCommands:JSON.stringify(_cmds)},[],undefined,['commands.comm3'])") === true;
+    const peerCommandSnap = imPeer.snap();
+    importCmd({ogarioCommands:{comm4:'New command',comm51:'Must not replace future version'}});
+    const afterPeerImport = im.snap();
+    check('#301 import respects a peer deletion in live commands and preserves its exact tombstone',
+        peerDeletion && im.run('chatCommand.comm3') === 'Default 3' &&
+        im.run('_testCommandInput.comm3') === 'Default 3' &&
+        !Object.prototype.hasOwnProperty.call(JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}'),'comm3') &&
+        J(meta(afterPeerImport).rows['commands.comm3']) === J(meta(peerCommandSnap).rows['commands.comm3']),
+        J({peerDeletion, live:im.run('chatCommand.comm3'), row:meta(afterPeerImport).rows['commands.comm3']}));
+    check('#301 command import preserves future local command keys without accepting imported unknown keys',
+        JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}').comm51 === 'Future version');
+    const beforeLegendImport = physical.getItem('lmStore'), beforeLegendLanguage = physical.getItem('languagemod');
+    im.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+    im.run("window.LegendJSON={legendSettings:{languagemod:'4',leadbtext:'Unconverted HUD'}}; LM.settings.saveLegendJSON()");
+    check('#301 versioned Legend import pre-phase refuses raw language and HUD changes',
+        physical.getItem('lmStore') === beforeLegendImport && physical.getItem('languagemod') === beforeLegendLanguage &&
+        im.run('LM.settings.importTx()') === null);
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
