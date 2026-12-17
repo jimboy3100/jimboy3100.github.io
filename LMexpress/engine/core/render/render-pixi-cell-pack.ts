@@ -349,9 +349,8 @@ ${add(`                    if (lm3dVir) {
                     } else if (lm3dOn) {
                         if (v_skinLayer < 0.0) {
                             float radiusPx = 0.5 / max(max(length(uvGx), length(uvGy)), 0.000001);
-                            rgb = lm3dPlainMaterial(rgb, lm3dMat, radiusPx);
-                        }
-                        rgb = lm3dShade(rgb, lm3dLightN);
+                            rgb = lm3dPlainMaterial(rgb, lm3dMat, v_orient.xyz, lm3dLightN, radiusPx);
+                        } else rgb = lm3dShade(rgb, lm3dLightN);
                     }
 `)}                    /*
                      * Do not allow completely transparent geometry to poison

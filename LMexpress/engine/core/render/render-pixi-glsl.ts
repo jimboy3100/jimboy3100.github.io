@@ -700,15 +700,40 @@
                     vec3 c = -q;
                     return n + 2.0 * cross(c, cross(c, n) + w * n);
                 }
-                // #252: broad asymmetric material-space bands. Luminance only;
-                // fade small beads to the original uniform surface without a texture.
-                vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, float radiusPx) {
-                    if (radiusPx <= 10.0) return albedo;
-                    float detail = smoothstep(10.0, 28.0, radiusPx);
-                    float flow = sin(8.0 * p.x + 3.0 * p.z + 2.4 * p.y * p.z);
-                    float vein = sin(5.0 * p.y - 7.0 * p.z + 1.8 * flow);
-                    float tint = 0.65 * flow + 0.35 * vein;
-                    return albedo * sqrt(1.0 + 0.25 * detail * tint);
+                // #252: dielectric gel on a reconstructed sphere. Relief, not painted stripes.
+                vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, vec3 q, vec3 geometricN, float radiusPx) {
+                    const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
+                    const vec3 V = vec3(0.0, 0.0, -1.0);
+                    const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
+                    vec3 n = geometricN;
+                    float detail = smoothstep(14.0, 38.0, radiusPx);
+                    float roughness = 0.39;
+                    if (detail > 0.0) {
+                        const vec3 A = vec3(0.8, 0.0, 0.6), B = vec3(-0.48, 0.8, -0.36), C = vec3(0.0, -0.6, -0.8);
+                        float a = max(dot(p,A),0.0), b = max(dot(p,B),0.0), c = max(dot(p,C),0.0);
+                        vec3 grad = 0.8*a*a*a*A - 0.65*b*b*b*B + 0.55*c*c*c*C;
+                        vec3 tangent = grad - p * dot(p,grad);
+                        vec3 relief = lm3dToMaterial(-q,tangent);
+                        float facing = max(dot(geometricN,V),0.0);
+                        n = normalize(geometricN - relief * (0.42 * detail * smoothstep(0.02,0.22,facing)));
+                        roughness += 0.055 * detail * (b*b - a*a);
+                    }
+                    float nv = max(dot(n,V),0.001), nl = max(dot(n,L),0.0);
+                    float nh = max(dot(n,H),0.0), vh = max(dot(V,H),0.0);
+                    float a2 = roughness*roughness; a2 *= a2;
+                    float den = nh*nh*(a2-1.0)+1.0;
+                    float D = a2 / max(3.14159265*den*den,0.0001);
+                    float k = (roughness+1.0)*(roughness+1.0)*0.125;
+                    float G = (nv/(nv*(1.0-k)+k)) * (nl/max(nl*(1.0-k)+k,0.001));
+                    float F = 0.04 + 0.96*pow(1.0-vh,5.0);
+                    float spec = min(D*G*F/(4.0*nv*max(nl,0.001))*nl,0.42);
+                    float fr = 0.04 + 0.96*pow(1.0-nv,5.0);
+                    float env = 0.025 + 0.095*max(dot(reflect(-V,n),L),0.0);
+                    float wrapped = clamp((dot(geometricN,L)+0.25)/1.25,0.0,1.0);
+                    float bounce = 0.12*max(-dot(geometricN,L),0.0);
+                    vec3 lin = albedo*albedo;
+                    vec3 lit = lin*(0.29+0.78*wrapped+bounce)*(1.0-0.18*fr) + vec3(1.5*spec+fr*env);
+                    return sqrt(clamp(lit,0.0,1.0));
                 }
                 vec3 lm3dShade(vec3 albedo, vec3 n) {
                     const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
@@ -2098,8 +2123,8 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                     }
 
 ${add(`                    if (v_orient.w > 0.5) {
-                        if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_radius * lm3dPxW);
-                        outRgb = lm3dShade(outRgb, lm3dN);
+                        if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_orient.xyz, lm3dN, v_radius * lm3dPxW);
+                        else outRgb = lm3dShade(outRgb, lm3dN);
                     }
 `)}                    fragColor =
                         vec4(
