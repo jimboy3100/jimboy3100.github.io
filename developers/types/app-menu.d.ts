@@ -243,6 +243,7 @@ interface LmApplication {
     /* the Delta HUD's contents from LM.delta (account, shop, buffs, items; part 'items': the items only); its
      * 1 s timer runs only while it is open and something counts down */
     renderDeltaHud(part?: 'items'): void;
+    _lmSyncDeltaHud(available: boolean): void;
     _lmDeltaHudTimer?: number | null;
     /* LM.delta's 'account' and 'items' listeners are on (added once, at the first draw with LM.delta) */
     _lmDeltaHudSubs?: boolean;

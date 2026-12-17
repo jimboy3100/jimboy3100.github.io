@@ -339,16 +339,11 @@ function lmxLoadErrorPage(url, problem, texts) {
 }
 /* ---- ordered DOM script loader: on agar.io a loader writes play.html through document.write(), where
  * Chrome blocks parser-inserted cross-origin <script src=...> tags. Replacing scripts from the first
- * blocking external tag onward with inert placeholders and inserting each batch dynamically via
- * createElement('script') with async = false keeps exact execution order with zero parser-blocking
- * document.write intervention, while letting inline boot/guard tags before it run immediately.
- * An inline tag between two external ones ends a batch, and the next batch was requested only when the
- * previous one had run (play.html: 6 batches, 196 files in the last). Right after the first batch starts,
- * one <link rel="preload" as="script"> per external script of the later batches (#121 M3; same URL,
- * crossorigin, integrity and referrer policy as its script, so the script takes the preloaded response)
- * requests them in parallel, as the HTML preload scanner does on the direct play.html; execution order
- * and failure handling stay those of the batches. Nothing extra is requested: only the scripts the
- * runner adds later; no preload support: nothing changes. ---- */
+ * blocking external tag onward with inert placeholders. Native preload downloads ordered scripts in
+ * parallel without executing them. Insert one executable script at a time, after its preload is ready,
+ * so a terminal load error does not activate the remaining scripts. An optional preload gets a shared
+ * four-second grace when it reaches the head; required dependencies keep the batch deadline. Without
+ * preload support, insert one script at a time using its normal load/error events. ---- */
 function lmxDecodeAttr(text) {
     return String(text)
         .replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(parseInt(n, 10)); })
@@ -478,19 +473,14 @@ function lmxPrepareOrderedWrite(html) {
         var scriptType = /^module$/i.test(String(t.attrs.type || '').trim()) ? 'module' : '';
         if (t.hasSrc) {
             var opt = lmxIsOptionalScriptUrl(t.attrs.src, 'data-optional' in t.attrs) ? 1 : 0;
-            var policy = lmxScriptPolicyForUrl(t.attrs.src);
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '"' + (opt ? ' data-optional' : '') + '></script>';
             // A recoverable vendor or core bundle may be optional on failure but
-            // still has ordered consumers. Explicitly independent extras leave
-            // the blocking queue, and any remaining non-recoverable optional
-            // script runs async inside its batch so it never blocks required scripts.
+            // still has ordered consumers. Only explicitly independent extras may
+            // leave the blocking queue. Their prerequisite scripts have run when
+            // pump reaches their marker.
             var independent = opt === 1 && 'data-lmx-independent' in t.attrs;
             var kind = t.nonBlock || independent ? 2 : 0;
-            var ao = (kind === 0 && opt === 1 && !('data-lm-core' in t.attrs) && policy !== 'recoverable') ? 1 : 0;
-            var stepRec = { i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs || independent) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 };
-            if (ao)
-                stepRec.ao = 1;
-            steps.push(stepRec);
+            steps.push({ i: id, k: kind, s: t.attrs.src, t: scriptType, a: extra, o: opt, ay: ('async' in t.attrs || independent) ? 1 : 0, df: ('defer' in t.attrs) ? 1 : 0 });
         }
         else {
             out += '<script type="application/x-lmx-pending" data-lmx-script="' + id + '">' + t.body + '</script>';
@@ -501,7 +491,7 @@ function lmxPrepareOrderedWrite(html) {
     out += html.slice(last);
     var payload = JSON.stringify(steps).replace(/</g, '\\u003c');
     var runner = '<script id="lmx-script-runner">(function(){' + /* i18n-ok: code */
-        'var steps=' + payload + ',markers={},seen={},dups={},list=document.querySelectorAll("script[data-lmx-script]"),root=document.documentElement,hasOwn=Object.prototype.hasOwnProperty,i,idx=0,aborted=false,activeClean=null;' +
+        'var steps=' + payload + ',markers={},seen={},dups={},list=document.querySelectorAll("script[data-lmx-script]"),root=document.documentElement,hasOwn=Object.prototype.hasOwnProperty,i,idx=0,aborted=false,activeClean=null,preloads={};' +
         'function rootMissing(){try{return !!(root&&typeof root.getAttribute==="function"&&root.getAttribute("data-lmx-init")==="missing");}catch(e){return false;}}' +
         'function live(){if(aborted||!root||document.documentElement!==root||rootMissing())return false;var st=window._lmBootStatus,b=window.LM&&window.LM.boot;if((st&&(st.stage==="failed"||st.stage==="stalled"))||(b&&(b.requiredFailed||b.initState==="failed"))||(window.init&&window.init._lmStubFailed))return false;return true;}' +
         'function clearMarkers(){for(var k in markers){if(hasOwn.call(markers,k)){var m=markers[k];delete markers[k];if(m&&m.parentNode)try{m.type="application/x-lmx-cancelled";m.textContent="";m.parentNode.removeChild(m);}catch(e){}}}}' +
@@ -534,7 +524,7 @@ function lmxPrepareOrderedWrite(html) {
         '}' +
         '}' +
         'function validMarker(id){var k=String(id);if(hasOwn.call(dups,k)||!hasOwn.call(markers,k))return null;var m=markers[k];if(!m||!m.parentNode)return null;if(m.isConnected===false)return null;if(typeof root.contains==="function"){try{if(!root.contains(m))return null;}catch(e){}}if(m.tagName&&String(m.tagName).toUpperCase()!=="SCRIPT")return null;return m;}' +
-        'function validateRequiredPlan(fromIdx){var j;for(j=fromIdx;steps.length>j;j++){var st=steps[j];if((st.k===1||!st.o)&&!validMarker(st.i))return st.s||((st.k===1?"inline-":"script-")+st.i);}return null;}' +
+        'function validateRequiredPlan(fromIdx){var j;for(j=fromIdx;steps.length>j;j++){var st=steps[j];if((st.k===1||orderedRequired(st))&&!validMarker(st.i))return st.s||((st.k===1?"inline-":"script-")+st.i);}return null;}' +
         'function spawnNonBlock(step){' +
         'if(!live()){abortStale();return false;}' +
         'var m=validMarker(step.i);' +
@@ -565,56 +555,55 @@ function lmxPrepareOrderedWrite(html) {
         '}' +
         'if(!live())abortStale();' +
         '}' +
+        'function orderedRequired(step){if(!step.o)return true;var a=step.a||[];for(var n=0;a.length>n;n++)if(a[n][0]==="data-lm-core")return true;return false;}' +
         'function runBatch(batch){' +
-        'var left=batch.length,reqLeft=0,hasReq=false,settled=false,items=[],optTimer=null;' +
+        'var pos=0,settled=false,current=null,wait=null,optTimer=null,optExpired=false;' +
         'if(!live()){abortStale();return;}' +
-        'for(var v=0;batch.length>v;v++){var bs=batch[v];if(!bs.o){reqLeft++;hasReq=true;if(!validMarker(bs.i)){failRequired(bs.s||("script-"+bs.i));return;}}}' +
-        'var timer=hasReq?setTimeout(function(){' +
-        'if(settled)return;settled=true;' +
-        'var bad=null,n;' +
-        'for(n=0;items.length>n;n++){var it=items[n];if(!it.done&&!it.opt&&!bad){bad=it.src;break;}}' +
-        'cleanAll(true);' +
-        'if(!live()){abortStale();return;}' +
-        'if(bad){failRequired(bad);return;}' +
-        'pump();' +
-        '},20000):null;' +
-        'function maybeOptGrace(){if(!settled&&reqLeft===0&&left>0&&!optTimer){optTimer=setTimeout(function(){if(settled)return;settled=true;cleanAll(true);if(!live()){abortStale();return;}pump();},4000);}}' +
-        'function cleanAll(cancel){if(timer!==null){clearTimeout(timer);timer=null;}if(optTimer!==null){clearTimeout(optTimer);optTimer=null;}if(activeClean===cleanAll)activeClean=null;for(var n=items.length-1;n>=0;n--){var it=items[n];if(cancel&&!it.done){it.done=true;it.clean();it.el.text="";it.el.type="application/x-lmx-cancelled";if(it.el.removeAttribute)try{it.el.removeAttribute("src");}catch(e){}if(it.el.parentNode)try{it.el.parentNode.removeChild(it.el);}catch(e){}}else{it.clean();}}}' +
-        'activeClean=cleanAll;' +
-        'for(var n=0;batch.length>n;n++){(function(step){' +
-        'if(settled||!live()){settled=true;abortStale();return;}' +
-        'var m=validMarker(step.i);' +
-        'if(!m){' +
-        'if(!step.o){settled=true;cleanAll(true);failRequired(step.s||("script-"+step.i));return;}' +
-        'left--;if(left===0&&!settled){settled=true;cleanAll();pump();}else maybeOptGrace();return;' +
+        'function clean(cancel){clearTimeout(timer);if(optTimer)clearTimeout(optTimer);if(wait){wait.wake=null;wait=null;}if(current){current.clean();if(cancel&&current.el.parentNode)try{current.el.parentNode.removeChild(current.el);}catch(e){}current=null;}if(activeClean===clean)activeClean=null;}' +
+        'function fail(src){if(settled)return;settled=true;clean(true);failRequired(src);}' +
+        'function finish(){if(settled)return;settled=true;clean();pump();}' +
+        'var timer=setTimeout(function(){if(settled)return;if(!live()){settled=true;abortStale();return;}fail(batch[pos]&&batch[pos].s||"ordered script timeout");},20000);' +
+        'activeClean=clean;' +
+        'function advance(){' +
+        'if(settled)return;if(!live()){settled=true;abortStale();return;}' +
+        'while(batch.length>pos){' +
+        'var step=batch[pos],required=orderedRequired(step),m=validMarker(step.i),pre=preloads[step.i];' +
+        'if(!m){if(required){fail(step.s||("script-"+step.i));return;}pos++;continue;}' +
+        'if(pre&&pre.state!==1){' +
+        'if(pre.state===-1||(!required&&optExpired)){if(required){fail(step.s);return;}pos++;continue;}' +
+        'wait=pre;pre.wake=function(){wait=null;advance();};' +
+        'if(!required&&!optTimer&&!optExpired)optTimer=setTimeout(function(){optExpired=true;if(wait&&batch[pos]&&!orderedRequired(batch[pos])){wait.wake=null;wait=null;advance();}},4000);' +
+        'return;' +
         '}' +
-        'var el=document.createElement("script");applyAttrs(el,step);el.async=!!step.ao;' +
-        'var rec={el:el,src:step.s,opt:!!step.o,done:false,clean:function(){el.removeEventListener("load",onLoad);el.removeEventListener("error",onErr);}};' +
-        'function onLoad(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!live()){settled=true;abortStale();return;}left--;if(!rec.opt&&reqLeft>0)reqLeft--;if(left===0){settled=true;cleanAll();pump();}else maybeOptGrace();}' +
-        'function onErr(){if(rec.done)return;rec.done=true;rec.clean();if(settled)return;if(!live()){settled=true;abortStale();return;}if(!rec.opt){settled=true;cleanAll(true);failRequired(rec.src);return;}left--;if(left===0){settled=true;cleanAll();pump();}else maybeOptGrace();}' +
-        'el.addEventListener("load",onLoad);el.addEventListener("error",onErr);' +
-        'items.push(rec);' +
-        'el.src=step.s;' +
-        'if(!validMarker(step.i)){rec.done=true;rec.clean();items.pop();if(!step.o){settled=true;cleanAll(true);failRequired(step.s||("script-"+step.i));return;}left--;if(left===0&&!settled){settled=true;cleanAll();pump();}else maybeOptGrace();return;}' +
-        'm.parentNode.replaceChild(el,m);' +
-        '})(batch[n]);}' +
-        'if(!settled&&reqLeft===0&&left>0)maybeOptGrace();' +
+        'var el=document.createElement("script");applyAttrs(el,step);el.async=false;' +
+        'var rec={el:el,clean:function(){el.removeEventListener("load",onLoad);el.removeEventListener("error",onErr);}};current=rec;' +
+        'function complete(ok){if(settled||current!==rec)return;rec.clean();current=null;if(!live()){settled=true;abortStale();return;}if(!ok&&required){fail(step.s);return;}pos++;advance();}' +
+        'function onLoad(){complete(true);}function onErr(){complete(false);}' +
+        'el.addEventListener("load",onLoad);el.addEventListener("error",onErr);el.src=step.s;' +
+        'if(!live()||!validMarker(step.i)){rec.clean();current=null;if(!live()){settled=true;abortStale();return;}if(required){fail(step.s);return;}pos++;continue;}' +
+        'm.parentNode.replaceChild(el,m);return;' +
+        '}' +
+        'finish();' +
+        '}' +
+        'advance();' +
         '}' +
         'function hint(){' +
         'try{' +
         'var h=document.head,l0=document.createElement("link"),j=0;' +
         'if(!h||!l0.relList||typeof l0.relList.supports!=="function"||!l0.relList.supports("preload"))return;' +
-        'while(steps.length>j&&steps[j].k!==0)j++;' +
-        'while(steps.length>j&&steps[j].k===0)j++;' +
         'for(;steps.length>j&&live();j++){' +
         'var st=steps[j];if(st.k!==0||st.t)continue;' +
-        'var l=document.createElement("link"),a=st.a||[],n;l.rel="preload";l.as="script";' +
-        'for(n=0;a.length>n;n++){var k=a[n][0],v=a[n][1];if(k==="crossorigin")l.crossOrigin=v||"anonymous";else if(k==="integrity")l.integrity=v;else if(k==="referrerpolicy")l.referrerPolicy=v;}' +
-        'l.href=st.s;h.appendChild(l);' +
+        '(function(st){var l=document.createElement("link"),a=st.a||[],n,p={state:0,wake:null};' +
+        'l.rel="preload";l.as="script";' +
+        'for(n=0;a.length>n;n++){var k=a[n][0],v=a[n][1];if(k==="crossorigin"){l.crossOrigin=v||"anonymous";l.setAttribute(k,v);}else if(k==="integrity")l.integrity=v;else if(k==="referrerpolicy")l.referrerPolicy=v;else if(k==="fetchpriority")l.fetchPriority=v;}' +
+        'function done(ok){if(p.state)return;p.state=ok?1:-1;l.removeEventListener("load",loaded);l.removeEventListener("error",failed);var wake=p.wake;p.wake=null;if(wake)wake();}' +
+        'function loaded(){done(true);}function failed(){done(false);}' +
+        'l.addEventListener("load",loaded);l.addEventListener("error",failed);preloads[st.i]=p;l.href=st.s;try{h.appendChild(l);}catch(e){delete preloads[st.i];}' +
+        '})(st);' +
         '}' +
         '}catch(e){}' +
         '}' +
-        'pump();hint();' +
+        'hint();pump();' +
         '})();</script>';
     var bodyEnd = out.toLowerCase().lastIndexOf('</body>');
     if (bodyEnd === -1)

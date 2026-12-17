@@ -261,8 +261,9 @@ groups.on() && (() => {
             const w = world({ loggedIn: false }), L = w.LM;
             const display = {}, disabled = {};
             let closed = 0, renders = 0;
+            let hasDiscord = true, hasGoogle = true;
             const jq = (sel) => {
-                const j = { css(_k, value) { display[sel] = value; return j; },
+                const j = { length: sel === names[1] ? Number(hasDiscord) : sel === names[2] ? Number(hasGoogle) : 1, css(_k, value) { display[sel] = value; return j; },
                     prop(_k, value) { disabled[sel] = value; return j; }, attr() { return ''; },
                     hide() { display[sel] = 'none'; return j; }, remove() { display[sel] = 'none'; return j; } };
                 return j;
@@ -301,9 +302,43 @@ groups.on() && (() => {
             const during = match('none') && disabled[names[3]] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
             ready();
             const after = match(to.type) && impl.realm() === to.type;
+            if (from.type === 'agario' && to.type === 'expandingland') {
+                hasDiscord = false;
+                impl.sync();
+                const googleOnly = visible(names[3]) && disabled[names[2]] === false;
+                hasGoogle = false;
+                impl.sync();
+                const noProvider = !visible(names[3]) && disabled[names[3]] === true;
+                hasDiscord = true;
+                hasGoogle = true;
+                L['_lmElTokenHost'] = false;
+                impl.sync();
+                const ineligible = impl.realm() === 'none' && match('none');
+                L['_lmElTokenHost'] = true;
+                impl.sync();
+                check('#290 R7: native EL account UI needs eligible host; absent Discord leaves Google usable, absent providers hide launcher', googleOnly && noProvider && ineligible && match('expandingland'));
+            }
+            if (from.type === 'agario' && to.type === 'none') {
+                // Run the real native classification handler locally, after the
+                // socket is already open. No provider or external traffic.
+                const handler = new Function('window', 'LM', 'lmSetLegendWorld', 'lmSetGameMode', '_lmElTeamsActive', 'return ({' + srcAst.members('LM/_lmOpDefault') + '})._lmOpDefault;')(w.win, L, (on) => { L['isLegendWorld'] = on; }, () => { }, () => false);
+                L['_lmCapsSocket'] = L.socket;
+                L['_lmReapplyServerBorder'] = () => { };
+                L['_lmElTokenHost'] = false;
+                w.win['_lmRecLive'] = false;
+                w.win['application'] = undefined;
+                w.win['drawRender'] = undefined;
+                const nativeHello = new DataView(Uint8Array.from([240, 76, 87]).buffer);
+                const beforeBeacon = renders;
+                handler.call(L, nativeHello);
+                const classified = L.serverType === 'expandingland' && L._lmConnState === 'open' && renders === beforeBeacon + 1;
+                handler.call(L, nativeHello);
+                check('#290 R7: late authoritative native classification refreshes once on an already-open socket without enabling ineligible login', classified && renders === beforeBeacon + 1 && impl.realm() === 'none' && match('none'));
+            }
             L._lmConnTo('idle', 'disconnect');
             const disconnected = match('none') && impl.realm() === 'none';
-            if (!(initial && during && after && disconnected && renders > 0)) {
+            const mustWait = from.type === 'agario' || from.type === 'expandingland';
+            if (!(initial && during && after && disconnected && renders > 0 && (!mustWait || waiting))) {
                 ok = false;
                 failures.push(from.type + '>' + to.type + ':' + [initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
             }

@@ -10171,6 +10171,7 @@ if (groups.on()) {
         /* R17: P1 (profile 0) on Expanding Land shows its own confirmed login (Discord here), an attempt as
          * connecting, none as a guest; agar.io's rule unchanged */
         s.lm['serverType'] = 'expandingland';
+        s.lm['_lmElTokenHost'] = true;
         s.ctx['_lwAuth'] = { provider: 'discord', state: 'logged_in' };
         s.lm['loginConfirmed'] = true;
         const elIn = view(0);

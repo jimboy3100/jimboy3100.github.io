@@ -1248,9 +1248,12 @@
                 return !!fromPlay;
             }
             if (!paccMainRestoreWanted) {
-                if (fromPlay && paccMainRestore && paccMainRestoreOwns(paccMainRestore)) {
+                if (fromPlay && paccMainRestore && (paccMainRestoreOwns(paccMainRestore) ||
+                    (paccMainRestore.deadline === 0 && paccMainRestore.auth === (master.authGeneration || 0) &&
+                        paccMainFailureGen === paccMainRestore.auth))) {
                     // Failure retires the provider request, not the selected
-                    // account. Further Play presses must not turn it into Guest.
+                    // account. A replacement socket in the same realm does
+                    // not supersede a settled failure in this auth generation.
                     var alreadyFailed = paccMainFailureGen === (master.authGeneration || 0);
                     paccMainRestore.deadline = 0;
                     paccMainCancelDeadline();

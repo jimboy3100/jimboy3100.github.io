@@ -1163,6 +1163,8 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             (btnEl as HTMLButtonElement).disabled = active !== 'agario';
             discordBtn.style.display = active === 'expandingland' ? '' : 'none';
             discordBtn.disabled = active !== 'expandingland';
+            // Provider installation can finish after the connection opened.
+            if (typeof window.lmMbPaccSyncUi === 'function') window.lmMbPaccSyncUi();
 
         }
 

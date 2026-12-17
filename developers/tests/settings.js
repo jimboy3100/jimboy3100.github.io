@@ -14505,8 +14505,10 @@ if (groups.on()) {
         lmT: (k, v) => k + (v ? ':' + v.join() : ''), _lmG1e: (s) => String(s), _lmG1a: (a, k) => ' ' + a + '="' + k + '"',
         setInterval: () => 1, clearInterval() { },
         $: (sel) => { const j = { stop() { return j; }, toggle(v) { shown[sel] = v; return j; }, toggleClass(_c, v) { on[sel] = v; return j; } }; return j; } };
+    const paccSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/spect/mb-login.js'), 'utf8'), 'mb-login.js');
     vm.createContext(sc);
-    const sq = vm.runInContext('({' + ['syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc);
+    vm.runInContext(paccSrc.symbol('lmMbPaccRealm') + '\nwindow.lmMbPaccRealm = lmMbPaccRealm;', sc);
+    const sq = vm.runInContext('({' + ['_lmSyncDeltaHud', 'syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc);
     Object.assign(sq, { _lmQuickBotsShown: () => false, _lmQuickInBR: false, _lmQuickBR: false, saveSettings() { },
         _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] } });
     const seen = ['deltio', 'agar', 'private', ''].map((t) => { lm['serverType'] = t; sq.syncQuickPanels(); return shown['.quick.quick-purchase']; });
@@ -14525,6 +14527,23 @@ if (groups.on()) {
     lm['serverType'] = 'agar';
     sq.syncQuickPanels();
     const left = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
+    lm['serverType'] = 'deltio';
+    lm['_lmConnState'] = 'open';
+    sq.syncQuickPanels();
+    sq.toggleQuickPanel('delta');
+    const beforeLoss = sq.quickOpenPanel() === 'delta';
+    let unavailable = true;
+    for (const state of ['closing', 'idle', 'gave-up', 'connecting', 'reconnect-wait']) {
+        lm['_lmConnState'] = state;
+        sq.syncQuickPanels();
+        sq.toggleQuickPanel('delta');
+        sq.renderDeltaHud();
+        unavailable = unavailable && sq.quickOpenPanel() === null && shown['#quick-delta'] === false && shown['.quick.quick-purchase'] === false;
+    }
+    lm['_lmConnState'] = 'open';
+    sq.syncQuickPanels();
+    const returnReady = shown['.quick.quick-purchase'] === true && sq.quickOpenPanel() === null;
+    check('#290 R7: native Delta HUD closes on unavailable connection states and cannot reopen until ready', beforeLoss && unavailable && returnReady);
     const hud = /data-delta-act="google" data-delta-id="0"><i class="fa fa-google" aria-hidden="true"><\/i> lmx\.dh\.google</.test(empty) && (empty.match(/<button /g) || []).length === 1 && !/<input|lmx\.dh\.sign[IU]/.test(empty) && /lmx\.dh\.noItems/.test(empty) && /href="https:\/\/i\.delt\.io\/shop" target="_blank" rel="noopener noreferrer"/.test(empty) &&
         /lmx\.dh\.signedIn:Ann/.test(full) && /Mass Boost/.test(full) && /x2/.test(full) && /data-delta-act="use" data-delta-id="7">lmx\.dh\.use</.test(full) && /fa fa-bolt/.test(full);
     const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');

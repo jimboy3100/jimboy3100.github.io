@@ -643,6 +643,21 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     const explicitGuest = expiredMaster.setNick() === true && expiredSpawns === 1 &&
         call(expired.q, 'lmMbPaccMainState') === null && expired.q.fb.statuses.length === 1;
     check('#240 PACC-R24: repeated Play after a failed Automatic restoration does not silently spawn Guest; explicit Guest still plays', failureStable && explicitGuest, JSON.stringify({ heldFirst, heldAgain, failureStable, explicitGuest, expiredSpawns }));
+    // A settled failed restoration must not become an ordinary Guest merely
+    // because the same realm replaced its socket. A fresh explicit login can supersede it.
+    const reconnected = restoring(true);
+    reconnected.q.fb.statuses[0].cb({ status: 'connected', authResponse: { accessToken: 'different-account', userID: '99', expiresIn: 3600 } });
+    Object.assign(reconnected.cl, { _connectSeq: 2, socket: { readyState: 1 } });
+    let reconnectSpawns = 0;
+    reconnected.q.s['core']['sendNick'] = () => { reconnectSpawns++; return true; };
+    const reconnectMaster = reconnected.q.m();
+    const heldAcrossReconnect = reconnectMaster.setNick() === false && reconnectMaster.setNick() === false &&
+        reconnectSpawns === 0 && reconnected.q.fb.statuses.length === 1 &&
+        call(reconnected.q, 'lmMbPaccMainState') === 'reauth' && call(reconnected.q, 'lmMbPaccMainSavedId') === 'f:42';
+    call(reconnected.q, 'logout');
+    const releasedAfterLogout = reconnectMaster.setNick() === true && reconnectSpawns === 1 &&
+        call(reconnected.q, 'lmMbPaccMainSavedId') === '';
+    check('#240 PACC-R25: settled restoration failure survives same-realm socket replacement; explicit logout releases it', heldAcrossReconnect && releasedAfterLogout, JSON.stringify({ heldAcrossReconnect, releasedAfterLogout, reconnectSpawns }));
     const mismatch = restoring(true);
     const pendingState = call(mismatch.q, 'lmMbPaccMainState') === 'connecting';
     mismatch.q.fb.statuses[0].cb({ status: 'connected', authResponse: { accessToken: 'different-account', userID: '99', expiresIn: 3600 } });
