@@ -6739,7 +6739,12 @@ function removedBodyChecks(check) {
     const ok3 = particle.call(fx, 20, 30, 12, '#ff3030');
     const packed = batch.n === 1 && batch.data[0] === 23 && batch.data[1] === 28 && batch.data[2] === 12 &&
         Math.abs(batch.data[6] - 0.42) < 1e-6 && batch.data[10] === -4 && batch.data[12] === -1;
+    const spawn = particle.call(fx, 20, 30, 12, '#ff3030', true) && batch.n === 2 &&
+        batch.data[13] === 23 && batch.data[14] === 28 && batch.data[15] === 12 &&
+        Math.abs(batch.data[19] - 0.42) < 1e-6 && batch.data[23] === -6 && batch.data[25] === -1;
     const tiny = !particle.call(fx, 20, 30, 2, '#ff3030');
+    // Reset before the next accepted frame; the test buffer holds two instances.
+    batch.n = 0;
     flags['_lm3dDrawnF'] = 6;
     const stale = !particle.call(fx, 20, 30, 12, '#ff3030');
     flags['_lm3dFoodF'] = 7;
@@ -6752,7 +6757,7 @@ function removedBodyChecks(check) {
     map['graphics3d'] = false;
     const off = !particle.call(fx, 20, 30, 12, '#ff3030');
     R._lmPixi = oldP;
-    check('#252 world death particles: one existing batch instance, position/radius/alpha preserved; fallback for small, stale, aborted and Classic frames; lit food or empty prepared scene valid', ok3 && packed && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1, JSON.stringify({ ok3, packed, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
+    check('#252 world death particles: one existing batch instance, position/radius/alpha preserved; fallback for small, stale, aborted and Classic frames; lit food or empty prepared scene valid', ok3 && packed && spawn && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1, JSON.stringify({ ok3, packed, spawn, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
     // Removed bodies execute before live-cell preparation: linked current-generation
     // material, original opacity and shadow order; no band or partial skin projection.
     const fadeCell = cell(60, '#ff3030'), fadeBatch = { n: 0, data: new Float32Array(13) }, calls = [];
@@ -7344,6 +7349,8 @@ function legend3dChecks(check) {
         SD.fs.includes('v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0)') &&
         SD.fs.includes('smoothstep(2.5, 5.0, v_r * u_px)') && SD.fs.includes('lm3dShade(v_color.rgb, lm3dNormal(unit))') &&
         SD.fs.includes('if (so && v_grad.z < -2.5)') && SD.fs.includes('bool rad = !so && v_grad.z < -1.5;'));
+    check('#252 spawn flash material: explicit marker preserves radial gradient alpha and coverage, lights only RGB', SD.fs.includes('v_blur == 0.0 && v_grad.z == -6.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('float a = v_color.a * fade * cov;') && SD.fs.includes('fragColor = vec4(lit * fade, a);'));
     check('#252 ghost material: same analytic sphere and alpha coverage as the food variant, independent union opacity and unchanged Gaussian halo', G.maskVs === F3.vs && G.maskFs.replace('out vec4 fragColor;\n uniform float u_lmGhostLit;', 'out vec4 fragColor;').replace('if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)', 'if (lm3dRadiusPx > 2.5)') === F3.fs &&
         G.hFs.includes('lmBlur(u_mask, v_uv') && G.fFs.includes('material.rgb / m') && G.fFs.includes('float fa = m * u_body.a, sa = b * u_shadow.a;') &&
         G.fFs.includes('float a = fa + sa * (1.0 - fa);') && G.fFs.includes('u_shadow.rgb * sa * (1.0 - fa)'));

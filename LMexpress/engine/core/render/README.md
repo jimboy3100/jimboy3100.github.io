@@ -551,8 +551,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   World death particles on the native 3D stage use an explicit soft-disc instance marker
   (`_lmDeathParticle3d`): shared sphere lighting and the original radial fade stops, same centre,
   radius, motion, age and fade. Tiny particles, unsupported transforms and other backends retain
-  the cached blob. Ground guides, spawn flash, screen-space cinematic and accessory sprites keep
-  their original semantics. Circular removed bodies without separately composed skin/effect
+  the cached blob. The world spawn flash selects a separate lit radial material when that same
+  native 3D stage is ready, preserving its radius, original alpha profile, timing and ring/ray
+  geometry; other backends retain its original gradient. Ground guides, screen-space cinematic
+  and accessory sprites keep their original semantics. Circular removed bodies without separately composed skin/effect
   pictures use the same material lighting in the existing soft-disc stream when the current
   GPU generation has a linked 3D variant. Their disc coverage, fade, shrink and shadow order
   stay the same. Replay-tinted, textured, deformed and virus fades retain the original painter;

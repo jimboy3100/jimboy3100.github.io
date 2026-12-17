@@ -15,7 +15,9 @@
          * mix(1, x, t) (Canvas2D's unpremultiplied colour stops, the spawn burst's flash).
          * Explicit z -4 / a_gradA.y -1: a volumetric death particle (the existing 0.6..1 soft
          * radial alpha stops). Explicit z -5 / a_gradA.y -1: the circular removed body with
-         * the ordinary disc's hard edge coverage. No general gradient, shadow, ring or HUD opts in. */
+         * the ordinary disc's hard edge coverage. Explicit z -6 / a_gradA.y -1: spawn flash,
+         * retaining the centred radial gradient coverage and transparent-black colour stop.
+         * No general gradient, shadow, ring or HUD opts in. */
         _lmGlslSoftDisc(): LmGlslPair {
             return {
                 vs: `#version 300 es
@@ -96,6 +98,18 @@
                         if (a < 0.002) discard;
                         float detail = smoothstep(2.5, 5.0, v_r * u_px);
                         fragColor = vec4(mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail), a);
+                        return;
+                    }
+                    if (v_blur == 0.0 && v_grad.z == -6.0 && v_gradA.y == -1.0) {
+                        vec2 unit = v_off / max(v_r, 0.00001);
+                        float radiusPx = v_r * u_px;
+                        float fade = 1.0 - clamp(length(unit), 0.0, 1.0);
+                        float cov = clamp((v_r - length(v_off)) * u_px + 0.4, 0.0, 1.0);
+                        float a = v_color.a * fade * cov;
+                        if (a < 0.002) discard;
+                        float detail = smoothstep(2.5, 5.0, radiusPx);
+                        vec3 lit = mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(unit)), detail);
+                        fragColor = vec4(lit * fade, a);
                         return;
                     }
                     if (so && v_grad.z < -2.5) {

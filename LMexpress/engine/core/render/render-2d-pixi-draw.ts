@@ -297,10 +297,10 @@
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
                 b.n++;
             };
-            /* #252: explicit death-particle material, after the cell scene. Only a prepared
+            /* #252: explicit world-effect material (death particle or spawn flash), after the cell scene. Only a prepared
              * 3D frame and the native world-space context may select it; all other cases
-             * retain the old cached blob. Pack into the existing soft-disc stream. */
-            LP._lmDeathParticle3d = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string): boolean {
+             * retain the original painter. Pack into the existing soft-disc stream. */
+            LP._lmDeathParticle3d = function (this: LmFxDrawContext, x: number, y: number, r: number, color: string, spawnFlash = false): boolean {
                 var R = R0, P = R._lmPixi, frame = R._jellyFrameId || 0;
                 if (!defaultmapsettings.graphics3d || !P || !P.gl || P.lost || P.state !== 'ready' || !frame ||
                     (R._lm3dDrawnF !== frame && R._lm3dFoodF !== frame &&
@@ -319,7 +319,7 @@
                 var b = this._b('sdisc', 0), d = this._room(b, 1), o = b.n * 13;
                 d[o] = wx; d[o + 1] = wy; d[o + 2] = wr;
                 d[o + 3] = c[0]; d[o + 4] = c[1]; d[o + 5] = c[2]; d[o + 6] = a;
-                d[o + 7] = 0; d[o + 8] = 0; d[o + 9] = 0; d[o + 10] = -4;
+                d[o + 7] = 0; d[o + 8] = 0; d[o + 9] = 0; d[o + 10] = spawnFlash ? -6 : -4;
                 d[o + 11] = 1; d[o + 12] = -1;
                 b.n++;
                 return true;
