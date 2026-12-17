@@ -400,6 +400,38 @@ nodeTest.test('verify.js --integration rejects incomplete budget-skipped runs an
             const ev = fs.existsSync(report) ? JSON.parse(fs.readFileSync(report, 'utf8')) : null;
             return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), ev };
         };
+        /* #309 E-CLI-01: malformed options must not execute a feature or produce evidence. */
+        const invalid = [
+            { args: ['--dryy'], message: /Unknown option: --dryy/ },
+            { args: ['--list', '--unknown'], message: /Unknown option: --unknown/ },
+            { args: ['--base'], message: /--base needs a value/ },
+            { args: ['--base', '--dry'], message: /--base needs a value/ },
+            { args: ['--budget'], message: /--budget needs a value/ },
+            { args: ['--budget', 'Infinity'], message: /--budget needs a finite number/ },
+            { args: ['--budget', 'NaN'], message: /--budget needs a finite number/ },
+            { args: ['--jobs'], message: /--jobs needs a value/ },
+            { args: ['--jobs', 'Infinity'], message: /--jobs needs a positive whole number/ },
+            { args: ['--jobs', '0'], message: /--jobs needs a positive whole number/ },
+            { args: ['--jobs', '1.5'], message: /--jobs needs a positive whole number/ },
+            { args: ['--known-failures'], message: /--known-failures needs a value/ },
+            { args: ['--test-budgets', '--list'], message: /--test-budgets needs a value/ },
+            { args: ['--jobs', '1', '--jobs', 'Infinity'], message: /Repeated option: --jobs/ },
+            { args: ['--budget', '30', '--budget', 'Infinity'], message: /Repeated option: --budget/ },
+            { args: ['--jobs', '2', '--jobs', '3'], message: /Repeated option: --jobs/ },
+            { args: ['--budget', '3', '--budget', '0'], message: /Repeated option: --budget/ },
+            { args: ['--base', 'HEAD', '--base', 'missing'], message: /Repeated option: --base/ },
+            { args: ['--known-failures', 'a', '--known-failures', 'b'], message: /Repeated option: --known-failures/ },
+            { args: ['--test-budgets', 'a', '--test-budgets', 'b'], message: /Repeated option: --test-budgets/ }
+        ];
+        for (const { args, message } of invalid) {
+            const result = invoke(args);
+            assert.equal(result.status, 1, args.join(' ') + ': ' + result.out);
+            assert.match(result.out, message);
+            assert.equal(result.ev, null);
+        }
+        const validDry = invoke(['--changed', '--base', 'HEAD', '--dry', '--jobs', '2', '--budget', '0.5']);
+        assert.equal(validDry.status, 0, validDry.out);
+        assert.equal(validDry.ev, null);
         const intSkip = invoke(['--integration', '--budget', '0.000001'], true);
         assert.equal(intSkip.status, 1, intSkip.out);
         assert.ok(intSkip.ev);

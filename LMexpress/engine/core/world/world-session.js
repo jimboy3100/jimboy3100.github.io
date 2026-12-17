@@ -29,6 +29,9 @@
              * geometry, stays, the camera too), 'move' (another server of the same game: the units
              * reconnect there), '' (the session ends: every unit closes, as before) */
             var carry = _connectionLevelFlush && this === window.legendmod && (this._lmMbCarry === 'keep' || this._lmMbCarry === 'move') ? this._lmMbCarry : '';
+            /* Consume the decision before callbacks can start another connection flush. */
+            if (carry)
+                this._lmMbCarry = '';
             var keep = carry === 'keep';
             preserveMapGeometry = keep || preserveMapGeometry === true;
             this.time = Date.now(); // prevent stale timestamp on first frame after switch
@@ -229,7 +232,7 @@
             }
         },
         /* #137 gap 1: a connection-level flush of the main connection with the units' part carry (see
-         * flushCellsData; _lmMbCarry is set only for this call) */
+         * flushCellsData; _lmMbCarry is consumed at entry and cleared on exit) */
         _lmFlushConnection(carry) {
             this._lmMbCarry = carry;
             try {

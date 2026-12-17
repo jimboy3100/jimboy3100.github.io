@@ -356,6 +356,15 @@
         var isCurrent = function() {
             return !owner || !LM.shop || typeof LM.shop._lmIsConfigLoadOwner !== 'function' || LM.shop._lmIsConfigLoadOwner(owner);
         };
+        /* Invalid responses and transport failures retire the same request. */
+        function settleFailure(): void {
+            if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
+                LM.shop._lmFailConfigLoad(owner);
+            } else {
+                window._isLoadingGameConfig = false;
+                if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') LM.shop._lmSetConfigLoadState('failed', targetUrl);
+            }
+        }
         $.ajax({
             url: targetUrl,
             type: 'GET',
@@ -369,12 +378,7 @@
                  * JSON shape) used to be stored and re-requested in an endless loop. */
                 const envelope: LmGameConfiguration | null = info && typeof info === 'object' ? Object(info) : null;
                 if (!envelope || !envelope.gameConfig) {
-                    if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
-                        LM.shop._lmFailConfigLoad(owner);
-                    } else {
-                        window._isLoadingGameConfig = false;
-                        if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') LM.shop._lmSetConfigLoadState('failed', targetUrl);
-                    }
+                    settleFailure();
                     console.warn('[Shop] Config URL did not return a GameConfiguration:', targetUrl);
                     if (typeof toastr !== 'undefined') toastr.error(lmShopMsg('shop', 'lmx.sd.badConfigUrl'));
                     return;
@@ -387,12 +391,7 @@
             },
             error: /** @param {unknown} err */ function(err: unknown) {
                 if (!isCurrent()) return;
-                if (LM.shop && typeof LM.shop._lmFailConfigLoad === 'function' && owner) {
-                    LM.shop._lmFailConfigLoad(owner);
-                } else {
-                    window._isLoadingGameConfig = false;
-                    if (LM.shop && typeof LM.shop._lmSetConfigLoadState === 'function') LM.shop._lmSetConfigLoadState('failed', targetUrl);
-                }
+                settleFailure();
                 console.warn('[Shop] Config fetch failed:', err);
             }
         });

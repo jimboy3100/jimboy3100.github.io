@@ -131,13 +131,39 @@ const argv = process.argv.slice(2);
 const flag = (f: string): boolean => argv.indexOf(f) !== -1;
 /* the options that take a value: that value is no feature name */
 const VALUED = ['--base', '--known-failures', '--jobs', '--budget', '--test-budgets'];
+const SWITCHES = ['--list', '--changed', '--dry', '--run', '--integration', '--chrome', '--write-docs', '--check-docs'];
+/* Reject malformed input before any action, including a mistyped dry run. */
+const seenValues = new Set<string>();
+for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (VALUED.includes(a)) {
+        if (seenValues.has(a)) {
+            console.error('Repeated option: ' + a);
+            process.exit(1);
+        }
+        seenValues.add(a);
+        const value = argv[++i];
+        if (!value || value.startsWith('-')) {
+            console.error(a + ' needs a value');
+            process.exit(1);
+        }
+    } else if (a.startsWith('-') && !SWITCHES.includes(a)) {
+        console.error('Unknown option: ' + a);
+        process.exit(1);
+    }
+}
 const valueOf = (f: string): string | undefined => { const i = argv.indexOf(f); return i !== -1 ? argv[i + 1] : undefined; };
 const base = valueOf('--base') || 'origin/master';
 const names = argv.filter((a, i) => a[0] !== '-' && !(i > 0 && VALUED.indexOf(argv[i - 1] || '') !== -1));
-const jobs = nodeRun.jobCount(valueOf('--jobs'), 1);
+const jobsRaw = valueOf('--jobs');
+if (jobsRaw !== undefined && (!Number.isSafeInteger(Number(jobsRaw)) || Number(jobsRaw) < 1)) {
+    console.error('--jobs needs a positive whole number');
+    process.exit(1);
+}
+const jobs = nodeRun.jobCount(jobsRaw, 1);
 const budgetRaw = valueOf('--budget');
 const budget = budgetRaw === undefined ? null : Number(budgetRaw);
-if (budget !== null && !(budget > 0)) { console.log('--budget needs a number of seconds above 0'); process.exit(1); }
+if (budget !== null && (!Number.isFinite(budget) || budget <= 0)) { console.error('--budget needs a finite number of seconds above 0'); process.exit(1); }
 const execute = flag('--run') || flag('--integration');
 const strictIntegration = flag('--integration');
 

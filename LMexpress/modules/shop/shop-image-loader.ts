@@ -31,14 +31,19 @@
         if (observer) observer.disconnect();
     }
 
+    function isShopGridVisible(shop: HTMLElement | null, pane: Element | null): boolean {
+        return !shop || (shop.style.display !== 'none' &&
+            shop.getAttribute('aria-hidden') !== 'true' &&
+            (!pane || pane.classList.contains('active')));
+    }
+
     /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid: HTMLElement | null) {
         stopSkinGridImages();
         if (!grid || !grid.isConnected) return;
         var shop = grid.closest<HTMLElement>('#specialShopModal');
-        if (shop && (shop.style.display === 'none' || shop.getAttribute('aria-hidden') === 'true')) return;
         var pane = grid.closest('.tab-pane');
-        if (shop && pane && !pane.classList.contains('active')) return;
+        if (!isShopGridVisible(shop, pane)) return;
         var pendingImages = grid.querySelectorAll<HTMLImageElement>('img[data-src]');
         if (!pendingImages.length) return;
 
@@ -53,8 +58,7 @@
         var targets = new WeakSet<Element>();
         var observer = new IntersectionObserver(function (entries) {
             if (window._skinShopImageObserver !== observer) return;
-            if (!grid.isConnected || (shop && (shop.style.display === 'none' ||
-                shop.getAttribute('aria-hidden') === 'true' || (pane && !pane.classList.contains('active'))))) {
+            if (!grid.isConnected || !isShopGridVisible(shop, pane)) {
                 stopSkinGridImages();
                 return;
             }

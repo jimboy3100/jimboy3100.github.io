@@ -1257,7 +1257,7 @@ interface LmConnection {
     flushCellsData(preserveMapGeometry?: boolean | undefined, resync?: boolean): void | false;
     flushSpecsData(carry?: LmMbCarry): void;
     /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
-     * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's
+     * progress (set by _lmFlushConnection, consumed at flush entry), the decision, the flush with it, P1's
      * lost life beside the kept units (true: one of ours lives), the kept units' anchor and its re-anchoring
      * at the next connection's border (the number of units reprojected; the units that had given up
      * reconnect there, _lmMbRevived their count), and the units' handshake made stale by a version change

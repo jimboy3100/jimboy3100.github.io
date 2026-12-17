@@ -32,16 +32,19 @@
         if (observer)
             observer.disconnect();
     }
+    function isShopGridVisible(shop, pane) {
+        return !shop || (shop.style.display !== 'none' &&
+            shop.getAttribute('aria-hidden') !== 'true' &&
+            (!pane || pane.classList.contains('active')));
+    }
     /** @param {HTMLElement | null} grid */
     function observeSkinShopImages(grid) {
         stopSkinGridImages();
         if (!grid || !grid.isConnected)
             return;
         var shop = grid.closest('#specialShopModal');
-        if (shop && (shop.style.display === 'none' || shop.getAttribute('aria-hidden') === 'true'))
-            return;
         var pane = grid.closest('.tab-pane');
-        if (shop && pane && !pane.classList.contains('active'))
+        if (!isShopGridVisible(shop, pane))
             return;
         var pendingImages = grid.querySelectorAll('img[data-src]');
         if (!pendingImages.length)
@@ -58,8 +61,7 @@
         var observer = new IntersectionObserver(function (entries) {
             if (window._skinShopImageObserver !== observer)
                 return;
-            if (!grid.isConnected || (shop && (shop.style.display === 'none' ||
-                shop.getAttribute('aria-hidden') === 'true' || (pane && !pane.classList.contains('active'))))) {
+            if (!grid.isConnected || !isShopGridVisible(shop, pane)) {
                 stopSkinGridImages();
                 return;
             }
