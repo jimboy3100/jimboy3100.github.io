@@ -521,7 +521,7 @@ var LmVoiceCoreLib = (function () {
     // declined (nothing is rebuilt on a guess).
     function videoDeclined(pc, answer) {
         var trs = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
-        for (var i = 1; i < trs.length; i++) {
+        for (var i = 0; i < trs.length; i++) {
             var t = trs[i];
             var kind = t.receiver && t.receiver.track ? t.receiver.track.kind : '';
             if (kind !== 'video')
@@ -620,6 +620,9 @@ var LmVoiceCoreLib = (function () {
             this.playbackBlocked = false;
             // the speaker volume of every person together (0-1), times each person's own volume (#246 userscript)
             this.outputVolume = 1;
+            // A dedicated camera mesh never negotiates active audio, even when
+            // communicating with older camera clients.
+            this.videoOnly = false;
             this.confirmTimer = null;
             this.offRetryTimer = null;
             // Show who is speaking (received audio level only): the nicks published last, the poll timer,
@@ -818,6 +821,8 @@ var LmVoiceCoreLib = (function () {
                 this.onSpeakingFn(list, changed);
         }
         async enableMicrophone() {
+            if (this.videoOnly)
+                return;
             var op = ++this.operation;
             this.micAsk = op;
             var track = null;
@@ -909,9 +914,14 @@ var LmVoiceCoreLib = (function () {
         }
         // #245 camera skins: a membership for the camera alone, in a mesh of its own (its own relay connection and
         // room scope, never the voice room). It joins as 'speak' (the relay opens a room only for a speaker) but no
-        // microphone is ever asked for: the audio m-line carries no track, so nothing is heard or sent on it.
+        // microphone is ever asked for. Keep the legacy audio m-line inactive
+        // so older peers remain compatible without negotiating audio media.
         joinVideoOnly() {
             ++this.operation;
+            if (!this.videoOnly) {
+                this.videoOnly = true;
+                this.closeAll();
+            }
             this.clearConfirmTimer();
             this.membershipConfirmed = false;
             this.capture.close();
@@ -1103,7 +1113,7 @@ var LmVoiceCoreLib = (function () {
         // the blocked state: a late answer after the peer was removed or replaced, after a reset or
         // after a newer attempt (retry, new track) changes nothing and publishes nothing.
         playPeer(id, p) {
-            if (typeof p.audio.play !== 'function')
+            if (this.videoOnly || typeof p.audio.play !== 'function')
                 return;
             var attempt = ++p.playAttempt;
             var self = this;
@@ -1453,7 +1463,17 @@ var LmVoiceCoreLib = (function () {
                     }
                     if (expected === 'offer') {
                         var transceivers = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
-                        if (!p.sender && transceivers.length) {
+                        if (self.videoOnly) {
+                            // Answer legacy audio (or any additional non-video
+                            // media transceiver) inactive, never attach a sender.
+                            for (var ai = 0; ai < transceivers.length; ai++) {
+                                var at = transceivers[ai];
+                                if (!at.receiver || !at.receiver.track || at.receiver.track.kind !== 'video') {
+                                    at.direction = 'inactive';
+                                }
+                            }
+                        }
+                        else if (!p.sender && transceivers.length) {
                             var rxTr = transceivers[0];
                             if (rxTr) {
                                 try {
@@ -1465,7 +1485,7 @@ var LmVoiceCoreLib = (function () {
                         }
                         // #246: a camera m-line of the offer: answered sendrecv where this connection may carry
                         // the camera, else inactive (an audio-only side never sends or shows video).
-                        for (var ti = 1; ti < transceivers.length; ti++) {
+                        for (var ti = self.videoOnly ? 0 : 1; ti < transceivers.length; ti++) {
                             var vt = transceivers[ti];
                             var vKind = vt.receiver && vt.receiver.track ? vt.receiver.track.kind : '';
                             if (vKind !== 'video')
@@ -1541,7 +1561,7 @@ var LmVoiceCoreLib = (function () {
         }
         syncAudioOutput(p) {
             p.audio.volume = p.volume * this.outputVolume;
-            p.audio.muted = this.deafened || p.localMuted || this.isBlockedNickFn(p.nick);
+            p.audio.muted = this.videoOnly || this.deafened || p.localMuted || this.isBlockedNickFn(p.nick);
         }
         updateTracks() {
             var track = this.capture.track;
@@ -1601,9 +1621,12 @@ var LmVoiceCoreLib = (function () {
                 catch (_) { }
                 if (document.body)
                     document.body.append(newAudio);
-                var sender = isOfferer || typeof newPc.getTransceivers !== 'function'
-                    ? newPc.addTransceiver('audio', { direction: 'sendrecv' }).sender
-                    : null;
+                var sender = null;
+                if (isOfferer || typeof newPc.getTransceivers !== 'function') {
+                    var audioTr = newPc.addTransceiver('audio', { direction: this.videoOnly ? 'inactive' : 'sendrecv' });
+                    if (!this.videoOnly)
+                        sender = audioTr.sender;
+                }
                 // #246: the offerer adds the camera m-line after the audio one, only for a peer that supports it.
                 var videoSender = null;
                 if (isOfferer && videoOk) {
@@ -1708,6 +1731,17 @@ var LmVoiceCoreLib = (function () {
                             self.onVideoFn(info.id, ev.track);
                         }
                         catch (_v) { }
+                    }
+                    return;
+                }
+                if (self.videoOnly) {
+                    // Defense in depth: do not retain unexpected non-video
+                    // tracks even if a browser delivers an ontrack event.
+                    if (ev.track) {
+                        try {
+                            ev.track.stop();
+                        }
+                        catch (_) { }
                     }
                     return;
                 }

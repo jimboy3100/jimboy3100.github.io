@@ -12,7 +12,7 @@
  *  - its own connection to the Agile relay (opcode 10 nick, opcode 9 room, opcode 48 only: no position, player record
  *    or chat, so no team list shows it) and its own room scope (the passphrase CAMERA_SCOPE): the voice room, its
  *    microphone, speaker and peers are never touched, and voice on or off changes nothing here;
- *  - a membership for the camera alone (mesh.joinVideoOnly): the audio m-line carries no track, every peer's audio
+ *  - a membership for the camera alone (mesh.joinVideoOnly): the audio m-line is inactive, every peer's audio
  *    element stays muted (every nick counts as blocked), the camera m-line is VP8 at most MAX_KBPS / MAX_FPS;
  *  - at most MAX_PEERS (the core's MAX_CAMERA_PARTICIPANTS) connections in the oldest-joined order of the roster: a
  *    later member of a full room leaves at once (fail closed) until the room changes.
