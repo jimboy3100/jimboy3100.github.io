@@ -9526,6 +9526,27 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             try { origRawStageCopy.call(R, badStageGl, { gl: badStageGl, banks: [] }, incompleteStage, []); }
             catch (err) { incompleteRejected = String(err).includes('framebuffer incomplete'); }
             check('#291 incomplete staging framebuffer is rejected before upload/copy', incompleteRejected);
+            // Direct (non-staged) atlas uploads redefine their scratch image.
+            // WebGL can reject the copy without throwing, so an incomplete
+            // framebuffer must retire the scratch handles before publishing a slot.
+            const rawAtlasPut = R['_lmRawGlAtlasPut'] as (gl: unknown, a: unknown, bank: unknown, slot: unknown, w: number, h: number) => boolean;
+            let directCopies = 0, directDeletes = 0, directComplete = false;
+            const directGl = { ...makeLutGl(),
+                checkFramebufferStatus: (): number => directComplete ? 0x8CD5 : 0,
+                copyTexSubImage3D: (): void => { directCopies++; },
+                deleteTexture: (): void => { directDeletes++; },
+                deleteFramebuffer: (): void => { directDeletes++; } };
+            const directAtlas: Record<string, unknown> = { gl: directGl, upTex: null, upFb: null };
+            const directOwner = { _lmUpPremul: true, _textCanvas: { width: 30, height: 20 } };
+            const directBank = { tex: {}, start: 0 }, directSlot = { x: 0, y: 0, page: 0 };
+            const badDirect = rawAtlasPut.call(directOwner, directGl, directAtlas, directBank, directSlot, 30, 20);
+            const directClean = directAtlas['upTex'] === null && directAtlas['upFb'] === null && directDeletes === 2;
+            const noBadCopy = directCopies === 0;
+            directComplete = true;
+            const goodDirect = rawAtlasPut.call(directOwner, directGl, directAtlas, directBank, directSlot, 30, 20);
+            check('#291 LM-05: incomplete direct atlas upload rejects the slot, cleans scratch handles, and retries on a complete framebuffer',
+                !badDirect && directClean && noBadCopy && goodDirect && directCopies === 1,
+                JSON.stringify({ badDirect, directClean, noBadCopy, goodDirect, directCopies }));
             R['_lmSkinPut'] = keepSkinPut;
             R['_lmSkinPutGl'] = keepSkinPutGl;
             const stageLutOk = lutPremulTrue >= 1 && lutPremulFalse === 0 && lutDraws === 1 && !!stGpu['preTex'] && stGpu['unpremulOk'] === true &&
