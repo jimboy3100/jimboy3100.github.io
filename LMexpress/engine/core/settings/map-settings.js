@@ -606,7 +606,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     showStatsFrameTime: { owner: 'stats', consumers: ['app-hud', 'app-menu-build'] },
     showStatsServerHz: { owner: 'expanding land', consumers: ['app-hud', 'app-menu-build'] },
     blockPopups: { owner: 'extras', consumers: ['app-visual-controls', 'app-menu', 'app-ui-bindings'] },
-    gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-respawn', 'app-menu', 'core-init', 'proto-arena', 'deathrecap'] },
+    gameOverStats: { owner: 'death recap (modules/deathrecap)', consumers: ['app-respawn', 'app-menu', 'app-menu-visibility', 'core-init', 'proto-arena', 'deathrecap'] },
     coachToast: { owner: 'coach (modules/analytics)', consumers: ['analytics'] },
     /* the one Streamer Mode's state (#195, owner decision 2026-12-12): LM.ui.streamer saves and shows it */
     streamMode: { owner: 'Streamer Mode (modules/ui/mini-scripts)', consumers: ['mini-scripts', 'app-menu', 'app-menu-build', 'snez-relay', 'utils/dyinglight'] },
