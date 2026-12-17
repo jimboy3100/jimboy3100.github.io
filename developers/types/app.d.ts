@@ -314,7 +314,7 @@ interface LmApplication {
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean): void;
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean, route?: number, peer?: number): void;
     _lmChatRepeat(caseof: number, plId: LmChatUserId | null, nick: string, text: string, replay: boolean): LmChatRepeat | null;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
@@ -523,6 +523,8 @@ interface LmApplication {
     /* sender + type + text -> its repeat group (_lmChatRepeat) */
     _lmChatRepeats?: Map<string, LmChatRepeat>;
     _lmChatRepeatSeq?: number;
+    _lmChatCopies?: Map<string, { at: number; routes: number }[]>;
+    _lmChatCopyScope?: string;
     _lmChatImgFb?: boolean;
     _lmYtWatchOn?: boolean;
     _lmIntervalsSet?: boolean;
