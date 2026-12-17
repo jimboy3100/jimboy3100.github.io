@@ -346,7 +346,7 @@ function senderContext() {
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'LM_DIAG_RESOURCE_ASSETS', 'lmDiagResourceAsset', 'lmDiagResourceStage',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'LM_DIAG_CAPTURE_STRIP', 'lmDiagCaptureCodeCallSite', 'lmDiagAsyncOrigin', 'lmDiagCaptureStackSample', 'lmDiagCodeNeedsStack', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONFIG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', '/_lmDiagCfgCache', '/_lmDiagSentConfigs', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
+        'lmDiagCategory', 'lmDiagErrName', 'lmDiagErrReason', 'lmDiagHostClass', 'lmDiagServerFamily', 'lmDiagGameMode', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootHost', 'lmDiagBootNote', 'lmDiagSafeSettingVal', 'lmDiagConfigDigest', 'lmDiagParseJson', 'lmDiagStoreGet', 'lmDiagSafeThemeVal', 'lmBuildDiagnosticConfiguration', 'lmDiagSettingsSnapshot', 'lmDiagBuildString', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', '/lmPendingLoafTargets', 'lmDiagPatchPendingLoaf', 'lmDiagRoutineCountOnly', 'lmDiagMeasuredTask', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src = [];
     for (const n of names) {
         try {
@@ -465,6 +465,29 @@ async function senderChecks(mod, DatabaseSync) {
     }
     catch (e) {
         check('diagnostics load', false, String(e));
+    }
+    try {
+        const run = (sampled) => {
+            const c = senderContext();
+            c.run('PerformanceObserver = function(cb){this.cb=cb;}; PerformanceObserver.supportedEntryTypes=["longtask"]; PerformanceObserver.prototype.observe=function(){_poCb=this.cb;}; PerformanceObserver.prototype.disconnect=function(){}; document={visibilityState:"visible"}; var scans=0; lmDiagMeasuredTask=function(){scans++; return undefined;}; lmDiagSetEnabled(true);');
+            if (!sampled)
+                c.run('lmDiagRoutineCountOnly=function(){return false;};');
+            const started = process.hrtime.bigint();
+            c.run('_poCb({getEntries:function(){return Array.from({length:160},function(_,i){return {duration:150,startTime:1000+i*200};});}}); _poCb({getEntries:function(){return Array.from({length:6},function(_,i){return {duration:600,startTime:40000+i*700};});}});');
+            const ms = Number(process.hrtime.bigint() - started) / 1e6;
+            const counts = c.run('JSON.parse(JSON.stringify({scans:scans, routine:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].n, unsampled:_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"].noEv||0, severe:_lmErrorGroups.byKey["code|code|perf.long-task|over-500ms"].n}))');
+            const batch = c.run('lmDiagBuild().body');
+            const wire = JSON.parse(batch).incidents;
+            const routine = wire.filter(x => x.why === 'over-100ms');
+            return { c, ms, ...counts, sent: routine.reduce((a, x) => a + x.n, 0), noEvidence: routine.filter(x => !x.ev).reduce((a, x) => a + x.n, 0) };
+        };
+        const before = run(false), after = run(true);
+        check('diagnostics load: routine evidence sampling preserves exact counts, explicitly marks omitted evidence, severe scans unchanged', before.scans === 166 && after.scans === 16 && after.routine === 160 && after.unsampled === 150 && after.severe === 6 && after.sent === 160 && after.noEvidence === 150, { before: before.scans, after: after.scans, sent: after.sent, noEvidence: after.noEvidence, beforeMs: before.ms, afterMs: after.ms });
+        after.c.run('var g=_lmErrorGroups.byKey["code|code|perf.long-task|over-100ms"]; g.sent=10;');
+        check('diagnostics load: drain outstanding evidence-free counts before capturing another routine sample', after.c.run('lmDiagRoutineCountOnly("over-100ms") && g.n===161 && g.noEv===151') === true);
+    }
+    catch (e) {
+        check('diagnostics load: routine evidence sampling', false, String(e));
     }
     /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
     const db = new DatabaseSync(':memory:');

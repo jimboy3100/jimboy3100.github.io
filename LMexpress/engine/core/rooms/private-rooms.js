@@ -4509,6 +4509,28 @@ function lmDiagFlush() {
  * uses PerformanceObserver only — nothing measured per frame; optional bounded read of freeze.report() when already active */
 var lmDiagShortBurst = { start: 0, count: 0, maxMs: 0, maxStart: 0 };
 var lmPendingLoafTargets = [];
+/* Routine freezes keep exact counts but need not repeat expensive profiler scans,
+ * settings/state snapshots and stack work on every occurrence. Keep the first
+ * sample of each pending run and every 16th repeat; explicitly send unsampled
+ * occurrences as evidence-free, never as copies of an unrelated sample. */
+function lmDiagRoutineCountOnly(why) {
+    if (why !== 'repeated-50ms' && why !== 'over-100ms' && why !== 'over-250ms')
+        return false;
+    var store = window._lmErrorGroups;
+    var g = store && store.byKey['code|code|perf.long-task|' + why];
+    if (!g || g.rearm || !g.ev || g.n <= (g.sent || 0))
+        return false;
+    // A configuration-bearing sample and count-only records can require separate
+    // batches. Drain the latter before starting another detailed sample.
+    var pending = g.n - (g.sent || 0);
+    var unsampled = (g.noEv || 0) - (g.noEvSent || 0);
+    if (pending > unsampled && g.n % 16 === 0)
+        return false;
+    g.n++;
+    g.last = Date.now();
+    g.noEv = (g.noEv || 0) + 1;
+    return true;
+}
 function lmDiagMeasuredTask(start, ms) {
     try {
         var fz = window.clientProfiler && window.clientProfiler.freeze;
@@ -4665,6 +4687,8 @@ function lmDiagLongTasks(on) {
                     continue;
                 if (ms >= 100) {
                     var ltWhy = ms >= 1000 ? 'over-1s' : ms >= 500 ? 'over-500ms' : ms >= 250 ? 'over-250ms' : 'over-100ms';
+                    if (lmDiagRoutineCountOnly(ltWhy))
+                        continue;
                     var ltTask = lmDiagMeasuredTask(en.startTime, ms);
                     lmDiagCode('perf.long-task', ltWhy, undefined, lmDiagPerfSnap(ms, en, ltTask && ltTask.freeze), undefined, undefined, ltTask);
                     if (!(ltTask && ltTask.freeze && ltTask.freeze.loafScripts && ltTask.freeze.loafScripts.length)) {
@@ -4692,6 +4716,8 @@ function lmDiagLongTasks(on) {
                             lmDiagShortBurst.count = 0;
                             lmDiagShortBurst.maxMs = 0;
                             lmDiagShortBurst.maxStart = 0;
+                            if (lmDiagRoutineCountOnly('repeated-50ms'))
+                                continue;
                             var btTask = lmDiagMeasuredTask(burstStart, maxBurst);
                             lmDiagCode('perf.long-task', 'repeated-50ms', undefined, lmDiagPerfSnap(maxBurst, en, btTask && btTask.freeze), undefined, undefined, btTask);
                         }
