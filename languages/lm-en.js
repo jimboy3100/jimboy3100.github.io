@@ -969,7 +969,7 @@
 "game2.pacc.st.anon": "the server confirmed a login, but its account is not in this device's list",
 "game2.pacc.elGame": "Expanding Land: P1 signs in with Google or Discord in the main menu. The saved Google and Facebook accounts sign in on Agar.io only.",
 "game2.pacc.elChoose": "This profile is given an Agar.io account. On Expanding Land choose Automatic or Guest.",
-"game2.pacc.reauthTip": "Click to sign in with {0}",
+"game2.pacc.reauthTip": "Select the saved {0} account to sign in again.",
 "game2.deltioMaxPlayers": "At most 2 players on delt.io servers.",
 "game2.deltioNoAuto": "Not available on delt.io servers.",
 "legacy.tab": "Legend",

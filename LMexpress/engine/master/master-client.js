@@ -1457,12 +1457,13 @@
             return this.reconnect(sameServer, sameServer ? "network-online-same-server" : "network-online");
         },
         setNick() {
+            // Recover a failed connection before an account transition can hold Play.
+            this._lmPlayReconnect("play-after-no-server");
             if (typeof window !== "undefined" && typeof window.lmMbPaccMainApply === "function" && window.lmMbPaccMainApply(true)) {
                 if (window.legendmod)
                     window.legendmod._lmLastSpawnDispatch = { kind: "waiting-ready" };
                 return false;
             }
-            this._lmPlayReconnect("play-after-no-server");
             this.login();
             var result = $("#nick").val();
             if (result && fancyCount2(result) > 15) {

@@ -462,7 +462,7 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     // without calling paccMainForget() to wipe p1:'guest'; switching back to Automatic invokes FB.getLoginStatus and logs in.
     const pBoot = page({
         fb: 'before',
-        stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'https://example.com/p.png' } },
+        stored: { loginIntent: '1', context: 'facebook', userInfo: { picture: 'https://example.com/p.png', socialId: 'f:42' } },
         pacc: { v: 1, p1: 'guest', b: { '2': { k: 'acc', id: 'g:b' } } }
     });
     const bootGuestHello = hello(pBoot);
@@ -477,18 +477,27 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     let bootP1Mode: 'auto' | 'guest' = 'guest';
     pBoot.s['lmMbPaccMainMode'] = () => bootP1Mode;
     pBoot.s['lmMbPaccMainReset'] = () => { bootP1Mode = 'auto'; };
+    const savedDuringGuest = call(pBoot, 'lmMbPaccMainSavedId') === 'f:42';
     bootP1Mode = 'auto';
     pBootLm['play'] = true;
     const deferredAlive = call(pBoot, 'lmMbPaccMainApply', false) === false && pBoot.fb.statuses.length === 0;
     pBootLm['play'] = false;
+    let recovered = 0;
+    Object.assign(pBootLm, { _lmConnState: 'gave-up', clientKey: 0, isSocketOpen: () => false,
+        _lmReopenLost: () => { recovered++; pBootLm['_lmConnState'] = 'connecting'; } });
+    const recoveryMaster = pBoot.m() as MasterView & { setNick(): boolean };
+    const recoveryHeld = recoveryMaster.setNick() === false && recovered === 1 && pBoot.fb.statuses.length === 0;
+    Object.assign(pBootLm, { _connectSeq: 2, _lmConnState: 'live', clientKey: 1, isSocketOpen: () => true });
     const deferredPlay = call(pBoot, 'lmMbPaccMainApply', true) === true;
+    check('#290 R3-01: an Automatic preference cannot block normal Play recovery of a gave-up socket',
+        recoveryHeld && call(pBoot, 'lmMbPaccMainState') === 'connecting');
     const askedAuto = pBoot.fb.statuses.length === 1;
     const noDuplicate = call(pBoot, 'lmMbPaccMainApply', true) === true && pBoot.fb.statuses.length === 1;
     if (askedAuto) pBoot.fb.statuses[0]!.cb({ status: 'connected', authResponse: { accessToken: 'fb-boot-restored', userID: '42', expiresIn: 3600 } });
     const bootRestoredTok = (pBoot.m() as MasterView).accessToken;
     check('#290 boot reload guard: persisted p1 guest skips earlyRestore and startup SDK login without wiping guest choice, and Automatic restores via provider',
         bootGuestHello !== '1' && bootStatuses === 0 && /"p1":"guest"/.test(bootGuestPacc) &&
-        deferredAlive && deferredPlay && askedAuto && noDuplicate && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1' &&
+        savedDuringGuest && deferredAlive && deferredPlay && askedAuto && noDuplicate && bootRestoredTok === 'fb-boot-restored' && hello(pBoot) === '1' &&
         call(pBoot, 'lmMbPaccMainApply', true) === false,
         JSON.stringify({ bootGuestHello, bootStatuses, bootGuestPacc, deferredAlive, deferredPlay, askedAuto, noDuplicate, bootRestoredTok }));
     // A persisted Agar.io Guest choice must not suppress the native EL login path.
@@ -508,6 +517,45 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     nativeMaster.login();
     check('#290 R2-01: Agar.io Guest never suppresses native EL login, but still suppresses main token sends on Agar.io',
         pBoot.sent.includes('native-google') && pBoot.sent.length === sentBeforeReturn && guestApply === 1);
+
+    // Independent returning-player fixtures, using only the stub provider.
+    const restoring = (readyFb: boolean) => {
+        const q = page({ fb: readyFb ? 'before' : 'none',
+            stored: { loginIntent: '1', context: 'facebook', userInfo: { socialId: 'f:42' } },
+            pacc: { v: 1, p1: 'guest', b: {} } });
+        const cl = q.s['legendmod'] as Record<string, unknown>;
+        Object.assign(cl, { ws, socket: { readyState: 1 }, _connectSeq: 1, _lmConnState: 'live',
+            clientKey: 1, play: false, loginConfirmed: false, isSocketOpen: () => true });
+        q.s['core'] = { connect() {} };
+        q.s['_clearAccountDomainRuntime'] = () => {};
+        q.s['lmMbProfileIdx'] = () => 0;
+        q.s['lmMbPaccGet'] = () => null;
+        q.s['lmMbPaccMainMode'] = () => 'auto';
+        q.s['lmMbPaccMainReset'] = () => {};
+        call(q, 'lmMbPaccMainApply', false);
+        return { q, cl };
+    };
+    const old = restoring(true);
+    Object.assign(old.cl, { serverType: 'expandingland', isLegendWorld: true, _connectSeq: 2 });
+    old.q.fb.statuses[0]!.cb(ok('stale-agar'));
+    const staleDropped = !old.q.m().accessToken;
+    const late = restoring(false);
+    Object.assign(late.cl, { serverType: 'expandingland', isLegendWorld: true, _connectSeq: 2 });
+    late.q.s['FB'] = late.q.fb;
+    call(late.q, 'fbAsyncInit');
+    const nativeAsked = late.q.fb.statuses.length === 1;
+    if (nativeAsked) late.q.fb.statuses[0]!.cb(ok('native-fb'));
+    check('#290 R3-02: stale Agar.io provider response is rejected; native EL startup is not held by Agar.io restoration',
+        staleDropped && nativeAsked && late.q.m().accessToken === 'native-fb');
+
+    const mismatch = restoring(true);
+    const pendingState = call(mismatch.q, 'lmMbPaccMainState') === 'connecting';
+    mismatch.q.fb.statuses[0]!.cb({ status: 'connected', authResponse: { accessToken: 'different-account', userID: '99', expiresIn: 3600 } });
+    const refusedDifferent = !mismatch.q.m().accessToken && call(mismatch.q, 'lmMbPaccMainState') === 'reauth' &&
+        call(mismatch.q, 'lmMbPaccMainSavedId') === 'f:42';
+    mismatch.q.s['lmMbPaccMainMode'] = () => 'guest';
+    check('#290 R3-04: known restore failure is red/reauth, pending is connecting, Guest hides stale failure; saved main identity is not silently replaced',
+        pendingState && refusedDifferent && call(mismatch.q, 'lmMbPaccMainState') === null);
 
 }
 

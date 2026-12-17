@@ -77,13 +77,15 @@
             self.getStorage();
             if ("1" === options.loginIntent && "facebook" === options.context && paccMainImplicitAllowed()) {
                 var statusAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                var statusAgar = paccMainIsAgar();
                 self.FB.getLoginStatus(/** @param {LmFbLoginStatus | null | undefined} res */ function(res: LmFbLoginStatus | null | undefined) {
                     var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                    if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context || !paccMainImplicitAllowed()) {
+                    if (liveAuthGen !== statusAuthGen || "1" !== options.loginIntent || "facebook" !== options.context || !paccMainImplicitAllowed(statusAgar)) {
                         console.log("[Master] Facebook login status at load dropped: a newer login or a logout came first");
                         return;
                     }
                     if (res && res.status === "connected") {
+                        if (!paccMainRestoreMatches('facebook', res.authResponse?.userID || '')) return;
                         init(res, false, null, statusAuthGen);
                     } else {
                         /* Not connected (unknown, not_authorized: third-party cookies blocked, or the
@@ -97,6 +99,7 @@
                         }
                         if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                         paccMainRestoreFailed();
+                        paccMainMarkFailed();
                     }
                 });
             }
@@ -201,6 +204,7 @@
 					/* saved only now, with a token (clear() saves nothing before the popup answers) */
 					options.loginIntent = "1";
 					options.context = "facebook";
+                    paccMainRememberId('facebook', response.authResponse.userID || '');
 					self.updateStorage();
 					paccMainForget();
 					master.doLoginWithFB(accessToken, response.authResponse.expiresIn, response.authResponse.userID);
@@ -256,6 +260,7 @@
     function _lmLoginSdkMissing(provider: "facebook" | "google") {
         if (_lmSdkMissingShown[provider] || options.loginIntent !== "1" || options.context !== provider || window.loggedIn) return;
         _lmSdkMissingShown[provider] = true;
+        paccMainMarkFailed();
         $("#helloContainer").attr("data-logged-in", "0");
         if (window.toastr) toastr.warning(provider === "facebook"
             ? _lmMT("misc.login.fbBlocked", "Facebook login is blocked in your browser. Please check your extensions (ad/tracker blockers) and try again.")
@@ -354,6 +359,7 @@
         var gisAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         var gisMultiGen = gisAttemptGen;
         var startupPromptGen = gisAttemptGen;
+        var startupPromptAgar = paccMainIsAgar();
         /* the startup silent sign-in of a returning Google player (s.onload) waits for its answer, at most
          * STARTUP_WAIT_MS: a saved multibox account's refresh does not ask meanwhile (_lmGisRefresh: not asked).
          * Its One Tap set up again for that account took the startup credential (onCredential: the waiting
@@ -485,7 +491,9 @@
                 return;
             }
             if (asked && gisAttemptGen !== liveAuthGen) return;
-            if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google" || !paccMainImplicitAllowed())) return;
+            if (!asked && (startupPromptGen !== liveAuthGen || options.loginIntent !== "1" || options.context !== "google" || !paccMainImplicitAllowed(startupPromptAgar))) return;
+            var profile = _lmDecodeJwtPayload(idToken) as LmGoogleIdProfile | null;
+            if (!asked && !paccMainRestoreMatches('google', profile?.sub || '')) return;
             if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
                 if (!window.loggedIn) $("#helloContainer").attr("data-logged-in", "0");
                 if (fallbackBox) fallbackBox.style.display = "none";
@@ -496,12 +504,12 @@
             else gisAttemptGen = self._lmAuthGen = liveAuthGen + 1;
             options.loginIntent = "1";
             options.context = "google";
+            paccMainRememberId('google', profile?.sub || '');
             paccMainForget();
             master.doLoginWithGPlus(idToken);
-            var profile = _lmDecodeJwtPayload(idToken) || {};
-            if ((profile as LmGoogleIdProfile).picture) options.userInfo.picture = (profile as {picture: string}).picture;
+            if (profile?.picture) options.userInfo.picture = profile.picture;
             self.updateStorage();
-            _lmApplyGoogleProfile(profile as LmGoogleIdProfile);
+            _lmApplyGoogleProfile(profile);
             $("#helloContainer").attr("data-logged-in", "1");
             $("#login-facebook").attr("class", "menu-bar-button");
             $("#login-google").attr("class", "menu-bar-button barf");
@@ -651,14 +659,16 @@
                 var startGisPrompt = function () {
                     if ("1" !== options.loginIntent || options.context !== "google" || !paccMainImplicitAllowed()) return;
                     startupPromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    startupPromptAgar = paccMainIsAgar();
                     /* silent sign-in not possible (cool-down, blocked cookies) or no answer in STARTUP_WAIT_MS:
                      * the saved profile shown at load would look logged in while playing as guest (a late
                      * credential still logs in and shows it again) */
                     var startupNoLogin = function () {
                         var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                        if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google" || !paccMainImplicitAllowed()) return;
+                        if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google" || !paccMainImplicitAllowed(startupPromptAgar)) return;
                         if (window.loggedIn || pendingRefresh) return;
                         paccMainRestoreFailed();
+                        paccMainMarkFailed();
                         $("#helloContainer").attr("data-logged-in", "0");
                         toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
                     };
@@ -734,6 +744,7 @@
                         : (self._lmAuthGen = (self._lmAuthGen || 0) + 1);
                     /* transform() needs the Google context before the popup answers; a cancelled
                      * or failed sign-in puts the previous provider back (Facebook auto-login) */
+                    gapiAttemptAgar = paccMainIsAgar();
                     gapiPrevLogin = { loginIntent: options.loginIntent, context: options.context };
                     options.loginIntent = "1";
                     options.context = "google";
@@ -798,6 +809,7 @@
 
     function get() {
         gapiAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        gapiAttemptAgar = paccMainIsAgar();
         (api as LmGapiAuthView).currentUser.get();
         if ("1" === options.loginIntent && options.context === "google" && paccMainImplicitAllowed() && !(api as LmGapiAuthView).isSignedIn.get()) {
             /* refused (Chrome's FedCM switched off for the site, a blocked popup, no Google session): the saved login
@@ -823,6 +835,7 @@
         if (_lmGapiNoLoginShown || _lmSdkMissingShown.google || liveGen !== gen || options.loginIntent !== "1" || options.context !== "google") return;
         if (typeof master !== "undefined" && master && master.context === "google" && master.accessToken) return;
         paccMainRestoreFailed();
+        paccMainMarkFailed();
         _lmGapiNoLoginShown = true;
         $("#helloContainer").attr("data-logged-in", "0");
         if (window.toastr) toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
@@ -832,13 +845,14 @@
     /** @type {LmMbLoginReq | null} */
     var gapiMultiReq: LmMbLoginReq | null = null;
     var gapiAttemptGen = 0;
+    var gapiAttemptAgar = paccMainIsAgar();
     var gapiMultiGen = 0;
     /** @type {{ loginIntent: string, context: string | null } | null} */
     var gapiPrevLogin: { loginIntent: string, context: string | null } | null = null;
     /** @param {LmGapiUser | null | undefined} event */
     function transform(event: LmGapiUser | null | undefined) {
         if (event && api && api.isSignedIn.get() && (gapiMultiReq || ("1" === options.loginIntent && options.context === "google"))) {
-            if (!gapiMultiReq && !gapiPrevLogin && !paccMainImplicitAllowed()) return;
+            if (!gapiMultiReq && (gapiAttemptAgar !== paccMainIsAgar() || (!gapiPrevLogin && !paccMainImplicitAllowed(gapiAttemptAgar)))) return;
 			var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
 			if (gapiMultiReq){
 				/* the token goes only to the unit and request of that click (lmMbLoginDone);
@@ -858,6 +872,8 @@
 			else{
 				if (gapiAttemptGen !== liveAuthGen) return;
 				var idToken = event.getAuthResponse().id_token;
+                var profile = _lmDecodeJwtPayload(idToken) as LmGoogleIdProfile | null;
+                if (!gapiPrevLogin && !paccMainRestoreMatches('google', profile?.sub || '')) return;
                 if (typeof lmMbAccMainAllowed === 'function' && !lmMbAccMainAllowed('google', idToken)) {
                     if (gapiPrevLogin) {
                         options.loginIntent = gapiPrevLogin.loginIntent;
@@ -870,6 +886,8 @@
                 }
 				gapiPrevLogin = null;
 				var attrVal = event.getBasicProfile().getImageUrl();
+                paccMainRememberId('google', profile?.sub || '');
+                self.updateStorage();
 				paccMainForget();
 				master.doLoginWithGPlus(idToken);
 				if (attrVal) {
@@ -915,21 +933,57 @@
     // A Guest reload has no in-memory credential. Keep the explicit Auto intent
     // until a safe boundary, then allow one bounded provider restoration.
     var paccMainRestoreWanted = false;
-    var paccMainRestore: { target: LmConnection; ws: string; gen: number; auth: number; deadline: number } | null = null;
+    var paccMainRestore: { target: LmConnection; ws: string; gen: number; auth: number; deadline: number; id: string } | null = null;
+    var paccMainFailureGen = -1;
+    // Use the existing saved main-login record. This ID is only an account
+    // reservation, never a credential or proof of a server login.
+    function paccMainRememberId(provider: 'google' | 'facebook', id: string): void {
+        options.userInfo['socialId'] = id && id.length <= 198 ? (provider === 'google' ? 'g:' : 'f:') + id : '';
+    }
+    function paccMainSavedId(): string {
+        if (paccMainBase) return paccMainBase.id;
+        if (options.loginIntent !== '1' || !options.userInfo) return '';
+        var id = options.userInfo['socialId'], prefix = options.context === 'google' ? 'g:' : options.context === 'facebook' ? 'f:' : '';
+        return prefix && typeof id === 'string' && id.length > 2 && id.length <= 200 && id.indexOf(prefix) === 0 ? id : '';
+    }
+    self.lmMbPaccMainSavedId = paccMainSavedId;
+    function paccMainRestoreMatches(provider: 'google' | 'facebook', id: string): boolean {
+        if (!paccMainRestoreCurrent() || !paccMainRestore!.id) return true;
+        if (paccMainRestore!.id === (provider === 'google' ? 'g:' : 'f:') + id) return true;
+        paccMainRestoreFailed();
+        return false;
+    }
+    function paccMainMarkFailed(): void {
+        if (!paccMainIsAgar() || paccMainIsGuest()) return;
+        paccMainFailureGen = master.authGeneration || 0;
+        if (typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
+    }
+    self.lmMbPaccMainState = function (): 'connecting' | 'reauth' | null {
+        if (!paccMainIsAgar() || paccMainIsGuest()) return null;
+        if (paccMainRestoreCurrent()) return 'connecting';
+        if (paccMainFailureGen === (master.authGeneration || 0) ||
+            (paccMainRestore && paccMainRestore.auth === (master.authGeneration || 0) && paccMainRestore.deadline <= Date.now())) return 'reauth';
+        return null;
+    };
     function paccMainRestoreCurrent(): boolean {
         var r = paccMainRestore, lm = window.legendmod;
         return !!r && r.deadline > Date.now() && lm === r.target && paccMainIsAgar() &&
             !paccMainIsGuest() && !lm.play && lm.ws === r.ws && (lm._connectSeq || 0) === r.gen &&
             (master.authGeneration || 0) === r.auth;
     }
-    function paccMainImplicitAllowed(): boolean {
+    function paccMainImplicitAllowed(agar = paccMainIsAgar()): boolean {
+        // The request's own realm must still be current. A native EL request
+        // does not inherit an obsolete Agar.io restoration hold.
+        if (agar !== paccMainIsAgar()) return false;
+        if (!agar) return true;
         if (paccMainIsGuest()) return false;
         if (paccMainRestore) return paccMainRestoreCurrent();
-        return !paccMainIsAgar() || !paccMainRestoreWanted;
+        return !paccMainRestoreWanted;
     }
     function paccMainRestoreFailed(): void {
         if (!paccMainRestoreCurrent()) return;
         paccMainRestore!.deadline = 0;
+        paccMainMarkFailed();
         if (window.toastr) toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
     }
     var paccMainChanging = false;
@@ -952,6 +1006,7 @@
         paccMainBlockedPlay = false;
         paccMainRestoreWanted = false;
         paccMainRestore = null;
+        paccMainFailureGen = -1;
         if (paccMainIsAgar() && typeof window.lmMbPaccMainReset === 'function') window.lmMbPaccMainReset();
     }
     // Removing a saved account must not resurrect its earlier Auto snapshot. The current
@@ -1022,7 +1077,16 @@
         var p1Mode = typeof window.lmMbPaccMainMode === 'function' ? window.lmMbPaccMainMode() : 'auto';
         if (!fromPlay && p1Mode === 'auto' && paccMainBase === undefined && !master.accessToken &&
             options.loginIntent === '1' && options.context && !paccMainRestoreCurrent()) paccMainRestoreWanted = true;
-        if (p1Mode === 'guest' && paccMainRestore) {
+        if (p1Mode === 'guest') {
+            paccMainFailureGen = -1;
+            if (paccMainRestore) {
+                paccMainRestore.deadline = 0;
+                paccMainRestoreWanted = true;
+            }
+        } else if (paccMainRestore && paccMainRestore.deadline > 0 &&
+            (paccMainRestore.target !== lm || paccMainRestore.gen !== (lm._connectSeq || 0) || paccMainRestore.ws !== lm.ws)) {
+            // The old answer cannot apply to the new socket. Retry at the next
+            // safe Play boundary rather than treating a realm switch as failure.
             paccMainRestore.deadline = 0;
             paccMainRestoreWanted = true;
         }
@@ -1053,6 +1117,7 @@
             if (!paccMainRestoreWanted) {
                 if (fromPlay && paccMainRestore && paccMainRestore.deadline !== 0) {
                     paccMainRestore.deadline = 0;
+                    paccMainMarkFailed();
                     if (window.toastr) toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
                     paccMainBlockedPlay = true;
                     return true;
@@ -1070,13 +1135,15 @@
             // A new explicit main login intent invalidates older startup callbacks.
             master.authGeneration = (master.authGeneration || 0) + 1;
             paccMainRestore = { target: lm, ws: lm.ws, gen: lm._connectSeq || 0,
-                auth: master.authGeneration, deadline: Date.now() + 15000 };
+                auth: master.authGeneration, deadline: Date.now() + 15000, id: paccMainSavedId() };
+            paccMainFailureGen = -1;
             if (options.context === 'facebook') login();
             else if (options.context === 'google') {
                 if (_lmUseGis()) { if (_lmGisStartupPrompt) _lmGisStartupPrompt(); }
                 else if (api && typeof api.isSignedIn?.get === 'function') {
                     if (api.isSignedIn.get()) {
                         gapiAttemptGen = master.authGeneration;
+                        gapiAttemptAgar = paccMainIsAgar();
                         transform(api.currentUser.get() as LmGapiUser);
                     } else get();
                 }
@@ -1343,7 +1410,7 @@
         /* the in-memory copy would be written back by the next updateStorage() */
         options.loginIntent = "0";
         options.context = null;
-        if (options.userInfo) options.userInfo.picture = "";
+        if (options.userInfo) { options.userInfo.picture = ""; options.userInfo['socialId'] = ""; }
         $("#helloContainer").attr("data-logged-in", "0");
 		$('.progress-bar-star3').text(0);
 		$('.progress-bar-star2').text(0);

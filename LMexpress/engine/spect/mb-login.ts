@@ -257,7 +257,8 @@ function lmMbAccUser(a: LmMbAccount | null, unit?: Spect | null): string {
     if (!a) return '';
     if (a.id === lmMbAccMainSentId() || (typeof window.lmMbPaccMainRetiringId === 'function' && a.id === window.lmMbPaccMainRetiringId())) return 'P1';
     // A next-login preference never overrides a secondary's existing reservation.
-    return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ? 'P1' : '');
+    return lmMbAccSecondaryUser(a.id, unit) || (a.id === lmMbAccMainId() ||
+        (typeof window.lmMbPaccMainSavedId === 'function' && a.id === window.lmMbPaccMainSavedId()) ? 'P1' : '');
 }
 function lmMbAccSecondaryUser(id: string, unit?: Spect | null): string {
     if (!id) return '';
@@ -1244,8 +1245,12 @@ function lmMbPaccRemap(before: readonly LmPlayerProfile[], after: readonly LmPla
         if (!lmMbPaccStore()) {
             var reset = false;
             try { localStorage.removeItem(LM_MB_PACC_KEY); reset = true; } catch (e) { reset = false; }
-            if (reset) Object.keys(all).forEach(function (k) { delete all[k]; });
-            else lmMbPaccDetach();
+            if (reset) {
+                Object.keys(all).forEach(function (k) { delete all[k]; });
+                // Remove obsolete bindings even if storage is failing, but keep
+                // the independent P1 choice in a compact record when possible.
+                if (_lmMbPaccP1Guest && !lmMbPaccStore()) lmMbAccToast('warning', lmT('game2.pacc.notSaved'));
+            } else lmMbPaccDetach();
             lmMbAccToast('warning', lmT(reset ? 'game2.pacc.remapReset' : 'game2.pacc.remapFailed'));
         }
     }
@@ -1576,7 +1581,10 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
             v.provider = lm!._lmAuthSentSeq === (lm!._connectSeq || 0) ? lm!._lmAuthAccountProvider || '' : '';
             v.acc = sentId ? lmMbAccById(sentId) : null;
             v.anon = !v.acc && !sentId;
-        } else v.state = v.provider ? 'inactive' : 'guest';
+        } else {
+            var mainState = !_lmMbPaccP1Guest && typeof window.lmMbPaccMainState === 'function' ? window.lmMbPaccMainState() : null;
+            v.state = mainState || (v.provider ? 'inactive' : 'guest');
+        }
         v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);
         return v;
     }

@@ -9801,6 +9801,28 @@ if (groups.on()) {
             noGuest.fn<Fn<[], string>>('lmMbPaccMainMode')() === 'auto';
         check('#290 R2-04: failed setItem/removeItem rolls back P1 choice rather than applying or reporting it as saved',
             failedSet && failedRemove && failedGuest);
+        const remapGuest = scene([acc('a', 1)], guestRecord, Object.assign({}, p1));
+        const rs = remapGuest.ctx['localStorage'] as { setItem(k: string, v: string): void };
+        const realSet = rs.setItem.bind(rs);
+        let writeAttempts = 0;
+        rs.setItem = (k, v) => {
+            if (k === 'lmMbProfileAcc' && ++writeAttempts === 1) throw new Error('quota');
+            realSet(k, v);
+        };
+        remapGuest.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, false);
+        const compactGuest = JSON.parse(remapGuest.store['lmMbProfileAcc'] || '{}');
+        const restoredGuest = scene([], null, Object.assign({}, p1), {}, remapGuest.store);
+        check('#290 R3-03: exceptional remap drops stale bindings and persists compact Guest preference when storage recovers',
+            writeAttempts === 2 && compactGuest.p1 === 'guest' && Object.keys(compactGuest.b || {}).length === 0 &&
+            restoredGuest.fn<Fn<[], string>>('lmMbPaccMainMode')() === 'guest');
+        const reserved = scene([acc('a', 1)], { v: 1, p1: 'guest', b: {} }, {});
+        reserved.ctx['lmMbPaccMainSavedId'] = () => 'g:a';
+        const ra = reserved.fn<Fn<[string], unknown>>('lmMbAccById')('g:a');
+        const ru = reserved.fn<Fn<[unknown], string>>('lmMbAccUser');
+        const reservedWhileGuest = ru(ra) === 'P1';
+        reserved.ctx['lmMbPaccMainSavedId'] = () => '';
+        check('#290: a known saved main identity remains reserved during Guest; releasing main preference makes it available',
+            reservedWhileGuest && ru(ra) === '');
         const dropAll = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 0, false);
         const okStep = !!keepHidden && keepHidden.key === 'lmMbProfileAcc' && keepHidden.prev === JSON.stringify(b8) && keepHidden.next === JSON.stringify({ v: 1, b: { '12': { k: 'acc', id: 'g:a' } } }) &&
             !!dropAll && dropAll.key === 'lmMbProfileAcc' && dropAll.next === null && f1.store['lmMbProfileAcc'] === JSON.stringify(b8);
@@ -10030,8 +10052,8 @@ if (groups.on()) {
         const badgeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8');
         const uiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
         const okUi = /lmMbPaccNeedsClick\(v\)\)\s*parts\.push\(L\('game2\.pacc\.reauthTip'/.test(badgeSrc) &&
-            /lmMbPaccNeedsClick\(v0\) && typeof lmMbAccAdd === 'function' && v0\.wantProvider\)\s*lmMbAccAdd\(v0\.wantProvider, v0\.wantId\)/.test(uiSrc);
-        check('owner report 2026-12-15: a bound saved account signs in on its own: Google not asked yet (loading, busy) is asked again within the 20 s bound and signs in, never asked: no 10 min wait and the 5 min check resumes it; a refusal by Google: the badge says one click signs in (the click calls it), retried on its own after the wait; none offered on Expanding Land',
+            !/lmMbAccAdd\(v0\.wantProvider, v0\.wantId\)/.test(uiSrc);
+        check('owner report 2026-12-15 / #290: a bound saved account retries silent login within its existing bound, resumes after the wait, and exposes reauth guidance without starting sign-in when its menu opens; none offered on Expanding Land',
             okA && okB && heldC && waitC && againC && elC && okUi,
             JSON.stringify({ okA, calls, sentA: ua.sent, holdA: ua._lmPaccHold, okB, callsB, heldB, resumedB: ub.resumed, heldC, failAtC, waitC, againC, elC, okUi }));
 
@@ -10677,6 +10699,17 @@ if (groups.on()) {
     mView = { slot: 1, policy: 'auto', state: 'signedIn', provider: 'google', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
     const p1Btns = openMenu(0), p1Texts = p1Btns.map((b) => String(b.text()));
     if (p1Btns[1]?.handlers['click']?.[0]) p1Btns[1].handlers['click'][0]({ preventDefault() {}, stopPropagation() {} });
+    mView = { slot: 1, policy: 'auto', state: 'reauth', provider: 'google', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+    const p1FailedBtns = openMenu(0);
+    check('#290 R3-04: P1 Automatic known failure is red and Guest remains grey',
+        p1FailedBtns[0]?.cls.includes('lm-pacc-bad') && p1FailedBtns[1]?.cls.includes('lm-pacc-off'));
+    // Merely opening an expired secondary account menu must not start provider authentication.
+    menuCtx['lmMbPaccNeedsClick'] = () => true;
+    mView = { slot: 2, policy: 'acc', state: 'reauth', pending: false, anon: false, unit: { connectionGeneration: 1 }, wantId: 'g:free2', wantProvider: 'google' };
+    const beforeOpen = addCalls.length;
+    openMenu(1);
+    check('#290: browsing an expired account menu does not start reauthentication', addCalls.length === beforeOpen);
+    menuCtx['lmMbPaccNeedsClick'] = () => false;
     mView = { slot: 2, policy: 'acc', state: 'held', held: 'inUse', pending: false, anon: false, unit: { connectionGeneration: 1 }, wantId: 'g:p1', wantProvider: 'google' };
     const p2Btns = openMenu(1), p2Texts = p2Btns.map((b) => String(b.text()));
     const p1BoundBtn = p2Btns.find((b) => String(b.text()).indexOf('P1Acc') >= 0);

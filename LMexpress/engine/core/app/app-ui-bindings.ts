@@ -337,8 +337,8 @@
                 /* owner report 2026-12-15: a "sign-in needed" badge (its account's silent sign-in refused or waiting)
                  * starts that account's own sign-in with this click (the provider's popup needs it); its menu opens
                  * too, every choice still there */
-                var v0 = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
-                if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v0) && typeof lmMbAccAdd === 'function' && v0.wantProvider) lmMbAccAdd(v0.wantProvider, v0.wantId);
+                // Opening the menu only inspects the profile. Reauthentication
+                // belongs to the explicit selection of its saved account below.
                 var L = function (k: string, a?: unknown[]): string { return String(lmT(k, a)); };
                 var nameOf = window.lmMbPaccName as (a: LmMbAccount | null, p: string) => string;
                 var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
@@ -414,8 +414,9 @@
                     if (v.slot === 1) {
                         /* #290: P1 / single player selector has only Automatic (Home HUD main login) and Guest, never secondary accounts or Add buttons.
                          * On Expanding Land, agar-auth.ts owns native Home HUD sign-in/logout (_lwAuth / opcode 207); show native Automatic without forcing Agar.io Guest switching. */
-                        var mainDot: 'ok' | 'off' = v.policy === 'auto' && v.state === 'signedIn' && !v.pending && !v.anon ? 'ok' : 'off';
-                        var mainStatus = v.policy === 'auto' && (v.state === 'signedIn' || v.state === 'connecting') ? (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state) : '';
+                        var mainDot: 'ok' | 'bad' | 'off' = v.policy === 'auto' && v.state === 'reauth' ? 'bad' :
+                            v.policy === 'auto' && v.state === 'signedIn' && !v.pending && !v.anon ? 'ok' : 'off';
+                        var mainStatus = v.policy === 'auto' && (v.state === 'signedIn' || v.state === 'connecting' || v.state === 'reauth') ? (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state) : '';
                         if (isEl) {
                             item(mainDot, v.provider, L('game2.pacc.auto'), mainStatus, true, function () { closeAccMenu(); });
                             line(L('game2.pacc.elGame'));

@@ -166,6 +166,8 @@ interface Window {
     lmMbPaccMainChanging?: () => boolean;
     lmMbPaccMainRefused?: () => boolean;
     lmMbPaccMainRetiringId?: () => string;
+    lmMbPaccMainSavedId?: () => string;
+    lmMbPaccMainState?: () => 'connecting' | 'reauth' | null;
     lmMbPaccMainRemoved?: (id: string) => void;
     lmMbPaccMainMode?: () => 'auto' | 'guest';
     lmMbPaccMainSet?: (mode: 'auto' | 'guest') => boolean;
