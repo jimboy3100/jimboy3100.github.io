@@ -110,7 +110,6 @@
         record: LmPlayerProfile | null;
         generation: number;
         life: number;
-        playing: boolean;
     }
     var sendOwner: SendOwner | null = null;
     // pagehide: no connection and no reconciler until pageshow
@@ -228,18 +227,20 @@
     }
     function captureOwner(): SendOwner | null {
         var conn = window.legendmod;
-        if (!conn) return null;
+        // Camera skins belong to a living controlled cell owner, not to
+        // a connected spectator or a player waiting to spawn.
+        if (!conn || conn.play !== true) return null;
         var idx = ownerProfile(conn);
-        return { conn: conn, profile: idx, record: ownerRecord(idx), generation: Number(conn._connectSeq) || 0, life: Number(conn._lmLife) || 0, playing: conn.play === true };
+        return { conn: conn, profile: idx, record: ownerRecord(idx), generation: Number(conn._connectSeq) || 0, life: Number(conn._lmLife) || 0 };
     }
     function ownerCurrent(owner: SendOwner | null = sendOwner): boolean {
         if (host) return true;
         var conn = window.legendmod;
-        if (!owner || !conn || owner.conn !== conn) return false;
+        if (!owner || !conn || owner.conn !== conn || conn.play !== true) return false;
         var idx = ownerProfile(conn);
         return idx === owner.profile && ownerRecord(idx) === owner.record &&
             (Number(conn._connectSeq) || 0) === owner.generation &&
-            (Number(conn._lmLife) || 0) === owner.life && (!owner.playing || conn.play === true);
+            (Number(conn._lmLife) || 0) === owner.life;
     }
 
     function joinedCurrent(): boolean {
@@ -905,7 +906,7 @@
         if (!host && window.multiboxPlayerEnabled) { warn(tr('lmx.cam.selectMain')); return; }
         var owner = host ? null : captureOwner();
         var scope = scopeOf(room);
-        if (!ownerCurrent(owner)) return;
+        if (!ownerCurrent(owner)) { warn(tr('lmx.cam.needServer')); return; }
         // Name the supported slot and bind consent to the state BEFORE the
         // dialog. A changed profile/session must require a new deliberate press.
         if (host ? !host.consent() : typeof window.confirm !== 'function' || !window.confirm('P1: ' + tr('lmx.cam.consent'))) return;

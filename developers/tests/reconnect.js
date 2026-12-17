@@ -16765,7 +16765,7 @@ groups.on() && (function teamRelayTransports() {
             lmMultiboxRingPlayer: (c) => c.slot,
             /* the player allowed direct voice connections: a clan tag room may go direct, the untagged room never */
             LM: { voice: { directAllowed: () => direct } },
-            legendmod: { _connectSeq: 1 },
+            legendmod: { _connectSeq: 1, play: true },
             /* the engine's hooks (world/ws-client.js connectStarted, ws-lifecycle.js connectionClosed) */
             _lmHooks: { on: (k, fn) => { const l = hookLs.get(k) || []; l.push(fn); hookLs.set(k, l); }, emit: (k, d) => { for (const fn of hookLs.get(k) || [])
                     fn(d); } },
@@ -17656,11 +17656,18 @@ groups.on() && (function teamRelayTransports() {
         await flush();
         check('#245 camera consent: secondary selection cannot start P1 capture', confirms === consentCount && gumCalls.length === consentGum && !cam.state().sending && !cam.state().starting &&
             toasts.slice(-5).every(t => t === 'lmx.cam.selectMain'));
+        ownerConn.play = false;
+        cam.toggle();
+        await flush();
+        check('#245 camera consent: connected spectator cannot request camera permission', confirms === consentCount && gumCalls.length === consentGum &&
+            !cam.state().sending && !cam.state().starting);
+        ownerConn.play = true;
         const genBeforeConsent = ownerConn._connectSeq;
         for (const change of [
             () => { assigned = 1; },
             () => { ownerConn._connectSeq++; },
             () => { ownerConn._lmLife++; },
+            () => { ownerConn.play = false; },
             () => { win['multiboxPlayerEnabled'] = 2; },
             () => { profileRecords[0] = { nick: 'Me2' }; }
         ]) {
@@ -17670,10 +17677,11 @@ groups.on() && (function teamRelayTransports() {
             assigned = 0;
             ownerConn._connectSeq = genBeforeConsent;
             ownerConn._lmLife = 10;
+            ownerConn.play = true;
             win['multiboxPlayerEnabled'] = null;
         }
         await flush();
-        check('#245 camera consent: owner changes during confirmation cancel before capture', gumCalls.length === consentGum && confirms === consentCount + 5 && !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn &&
+        check('#245 camera consent: owner changes during confirmation cancel before capture', gumCalls.length === consentGum && confirms === consentCount + 6 && !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn &&
             consentText.startsWith('P1: '));
         cam.toggle();
         await flush();
@@ -17704,6 +17712,19 @@ groups.on() && (function teamRelayTransports() {
         const replacedPending = !cam.state().sending && !cam.state().starting &&
             gumTracks[gumTracks.length - 1].readyState === 'ended';
         check('#245 camera owner: P1 profile reassignment and death stop capture, unchanged allocation keeps it, replacement retires pending permission', beforeReassign && sameOwner && reassigned && deathStops && replacedPending, JSON.stringify({ beforeReassign, sameOwner, reassigned, deathStops, replacedPending }));
+        // Loss of the living owner while the OS permission request is
+        // pending must stop a late track even before the next game tick.
+        holdGum = true;
+        cam.toggle();
+        await flush();
+        const pendingLife = cam.state().starting;
+        ownerConn.play = false;
+        held.shift()();
+        holdGum = false;
+        await flush();
+        check('#245 camera consent: permission granted after leaving play is stopped without publication', pendingLife && !cam.state().sending && !cam.state().starting &&
+            !cam.mesh.cameraOn && gumTracks[gumTracks.length - 1].readyState === 'ended');
+        ownerConn.play = true;
         // A relay rename cannot repurpose the same received track under
         // a different cell nickname, even if the old nickname returns.
         const identityPc = FakePc.all[FakePc.all.length - 1];
