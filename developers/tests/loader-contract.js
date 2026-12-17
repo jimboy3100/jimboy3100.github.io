@@ -4522,6 +4522,50 @@ function verifyOrderedRunnerPreload() {
         '<script src="https://cdn.example/b.js" crossorigin="anonymous" integrity="sha384-x" referrerpolicy="no-referrer"></script><script type="module" src="https://www.legendmod.ml/m.js"></script></body>', true);
     const cl = cors.log.filter((t) => t.tagName === 'LINK');
     assert.deepEqual(cl.map((l) => [l.href, l.crossOrigin, l.integrity, l.referrerPolicy]), [['https://cdn.example/b.js', 'anonymous', 'sha384-x', 'no-referrer']], 'a preload carries its script\'s crossorigin, integrity and referrer policy; no module preload');
+    const typedSteps = steps;
+    const voiceStep = typedSteps.find((s) => /\/modules\/voice\/voice-chat\.js$/.test(s.s || ''));
+    const postStep = typedSteps.find((s) => /\/modules\/boot\/post-boot\.js$/.test(s.s || ''));
+    assert.equal(voiceStep && voiceStep.k, 2, 'play.html: voice-chat.js is non-blocking (defer)');
+    assert.equal(voiceStep && voiceStep.df, 1, 'play.html: voice-chat.js keeps defer attribute');
+    assert.equal(postStep && postStep.k, 2, 'play.html: post-boot.js is non-blocking (defer)');
+    assert.equal(postStep && postStep.df, 1, 'play.html: post-boot.js keeps defer attribute');
+    /* Mixed [required, optional] batch in shared.ts advances after 4 s optional grace once required loads finish, never stalling past boot-screen's 30 s limit */
+    {
+        const graceOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/LMexpress.js"></script><script src="https://www.legendmod.ml/LMexpress/modules/voice/voice-chat.js" data-optional></script><script>window.__trailingRan=true;</script></body>');
+        const graceRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(graceOut)[1];
+        const reqAdded = [];
+        const inlineRan = [];
+        const parentG = { replaceChild(n) { if (n.src)
+                reqAdded.push(n);
+            else if (n.text)
+                inlineRan.push(n.text); } };
+        const markersG = [...graceOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
+            tagName: 'SCRIPT', parentNode: parentG, isConnected: true, textContent: m[2], getAttribute: (k) => (k === 'data-lmx-script' ? m[1] : null)
+        }));
+        const timersG = [];
+        let tid = 0;
+        const gCtx = {
+            document: { documentElement: { contains: () => true }, head: { appendChild() { } }, querySelectorAll: () => markersG,
+                createElement: () => {
+                    const ls = {};
+                    return { tagName: 'SCRIPT', setAttribute() { }, addEventListener(k, fn) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k) { (ls[k] || []).forEach((f) => f()); } };
+                }
+            },
+            setTimeout: (fn, ms) => { timersG.push({ fn, ms, cleared: false }); return ++tid; },
+            clearTimeout: (id) => { if (timersG[id - 1])
+                timersG[id - 1].cleared = true; }
+        };
+        gCtx['window'] = gCtx;
+        vm.runInNewContext(graceRunner, gCtx);
+        assert.ok(timersG.length === 1, 'initial batch timer scheduled');
+        assert.ok(timersG[0].ms <= 25000, 'batch timeout sits below boot-screen 30 s stall threshold (' + timersG[0].ms + ')');
+        reqAdded.find((t) => t.src === 'https://www.legendmod.ml/LMexpress/LMexpress.js').fire('load');
+        assert.equal(inlineRan.length, 0, 'trailing step waits briefly while optional script is in flight');
+        const timersAfter = timersG.slice();
+        assert.ok(timersAfter.length === 2 && timersAfter[1].ms === 4000, 'optional grace timer armed at 4000 ms once required script loaded');
+        timersAfter[1].fn();
+        assert.deepEqual(inlineRan, ['window.__trailingRan=true;'], 'trailing init script runs after optional grace without waiting 45 s');
+    }
     console.log('ok ordered runner (userscript, extension): ' + later.length + ' later-batch scripts preloaded after the first batch of ' + firstBatch.length + ', order and batches unchanged');
 }
 /* #233 (owner 2026-12-14): the userscript menu's "Check for updates" (the real functions of the hosted loader userscript-loader.js) reads
