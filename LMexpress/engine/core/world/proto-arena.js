@@ -210,10 +210,12 @@
              * 1 waiting, 2 starting, 3 initial, 4 countdown, 5 shrink. The existing banner
              * (visual-config.js) presents these phases; the main connection only. */
             try {
-                if (brp && this === window.legendmod) {
-                    LM.battleRoyalePhase = brp;
-                    console.log("[LM] Battle Royale Arena Phase updated:", brp);
-                    this._lmUiDocEvent('battleRoyalePhaseUpdate', brp);
+                if (this === window.legendmod) {
+                    /* #311: an absent phase must clear the existing banner as well as state. */
+                    var phase = brp || null;
+                    LM.battleRoyalePhase = phase;
+                    console.log("[LM] Battle Royale Arena Phase updated:", phase);
+                    this._lmUiDocEvent('battleRoyalePhaseUpdate', phase);
                 }
             }
             catch (brpErr) {

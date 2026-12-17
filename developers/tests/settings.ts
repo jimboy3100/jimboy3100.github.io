@@ -7772,6 +7772,33 @@ if (groups.on()) {
     check('#311: Battle Royale banner presents known phases only, no duplicate paint, danger styling only on shrink, clears on reset or wrong mode/server',
         phases && reused && neutral && unknown && reset && wrongMode && wrongServer && privateWorld,
         JSON.stringify({ phases, reused, neutral, unknown, reset, wrongMode, wrongServer, privateWorld }));
+    /* #311 R04: the protocol owner, not only direct UI events, must propagate an absent decoded phase. */
+    const arena = lm as typeof lm & {
+        battleRoyalePhase?: unknown;
+        _lmProtoArenaPhase(this: unknown, detail: unknown): void;
+        _lmUiDocEvent(name: string, detail: { phaseId: number } | null): void;
+    };
+    lm.isLegendWorld = false;
+    ctx['_lmMergeDescriptors'] = (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d));
+    arena._lmUiDocEvent = (_name, detail) => handler!({ detail });
+    vm.runInContext(_lmReadSource('LMexpress/engine/core/world/proto-arena.js'), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/vendor/protobuf.min.js'), ctx);
+    vm.runInContext(_lmReadSource('LMexpress/proto.decoder.js'), ctx);
+    const phaseType = (ctx['_lmProtoRoot'] as { lookupType(name: string): {
+        create(v: Record<string, unknown>): unknown;
+        encode(v: unknown): { finish(): Uint8Array };
+        decode(v: Uint8Array): { gameBattleRoyaleArenaPhaseField: unknown };
+    } }).lookupType('uncompressedData');
+    const decoded = (v: Record<string, unknown>) => phaseType.decode(phaseType.encode(phaseType.create(v)).finish()).gameBattleRoyaleArenaPhaseField;
+    const shrinking = decoded({ type: 68, gameBattleRoyaleArenaPhaseField: { phaseId: 5 } });
+    const missing = decoded({ type: 68 });
+    arena._lmProtoArenaPhase(shrinking);
+    const visibleBefore = banner.style['display'] === 'flex' && arena.battleRoyalePhase === shrinking;
+    arena._lmProtoArenaPhase.call({}, missing);
+    const secondaryUntouched = banner.style['display'] === 'flex' && arena.battleRoyalePhase === shrinking;
+    arena._lmProtoArenaPhase(missing);
+    check('#311 R04: actual decoded null phase clears main owner and banner; secondary cannot clear main',
+        missing === null && visibleBefore && secondaryUntouched && hidden() && arena.battleRoyalePhase === null);
 }
 
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
