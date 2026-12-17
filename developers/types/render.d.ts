@@ -1778,7 +1778,7 @@ interface DrawRender {
     _lmUpPremul: boolean;
     /* ---- render-pixi-land-pack.js: Expanding Land map material (border, grid, sectors) and food on
      * the PixiJS land meshes, the GPU food of every server, map debris ---- */
-    _lmGlslFood(sphere?: boolean): LmGlslPair;
+    _lmGlslFood(sphere?: boolean, physicalDepth?: boolean): LmGlslPair;
     /* the GLSL of the Expanding Land map material program (shared with the PixiJS land meshes) */
     _lmGlslElMap(): LmGlslPair;
     ensureLegendWorldMapMaterialWebGL(): boolean;

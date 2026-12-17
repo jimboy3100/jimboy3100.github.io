@@ -11,8 +11,10 @@
          * food stands still). Radii at most 2.5 device pixels stay flat, 2.5..5 ease into full sphere
          * lighting (no LOD pop). Expanding Land gives the same device-pixel scale with a negative
          * u_px: its original deformed-food coverage/pad remain unchanged. Classic source unchanged. */
-        _lmGlslFood(sphere?: boolean) {
+        _lmGlslFood(sphere?: boolean, physicalDepth?: boolean) {
             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
+            // Offline opaque-pellet witness only; Classic and normal 3D programs are unchanged.
+            var depth = function (s: string): string { return S && physicalDepth === true ? s : ''; };
             return {
                 vs: `#version 300 es
                     precision highp float;
@@ -32,7 +34,8 @@
                     uniform float u_px;
                     out vec2 v_unitPosition;
                     out vec4 v_color;
-                    out float v_rpx;
+                    out float v_rpx;${depth(`
+                    flat out vec2 v_foodDepth;`)}
                     void main() {
                         float quadRadius =
                             i_radius +
@@ -59,7 +62,8 @@
                             (quadRadius / i_radius);
                         v_rpx =
                             i_radius *
-                            u_px;
+                            u_px;${depth(`
+                        v_foodDepth = vec2(i_center.y - u_viewCenter.y, i_radius);`)}
                         v_color =
                             i_color;
                     }`,
@@ -67,7 +71,9 @@
                     precision highp float;
                     in vec2 v_unitPosition;
                     in vec4 v_color;
-                    in float v_rpx;
+                    in float v_rpx;${depth(`
+                    flat in vec2 v_foodDepth;
+                    uniform vec3 u_physicalDepth;`)}
                     out vec4 fragColor;${S ? this._lmGlsl3d() : ''}
                     void main() {
                         float distanceFromCenter =
@@ -108,7 +114,11 @@
                             0.001
                         ) {
                             discard;
-                        }
+                        }${depth(`
+                        // Same projected sphere surface and shared depth span as the cell pass.
+                        float centerDepth = v_foodDepth.x*u_physicalDepth.x + v_foodDepth.y*u_physicalDepth.y;
+                        float front = v_foodDepth.y*sqrt(max(0.0,1.0-dot(v_unitPosition,v_unitPosition)));
+                        gl_FragDepth = clamp(0.5-(centerDepth+front)*u_physicalDepth.z,0.0,1.0);`)}
 ${add(`                        vec3 lm3dRgb = v_color.rgb;
                         float lm3dRadiusPx = abs(v_rpx);
                         if (lm3dRadiusPx > 2.5) {
