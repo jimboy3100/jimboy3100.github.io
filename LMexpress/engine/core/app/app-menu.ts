@@ -101,13 +101,17 @@
                     }
                     if (_impRefused.length) toastr.warning(_lmG1tag('game1.tag.settings', 'game1.import.refusedAlone', [_lmG1e(_impRefused.join(', '))]), '', { timeOut: 15000, extendedTimeOut: 5000 });
                     if (committed !== null) {
+                        /* A partial input-box refresh must never let a later autosave
+                         * overwrite the already committed command choices. */
+                        hotkeysSetup._lmCommandsReadBlocked = true;
                         try {
-                            hotkeysSetup._lmCommandsReadBlocked = false;
                             this._lmImportCommandsLive(committed);
-                            this._lmImportDone([], []);
                         } catch (e) {
                             this._lmImportDone(['ogarioCommands'], ['ogarioCommands']);
+                            return;
                         }
+                        hotkeysSetup._lmCommandsReadBlocked = false;
+                        this._lmImportDone([], []);
                     }
                     return;
                 }

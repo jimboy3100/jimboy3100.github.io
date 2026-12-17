@@ -570,6 +570,10 @@
             this._lmSaveFailed = !this.saveHotkeys();
         },
         saveCommands() {
+            /* #301: a refused read or failed import UI refresh must not
+             * copy stale input boxes over the current live commands. */
+            if (this._lmCommandsReadBlocked || this._lmHotkeysLoadPending)
+                throw new Error('Chat command storage was not read');
             defineChatCommand();
             $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function () {
                 var element = $(this);
@@ -578,8 +582,6 @@
                     chatCommand[id] = element.val();
                 }
             });
-            if (this._lmCommandsReadBlocked || this._lmHotkeysLoadPending)
-                throw new Error('Chat command storage was not read');
             var _prevCmds = null, _nextCmds;
             if (typeof lmBagText === 'function') {
                 /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read

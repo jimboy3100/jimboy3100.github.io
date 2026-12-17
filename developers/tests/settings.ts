@@ -5355,6 +5355,20 @@ if (groups.on()) {
         J({peerDeletion, live:im.run('chatCommand.comm3'), row:meta(afterPeerImport).rows['commands.comm3']}));
     check('#301 command import preserves future local command keys without accepting imported unknown keys',
         JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}').comm51 === 'Future version');
+    /* A committed import must survive a failed input-box refresh and subsequent autosave. */
+    im.run("window._originalImportDollar=window.$; window.$=function(x){var r=_originalImportDollar(x);if(typeof x==='object'&&x.id==='comm0'){var val=r.val;r.val=function(v){if(arguments.length)throw Error('fixture input refresh failure');return val.call(r)}}return r}");
+    importCmd({ogarioCommands:{comm0:'Committed despite UI failure'}});
+    const uiFailed = im.snap(), uiFailureBytes = physical.getItem('lmStore');
+    const uiWarned = im.run("_testDone.some(function(d){return d[0].includes('ogarioCommands')&&d[1].includes('ogarioCommands')})") === true;
+    im.run("window.$=_originalImportDollar");
+    let uiSaveBlocked = false;
+    try { im.run("hotkeysSetup.saveCommands()"); } catch (e) { uiSaveBlocked = true; }
+    check('#301 failed command import UI refresh blocks stale autosave without rolling back committed values',
+        uiWarned && uiSaveBlocked && im.run('hotkeysSetup._lmCommandsReadBlocked') === true &&
+        physical.getItem('lmStore') === uiFailureBytes &&
+        meta(uiFailed).rows['commands.comm0']?.value === '"Committed despite UI failure"' &&
+        im.run('chatCommand.comm0') === 'Committed despite UI failure',
+        J({uiWarned, uiSaveBlocked, blocked:im.run('hotkeysSetup._lmCommandsReadBlocked'),live:im.run('chatCommand.comm0'),durable:JSON.parse(im.snap().sections['ogarioCommands'] || '{}').comm0}));
     const beforeLegendImport = physical.getItem('lmStore'), beforeLegendLanguage = physical.getItem('languagemod');
     im.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
     im.run("window.LegendJSON={legendSettings:{languagemod:'4',leadbtext:'Unconverted HUD'}}; LM.settings.saveLegendJSON()");
