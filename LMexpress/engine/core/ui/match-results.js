@@ -235,7 +235,7 @@
                 { icon: '🟢', k: 'cellsEaten', label: _lmTH('cellsEaten', ''), value: (u.normalCellsEaten || 0).toLocaleString() },
                 { icon: '🦠', k: 'virusesEaten', label: _lmTH('virusesEaten', ''), value: (u.virusesEaten || 0).toLocaleString() }
             ];
-            /* who ate me, when known (lmKillerShown: the death recap's rule while it records eats) */
+            /* who ate me, only when confirmed by the death evidence */
             var _lmK = this._lmKiller, _lmKS = lmKillerShown();
             if (_lmKS) {
                 var _lmKName = _lmKS.virus ? _lmTH('game2.virus', '') : (_lmKS.nick ? application.escapeHTML(_lmKS.nick) : _lmTH('game2.unnamedCell', ''));

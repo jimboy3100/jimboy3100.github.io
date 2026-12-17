@@ -10102,6 +10102,9 @@ groups.on() && (function followPassesToEater() {
         const local = !!exact?.finalEat && raw?.cellId === 21 && raw.nick === '' && watch(exact, raw);
         win._lmDROn = true;
         const recap = show(), recapAgrees = recap?.cellId === 21 && recap.nick === '' && watch(exact, recap);
+        eat.call(lm, 22, undefined, 11, victim, true, 78);
+        const unknownFinal = show() === null && !watch(lm._lmKiller, show());
+        eat.call(lm, 21, enemy, 11, victim, true, 78);
         lm._connectSeq++;
         const stale = !watch(exact, show());
         lm._connectSeq--;
@@ -10119,12 +10122,14 @@ groups.on() && (function followPassesToEater() {
         eat.call(lm, 21, { ...enemy, isPlayerCellMulti: true }, 11, victim, true, 78);
         const ownHidden = !lm._lmKiller && !watch(lm._lmKiller, show());
         lm._lmKiller = { nick: 'Server', mass: 150, virus: false, server: true, at: Date.now(), cellId: 31, seq: 3 };
+        const serverUnobserved = show()?.nick === 'Server' && !watch(lm._lmKiller, show());
+        lm._lmKiller = { ...lm._lmKiller, cellRef: enemy, coordRev: 0, x: 200, y: 300 };
         const server = watch(lm._lmKiller, show());
         lm._lmKiller = { nick: 'Virus', mass: 100, virus: true, server: true, at: Date.now(), cellId: 31, seq: 3 };
         const virus = !watch(lm._lmKiller, show());
         lm._lmKiller = { nick: 'Server', mass: 150, virus: false, server: true, at: Date.now(), seq: 3 };
         const missing = !watch(lm._lmKiller, show());
-        check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved', local && recapAgrees && stale && oldLife && pendingHidden && ownHidden && server && virus && missing, JSON.stringify({ local, recapAgrees, stale, oldLife, pendingHidden, ownHidden, server, virus, missing }));
+        check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved', local && recapAgrees && unknownFinal && stale && oldLife && pendingHidden && ownHidden && serverUnobserved && server && virus && missing, JSON.stringify({ local, recapAgrees, unknownFinal, stale, oldLife, pendingHidden, ownHidden, serverUnobserved, server, virus, missing }));
     }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
@@ -10138,6 +10143,9 @@ groups.on() && (function followPassesToEater() {
             sendSpectate() { }, sendFreeSpectate() { this.isFreeSpectate = true; }
         });
         put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
+        const unobservedRejected = !L._lmWatchKiller() && !L._lmSpecCell;
+        const actualK = { id: 21, nick: 'K', color: '#0f0', x: 0, y: 0, size: 100 };
+        Object.assign(L._lmKiller, { server: true, cellRef: actualK, coordRev: 0, x: 0, y: 0 });
         const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
         const initAt = L._lmSpecCell ? L._lmSpecCell.at : 0;
         const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
@@ -10156,8 +10164,12 @@ groups.on() && (function followPassesToEater() {
         L.cells = L.cells.filter(c => c.id !== 21);
         delete L.indexedCells[21];
         put(L, { id: 21, nick: '', targetNick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        const rejectedSameName = L._lmSpecCellPos()?.x === 0;
+        const observed = Object.assign(actualK, { x: 300, y: 200 });
+        L.indexedCells[21] = observed;
+        L.cells = [observed];
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
-        check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')', started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+        check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')', unobservedRejected && rejectedSameName && started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
     }
     {
         const L = Object.assign(mk(), { _lmKiller: null, isSpectateEnabled: true, sendSpectate() { return true; }, sendFreeSpectate() { return true; } });
@@ -10197,7 +10209,7 @@ groups.on() && (function followPassesToEater() {
             const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', win, () => 1, app, () => ({ is: () => true }));
             L = Object.assign(Object.create(proto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
-                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now(), server: true, cellRef: { id: 21 }, coordRev: 0, x: 0, y: 0 },
                 sendSpectate() { sends.push('1'); },
                 sendFreeSpectate() { sends.push('18@' + this._connectSeq); if (!freeOk)
                     return false; this.isFreeSpectate = true; return true; }
@@ -10230,7 +10242,7 @@ groups.on() && (function followPassesToEater() {
             curLm = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [icRep], indexedCells: { 50: icOrig },
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server: true, cellRef: icOrig, coordRev: 0, x: 400, y: 400 },
                 sendSpectate() { return true; }, sendFreeSpectate() { this.isFreeSpectate = true; return true; }
             });
             const repWk = curLm._lmWatchKiller();
@@ -10239,7 +10251,7 @@ groups.on() && (function followPassesToEater() {
             const worldRefuse = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _isWorldSpectating: true, _connectSeq: 1, cells: [], indexedCells: {},
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server: true, cellRef: icOrig, coordRev: 0, x: 400, y: 400 },
                 sendSpectate() { return false; }, sendFreeSpectate() { freeCalled++; return true; }
             });
             const wkWorldBlocked = worldRefuse._lmWatchKiller() === false && worldRefuse._lmSpecFree() === false && freeCalled === 0;

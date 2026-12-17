@@ -263,9 +263,9 @@
                     !(t.killerCanon && c._lmCanonId && c._lmCanonId !== t.killerCanon) &&
                     (!t.watchKiller || (!c.isPlayerCell && !c.isPlayerCellMulti &&
                         !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id)) &&
-                        (!t.killerCell || c === t.killerCell ||
+                        (c === t.killerCell ||
                             (!!t.killerCanon && c._lmCanonId === t.killerCanon) ||
-                            (!!t.killerCell._lmMbPosDup && !t.killerCell._lmMbAmb &&
+                            (!!t.killerCell && !!t.killerCell._lmMbPosDup && !t.killerCell._lmMbAmb &&
                                 t.killerCell._lmMbTwin === c && this._lmSpecGenOk(t.killerCell)))));
                 var acqCell = obsEligible(ic) && killerMatch(ic) ? ic : null;
                 // A proven drawn twin may have a different raw ID from the eating packet.
@@ -985,7 +985,9 @@
          * player of that nick was followed). */
         _lmWatchKiller() {
             const k = this._lmKiller;
-            if (!k || !k.cellId || k.virus || this.play || Date.now() < k.at || Date.now() - k.at >= 15000 ||
+            if (!k || !k.cellId || !k.cellRef || !(k.server || k.finalEat) || k.virus ||
+                k.coordRev !== (this._lmCoordRev || 0) || !Number.isFinite(k.x) || !Number.isFinite(k.y) ||
+                this.play || Date.now() < k.at || Date.now() - k.at >= 15000 ||
                 (k.seq !== undefined && k.seq !== (this._connectSeq || 0)) ||
                 (k.life !== undefined && k.life !== (this._lmLife || 0)))
                 return false;
@@ -1025,8 +1027,8 @@
                 !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(c, c.id)) &&
                 !(k.accId && (c.accID || c._garixAccountID || 0) && (c.accID || c._garixAccountID || 0) !== k.accId) &&
                 !(k.canonId && c._lmCanonId && c._lmCanonId !== k.canonId) &&
-                (!k.cellRef || c === k.cellRef || (!!k.canonId && c._lmCanonId === k.canonId) ||
-                    (!!k.cellRef._lmMbPosDup && !k.cellRef._lmMbAmb && k.cellRef._lmMbTwin === c && wkGenOk(k.cellRef)));
+                (c === k.cellRef || (!!k.canonId && c._lmCanonId === k.canonId) ||
+                    (!!k.cellRef && !!k.cellRef._lmMbPosDup && !k.cellRef._lmMbAmb && k.cellRef._lmMbTwin === c && wkGenOk(k.cellRef)));
             var icOk = wkValid(ic) && wkGenOk(ic) && wkMatch(ic) && (!ic0 || ic === ic0);
             var best = icOk && wkVisOk(ic) ? ic : null;
             if (!best && icOk && ic._lmCanonId) {
@@ -1067,7 +1069,7 @@
                 vx = best.x;
                 vy = best.y;
             }
-            else if (k.finalEat && !(k.coordRev === (this._lmCoordRev || 0) && Number.isFinite(k.x) && Number.isFinite(k.y)) && !icOk) {
+            else if (!(k.coordRev === (this._lmCoordRev || 0) && Number.isFinite(k.x) && Number.isFinite(k.y)) && !icOk) {
                 // A local eat with no usable position must not steer to the leader.
                 return false;
             }

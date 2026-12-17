@@ -492,6 +492,9 @@
                  * we can animate.
                  */
                 if (!victimID) {
+                    if ((this._playerCellIDSet?.has(victimRawID) || this.playerCellIDs?.includes(victimRawID)) &&
+                        this._lmKiller && !this._lmKiller.server)
+                        this._lmKiller.finalEat = false;
                     if (_lmLv)
                         _lmLv.eat(this, eaterRawID, eaterID, victimRawID, undefined);
                     if (this._lmOwnForgetId)
@@ -611,6 +614,10 @@
             /* not when the eater is one of mine: own cell (ownership set of this packet) or my
              * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
             /* (a server report from this death, lmKiller, is kept: the last remove packet can come after it) */
+            // A later own loss invalidates any earlier local final-eat candidate,
+            // even if this packet's eater is missing or is one of our own units.
+            if (_victimWasPlayer && this._lmKiller && !this._lmKiller.server)
+                this._lmKiller.finalEat = false;
             if (_victimWasPlayer && eaterID && !eaterID.removed && !eaterID.isFood && !eaterID.isEjected &&
                 !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && this.playerCells.indexOf(eaterID) === -1 &&
                 !(this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) &&
@@ -634,6 +641,7 @@
             if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server &&
                 reportedKiller.cellId === eaterRawID && reportedKiller.seq === _txSeq &&
                 reportedKiller.nick === (eaterID.targetNick ?? eaterID.nick ?? '') &&
+                !eaterID.removed && !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(eaterID, eaterRawID)) &&
                 !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && !eaterID.isVirus && !eaterID.isFood && !eaterID.isEjected) {
                 reportedKiller.x = eaterID.x;
                 reportedKiller.y = eaterID.y;
