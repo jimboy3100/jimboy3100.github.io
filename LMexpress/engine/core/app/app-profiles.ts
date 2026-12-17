@@ -320,7 +320,11 @@
                         }
                     }
                 }
-                plan.forEach(function (entry) {
+                var v2 = window.LM && window.LM.settings && window.LM.settings.syncV2SaveProfilePlan;
+                if (v2) {
+                    var explicit = !!tail && tail.some(entry => entry.key === 'ogarioSettings' && entry.raw !== entry.text);
+                    if (!v2(plan, explicit)) throw new Error('[LM] Versioned profile partition refused.');
+                } else plan.forEach(function (entry) {
                     if (tail && entry.raw === entry.text) return;
                     (window.lmStore || window.localStorage).setItem(entry.key, entry.text);
                     written.push(entry);

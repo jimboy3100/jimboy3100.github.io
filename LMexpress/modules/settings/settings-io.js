@@ -386,6 +386,15 @@
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined)
             return;
+        /* #301: the opt-in commands import cannot yet coordinate the Legend Mod
+         * pre-phase (including raw language). Refuse that section before any write. */
+        if (LM.settings?.syncV2ImportCommands) {
+            if (window.toastr) {
+                var G = window._lmG1tag;
+                toastr.warning(typeof G === 'function' ? G('game1.tag.settings', 'game1.import.refusedAlone', ['legendSettings']) : window._lmxT('game1.import.refusedAlone', ['legendSettings']));
+            }
+            return true;
+        }
         /* the part of an import still waiting for its main import (importTx): written again, its
          * backup held the values just imported and the language it brings was lost. The import
          * button's timer drops a transaction no main import took (settings-ui.js). */
@@ -768,6 +777,49 @@
             /* an entry from before the cell physics choice (#126): its old switch gives the choice */
             if (bag === 'ogarioSettings' && typeof lmCellPhysicsRollback === 'function')
                 lmCellPhysicsRollback(entry.diff, cur, del);
+            /* A legacy history entry describes the old choice, not a new alias
+             * mirror of the current canonical setting. Fold it before preview and commit. */
+            if (bag === 'ogarioSettings' && LM.settings?.syncV2CommitHistory) {
+                for (var pair of [['virMassShots', 'virMassType'], ['shortMass', 'massFormat']]) {
+                    var alias = pair[0], canonical = pair[1];
+                    if (!Object.prototype.hasOwnProperty.call(entry.diff, alias) || Object.prototype.hasOwnProperty.call(entry.diff, canonical))
+                        continue;
+                    var prior = entry.diff[alias][0];
+                    if (prior === null || prior === undefined) {
+                        delete cur[canonical];
+                        del[canonical] = true;
+                        continue;
+                    }
+                    var oldChoice = lmSchemaBoolean(prior);
+                    if (oldChoice !== undefined) {
+                        cur[canonical] = oldChoice ? 2 : 1;
+                        delete del[canonical];
+                    }
+                }
+                /* A partial legacy entry is a choice of its named member. Apply the same
+                 * coupled implications as the live owners before preview or projection. */
+                var changed = function (k) { return Object.prototype.hasOwnProperty.call(entry.diff, k); };
+                var choice = function (k) {
+                    return lmSchemaBoolean(cur[k]) ?? LM_SETTINGS_DEFAULTS[k];
+                };
+                var derived = function (k, value) { cur[k] = value; delete del[k]; };
+                if (changed('cursorTracking') || changed('bubbleCursorTracker')) {
+                    if (changed('cursorTracking') && !changed('bubbleCursorTracker') && !choice('cursorTracking')) {
+                        if (choice('bubbleCursorTracker'))
+                            derived('bubbleCursorTracker', false);
+                    }
+                    else if (choice('bubbleCursorTracker') && !choice('cursorTracking'))
+                        derived('cursorTracking', true);
+                }
+                if (changed('mergeTimer') || changed('mergeRings')) {
+                    if (changed('mergeRings') && !changed('mergeTimer') && choice('mergeRings')) {
+                        if (choice('mergeTimer'))
+                            derived('mergeTimer', false);
+                    }
+                    else if (choice('mergeTimer') && choice('mergeRings'))
+                        derived('mergeRings', false);
+                }
+            }
         }
         return { targets: targets, deletedByBag: deletedByBag };
     }
@@ -805,13 +857,41 @@
      * differs from the one it would get (a key taken back to its default shows the default; a
      * theme value fitted as the restore fits it). null when the entry is gone.
      * @param {string} id @returns {LmSettingsRollbackChange[] | null} */
-    function previewRollback(id) {
-        flushPendingEdits();
-        var list = readHistory();
+    function previewRollback(id, snap) {
+        if (!snap)
+            flushPendingEdits();
+        if (LM.settings?.syncV2CommitHistory && !snap) {
+            var latest = window.lmStore?.syncV2Snapshot();
+            if (!latest)
+                return null;
+            snap = latest;
+        }
+        var list = readHistory(snap ? snap.sections[HISTORY_KEY] ?? null : undefined);
         var idx = historyIndex(list, id);
         if (idx < 0)
             return null;
-        var plan = rollbackTargets(list, idx);
+        var sources;
+        if (snap) {
+            sources = Object.create(null);
+            try {
+                for (var i = 0; i <= idx; i++) {
+                    var sb = list[i].bag;
+                    if (sources[sb])
+                        continue;
+                    var parsed = JSON.parse(snap.sections[sb] ?? '{}');
+                    if (!isPlainRecord(parsed))
+                        return null;
+                    sources[sb] = snapshotHistBag(parsed);
+                }
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        var plan = rollbackTargets(list, idx, sources);
+        /* The versioned history owner cannot replace the profile partition. */
+        if (snap && plan.targets.ogarioSettings && sources?.ogarioSettings?.['profileNumber'] !== plan.targets.ogarioSettings['profileNumber'])
+            return null;
         /** @type {LmSettingsRollbackChange[]} */
         var out = [];
         for (var b = 0; b < HISTORY_BAGS.length; b++) {
@@ -819,7 +899,7 @@
             var tgt = plan.targets[bag];
             if (!tgt)
                 continue;
-            var cur = readStoredBag(bag);
+            var cur = sources ? sources[bag] : readStoredBag(bag);
             var del = plan.deletedByBag[bag] || {};
             var defs = bag === 'ogarioSettings' ? (typeof LM_SETTINGS_DEFAULTS !== 'undefined' ? LM_SETTINGS_DEFAULTS : null)
                 : bag === 'ogarioThemeSettings' ? (typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS : null) : null;
@@ -876,16 +956,24 @@
         }
         /* #276 A5-PERSIST-07: the restore the player confirmed, or none: another tab's change since (coalesced into
          * the same entry, or a newer entry) would be restored unseen; refused, the window shows the rows again */
+        var v2History = LM.settings?.syncV2CommitHistory;
+        var v2Snap = null;
+        if (v2History) {
+            flushPendingEdits();
+            v2Snap = window.lmStore?.syncV2Snapshot() ?? null;
+            if (!v2Snap)
+                return false;
+        }
         if (confirmed) {
-            var nowPlan = previewRollback(id);
+            var nowPlan = previewRollback(id, v2Snap ?? undefined);
             if (!nowPlan || JSON.stringify(nowPlan) !== JSON.stringify(confirmed))
                 return false;
         }
-        else
+        else if (!v2History)
             flushPendingEdits();
         var rawHistory;
         try {
-            rawHistory = (window.lmStore || window.localStorage).getItem(HISTORY_KEY);
+            rawHistory = v2Snap ? v2Snap.sections[HISTORY_KEY] ?? null : (window.lmStore || window.localStorage).getItem(HISTORY_KEY);
         }
         catch (eReadHistory) {
             return false;
@@ -904,7 +992,7 @@
                 var sb = list[si].bag;
                 if (Object.prototype.hasOwnProperty.call(backupLs, sb))
                     continue;
-                var rawBag = (window.lmStore || window.localStorage).getItem(sb);
+                var rawBag = v2Snap ? v2Snap.sections[sb] ?? null : (window.lmStore || window.localStorage).getItem(sb);
                 var parsedBag = rawBag === null ? {} : JSON.parse(rawBag);
                 if (!isPlainRecord(parsedBag))
                     return false;
@@ -1040,6 +1128,9 @@
             }
         }
         function assertHistoryOwned(k) {
+            /* v2 checks the entire durable snapshot at commit, not this tab's cached sections. */
+            if (v2Snap)
+                return;
             if ((window.lmStore || window.localStorage).getItem(k) !== backupLs[k]) {
                 throw new Error('Settings changed during history preparation');
             }
@@ -1051,14 +1142,54 @@
         catch (eConflict) {
             return false;
         }
+        /* #301: the opt-in v2 history path stages the exact previewed restore.
+         * Live effects run only after durable commit; a committed revision cannot
+         * be undone by writing an old unversioned bag on a subsequent UI error. */
+        var v2Updates = Object.create(null);
+        var v2Touched = Object.create(null);
+        var v2Committed = false;
+        /* The live tab may still hold unrelated older rows. Keep the merge
+         * path active on its next save, and remember intentional absences. */
+        function noteVersionedRestore(bag, view) {
+            var raw = v2Updates[bag], stored = JSON.parse(raw || '{}');
+            var rows = lmBagRows(view), gone = Object.create(null);
+            for (var k of Object.keys(rows))
+                if (!Object.prototype.hasOwnProperty.call(stored, k))
+                    gone[k] = true;
+            lmBagLoad(bag, raw, rows, stored);
+            lmBagNote(bag, raw, rows, true, gone);
+        }
+        if (v2History) {
+            for (var i = 0; i <= idx; i++) {
+                var entry = list[i];
+                var touched = v2Touched[entry.bag] || (v2Touched[entry.bag] = []);
+                for (var k of Object.keys(entry.diff))
+                    if (isSafeHistKey(k) && touched.indexOf(k) < 0)
+                        touched.push(k);
+            }
+            /* Include derived changes produced by the existing legacy history fold. */
+            for (var bag of HISTORY_BAGS) {
+                var target = targets[bag], old = sources[bag];
+                if (!target || !old)
+                    continue;
+                var keys = v2Touched[bag] || (v2Touched[bag] = []);
+                for (var k of new Set(Object.keys(target).concat(Object.keys(old))))
+                    if (!sameHistVal(target[k], old[k]) && keys.indexOf(k) < 0)
+                        keys.push(k);
+            }
+        }
         _histPaused = true;
         var hudUndo = null;
         try {
             if (targets.ogarioSettings) {
                 assertHistoryOwned('ogarioSettings');
                 var gStr = JSON.stringify(targets.ogarioSettings);
-                (window.lmStore || window.localStorage).setItem('ogarioSettings', gStr);
-                writtenLs['ogarioSettings'] = gStr;
+                if (v2History)
+                    v2Updates['ogarioSettings'] = gStr;
+                else {
+                    (window.lmStore || window.localStorage).setItem('ogarioSettings', gStr);
+                    writtenLs['ogarioSettings'] = gStr;
+                }
             }
             if (targets.ogarioThemeSettings) {
                 assertHistoryOwned('ogarioThemeSettings');
@@ -1072,26 +1203,93 @@
                     for (var hdi = 0; hdi < hudDel.length; hdi++)
                         if (defT && Object.prototype.hasOwnProperty.call(defT, hudDel[hdi]))
                             hudView[hudDel[hdi]] = defT[hudDel[hdi]];
-                    hudUndo = stH._lmHudKeep(hudView);
+                    if (v2History) {
+                        /* Only restored HUD fields may alter independent mirrors. */
+                        for (var hudKey of Object.keys(hudView))
+                            if ((v2Touched.ogarioThemeSettings || []).indexOf(hudKey) < 0)
+                                delete hudView[hudKey];
+                        hudUndo = stH._lmHudKeep(hudView, { sections: v2Snap.sections, updates: v2Updates, touched: v2Touched.ogarioThemeSettings || [] });
+                    }
+                    else
+                        hudUndo = stH._lmHudKeep(hudView);
                 }
-                (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', tStr);
-                writtenLs['ogarioThemeSettings'] = tStr;
+                if (v2History)
+                    v2Updates['ogarioThemeSettings'] = tStr;
+                else {
+                    (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', tStr);
+                    writtenLs['ogarioThemeSettings'] = tStr;
+                }
             }
             if (targets.ogarioHotkeys) {
                 assertHistoryOwned('ogarioHotkeys');
                 var hStr = JSON.stringify(targets.ogarioHotkeys);
-                (window.lmStore || window.localStorage).setItem('ogarioHotkeys', hStr);
-                writtenLs['ogarioHotkeys'] = hStr;
+                if (v2History) {
+                    /* The existing migrations operate synchronously on the map.
+                     * Normalize a temporary candidate before storing its revision. */
+                    var original = window.hotkeys, candidate = JSON.parse(hStr);
+                    try {
+                        window.hotkeys = candidate;
+                        if (typeof lmRenameOldHotkeys === 'function')
+                            lmRenameOldHotkeys(candidate);
+                        var setup = window.legendmod6 || window.hotkeysSetup;
+                        if (setup && typeof setup.migrateBrowserSpecificHotkeys === 'function')
+                            setup.migrateBrowserSpecificHotkeys();
+                        if (setup && typeof setup.syncMessageKey === 'function')
+                            setup.syncMessageKey();
+                        if (setup && typeof setup.normalizeFreeSpectate === 'function') {
+                            var known = JSON.parse(v2Snap.sections['ogarioHotkeysKnown'] || '[]');
+                            setup.normalizeFreeSpectate(known.indexOf('hk-freeSpectate') < 0);
+                        }
+                        v2Updates['ogarioHotkeys'] = JSON.stringify(candidate);
+                    }
+                    finally {
+                        window.hotkeys = original;
+                    }
+                }
+                else {
+                    (window.lmStore || window.localStorage).setItem('ogarioHotkeys', hStr);
+                    writtenLs['ogarioHotkeys'] = hStr;
+                }
             }
             var nextHist = list.slice(idx + 1);
             assertHistoryOwned(HISTORY_KEY);
-            if (!writeHistoryExact(nextHist))
-                throw new Error('History write failed');
-            writtenLs[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;
-            /* #276 A5-PERSIST-24: restored once the store wrote it (the store writes in batches): a refused write puts
-             * everything back (rollbackTx) and the restore is refused, the entry stays */
-            if (window.lmStore && window.lmStore.flush() !== true)
-                throw new Error('Storage refused the restore');
+            if (v2History) {
+                v2Updates[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;
+                if (!v2History(v2Snap, v2Updates, v2Touched))
+                    throw new Error('Versioned history restore refused');
+                v2Committed = true;
+                for (var bag of HISTORY_BAGS)
+                    if (targets[bag]) {
+                        var normalized = JSON.parse(v2Updates[bag] || '{}');
+                        /* Apply only confirmed changes and their canonical derivatives, not a stale full live snapshot. */
+                        var priorBag = sources[bag] || {}, changed = new Set(v2Touched[bag] || []);
+                        for (var k of new Set(Object.keys(priorBag).concat(Object.keys(normalized))))
+                            if (isSafeHistKey(k) && !sameHistVal(priorBag[k], normalized[k]))
+                                changed.add(k);
+                        if (bag === 'ogarioHotkeys')
+                            targets[bag] = normalized;
+                        else {
+                            var partial = Object.create(null), deleted = Object.create(null);
+                            for (var k of changed) {
+                                if (Object.prototype.hasOwnProperty.call(normalized, k))
+                                    partial[k] = normalized[k];
+                                else
+                                    deleted[k] = true;
+                            }
+                            targets[bag] = partial;
+                            deletedByBag[bag] = deleted;
+                        }
+                    }
+                tStr = v2Updates['ogarioThemeSettings'] || '';
+            }
+            else {
+                if (!writeHistoryExact(nextHist))
+                    throw new Error('History write failed');
+                writtenLs[HISTORY_KEY] = nextHist.length ? JSON.stringify(nextHist) : null;
+                /* #276 A5-PERSIST-24: a refused physical write leaves the history entry. */
+                if (window.lmStore && window.lmStore.flush() !== true)
+                    throw new Error('Storage refused the restore');
+            }
             if (targets.ogarioSettings) {
                 var gs = targets.ogarioSettings;
                 if (liveG) {
@@ -1130,7 +1328,12 @@
                         if (app)
                             app._lmBatchSave = wasBatch;
                     }
-                    if (app && typeof app.saveSettings === 'function') {
+                    if (v2Committed) {
+                        if (typeof lmBagNote === 'function')
+                            noteVersionedRestore('ogarioSettings', lmSettingsUserView());
+                        lmSettingsCommit(lmSettingsUserView());
+                    }
+                    else if (app && typeof app.saveSettings === 'function') {
                         if (app.saveSettings(window.defaultmapsettings, 'ogarioSettings') === false)
                             throw new Error('Settings save refused');
                     }
@@ -1171,8 +1374,12 @@
                     }
                     /* #276 A5-PERSIST-04: the restored store is what the next theme save compares with (lmBagText): from
                      * the old note, every restored value counted as this tab's change and went over another tab's newer one */
-                    if (typeof lmBagNote === 'function' && typeof lmBagRows === 'function')
-                        lmBagNote('ogarioThemeSettings', tStr, lmBagRows(liveT));
+                    if (typeof lmBagNote === 'function' && typeof lmBagRows === 'function') {
+                        if (v2Committed)
+                            noteVersionedRestore('ogarioThemeSettings', liveT);
+                        else
+                            lmBagNote('ogarioThemeSettings', tStr, lmBagRows(liveT));
+                    }
                 }
                 _histBaseline.ogarioThemeSettings = readStoredBag('ogarioThemeSettings');
             }
@@ -1187,12 +1394,30 @@
                         liveHk[nextHkKeys[hj]] = hk[nextHkKeys[hj]];
                 }
                 refreshHotkeysLive();
+                if (v2Committed && liveHk && JSON.stringify(liveHk) !== v2Updates['ogarioHotkeys'])
+                    throw new Error('Hotkey restore live migration mismatch');
+                if (v2Committed && liveHk && typeof lmBagNote === 'function') {
+                    var hs = window.legendmod6 || window.hotkeysSetup;
+                    if (hs && typeof hs._lmHotkeyRows === 'function')
+                        lmBagNote('ogarioHotkeys', v2Updates['ogarioHotkeys'], hs._lmHotkeyRows(window.hotkeys));
+                }
                 _histBaseline.ogarioHotkeys = readStoredBag('ogarioHotkeys');
             }
-            syncPushNow(false);
+            if (!v2Committed)
+                syncPushNow(false);
             return true;
         }
         catch (e) {
+            if (v2Committed) {
+                /* Persistence succeeded. Reload the verified values instead of
+                 * restoring old bytes under newer revision metadata. */
+                window._lmSettingsReload = true;
+                try {
+                    window.location.reload();
+                }
+                catch (eReload) { }
+                return true;
+            }
             /* An auxiliary HUD undo must not prevent the main transaction from rolling back. */
             if (hudUndo) {
                 try {

@@ -67,9 +67,22 @@
     function stored(): string | null {
         try { return toCode(W.localStorage.getItem('languagemod')); } catch (e) { return null; }
     }
-    function save(code: string, notifySync?: boolean): void {
-        memoryChosen = code;
+    function versionedSave(): ((raw: string) => boolean) | undefined {
+        return W.LM && W.LM.settings && W.LM.settings.syncV2SaveLanguage;
+    }
+    function save(code: string, notifySync?: boolean): boolean {
         var nextVal = String(CODES.indexOf(code) + 1);
+        var v2 = versionedSave();
+        if (v2) {
+            /* Boot and incoming legacy traffic have no user-edit provenance. */
+            if (!notifySync) return stored() === code;
+            try {
+                if (!v2(nextVal)) return false;
+                memoryChosen = code;
+                return true;
+            } catch (eV2) { return false; }
+        }
+        memoryChosen = code;
         var prevVal: string | null = null;
         if (notifySync) { try { prevVal = W.localStorage.getItem('languagemod'); } catch (eGet) { } }
         try {
@@ -78,6 +91,7 @@
                 W.LM.settings.syncPushNow(false);
             }
         } catch (e) { }
+        return true; // legacy persistence remains best-effort
     }
     /* the first supported language of the browser's list (navigator.languages in order, then navigator.language:
      * "uk, ru" -> ru, "el-GR" -> el), else null (the same rule as play.html's loading screen) */
@@ -255,8 +269,9 @@
          * requests and force repaints so delayed dictionaries still publish once (#146 LM-B88 / RA-20-04) */
         var isExplicitSave = !options || options.save !== false;
         if (isExplicitSave) {
-            if (chosen() !== String(CODES.indexOf(code) + 1)) pendingPublishCode = code;
-            save(code, !(options && options._boot));
+            var changedChoice = chosen() !== String(CODES.indexOf(code) + 1);
+            if (!save(code, !(options && options._boot))) return false;
+            if (changedChoice) pendingPublishCode = code;
         } else if (pendingPublishCode && pendingPublishCode !== code) {
             pendingPublishCode = null;
         }
@@ -476,7 +491,7 @@
     function chosen(): string | null { var c = memoryChosen || stored(); return c ? String(CODES.indexOf(c) + 1) : null; }
     api.chosen = chosen;
     function tell(win: Window | null | undefined, origin: string, n: string | null): void {
-        if (!win || !n || PEERS.indexOf(origin) < 0 || origin === W.location.origin) return;
+        if (versionedSave() || !win || !n || PEERS.indexOf(origin) < 0 || origin === W.location.origin) return;
         try { win.postMessage({ type: 'lm-lang', lang: Number(n) }, origin); } catch (e) { }
     }
     function parentOrigin(): string {
@@ -497,7 +512,7 @@
     function crossSite(): void {
         W.addEventListener('message', function (ev: MessageEvent) {
             var d = ev && (ev.data as { type?: unknown; lang?: unknown } | null);
-            if (!d || typeof d !== 'object' || d.type !== 'lm-lang' || PEERS.indexOf(ev.origin) < 0) return;
+            if (versionedSave() || !d || typeof d !== 'object' || d.type !== 'lm-lang' || PEERS.indexOf(ev.origin) < 0) return;
             var src = ev.source, frame = SITE && src ? fromFrame(src) : null;
             if (!src || !((W.parent !== W && src === W.parent) || (SITE && src === W.opener) || frame)) return;
             /* a frame only speaks for the origin its address points to */
@@ -684,7 +699,7 @@
         _startSite?: () => void;
     }
     interface LmI18nRuntimeWindow extends Record<string, unknown> {
-        LM?: { settings?: { syncPushNow?: (immediate?: boolean) => void } };
+        LM?: { settings?: { syncPushNow?: (immediate?: boolean) => void; syncV2SaveLanguage?: (raw: string) => boolean } };
         LMi18n?: LmI18nRuntimeObj;
         _lmI18nQueue?: [string, string, Record<string, string>][] | LmI18nQueueSink;
         lmT?: LmRuntimeTranslator | ((key: string, vars?: unknown) => string);

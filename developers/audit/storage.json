@@ -54,6 +54,16 @@
       "in": "lmStore"
     },
     {
+      "key": "_lmSyncV2",
+      "owner": "LMexpress/modules/utils/_namespace.ts",
+      "domain": "sync-meta",
+      "export": "no",
+      "contract": ["syncV2Snapshot", "syncV2Commit", "syncV2Read"],
+      "recovery": "meta",
+      "note": "#301 versioned register metadata, stored with verified settings commits; excluded from exports",
+      "in": "lmStore"
+    },
+    {
       "key": "AdminClanSymbol",
       "owner": "LMexpress/modules/admin/admin.ts",
       "domain": "device",

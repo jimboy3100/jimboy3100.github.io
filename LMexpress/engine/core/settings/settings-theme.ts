@@ -149,15 +149,19 @@
          * key: it stays noted as written (kept), the save still throws (the Theme tab and the Workshop tell the player),
          * and the next load folds the own key in, so the theme shows the new value, never a mix; localStorage has no
          * transaction to do better. */
-        _lmHudKeep(t: LmThemeByName) {
+        _lmHudKeep(t: LmThemeByName, plan?: LmSyncHudPlan) {
             var kept = this._lmHudKept, unread = this._lmHudUnread || {};
             var done: { key: string, tk: string, v: string, prev: string | null, was: string, unread: boolean }[] = [];
+            var read = function (key: string): LmStorageRead {
+                return plan ? { ok: Object.prototype.hasOwnProperty.call(plan.sections, key), value: plan.sections[key] ?? null } : window.lmUtil.lsRead(key);
+            };
             var undo = function () {
                 for (var i = done.length - 1; i >= 0; i--) {
                     var d = done[i];
                     var back = true;
                     try {
-                        if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
+                        if (plan) delete plan.updates[d.key];
+                        else if ((window.lmStore || window.localStorage).getItem(d.key) === d.v) {
                             if (d.prev === null) (window.lmStore || window.localStorage).removeItem(d.key);
                             else (window.lmStore || window.localStorage).setItem(d.key, d.prev);
                         }
@@ -176,14 +180,15 @@
                  * also when it equals this tab's old one, while the own key holds another (another tab's newer one,
                  * which the next load would show) */
                 if (v === kept[tk]) {
-                    if (typeof lmBagTouched !== 'function' || !lmBagTouched('ogarioThemeSettings', tk)) continue;
-                    var cur = window.lmUtil.lsRead(key);
+                    if (!(plan && plan.touched && plan.touched.indexOf(tk) >= 0) && (typeof lmBagTouched !== 'function' || !lmBagTouched('ogarioThemeSettings', tk))) continue;
+                    var cur = read(key);
                     if (cur.ok && (cur.value === v || (cur.value === null && v === ''))) continue;
                 }
                 var wasUnread = !!unread[tk];
-                if (wasUnread && !window.lmUtil.lsWritable(key)) { undo(); throw new Error('[LM] HUD picture key ' + key + ' was not read; the theme is not saved.'); }
-                var rd = window.lmUtil.lsRead(key);
-                if (!rd.ok || !window.lmUtil.lsSet(key, v)) { undo(); throw new Error('[LM] HUD picture key ' + key + ' cannot be written; the theme is not saved.'); }
+                var rd = read(key);
+                if (wasUnread && (!rd.ok || rd.value !== null)) { undo(); throw new Error('[LM] HUD picture key ' + key + ' was not read; the theme is not saved.'); }
+                if (!rd.ok || (!plan && !window.lmUtil.lsSet(key, v))) { undo(); throw new Error('[LM] HUD picture key ' + key + ' cannot be written; the theme is not saved.'); }
+                if (plan) plan.updates[key] = v;
                 done.push({ key: key, tk: tk, v: v, prev: rd.value, was: kept[tk], unread: wasUnread });
                 unread[tk] = false;
                 kept[tk] = v;
@@ -228,12 +233,16 @@
             var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
-                var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
-                /* #212: the own keys of the HUD pictures and titles this tab changed (older versions read them), written
-                 * before the theme and put back when the theme write is refused (F05: committed together) */
-                var _lmHudUndo = this._lmHudKeep(_lmTs);
-                try { if (_lmTsW.text !== null) (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmTsW.text); }
-                catch (eTw) { _lmHudUndo(); throw eTw; }
+                var _lmTsRows = lmBagRows(_lmTs), io = window.LM && window.LM.settings, v2 = io && io.syncV2SaveTheme;
+                var _lmTsW = v2 ? v2(_lmTs, _lmTsRows, plan => this._lmHudKeep(_lmTs, plan)) :
+                    lmBagText('ogarioThemeSettings', (window.lmStore || window.localStorage).getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
+                if (!_lmTsW) throw new Error('[LM] Versioned theme settings save refused.');
+                if (!v2) {
+                    /* #212: write the raw HUD mirrors first; roll them back if the theme save is refused. */
+                    var _lmHudUndo = this._lmHudKeep(_lmTs);
+                    try { if (_lmTsW.text !== null) (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', _lmTsW.text); }
+                    catch (eTw) { _lmHudUndo(); throw eTw; }
+                }
                 lmBagNote('ogarioThemeSettings', _lmTsW.text, _lmTsRows, _lmTsW.kept, _lmTsW.gone, _lmTsW.extra);
                 /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
                 lmBagHistory('ogarioThemeSettings', _lmTsW, _lmTs);

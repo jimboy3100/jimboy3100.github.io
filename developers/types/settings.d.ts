@@ -104,7 +104,7 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmHudFold(): boolean;
     /* #212 F05: writes the changed own keys before the theme write; throws (nothing of its own left) when one cannot be
      * written; returns the undo of what it wrote (a refused theme write) */
-    _lmHudKeep(t: LmThemeByName): () => void;
+    _lmHudKeep(t: LmThemeByName, plan?: LmSyncHudPlan): () => void;
     _lmHudSet(key: string, val: string): boolean;
     setHudPictures(): void;
     lmToggleBigMinimap(): void;

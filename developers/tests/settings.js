@@ -5314,6 +5314,823 @@ if (groups.on()) {
     check('mfx: a sender that left the relay list is dropped at the next tick (MFX-R07)', got612 && left612 && (run(300), idle()), J({ got612, left612 }));
 }
 groups.at('sync');
+/* #301 real gameplay save owner: schema projection, legacy aliases and durable row capture. */
+if (groups.on()) {
+    const physical = makeStorage();
+    let refuse = false, onRefuse;
+    const storage = { ...physical, setItem(k, v) {
+            if (refuse && k === 'lmStore') {
+                if (onRefuse)
+                    onRefuse();
+                throw Error('quota');
+            }
+            physical.setItem(k, v);
+        } };
+    const files = ['modules/utils/_namespace.js', 'engine/core/settings/map-settings.js',
+        'engine/core/settings/setting-writer.js', 'engine/core/settings/render-backend-pref.js',
+        'engine/core/app/app-settings-storage.js'];
+    const open = () => {
+        const w = {
+            localStorage: storage, navigator: { language: 'en' }, displayText: { en: {} },
+            defaultSettings: { mainColor: '#01d9cc' }, Settings: {}, ogario: {}, application: {},
+            crypto: { getRandomValues(a) { a.fill(13); return a; } },
+            console, setTimeout: () => 1, clearTimeout() { },
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        w['window'] = w;
+        const c = vm.createContext(w);
+        for (const f of files)
+            vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', f), 'utf8'), c, { filename: f });
+        vm.runInContext(mainAst.span('themePresets', 'defaultSettings'), c);
+        vm.runInContext(mainAst.span('defaultSettings', 'cimg2'), c);
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/settings/settings-theme.js'), c);
+        const run = (s) => vm.runInContext(s, c);
+        run("window.hotkeysSetup={}; window.hotkeysCommand={}; window._testCommandInput={}; window.$=function(x){if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]});}};return {attr:function(){return x.id;},val:function(){return x.value;}};};");
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/input/hotkeys-setup.js'), c);
+        run("LM.settings.syncV2SaveBindings=lmSyncV2SaveBindings; LM.settings.syncV2SaveCommands=lmSyncV2SaveCommands; hotkeysSetup._lmHotkeysLoadPending=false; for(var i=0;i<=50;i++)textLanguage['comm'+i]='Default '+i; defineChatCommand(); var _testH=lmStore.syncV2Snapshot().sections; window.hotkeys=JSON.parse(_testH.ogarioHotkeys||'{\"Z\":\"hk-chatMessage\",\"B\":\"hk-chatMessage\",\"Q\":\"hk-split\",\"W\":\"hk-feed\",\"F8\":\"hk-freeSpectate\",\"spec-messageKey\":\"Z\",\"spec-freeSpectate\":\"F8\"}'); for(var k of ['hk-chatMessage','hk-split','hk-feed','hk-freeSpectate'])hotkeysCommand[k]={}; lmBagNote('ogarioHotkeys',_testH.ogarioHotkeys,hotkeysSetup._lmHotkeyRows(hotkeys)); var _testC=JSON.parse(_testH.ogarioCommands||'{}'); hotkeysSetup._lmCommandsMerge(_testC); lmBagLoad('ogarioCommands',_testH.ogarioCommands,lmBagRows(chatCommand),_testC); Object.assign(_testCommandInput,chatCommand);");
+        run("LM.settings.syncV2SaveTheme = lmSyncV2SaveTheme; var _testThemeRaw = lmStore.syncV2Snapshot().sections.ogarioThemeSettings; var _testThemeBag = JSON.parse(_testThemeRaw || '{}'); for (var k of Object.keys(_testThemeBag)) lmThemeWrite(k,_testThemeBag[k]); lmThemeInherit(_testThemeBag,defaultSettings); Settings._lmHudFold(); Settings._lmThemeLoadPending=false; lmBagLoad('ogarioThemeSettings', _testThemeRaw, lmBagRows(defaultSettings), _testThemeBag);");
+        run("LM.settings.syncV2SaveGameplay = lmSyncV2SaveGameplay; var _testRaw = lmStore.syncV2Snapshot().sections.ogarioSettings; var _testBag = JSON.parse(_testRaw || '{}'); for (var k of Object.keys(_testBag)) lmSettingWrite(k, _testBag[k], 'load'); lmBagLoad('ogarioSettings', _testRaw, lmBagRows(lmSettingsUserView()), _testBag);");
+        return { w, run, snap: () => run('lmStore.syncV2Snapshot()'),
+            save: () => run("application.saveSettings(defaultmapsettings,'ogarioSettings')"),
+            set: (k, v) => run("lmSettingWrite(" + J(k) + "," + J(v) + ",'user')"),
+            policy: run('lmSyncV2GameplayPolicy()') };
+    };
+    const a = open();
+    const meta = (s) => JSON.parse(s.metadata || '{}').state;
+    const settings = (s) => JSON.parse(s.sections['ogarioSettings'] || '{}');
+    a.save();
+    const fresh = a.snap();
+    check('#301 gameplay owner saves first defaults without assigning false edit revisions', !!fresh.metadata && Object.keys(meta(fresh).rows).length === 0 && settings(fresh)['customSkins'] === true);
+    a.set('customSkins', false);
+    a.save();
+    const b = open(), before = b.snap();
+    a.set('customSkins', true);
+    a.save();
+    const skin = a.snap();
+    b.set('fpsLimit', 60);
+    b.save();
+    const fps = b.snap();
+    check('#301 actual gameplay saves merge stale-tab FPS and Custom skins changes without restamping', settings(fps)['customSkins'] === true && settings(fps)['fpsLimit'] === 60 &&
+        J(meta(fps).rows['settings.customSkins']) === J(meta(skin).rows['settings.customSkins']) &&
+        (meta(fps).rows['settings.fpsLimit']?.stamp?.[0] || 0) > (meta(before).rows['settings.customSkins']?.stamp?.[0] || 0));
+    const legacy = a.policy.project({ ogarioSettings: J({ jellyPhisycs: false, shortMass: false, virMassShots: true,
+            pixiRenderer: false, webgl2Acceleration: true, FacebookIDs: 'private', settingsAutoSync: false,
+            profileNumber: 15, futureKey: 42, autoSkipBrewTokens: true }) });
+    const projected = a.policy.project({ ogarioSettings: J({ cellPhysicsMode: 'classic', massFormat: 1, virMassType: 2,
+            renderBackend: 'auto', autoSkipBrewTokens: true }) });
+    check('#301 real schema canonicalizes aliases, refuses invalid groups and excludes local/private/unknown rows', J(legacy) === J(projected) && !a.policy.fit('settings.jellyPhisycs', 'false') &&
+        !a.policy.fit('settings.cursorDisplay', '[false,true]') && !a.policy.fit('settings.mergeDisplay', '[true,true]') &&
+        !a.policy.fit('settings.FacebookIDs', '"private"') && !a.policy.fit('settings.unknown', 'true') &&
+        a.policy.fit('settings.autoSkipBrewTokens', 'true'), J({ legacy, projected }));
+    const raw = J({ cellPhysicsMode: 'jelly', jellyPhisycs: true, futureKey: 42, settingsAutoSync: false, profileNumber: 15 });
+    const applied = JSON.parse(a.policy.materialize(raw, { v: 2, rows: { 'settings.cellPhysicsMode': { stamp: null, value: '"liquid"' } } }, ['settings.cellPhysicsMode']) || '{}');
+    check('#301 winning canonical row regenerates alias without overwriting local or future values', applied.cellPhysicsMode === 'liquid' && applied.jellyPhisycs === false && applied.futureKey === 42 &&
+        applied.settingsAutoSync === false && applied.profileNumber === 15);
+    const c = open();
+    c.set('cursorTracking', true);
+    c.set('bubbleCursorTracker', false);
+    c.save();
+    const d = open();
+    c.set('bubbleCursorTracker', true);
+    c.save();
+    d.set('cursorTracking', false);
+    d.save();
+    const group = d.snap(), g = meta(group).rows['settings.cursorDisplay'];
+    check('#301 stale-tab coupled choice is captured and stored as one valid pair', settings(group)['cursorTracking'] === false && settings(group)['bubbleCursorTracker'] === false &&
+        g?.value === '[false,false]');
+    const beforeLocal = d.snap();
+    d.set('settingsAutoSync', false);
+    d.set('profileNumber', 20);
+    d.save();
+    const local = d.snap();
+    check('#301 local save permits its own sync toggle and profile count without publishing them', settings(local)['settingsAutoSync'] === false && settings(local)['profileNumber'] === 20 &&
+        J(meta(local)) === J(meta(beforeLocal)));
+    const prior = physical.getItem('lmStore');
+    d.set('customSkins', false);
+    refuse = true;
+    let failed = false;
+    try {
+        d.save();
+    }
+    catch (e) {
+        failed = true;
+    }
+    refuse = false;
+    const same = physical.getItem('lmStore') === prior;
+    d.save();
+    check('#301 refused actual save retains durable bytes and pending user change for retry', failed && same && settings(d.snap())['customSkins'] === false);
+    const t = open(), theme = (s) => JSON.parse(s.sections['ogarioThemeSettings'] || '{}');
+    const tSave = () => t.run('Settings.saveThemeSettings()');
+    const tSet = (k, v) => t.run('lmThemeWrite(' + J(k) + ',' + J(v) + ')');
+    const gameRows = J(meta(t.snap()).rows);
+    tSave();
+    const themeDefaults = t.snap();
+    check('#301 composite policy: first theme defaults do not replace gameplay revisions or get new stamps', J(meta(themeDefaults).rows) === gameRows && theme(themeDefaults)['mainColor'] === '#651fff');
+    const u = open();
+    tSet('mainColor', '#123456');
+    tSave();
+    const color = t.snap();
+    u.run("lmThemeWrite('bgColor','#345678'); Settings.saveThemeSettings()");
+    const colors = u.snap();
+    check('#301 independent theme changes merge across stale tabs with existing gameplay revisions', theme(colors)['mainColor'] === '#123456' && theme(colors)['bgColor'] === '#345678' &&
+        J(meta(colors).rows['theme.mainColor']) === J(meta(color).rows['theme.mainColor']) &&
+        J(meta(colors).rows['settings.customSkins']) === J(meta(themeDefaults).rows['settings.customSkins']));
+    u.set('fpsLimit', 90);
+    u.save();
+    const mixed = u.snap();
+    check('#301 gameplay save after a theme save preserves theme register revisions', settings(mixed)['fpsLimit'] === 90 && J(meta(mixed).rows['theme.bgColor']) === J(meta(colors).rows['theme.bgColor']));
+    u.run("lmThemeWrite('namesFont','roboto'); lmThemeWrite('namesFontFamily','Ubuntu'); lmThemeWrite('namesFontWeight',700); lmThemeWrite('miniMapWidth',300); Settings.saveThemeSettings()");
+    const grouped = u.snap(), gTheme = theme(grouped);
+    check('#301 theme font and minimap derivatives follow canonical selected values', gTheme['namesFont'] === 'roboto' && gTheme['namesFontFamily'] === 'Roboto' && gTheme['namesFontWeight'] === 400 &&
+        gTheme['miniMapWidth'] === 300 && gTheme['miniMapTop'] === 30 &&
+        meta(grouped).rows['theme.namesFont']?.value === '"roboto"' && !meta(grouped).rows['theme.namesFontFamily'] &&
+        !meta(grouped).rows['theme.miniMapTop']);
+    const tp = u.run('lmSyncV2ThemePolicy()');
+    check('#301 theme policy rejects unknown keys, invalid colors, derived and separate HUD resource rows', !tp.fit('theme.mainColor', '"bad css;"') && !tp.fit('theme.namesFont', '"made-up"') &&
+        !tp.fit('theme.namesFontWeight', '700') && !tp.fit('theme.hudLeaderboardTitle', '"test"') &&
+        !tp.fit('theme.customBackground', '"https://example.invalid/x"') && !tp.fit('theme.future', 'true'));
+    const bytes = physical.getItem('lmStore'), rawHud = u.snap().sections['leadbtext'];
+    u.run("lmThemeWrite('hudLeaderboardTitle','Local title'); lmThemeWrite('mainColor','#abcdef')");
+    refuse = true;
+    let themeFailed = false;
+    try {
+        u.run('Settings.saveThemeSettings()');
+    }
+    catch (e) {
+        themeFailed = true;
+    }
+    refuse = false;
+    check('#301 actual theme owner leaves its HUD mirror unchanged on refused atomic commit', themeFailed && u.snap().sections['leadbtext'] === rawHud && physical.getItem('lmStore') === bytes);
+    u.run('Settings.saveThemeSettings()');
+    check('#301 theme retry keeps local HUD title and commits only supported revision rows', u.snap().sections['leadbtext'] === 'Local title' && theme(u.snap())['mainColor'] === '#abcdef' &&
+        !meta(u.snap()).rows['theme.hudLeaderboardTitle']);
+    const preview = physical.getItem('lmStore');
+    u.run("Settings._lmThemeSaveGate = () => false; lmThemeWrite('mainColor','#fefefe'); Settings.saveThemeSettings()");
+    check('#301 theme preview gate prevents value and metadata writes', physical.getItem('lmStore') === preview);
+    const h = open();
+    const beforeH = h.snap();
+    h.run("hotkeysCommand['hk-future']={}; hotkeysSetup._lmCommitBindings()");
+    const firstH = h.snap();
+    check('#301 first hotkey save keeps binding order and legacy provenance without changing existing theme/gameplay revisions', meta(firstH).rows['input.bindings']?.stamp === null &&
+        JSON.parse(firstH.sections['ogarioHotkeys'] || '{}')['spec-messageKey'] === 'Z' &&
+        J(meta(firstH).rows['theme.mainColor']) === J(meta(beforeH).rows['theme.mainColor']));
+    const i = open(), j = open();
+    i.run("delete hotkeys.Q; hotkeys.R='hk-split'; hotkeysSetup._lmCommitBindings()");
+    j.run("delete hotkeys.W; hotkeys.T='hk-feed'; hotkeysSetup._lmCommitBindings()");
+    const pair = j.snap(), keys = JSON.parse(pair.sections['ogarioHotkeys'] || '{}');
+    check('#301 stale-tab hotkey merge preserves independent bindings, first chat key and newer command inventory', keys.R === 'hk-split' && keys.T === 'hk-feed' && !keys.Q && !keys.W &&
+        keys['spec-messageKey'] === 'Z' && JSON.parse(pair.sections['ogarioHotkeysKnown'] || '[]').includes('hk-future') &&
+        !!meta(pair).rows['input.bindings']?.stamp);
+    const hBytes = physical.getItem('lmStore');
+    j.run("delete hotkeys.T; hotkeys.Y='hk-feed'");
+    refuse = true;
+    const hFailed = j.run('hotkeysSetup._lmCommitBindings()') === false;
+    refuse = false;
+    check('#301 refused binding pair commit does not change durable settings or metadata', hFailed && physical.getItem('lmStore') === hBytes);
+    check('#301 retry commits both binding map and inventory with a new revision', j.run('hotkeysSetup._lmCommitBindings()') === true && JSON.parse(j.snap().sections['ogarioHotkeys'] || '{}').Y === 'hk-feed' &&
+        (meta(j.snap()).rows['input.bindings']?.stamp?.[0] || 0) > (meta(pair).rows['input.bindings']?.stamp?.[0] || 0));
+    const k = open();
+    k.run('hotkeysSetup.saveCommands()');
+    const cd = k.snap();
+    check('#301 localized command defaults materialize without a newly stamped command', !Object.keys(meta(cd).rows).some(r => r.startsWith('commands.') && meta(cd).rows[r]?.stamp));
+    const l = open();
+    k.run("_testCommandInput.comm0='Attack now'; lmBagTouch('ogarioCommands',['comm0']); hotkeysSetup.saveCommands()");
+    const cmd0 = k.snap();
+    l.run("_testCommandInput.comm1='Retreat now'; lmBagTouch('ogarioCommands',['comm1']); hotkeysSetup.saveCommands()");
+    const both = l.snap(), cb = JSON.parse(both.sections['ogarioCommands'] || '{}');
+    check('#301 actual command saves keep independent edits across stale tabs and do not restamp other owners', cb.comm0 === 'Attack now' && cb.comm1 === 'Retreat now' &&
+        J(meta(both).rows['commands.comm0']) === J(meta(cmd0).rows['commands.comm0']) &&
+        J(meta(both).rows['input.bindings']) === J(meta(cd).rows['input.bindings']));
+    l.run("textLanguage.comm0='Localized default'; _testCommandInput.comm0='Localized default'; hotkeysSetup.saveCommands()");
+    check('#301 localized default change cannot overwrite untouched stored custom command', JSON.parse(l.snap().sections['ogarioCommands'] || '{}').comm0 === 'Attack now' &&
+        J(meta(l.snap()).rows['commands.comm0']) === J(meta(cmd0).rows['commands.comm0']));
+    l.run("lmBagTouch('ogarioCommands',['comm0']); hotkeysSetup.saveCommands()");
+    check('#301 explicitly choosing localized default is a real command revision', JSON.parse(l.snap().sections['ogarioCommands'] || '{}').comm0 === 'Localized default' &&
+        (meta(l.snap()).rows['commands.comm0']?.stamp?.[0] || 0) > (meta(cmd0).rows['commands.comm0']?.stamp?.[0] || 0));
+    const profileOpen = () => {
+        const p = open();
+        p.run("LM.settings.syncV2SaveProfilePlan=lmSyncV2SaveProfilePlan; LM.settings.syncV2SaveScale=lmSyncV2SaveScale; window.profiles=JSON.parse(lmStore.syncV2Snapshot().sections.ogarioPlayerProfiles||'[]'); lmBagNote('ogarioPlayerProfiles',lmStore.syncV2Snapshot().sections.ogarioPlayerProfiles,{});");
+        vm.runInContext(_lmReadSource('LMexpress/engine/core/app/app-profiles.js'), p.w);
+        return p;
+    };
+    const p = profileOpen();
+    const previous = p.snap();
+    p.run("window.profiles=Array.from({length:20},(_,i)=>application._lmProfileNew(i)); application._lmCommitProfilePartition(profiles,[],null,null,false,false)");
+    const baseP = p.snap();
+    check('#301 initial profile partition is unversioned, uses actual list count, preserves prior unrelated revisions', meta(baseP).rows['profiles.visible']?.stamp === null && settings(baseP)['profileNumber'] === 20 &&
+        JSON.parse(baseP.sections['ogarioPlayerProfiles'] || '[]').length === 20 &&
+        J(meta(baseP).rows['commands.comm0']) === J(meta(previous).rows['commands.comm0']));
+    const stale = profileOpen(), owner = profileOpen();
+    owner.run("profiles[0].nick='Owned edit'; profiles[0].authToken='local-only-test'; application.saveSettings(profiles,'ogarioPlayerProfiles')");
+    const edited = owner.snap();
+    stale.run("profiles[1].nick='Stale edit'; application.saveSettings(profiles,'ogarioPlayerProfiles')");
+    const staleAfter = stale.snap();
+    check('#301 actual profile owner refuses stale list replacement, excludes unknown/private fields from register', staleAfter.sections['ogarioPlayerProfiles'] === edited.sections['ogarioPlayerProfiles'] &&
+        JSON.parse(edited.sections['ogarioPlayerProfiles'] || '[]')[0].nick === 'Owned edit' &&
+        JSON.parse(edited.sections['ogarioPlayerProfiles'] || '[]')[0].authToken === 'local-only-test' &&
+        !!meta(edited).rows['profiles.visible']?.stamp && !meta(edited).rows['profiles.visible']?.value?.includes('local-only-test'));
+    const pp = profileOpen();
+    physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
+    const originalAcc = physical.getItem('lmMbProfileAcc'), originalDoc = physical.getItem('lmStore');
+    const shrink = "var _ps=lmStore.syncV2Snapshot(); var _next=profiles.slice(0,19), _extra=profiles.slice(19); var _tail=[{key:'ogarioSettings',raw:_ps.sections.ogarioSettings,text:JSON.stringify(Object.assign(JSON.parse(_ps.sections.ogarioSettings),{profileNumber:19}))},{key:'ogarioSelectedProfile',raw:_ps.sections.ogarioSelectedProfile,text:'0'},{key:'lmMbProfileAcc',raw:localStorage.getItem('lmMbProfileAcc'),text:'{\"v\":1,\"b\":{}}'}]; application._lmCommitProfilePartition(_next,_extra,_ps.sections.ogarioPlayerProfiles,_ps.sections.ogarioPlayerProfilesExtra,true,true,_tail)";
+    refuse = true;
+    const refused = pp.run(shrink) === false;
+    refuse = false;
+    check('#301 profile partition failure preserves document, hidden list, count and local account step', refused && physical.getItem('lmStore') === originalDoc && physical.getItem('lmMbProfileAcc') === originalAcc);
+    const retryP = profileOpen();
+    const savedP = retryP.run(shrink) === true, shrunk = retryP.snap();
+    check('#301 profile partition commits visible list, hidden list, count and selection together without exposing account assignments', savedP && settings(shrunk)['profileNumber'] === 19 && JSON.parse(shrunk.sections['ogarioPlayerProfiles'] || '[]').length === 19 &&
+        JSON.parse(shrunk.sections['ogarioPlayerProfilesExtra'] || '[]').length === 1 && shrunk.sections['ogarioSelectedProfile'] === '0' &&
+        physical.getItem('lmMbProfileAcc') === '{"v":1,"b":{}}' &&
+        JSON.parse(meta(shrunk).rows['profiles.visible']?.value || 'null')[0] === 19 &&
+        !Object.keys(meta(shrunk).rows).some(r => /account|selected|slots|extra/i.test(r)));
+    const scale = profileOpen();
+    scale.run("application.saveSettings(0.75,'scale_setting')");
+    const scaled = scale.snap();
+    check('#301 scale owner commits independent saved scale without modifying profile or command revisions', scaled.sections['scale_setting'] === '0.75' && meta(scaled).rows['display.scale']?.value === '0.75' &&
+        !!meta(scaled).rows['display.scale']?.stamp &&
+        J(meta(scaled).rows['profiles.visible']) === J(meta(shrunk).rows['profiles.visible']) &&
+        J(meta(scaled).rows['commands.comm0']) === J(meta(shrunk).rows['commands.comm0']));
+    const invalidScale = physical.getItem('lmStore');
+    check('#301 scale refuses invalid values and unchanged saves are idempotent', scale.run("lmSyncV2SaveScale('0')") === false && scale.run("lmSyncV2SaveScale('null')") === false &&
+        scale.run("lmSyncV2SaveScale('0.75')") === true && physical.getItem('lmStore') === invalidScale);
+    const resetOpen = () => {
+        const x = profileOpen();
+        x.w['location'] = { reload() { x.w['reloaded'] = true; } };
+        const src = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), symbols = sourceAst.symbols(src, 'app-menu.js');
+        x.run("Object.assign(application,({" + symbols.symbol('_lmResetStoredSettings') + "," + symbols.symbol('restoreSettings') + "})); LM.settings.syncV2ResetStored=lmSyncV2ResetStored; LM.settings.syncNoteReset=()=>{throw Error('legacy stamp used')}; LM.settings.syncNoteThemeReset=LM.settings.syncNoteReset;");
+        return x;
+    };
+    const x = resetOpen();
+    x.set('customSkins', false);
+    x.set('settingsAutoSync', false);
+    x.save();
+    x.run("lmStore.setItem('lmPresetUndo','{}'); lmStore.setItem('lm-mobile-prefs','{}'); lmStore.flush()");
+    physical.setItem('dyinglight1load', 'old');
+    const beforeReset = x.snap(), resetBytes = physical.getItem('lmStore');
+    refuse = true;
+    x.run('application.restoreSettings()');
+    refuse = false;
+    check('#301 refused Restore Settings preserves document and retired flag without reload', !x.w['reloaded'] && physical.getItem('lmStore') === resetBytes && physical.getItem('dyinglight1load') === 'old');
+    x.run('application.restoreSettings()');
+    const resetGame = x.snap(), resetState = meta(resetGame);
+    check('#301 actual Restore Settings records reset markers atomically and preserves profile count, opt-out and unrelated owners', x.w['reloaded'] === true && J(settings(resetGame)) === J({ settingsAutoSync: false, profileNumber: 19 }) &&
+        resetGame.sections['lmPresetUndo'] === null && resetGame.sections['lm-mobile-prefs'] === null &&
+        physical.getItem('dyinglight1load') === null && resetState.rows['settings.customSkins']?.value === null &&
+        !!resetState.rows['settings.customSkins']?.stamp && resetState.rows['settings.fpsLimit']?.value === null &&
+        J(resetState.rows['profiles.visible']) === J(meta(beforeReset).rows['profiles.visible']) &&
+        J(resetState.rows['theme.mainColor']) === J(meta(beforeReset).rows['theme.mainColor']));
+    const newX = resetOpen();
+    newX.save();
+    const rebooted = newX.snap();
+    check('#301 default materialization after gameplay reset cannot restamp tombstones', settings(rebooted)['customSkins'] === true && J(meta(rebooted)) === J(resetState));
+    const repeat = resetOpen();
+    repeat.run('application.restoreSettings()');
+    const again = repeat.snap();
+    check('#301 repeated explicit restore records a newer decision even when already reset', repeat.w['reloaded'] === true && meta(again).rows['settings.customSkins']?.value === null &&
+        (meta(again).rows['settings.customSkins']?.stamp?.[0] || 0) > (resetState.rows['settings.customSkins']?.stamp?.[0] || 0));
+    const y = resetOpen();
+    y.run("lmThemeWrite('mainColor','#111111'); Settings.saveThemeSettings()");
+    physical.setItem('MAINBTBtn', 'retired');
+    const oldTheme = y.snap(), yBytes = physical.getItem('lmStore');
+    refuse = true;
+    y.run('Settings.restoreThemeSettings()');
+    refuse = false;
+    check('#301 refused Restore Theme leaves original theme, mirrors, metadata and flag unchanged', !y.w['reloaded'] && physical.getItem('lmStore') === yBytes && physical.getItem('MAINBTBtn') === 'retired');
+    y.run('Settings.restoreThemeSettings()');
+    const themeReset = y.snap();
+    check('#301 actual Restore Theme writes reset markers and retains independent HUD mirrors', y.w['reloaded'] === true && themeReset.sections['ogarioThemeSettings'] === null &&
+        physical.getItem('MAINBTBtn') === null && themeReset.sections['leadbtext'] === oldTheme.sections['leadbtext'] &&
+        meta(themeReset).rows['theme.mainColor']?.value === null && !!meta(themeReset).rows['theme.mainColor']?.stamp &&
+        J(meta(themeReset).rows['settings.customSkins']) === J(meta(oldTheme).rows['settings.customSkins']));
+    const z = resetOpen();
+    z.run('Settings.saveThemeSettings()');
+    check('#301 theme default reconstruction does not restamp reset markers', J(meta(z.snap())) === J(meta(themeReset)));
+    const lang = resetOpen();
+    const beforeLang = lang.snap();
+    check('#301 first explicit language selection uses shared metadata while retaining the raw boot key', lang.run("lmSyncV2SaveLanguage('2')") === true && physical.getItem('languagemod') === '2' &&
+        lang.snap().sections['languagemod'] === '2' && meta(lang.snap()).rows['locale.language']?.value === '2' &&
+        !!meta(lang.snap()).rows['locale.language']?.stamp &&
+        J(meta(lang.snap()).rows['theme.mainColor']) === J(meta(beforeLang).rows['theme.mainColor']) &&
+        !Object.prototype.hasOwnProperty.call(JSON.parse(physical.getItem('lmStore') || '{}'), 'languagemod'));
+    const langBytes = physical.getItem('lmStore'), langVersion = meta(lang.snap()).rows['locale.language'];
+    check('#301 duplicate explicit choice does not restamp language; invalid raw values refused', lang.run("lmSyncV2SaveLanguage('2')") === true && lang.run("lmSyncV2SaveLanguage('17')") === false &&
+        lang.run("lmSyncV2SaveLanguage('el')") === false && physical.getItem('lmStore') === langBytes);
+    refuse = true;
+    const langFail = lang.run("lmSyncV2SaveLanguage('9')") === false;
+    refuse = false;
+    check('#301 failed language document write restores raw choice and leaves revisions unchanged', langFail && physical.getItem('languagemod') === '2' && physical.getItem('lmStore') === langBytes);
+    const langStale = resetOpen();
+    lang.run("lmSyncV2SaveLanguage('9')");
+    const langGerman = lang.snap();
+    langStale.set('customSkins', false);
+    langStale.save();
+    check('#301 stale gameplay tab preserves newer language and its independent revision', physical.getItem('languagemod') === '9' && meta(langStale.snap()).rows['locale.language']?.value === '9' &&
+        J(meta(langStale.snap()).rows['locale.language']) === J(meta(langGerman).rows['locale.language']) &&
+        (meta(langGerman).rows['locale.language']?.stamp?.[0] || 0) > (langVersion?.stamp?.[0] || 0));
+    const langBeforeRace = physical.getItem('lmStore');
+    onRefuse = () => physical.setItem('languagemod', '3');
+    refuse = true;
+    const langRace = lang.run("lmSyncV2SaveLanguage('4')") === false;
+    refuse = false;
+    onRefuse = undefined;
+    check('#301 language rollback never overwrites a different concurrent raw choice', langRace && physical.getItem('languagemod') === '3' && physical.getItem('lmStore') === langBeforeRace);
+    /* A legacy raw writer is not evidence of a newer versioned choice. */
+    const conflict = resetOpen();
+    conflict.set('fpsLimit', 90);
+    conflict.save();
+    check('#301 legacy language conflict is visible but does not block unrelated local saves or restamp the raw choice', conflict.run('lmSyncV2LanguageConflict(lmStore.syncV2Snapshot())') === true &&
+        settings(conflict.snap())['fpsLimit'] === 90 && physical.getItem('languagemod') === '3' &&
+        J(meta(conflict.snap()).rows['locale.language']) === J(meta(langGerman).rows['locale.language']));
+    check('#301 explicit selection resolves a conflicting raw language even when it matches the last versioned value', lang.run("lmSyncV2SaveLanguage('9')") === true && physical.getItem('languagemod') === '9' &&
+        lang.run('lmSyncV2LanguageConflict(lmStore.syncV2Snapshot())') === false &&
+        (meta(lang.snap()).rows['locale.language']?.stamp?.[0] || 0) > (meta(langGerman).rows['locale.language']?.stamp?.[0] || 0));
+    const hist = open();
+    hist.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+    hist.run("LM.settings.syncV2CommitHistory=lmSyncV2CommitHistory");
+    hist.set('customSkins', false);
+    hist.save();
+    const historySeed = [{ id: 'v2-history', t: Date.now(), bag: 'ogarioSettings', diff: { customSkins: [true, false] } }];
+    hist.run("lmStore.setItem('lmSettingsHistory'," + J(J(historySeed)) + ");lmStore.flush()");
+    const histBefore = physical.getItem('lmStore'), histStamp = meta(hist.snap()).rows['settings.customSkins']?.stamp?.[0] || 0;
+    refuse = true;
+    const histRefused = hist.run("LM.settings.rollbackHistory('v2-history')") === false;
+    refuse = false;
+    check('#301 history restore refusal retains the durable history, values and revisions', histRefused && physical.getItem('lmStore') === histBefore);
+    const histOk = hist.run("LM.settings.rollbackHistory('v2-history')") === true;
+    const histAfter = hist.snap();
+    check('#301 actual history restore consumes history and publishes a new explicit revision together', histOk && histAfter.sections['lmSettingsHistory'] === null && settings(histAfter)['customSkins'] === true &&
+        (meta(histAfter).rows['settings.customSkins']?.stamp?.[0] || 0) > histStamp);
+    hist.set('fpsLimit', 120);
+    hist.save();
+    check('#301 subsequent ordinary save retains the restored revision', settings(hist.snap())['fpsLimit'] === 120 && J(meta(hist.snap()).rows['settings.customSkins']) === J(meta(histAfter).rows['settings.customSkins']));
+    const seedHist = (id, diff) => hist.run("lmStore.setItem('lmSettingsHistory'," + J(J([{ id, t: Date.now(), bag: 'ogarioSettings', diff }])) + ");lmStore.flush()");
+    hist.set('virMassType', 2);
+    hist.set('massFormat', 2);
+    hist.save();
+    seedHist('v2-alias', { virMassShots: [false, true], shortMass: [false, true] });
+    const aliasOk = hist.run("LM.settings.rollbackHistory('v2-alias')") === true;
+    const aliasBag = settings(hist.snap());
+    check('#301 history legacy-only aliases restore canonical choices', aliasOk && aliasBag['virMassType'] === 1 && aliasBag['massFormat'] === 1, J(aliasBag['virMassType']) + ' / ' + J(aliasBag['massFormat']));
+    hist.set('customSkins', false);
+    hist.save();
+    seedHist('v2-delete', { customSkins: [null, false] });
+    const deleteOk = hist.run("LM.settings.rollbackHistory('v2-delete')") === true;
+    const deleted = hist.snap();
+    hist.set('fpsLimit', 144);
+    hist.save();
+    check('#301 history deletion retains a tombstone through next save', deleteOk && meta(deleted).rows['settings.customSkins']?.value === null &&
+        J(meta(hist.snap()).rows['settings.customSkins']) === J(meta(deleted).rows['settings.customSkins']));
+    hist.set('customSkins', false);
+    hist.save();
+    seedHist('v2-peer', { customSkins: [true, false] });
+    const peerPreview = hist.run("LM.settings.previewRollback('v2-peer')");
+    const peerHistory = open();
+    peerHistory.set('fpsLimit', 60);
+    peerHistory.save();
+    const peerSnap = peerHistory.snap();
+    const peerOk = !!peerPreview && hist.run("LM.settings.rollbackHistory('v2-peer'," + J(peerPreview) + ")") === true;
+    hist.set('showGrid', false);
+    hist.save();
+    check('#301 history and next stale-tab save preserve an independent peer choice', peerOk && settings(hist.snap())['customSkins'] === true && settings(hist.snap())['fpsLimit'] === 60 &&
+        J(meta(hist.snap()).rows['settings.fpsLimit']) === J(meta(peerSnap).rows['settings.fpsLimit']), J({ peerOk, current: settings(hist.snap())['customSkins'], fps: settings(hist.snap())['fpsLimit'], expected: meta(peerSnap).rows['settings.fpsLimit'], actual: meta(hist.snap()).rows['settings.fpsLimit'] }));
+    const seedDomainHist = (id, bag, diff) => hist.run("lmStore.setItem('lmSettingsHistory'," + J(J([{ id, t: Date.now(), bag, diff }])) + ");lmStore.flush()");
+    hist.set('cursorTracking', true);
+    hist.set('bubbleCursorTracker', true);
+    hist.save();
+    seedHist('v2-cursor', { cursorTracking: [false, true] });
+    const cursorPreview = hist.run("LM.settings.previewRollback('v2-cursor')");
+    const cursorOk = hist.run("LM.settings.rollbackHistory('v2-cursor'," + J(cursorPreview) + ")") === true;
+    const cursorResult = hist.snap();
+    check('#301 partial cursor history restore honors the explicit off choice and disables the bubble', cursorOk && meta(cursorResult).rows['settings.cursorDisplay']?.value === '[false,false]' &&
+        settings(cursorResult)['cursorTracking'] === false && settings(cursorResult)['bubbleCursorTracker'] === false &&
+        cursorPreview.some((r) => r.key === 'bubbleCursorTracker' && r.to === false), J({ cursorOk, row: meta(cursorResult).rows['settings.cursorDisplay'], preview: cursorPreview }));
+    hist.set('mergeTimer', true);
+    hist.set('mergeRings', false);
+    hist.save();
+    seedHist('v2-merge', { mergeRings: [true, false] });
+    const mergeOk = hist.run("LM.settings.rollbackHistory('v2-merge')") === true;
+    check('#301 partial merge-ring history restore honors the ring choice', mergeOk && meta(hist.snap()).rows['settings.mergeDisplay']?.value === '[false,true]', J({ mergeOk, row: meta(hist.snap()).rows['settings.mergeDisplay'] }));
+    hist.run("lmThemeWrite('namesFont','roboto'); lmThemeWrite('hudLeaderboardTitle','After'); Settings.saveThemeSettings()");
+    seedDomainHist('v2-theme', 'ogarioThemeSettings', { namesFont: ['roboto-bold', 'roboto'], hudLeaderboardTitle: ['Before', 'After'] });
+    const themeBeforeHistory = hist.snap(), themeBytesHistory = physical.getItem('lmStore');
+    refuse = true;
+    const themeRefusedHistory = hist.run("LM.settings.rollbackHistory('v2-theme')") === false;
+    refuse = false;
+    check('#301 theme history refusal keeps HUD mirror and font revision unchanged', themeRefusedHistory && physical.getItem('lmStore') === themeBytesHistory);
+    hist.run("Settings.lmThemeApply=function(){}");
+    const themeHistoryOk = hist.run("LM.settings.rollbackHistory('v2-theme')") === true;
+    const themeHistoryAfter = hist.snap();
+    check('#301 theme history commits canonical font derivatives and local HUD mirror together', themeHistoryOk && theme(themeHistoryAfter)['namesFont'] === 'roboto-bold' &&
+        theme(themeHistoryAfter)['namesFontFamily'] === 'Roboto' && theme(themeHistoryAfter)['namesFontWeight'] === 700 &&
+        themeHistoryAfter.sections['leadbtext'] === 'Before' &&
+        meta(themeHistoryAfter).rows['theme.namesFont']?.value === '"roboto-bold"' &&
+        !meta(themeHistoryAfter).rows['theme.hudLeaderboardTitle'] &&
+        J(meta(themeHistoryAfter).rows['settings.fpsLimit']) === J(meta(themeBeforeHistory).rows['settings.fpsLimit']), J({ themeHistoryOk, font: theme(themeHistoryAfter)['namesFont'], mirror: themeHistoryAfter.sections['leadbtext'] }));
+    const bindingBeforeHistory = hist.snap();
+    const previousBindings = JSON.parse(bindingBeforeHistory.sections['ogarioHotkeys'] || '{}');
+    seedDomainHist('v2-bindings', 'ogarioHotkeys', { Y: [null, previousBindings.Y || null], U: ['hk-feed', null] });
+    const bindingOk = hist.run("LM.settings.rollbackHistory('v2-bindings')") === true;
+    const bindingAfter = hist.snap(), restoredBindings = JSON.parse(bindingAfter.sections['ogarioHotkeys'] || '{}');
+    check('#301 binding history keeps known inventory and first chat key while restoring a binding', bindingOk && restoredBindings.U === 'hk-feed' && !restoredBindings.Y &&
+        restoredBindings['spec-messageKey'] === previousBindings['spec-messageKey'] &&
+        bindingAfter.sections['ogarioHotkeysKnown'] === bindingBeforeHistory.sections['ogarioHotkeysKnown'] &&
+        (meta(bindingAfter).rows['input.bindings']?.stamp?.[0] || 0) > (meta(bindingBeforeHistory).rows['input.bindings']?.stamp?.[0] || 0), J({ bindingOk, restoredBindings }));
+    const profileCurrent = settings(hist.snap())['profileNumber'];
+    seedHist('v2-profile-count', { profileNumber: [profileCurrent - 1, profileCurrent] });
+    const profileHistBefore = physical.getItem('lmStore');
+    const profileHistRefused = hist.run("LM.settings.rollbackHistory('v2-profile-count')") === false;
+    check('#301 history cannot bypass profile partition ownership', profileHistRefused && hist.run("LM.settings.previewRollback('v2-profile-count')") === null && physical.getItem('lmStore') === profileHistBefore);
+    seedHist('v2-conflict', { fpsLimit: [120, 60] });
+    const conflictPreview = hist.run("LM.settings.previewRollback('v2-conflict')");
+    const changedPeer = open();
+    changedPeer.set('fpsLimit', 90);
+    changedPeer.save();
+    const conflictHistoryBytes = physical.getItem('lmStore');
+    check('#301 history refuses a changed confirmed preview without overwriting peer state', !!conflictPreview && hist.run("LM.settings.rollbackHistory('v2-conflict'," + J(conflictPreview) + ")") === false &&
+        physical.getItem('lmStore') === conflictHistoryBytes);
+    hist.set('customSkins', true);
+    hist.save();
+    hist.run("application.setSettings=function(k,v){lmSettingWrite(k,v,'user')}; lmSettingsOverride('history-test',{customSkins:true},true)");
+    seedHist('v2-held', { customSkins: [false, true] });
+    const heldHistoryOk = hist.run("LM.settings.rollbackHistory('v2-held')") === true;
+    check('#301 history changes the held player choice without ending a locked override', heldHistoryOk && settings(hist.snap())['customSkins'] === false && hist.run('defaultmapsettings.customSkins') === true &&
+        hist.run('lmSettingsUserView().customSkins') === false && hist.run("lmSettingsClearOverrides('history-test'); defaultmapsettings.customSkins") === false);
+    seedHist('v2-live-failure', { customSkins: [true, false] });
+    hist.run("window.location={reload:function(){window._testReloaded=true}}; application.setSettings=function(){throw Error('fixture live effect failure')}");
+    const liveFailureOk = hist.run("LM.settings.rollbackHistory('v2-live-failure')") === true;
+    const liveFailureSnap = hist.snap();
+    check('#301 history live effect failure reloads committed state without an unversioned rollback', liveFailureOk && hist.run('window._testReloaded') === true && liveFailureSnap.sections['lmSettingsHistory'] === null &&
+        settings(liveFailureSnap)['customSkins'] === true && meta(liveFailureSnap).rows['settings.customSkins']?.value === 'true');
+    /* #301 Stage 10a: actual main import handler, real command owner and durable revisions. */
+    const im = open();
+    const imAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
+    im.run("Object.assign(application,({" + imAst.symbol('importSettings') + "," + imAst.symbol('_lmImportCommandsLive') + "})); LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands");
+    im.run("window._testImport={}; window._testWarnings=[]; window._testDone=[]; window.toastr={warning:function(m){_testWarnings.push(m)},error:function(m){_testWarnings.push(m)}}; window._lmG1tag=function(t,k){return k}; window._lmG1e=String; application._lmImportDone=function(n,f){_testDone.push([n,f])}; window.$=function(x){if(x==='#import-settings')return {blur:function(){},val:function(){return JSON.stringify(_testImport)}}; if(typeof x==='string'&&x.indexOf('#import-')===0)return {prop:function(){return true}}; if(typeof x==='string')return {each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}};return {attr:function(){return x.id},val:function(v){if(arguments.length)_testCommandInput[x.id]=v;else return _testCommandInput[x.id]}}};");
+    const importCmd = (v) => im.run("window._testImport=" + J(v) + "; application.importSettings()");
+    const oldImport = im.snap();
+    const oldCmds = JSON.parse(oldImport.sections['ogarioCommands'] || '{}');
+    importCmd({ ogarioCommands: { comm0: 'Imported attack', comm2: 'Imported two', comm1: 'undefined' }, ogarioSettings: { fpsLimit: 30 } });
+    const imported = im.snap(), ic = JSON.parse(imported.sections['ogarioCommands'] || '{}');
+    check('#301 actual command import commits explicit values and metadata before live application', ic.comm0 === 'Imported attack' && ic.comm2 === 'Imported two' &&
+        meta(imported).rows['commands.comm0']?.value === '"Imported attack"' &&
+        meta(imported).rows['commands.comm2']?.value === '"Imported two"' &&
+        im.run("chatCommand.comm0") === 'Imported attack' && im.run("_testCommandInput.comm2") === 'Imported two');
+    check('#301 command import preserves invalid or omitted values and refuses unconverted gameplay', ic.comm1 === oldCmds.comm1 && J(meta(imported).rows['commands.comm1']) === J(meta(oldImport).rows['commands.comm1']) &&
+        imported.sections['ogarioSettings'] === oldImport.sections['ogarioSettings'] &&
+        im.run("_testWarnings.includes('game1.import.refusedAlone')") === true);
+    const importBytes = physical.getItem('lmStore');
+    refuse = true;
+    importCmd({ ogarioCommands: { comm0: 'Refused' } });
+    refuse = false;
+    check('#301 refused import keeps live and durable command values and revisions', physical.getItem('lmStore') === importBytes && im.run('chatCommand.comm0') === 'Imported attack');
+    importCmd({ ogarioCommands: { comm0: 'undefined' } });
+    check('#301 invalid-only command import makes no durable change', physical.getItem('lmStore') === importBytes);
+    im.run("_testCommandInput.comm3='Ordinary edit'; lmBagTouch('ogarioCommands',['comm3']); hotkeysSetup.saveCommands()");
+    const afterImportSave = im.snap();
+    check('#301 ordinary command save after actual import retains imported revisions', JSON.parse(afterImportSave.sections['ogarioCommands'] || '{}').comm3 === 'Ordinary edit' &&
+        J(meta(afterImportSave).rows['commands.comm0']) === J(meta(imported).rows['commands.comm0']) &&
+        J(meta(afterImportSave).rows['commands.comm2']) === J(meta(imported).rows['commands.comm2']));
+    /* A stale tab must display the newly committed full command map, including a peer deletion. */
+    const imPeer = open();
+    const peerDeletion = imPeer.run("var _peer=lmStore.syncV2Snapshot(),_cmds=JSON.parse(_peer.sections.ogarioCommands);delete _cmds.comm3;_cmds.comm51='Future version';lmSyncV2CommitLocal(_peer,{ogarioCommands:JSON.stringify(_cmds)},[],undefined,['commands.comm3'])") === true;
+    const peerCommandSnap = imPeer.snap();
+    importCmd({ ogarioCommands: { comm4: 'New command', comm51: 'Must not replace future version' } });
+    const afterPeerImport = im.snap();
+    check('#301 import respects a peer deletion in live commands and preserves its exact tombstone', peerDeletion && im.run('chatCommand.comm3') === 'Default 3' &&
+        im.run('_testCommandInput.comm3') === 'Default 3' &&
+        !Object.prototype.hasOwnProperty.call(JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}'), 'comm3') &&
+        J(meta(afterPeerImport).rows['commands.comm3']) === J(meta(peerCommandSnap).rows['commands.comm3']), J({ peerDeletion, live: im.run('chatCommand.comm3'), row: meta(afterPeerImport).rows['commands.comm3'] }));
+    check('#301 command import preserves future local command keys without accepting imported unknown keys', JSON.parse(afterPeerImport.sections['ogarioCommands'] || '{}').comm51 === 'Future version');
+    /* A committed import must survive a failed input-box refresh and subsequent autosave. */
+    im.run("window._originalImportDollar=window.$; window.$=function(x){var r=_originalImportDollar(x);if(typeof x==='object'&&x.id==='comm0'){var val=r.val;r.val=function(v){if(arguments.length)throw Error('fixture input refresh failure');return val.call(r)}}return r}");
+    importCmd({ ogarioCommands: { comm0: 'Committed despite UI failure' } });
+    const uiFailed = im.snap(), uiFailureBytes = physical.getItem('lmStore');
+    const uiWarned = im.run("_testDone.some(function(d){return d[0].includes('ogarioCommands')&&d[1].includes('ogarioCommands')})") === true;
+    im.run("window.$=_originalImportDollar");
+    let uiSaveBlocked = false;
+    try {
+        im.run("hotkeysSetup.saveCommands()");
+    }
+    catch (e) {
+        uiSaveBlocked = true;
+    }
+    check('#301 failed command import UI refresh blocks stale autosave without rolling back committed values', uiWarned && uiSaveBlocked && im.run('hotkeysSetup._lmCommandsReadBlocked') === true &&
+        physical.getItem('lmStore') === uiFailureBytes &&
+        meta(uiFailed).rows['commands.comm0']?.value === '"Committed despite UI failure"' &&
+        im.run('chatCommand.comm0') === 'Committed despite UI failure', J({ uiWarned, uiSaveBlocked, blocked: im.run('hotkeysSetup._lmCommandsReadBlocked'), live: im.run('chatCommand.comm0'), durable: JSON.parse(im.snap().sections['ogarioCommands'] || '{}').comm0 }));
+    const beforeLegendImport = physical.getItem('lmStore'), beforeLegendLanguage = physical.getItem('languagemod');
+    im.run(J(_lmReadSource('LMexpress/modules/settings/settings-io.js')).replace(/^/, 'eval(') + ')');
+    im.run("window.LegendJSON={legendSettings:{languagemod:'4',leadbtext:'Unconverted HUD'}}; LM.settings.saveLegendJSON()");
+    check('#301 versioned Legend import pre-phase refuses raw language and HUD changes', physical.getItem('lmStore') === beforeLegendImport && physical.getItem('languagemod') === beforeLegendLanguage &&
+        im.run('LM.settings.importTx()') === null);
+    /* #301 Stage 10b: isolated durable gameplay-row import owner (not UI-installed). */
+    const gi = open();
+    gi.set('customSkins', true);
+    gi.set('fpsLimit', 90);
+    gi.set('cursorTracking', true);
+    gi.set('bubbleCursorTracker', true);
+    gi.set('mergeTimer', true);
+    gi.set('mergeRings', false);
+    gi.save();
+    const giPeer = open();
+    giPeer.set('fpsLimit', 144);
+    giPeer.save();
+    const giSeeded = giPeer.run("var _gseed=lmStore.syncV2Snapshot(),_gseedBag=JSON.parse(_gseed.sections.ogarioSettings);_gseedBag.futureImportChoice=42;lmSyncV2CommitLocal(_gseed,{ogarioSettings:JSON.stringify(_gseedBag)},[])") === true;
+    const giBefore = giPeer.snap(), giBeforeBytes = physical.getItem('lmStore');
+    const giInput = { customSkins: false, virMassShots: true, cursorTracking: false, mergeRings: true, fpsLimit: 'invalid',
+        renderBackend: 'not-a-backend', futureImportChoice: 0, settingsAutoSync: true, profileNumber: 10 };
+    const giPlan = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot()," + J(giInput) + ")");
+    check('#301 gameplay import plan is read-only and refuses invalid and unconverted keys', giSeeded && !!giPlan && physical.getItem('lmStore') === giBeforeBytes &&
+        ['fpsLimit', 'renderBackend', 'futureImportChoice', 'settingsAutoSync', 'profileNumber'].every(k => giPlan.refused.includes(k)));
+    const giCommit = gi.run("lmSyncV2ImportGameplay(" + J(giInput) + ")");
+    const giAfter = gi.snap(), gib = settings(giAfter);
+    check('#301 gameplay import commits supported choices and exact canonical revisions together', !!giCommit && gib['customSkins'] === false && gib['virMassType'] === 2 && gib['virMassShots'] === true &&
+        meta(giAfter).rows['settings.customSkins']?.value === 'false' &&
+        meta(giAfter).rows['settings.virMassType']?.value === '2' && !meta(giAfter).rows['settings.virMassShots']);
+    check('#301 partial gameplay import honors cursor off and merge ring choice against latest durable pair', gib['cursorTracking'] === false && gib['bubbleCursorTracker'] === false &&
+        gib['mergeTimer'] === false && gib['mergeRings'] === true &&
+        meta(giAfter).rows['settings.cursorDisplay']?.value === '[false,false]' &&
+        meta(giAfter).rows['settings.mergeDisplay']?.value === '[false,true]');
+    check('#301 gameplay import retains omitted peer FPS revision, future local setting and profile ownership', gib['fpsLimit'] === 140 && gib['fpsLimit'] === settings(giBefore)['fpsLimit'] && gib['futureImportChoice'] === 42 &&
+        J(meta(giAfter).rows['settings.fpsLimit']) === J(meta(giBefore).rows['settings.fpsLimit']) &&
+        gib['settingsAutoSync'] === settings(giBefore)['settingsAutoSync'] &&
+        gib['profileNumber'] === settings(giBefore)['profileNumber'] &&
+        giAfter.sections['ogarioPlayerProfiles'] === giBefore.sections['ogarioPlayerProfiles'] &&
+        giAfter.sections['lmPresetUndo'] === giBefore.sections['lmPresetUndo'] &&
+        J(meta(giAfter).rows['profiles.visible']) === J(meta(giBefore).rows['profiles.visible']), J({ fps: gib['fpsLimit'], priorFps: settings(giBefore)['fpsLimit'], future: gib['futureImportChoice'],
+        fpsRevision: meta(giAfter).rows['settings.fpsLimit'], priorRevision: meta(giBefore).rows['settings.fpsLimit'],
+        sync: gib['settingsAutoSync'], priorSync: settings(giBefore)['settingsAutoSync'],
+        count: gib['profileNumber'], priorCount: settings(giBefore)['profileNumber'],
+        sameProfiles: giAfter.sections['ogarioPlayerProfiles'] === giBefore.sections['ogarioPlayerProfiles'],
+        sameUndo: giAfter.sections['lmPresetUndo'] === giBefore.sections['lmPresetUndo'],
+        sameProfileRevision: J(meta(giAfter).rows['profiles.visible']) === J(meta(giBefore).rows['profiles.visible']) }));
+    const giBytes = physical.getItem('lmStore');
+    refuse = true;
+    const giDenied = gi.run("lmSyncV2ImportGameplay({customSkins:true})") === null;
+    refuse = false;
+    check('#301 gameplay import write refusal keeps exact durable values and metadata', giDenied && physical.getItem('lmStore') === giBytes);
+    check('#301 gameplay import with only invalid or unsupported values creates no revision', gi.run("lmSyncV2ImportGameplay({fpsLimit:'invalid',cellPhysicsMode:'bad',settingsAutoSync:true})") === null &&
+        physical.getItem('lmStore') === giBytes);
+    const giCoupled = gi.run("lmSyncV2ImportGameplay({bubbleCursorTracker:true,mergeTimer:true})");
+    const giLast = gi.snap();
+    check('#301 gameplay import complementary partial choices produce valid coupled registers', !!giCoupled && meta(giLast).rows['settings.cursorDisplay']?.value === '[true,true]' &&
+        meta(giLast).rows['settings.mergeDisplay']?.value === '[true,false]' &&
+        J(meta(giLast).rows['settings.customSkins']) === J(meta(giAfter).rows['settings.customSkins']));
+    /* #301 Stage 10b.2: actual setSettings effects on the committed partial map. */
+    const gl = open();
+    const glAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
+    const attachGL = (tab) => {
+        tab.run("Object.assign(application,({" + glAst.symbol('setSettings') + "})); window._glUi=[]; window._glEvents=[]; application._lmOptionUi=function(k){_glUi.push(k)}; application._lmChoiceSync=function(k){_glUi.push(k)}; application._lmSliderCb={}; window._lmHooks={has:function(){return true},emit:function(n,v){_glEvents.push(v.key)}};");
+    };
+    attachGL(gl);
+    gl.set('customSkins', true);
+    gl.set('fpsLimit', 90);
+    gl.save();
+    const glPeer = open();
+    glPeer.set('fpsLimit', 120);
+    glPeer.save();
+    const glPeerSnap = glPeer.snap();
+    gl.run("lmSettingsOverride('fixture',{fpsLimit:30},true); window._glWrites=0; window._glSave=application.saveSettings; application.saveSettings=function(){_glWrites++;return _glSave.apply(this,arguments)}");
+    const glResult = gl.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false,virMassShots:false,bubbleCursorTracker:false})");
+    const glAfter = gl.snap();
+    check('#301 gameplay live import uses actual setters once without a second ordinary save', glResult?.applied === true && gl.run('defaultmapsettings.customSkins') === false &&
+        gl.run('defaultmapsettings.virMassType') === 1 && gl.run('defaultmapsettings.virMassShots') === false &&
+        gl.run('_glWrites') === 0 && gl.run("_glEvents.filter(k=>k==='customSkins').length") === 1 &&
+        J(meta(glAfter).rows['settings.fpsLimit']) === J(meta(glPeerSnap).rows['settings.fpsLimit']) &&
+        gl.run('defaultmapsettings.fpsLimit') === 30);
+    gl.run("lmSettingsClearOverrides('fixture'); application.setSettings('customSkins',true)");
+    const glNext = gl.snap();
+    check('#301 subsequent gameplay save preserves omitted peer values and imported alias revision', settings(glNext)['fpsLimit'] === 120 && J(meta(glNext).rows['settings.fpsLimit']) === J(meta(glPeerSnap).rows['settings.fpsLimit']) &&
+        J(meta(glNext).rows['settings.virMassType']) === J(meta(glAfter).rows['settings.virMassType']));
+    const glHold = open();
+    attachGL(glHold);
+    glHold.run("lmSettingsOverride('fixture',{fpsLimit:30},true)");
+    const glHoldResult = glHold.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:100,mergeRings:true,multiboxAmount:4,errorReports:true})");
+    const glHoldSnap = glHold.snap();
+    check('#301 gameplay live import respects locked override and defers cross-owner side effects', glHoldResult?.applied === true && glHoldResult.plan.refused.includes('multiboxAmount') && glHoldResult.plan.refused.includes('errorReports') &&
+        glHold.run('defaultmapsettings.fpsLimit') === 30 && glHold.run('lmSettingsUserView().fpsLimit') === 100 &&
+        meta(glHoldSnap).rows['settings.fpsLimit']?.value === '100' && glHold.run('defaultmapsettings.mergeRings') === true &&
+        glHold.run('defaultmapsettings.mergeTimer') === false);
+    glHold.run("lmSettingsClearOverrides('fixture')");
+    check('#301 clearing locked gameplay override exposes the committed imported choice', glHold.run('defaultmapsettings.fpsLimit') === 100);
+    const glPending = open();
+    attachGL(glPending);
+    glPending.set('fpsLimit', 110);
+    glPending.run('application._lmSettingsSaveT=1');
+    const glPendingBefore = physical.getItem('lmStore');
+    refuse = true;
+    const glPendingFail = glPending.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false})");
+    refuse = false;
+    check('#301 gameplay import refuses when pending ordinary save fails without losing pending choice', glPendingFail === null && physical.getItem('lmStore') === glPendingBefore &&
+        glPending.run('defaultmapsettings.fpsLimit') === 110 && glPending.run('_lmSettingsUnsaved') === true);
+    const glRetry = glPending.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false})");
+    check('#301 gameplay import retry persists pending edit before imported choices', glRetry?.applied === true && settings(glPending.snap())['fpsLimit'] === 110 &&
+        settings(glPending.snap())['customSkins'] === false);
+    const glFail = open();
+    attachGL(glFail);
+    glFail.run("application._lmOptionUi=function(){throw Error('fixture gameplay UI failure')}");
+    const glFailed = glFail.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:true})");
+    const glFailedBytes = physical.getItem('lmStore'), glFailedSnap = glFail.snap();
+    glFail.set('customSkins', false);
+    glFail.save();
+    check('#301 gameplay live effect failure retains committed revision and blocks stale ordinary save', glFailed?.applied === false && glFail.run('application._lmSettingsReadBlocked') === true &&
+        meta(glFailedSnap).rows['settings.customSkins']?.value === 'true' &&
+        physical.getItem('lmStore') === glFailedBytes);
+    /* #301 Stage 10b.3a: imported local extras commit with gameplay, never as sync rows. */
+    const gx = open();
+    const gxBefore = gx.snap(), gxBytes = physical.getItem('lmStore');
+    const gxSource = { lmPresetUndo: { fpsLimit: 80, customSkins: true }, 'lm-mobile-prefs': { fixedJoystick: true }, lmGamepad: { map: {} } };
+    const gxPlan = gx.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{fpsLimit:100}," + J(gxSource) + ")");
+    check('#301 gameplay extras planning is read-only and reports unconverted owners', gxPlan?.localUpdates.lmPresetUndo === J(gxSource.lmPresetUndo) &&
+        gxPlan?.localUpdates['lm-mobile-prefs'] === J(gxSource['lm-mobile-prefs']) &&
+        gxPlan?.refusedExtras.includes('lmGamepad') && physical.getItem('lmStore') === gxBytes);
+    const gxResult = gx.run("lmSyncV2ImportGameplay({fpsLimit:100}," + J(gxSource) + ")"), gxAfter = gx.snap();
+    check('#301 gameplay extras and imported revision commit together without replicating local data', !!gxResult && settings(gxAfter)['fpsLimit'] === 100 &&
+        gxAfter.sections['lmPresetUndo'] === J(gxSource.lmPresetUndo) &&
+        gxAfter.sections['lm-mobile-prefs'] === J(gxSource['lm-mobile-prefs']) &&
+        meta(gxAfter).rows['settings.fpsLimit']?.value === '100' &&
+        Object.keys(meta(gxAfter).rows).every(k => !/presetUndo|mobile-prefs/i.test(k)) &&
+        J(meta(gxAfter).rows['settings.customSkins']) === J(meta(gxBefore).rows['settings.customSkins']), J({ result: gxResult, undo: gxAfter.sections['lmPresetUndo'], mobile: gxAfter.sections['lm-mobile-prefs'] }));
+    const gxCommittedBytes = physical.getItem('lmStore');
+    refuse = true;
+    const gxDenied = gx.run("lmSyncV2ImportGameplay({fpsLimit:120},{lmPresetUndo:{fpsLimit:60},'lm-mobile-prefs':{fixedJoystick:false}})");
+    refuse = false;
+    check('#301 refused gameplay extras transaction retains exact durable bytes and revisions', gxDenied === null && physical.getItem('lmStore') === gxCommittedBytes);
+    const gxBad = gx.run("lmSyncV2ImportGameplay({fpsLimit:120},{lmPresetUndo:[], 'lm-mobile-prefs':false})"), gxBadSnap = gx.snap();
+    check('#301 malformed supplied extras are refused without erasing existing local choices', gxBad?.refusedExtras.includes('lmPresetUndo') && gxBad?.refusedExtras.includes('lm-mobile-prefs') &&
+        gxBadSnap.sections['lmPresetUndo'] === gxAfter.sections['lmPresetUndo'] &&
+        gxBadSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs'] &&
+        settings(gxBadSnap)['fpsLimit'] === 120);
+    const gxUnsafe = gx.run("lmSyncV2ImportGameplay({fpsLimit:130},JSON.parse('{\\\"lmPresetUndo\\\":{\\\"hasOwnProperty\\\":false},\\\"lm-mobile-prefs\\\":{\\\"__proto__\\\":{}}}'))"), gxUnsafeSnap = gx.snap();
+    check('#301 unsafe local extra object keys cannot replace valid local snapshots', gxUnsafe?.refusedExtras.includes('lmPresetUndo') && gxUnsafe?.refusedExtras.includes('lm-mobile-prefs') &&
+        gxUnsafeSnap.sections['lmPresetUndo'] === gxAfter.sections['lmPresetUndo'] &&
+        gxUnsafeSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs']);
+    const gxNoChangeBytes = physical.getItem('lmStore');
+    check('#301 invalid-only gameplay import cannot clear Undo through omitted extra', gx.run("lmSyncV2ImportGameplay({fpsLimit:'invalid'},{})") === null &&
+        physical.getItem('lmStore') === gxNoChangeBytes);
+    const gxOmitted = gx.run("lmSyncV2ImportGameplay({fpsLimit:140},{})"), gxOmittedSnap = gx.snap();
+    check('#301 selected gameplay file omission clears Undo but retains mobile preferences', !!gxOmitted && gxOmittedSnap.sections['lmPresetUndo'] === null &&
+        gxOmittedSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs'] &&
+        settings(gxOmittedSnap)['fpsLimit'] === 140);
+    gx.run("lmSyncV2ImportGameplay({fpsLimit:150},{lmPresetUndo:{fpsLimit:140}})");
+    const gxFreshUndo = gx.snap(), gxBare = gx.run("lmSyncV2ImportGameplay({fpsLimit:160})"), gxBareSnap = gx.snap();
+    check('#301 bare gameplay row import leaves local Undo scope untouched', !!gxBare && gxBareSnap.sections['lmPresetUndo'] === gxFreshUndo.sections['lmPresetUndo'] &&
+        gxBareSnap.sections['lm-mobile-prefs'] === gxFreshUndo.sections['lm-mobile-prefs']);
+    const gxStale = gx.snap(), gxPeer = open();
+    const gxPeerSaved = gxPeer.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{lmPresetUndo:JSON.stringify({fpsLimit:160})},[])") === true;
+    const gxPeerSnap = gxPeer.snap(), gxPeerBytes = physical.getItem('lmStore');
+    check('#301 local-only Undo replacement changes no gameplay or sync metadata', gxPeerSaved && gxPeerSnap.sections['lmPresetUndo'] === J({ fpsLimit: 160 }) &&
+        gxPeerSnap.metadata === gxStale.metadata && gxPeerSnap.sections['ogarioSettings'] === gxStale.sections['ogarioSettings']);
+    const gxStaleRejected = gx.run("lmSyncV2CommitLocal(" + J(gxStale) + ",{lmPresetUndo:null},[])") === false;
+    check('#301 stale gameplay extras snapshot cannot remove newer peer Undo', gxStaleRejected && physical.getItem('lmStore') === gxPeerBytes);
+    const raceP = profileOpen();
+    physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
+    const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
+    concurrent.ogarioPlayerProfiles[0].nick = 'Concurrent list';
+    const concurrentText = J(concurrent);
+    onRefuse = () => physical.setItem('lmStore', concurrentText);
+    refuse = true;
+    const raceFailed = raceP.run("var _r=lmStore.syncV2Snapshot(); var _next=profiles.slice(0,18),_extra=profiles.slice(18).concat(JSON.parse(_r.sections.ogarioPlayerProfilesExtra||'[]')); var _tail=[{key:'ogarioSettings',raw:_r.sections.ogarioSettings,text:JSON.stringify(Object.assign(JSON.parse(_r.sections.ogarioSettings),{profileNumber:18}))},{key:'lmMbProfileAcc',raw:localStorage.getItem('lmMbProfileAcc'),text:'{\"v\":1,\"b\":{}}'}]; application._lmCommitProfilePartition(_next,_extra,_r.sections.ogarioPlayerProfiles,_r.sections.ogarioPlayerProfilesExtra,true,true,_tail)") === false;
+    refuse = false;
+    onRefuse = undefined;
+    check('#301 failed profile save never restores obsolete account binding after a concurrent list replacement', raceFailed && physical.getItem('lmStore') === concurrentText && physical.getItem('lmMbProfileAcc') === '{"v":1,"b":{}}');
+}
+/* #301 durable commit: use the real lmStore and shared merge code, not a mock API. */
+if (groups.on()) {
+    const physical = makeStorage();
+    let refuse = false;
+    const storage = { ...physical, setItem(k, v) {
+            if (refuse && k === 'lmStore')
+                throw Error('quota');
+            physical.setItem(k, v);
+        } };
+    const fresh = () => {
+        const w = { localStorage: storage, setTimeout: () => 1, clearTimeout() { } };
+        w['window'] = w;
+        vm.runInNewContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), w);
+        return w;
+    };
+    const w = fresh(), store = w['lmStore'];
+    const core = w['lmStoreRules'].syncV2;
+    const id = 'a'.repeat(32), defaults = { 'settings.customSkins': 'true', 'settings.fpsLimit': '144' };
+    const fit = (k, v) => k === 'settings.customSkins' ? v === 'true' || v === 'false' || v === null :
+        k === 'settings.fpsLimit' && (v === '60' || v === '90' || v === '144' || v === null);
+    const policy = { fit, defaults, project(s) {
+            const g = JSON.parse(s['ogarioSettings'] || '{}'), out = {};
+            for (const k of ['customSkins', 'fpsLimit'])
+                if (Object.prototype.hasOwnProperty.call(g, k))
+                    out['settings.' + k] = J(g[k]);
+            return out;
+        } };
+    const m = (state) => ({ v: 2, replica: id, state });
+    const initial = J({ customSkins: false, fpsLimit: 144, settingsAutoSync: true, profileNumber: 2 });
+    const changed = J({ customSkins: true, fpsLimit: 144, settingsAutoSync: true, profileNumber: 2 });
+    const fps = J({ customSkins: true, fpsLimit: 60, settingsAutoSync: true, profileNumber: 2 });
+    physical.setItem('languagemod', '3');
+    store.setItem('ogarioSettings', initial);
+    const s0 = store.syncV2Snapshot();
+    const projected = policy.project(s0.sections);
+    const newRows = policy.project({ ...s0.sections, ogarioSettings: changed });
+    const a = core.capture(null, id, projected, newRows, fit, defaults);
+    const c1 = store.syncV2Commit(s0, { ogarioSettings: changed }, m(a), policy);
+    const s1 = store.syncV2Snapshot();
+    check('#301 durable store: one document commits setting and revision, excludes language/metadata from ordinary export', c1 && s1.sections['ogarioSettings'] === changed && JSON.parse(s1.metadata || '{}').state.rows['settings.customSkins'].value === 'true' &&
+        a.rows['settings.customSkins']?.stamp?.[0] === 1 && a.rows['settings.fpsLimit']?.stamp === null &&
+        physical.getItem('languagemod') === '3' && !w['lmStoreRules'].exportable('_lmSyncV2'));
+    const b = core.capture(a, id, policy.project(s1.sections), policy.project({ ...s1.sections, ogarioSettings: fps }), fit, defaults);
+    const other = fresh()['lmStore'];
+    const sOld = other.syncV2Snapshot();
+    const beforeFail = physical.getItem('lmStore');
+    refuse = true;
+    const failed = !store.syncV2Commit(s1, { ogarioSettings: fps }, m(b), policy);
+    refuse = false;
+    const unchanged = physical.getItem('lmStore') === beforeFail;
+    const c2 = store.syncV2Commit(s1, { ogarioSettings: fps }, m(b), policy);
+    const s2 = other.syncV2Snapshot();
+    check('#301 failed physical write leaves values and revisions unchanged; retry commits; stale tab cannot overwrite', failed && unchanged && c2 && s2.sections['ogarioSettings'] === fps &&
+        b.rows['settings.fpsLimit']?.stamp?.[0] === 2 &&
+        J(a.rows['settings.customSkins']) === J(b.rows['settings.customSkins']) &&
+        !other.syncV2Commit(sOld, { ogarioSettings: changed }, m(a), policy));
+    const beforeBad = physical.getItem('lmStore');
+    check('#301 store refuses regressed or mismatched metadata, local toggle and profile mutation, half hotkey pair and foreign storage keys', !store.syncV2Commit(s2, {}, m(a), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: changed }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: J({ ...JSON.parse(fps), settingsAutoSync: false }) }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioSettings: J({ ...JSON.parse(fps), profileNumber: 3 }) }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioPlayerProfiles: '[]' }, m(b), policy) &&
+        !store.syncV2Commit(s2, { ogarioHotkeys: '{}' }, m(b), policy) &&
+        !store.syncV2Commit(s2, { languagemod: '4' }, m(b), policy) && physical.getItem('lmStore') === beforeBad);
+    const first = core.capture(null, id, {}, { 'settings.customSkins': 'true', 'settings.fpsLimit': '60' }, fit, defaults);
+    const legacy = core.capture(null, id, projected, projected, fit, defaults);
+    const unchangedMeta = core.capture(b, id, policy.project(s2.sections), policy.project(s2.sections), fit, defaults);
+    check('#301 first-save defaults are not edited, legacy saved values stay unversioned, no-op and remote adoption do not restamp', !first.rows['settings.customSkins'] && first.rows['settings.fpsLimit']?.stamp?.[0] === 1 &&
+        legacy.rows['settings.customSkins']?.stamp === null && legacy.rows['settings.fpsLimit']?.stamp === null &&
+        J(unchangedMeta) === J(b));
+    const reset = core.capture(b, id, policy.project(s2.sections), { 'settings.customSkins': 'true' }, fit, defaults);
+    const materialized = core.capture(reset, id, { 'settings.customSkins': 'true' }, defaults, fit, defaults);
+    check('#301 reset marker survives later default materialization; unknown provenance is refused', reset.rows['settings.fpsLimit']?.value === null && !!reset.rows['settings.fpsLimit']?.stamp &&
+        J(reset) === J(materialized) &&
+        core.capture(b, id, projected, projected, fit, defaults) === null);
+    store.setItem('ogarioSettings', changed);
+    store.flush();
+    const sExternal = store.syncV2Snapshot();
+    check('#301 old/unversioned writer may still save locally but mismatched durable metadata cannot be silently acknowledged', sExternal.sections['ogarioSettings'] === changed &&
+        !store.syncV2Commit(sExternal, { ogarioSettings: fps }, m(b), policy));
+}
+/* #301: the shared merge is run exactly as the page and bridge load it. */
+if (groups.on()) {
+    const c = testHelpers.realStoreRules().syncV2;
+    const aId = 'a'.repeat(32), bId = 'b'.repeat(32), cId = 'c'.repeat(32);
+    const fit = (k, v) => {
+        if (k === 'settings.customSkins')
+            return v === 'true' || v === 'false' || v === null;
+        if (k === 'settings.fpsLimit')
+            return v === '60' || v === '90' || v === '144' || v === null;
+        if (k === 'theme.mainColor')
+            return v === '"#fff"' || v === '"#000"' || v === null;
+        return false;
+    };
+    const a = c.seed({ 'settings.customSkins': 'false', 'settings.fpsLimit': '144' }, fit);
+    const b = c.seed({ 'settings.customSkins': 'false', 'settings.fpsLimit': '144' }, fit);
+    const a1 = c.edit(a, aId, { 'settings.customSkins': 'true' }, fit);
+    const b1 = c.edit(b, bId, { 'settings.fpsLimit': '60' }, fit);
+    const ab = c.merge(a1, b1, fit), ba = c.merge(b1, a1, fit);
+    const v = (s, k) => s.rows[k]?.value;
+    check('#301 independent Custom skins and FPS edits survive either delivery order, legacy untouched rows not restamped', v(ab.state, 'settings.customSkins') === 'true' && v(ab.state, 'settings.fpsLimit') === '60' &&
+        J(ab.state) === J(ba.state) && b1.rows['settings.customSkins']?.stamp === null &&
+        a.rows['settings.customSkins']?.value === 'false');
+    const cc = c.edit(c.seed({ 'theme.mainColor': '"#fff"' }, fit), cId, { 'theme.mainColor': '"#000"' }, fit);
+    const orders = [[a1, b1, cc], [a1, cc, b1], [b1, a1, cc], [b1, cc, a1], [cc, a1, b1], [cc, b1, a1]];
+    const merged = orders.map(o => c.merge(c.merge(o[0], o[1], fit).state, o[2], fit).state);
+    check('#301 all six three-peer delivery orders converge and duplicate deliveries do not change state', merged.every(s => J(s) === J(merged[0])) && J(c.merge(merged[0], a1, fit)?.state) === J(merged[0]));
+    const a2 = c.edit(a1, aId, { 'settings.fpsLimit': '90' }, fit);
+    const b2 = c.edit(b1, bId, { 'settings.fpsLimit': '144' }, fit);
+    const race = c.merge(a2, b2, fit), raceReverse = c.merge(b2, a2, fit);
+    const next = c.edit(race.state, aId, { 'settings.fpsLimit': '90' }, fit);
+    check('#301 same-key tie is deterministic; a causal successor wins even without a wall clock', J(race.state) === J(raceReverse.state) && v(race.state, 'settings.fpsLimit') === '144' &&
+        v(c.merge(b2, next, fit).state, 'settings.fpsLimit') === '90');
+    const differing = c.seed({ 'settings.customSkins': 'true', 'settings.fpsLimit': '90' }, fit);
+    const legacy = c.merge(a, differing, fit);
+    const resolved = c.edit(legacy.state, aId, { 'settings.customSkins': 'false' }, fit, ['settings.customSkins']);
+    check('#301 divergent legacy values stay local until an explicit choice; identical ordinary save creates no stamp', legacy.legacyConflicts.length === 2 && v(legacy.state, 'settings.customSkins') === 'false' &&
+        J(c.edit(a, aId, { 'settings.customSkins': 'false' }, fit)) === J(a) &&
+        v(c.merge(differing, resolved, fit).state, 'settings.customSkins') === 'false');
+    const tomb = c.edit(ab.state, aId, { 'settings.customSkins': null }, fit);
+    const late = c.merge(tomb, a1, fit);
+    check('#301 explicit deletion stays distinct from a missing row and cannot be resurrected by old state', v(late.state, 'settings.customSkins') === null && !!late.state.rows['settings.customSkins']?.stamp &&
+        J(c.merge(tomb, c.seed({}, fit), fit)?.state) === J(tomb));
+    const corrupt = JSON.parse(J(a1));
+    corrupt.rows['settings.customSkins'].value = 'false';
+    const invalid = { v: 2, rows: { 'settings.customSkins': { stamp: [0, aId], value: 'true' } } };
+    check('#301 equal-stamp unequal values, invalid revisions/values, unsafe keys and invalid replica are refused', c.merge(a1, corrupt, fit) === null && c.read(invalid, fit) === null &&
+        c.edit(a, aId, { 'settings.customSkins': 'bogus' }, fit) === null &&
+        c.seed({ 'settings.accessToken': 'secret' }, () => true) === null &&
+        c.seed(JSON.parse('{"__proto__":"bad"}'), () => true) === null &&
+        c.edit(a, 'bad', { 'settings.fpsLimit': '60' }, fit) === null);
+    const many = Object.fromEntries(Array.from({ length: 2049 }, (_, i) => ['k' + i, 'true']));
+    check('#301 merge state is bounded and rejects unknown protocol versions', c.seed(many, () => true) === null && c.seed({ k: 'x'.repeat(1000001) }, () => true) === null &&
+        c.read({ v: 1, rows: {} }, fit) === null);
+}
 // ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
 if (groups.on()) {
     const g = ctx;

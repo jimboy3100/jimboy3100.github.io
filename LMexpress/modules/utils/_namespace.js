@@ -115,6 +115,7 @@
         lmPresetUndo: { kind: 'json' },
         lmSettingsHistory: { kind: 'json' },
         _lmSyncMeta: { kind: 'json' },
+        _lmSyncV2: { kind: 'json' },
         prefix: { kind: 'text' },
         lang: { kind: 'text' },
         lmClaimRemind: { kind: 'text' },
@@ -180,6 +181,11 @@
         }
         return e;
     };
+    /* Language stays in raw localStorage for pre-store boot and extension readers. */
+    var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
+    var LM_SYNC_V2_RESET_LOCAL = ['lmPresetUndo', 'lm-mobile-prefs', 'lmSettingsHistory'];
+    var LM_SYNC_V2_PROFILE_LOCAL = ['ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
+    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL, LM_SYNC_V2_RESET_LOCAL);
     class LmStoreDoc {
         constructor(docKey, area, specs, families) {
             /* the sections in the document: their text (json: JSON text, text: the string itself) */
@@ -592,6 +598,217 @@
                 this.warned = false;
             return !held.length;
         }
+        /* #301: versioned sync reads durable sections, never a cached or dirty tab view.
+         * Legacy keys that failed migration must not be mistaken for missing preferences. */
+        syncV2Read(doc) {
+            var sections = Object.create(null);
+            var meta = doc['_lmStore'], owned = lmStoreRec(meta) && Array.isArray(meta['owned']) ? meta['owned'] : [];
+            for (var k of LM_SYNC_V2_SECTIONS.concat('_lmSyncV2')) {
+                if (!this.isSection(k))
+                    return null;
+                var p = this.pick(doc, k), text = p.has ? this.textOf(k, p.v) : null;
+                if (p.has && text === null)
+                    return null;
+                if (!p.has && owned.indexOf(k) < 0 && this.store().getItem(k) !== null)
+                    return null;
+                sections[k] = text;
+            }
+            var metadata = sections['_lmSyncV2'];
+            delete sections['_lmSyncV2'];
+            /* Early loader and extension keep reading this raw key. */
+            sections['languagemod'] = this.store().getItem('languagemod');
+            return { sections: sections, metadata: metadata };
+        }
+        syncV2Snapshot() {
+            if (this.docKey !== 'lmStore')
+                return null;
+            try {
+                this.load();
+                if (this.broken || !this.flush())
+                    return null;
+                var doc = this.readDoc();
+                return doc === false ? null : this.syncV2Read(doc || {});
+            }
+            catch (e) {
+                return null;
+            }
+        }
+        /* Owner-validated canonical registers and materialized patch. A stale snapshot
+         * cannot replace newer sections. Values and revisions share one physical write. */
+        syncV2Commit(expected, updates, meta, policy, local) {
+            if (this.docKey !== 'lmStore')
+                return false;
+            var langBefore = null, langAfter = null, langWritten = false, docBefore = null;
+            try {
+                this.load();
+                if (this.broken || !this.flush())
+                    return false;
+                docBefore = this.store().getItem(this.docKey);
+                var doc = this.readDoc();
+                if (doc === false)
+                    return false;
+                const base = doc || {}, current = this.syncV2Read(base), rules = window.lmStoreRules;
+                if (!current || !rules)
+                    return false;
+                if (!lmStoreRec(updates) || !meta || meta.v !== 2 ||
+                    typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica) ||
+                    current.metadata !== expected.metadata || current.sections['languagemod'] !== expected.sections['languagemod'] ||
+                    LM_SYNC_V2_SECTIONS.some(k => current.sections[k] !== expected.sections[k]))
+                    return false;
+                var fit = policy.fit;
+                var state = rules.syncV2.read(meta.state, fit);
+                if (!state)
+                    return false;
+                var priorLanguage, languageConflict = false;
+                var matches = function (candidate, sections, skipLanguage) {
+                    var projected = policy.project(sections);
+                    if (!projected || !rules.syncV2.seed(projected, fit))
+                        return false;
+                    for (var rowKey of Object.keys(candidate.rows)) {
+                        if (skipLanguage && rowKey === 'locale.language')
+                            continue;
+                        var row = candidate.rows[rowKey], actual = lmStoreOwn(projected, rowKey) ? projected[rowKey] : undefined;
+                        var def = policy.defaults && lmStoreOwn(policy.defaults, rowKey) ? policy.defaults[rowKey] : undefined;
+                        if (row.value === null ? actual !== undefined && actual !== def : row.value !== actual)
+                            return false;
+                    }
+                    return true;
+                };
+                if (current.metadata !== null) {
+                    var prior = JSON.parse(current.metadata);
+                    if (!lmStoreRec(prior) || prior['v'] !== 2 || prior['replica'] !== meta.replica)
+                        return false;
+                    var priorState = rules.syncV2.read(prior['state'], fit);
+                    var monotonic = priorState && rules.syncV2.merge(priorState, state, fit);
+                    priorLanguage = priorState?.rows['locale.language'];
+                    var existingProjection = policy.project(current.sections);
+                    languageConflict = !!(local && priorLanguage && existingProjection && fit('locale.language', priorLanguage.value) &&
+                        priorLanguage.value !== existingProjection['locale.language']);
+                    if (!priorState || !matches(priorState, current.sections, languageConflict) || !monotonic || JSON.stringify(monotonic.state) !== JSON.stringify(state))
+                        return false;
+                }
+                var keys = Object.keys(updates), canonical = Object.create(null);
+                for (var k of keys) {
+                    var v = updates[k];
+                    if (k === 'languagemod') {
+                        if (!local || typeof v !== 'string' || !/^(?:[1-9]|1[0-6])$/.test(v) || !fit('locale.language', v))
+                            return false;
+                        canonical[k] = v;
+                        continue;
+                    }
+                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0 || LM_SYNC_V2_RESET_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
+                        (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v))))
+                        return false;
+                    if (v !== null && this.rules[k] && !this.rules[k](this.spec(k).kind === 'json' ? JSON.parse(v) : v))
+                        return false;
+                    canonical[k] = v === null ? null : this.spec(k).kind === 'json' ? JSON.stringify(JSON.parse(v)) : v;
+                }
+                updates = canonical;
+                /* Profile/account rebinding has its own owner outside lmStore. Until that
+                 * owner is integrated, this transaction may not replace its list/count. */
+                if (lmStoreOwn(updates, 'ogarioPlayerProfiles') && updates['ogarioPlayerProfiles'] !== current.sections['ogarioPlayerProfiles']) {
+                    if (!local || !lmStoreOwn(updates, 'ogarioSettings') || updates['ogarioPlayerProfiles'] === null)
+                        return false;
+                    var profileList = JSON.parse(updates['ogarioPlayerProfiles']);
+                    var profileSettings = JSON.parse(updates['ogarioSettings'] || '{}');
+                    if (!Array.isArray(profileList) || !lmStoreRec(profileSettings) || profileSettings['profileNumber'] !== profileList.length)
+                        return false;
+                }
+                if (lmStoreOwn(updates, 'ogarioSettings')) {
+                    var oldG = JSON.parse(current.sections['ogarioSettings'] || '{}');
+                    var newG = JSON.parse(updates['ogarioSettings'] || '{}');
+                    if (!lmStoreRec(oldG) || !lmStoreRec(newG) ||
+                        (!local && (oldG['profileNumber'] !== newG['profileNumber'] ||
+                            oldG['settingsAutoSync'] !== newG['settingsAutoSync'])))
+                        return false;
+                    var actualList = lmStoreOwn(updates, 'ogarioPlayerProfiles') ? updates['ogarioPlayerProfiles'] : current.sections['ogarioPlayerProfiles'];
+                    if (local && actualList != null && (lmStoreOwn(updates, 'ogarioPlayerProfiles') || oldG['profileNumber'] !== newG['profileNumber'])) {
+                        var actual = JSON.parse(actualList);
+                        if (!Array.isArray(actual) || newG['profileNumber'] !== actual.length)
+                            return false;
+                    }
+                }
+                if (lmStoreOwn(updates, 'ogarioHotkeys') !== lmStoreOwn(updates, 'ogarioHotkeysKnown'))
+                    return false;
+                var text = JSON.stringify({ v: 2, replica: meta.replica, state: state });
+                if (text.length > LM_STORE_SECTION_MAX)
+                    return false;
+                var expectedAfter = Object.assign({}, current.sections, updates);
+                /* A legacy raw-language writer may have changed the mirror. Do not
+                 * block unrelated local saves or claim that change was versioned.
+                 * Only a deliberate language choice can repair the mismatch. */
+                var preserveLanguageConflict = languageConflict && !lmStoreOwn(updates, 'languagemod');
+                if (preserveLanguageConflict && JSON.stringify(state.rows['locale.language']) !== JSON.stringify(priorLanguage))
+                    return false;
+                if (languageConflict && !preserveLanguageConflict) {
+                    var resolved = state.rows['locale.language'];
+                    if (!resolved?.stamp || !priorLanguage || (priorLanguage.stamp && resolved.stamp[0] <= priorLanguage.stamp[0]))
+                        return false;
+                }
+                if (!matches(state, expectedAfter, preserveLanguageConflict))
+                    return false;
+                var before = policy.project(current.sections), after = policy.project(expectedAfter);
+                if (!before || !after)
+                    return false;
+                for (var changedKey of new Set(Object.keys(before).concat(Object.keys(after)))) {
+                    if (before[changedKey] !== after[changedKey] && !state.rows[changedKey] &&
+                        !(before[changedKey] === undefined && policy.defaults &&
+                            lmStoreOwn(policy.defaults, changedKey) && after[changedKey] === policy.defaults[changedKey]))
+                        return false;
+                }
+                if (current.metadata === text && keys.every(k => updates[k] === current.sections[k]))
+                    return true;
+                var oldMeta = base['_lmStore'];
+                var owned = lmStoreRec(oldMeta) && Array.isArray(oldMeta['owned']) ? oldMeta['owned'].slice() : [];
+                for (var key of keys.concat('_lmSyncV2')) {
+                    if (key === 'languagemod')
+                        continue;
+                    if (owned.indexOf(key) < 0)
+                        owned.push(key);
+                    var value = key === '_lmSyncV2' ? text : updates[key];
+                    this.put(base, key, value === null ? undefined : value);
+                }
+                base['_lmStore'] = { v: LM_STORE_VERSION, owned: owned };
+                langBefore = current.sections['languagemod'] ?? null;
+                if (this.store().getItem(this.docKey) !== docBefore || this.store().getItem('languagemod') !== langBefore)
+                    return false;
+                if (lmStoreOwn(updates, 'languagemod') && updates['languagemod'] !== langBefore) {
+                    langAfter = updates['languagemod'];
+                    this.store().setItem('languagemod', langAfter);
+                    langWritten = true;
+                    if (this.store().getItem('languagemod') !== langAfter || this.store().getItem(this.docKey) !== docBefore)
+                        return false;
+                }
+                this.writeDoc(base);
+                const back = this.readDoc();
+                if (!back)
+                    return false;
+                const verified = this.syncV2Read(back);
+                if (!verified || verified.metadata !== text || verified.sections['languagemod'] !== expectedAfter['languagemod'] ||
+                    LM_SYNC_V2_SECTIONS.some(k => verified.sections[k] !== expectedAfter[k]))
+                    return false;
+                langWritten = false; // verified; do not roll back even if bytes are unchanged
+                this.adopt(back, false).forEach(k => this.emit(k));
+                return true;
+            }
+            catch (e) {
+                return false;
+            }
+            finally {
+                /* Never roll a raw language back over another writer or a document
+                 * whose physical commit succeeded but could not be acknowledged. */
+                if (langWritten)
+                    try {
+                        if (this.store().getItem(this.docKey) === docBefore && this.store().getItem('languagemod') === langAfter) {
+                            if (langBefore === null)
+                                this.store().removeItem('languagemod');
+                            else
+                                this.store().setItem('languagemod', langBefore);
+                        }
+                    }
+                    catch (e) { }
+            }
+        }
         /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.
          * 0: no conflict (this tab's value is written); 1: merged (the merged value becomes this tab's); 2: unresolved
          * (the merge throws or gives a value the section refuses, its rule or its size): the newer stored section stays
@@ -765,7 +982,196 @@
         /* the sections kept together: the profile list with the settings (their profile count), the key bindings with the
          * commands they were saved with */
         var LM_STORE_PAIRS = [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']];
+        /* #301: shared versioned-register merge for both sync endpoints. Pure: callers
+         * supply canonical values, validate at the owning schema and commit atomically.
+         * No wall clock, storage, network or gameplay dependency. A legacy disagreement
+         * is deliberately unresolved, not evidence that either preference is newer. */
+        var syncV2 = (function () {
+            var maxRows = 2048, maxClock = Number.MAX_SAFE_INTEGER;
+            var idOk = function (id) {
+                return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+            };
+            var keyOk = function (key) {
+                return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,191}$/.test(key) &&
+                    !lmStoreOwn(Object.prototype, key) && key !== 'prototype' && (!lmStoreSecret(key) || key === 'settings.autoSkipBrewTokens');
+            };
+            var make = function () {
+                return { v: 2, rows: Object.create(null) };
+            };
+            var stampOk = function (s) {
+                return Array.isArray(s) && s.length === 2 && Number.isSafeInteger(s[0]) &&
+                    s[0] > 0 && s[0] <= maxClock && idOk(s[1]);
+            };
+            var bounded = function (s) {
+                return Object.keys(s.rows).length <= maxRows && JSON.stringify(s).length <= LM_STORE_SECTION_MAX;
+            };
+            var valOk = function (k, v, fit) {
+                return keyOk(k) && (k !== 'settings.autoSkipBrewTokens' || v === null || v === 'true' || v === 'false') &&
+                    (v === null || (typeof v === 'string' && v.length <= LM_STORE_SECTION_MAX)) &&
+                    fit(k, v);
+            };
+            var read = function (raw, fit) {
+                try {
+                    if (!lmStoreRec(raw) || raw['v'] !== 2 || Object.keys(raw).length !== 2 ||
+                        !lmStoreRec(raw['rows']))
+                        return null;
+                    var rows = raw['rows'], keys = Object.keys(rows).sort();
+                    if (keys.length > maxRows)
+                        return null;
+                    var out = make(), size = 0;
+                    for (var k of keys) {
+                        var row = rows[k];
+                        if (!lmStoreRec(row) || Object.keys(row).length !== 2 ||
+                            !lmStoreOwn(row, 'stamp') || !lmStoreOwn(row, 'value'))
+                            return null;
+                        var stamp = row['stamp'], value = row['value'];
+                        if (!valOk(k, value, fit) || (stamp !== null && !stampOk(stamp)) ||
+                            (stamp === null && value === null))
+                            return null;
+                        size += k.length + (value === null ? 0 : value.length);
+                        if (size > LM_STORE_SECTION_MAX)
+                            return null;
+                        out.rows[k] = { stamp: stamp === null ? null : [stamp[0], stamp[1]], value: value };
+                    }
+                    return bounded(out) ? out : null;
+                }
+                catch (e) {
+                    return null;
+                }
+            };
+            var seed = function (values, fit) {
+                if (!lmStoreRec(values))
+                    return null;
+                var out = make();
+                for (var k of Object.keys(values).sort())
+                    out.rows[k] = { stamp: null, value: values[k] };
+                return read(out, fit);
+            };
+            var edit = function (state, replica, changes, fit, resolveLegacy, force) {
+                try {
+                    var out = read(state, fit);
+                    if (!out || !idOk(replica) || !lmStoreRec(changes))
+                        return null;
+                    var n = 0;
+                    for (var row of Object.values(out.rows))
+                        if (row.stamp)
+                            n = Math.max(n, row.stamp[0]);
+                    for (var k of Object.keys(changes).sort()) {
+                        var v = changes[k], prev = out.rows[k];
+                        if (!valOk(k, v, fit))
+                            return null;
+                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0) && (!force || force.indexOf(k) < 0))
+                            continue;
+                        if (n >= maxClock)
+                            return null;
+                        out.rows[k] = { stamp: [++n, replica], value: v };
+                    }
+                    return read(out, fit);
+                }
+                catch (e) {
+                    return null;
+                }
+            };
+            var compare = function (a, b) {
+                if (!a)
+                    return b ? -1 : 0;
+                if (!b)
+                    return 1;
+                return a[0] !== b[0] ? (a[0] < b[0] ? -1 : 1) :
+                    a[1] === b[1] ? 0 : a[1] < b[1] ? -1 : 1;
+            };
+            var merge = function (local, remote, fit) {
+                var a = read(local, fit), b = read(remote, fit);
+                if (!a || !b)
+                    return null;
+                var out = make(), changed = [], legacyConflicts = [];
+                var keys = Array.from(new Set(Object.keys(a.rows).concat(Object.keys(b.rows)))).sort();
+                if (keys.length > maxRows)
+                    return null;
+                for (var k of keys) {
+                    var mine = a.rows[k], theirs = b.rows[k];
+                    if (!mine) {
+                        out.rows[k] = theirs;
+                        changed.push(k);
+                        continue;
+                    }
+                    if (!theirs) {
+                        out.rows[k] = mine;
+                        continue;
+                    }
+                    var cmp = compare(mine.stamp, theirs.stamp);
+                    if (cmp === 0 && mine.value !== theirs.value) {
+                        if (mine.stamp)
+                            return null; // equal version, unequal data: refuse, never acknowledge
+                        legacyConflicts.push(k); // no evidence either legacy value is newer
+                    }
+                    var win = cmp < 0 ? theirs : mine;
+                    out.rows[k] = win;
+                    if (win.value !== mine.value)
+                        changed.push(k);
+                }
+                return bounded(out) ? { state: out, changed: changed, legacyConflicts: legacyConflicts } : null;
+            };
+            /* Compare durable canonical rows, not a save's live snapshot.
+             * Missing first-save provenance is legacy, not a new edit. */
+            var capture = function (state, replica, before, after, fit, defaults, explicit, legacyMaterialized, reset) {
+                var old = seed(before, fit), next = seed(after, fit);
+                var out = state === null ? make() : read(state, fit);
+                if (!old || !next || !out || !idOk(replica))
+                    return null;
+                var changes = Object.create(null);
+                var keys = Array.from(new Set(Object.keys(old.rows).concat(Object.keys(next.rows), Object.keys(out.rows), Array.from(reset || [])))).sort();
+                if (keys.length > maxRows)
+                    return null;
+                for (var k of keys) {
+                    var prev = old.rows[k], now = next.rows[k], known = out.rows[k];
+                    var def = defaults && lmStoreOwn(defaults, k) ? defaults[k] : undefined;
+                    var bv = prev ? prev.value : undefined, nv = now ? now.value : undefined;
+                    /* An old writer or failed metadata commit changed the stored value without
+                     * provenance: do not infer a local edit from the mismatch. */
+                    if (known && known.value !== bv &&
+                        !(known.value === null && (bv === undefined || bv === def)))
+                        return null;
+                    var chosen = !!explicit && explicit.indexOf(k) >= 0;
+                    if (!known && prev && (state === null || bv !== def || chosen))
+                        out.rows[k] = prev;
+                    if (reset && reset.indexOf(k) >= 0) {
+                        if (nv !== undefined && nv !== def)
+                            return null;
+                        if (!valOk(k, null, fit))
+                            return null;
+                        changes[k] = null;
+                        continue;
+                    }
+                    if (bv === nv) {
+                        if (chosen && nv !== undefined)
+                            changes[k] = nv;
+                        continue;
+                    }
+                    if (known && known.value === null && nv === def && !chosen)
+                        continue;
+                    if (!prev && !known) {
+                        if (!now)
+                            continue;
+                        if (def === undefined && !chosen) {
+                            out.rows[k] = now;
+                            continue;
+                        }
+                        if (nv === def && !chosen)
+                            continue;
+                        if (!chosen && legacyMaterialized && legacyMaterialized.indexOf(k) >= 0) {
+                            out.rows[k] = now;
+                            continue;
+                        }
+                    }
+                    changes[k] = nv === undefined ? null : nv;
+                }
+                return edit(out, replica, changes, fit, explicit, reset);
+            };
+            return { read: read, seed: seed, edit: edit, merge: merge, capture: capture };
+        })();
         window.lmStoreRules = {
+            syncV2: syncV2,
             shapes: LM_STORE_SHAPES,
             webhooks: Object.keys(LM_STORE_WEBHOOKS),
             pairs: LM_STORE_PAIRS,

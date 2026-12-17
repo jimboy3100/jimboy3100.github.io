@@ -80,6 +80,41 @@
                             k === 'prototype') delete dict[k];
                     });
                 });
+                /* #301: opt-in import rollout. Never let an unconverted section write
+                 * behind revision metadata. The commands owner is the first converted scope. */
+                if (_impIo?.syncV2ImportCommands) {
+                    _impAbort();
+                    for (var key of importKeys) {
+                        if (key !== 'ogarioCommands' && Object.prototype.hasOwnProperty.call(importValue, key) &&
+                            $('#import-' + key).prop('checked') && _impRefused.indexOf(key) < 0) _impRefused.push(key);
+                    }
+                    var commandSelected = Object.prototype.hasOwnProperty.call(importValue, 'ogarioCommands') &&
+                        $('#import-ogarioCommands').prop('checked') && _impRefused.indexOf('ogarioCommands') < 0;
+                    var committed: string | null = null;
+                    if (commandSelected && lmStoredObjectView(importValue['ogarioCommands'])) {
+                        var hs = window.legendmod6 || window.hotkeysSetup;
+                        try {
+                            if (hs && typeof hs.flushSave === 'function') hs.flushSave();
+                            if (!hs || !hs._lmSaveFailed) committed = _impIo.syncV2ImportCommands(importValue['ogarioCommands']);
+                        } catch (e) { }
+                        if (committed === null) _impRefused.push('ogarioCommands');
+                    }
+                    if (_impRefused.length) toastr.warning(_lmG1tag('game1.tag.settings', 'game1.import.refusedAlone', [_lmG1e(_impRefused.join(', '))]), '', { timeOut: 15000, extendedTimeOut: 5000 });
+                    if (committed !== null) {
+                        /* A partial input-box refresh must never let a later autosave
+                         * overwrite the already committed command choices. */
+                        hotkeysSetup._lmCommandsReadBlocked = true;
+                        try {
+                            this._lmImportCommandsLive(committed);
+                        } catch (e) {
+                            this._lmImportDone(['ogarioCommands'], ['ogarioCommands']);
+                            return;
+                        }
+                        hotkeysSetup._lmCommandsReadBlocked = false;
+                        this._lmImportDone([], []);
+                    }
+                    return;
+                }
                 /* Issue #2: type-validate ogarioSettings and ogarioThemeSettings */
                 /* Values are checked against the frozen shipped defaults (the schema), not against
                  * the settings loaded now. A key the version does not know is dropped; a value
@@ -669,12 +704,22 @@
         },
         /* Import: the chat commands that were just written, into the running commands and the
          * Hotkeys window's command boxes */
-        _lmImportCommandsLive() {
+        _lmImportCommandsLive(committed?: string) {
             var stored: Record<string, string> | null;
-            try { stored = readLocalStorageJSON('ogarioCommands', null, true); }
+            try { stored = committed === undefined ? readLocalStorageJSON('ogarioCommands', null, true) : JSON.parse(committed); }
             catch (e) { if (window.legendmod6) window.legendmod6._lmCommandsReadBlocked = true; throw e; }
             if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
+            /* A committed versioned map is the complete durable view, not the
+             * incoming partial file. Reset defaults before merging so a peer-deleted
+             * command cannot remain live in a stale tab. Legacy imports keep their old semantics. */
+            if (committed !== undefined) defineChatCommand();
             hotkeysSetup._lmCommandsMerge(stored);
+            if (committed !== undefined) {
+                var rows = lmBagRows(chatCommand), gone: Record<string, true> = Object.create(null);
+                for (var k of Object.keys(rows)) if (!Object.prototype.hasOwnProperty.call(stored, k)) gone[k] = true;
+                lmBagLoad('ogarioCommands', committed, rows, stored);
+                lmBagNote('ogarioCommands', committed, rows, true, gone);
+            }
             $('#hotkeys .command-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) {
                 if (Object.prototype.hasOwnProperty.call(chatCommand, this.id)) $(this).val(chatCommand[this.id]);
             });
@@ -739,6 +784,18 @@
          * @param {() => boolean | void} [removedHook] runs once the keys are removed, before the reload; false (or a
          * throw): its part of the reset was refused (#210 SET-R15), the removed keys come back and nothing reloads */
         _lmResetStoredSettings(keys: string[], removedHook?: () => boolean | void) {
+            var v2 = window.LM && window.LM.settings && window.LM.settings.syncV2ResetStored;
+            if (v2) {
+                var ok = false;
+                try { ok = v2(keys); } catch (e) { }
+                if (!ok) {
+                    try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+                    return false;
+                }
+                window._lmSettingsReload = true;
+                window.location.reload();
+                return true;
+            }
             /** @type {Record<string, string | null>} */
             var backup: Record<string, string | null> = Object.create(null);
             /** @type {string[]} */

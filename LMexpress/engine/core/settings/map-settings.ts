@@ -543,7 +543,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbMultiCursorTracking: { owner: 'helpers', consumers: ['render-2d-guides'] },
     spawnWaveEffect: { owner: 'helpers', consumers: ['render-el-map'] },
     fakeDetector: { owner: 'helpers', consumers: ['leaderboard'] },
-    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame'] },
+    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame', 'map-settings'] },
     legendRanking: { owner: 'legend-legacy', consumers: ['legend-legacy', 'analytics', 'app-menu', 'app-menu-build'] },
     errorReports: { owner: 'private-rooms', consumers: ['private-rooms', 'app-menu', 'app-menu-build'] },
     FBTracking: { owner: 'helpers', consumers: ['render-2d-pixi-removed', 'packet-dispatcher', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'leaderboard'] },
@@ -941,6 +941,13 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
         delete s['virusEatSound'];
         changed = true;
     }
+    if (lmFoldSettingsAliases(s)) changed = true;
+    return changed || JSON.stringify([s['massFormat'], s['shortMass']]) !== was;
+}
+/* The alias-only fold is shared by the settings owner and versioned sync. It must not read or write storage. */
+function lmFoldSettingsAliases(s: LmStoredSettings, quiet?: boolean): boolean {
+    var has = function (k: string) { return Object.prototype.hasOwnProperty.call(s, k); };
+    var was = JSON.stringify([s['massFormat'], s['shortMass']]), changed = false;
     if (has('massFormat') || has('shortMass')) {
         var mf = has('massFormat') ? (typeof s['massFormat'] === 'number' ? s['massFormat'] : (typeof s['massFormat'] === 'string' && s['massFormat'].trim() !== '' ? Number(s['massFormat']) : NaN)) : NaN;
         /* no mode or 0 ("as Short mass", also what an unusable value fell back to): the switch decides */
@@ -965,7 +972,7 @@ function lmFoldLegacySettings(s: LmStoredSettings | null | undefined, undo?: unk
             changed = true;
         }
     }
-    if (lmFoldRenderBackend(s)) changed = true;
+    if (lmFoldRenderBackend(s, quiet)) changed = true;
     if (lmFoldCellPhysics(s)) changed = true;
     return changed || JSON.stringify([s['massFormat'], s['shortMass']]) !== was;
 }
@@ -1392,6 +1399,821 @@ function lmBagTouch(name: string, keys?: ReadonlyArray<string> | null) {
     if (!keys) { seen.touch = true; return; }
     var t = seen.touch || (seen.touch = Object.create(null) as Record<string, true>);
     for (var i = 0; i < keys.length; i++) t[keys[i]] = true;
+}
+/* #301: the gameplay register projection uses the same schema and alias rules as the
+ * local owner. It neither touches live settings nor reads migration state from storage. */
+function lmSyncV2GameplayPolicy(): LmSyncGameplayPolicy {
+    var own = Object.prototype.hasOwnProperty;
+    var rules = window.lmStoreRules;
+    var groups: Readonly<Record<string, readonly [LmSettingKey, LmSettingKey]>> = {
+        'settings.mergeDisplay': ['mergeTimer', 'mergeRings'],
+        'settings.cursorDisplay': ['cursorTracking', 'bubbleCursorTracker']
+    };
+    var rowFor = function (k: string): string | null {
+        var def = lmSetting(k);
+        if (!def || !def.rule || k.charAt(0) === '_' || k === 'settingsAutoSync' || k === 'profileNumber' ||
+            k === 'FacebookIDs' || k === 'messageSound' || k === 'commandSound' || k === 'virusSoundurl' ||
+            (rules.isSecret(k) && k !== 'autoSkipBrewTokens')) return null;
+        if (def.rule.alias) k = def.rule.alias;
+        for (var group of Object.keys(groups)) if (groups[group]!.indexOf(k as LmSettingKey) >= 0) return group;
+        return 'settings.' + k;
+    };
+    var readBag = function (raw: string | null | undefined): LmStoredSettings | null {
+        if (raw === null || raw === undefined) return Object.create(null) as LmStoredSettings;
+        if (!rules.usable('ogarioSettings', raw)) return null;
+        return JSON.parse(raw) as LmStoredSettings;
+    };
+    var projectBag = function (raw: string | null | undefined): Record<string, string> | null {
+        var bag = readBag(raw);
+        if (!bag) return null;
+        lmFoldSettingsAliases(bag, true);
+        var out: Record<string, string> = Object.create(null);
+        for (var k of Object.keys(bag).sort()) {
+            var row = rowFor(k);
+            if (!row || row !== 'settings.' + k || own.call(groups, row)) continue;
+            var value = lmSettingValue(k, bag[k]);
+            if (value !== undefined) out[row] = JSON.stringify(value);
+        }
+        for (var g of Object.keys(groups)) {
+            var pair = groups[g]!;
+            if (!own.call(bag, pair[0]) && !own.call(bag, pair[1])) continue;
+            var a = lmSettingValue(pair[0], bag[pair[0]]);
+            var b = lmSettingValue(pair[1], bag[pair[1]]);
+            var first = a === undefined ? LM_SETTINGS_DEFAULTS[pair[0]] : a;
+            var second = b === undefined ? LM_SETTINGS_DEFAULTS[pair[1]] : b;
+            if (g === 'settings.mergeDisplay' && first === true) second = false;
+            if (g === 'settings.cursorDisplay' && second === true) first = true;
+            out[g] = JSON.stringify([first, second]);
+        }
+        return out;
+    };
+    var fit = function (row: string, value: string | null): boolean {
+        if (row.indexOf('settings.') !== 0) return false;
+        try {
+            if (own.call(groups, row)) {
+                if (value === null) return true;
+                var pair: unknown = JSON.parse(value);
+                if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'boolean' || typeof pair[1] !== 'boolean' ||
+                    JSON.stringify(pair) !== value) return false;
+                return row === 'settings.mergeDisplay' ? !(pair[0] && pair[1]) : !pair[1] || pair[0];
+            }
+            var key = row.slice(9);
+            if (rowFor(key) !== row) return false;
+            if (value === null) return true;
+            var v = lmSettingValue(key, JSON.parse(value));
+            return v !== undefined && JSON.stringify(v) === value;
+        } catch (e) { return false; }
+    };
+    var defaults = projectBag(JSON.stringify(LM_SETTINGS_DEFAULTS))!;
+    var materialize = function (raw: string | null, state: LmSyncState, changed: readonly string[]): string | null {
+        var bag = readBag(raw);
+        if (!bag) return null;
+        for (var row of changed) {
+            var r = state.rows[row];
+            if (!r || !fit(row, r.value)) return null;
+            var keys = groups[row] || [row.slice(9)];
+            var values: unknown[] = r.value === null ? [] : own.call(groups, row) ?
+                JSON.parse(r.value) as unknown[] : [JSON.parse(r.value)];
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i]!;
+                if (r.value === null) {
+                    delete bag[k];
+                    var aliases = LM_SETTING_COPIES[k];
+                    if (aliases) for (var alias of Object.keys(aliases)) delete bag[alias];
+                } else {
+                    bag[k] = values[i];
+                    lmSettingCopiesSync(bag as unknown as LmSettingsValues, [k]);
+                    if (k === 'highDPI') bag['_hiDpiOn'] = true;
+                    if (k === 'accessoryPhysics') bag['_accPhysOn'] = true;
+                }
+            }
+        }
+        return JSON.stringify(bag);
+    };
+    return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
+        defaults: defaults, rowFor: rowFor, materialize: materialize };
+}
+/* #301 Stage 10b.3a: the two existing local sections admitted by the v2
+ * document transaction. A file import may replace Undo (absence clears it
+ * by the original export contract); absence of mobile preferences keeps them.
+ * Other extras must wait for their own storage and live owners. */
+function lmSyncV2PlanGameplayExtras(source: LmStoredSettings): { updates: Record<string, string | null>; refused: string[] } {
+    var updates: Record<string, string | null> = Object.create(null), refused: string[] = [];
+    var own = Object.prototype.hasOwnProperty;
+    for (var entry of LM_EXPORT_KEYS) {
+        var key = entry.key, present = own.call(source, key);
+        if (key !== 'lmPresetUndo' && key !== 'lm-mobile-prefs') {
+            if (present) refused.push(key);
+            continue;
+        }
+        if (!present) {
+            if (entry.clear) updates[key] = null;
+            continue;
+        }
+        var value = source[key];
+        /* The preset owner copies into ordinary objects. Never import keys
+         * that can shadow object methods; malformed supplied data is not an
+         * intentional omission. The owner still validates individual values. */
+        if (!lmImportFits(entry, value) || Object.keys(value as object).some(k => own.call(Object.prototype,k) || k === 'prototype')) {
+            refused.push(key);
+            continue;
+        }
+        var raw = JSON.stringify(value);
+        if (!window.lmStoreRules.usable(key, raw)) { refused.push(key); continue; }
+        updates[key] = raw;
+    }
+    return { updates: updates, refused: refused };
+}
+/* #301 Stage 10b: prepare an explicit partial gameplay import against the latest
+ * durable bag. This owner is not installed in the import dispatcher yet: local
+ * extras, preset Undo and live application must join the rollout before activation.
+ * Invalid/unconverted keys are reported; they never become default choices. */
+function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>, source?: LmStoredSettings):
+    { text: string; explicit: string[]; refused: string[]; localUpdates: Record<string, string | null>; refusedExtras: string[] } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
+    var name = 'ogarioSettings', policy = lmSyncV2GameplayPolicy(), own = Object.prototype.hasOwnProperty;
+    var before = policy.project(snap.sections);
+    if (!before) return null;
+    var clean: LmStoredSettings = Object.create(null), refused: string[] = [];
+    for (var k of Object.keys(values)) {
+        var row = policy.rowFor(k), value = row ? lmSettingValue(k, values[k]) : undefined;
+        if (!row || value === undefined) { refused.push(k); continue; }
+        clean[k] = value;
+    }
+    /* Fold only validated supplied aliases, never an omitted value from the live tab.
+     * Legacy migration flags, HUD placement and profile/extras have separate owners. */
+    lmFoldSettingsAliases(clean, true);
+    var projected = policy.project({ [name]: JSON.stringify(clean) });
+    if (!projected) return null;
+    var rows: Record<string, LmSyncRegister> = Object.create(null);
+    for (var projectedRow of Object.keys(projected)) {
+        var valueText = projected[projectedRow]!;
+        if (!policy.fit(projectedRow, valueText)) return null;
+        rows[projectedRow] = { stamp: null, value: valueText };
+    }
+    /* A partial coupled-group import is a choice of its named member.
+     * Complete the pair from durable state (or the shipped default if absent),
+     * then apply the same implications as the existing live setting owners. */
+    for (var group of ['settings.cursorDisplay', 'settings.mergeDisplay']) {
+        if (!own.call(rows, group)) continue;
+        var keys = group === 'settings.cursorDisplay' ? ['cursorTracking','bubbleCursorTracker'] : ['mergeTimer','mergeRings'];
+        var current = JSON.parse(before[group] ?? policy.defaults![group]!) as [boolean, boolean];
+        var first = own.call(clean, keys[0]!), second = own.call(clean, keys[1]!);
+        var pair: [boolean, boolean] = [first ? clean[keys[0]!] as boolean : current[0],
+            second ? clean[keys[1]!] as boolean : current[1]];
+        if (group === 'settings.cursorDisplay') {
+            if (first && !second && !pair[0]) pair[1] = false;
+            else if (pair[1]) pair[0] = true;
+        } else {
+            if (second && !first && pair[1]) pair[0] = false;
+            else if (pair[0]) pair[1] = false;
+        }
+        rows[group] = { stamp: null, value: JSON.stringify(pair) };
+    }
+    var explicit = Object.keys(rows).sort();
+    if (!explicit.length) return null;
+    var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
+    if (text === null) return null;
+    var extras = source === undefined ? { updates: {}, refused: [] as string[] } : lmSyncV2PlanGameplayExtras(source);
+    return { text: text, explicit: explicit, refused: refused, localUpdates: extras.updates, refusedExtras: extras.refused };
+}
+/* Durable gameplay-row owner, exercised in isolation until the import lifecycle
+ * can coordinate local sections and apply committed choices without a second save. */
+function lmSyncV2ImportGameplay(values: Record<string, unknown>, source?: LmStoredSettings): ReturnType<typeof lmSyncV2PlanGameplayImport> {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var plan = lmSyncV2PlanGameplayImport(snap, values, source);
+        return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text, ...plan.localUpdates }, plan.explicit) ? plan : null;
+    } catch (e) { return null; }
+}
+/* #301 Stage 10b.2: apply only committed canonical gameplay choices.
+ * Not installed in the public importer until the other scopes are coordinated.
+ * A failed live effect cannot roll back durable revision metadata. */
+function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>): boolean {
+    var store = window.lmStore, name = 'ogarioSettings';
+    var wasBatch = app._lmBatchSave, wasImporting = app._lmImporting;
+    var own = Object.prototype.hasOwnProperty;
+    app._lmSettingsReadBlocked = true;
+    try {
+        var snap = store?.syncV2Snapshot();
+        if (!snap || snap.sections[name] !== plan.text || !snap.metadata || !plan.explicit.length) return false;
+        var policy = lmSyncV2GameplayPolicy(), projection = policy.project(snap.sections);
+        if (!projection) return false;
+        var bag = JSON.parse(plan.text) as LmStoredSettings, selected = new Set(plan.explicit);
+        var keys: string[] = [];
+        for (var row of selected) {
+            if (!own.call(projection, row) || !policy.fit(row, projection[row]!)) return false;
+            if (row === 'settings.cursorDisplay') keys.push('cursorTracking','bubbleCursorTracker');
+            else if (row === 'settings.mergeDisplay') keys.push('mergeTimer','mergeRings');
+            else {
+                var key = row.slice(9);
+                if (policy.rowFor(key) !== row) return false;
+                keys.push(key);
+            }
+        }
+        if (keys.some(k => k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports')) return false;
+        var before = lmBagRows(lmSettingsUserView());
+        app._lmBatchSave = true;
+        app._lmImporting = true;
+        for (var k of keys) {
+            var value = lmSettingValue(k, bag[k]);
+            if (value === undefined) return false;
+            /* A repeated saved choice must not disturb a temporary forced value. */
+            if (JSON.stringify(value) !== lmBagRows(lmSettingsUserView())[k]) app.setSettings(k, value);
+        }
+        var view = lmSettingsUserView(), rows = lmBagRows(view);
+        var actual = policy.project({ [name]: JSON.stringify(view) });
+        if (!actual || plan.explicit.some(k => actual![k] !== projection![k])) return false;
+        for (var k of Object.keys(rows)) {
+            var keyRow = policy.rowFor(k);
+            if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
+        }
+        var gone: Record<string, true> = Object.create(null);
+        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
+        lmBagLoad(name, plan.text, rows, bag);
+        /* The live tab may still hold unrelated older values. */
+        lmBagNote(name, plan.text, rows, true, gone);
+        lmSettingsCommit(view);
+        var after = store!.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections[name] !== plan.text) return false;
+        app._lmSettingsReadBlocked = false;
+        _lmSettingsUnsaved = false;
+        return true;
+    } catch (e) { return false; }
+    finally {
+        app._lmBatchSave = wasBatch;
+        if (wasImporting === undefined) delete app._lmImporting;
+        else app._lmImporting = wasImporting;
+    }
+}
+/* Flush pending gameplay edits first, then use the durable owner. The caller
+ * must report refused fields and a committed-but-not-applied result. */
+function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<string, unknown>):
+    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>; applied: boolean } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values) ||
+        app._lmSettingsReadBlocked || app._lmSettingsLoadPending || app._lmBatchSave) return null;
+    try {
+        if (app._lmSettingsSaveT != null || _lmSettingsUnsaved) {
+            if (app.saveSettings(defaultmapsettings, 'ogarioSettings') === false || _lmSettingsUnsaved || app._lmSettingsSaveT != null) return null;
+        }
+        var clean: Record<string, unknown> = Object.create(null), deferred: string[] = [];
+        for (var k of Object.keys(values)) {
+            if (k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports') deferred.push(k);
+            else clean[k] = values[k];
+        }
+        var plan = lmSyncV2ImportGameplay(clean);
+        if (!plan) return null;
+        plan.refused = plan.refused.concat(deferred);
+        return { plan: plan, applied: lmSyncV2ApplyGameplayImport(app, plan) };
+    } catch (e) { return null; }
+}
+/* #301: bindings and known inventory are one row. Binding insertion order is
+ * significant (first chat and free-spectate key); inventory order is not. */
+function lmSyncV2InputPolicy(): LmSyncStoragePolicy {
+    var rules = window.lmStoreRules, binding = 'input.bindings';
+    var command = (k: string) => /^comm(?:[0-9]|[1-4][0-9]|50)$/.test(k);
+    var defaults: Record<string, string> = Object.create(null);
+    if (typeof textLanguage !== 'undefined') for (var i = 0; i <= 50; i++) {
+        var k = 'comm' + i, v = textLanguage[k];
+        if (typeof v === 'string' && v !== 'undefined') defaults['commands.' + k] = JSON.stringify(v);
+    }
+    var pair = (map: string | null, known: string | null): string | null => {
+        if (map === null && known === null) return null;
+        if ((map !== null && !rules.usable('ogarioHotkeys', map)) ||
+            (known !== null && !rules.usable('ogarioHotkeysKnown', known))) return null;
+        return JSON.stringify([map === null ? null : JSON.parse(map),
+            known === null ? null : Array.from(new Set(JSON.parse(known) as string[])).sort()]);
+    };
+    return { defaults: defaults, fit: (k, value) => {
+        try {
+            if (k === binding) {
+                if (value === null) return true;
+                var data: unknown = JSON.parse(value);
+                if (!Array.isArray(data) || data.length !== 2) return false;
+                return pair(data[0] === null ? null : JSON.stringify(data[0]),
+                    data[1] === null ? null : JSON.stringify(data[1])) === value;
+            }
+            if (k.indexOf('commands.') !== 0 || !command(k.slice(9))) return false;
+            if (value === null) return true;
+            var v: unknown = JSON.parse(value);
+            return typeof v === 'string' && v !== 'undefined' && JSON.stringify(v) === value;
+        } catch (e) { return false; }
+    }, project: sections => {
+        var out: Record<string, string> = Object.create(null);
+        var map = sections['ogarioHotkeys'] ?? null, known = sections['ogarioHotkeysKnown'] ?? null;
+        var p = pair(map, known);
+        if (p !== null) out[binding] = p;
+        else if (map !== null || known !== null) return null;
+        var raw = sections['ogarioCommands'];
+        if (raw != null) {
+            if (!rules.usable('ogarioCommands', raw)) return null;
+            var bag = JSON.parse(raw) as Record<string, string>;
+            for (var k of Object.keys(bag).sort()) if (command(k) && bag[k] !== 'undefined')
+                out['commands.' + k] = JSON.stringify(bag[k]);
+        }
+        return out;
+    } };
+}
+/* #301: reuse the existing hotkey owner merge and preserve the inventory of
+ * commands unknown to an older tab. No separate write or intermediate flush. */
+function lmSyncV2SaveBindings(view: Record<string, string>, rows: Record<string, string>, known: readonly string[],
+    merge: (stored: Record<string, unknown> | null, seen: LmBagSeen, knownRaw: string | null) => LmBagWrite): LmSyncBindingsWrite | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioHotkeys', raw = snap.sections[name] ?? null, oldKnown = snap.sections['ogarioHotkeysKnown'] ?? null;
+        var w = lmBagText(name, raw, view, rows, (stored, seen) => merge(stored, seen, oldKnown));
+        var previous = oldKnown === null ? [] : JSON.parse(oldKnown) as string[];
+        var inventory = JSON.stringify(Array.from(new Set(previous.concat(Array.from(known)))));
+        var next = w.text ?? raw;
+        var seen = _lmBagSeen[name], explicit = !!seen && Array.from(new Set(Object.keys(seen.rows).concat(Object.keys(rows))))
+            .some(k => lmBagMine(seen, rows, k));
+        if (!lmSyncV2CommitLocal(snap, { [name]: next, ogarioHotkeysKnown: inventory }, explicit ? ['input.bindings'] : [])) return null;
+        return { write: w, values: [next, inventory], before: [raw, oldKnown] };
+    } catch (e) { return null; }
+}
+/* #301: command imports are deliberate partial edits, as the live import owner
+ * merges supplied commands into the current map. Preserve omitted/unknown local
+ * rows, and publish imported supported choices with their durable revisions. */
+function lmSyncV2ImportCommands(values: Record<string, unknown>): string | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioCommands', policy = lmSyncV2InputPolicy();
+        var merged = JSON.parse(snap.sections[name] ?? '{}') as Record<string, string>;
+        var explicit: string[] = [];
+        for (var k of Object.keys(values)) {
+            var row = 'commands.' + k, value = values[k];
+            if (typeof value !== 'string' || !policy.fit(row, JSON.stringify(value))) continue;
+            merged[k] = value;
+            explicit.push(row);
+        }
+        if (!explicit.length) return null;
+        var raw = JSON.stringify(merged);
+        return lmSyncV2CommitLocal(snap, { [name]: raw }, explicit) ? raw : null;
+    } catch (e) { return null; }
+}
+function lmSyncV2SaveCommands(view: Record<string, string>, rows: Record<string, string>): LmSyncCommandsWrite | null {
+    var store = window.lmStore;
+    if (!store) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioCommands', raw = snap.sections[name] ?? null;
+        var w = lmBagText(name, raw, view, rows), seen = _lmBagSeen[name];
+        if (w.text === null) return { write: w, before: raw };
+        var policy = lmSyncV2InputPolicy(), explicit: string[] = [], materialized: string[] = [];
+        var merged = JSON.parse(w.text) as Record<string, string>, old = JSON.parse(raw || '{}') as Record<string, string>;
+        for (var k of Object.keys(rows)) {
+            var row = 'commands.' + k;
+            if (!policy.fit(row, rows[k]!)) continue;
+            var touched = lmBagTouched(name, k);
+            var changed = !!seen && lmBagMine(seen, rows, k);
+            /* A localized default is not an edit to a stored choice. The actual
+             * input handler marks even an explicit edit back to its default. */
+            if (!touched && policy.defaults && rows[k] === policy.defaults[row]) {
+                if (Object.prototype.hasOwnProperty.call(old, k) && old[k] !== merged[k]) merged[k] = old[k]!;
+                if (old[k] === undefined) materialized.push(row);
+            } else if (touched || changed) explicit.push(row);
+        }
+        w.text = JSON.stringify(merged);
+        if (w.obj) for (var k of Object.keys(w.obj)) w.obj[k] = merged[k];
+        for (var k of Object.keys(rows)) if (JSON.stringify(merged[k]) !== rows[k]) w.kept = true;
+        if (!lmSyncV2CommitLocal(snap, { [name]: w.text }, explicit, materialized)) return null;
+        return { write: w, before: raw };
+    } catch (e) { return null; }
+}
+/* #301: a visible profile list is a single register, never a merge by index.
+ * Only the four profile-owner fields previously used by the game are replicated.
+ * Hidden profiles, local selections and account mappings remain local. */
+function lmSyncV2ProfileScalePolicy(): LmSyncStoragePolicy {
+    var profileRow = 'profiles.visible', scaleRow = 'display.scale';
+    var projectProfiles = (raw: string | null | undefined): string | null => {
+        if (raw == null) return null;
+        var list: unknown = JSON.parse(raw);
+        if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return null;
+        var out: Array<{ nick: string; clanTag: string; skinURL: string; color: string }> = [];
+        for (var item of list as unknown[]) {
+            if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+            var p = item as Record<string, unknown>;
+            if (typeof p['nick'] !== 'string' || typeof p['clanTag'] !== 'string' ||
+                typeof p['skinURL'] !== 'string' || typeof p['color'] !== 'string' ||
+                !/^(#[0-9a-fA-F]{6})?$/.test(p['color'])) return null;
+            out.push({ nick: p['nick'], clanTag: p['clanTag'], skinURL: p['skinURL'], color: p['color'] });
+        }
+        return JSON.stringify([out.length, out]);
+    };
+    var projectScale = (raw: string | null | undefined): string | null => {
+        if (raw == null) return null;
+        var v = Number(JSON.parse(raw));
+        return isFinite(v) && v > 0 ? JSON.stringify(v) : null;
+    };
+    return { fit: (k, v) => {
+        try {
+            if (k === scaleRow) return v === null || projectScale(v) === v;
+            if (k !== profileRow || v === null) return false;
+            var pair: unknown = JSON.parse(v);
+            return Array.isArray(pair) && pair.length === 2 && Array.isArray(pair[1]) &&
+                pair[0] === pair[1].length && projectProfiles(JSON.stringify(pair[1])) === v;
+        } catch (e) { return false; }
+    }, project: sections => {
+        var out: Record<string, string> = Object.create(null);
+        /* Old damaged values stay local until the existing load owner repairs them. */
+        try {
+            var p = projectProfiles(sections['ogarioPlayerProfiles']);
+            if (p !== null) out[profileRow] = p;
+        } catch (e) { }
+        try {
+            var s = projectScale(sections['scale_setting']);
+            if (s !== null) out[scaleRow] = s;
+        } catch (e) { }
+        return out;
+    } };
+}
+/* #301: local scale is the saved choice, never the temporary power cap. */
+function lmSyncV2SaveScale(raw: string): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    try {
+        var snap = store.syncV2Snapshot(), policy = lmSyncV2ProfileScalePolicy();
+        if (!snap || !policy.fit('display.scale', raw)) return false;
+        return lmSyncV2CommitLocal(snap, { scale_setting: raw }, ['display.scale']);
+    } catch (e) { return false; }
+}
+/* #301: the existing partition owner supplies its exact prior values, including
+ * selections and any local account-remapping step. Document-owned values and
+ * the profile revision commit together. The separate account key is never put
+ * into metadata; keep the existing compare-before-write/conditional rollback. */
+function lmSyncV2SaveProfilePlan(plan: readonly LmProfileWrite[], explicit: boolean): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    var external: LmProfileWrite | null = null, wrote = false, source: LmSyncStorageSnapshot | null = null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return false;
+        source = snap;
+        var updates: Record<string, string | null> = Object.create(null);
+        var allowed = ['ogarioPlayerProfiles', 'ogarioPlayerProfilesExtra', 'ogarioSettings',
+            'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
+        for (var entry of plan) {
+            if (entry.key === 'lmMbProfileAcc') {
+                if (external || window.localStorage.getItem(entry.key) !== entry.raw) return false;
+                external = entry;
+                continue;
+            }
+            if (allowed.indexOf(entry.key) < 0 || snap.sections[entry.key] !== entry.raw ||
+                Object.prototype.hasOwnProperty.call(updates, entry.key)) return false;
+            updates[entry.key] = entry.text;
+        }
+        var target = updates['ogarioPlayerProfiles'] ?? null;
+        if (target === null) return false;
+        var list: unknown = JSON.parse(target);
+        if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return false;
+        var settings: unknown = JSON.parse(updates['ogarioSettings'] ?? snap.sections['ogarioSettings'] ?? '{}');
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return false;
+        var bag = settings as Record<string, unknown>;
+        if (Object.prototype.hasOwnProperty.call(updates, 'ogarioSettings') && bag['profileNumber'] !== list.length) return false;
+        bag['profileNumber'] = list.length;
+        updates['ogarioSettings'] = JSON.stringify(bag);
+        var projected = lmSyncV2ProfileScalePolicy().project(updates);
+        if (!projected || !projected['profiles.visible']) return false;
+        if (external && external.raw !== external.text) {
+            if (window.localStorage.getItem(external.key) !== external.raw) return false;
+            window.localStorage.setItem(external.key, external.text);
+            wrote = true;
+            if (window.localStorage.getItem(external.key) !== external.text) throw Error('Profile account step refused');
+        }
+        if (lmSyncV2CommitLocal(snap, updates, explicit ? ['profiles.visible'] : [])) return true;
+    } catch (e) { }
+    /* A refused readback can follow a successful physical commit. Never restore
+     * account assignments onto a list that actually changed, or on unknown state. */
+    if (wrote && external) try {
+        var now = store.syncV2Snapshot();
+        if (now && source && now.sections['ogarioPlayerProfiles'] === source.sections['ogarioPlayerProfiles'] &&
+            now.sections['ogarioPlayerProfilesExtra'] === source.sections['ogarioPlayerProfilesExtra'] &&
+            window.localStorage.getItem(external.key) === external.text) {
+            if (external.raw === null) window.localStorage.removeItem(external.key);
+            else window.localStorage.setItem(external.key, external.raw);
+        }
+    } catch (e) { }
+    return false;
+}
+/* #301: raw language stays compatible with pre-store boot and the extension.
+ * A missing choice is not a browser default; only the selector creates an edit. */
+function lmSyncV2LanguagePolicy(): LmSyncStoragePolicy {
+    var fit = (k: string, value: string | null): boolean =>
+        k === 'locale.language' && typeof value === 'string' && /^(?:[1-9]|1[0-6])$/.test(value);
+    return { fit: fit, project: sections => {
+        var out: Record<string, string> = Object.create(null);
+        var raw = sections['languagemod'] ?? null;
+        if (fit('locale.language', raw)) out['locale.language'] = raw!;
+        return out;
+    } };
+}
+/* Transport must not export or acknowledge a stale language register. A raw
+ * value from an older page lacks provenance; an explicit choice resolves it. */
+function lmSyncV2LanguageConflict(snap: LmSyncStorageSnapshot): boolean {
+    if (snap.metadata === null) return false;
+    try {
+        var policy = lmSyncV2CompositePolicy(), rows = policy.project(snap.sections);
+        var meta = JSON.parse(snap.metadata) as LmSyncStorageMeta;
+        var state = window.lmStoreRules.syncV2.read(meta.state, policy.fit);
+        if (!state || !rows) return true;
+        var prior = state.rows['locale.language'];
+        return !!prior && prior.value !== rows['locale.language'];
+    } catch (e) { return true; }
+}
+function lmSyncV2SaveLanguage(raw: string): boolean {
+    var store = window.lmStore;
+    if (!store || !lmSyncV2LanguagePolicy().fit('locale.language', raw)) return false;
+    try {
+        var snap = store.syncV2Snapshot();
+        return !!snap && lmSyncV2CommitLocal(snap, { languagemod: raw }, ['locale.language']);
+    } catch (e) { return false; }
+}
+/* #301: all owners share one metadata document and logical counter. */
+function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
+    var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy(), lmSyncV2ProfileScalePolicy(), lmSyncV2LanguagePolicy()];
+    if (typeof lmSyncV2ThemePolicy === 'function') parts.push(lmSyncV2ThemePolicy());
+    var defaults: Record<string, string> = Object.create(null);
+    for (var p of parts) Object.assign(defaults, p.defaults);
+    return {
+        fit: (k, v) => parts.some(p => p.fit(k, v)),
+        defaults: defaults,
+        project: sections => {
+            var out: Record<string, string> = Object.create(null);
+            for (var p of parts) {
+                var rows = p.project(sections);
+                if (!rows) return null;
+                for (var k of Object.keys(rows)) {
+                    if (Object.prototype.hasOwnProperty.call(out, k)) return null;
+                    out[k] = rows[k]!;
+                }
+            }
+            return out;
+        }
+    };
+}
+function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string, string | null>,
+    explicit: readonly string[], legacyMaterialized?: readonly string[], reset?: readonly string[]): boolean {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules) return false;
+    try {
+        var policy = lmSyncV2CompositePolicy(), core = window.lmStoreRules.syncV2;
+        var before = policy.project(snap.sections), after = policy.project({ ...snap.sections, ...updates });
+        if (!before || !after) return false;
+        var replica: string, prior: LmSyncState | null = null;
+        if (snap.metadata !== null) {
+            var meta = JSON.parse(snap.metadata) as LmSyncStorageMeta;
+            if (!meta || meta.v !== 2 || typeof meta.replica !== 'string' || !/^[a-f0-9]{32}$/.test(meta.replica)) return false;
+            prior = core.read(meta.state, policy.fit);
+            if (!prior) return false;
+            replica = meta.replica;
+        } else {
+            var bytes = window.crypto.getRandomValues(new Uint8Array(16));
+            replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        }
+        var priorLanguage = prior?.rows['locale.language'];
+        var resolvingLanguage = false;
+        if (priorLanguage && priorLanguage.value !== before['locale.language']) {
+            /* Do not stamp a legacy raw write as a local edit. Keep the old
+             * register for unrelated owners and expose the conflict to sync. */
+            if (priorLanguage.value === null) return false;
+            before = { ...before, 'locale.language': priorLanguage.value };
+            resolvingLanguage = Object.prototype.hasOwnProperty.call(updates, 'languagemod') && explicit.indexOf('locale.language') >= 0;
+            if (!resolvingLanguage) after = { ...after, 'locale.language': priorLanguage.value };
+        }
+        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit, legacyMaterialized, reset);
+        if (next && resolvingLanguage && next.rows['locale.language']?.stamp &&
+            JSON.stringify(next.rows['locale.language']) === JSON.stringify(priorLanguage)) {
+            next = core.edit(next, replica, { 'locale.language': after['locale.language']! }, policy.fit, undefined, ['locale.language']);
+        }
+        return !!next && store.syncV2Commit(snap, updates, { v: 2, replica: replica, state: next }, policy, true);
+    } catch (e) { return false; }
+}
+/* #301: history restores are explicit row decisions, not ordinary autosaves.
+ * Keep history consumption and all changed bags in one durable transaction. */
+function lmSyncV2CommitHistory(snap: LmSyncStorageSnapshot, updates: Record<string, string | null>,
+    touched: Partial<Record<LmSettingsHistoryBag, string[]>>): boolean {
+    try {
+        var own = Object.prototype.hasOwnProperty;
+        var allowed = ['ogarioSettings','ogarioThemeSettings','ogarioHotkeys','ogarioHotkeysKnown','lmSettingsHistory',
+            'minimapbckimg','leadbimg','teambimg','canvasbimg','leadbtext','teambtext'];
+        if (!own.call(updates, 'lmSettingsHistory') || Object.keys(updates).some(k => allowed.indexOf(k) < 0)) return false;
+        var explicit = new Set<string>(), reset = new Set<string>();
+        var policies: [LmSettingsHistoryBag, LmSyncGameplayPolicy][] = [
+            ['ogarioSettings',lmSyncV2GameplayPolicy()], ['ogarioThemeSettings',lmSyncV2ThemePolicy()]
+        ];
+        for (var entry of policies) {
+            var name = entry[0], policy = entry[1], keys = touched[name];
+            if (!own.call(updates, name)) continue;
+            if (!keys || updates[name] === null) return false;
+            var old = JSON.parse(snap.sections[name] || '{}') as Record<string, unknown>;
+            var target = JSON.parse(updates[name]!) as Record<string, unknown>;
+            /* Preserve internal migration markers outside the history view. */
+            for (var k of Object.keys(old)) if (k.charAt(0) === '_') target[k] = old[k];
+            /* Changing the profile count needs the partition owner, not a history bag write. */
+            if (name === 'ogarioSettings' && old['profileNumber'] !== target['profileNumber']) return false;
+            /* A deleted canonical setting must not be reconstructed from a stale
+             * alias copy. Remove the entire register's copies before projecting. */
+            for (var key of keys) {
+                var row = policy.rowFor(key);
+                if (!row || own.call(target, key) || row !== (name === 'ogarioSettings' ? 'settings.' : 'theme.') + key) continue;
+                var removed: Record<string, LmSyncRegister> = Object.create(null);
+                removed[row] = { stamp: null, value: null };
+                var clean = policy.materialize(JSON.stringify(target), { v: 2, rows: removed }, [row]);
+                if (clean === null) return false;
+                target = JSON.parse(clean) as Record<string, unknown>;
+            }
+            var raw = JSON.stringify(target), projected = policy.project({ [name]: raw });
+            if (!projected) return false;
+            var rows: Record<string, LmSyncRegister> = Object.create(null);
+            for (var key of keys) {
+                var row = policy.rowFor(key);
+                if (!row) continue;
+                explicit.add(row);
+                var value = projected[row] ?? null;
+                rows[row] = { stamp: null, value: value };
+                if (value === null) reset.add(row);
+            }
+            var fitted = policy.materialize(raw, { v: 2, rows: rows }, Object.keys(rows));
+            if (fitted === null) return false;
+            updates[name] = fitted;
+        }
+        if (own.call(updates,'ogarioHotkeys')) {
+            if (!touched.ogarioHotkeys || updates['ogarioHotkeys'] === null) return false;
+            updates['ogarioHotkeysKnown'] = snap.sections['ogarioHotkeysKnown'] ?? null;
+            explicit.add('input.bindings');
+        }
+        return lmSyncV2CommitLocal(snap, updates, Array.from(explicit), undefined, Array.from(reset));
+    } catch (e) { return false; }
+}
+/* #301: an explicit Restore is a reset even if no record exists yet.
+ * Record deletion decisions for every supported row; never infer a newer
+ * preference from defaults reconstructed on the next boot. */
+function lmSyncV2ResetStored(keys: readonly string[]): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    var game = keys[0] === 'ogarioSettings', theme = keys[0] === 'ogarioThemeSettings';
+    var expected = game ? ['ogarioSettings','lmPresetUndo','dyinglight1load','lm-mobile-prefs'] :
+        ['ogarioThemeSettings','MAINBTBtn'];
+    if ((!game && !theme) || JSON.stringify(keys) !== JSON.stringify(expected)) return false;
+    var source: LmSyncStorageSnapshot | null = null, oldFlag: string | null = null, removed = false;
+    var flag = game ? 'dyinglight1load' : 'MAINBTBtn';
+    try {
+        source = store.syncV2Snapshot();
+        if (!source) return false;
+        var policy = lmSyncV2CompositePolicy(), owner = game ? lmSyncV2GameplayPolicy() : lmSyncV2ThemePolicy();
+        var rows = owner.project(source.sections);
+        if (!rows || !owner.defaults) return false;
+        var prefix = game ? 'settings.' : 'theme.';
+        var reset = new Set(Object.keys(owner.defaults).concat(Object.keys(rows)));
+        if (source.metadata !== null) {
+            var meta = JSON.parse(source.metadata) as LmSyncStorageMeta;
+            var state = window.lmStoreRules.syncV2.read(meta.state, policy.fit);
+            if (!state) return false;
+            for (var k of Object.keys(state.rows)) if (k.indexOf(prefix) === 0) reset.add(k);
+        }
+        var updates: Record<string, string | null> = Object.create(null);
+        if (game) {
+            var saved = JSON.parse(source.sections['ogarioSettings'] || '{}') as LmStoredSettings;
+            var keep: LmStoredSettings = {};
+            if (saved['settingsAutoSync'] === false || defaultmapsettings.settingsAutoSync === false) keep['settingsAutoSync'] = false;
+            var rawList = source.sections['ogarioPlayerProfiles'];
+            if (rawList != null) {
+                var list: unknown = JSON.parse(rawList);
+                if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return false;
+                keep['profileNumber'] = list.length;
+            }
+            updates['ogarioSettings'] = Object.keys(keep).length ? JSON.stringify(keep) : null;
+            updates['lmPresetUndo'] = null;
+            updates['lm-mobile-prefs'] = null;
+        } else updates['ogarioThemeSettings'] = null;
+        /* The retired raw flag is outside lmStore. Remove it first; if the
+         * document refuses the reset, restore only while the original document
+         * state is still present and the flag has not been replaced. */
+        oldFlag = window.localStorage.getItem(flag);
+        if (oldFlag !== null) {
+            window.localStorage.removeItem(flag);
+            removed = true;
+            if (window.localStorage.getItem(flag) !== null) throw Error('Legacy reset flag refused');
+        }
+        if (lmSyncV2CommitLocal(source, updates, [], undefined, Array.from(reset).sort())) return true;
+    } catch (e) { }
+    if (removed && source && oldFlag !== null) try {
+        var now = store.syncV2Snapshot();
+        if (now && now.metadata === source.metadata &&
+            Object.keys(source.sections).every(k => now!.sections[k] === source!.sections[k]) &&
+            window.localStorage.getItem(flag) === null) window.localStorage.setItem(flag, oldFlag);
+    } catch (e) { }
+    return false;
+}
+/* #301: the gameplay save owner can commit its merged bag and its revisions together.
+ * The v2 transport will install this adapter; the legacy protocol never calls it. */
+function lmSyncV2SaveGameplay(view: LmSettingsValues, rows: Record<string, string>): LmBagWrite | null {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules) return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioSettings', raw = snap.sections[name] || null;
+        var policy = lmSyncV2GameplayPolicy();
+        var before = policy.project(snap.sections);
+        if (!before) return null;
+        var w = lmBagText(name, raw, view, rows);
+        if (w.text === null) return w;
+        var seen = _lmBagSeen[name], explicit: string[] = [], changedGroups = new Set<string>();
+        var local = policy.project({ [name]: JSON.stringify(view) });
+        var merged = policy.project({ [name]: w.text });
+        if (!local || !merged) return null;
+        for (var k of Object.keys(rows)) {
+            var row = policy.rowFor(k);
+            if (!row) continue;
+            if (lmBagTouched(name, k) && explicit.indexOf(row) < 0) explicit.push(row);
+            if ((!seen || lmBagMine(seen, rows, k)) &&
+                (row === 'settings.mergeDisplay' || row === 'settings.cursorDisplay')) changedGroups.add(row);
+        }
+        /* The existing bag merge preserves untouched rows. Coupled display choices must
+         * take both members from the same edit, and old alias copies follow the choice. */
+        var groupRows: Record<string, LmSyncRegister> = Object.create(null);
+        for (var group of ['settings.mergeDisplay', 'settings.cursorDisplay']) {
+            var value = changedGroups.has(group) ? local[group] : before[group] || merged[group];
+            if (value !== undefined) groupRows[group] = { stamp: null, value: value };
+        }
+        var normalized = policy.materialize(w.text, { v: 2, rows: groupRows }, Object.keys(groupRows));
+        if (normalized === null) return null;
+        var bag = JSON.parse(normalized) as LmStoredSettings;
+        lmFoldSettingsAliases(bag, true);
+        w.text = JSON.stringify(bag);
+        if (w.obj) for (var key of Object.keys(w.obj)) {
+            if (Object.prototype.hasOwnProperty.call(bag, key)) w.obj[key] = bag[key];
+            else delete w.obj[key];
+        }
+        for (var key of Object.keys(rows)) if (JSON.stringify(bag[key]) !== rows[key]) w.kept = true;
+        if (!lmSyncV2CommitLocal(snap, { [name]: w.text }, explicit)) return null;
+        return w;
+    } catch (e) { return null; }
+}
+/* #301: opt-in theme save adapter, installed with v2 only. The existing HUD
+ * owner owns its separate raw keys and rolls them back on a refused document commit. */
+function lmSyncV2SaveTheme(view: LmThemeValues, rows: Record<string, string>, keep: (plan: LmSyncHudPlan) => (() => void)): LmBagWrite | null {
+    var store = window.lmStore;
+    if (!store || !window.lmStoreRules) return null;
+    var undo: (() => void) | null = null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap) return null;
+        var name = 'ogarioThemeSettings', raw = snap.sections[name] || null;
+        var policy = lmSyncV2ThemePolicy(), before = policy.project(snap.sections);
+        if (!before) return null;
+        var w = lmBagText(name, raw, view, rows);
+        var updates: Record<string, string | null> = Object.create(null);
+        var plan: LmSyncHudPlan = { sections: snap.sections, updates: updates };
+        if (w.text === null) {
+            undo = keep(plan);
+            if (Object.keys(updates).length && !lmSyncV2CommitLocal(snap, updates, [])) { undo(); return null; }
+            return w;
+        }
+        var seen = _lmBagSeen[name], explicit: string[] = [], materialized: string[] = [];
+        var local = policy.project({ [name]: JSON.stringify(view) });
+        var merged = policy.project({ [name]: w.text });
+        if (!local || !merged) return null;
+        var groupRows: Record<string, LmSyncRegister> = Object.create(null), changed = new Set<string>();
+        for (var k of Object.keys(rows)) {
+            var row = policy.rowFor(k);
+            if (!row) continue;
+            if (lmBagTouched(name, k) && explicit.indexOf(row) < 0) explicit.push(row);
+            if (!seen || lmBagMine(seen, rows, k)) changed.add(row);
+        }
+        for (var group of ['theme.namesFont','theme.massFont','theme.sectorsFont','theme.hudFont','theme.miniMapFont','theme.miniMapNickFont','theme.miniMapWidth']) {
+            var value = changed.has(group) ? local[group] : before[group] || merged[group];
+            if (value !== undefined) groupRows[group] = { stamp: null, value: value };
+        }
+        var normalized = policy.materialize(w.text, { v: 2, rows: groupRows }, Object.keys(groupRows));
+        if (normalized === null) return null;
+        w.text = normalized;
+        var bag = JSON.parse(normalized) as Record<string, unknown>;
+        if (w.obj) for (var key of Object.keys(w.obj)) {
+            if (Object.prototype.hasOwnProperty.call(bag, key)) w.obj[key] = bag[key];
+            else delete w.obj[key];
+        }
+        for (var key of Object.keys(rows)) if (JSON.stringify(bag[key]) !== rows[key]) w.kept = true;
+        var after = policy.project({ [name]: w.text });
+        if (!after) return null;
+        /* A loaded inherited value is not a new edit when the first save materializes it. */
+        for (var key of Object.keys(after)) if (before[key] === undefined && !changed.has(key)) materialized.push(key);
+        undo = keep(plan);
+        updates[name] = w.text;
+        if (!lmSyncV2CommitLocal(snap, updates, explicit, materialized)) { undo(); return null; }
+        return w;
+    } catch (e) { if (undo) undo(); return null; }
 }
 /* #212: the row is this tab's: changed since it last read or wrote the store, or written by an explicit action */
 function lmBagMine(seen: LmBagSeen, rows: Readonly<Record<string, string>>, k: string): boolean {

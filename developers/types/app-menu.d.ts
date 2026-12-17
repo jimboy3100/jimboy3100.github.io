@@ -28,7 +28,7 @@ interface LmApplication {
      * before the import and the keys it wrote; failed: filled with the settings that could not be
      * applied now. Returns the parts that take effect at the next load. */
     _lmImportLive(v: LmStoredSettings, sel: (key: string) => boolean, backup: Record<string, string | null>, touched: string[], failed?: string[]): string[];
-    _lmImportCommandsLive(): void;
+    _lmImportCommandsLive(committed?: string): void;
     _lmImportProfilesLive(adoptSlots?: boolean, strict?: boolean, foreign?: boolean): boolean;
     _lmImportProfilesPending?: boolean | undefined;
     _lmImportSlotsPending?: boolean | undefined;

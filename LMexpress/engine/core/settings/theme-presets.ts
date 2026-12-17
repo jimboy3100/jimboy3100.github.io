@@ -1230,6 +1230,71 @@ function lmThemeValue(key: string, value: unknown): unknown {
     if (typeof def === 'boolean') return lmSchemaBoolean(value);
     return typeof value === typeof def ? value : undefined;
 }
+/* #301: theme registers use the theme owner's schema. Raw HUD mirrors and custom
+ * resource addresses are deliberately outside this policy until their owners are integrated. */
+function lmSyncV2ThemePolicy(): LmSyncGameplayPolicy {
+    var own = Object.prototype.hasOwnProperty;
+    var fonts = ['names', 'mass', 'sectors', 'hud', 'miniMap', 'miniMapNick'];
+    var rowFor = function (k: string): string | null {
+        if (!own.call(LM_THEME_DEFAULTS, k) || own.call(LM_THEME_HUD_KEYS, k) ||
+            k === 'checkonetimeLc2' || k === 'lbTeammateColor' ||
+            /^(?:menuBg|customBackground|customMapLogo|customCursor|commanderImage.*)$/.test(k)) return null;
+        for (var p of fonts) if (k === p + 'Font' || k === p + 'FontFamily' || k === p + 'FontWeight') return 'theme.' + p + 'Font';
+        return 'theme.' + (k === 'miniMapTop' ? 'miniMapWidth' : k);
+    };
+    var bagOf = function (raw: string | null | undefined): Record<string, unknown> | null {
+        if (raw == null) return Object.create(null) as Record<string, unknown>;
+        if (!window.lmStoreRules.usable('ogarioThemeSettings', raw)) return null;
+        return JSON.parse(raw) as Record<string, unknown>;
+    };
+    var projectBag = function (raw: string | null | undefined): Record<string, string> | null {
+        var bag = bagOf(raw);
+        if (!bag) return null;
+        var out: Record<string, string> = Object.create(null);
+        for (var k of Object.keys(bag).sort()) {
+            var row = rowFor(k);
+            if (row !== 'theme.' + k) continue;
+            var v = lmThemeValue(k, bag[k]);
+            if (v !== undefined) out[row] = JSON.stringify(v);
+        }
+        return out;
+    };
+    var fit = function (row: string, value: string | null): boolean {
+        if (row.indexOf('theme.') !== 0 || rowFor(row.slice(6)) !== row) return false;
+        if (value === null) return true;
+        try {
+            var v = lmThemeValue(row.slice(6), JSON.parse(value));
+            return v !== undefined && JSON.stringify(v) === value;
+        } catch (e) { return false; }
+    };
+    var materialize = function (raw: string | null, state: LmSyncState, changed: readonly string[]): string | null {
+        var bag = bagOf(raw);
+        if (!bag) return null;
+        for (var row of changed) {
+            var r = state.rows[row];
+            if (!r || !fit(row, r.value)) return null;
+            var k = row.slice(6), font = fonts.some(p => k === p + 'Font');
+            if (r.value === null) {
+                delete bag[k];
+                if (font) { delete bag[k + 'Family']; delete bag[k + 'Weight']; }
+                if (k === 'miniMapWidth') delete bag['miniMapTop'];
+            } else {
+                var v: unknown = JSON.parse(r.value);
+                bag[k] = v;
+                if (font) {
+                    var choice = String(v), f = LM_THEME_FONTS.find(f => choice === f.key || choice === f.key + '-bold');
+                    if (!f) return null;
+                    bag[k + 'Family'] = f.family;
+                    bag[k + 'Weight'] = choice.endsWith('-bold') ? 700 : 400;
+                }
+                if (k === 'miniMapWidth') bag['miniMapTop'] = Math.round(20 * Number(v) / 200);
+            }
+        }
+        return JSON.stringify(bag);
+    };
+    return { fit: fit, project: s => projectBag(s['ogarioThemeSettings']),
+        defaults: projectBag(JSON.stringify(LM_THEME_DEFAULTS))!, rowFor: rowFor, materialize: materialize };
+}
 /* The one equality of theme / settings values (the import's unchanged-value skip in app-menu.js,
  * the Theme workshop's differences and preview): the same value, or two numbers less than 1e-9
  * apart (a slider's 0.30000000000000004). Not a deep equality: objects compare by reference;
