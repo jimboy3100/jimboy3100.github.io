@@ -1214,7 +1214,7 @@ if (groups.on()) {
     vm.runInContext(rd('../boot/runtime-globals.js').symbol('_lmColorIntCache') + '\n' + rd('../boot/runtime-globals.js').symbol('lmColorInt'), gctx);
     const RD = vm.runInContext('({' + [pctx.symbol('_lmPixiRgba'), pworld.symbol('parseWebGLOverlayColor'), pworld.symbol('_lmGlColorInt'), pgate.symbol('_lmGridGlView'),
         pworld.symbol('_lmGridUniforms'), pland.symbol('_legendWorldMapParseRGBA')].join(',\n') + '})', gctx) as Record<string, unknown> & {
-        _lmPixiRgba(c: unknown): number[] | null; _lmGridUniforms(): { color: number[] } | null; _legendWorldMapParseRGBA(v: unknown, f: unknown, m: unknown): number[];
+        _lmPixiRgba(c: unknown): number[] | null; _lmGridUniforms(): { color: number[]; bounds: number[] } | null; _legendWorldMapParseRGBA(v: unknown, f: unknown, m: unknown): number[];
     };
     Object.assign(RD, { scale: 1, canvasWidth: 800, canvasHeight: 600, camX: 0, camY: 0 });
     const r3 = (a: readonly number[] | null | undefined): string => a ? a.map((n) => Math.round(n * 1000) / 1000).join(',') : 'null';
@@ -1235,6 +1235,66 @@ if (groups.on()) {
     RD._legendWorldMapParseRGBA('#f008', '#ffffff', 0.5);
     check('#276 A2-GFX-06/07 valid #RGBA / #RRGGBBAA colours keep their alpha in the native grid uniform and the Expanding Land map colour (one full-RGBA owner, EL alpha multiplier applied once); an unreadable one takes its fallback',
         gfxBad.length === 0 && r3(Ubad && Ubad.color) === '1,1,1,1' && r3(elBad) === '1,0,0,1' && r3(RD._lmPixiRgba('#f008')) === '1,0,0,0.533', J({ gfxBad, Ubad: r3(Ubad && Ubad.color), elBad: r3(elBad) }));
+
+    /* #305: actual BR world bounds, not a square or a safe-zone radius. Both generated painters. */
+    const gridLM = gctx['LM'] as Record<string, unknown>;
+    gctx['lmCoords'] = vm.runInContext('({' + rd('../../spect/coords.js').symbol('borderValid') + ',' + rd('../../spect/coords.js').symbol('confirmedPhysicalBorder') + '})', gctx);
+    Object.assign(gridLM, vm.runInContext('({' + rd('../world/map-bounds.js').symbol('_lmFullBorderNow') + '})', gctx));
+    const gridDraw = vm.runInContext('({' + rd('render-2d-guides.js').symbol('drawGrid') + '})', gctx) as { drawGrid(c: object): void };
+    const rects: number[][] = [];
+    const gridCanvas = { save() {}, restore() {}, fillRect(...p: number[]) { rects.push(p); } };
+    Object.assign(gridDraw, { ctx: gridCanvas, _staticGridPattern: {}, _staticGridPatternColor: rds['gridColor'] });
+    Object.assign(RD, { camX: 120, camY: -40 });
+    Object.assign(gridLM, { gameMode: ':battleroyale', mapOffsetFixed: true, mapMinX: -800, mapMinY: -350, mapMaxX: 600, mapMaxY: 450, mapSize: 1400 });
+    Object.assign(gridLM, { _connectSeq: 8, _lmFullBorder: { minX: -800, minY: -350, maxX: 600, maxY: 450, epoch: 8 } });
+    gctx['lmSpecMode'] = 'full';
+    const gridResult = () => { rects.length = 0; gridDraw.drawGrid(gridCanvas); const u = RD._lmGridUniforms(); return J([rects, u ? u.bounds : null]); };
+    const want = J([[[-800, -350, 1400, 800]], [-920, -310, 480, 490]]);
+    gridLM['_connectSeq'] = 9;
+    const staleGrid = gridResult(); gridLM['_connectSeq'] = 8;
+    gridLM['mapMaxX'] = 601;
+    const mismatchedGrid = gridResult(); gridLM['mapMaxX'] = 600;
+    const savedBorder = gridLM['_lmFullBorder']; gridLM['_lmFullBorder'] = null;
+    const missingGrid = gridResult(); gridLM['_lmFullBorder'] = savedBorder;
+    check('#305 BR grid: reject stale, mismatched and missing physical border snapshots', [staleGrid, mismatchedGrid, missingGrid].every(v => v === J([[], null])));
+    const before = gridResult();
+    gridLM['battleRoyale'] = { state: 2, x: 25, y: 30, radius: 5, targetRadius: 2 };
+    const after = gridResult();
+    Object.assign(gridLM, { mapMinX: -600, mapMaxX: 800, mapMinY: -450, mapMaxY: 350 });
+    gridLM['_lmFullBorder'] = { minX: -600, minY: -450, maxX: 800, maxY: 350, epoch: 8 };
+    const rotated = gridResult();
+    gridLM['mapOffsetFixed'] = false;
+    const unknown = gridResult();
+    gctx['lmSpecMode'] = 'off';
+    const ordinary = gridResult();
+    Object.assign(gridLM, { mapOffsetFixed: true, mapMaxX: -700 });
+    const invalidGrid = gridResult();
+    check('#305 BR physical rectangle in Canvas/Pixi, independent of safe zone; rotated bounds refresh, no invented Full Map, ordinary provisional grid preserved, invalid border refused',
+        before === want && after === want && rotated === J([[[-600, -450, 1400, 800]], [-720, -410, 680, 390]]) && unknown === J([[], null]) && ordinary === J([[[-600, -450, 1400, 1400]], [-720, -410, 680, 390]]) && invalidGrid === J([[], null]), J({ before, after, rotated, unknown, ordinary, invalidGrid }));
+
+    gctx['defaultmapsettings'] = {};
+    Object.assign(gridLM, vm.runInContext('({' + rd('../world/map-bounds.js').symbol('_lmFullBorderNow') + '})', gctx));
+    Object.assign(gridLM, { mapMinX: -800, mapMinY: -350, mapMaxX: 600, mapMaxY: 450, _connectSeq: 8,
+        _lmFullBorder: {minX: -800, minY: -350, maxX: 600, maxY: 450, epoch: 8}, mapOffsetFixed: true,
+        isFreeSpectate: true, play: false, playerCells: [], viewX: -800, viewY: 450,
+        updateMultiboxUnitPositions() {}, calculatePlayerMassAndPosition() {} });
+    const brCam = vm.runInContext('({' + rd('render-frame.js').symbol('setView') + '})', gctx) as Record<string, unknown> & { camX: number; camY: number; scale: number; setView(t: number, snap: boolean): void };
+    Object.assign(brCam, { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, _lmCamFrame: () => null, setScale() {} });
+    const brFrame = () => { brCam.setView(100, true); return J([brCam.camX, brCam.camY, brCam.scale, gridLM['viewX'], gridLM['viewY']]); };
+    const clipped = J([-400, 150, 1, -800, 450]), unchanged = J([-800, 450, 1, -800, 450]);
+    const cameraResults = [brFrame() === clipped];
+    gridLM['battleRoyale'] = { radius: 1, x: -99, y: 80 }; cameraResults.push(brFrame() === clipped);
+    brCam.scale = 0.25; cameraResults.push(brFrame() === J([-100, 50, 0.25, -800, 450])); brCam.scale = 1;
+    gridLM['_connectSeq'] = 9; cameraResults.push(brFrame() === unchanged); gridLM['_connectSeq'] = 8;
+    gridLM['mapMaxX'] = 700; cameraResults.push(brFrame() === unchanged); gridLM['mapMaxX'] = 600;
+    gridLM['mapOffsetFixed'] = false; cameraResults.push(brFrame() === unchanged); gridLM['mapOffsetFixed'] = true;
+    gridLM['play'] = true; cameraResults.push(brFrame() === unchanged); gridLM['play'] = false;
+    gctx['lmMbLiving'] = () => 1; cameraResults.push(brFrame() === unchanged); gctx['lmMbLiving'] = () => 0;
+    gctx['_lmEvReplayOn'] = true; cameraResults.push(brFrame() === unchanged); gctx['_lmEvReplayOn'] = false;
+    gridLM['gameMode'] = ':ffa'; cameraResults.push(brFrame() === unchanged); gridLM['gameMode'] = ':battleroyale';
+    gridLM['isFreeSpectate'] = false; cameraResults.push(brFrame() === unchanged);
+    gctx['lmSpecMode'] = 'full'; cameraResults.push(brFrame() === clipped);
+    check('#305 BR spectator camera: edges, wide zoom, safe-zone independence, stale border, live players, Multibox, replay and other modes', cameraResults.every(Boolean), J(cameraResults));
 }
 
 groups.at('controls');

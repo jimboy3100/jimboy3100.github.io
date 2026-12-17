@@ -629,12 +629,21 @@
             try {
                 /** @type {{ potionsObtained?: number, questsCompleted?: number, skinsCreated?: number }} */
                 var prev = (this.user && this.user.actionCounters) || {};
+                /* #311: proto3 supplies inherited zeroes for absent uint32 fields. A notification
+                 * requires an observed counter in both snapshots; a login/partial update is not a completion. */
+                function increased(key) {
+                    if (!u || !Object.prototype.hasOwnProperty.call(prev, key) || !Object.prototype.hasOwnProperty.call(u, key))
+                        return false;
+                    var before = prev[key], after = u[key];
+                    return typeof before === 'number' && Number.isInteger(before) && before >= 0 && before <= 0xffffffff &&
+                        typeof after === 'number' && Number.isInteger(after) && after > before && after <= 0xffffffff;
+                }
                 if (u) {
-                    if (typeof u.potionsObtained === 'number' && u.potionsObtained > (prev.potionsObtained || 0))
+                    if (increased('potionsObtained'))
                         this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.newPotion'));
-                    if (typeof u.questsCompleted === 'number' && u.questsCompleted > (prev.questsCompleted || 0))
+                    if (increased('questsCompleted'))
                         this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.questCompleted'));
-                    if (typeof u.skinsCreated === 'number' && u.skinsCreated > (prev.skinsCreated || 0))
+                    if (increased('skinsCreated'))
                         this._lmUiNotice('info', '<b>[' + Premadeletter123 + ']:</b> ' + lmT('game2.skinCreatedShort'));
                     if (!this.user)
                         this.user = { coins: 0, dna: 0, trophy: 0, level: 1, xp: 0, nextLevelXp: 0, boosts: {}, rushBoosts: {}, skins: {}, skinPieces: {}, potions: {}, potionsStatus: {}, skipBrew: {}, sessionId: '', tokens: {}, info: null, hasVIPSubscription: false };

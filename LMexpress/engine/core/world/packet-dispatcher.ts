@@ -2249,7 +2249,15 @@
             if (!br178) { if (this === window.legendmod) window._lmLive?.competitionBR?.(this, 'invalid', 0); return; }
             var brSt = this.battleRoyale;
             brSt.players = br178.players;
-            if (!br178.flags) { brSt.state = 0; brSt.joined = false; }
+            if (!br178.flags) {
+                /* #305: a lobby has no active arena overlay. Discard its previous circle and
+                 * target, so the first state of the next battle cannot draw the old target.
+                 * Leave the lobby countdown and physical map geometry with their own owners. */
+                brSt.state = 0; brSt.joined = false;
+                brSt.x = 0; brSt.y = 0; brSt.radius = 0;
+                brSt.targetX = 0; brSt.targetY = 0; brSt.targetRadius = 0;
+                brSt.shrinkTime = 0; brSt.timeLeft = 0;
+            }
             if ((br178.flags & 3) && br178.state !== undefined && br178.x !== undefined && br178.y !== undefined && br178.radius !== undefined && br178.shrinkTime !== undefined) {
                 brSt.state = br178.state;
                 brSt.x = br178.x;

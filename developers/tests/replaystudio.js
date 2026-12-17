@@ -3834,18 +3834,26 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     vm.createContext(c);
     vm.runInContext(drSrc3, c);
     const dr = c['LMDeathRecap'];
+    dr._test.sample(Date.now() - 3000, 100, 1);
+    const eaten = () => dr._test.build()?.steps.filter(s => s.kind === 'eaten') || [];
     const eater = { targetNick: 'ReplayBot', isVirus: false, isPlayerCellMulti: false };
     const victim = { targetNick: 'Me', isVirus: false, isFood: false, isEjected: false, isPlayerCellMulti: false };
     dr.eat(eater, victim, false, true, 50);
     const killerInReplay = dr.killer();
+    const replayEvents = eaten();
     c['_lmEvReplayOn'] = false;
     c['LMPractice'] = { on: true };
     dr.eat(eater, victim, false, true, 50);
     const killerInPractice = dr.killer();
+    const practiceEvents = eaten();
     c['LMPractice'] = { on: false };
     dr.eat(eater, victim, false, true, 50);
-    const killerLive = dr.killer();
-    check('Death Recap eat() ignores Replay Studio and Practice Arena eats while still recording live eats (' + JSON.stringify({ killerInReplay, killerInPractice, killerLive }) + ')', killerInReplay === null && killerInPractice === null && killerLive !== null && killerLive.nick === 'ReplayBot');
+    const killerLive = dr.killer(), liveEvents = eaten();
+    Object.assign(c['legendmod'], { _connectSeq: 7, _lmLife: 2,
+        _lmKiller: { nick: 'ReplayBot', at: Date.now(), finalEat: true, seq: 7, life: 2 } });
+    const verified = dr.killer();
+    check('Death Recap: only live eats enter history; a main-player killer requires verified final-eat evidence', !replayEvents.length && !practiceEvents.length && liveEvents.length === 1 && liveEvents[0]?.nick === 'ReplayBot' && liveEvents[0]?.a === 25 &&
+        killerInReplay === null && killerInPractice === null && killerLive === null && verified?.nick === 'ReplayBot' && verified.exact === true);
 }
 /* #270 DR-02: the real renderPanel of deathrecap.js: a card of a life with no samples shows no graph, and a language change or
  * an 830px resize (renderPanel(true)) never draws the previous life's recap kept for the API */

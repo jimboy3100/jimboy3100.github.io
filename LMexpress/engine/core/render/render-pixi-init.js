@@ -790,6 +790,27 @@
                     kill(n, { context: true });
                 });
             });
+            var sphere = P.removedSphere;
+            if (sphere) {
+                each(sphere.slots, function (slot) { mesh(slot.mesh); add(bufs, slot.u.buffer); });
+                if (sphere.links && P.gl)
+                    this._lmVariantUnlink(sphere, P.gl);
+            }
+            var rVirus = P.removedVirus;
+            if (rVirus) {
+                each(rVirus.slots, function (slot) {
+                    mesh(slot.fillMesh);
+                    mesh(slot.strokeMesh);
+                    add(shaders, slot.fillSh);
+                    add(shaders, slot.strokeSh);
+                    geom(slot.geom);
+                    add(bufs, slot.u.buffer);
+                });
+                add(bufs, rVirus.pass0 && rVirus.pass0.buffer);
+                add(bufs, rVirus.pass1 && rVirus.pass1.buffer);
+                if (rVirus.links && P.gl)
+                    this._lmVariantUnlink(rVirus, P.gl);
+            }
             var gm = P.ghostMask;
             if (gm) {
                 gm.readyFrame = -1;
@@ -815,6 +836,14 @@
             var progs = new Set([P['foodProg'], food3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s)
                 progs.add(s.glProgram); });
+            if (sphere)
+                progs.add(sphere.prog);
+            if (rVirus)
+                progs.add(rVirus.prog);
+            P.removedSphere = null;
+            P.removedSphereBad = undefined;
+            P.removedVirus = null;
+            P.removedVirusBad = undefined;
             /* DLM-R09: the cell shadow pass's virus picture program, which no shader holds until its first
              * picture quad (a glow-only or virus-free pass never makes one) */
             var shPass = P.shPass;
@@ -2737,7 +2766,7 @@
         /* instance (or vertex) floats per kind of the batches below */
         _lmPxStride: { line: 8, gline: 8, ring: 9, disc: 7, sdisc: 13, tri: 6, bub: 9, ann: 14, danger: 11, bglow: 4, bstrip: 10 },
         /* one mesh of a kind (depth: tested LEQUAL without writes, as the WebGL ring pass) */
-        _lmPixiFxMesh(P, kind, depth) {
+        _lmPixiFxMesh(P, kind, depth, programOverride, discOverride) {
             var X = window.PIXI, st = this._lmPxStride[kind], data = new Float32Array(st * 64);
             var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
             var at = function (offset, format) { return { buffer: buf, format: format, stride: st * 4, offset: offset, instance: kind !== 'tri' }; };
@@ -2753,7 +2782,7 @@
             }
             else if (kind === 'disc') {
                 attrs = { a_unitPosition: q, i_center: at(0, 'float32x2'), i_radius: at(8, 'float32'), i_color: at(12, 'float32x4') };
-                res = { lmDisc: P.fxDisc };
+                res = { lmDisc: discOverride || P.fxDisc };
             }
             else if (kind === 'sdisc') {
                 attrs = { a_unitPos: q, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'), a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2') };
@@ -2800,7 +2829,7 @@
             var geom = new X.Geometry(ib ? { attributes: attrs, indexBuffer: ib, topology: 'triangle-list' } : { attributes: attrs, topology: 'triangle-strip' });
             if (!ib)
                 geom.instanceCount = 0;
-            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: P.fxProg[kind], resources: res }) });
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: programOverride || P.fxProg[kind], resources: res }) });
             /* every program writes straight (non-premultiplied) colour: the Canvas2D blend */
             m.blendMode = 'normal-npm';
             var s = X.State.for2d();

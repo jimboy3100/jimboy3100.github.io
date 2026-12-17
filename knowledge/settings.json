@@ -1590,6 +1590,11 @@
       "owner": "sounds",
       "default": false
     },
+    "gameOverSound": {
+      "label": "Game Over sound (official Agar.io)",
+      "owner": "sounds",
+      "default": false
+    },
     "massMilestoneSound": {
       "label": "Mass milestone chimes (1k, 5k, 10k...)",
       "owner": "sounds",

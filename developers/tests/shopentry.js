@@ -6576,6 +6576,40 @@ async function runRest() {
         vm.runInContext(rd('LMexpress/modules/shop/skin-equip.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-economy.js'), sctx);
+        /* #311: use the shipped protobuf runtime, not a plain-object substitute:
+         * absent uint32 fields read as zero through the prototype. Only observed values can announce a delta. */
+        const acProto = { console };
+        acProto['window'] = acProto;
+        vm.createContext(acProto);
+        vm.runInContext(rd('LMexpress/vendor/protobuf.min.js'), acProto);
+        vm.runInContext(rd('LMexpress/proto.decoder.js'), acProto);
+        const acType = acProto['_lmProtoRoot'].lookupType('actionCountersUpdateField');
+        const acDecode = (v) => acType.decode(acType.encode(acType.create(v)).finish());
+        const acNotices = [];
+        const acCtx = {
+            user: { actionCounters: undefined, info: null },
+            _lmUiNotice(_kind, notice) { acNotices.push(notice); },
+            renderUserInfoPanel() { }
+        };
+        sctx['Premadeletter123'] = 'LM';
+        const acHandler = sctx['legendmod']._lmProtoActionCounters;
+        const acPush = (v) => {
+            acNotices.length = 0;
+            acHandler.call(acCtx, acDecode(v));
+            return acNotices.map(n => n.slice(n.indexOf('game2.'))).join(',');
+        };
+        const acFirst = acPush({ questsCompleted: 17, potionsObtained: 2, skinsCreated: 1 });
+        const acRepeat = acPush({ questsCompleted: 17, potionsObtained: 2, skinsCreated: 1 });
+        const acIncrease = acPush({ questsCompleted: 18, potionsObtained: 2, skinsCreated: 1 });
+        const acPartial = acPush({ potionsObtained: 2 });
+        const acAfterPartial = acPush({ questsCompleted: 18, potionsObtained: 2, skinsCreated: 1 });
+        const acReset = acPush({ questsCompleted: 0, potionsObtained: 0, skinsCreated: 0 });
+        const acFromZero = acPush({ questsCompleted: 1, potionsObtained: 1, skinsCreated: 1 });
+        acCtx.user.actionCounters = undefined;
+        const acNewAccount = acPush({ questsCompleted: 100, potionsObtained: 10, skinsCreated: 2 });
+        check('#311 actual proto3 counters: absent fields and first snapshots silent, explicit zero and known increases valid', acFirst === '' && acRepeat === '' && acIncrease === 'game2.questCompleted' && acPartial === '' &&
+            acAfterPartial === '' && acReset === '' &&
+            acFromZero === 'game2.newPotion,game2.questCompleted,game2.skinCreatedShort' && acNewAccount === '', { acFirst, acRepeat, acIncrease, acPartial, acAfterPartial, acReset, acFromZero, acNewAccount });
         const shop = sctx['LM'].shop;
         sctx['serverEquippedSkinId'] = undefined;
         const stUnknown = shop._getEquippedSkinState();
@@ -7930,14 +7964,23 @@ async function runRest() {
         check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it', midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J([]), { midLife, atSpawn, replacedMid, r06Lines });
         Q.displayActiveQuests([]);
         Q.displayActiveQuests([{ type: "food_eaten", goal: 50, expiresInSeconds: 3600, productId: "unknown" }]);
-        const invalid = [undefined, null, "", "  ", false, NaN, -1].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
+        const invalid = [undefined, null, "", "  ", false, NaN, Infinity, -1, [], [7], {}, { valueOf: () => 0 }, Symbol("unknown"), 0n].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
         flush();
         const unknown = lines();
+        const qStatsCtx = { console };
+        qStatsCtx['window'] = qStatsCtx;
+        vm.createContext(qStatsCtx);
+        vm.runInContext(rd('LMexpress/vendor/protobuf.min.js'), qStatsCtx);
+        vm.runInContext(rd('LMexpress/proto.decoder.js'), qStatsCtx);
+        const qStatsType = qStatsCtx['_lmProtoRoot'].lookupType('gameSessionStats');
+        const qDecode = (v) => qStatsType.decode(qStatsType.encode(qStatsType.create(v)).finish());
         spawn();
-        const actualZero = Q.lmQuestObserveGame({ foodEaten: 0 });
+        const absentProto = Q.lmQuestObserveGame(qDecode({ virusesEaten: 4 }));
+        spawn();
+        const actualZero = Q.lmQuestObserveGame(qDecode({ foodEaten: 0 }));
         flush();
         const zero = lines();
-        check("#311 quest estimate: unknown values never manufacture a measured zero, genuine zero is counted", invalid.every(n => n === 0) && unknown.length === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]), { invalid, unknown, actualZero, zero });
+        check("#311 quest estimate: unknown values never manufacture a measured zero, genuine zero is counted", invalid.every(n => n === 0) && unknown.length === 0 && absentProto === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]), { invalid, unknown, absentProto, actualZero, zero });
         Q.displayActiveQuests([]);
     }
     /* a player's request 2026-12-15: the custom skin uploader has its own HEX field (always shown, not behind the

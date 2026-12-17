@@ -3257,11 +3257,12 @@ groups.on() && (() => {
     const w = world({});
     w.LM.battleRoyale = { state: 2, players: 9, startTime: 5, shrinkTime: 7, timeLeft: 3, x: 100, y: -200, radius: 5000, targetX: 50, targetY: 60, targetRadius: 900,
         maxRadius: 11313, rank: [{ place: 1, name: 'a' }], playerRank: 2, joined: true, started: true, countdown: true };
+    Object.assign(w.LM, { _lmNativeSafeArea: { seq: 1, at: 100, x: 1, y: 2, radius: 300 } });
     w.LM.connect(EL);
     const b = w.LM.battleRoyale!;
     check('connect: the Battle Royale state, ring, target and ranks of the old server are reset (maxRadius kept)',
         !b.joined && !b.started && !b.countdown && b.state === 0 && b.players === 0 && b.startTime === 0 && b.shrinkTime === 0 && b.timeLeft === 0 &&
-        b.x === 0 && b.y === 0 && b.radius === 0 && b.targetX === 0 && b.targetY === 0 && b.targetRadius === 0 && b.rank.length === 0 && b.playerRank === 0 && b.maxRadius === 11313, JSON.stringify(b));
+        b.x === 0 && b.y === 0 && b.radius === 0 && b.targetX === 0 && b.targetY === 0 && b.targetRadius === 0 && b.rank.length === 0 && b.playerRank === 0 && b.maxRadius === 11313 && !Reflect.has(w.LM, '_lmNativeSafeArea'), JSON.stringify(b));
 })();
 
 /* a new server has no teams pie until its first opcode 50: from one Teams server to another (agar.io
@@ -7850,6 +7851,25 @@ groups.on() && (() => {
     check('_lmOp85 resets widget 0 & tolerates missing grecaptcha; _lmOp178 clears stale timeLeft when shrinkTime is 0',
         resetZeroOk && noThrow && conn2.battleRoyale.timeLeft === 0,
         JSON.stringify({ resets, noThrow, timeLeft: conn2.battleRoyale.timeLeft }));
+
+    /* #305: the previous round's overlay must not reappear when a new one has no target yet. */
+    const br = conn2.battleRoyale;
+    const physical = { mapMinX: -800, mapMaxX: 600, mapMinY: -350, mapMaxY: 450, mapOffsetFixed: true };
+    Object.assign(conn2, physical);
+    Object.assign(br, { state: 2, joined: true, x: 10, y: 20, radius: 300, targetX: 30, targetY: 40, targetRadius: 100,
+        shrinkTime: 5000, timeLeft: 4, countdown: true, startTime: 1234 });
+    Object.assign(conn2, { _lmParseBr178: () => ({ players: 8, flags: 0 }) });
+    const fixture = new DataView(new Uint8Array([178]).buffer);
+    conn2._lmOp178(fixture);
+    const cleared = br.players === 8 && br.state === 0 && !br.joined && br.x === 0 && br.y === 0 && br.radius === 0 &&
+        br.targetX === 0 && br.targetY === 0 && br.targetRadius === 0 && br.shrinkTime === 0 && br.timeLeft === 0;
+    const countdown = Reflect.get(br, 'countdown') === true && Reflect.get(br, 'startTime') === 1234;
+    conn2._lmOp178(fixture);
+    Object.assign(conn2, { _lmParseBr178: () => ({ players: 9, flags: 1, state: 2, x: 55, y: 66, radius: 500, shrinkTime: 0 }) });
+    conn2._lmOp178(fixture);
+    check('#305 BR round overlay: lobby clears old circles and shrink timer; next state with no target has no stale target; countdown and physical border preserved',
+        cleared && countdown && Number(br.state) === 2 && Number(br.x) === 55 && Number(br.y) === 66 && Number(br.radius) === 500 && br.targetRadius === 0 &&
+        Object.entries(physical).every(([k, v]) => Reflect.get(conn2, k) === v) && Reflect.get(br, 'startTime') === 1234, JSON.stringify(br));
 })();
 
 /* opcode 85 with the bots' limited mode and auto-respawn (_lmOp85 smartbotslimited): it reconnects and presses
@@ -18712,6 +18732,21 @@ groups.on() && (function spawnBurstClockBack(): void {
     for (let i = 0; i < 3; i++) { try { R.drawSpawnEffect(ctx); } catch { threw++; } clock += 16; }
     const fx = R._spawnEffect;
     const rebased = fx['active'] === true && fx['startTime'] === 100000 - 60000;
+    // Exercise both the native flash and the fallback through the real spawn painter.
+    let gradientCalls = 0, nativeCalls = 0, accept = true, nativeArgsOk = false;
+    const nativeCtx = { ...ctx,
+        createRadialGradient(...args: Parameters<typeof ctx.createRadialGradient>) { gradientCalls++; return ctx.createRadialGradient(...args); },
+        _lmDeathParticle3d(x: number, y: number, r: number, color: string, spawnFlash?: boolean) {
+            nativeCalls++; nativeArgsOk = x === 10 && y === 20 && r > 0 && color === '#ff0000' && spawnFlash === true && this.globalAlpha > 0;
+            return accept;
+        }
+    };
+    R.drawSpawnEffect(nativeCtx);
+    const nativeOnly = nativeCalls === 1 && nativeArgsOk && gradientCalls === 0;
+    accept = false;
+    R.drawSpawnEffect(nativeCtx);
+    check('#252 spawn flash: real spawn painter selects native 3D material only when admitted; fallback gradient and balanced save/restore retained',
+        nativeOnly && nativeCalls === 2 && gradientCalls === 1 && depth === 0);
     clock += 1400; try { R.drawSpawnEffect(ctx); } catch { threw++; }
     const ended = fx['active'] === false;
     R.startSpawnBurst(10, 20); throwAll = true; let leaked = false;

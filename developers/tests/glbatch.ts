@@ -309,6 +309,8 @@ interface GlAtlas {
     alloc: { maxPages: number; pages: Array<{ top: number }> };
 }
 interface GlPixiState {
+    gl?: GlContext | null;
+    lost?: boolean;
     state: string;
     canvas?: GlCanvas;
     /* the backend asked for and the one PixiJS made (render-pixi-init.js) */
@@ -405,6 +407,8 @@ interface GlPageCell {
     lmTeamNickHidden?(): boolean;
 }
 interface GlRenderer {
+    _lmGlGen?: number;
+    _lm3dPrep(P: GlPixiState, jelly: boolean): boolean;
     gl: GlContext | null;
     gridGl?: GlContext | null;
     ctx: GlCanvas2D | null;
@@ -644,6 +648,7 @@ interface GlEnv {
     ogario: { viewScale: number };
 }
 interface GlWindow {
+    ogario?: GlEnv['ogario'];
     /* --present-fault: the fault presentFrame makes once ('render' or 'inactive'; '' when used) */
     __glbPresentFault?: string | undefined;
     navigator: { deviceMemory: number };
@@ -979,6 +984,7 @@ function rendererFactory(src: string): RendererBundle {
             /* (C100: env.activeSlot, the player the keys move in a case that switches it; else P1) */
             'function lmMultiboxControlledPlayer() { return env.activeSlot || 1; }\n' +
             'function lmIsReplayConn(lm) { return !!(lm && (lm._lmConnState === "replay" || (typeof lm.ws === "string" && /^(?:wss?:\\/\\/)?imsolo\\.pro\\.replay(?:[:/?#]|$)/i.test(lm.ws)))); }\n' +
+            'var _lmInTextBegin = false;\n' +
             parts.join('\n') + '\n' +
             'function lmMassTexDue(entry, text, style) { return entry && entry.txt === text && entry.style === style ? 0 : 1; }\n' +
             'if (typeof lmSkinUnpremulLut === \'function\') env.lmSkinUnpremulLut = lmSkinUnpremulLut;\n' +
@@ -1435,8 +1441,10 @@ function pageLib() {
         win.multiboxPlayerEnabled = 0;
         win.fullSpectator = false;
         win.clientProfiler = null;
+        const ogObj = { viewScale: cfg.scale };
+        win.ogario = ogObj;
         return { window: win, LM: Lm, application: application, defaultSettings: ds, defaultmapsettings: dm,
-            ogarcopythelb: { color: '#01d9cc' }, ogario: { viewScale: cfg.scale } };
+            ogarcopythelb: { color: '#01d9cc' }, ogario: ogObj };
     }
     function makeCells(env: GlEnv, scene: SceneCell[]): GlPageCell[] {
         var Lm = env.LM, cells: GlPageCell[] = [];
@@ -4245,6 +4253,193 @@ function pageLib() {
                 return res;
             } finally { if (fixtureStream) fixtureStream.getTracks().forEach(t => t.stop()); if (fixture) fixture.srcObject = null; }
         },
+        pixiRemovedVirus3d: async function (newSrc: string, defaults: { defaultSettings: Record<string, unknown>; defaultmapsettings: Record<string, unknown> }) {
+            var dp = 1, pw = W, ph = H;
+            var env = makeEnv(defaults, {
+                scale: 1, jelly: false,
+                map: {
+                    graphics3d: true, virusSpikes: true, virusGlow: true, showCellShadows: true,
+                    customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showGrid: false,
+                    showMass: false, oppColors: false, cellContours: false
+                },
+                settings: {
+                    virusStrokeSize: 8, virusSpikesRatio: 0.46, virusSpikesSize: 8,
+                    virusGlowSize: 14, virusGlowColor: '#00ff80',
+                    cellShadowColor: 'rgba(0,0,0,0.6)', cellShadowBlur: 16,
+                    cellShadowOffsetX: 16, cellShadowOffsetY: -10
+                }
+            });
+            env.window.PIXI = window.PIXI;
+            env.LM.mapMinX = -7071; env.LM.mapMinY = -7071; env.LM.mapMaxX = 7071; env.LM.mapMaxY = 7071; env.LM.mapOffsetFixed = true;
+            var R = ((0, eval)('(' + newSrc + ')') as (e: GlEnv) => GlRenderer)(env);
+            var host = document.createElement('div');
+            document.body.appendChild(host);
+            var mainCanvas = document.createElement('canvas');
+            mainCanvas.width = pw; mainCanvas.height = ph;
+            host.appendChild(mainCanvas);
+            R.canvas = mainCanvas;
+            R.canvasWidth = W; R.canvasHeight = H; R.dpr = dp; env.window.LM_DPR = dp;
+            R.scale = 1; R.camX = 0; R.camY = 0;
+            R._elMapPointA = { x: 0, y: 0 }; R._elMapPointB = { x: 0, y: 0 }; R._elMapScratch = { x: 0, y: 0 };
+            if (!R._lmPixiSetCanvas!()) { host.remove(); return { why: 'no PixiJS canvas' }; }
+            await R._lmPixiStart();
+            var P = R._lmPixi;
+            if (!P || P.state !== 'ready' || !P.gl) { host.remove(); return { why: 'PixiJS not ready' }; }
+            var sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+            async function settle3dLinks(): Promise<boolean> {
+                for (var f = 0; f < 300; f++) {
+                    R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                    R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+                    R._lmPixiFrameStart();
+                    R._lm3dPrep(P!, false);
+                    (R as unknown as { _lmPixiRemovedVirusReady?: (p: GlPixiState) => unknown })._lmPixiRemovedVirusReady?.(P!);
+                    R._lmPixiFxClose();
+                    if (P!.rawGl) { P!.renderer.resetState(); P!.rawGl = false; }
+                    presentFrame(R, P);
+                    var lm3d = (P as unknown as { lm3d?: { gen: number; links: unknown; fail: boolean } }).lm3d;
+                    var rv = (P as unknown as { removedVirus?: { gen: number; links: unknown; fail: boolean } }).removedVirus;
+                    var g = R._lmGlGen || 0;
+                    if (lm3d && !lm3d.fail && !lm3d.links && lm3d.gen === g &&
+                        rv && !rv.fail && !rv.links && rv.gen === g) return true;
+                    await sleep(10);
+                }
+                return false;
+            }
+            function mkV(size: number, startSize: number, targetSize = size) {
+                return {
+                    x: 0, y: 0, size: size, startSize: startSize, targetSize: targetSize,
+                    removed: true, isVirus: true, virusColor: '#33ff33', virusStroke: '#2ca52c',
+                    lmVirusSpikePath: function (p: GlCanvas2D, cx: number, cy: number, r: number, w: number) {
+                        var count = Math.max(3, ~~(r * 0.46) || 0), step = Math.PI * 2 / count;
+                        for (var i = 0, j = step / 2; i <= Math.PI * 2 + step; j = (i += step) + step / 2) {
+                            p.lineTo(~~(cx + (r - w) * Math.sin(i)), ~~(cy + (r - w) * Math.cos(i)));
+                            p.lineTo(~~(cx + r * Math.sin(j)), ~~(cy + r * Math.cos(j)));
+                        }
+                    }
+                };
+            }
+            function drawVirusFrame(c: ReturnType<typeof mkV>, bodyAlpha: number, strokeAlpha: number, opts: {
+                graphics3d?: boolean; virusGlow?: boolean; showCellShadows?: boolean; jelly?: boolean; replayGrey?: boolean;
+            }) {
+                env.defaultmapsettings['graphics3d'] = opts.graphics3d !== false;
+                env.defaultmapsettings['virusGlow'] = !!opts.virusGlow;
+                env.defaultmapsettings['showCellShadows'] = !!opts.showCellShadows;
+                env.defaultmapsettings['jellyPhisycs'] = !!opts.jelly;
+                env.LM._isReplay = !!opts.replayGrey;
+                env.window.replayGreyScale = !!opts.replayGrey;
+                var prevCtx = R.ctx;
+                R.ctx = null;
+                R._glSkinFrame = (R._glSkinFrame || 0) + 1;
+                R._jellyFrameId = (R._jellyFrameId || 0) + 1;
+                R._lmPixiFrameStart();
+                if (opts.graphics3d !== false) R._lm3dPrep(P!, !!opts.jelly);
+                var t = R._lmPixiRemovedCtx([c as unknown as GlPageCell]);
+                var look = t && (t as unknown as { _removedLooks?: Map<object, Record<string, unknown>> })._removedLooks?.get(c) || null;
+                if (t) {
+                    t.save();
+                    if (opts.replayGrey) (t as unknown as { filter: string }).filter = 'grayscale(100%)';
+                    t.globalAlpha = bodyAlpha;
+                    if (opts.showCellShadows) {
+                        t.shadowBlur = 16; t.shadowColor = 'rgba(0,0,0,0.6)';
+                        t.shadowOffsetX = 16; t.shadowOffsetY = -10;
+                    }
+                    t.beginPath();
+                    if (opts.jelly) {
+                        for (var k = 0; k < 120; k++) {
+                            var th = k * Math.PI * 2 / 120, dd = c.size + (k % 2 ? -3 : 3);
+                            var jx = c.x + dd * Math.fround(Math.sin(th)), jy = c.y + dd * Math.fround(Math.cos(th));
+                            if (k) t.lineTo(jx, jy); else t.moveTo(jx, jy);
+                        }
+                        t.closePath();
+                    } else t.arc(c.x, c.y, c.size, 0, Math.PI * 2);
+                    if (!opts.jelly) t.closePath();
+                    t.fillStyle = c.virusColor; t.strokeStyle = c.virusStroke;
+                    var fillOk = t._lmRemovedVirusFill!(c as unknown as GlPageCell);
+                    t.globalAlpha = strokeAlpha; t.lineWidth = 8;
+                    if (opts.virusGlow) { t.shadowBlur = 14; t.shadowColor = '#00ff80'; }
+                    t.beginPath();
+                    c.lmVirusSpikePath(t, c.x, c.y, c.size - 2, 8);
+                    t._lmRemovedVirusStroke!(c as unknown as GlPageCell);
+                    t.restore();
+                    t._lmRemovedDone!();
+                    R._lmPixiFxClose();
+                    if (P!.rawGl) { P!.renderer.resetState(); P!.rawGl = false; }
+                    var presOk = presentFrame(R, P);
+                    R.ctx = prevCtx;
+                    var gl = P!.renderer.gl;
+                    var bx = Math.round(pw / 2 - 160), by = Math.round(ph / 2 - 160), bw = 320, bh = 320;
+                    var pix = new Uint8Array(bw * bh * 4);
+                    gl.readPixels(bx, by, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+                    var pxAt = (dx: number, dy: number): [number, number, number, number] => {
+                        var ix = Math.round(160 + dx), iy = Math.round(160 - dy);
+                        var o = (iy * bw + ix) * 4;
+                        return [pix[o], pix[o + 1], pix[o + 2], pix[o + 3]];
+                    };
+                    return {
+                        ok: fillOk && presOk, glErr: gl.getError(),
+                        linkFail: P!.linkFail || '', miss: P!.fxMiss || 0, ink: P!.ink || 0,
+                        volumetric: !!(look && look['virusVolumetric']),
+                        strokeOnly: !!(look && !look['virusVolumetric'] && look['virusStroke']),
+                        fillVisible: !!(look && look['virusVolumetric'] && (look['virusVolumetric'] as { fillMesh: { visible: boolean } }).fillMesh.visible),
+                        strokeVisible: !!(look && look['virusVolumetric'] && (look['virusVolumetric'] as { strokeMesh: { visible: boolean } }).strokeMesh.visible),
+                        tl: pxAt(-35, -35), br: pxAt(35, 35), ctr: pxAt(0, 0),
+                        rimSpike: pxAt(97, 0), glowOuter: pxAt(108, 0),
+                        shOffset: pxAt(113, -10), shOpposite: pxAt(-113, 10), outerEmpty: pxAt(80, 0)
+                    };
+                }
+                R.ctx = prevCtx;
+                return { ok: false, why: 'null removedCtx', state: P!.state, linkFail: P!.linkFail, ink: P!.ink, miss: P!.fxMiss, canvas: [pw, ph], gen: R._lmGlGen };
+            }
+            try {
+                var linked1 = await settle3dLinks();
+                var initState = P as unknown as Record<string, unknown>, initR = R as unknown as Record<string, unknown>;
+                var initialReadiness = { fxOk: initState['fxOk'], text: initState['text'], lost: initState['lost'], why: initR['_lm3dWhy'], lm3dBad: initState['lm3dBad'], removedVirusBad: initState['removedVirusBad'], linkFail: initState['linkFail'], warm: !!initState['warm'], live: !!initState['lm3d'], removed: !!initState['removedVirus'] };
+                var rLit = drawVirusFrame(mkV(100, 100), 0.75, 0.9, { graphics3d: true, virusGlow: true, showCellShadows: true });
+                var lum = (p?: [number, number, number, number]): number => p ? (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / Math.max(1, p[3] / 255) : 0;
+                var litOk = linked1 && !!rLit.ok && rLit.volumetric && rLit.fillVisible && rLit.strokeVisible &&
+                    rLit.glErr === 0 && !rLit.linkFail && rLit.miss === 0 && rLit.ink === 0 &&
+                    rLit.ctr![3] > 100 && lum(rLit.tl) > lum(rLit.br) + 12 && rLit.glowOuter![3] > 0;
+
+                var rZero = drawVirusFrame(mkV(100, 100), 0, 0.9, { graphics3d: true, virusGlow: false, showCellShadows: true });
+                var zeroShadowOk = !!rZero.ok && rZero.volumetric && !rZero.fillVisible && rZero.strokeVisible &&
+                    rZero.glErr === 0 && rZero.miss === 0 && rZero.ink === 0 &&
+                    rZero.ctr![3] === 0 && rZero.shOffset![3] > 0 && rZero.shOpposite![3] === 0;
+
+                var rShrink = drawVirusFrame(mkV(50, 100, 0), 0.5, 0.7, { graphics3d: true, virusGlow: true, showCellShadows: false });
+                var shrinkOk = !!rShrink.ok && rShrink.volumetric && rShrink.glErr === 0 && rShrink.miss === 0 && rShrink.ink === 0 &&
+                    rShrink.ctr![3] > 0 && rShrink.outerEmpty![3] === 0;
+
+                var rClassic = drawVirusFrame(mkV(100, 100), 0.6, 0.8, { graphics3d: false, virusGlow: false, showCellShadows: true });
+                var rJelly = drawVirusFrame(mkV(100, 100), 0.6, 0.8, { graphics3d: true, virusGlow: false, showCellShadows: false, jelly: true });
+                var rReplay = drawVirusFrame(mkV(100, 100), 0.6, 0.8, { graphics3d: true, virusGlow: false, showCellShadows: false, replayGrey: true });
+                var fallbackOk = !!rClassic.ok && rClassic.strokeOnly && rClassic.glErr === 0 && rClassic.miss === 0 && rClassic.ink === 0 && rClassic.ctr![3] > 0 &&
+                    !!rJelly.ok && rJelly.strokeOnly && rJelly.glErr === 0 && rJelly.miss === 0 &&
+                    !!rReplay.ok && rReplay.strokeOnly && rReplay.glErr === 0 && rReplay.miss === 0;
+
+                var oldGen = R._lmGlGen || 0;
+                var loseExt = P.gl.getExtension('WEBGL_lose_context');
+                loseExt.loseContext();
+                await sleep(50);
+                var lostOk = !!P.lost && !(R as unknown as { _lmPixiRemovedVirusEligible?: (p: GlPixiState) => boolean })._lmPixiRemovedVirusEligible?.(P);
+                loseExt.restoreContext();
+                for (var rw = 0; rw < 60 && P.lost; rw++) await sleep(20);
+                var relinked = !P.lost && (R._lmGlGen || 0) > oldGen && await settle3dLinks();
+                var rRestored = relinked ? drawVirusFrame(mkV(100, 100), 0.75, 0.9, { graphics3d: true, virusGlow: true, showCellShadows: true }) : null;
+                var recoveryOk = lostOk && !!rRestored && !!rRestored.ok && rRestored.volumetric &&
+                    rRestored.glErr === 0 && !rRestored.linkFail && rRestored.miss === 0 && rRestored.ink === 0 &&
+                    rRestored.ctr![3] > 100 && lum(rRestored.tl) > lum(rRestored.br) + 12;
+
+                return {
+                    ok: litOk && zeroShadowOk && shrinkOk && fallbackOk && recoveryOk,
+                    litOk, zeroShadowOk, shrinkOk, fallbackOk, recoveryOk, lostOk, relinked,
+                    oldGen, newGen: R._lmGlGen || 0,
+                    tlLum: Math.round(lum(rLit.tl)), brLum: Math.round(lum(rLit.br)), linked1, initialReadiness, rLit, rZero, rShrink, rClassic, rJelly, rReplay, rRestored
+                };
+            } finally {
+                try { P.renderer.destroy(); } catch (_e) { }
+                host.remove();
+            }
+        },
         /* --pixi (V1-2, V1-5, V1-7, V1-15, V1-16): overlays, food and cells over each other, the working
          * copy's PixiJS frame against Canvas2D in renderFrame's painter order (the map and help layers,
          * the food, the cells, then what Canvas2D draws over the cells). cfg.overSrc: the source of a
@@ -6491,7 +6686,7 @@ interface RmR {
     cellsColored: Record<string, object>;
     _lmPixiIdentityCtx(n: number): RmCtx | null;
     _lmCellCullFrame(): null;
-    _lmPixiFxSprite(ly: object, img: object): object;
+    _lmPixiFxSprite(ly: object, img: object): object | null;
     _lmMkClean(img: object): boolean;
     preDrawCellsColors(color: string): void;
     _lmPixiPublishRemovedEffectBudget(): void;
@@ -6543,6 +6738,599 @@ function removedBodyChecks(check: (name: string, ok: boolean, info?: string) => 
             discs.length === 1 && discs[0]![2] === r && discs[0]![3] === 0.5 && discs[0]![4] === 1;
         check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok,
             JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
+    }
+    // Exercise the actual installed particle adapter, not a duplicate packing function.
+    const particle = LP['_lmDeathParticle3d'] as (this: object, x: number, y: number, r: number, color: string, spawnFlash?: boolean) => boolean;
+    const flags = R as unknown as Record<string, unknown>;
+    const map = ms as Record<string, unknown>;
+    const batch = { n: 0, data: new Float32Array(26) };
+    const fx = { globalCompositeOperation: 'source-over', globalAlpha: 0.42, _clip: null, filter: 'none',
+        shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, _lmRemovedK: () => 1, _tx: (x: number) => x + 3,
+        _ty: (_x: number, y: number) => y - 2, _b: (kind: string) => { if (kind !== 'sdisc') throw Error(kind); return batch; }, _room: () => batch.data };
+    const oldP = R._lmPixi;
+    Object.assign(flags, { _jellyFrameId: 7, _lm3dDrawnF: 7, _lm3dFoodF: -1, _lmPixi: { ...oldP, gl: {}, state: 'ready' } });
+    map['graphics3d'] = true;
+    const ok3 = particle.call(fx, 20, 30, 12, '#ff3030');
+    const packed = batch.n === 1 && batch.data[0] === 23 && batch.data[1] === 28 && batch.data[2] === 12 &&
+        Math.abs(batch.data[6]! - 0.42) < 1e-6 && batch.data[10] === -4 && batch.data[12] === -1;
+    const spawn = particle.call(fx, 20, 30, 12, '#ff3030', true) && batch.n === 2 &&
+        batch.data[13] === 23 && batch.data[14] === 28 && batch.data[15] === 12 &&
+        Math.abs(batch.data[19]! - 0.42) < 1e-6 && batch.data[23] === -6 && batch.data[25] === -1;
+    const tiny = !particle.call(fx, 20, 30, 2, '#ff3030');
+    // Reset before the next accepted frame; the test buffer holds two instances.
+    batch.n = 0;
+    flags['_lm3dDrawnF'] = 6;
+    const stale = !particle.call(fx, 20, 30, 12, '#ff3030');
+    flags['_lm3dFoodF'] = 7;
+    const foodOnly = particle.call(fx, 20, 30, 12, '#ff3030');
+    Object.assign(flags, { _lm3dFoodF: -1, _lm3dOnF: 9, _glSkinFrame: 9, _lm3dWhyF: 7, _lm3dWhy: '' });
+    batch.n = 0;
+    const emptyReady = particle.call(fx, 20, 30, 12, '#ff3030');
+    flags['_lm3dWhy'] = 'aborted';
+    const aborted = !particle.call(fx, 20, 30, 12, '#ff3030');
+    map['graphics3d'] = false;
+    const off = !particle.call(fx, 20, 30, 12, '#ff3030');
+    R._lmPixi = oldP;
+    check('#252 world death particles: one existing batch instance, position/radius/alpha preserved; fallback for small, stale, aborted and Classic frames; lit food or empty prepared scene valid',
+        ok3 && packed && spawn && tiny && stale && foodOnly && emptyReady && aborted && off && batch.n === 1,
+        JSON.stringify({ ok3, packed, spawn, tiny, stale, foodOnly, emptyReady, aborted, off, n: batch.n }));
+    // Removed bodies execute before live-cell preparation: linked current-generation
+    // material, original opacity and shadow order; no band or partial skin projection.
+    const fadeCell = cell(60, '#ff3030'), fadeBatch = { n: 0, data: new Float32Array(13) }, calls: string[] = [];
+    const fadeCtx = { ...fx, _k: () => 1, _removedTint: null as object | null, _removedLooks: new Map<object, object>(),
+        _lmRemovedTintRgba: (v: number[]) => v, _lmRemovedShadow: () => { calls.push('shadow'); },
+        _disc: () => { calls.push('disc'); }, _b: (kind: string) => { calls.push(kind); return fadeBatch; },
+        _room: () => fadeBatch.data };
+    const variant = { gen: 3, links: null as object[] | null, fail: false };
+    Object.assign(flags, { _lmGlGen: 3, _lm3dWhy: '', _lmPixi: { ...oldP, gl: {}, state: 'ready', lm3d: variant } });
+    map['graphics3d'] = true;
+    const litFade = body.call(fadeCtx, 20, 30, 60, '#ff3030', false, fadeCell) && fadeBatch.n === 1 &&
+        calls.join(',') === 'shadow,sdisc' && fadeBatch.data[0] === 23 && fadeBatch.data[1] === 28 && fadeBatch.data[2] === 60 &&
+        Math.abs(fadeBatch.data[6]! - 0.42) < 1e-6 && fadeBatch.data[10] === -5 && fadeBatch.data[12] === -1;
+    const flat = (c?: object): boolean => { calls.length = 0; return body.call(fadeCtx, 20, 30, 60, '#ff3030', false, c) &&
+        calls.join(',') === 'shadow,disc' && fadeBatch.n === 1; };
+    const band = flat();
+    fadeCtx._removedLooks.set(fadeCell, { skinSprite: {} }); const skin = flat(fadeCell); fadeCtx._removedLooks.clear();
+    fadeCtx._removedTint = {}; const tint = flat(fadeCell); fadeCtx._removedTint = null;
+    variant.links = [{}]; const pending = flat(fadeCell); variant.links = null;
+    variant.gen = 2; const generation = flat(fadeCell); variant.gen = 3;
+    flags['_lm3dWhy'] = 'aborted'; const abortedFade = flat(fadeCell); flags['_lm3dWhy'] = '';
+    map['graphics3d'] = false; const classicFade = flat(fadeCell);
+    R._lmPixi = oldP;
+    check('#252 circular removed body: one lit instance with original fade and shadow order; band, skin, tint, pending, stale-generation, aborted and Classic paths remain flat',
+        litFade && band && skin && tint && pending && generation && abortedFade && classicFade,
+        JSON.stringify({ litFade, band, skin, tint, pending, generation, abortedFade, classicFade }));
+    {
+        const c = { ...fadeCell, isVirus: true };
+        const vlook = { virus: true, glow: { color: [0,1,0,1] } };
+        const shape = { circ: [23,28,60,true], only: true, s: 0, e: 0, closed: true };
+        const vctx = Object.assign(Object.create(LP), fadeCtx, {
+            R, _removedLooks: new Map([[c,vlook]]), _subN: 1, _sub: [shape],
+            fillStyle: '#00ff0080', strokeStyle: '#00aa00', lineWidth: 8,
+            m: [1,0,0,1,3,-2], _removedShadow: null
+        });
+        let strokeCalls=0;
+        vctx._lmRemovedContour=(x:number,y:number,r:number,w:number,col:string)=>{
+            if(x===20&&y===30&&r===60&&w===8&&col==='#00aa00'&&vctx._removedShadow===vlook.glow)strokeCalls++;
+            return true;
+        };
+        Object.assign(flags,{_lmPixi:{...oldP,gl:{},state:'ready',lm3d:variant},_lm3dWhy:''});
+        map['graphics3d']=true;
+        function fill(wantLit:boolean):boolean {
+            calls.length=0;fadeBatch.n=0;
+            return vctx._lmRemovedVirusFill(c)&&calls.join(',')===(wantLit?'shadow,sdisc':'shadow,disc')&&fadeBatch.n===(wantLit?1:0);
+        }
+        const lit=fill(true)&&fadeBatch.data[0]===23&&fadeBatch.data[1]===28&&fadeBatch.data[2]===60&&
+            Math.abs(fadeBatch.data[6]!-0.42*128/255)<1e-6&&fadeBatch.data[10]===-5&&fadeBatch.data[12]===-1;
+        calls.length=0;vctx._lmRemovedVirusStroke(c);
+        const stroke=strokeCalls===1&&vctx._removedShadow===null&&calls.length===0&&fadeBatch.n===1;
+        const oldSpikes=map['virusSpikes'];map['virusSpikes']=true;const spikeBody=fill(true);map['virusSpikes']=oldSpikes;
+        vctx._removedTint={};const tint=fill(false);vctx._removedTint=null;
+        variant.links=[{}];const pending=fill(false);variant.links=null;
+        variant.gen=2;const gen=fill(false);variant.gen=3;
+        flags['_lm3dWhy']='aborted';const aborted=fill(false);flags['_lm3dWhy']='';
+        map['graphics3d']=false;const classic=fill(false);map['graphics3d']=true;
+        shape.only=false;calls.length=0;fadeBatch.n=0;
+        const poly=!vctx._lmRemovedVirusFill(c)&&calls.length===0&&fadeBatch.n===0;
+        R._lmPixi=oldP;map['graphics3d']=false;
+        check('#252 circular removed virus: exact fill alpha and transformed path, independent stroke/glow, spiked body, Classic/tint/shader/polygon fallback',
+            lit&&stroke&&spikeBody&&tint&&pending&&gen&&aborted&&classic&&poly,
+            JSON.stringify({lit,stroke,spikeBody,tint,pending,gen,aborted,classic,poly}));
+    }
+    {
+        // End-to-end planner -> painter volumetric removed virus (L3D-R23/R24/R25/R26):
+        // real planner look driven through real painter methods without artificial dual-look injection.
+        const ds = { ...defaults.defaultSettings, cellShadowColor: '#00000059', cellShadowBlur: 18, cellShadowOffsetX: 13, cellShadowOffsetY: -7,
+            virusStrokeSize: 8, virusSpikesRatio: 0.46, virusSpikesSize: 8, virusGlowSize: 14, virusGlowColor: '#00ff80' };
+        const lm = { ...LM, _isReplay: false, showCustomSkins: false };
+        const mp: Record<string, unknown> = { ...ms, graphics3d: true, virusSpikes: true, virusGlow: true, showCellShadows: true,
+            jellyPhisycs: false, cellPhysicsMode: 'classic', showMass: false, oppColors: false };
+        const resStats = { liveMesh: 0, liveShader: 0, liveGeom: 0, liveBuf: 0, liveVirusBuf: 0, progDestroyed: 0, shaderDestroyWithProgram: 0,
+            fxQuadDestroyed: 0, fxDiscDestroyed: 0, doubleDestroyCalls: 0 };
+        let throwOnShader = false;
+        const fxQuadStub = { destroyed: false, destroy() { resStats.fxQuadDestroyed++; } };
+        const fxDiscStub = { destroyed: false, destroy() { resStats.fxDiscDestroyed++; } };
+        const mockPixi = {
+            GlProgram: class { name: string; destroyed = false; constructor(o: { name: string }) { this.name = o.name; } destroy(): void { this.destroyed = true; resStats.progDestroyed++; } },
+            UniformGroup: class {
+                uniforms: Record<string, unknown>;
+                buffer: { destroyed: boolean; destroy(): void };
+                constructor(d: Record<string, { value: unknown }>) {
+                    this.uniforms = {};
+                    for (const k in d) this.uniforms[k] = d[k]!.value;
+                    const virusOwned = 'u_pass' in d || 'u_virusStrokeWidth' in d;
+                    resStats.liveBuf++;
+                    if (virusOwned) resStats.liveVirusBuf++;
+                    const buf = {
+                        destroyed: false,
+                        destroy() {
+                            if (buf.destroyed) { resStats.doubleDestroyCalls++; return; }
+                            buf.destroyed = true;
+                            resStats.liveBuf--;
+                            if (virusOwned) resStats.liveVirusBuf--;
+                        }
+                    };
+                    this.buffer = buf;
+                }
+                update(): void {}
+            },
+            Geometry: class {
+                _destroyed = false;
+                buffers: unknown[] | null;
+                constructor(o?: { attributes?: Record<string, { buffer?: unknown }> }) {
+                    this.buffers = [];
+                    if (o?.attributes) for (const k in o.attributes) this.buffers.push(o.attributes[k]!.buffer);
+                    resStats.liveGeom++;
+                }
+                destroy(destroyBuffers = false): void {
+                    if (this._destroyed || this.buffers === null) { resStats.doubleDestroyCalls++; throw new Error('double Geometry.destroy'); }
+                    if (destroyBuffers) {
+                        for (const b of this.buffers) (b as { destroy?: () => void })?.destroy?.();
+                    }
+                    this._destroyed = true;
+                    this.buffers = null;
+                    resStats.liveGeom--;
+                }
+            },
+            Shader: class {
+                _destroyed = false;
+                glProgram: unknown;
+                resources: Record<string, unknown> | null;
+                constructor(o: { glProgram?: unknown; resources: Record<string, unknown> }) {
+                    if (throwOnShader) throw new Error('injected shader creation failure');
+                    this.glProgram = o.glProgram;
+                    this.resources = o.resources;
+                    resStats.liveShader++;
+                }
+                destroy(destroyProgram = false): void {
+                    if (this._destroyed) { resStats.doubleDestroyCalls++; return; }
+                    if (destroyProgram) resStats.shaderDestroyWithProgram++;
+                    this._destroyed = true;
+                    this.glProgram = null;
+                    this.resources = null;
+                    resStats.liveShader--;
+                }
+            },
+            Mesh: class {
+                visible = false; destroyed = false; label = ''; blendMode = ''; state: unknown;
+                shader: unknown; geometry: unknown;
+                constructor(o: { shader: unknown; geometry?: unknown }) {
+                    this.shader = o.shader;
+                    this.geometry = o.geometry;
+                    resStats.liveMesh++;
+                }
+                destroy(opts?: unknown): void {
+                    if (this.destroyed) { resStats.doubleDestroyCalls++; return; }
+                    this.destroyed = true;
+                    if (opts === true) {
+                        (this.geometry as { destroy?: (b?: boolean) => void })?.destroy?.(true);
+                        (this.shader as { destroy?: (b?: boolean) => void })?.destroy?.(true);
+                    }
+                    this.shader = null;
+                    this.geometry = null;
+                    resStats.liveMesh--;
+                }
+            },
+            State: { for2d: () => ({}) },
+            Rectangle: class { x = 0; y = 0; width = 1; height = 1; constructor(x = 0, y = 0, w = 1, h = 1) { this.x = x; this.y = y; this.width = w; this.height = h; } },
+            Graphics: class { filterArea: unknown = null; filters: unknown = null; destroyed = false; clear() { return this; } moveTo() { return this; } lineTo() { return this; } closePath() { return this; } stroke() { return this; } fill() { return this; } destroy() { this.destroyed = true; } },
+            AlphaFilter: class { alpha = 1; constructor(o: { alpha: number }) { this.alpha = o.alpha; } destroy() {} },
+            Filter: class { resolution = 1; padding = 0; destroy() {} },
+            defaultFilterVert: 'in vec2 aPosition; void main(){}'
+        };
+        const appStub = { customSkinsCache: {}, getCachedSkin: () => ({ width: 32, height: 32, naturalWidth: 32, naturalHeight: 32 }) };
+        const testWin: Record<string, unknown> = { legendmod: lm, navigator: {}, application: appStub, PIXI: mockPixi };
+        const vr = make({ window: testWin, LM: lm, application: appStub, defaultSettings: ds, defaultmapsettings: mp, ogarcopythelb: {}, ogario: {} }) as RmR & Record<string, unknown>;
+        const added: Array<{ label?: string; kind?: string }> = [];
+        const batches: Array<{ kind: string; n: number; data: Float32Array }> = [];
+        const layerNodes = { _lmPxN: 0 };
+        const fakeLy = { c: layerNodes, spriteN: 0, virusGraphicN: 0, pools: {}, used: {}, sprites: [], tiles: [], groups: [], groupN: 0, tileN: 0, tgt: { into: layerNodes, depth: false, segs: [], n: 0 }, textB: null, ctx: null as unknown, frame: 1, open: false };
+        const CtxCtor = (vr['_lmPixiCtxClass'] as () => new (r: unknown, k: number) => RmCtx & Record<string, unknown>)();
+        const liveCtx = new CtxCtor(vr, 3);
+        liveCtx['L'] = fakeLy;
+        const pState: Record<string, unknown> = {
+            canvas: { width: 1600, height: 900 }, frameN: 1, gl: {}, state: 'ready', lost: false,
+            fxQuad: fxQuadStub, fxDisc: fxDiscStub, fxMiss: 0,
+            lm3d: { gen: 3, fail: false, links: null as object[] | null }, lm3dBad: undefined,
+            removedVirus: null, removedVirusBad: undefined
+        };
+        vr._lmPixi = pState as unknown as RmR['_lmPixi'];
+        vr['_lmGlGen'] = 3; vr['_lm3dWhy'] = ''; vr.canvasWidth = 1600; vr.canvasHeight = 900; vr.scale = 1;
+        vr._lmCellCullFrame = () => null; vr._lmMkClean = () => true; vr._lmPixiPublishRemovedEffectBudget = () => undefined;
+        vr['_lmPixiDiscImg'] = () => ({ width: 32, height: 32 });
+        vr['_lmPixiFxView'] = () => undefined;
+        vr['_lmPxAdd'] = (_layer: object, node: { label?: string; kind?: string }) => { added.push(node); };
+        vr['_lmPixiFxBatch'] = (_ly: object, kind: string) => {
+            const b = { kind, n: 0, data: new Float32Array(13 * 64), buf: { data: null as unknown, update: () => undefined }, geom: { instanceCount: 0 }, mesh: { label: 'batch-' + kind, visible: false, shader: { resources: {} } } };
+            batches.push(b);
+            return b;
+        };
+        vr['_lmVariantLink'] = (_gl: object, s: { gen: number; links: object[] | null; fail: boolean }) => {
+            s.gen = 3; s.links = null; return true;
+        };
+        vr['_lmVariantReady'] = () => 0;
+        vr['_lmVariantUnlink'] = () => undefined;
+        vr._lmPixiIdentityCtx = () => {
+            (liveCtx['_reset'] as () => void)();
+            liveCtx['L'] = fakeLy;
+            fakeLy.spriteN = 0; fakeLy.virusGraphicN = 0;
+            return liveCtx;
+        };
+        const mkVir = (size: number, targetSize: number) => ({
+            x: 20, y: 30, size, startSize: size, targetSize, removed: true, isVirus: true,
+            virusColor: '#00ff0080', virusStroke: '#00aa00',
+            lmVirusSpikePath(p: { lineTo(x: number, y: number): void }, cx: number, cy: number, r: number, w: number) {
+                const count = Math.max(3, ~~(r * 0.46) || 0), step = Math.PI * 2 / count;
+                for (let i = 0, j = step / 2; i <= Math.PI * 2 + step; j = (i += step) + step / 2) {
+                    p.lineTo(~~(cx + (r - w) * Math.sin(i)), ~~(cy + (r - w) * Math.cos(i)));
+                    p.lineTo(~~(cx + r * Math.sin(j)), ~~(cy + r * Math.cos(j)));
+                }
+            }
+        });
+        function paintVirus(ctx2: RmCtx & Record<string, unknown>, c: ReturnType<typeof mkVir>, bodyAlpha: number, strokeAlpha: number): void {
+            (ctx2['save'] as () => void)();
+            ctx2['fillStyle'] = c.virusColor; ctx2['strokeStyle'] = c.virusStroke;
+            ctx2['lineWidth'] = ds.virusStrokeSize;
+            if (mp['showCellShadows']) {
+                ctx2['shadowColor'] = ds.cellShadowColor; ctx2['shadowBlur'] = ds.cellShadowBlur;
+                ctx2['shadowOffsetX'] = ds.cellShadowOffsetX; ctx2['shadowOffsetY'] = ds.cellShadowOffsetY;
+            }
+            ctx2['globalAlpha'] = bodyAlpha;
+            (ctx2['beginPath'] as () => void)();
+            (ctx2['arc'] as (x: number, y: number, r: number, a0: number, a1: number) => void)(c.x, c.y, c.size, 0, Math.PI * 2);
+            (ctx2['closePath'] as () => void)();
+            (ctx2['_lmRemovedVirusFill'] as (cell: object) => boolean)(c);
+            ctx2['globalAlpha'] = strokeAlpha;
+            if (mp['virusGlow']) { ctx2['shadowBlur'] = ds.virusGlowSize; ctx2['shadowColor'] = ds.virusGlowColor; }
+            if (mp['virusSpikes'] && !mp['jellyPhisycs'] && mp['cellPhysicsMode'] !== 'liquid') {
+                (ctx2['beginPath'] as () => void)();
+                c.lmVirusSpikePath(ctx2 as unknown as { lineTo(x: number, y: number): void }, c.x, c.y, c.size - 2, ds.virusSpikesSize);
+            }
+            (ctx2['_lmRemovedVirusStroke'] as (cell: object) => void)(c);
+            (ctx2['restore'] as () => void)();
+            (ctx2['_close'] as () => void)();
+        }
+        function resetFrame(): void {
+            const nextFrame = ((pState['frameN'] as number) || 1) + 1;
+            pState['frameN'] = nextFrame;
+            fakeLy.frame = nextFrame;
+            const rv = pState['removedVirus'] as { used: number; slots: Array<{ fillMesh: { visible: boolean }; strokeMesh: { visible: boolean } } | undefined> } | null;
+            if (rv) {
+                for (const s of rv.slots) if (s) { s.fillMesh.visible = false; s.strokeMesh.visible = false; }
+                rv.used = 0;
+            }
+            added.length = 0; batches.length = 0; pState['fxMiss'] = 0;
+        }
+
+        // 1. Real planner -> real painter: shrinking spiked virus with virusGlow + cellShadow.
+        const shrinkV = mkVir(60, 0);
+        const p1 = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+        const l1 = p1?._removedLooks?.get(shrinkV) as { virusVolumetric?: { fillMesh: { visible: boolean; destroyed: boolean }; strokeMesh: { visible: boolean; destroyed: boolean }; u: { uniforms: Record<string, Float32Array | number> } }; virusStroke?: object; polygonShadow?: object } | undefined;
+        const rvOwner1 = pState['removedVirus'] as {
+            used: number;
+            prog: { destroyed?: boolean };
+            pass0: { buffer: { destroyed?: boolean } };
+            pass1: { buffer: { destroyed?: boolean } };
+            slots: Array<{
+                fillMesh: { visible: boolean; destroyed: boolean; destroy(opts?: unknown): void };
+                strokeMesh: { visible: boolean; destroyed: boolean; destroy(opts?: unknown): void };
+                fillSh?: { _destroyed?: boolean };
+                strokeSh?: { _destroyed?: boolean };
+                geom?: { _destroyed?: boolean };
+                u: { buffer: { destroyed?: boolean }; uniforms: Record<string, Float32Array | number> };
+            } | undefined>;
+        } | null;
+        paintVirus(p1!, shrinkV, 0.42 * 0.5, 0.42);
+        const u1 = l1?.virusVolumetric?.u.uniforms;
+        const sdisc1 = batches.filter(b => b.kind === 'sdisc');
+        const volOk = !!p1 && !!l1?.virusVolumetric && !l1.virusStroke && !l1.polygonShadow && rvOwner1?.used === 1 &&
+            added.some(n => n.label === 'lm-removed-virus-fill') && added.some(n => n.label === 'lm-removed-virus-stroke') &&
+            !!l1.virusVolumetric.fillMesh.visible && !!l1.virusVolumetric.strokeMesh.visible &&
+            sdisc1.length === 1 && sdisc1[0]!.n === 1 && sdisc1[0]!.data[7] === -19 &&
+            Math.abs((u1!['u_fill'] as Float32Array)[3]! - 0.21 * 128 / 255) < 1e-6 &&
+            Math.abs((u1!['u_stroke'] as Float32Array)[3]! - 0.42) < 1e-6 &&
+            u1!['u_virusGlowEnabled'] === 1 && u1!['u_virusGlowSize'] === 14 &&
+            Math.abs((u1!['u_glow'] as Float32Array)[3]! - 0.42 * 0.45) < 1e-6 &&
+            (u1!['u_glowShift'] as Float32Array)[0] === 13 && (u1!['u_glowShift'] as Float32Array)[1] === -7 &&
+            pState['fxMiss'] === 0;
+
+        // 2. L3D-R26 ordinary stroke shadow (showCellShadows=true, virusGlow=false), including virusAlpha=0 at zoom 0.5, DPR 2.
+        resetFrame();
+        mp['virusGlow'] = false; vr.scale = 0.5; (pState['canvas'] as { width: number }).width = 3200;
+        const p2 = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+        const l2 = p2?._removedLooks?.get(shrinkV) as typeof l1;
+        paintVirus(p2!, shrinkV, 0, 0.6);
+        const u2 = l2?.virusVolumetric?.u.uniforms;
+        const zeroBodyStrokeShadow = !!p2 && !!l2?.virusVolumetric && !l2.virusVolumetric.fillMesh.visible &&
+            !!l2.virusVolumetric.strokeMesh.visible && batches.filter(b => b.kind === 'sdisc').length === 0 &&
+            u2!['u_virusGlowEnabled'] === 2 && u2!['u_virusGlowSize'] === 18 &&
+            Math.abs((u2!['u_glow'] as Float32Array)[3]! - 0.6 * 0x59 / 255) < 1e-6 &&
+            (u2!['u_glowShift'] as Float32Array)[0] === 13 && (u2!['u_glowShift'] as Float32Array)[1] === -7 &&
+            pState['fxMiss'] === 0;
+        resetFrame();
+        vr.scale = 2; (pState['canvas'] as { width: number }).width = 1600;
+        const p2b = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+        const l2b = p2b?._removedLooks?.get(shrinkV) as typeof l1;
+        paintVirus(p2b!, shrinkV, 0.3, 0.8);
+        const u2b = l2b?.virusVolumetric?.u.uniforms;
+        const partialBodyStrokeShadow = !!p2b && !!l2b?.virusVolumetric?.fillMesh.visible && !!l2b.virusVolumetric.strokeMesh.visible &&
+            u2b!['u_virusGlowEnabled'] === 2 && (u2b!['u_glowShift'] as Float32Array)[0] === 6.5 && (u2b!['u_glowShift'] as Float32Array)[1] === -3.5 &&
+            pState['fxMiss'] === 0;
+        resetFrame();
+        vr.scale = 1; mp['showCellShadows'] = false; mp['virusGlow'] = true;
+        const p2c = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+        const l2c = p2c?._removedLooks?.get(shrinkV) as typeof l1;
+        paintVirus(p2c!, shrinkV, 0.8, 0.8);
+        const u2c = l2c?.virusVolumetric?.u.uniforms;
+        const glowNoShadowShift = !!p2c && u2c!['u_virusGlowEnabled'] === 1 &&
+            (u2c!['u_glowShift'] as Float32Array)[0] === 0 && (u2c!['u_glowShift'] as Float32Array)[1] === 0 && pState['fxMiss'] === 0;
+
+        // 3. L3D-R23 / L3D-R24 real planner-driven fallbacks (never dual-injecting virusVolumetric + virusStroke).
+        mp['showCellShadows'] = true;
+        const regV = mkVir(60, 50);
+        function checkRealFallback(setup: () => void, restore: () => void): boolean {
+            resetFrame();
+            setup();
+            try {
+                const pl = vr._lmPixiRemovedCtx([regV]) as (RmCtx & Record<string, unknown>) | null;
+                if (!pl) return false;
+                const lk = pl._removedLooks?.get(regV) as typeof l1 & { virusFill?: object };
+                if (!lk || lk.virusVolumetric || !lk.virusStroke) return false;
+                paintVirus(pl, regV, 0.5, 0.7);
+                const noVol = !added.some(n => n.label === 'lm-removed-virus-fill' || n.label === 'lm-removed-virus-stroke');
+                return noVol && pState['fxMiss'] === 0;
+            } finally { restore(); }
+        }
+        const fbPending = checkRealFallback(
+            () => { Object.assign(rvOwner1!, { links: [{}], polled: -1 }); },
+            () => { Object.assign(rvOwner1!, { links: null, polled: -1 }); });
+        const fbFailed = checkRealFallback(
+            () => { pState['removedVirusBad'] = 3; },
+            () => { pState['removedVirusBad'] = undefined; });
+        const fbStale = checkRealFallback(
+            () => { (pState['lm3d'] as { gen: number }).gen = 2; },
+            () => { (pState['lm3d'] as { gen: number }).gen = 3; });
+        const fbAborted = checkRealFallback(
+            () => { vr['_lm3dWhy'] = 'aborted'; },
+            () => { vr['_lm3dWhy'] = ''; });
+        resetFrame(); vr['_lm3dWhy'] = 'aborted';
+        const fbAbortedShrink = vr._lmPixiRemovedCtx([shrinkV]) === null && (pState['removedVirus'] as { used: number }).used === 0;
+        vr['_lm3dWhy'] = '';
+        const fbTint = checkRealFallback(
+            () => { lm._isReplay = true; testWin['replayGreyScale'] = true; },
+            () => { lm._isReplay = false; delete testWin['replayGreyScale']; });
+        const makeDl = (new Function('return ' + NEW.factory.replace(/\bvar _lmDlVirus\s*=\s*null\b/, 'var _lmDlVirus = "dl_virus"')))() as (env: object) => unknown;
+        const vrDl = makeDl({ window: testWin, LM: lm, application: appStub, defaultSettings: ds, defaultmapsettings: mp, ogarcopythelb: {}, ogario: {} }) as RmR & Record<string, unknown>;
+        vrDl._lmPixi = pState as unknown as RmR['_lmPixi'];
+        vrDl['_lmGlGen'] = 3; vrDl['_lm3dWhy'] = ''; vrDl.canvasWidth = 1600; vrDl.canvasHeight = 900; vrDl.scale = 1;
+        vrDl._lmCellCullFrame = () => null; vrDl._lmMkClean = () => true; vrDl._lmPixiPublishRemovedEffectBudget = () => undefined;
+        vrDl['_lmPixiDiscImg'] = () => ({ width: 32, height: 32 });
+        vrDl['_lmPixiFxView'] = () => undefined;
+        vrDl['_lmPxAdd'] = (_layer: object, node: { label?: string; kind?: string }) => { added.push(node); };
+        vrDl['_lmPixiFxBatch'] = vr['_lmPixiFxBatch'];
+        vrDl['_lmVariantLink'] = vr['_lmVariantLink'];
+        vrDl['_lmVariantReady'] = () => 0;
+        vrDl['_lmVariantUnlink'] = () => undefined;
+        const dlCtx = new CtxCtor(vrDl, 3);
+        dlCtx['L'] = fakeLy;
+        vrDl._lmPixiIdentityCtx = () => {
+            (dlCtx['_reset'] as () => void)();
+            dlCtx['L'] = fakeLy;
+            fakeLy.spriteN = 0; fakeLy.virusGraphicN = 0;
+            return dlCtx;
+        };
+        resetFrame();
+        const dlPlan = vrDl._lmPixiRemovedCtx([regV]) as (RmCtx & Record<string, unknown>) | null;
+        const dlLook = dlPlan?._removedLooks?.get(regV) as (typeof l1 & { virusStroke?: object }) | undefined;
+        if (dlPlan && dlLook) paintVirus(dlPlan, regV, 0.5, 0.7);
+        const fbDl = !!dlPlan && !!dlLook && !dlLook.virusVolumetric && !!dlLook.virusStroke &&
+            !added.some(n => n.label === 'lm-removed-virus-fill' || n.label === 'lm-removed-virus-stroke') && pState['fxMiss'] === 0;
+        const fbJelly = checkRealFallback(
+            () => { mp['jellyPhisycs'] = true; },
+            () => { mp['jellyPhisycs'] = false; });
+        const fbClassic = checkRealFallback(
+            () => { mp['graphics3d'] = false; },
+            () => { mp['graphics3d'] = true; });
+        // Mid-pass invalid transform & destroyed slot recovery.
+        resetFrame();
+        const pMid = vr._lmPixiRemovedCtx([shrinkV]) as (RmCtx & Record<string, unknown>) | null;
+        (pMid!['scale'] as (sx: number, sy: number) => void)(2, 1);
+        paintVirus(pMid!, shrinkV, 0.5, 0.7);
+        const badTransformDeclined = !added.some(n => n.label === 'lm-removed-virus-fill' || n.label === 'lm-removed-virus-stroke') &&
+            batches.some(b => b.kind === 'sdisc' && b.n > 0) && pState['fxMiss'] === 1;
+        // L3D-R27: ownership-aware destroyed-slot disposal (fill-only, stroke-only, both, repeated recovery, failed replacement).
+        function isSlotDisposed(s: NonNullable<typeof rvOwner1>['slots'][number]): boolean {
+            return !!s && s.fillMesh.destroyed && s.strokeMesh.destroyed &&
+                !!s.fillSh?._destroyed && !!s.strokeSh?._destroyed && !!s.geom?._destroyed && !!s.u.buffer.destroyed;
+        }
+        const recoveryBase = {...resStats};
+        function countsBounded(): boolean {
+            return resStats.liveMesh === 2 && resStats.liveShader === 2 && resStats.liveGeom === 1 && resStats.liveVirusBuf === 3 && resStats.liveBuf === recoveryBase.liveBuf &&
+                resStats.progDestroyed === 0 && resStats.shaderDestroyWithProgram === 0 &&
+                resStats.fxQuadDestroyed === 0 && resStats.fxDiscDestroyed === 0 && resStats.doubleDestroyCalls === 0 &&
+                !rvOwner1!.prog.destroyed && !rvOwner1!.pass0.buffer.destroyed && !rvOwner1!.pass1.buffer.destroyed;
+        }
+        resetFrame();
+        const sFillOnly = rvOwner1!.slots[0]!;
+        const sFillOnlyResources = {...sFillOnly};
+        sFillOnly.fillMesh.destroy(false);
+        const rFillRec = vr._lmPixiRemovedCtx([shrinkV])?._removedLooks?.get(shrinkV) as typeof l1;
+        const fillOnlyOk = !!rFillRec?.virusVolumetric && rFillRec.virusVolumetric !== (sFillOnly as unknown) &&
+            isSlotDisposed(sFillOnlyResources) && countsBounded();
+
+        resetFrame();
+        const sStrokeOnly = rvOwner1!.slots[0]!;
+        const sStrokeOnlyResources = {...sStrokeOnly};
+        sStrokeOnly.strokeMesh.destroy(false);
+        const rStrokeRec = vr._lmPixiRemovedCtx([shrinkV])?._removedLooks?.get(shrinkV) as typeof l1;
+        const strokeOnlyOk = !!rStrokeRec?.virusVolumetric && rStrokeRec.virusVolumetric !== (sStrokeOnly as unknown) &&
+            isSlotDisposed(sStrokeOnlyResources) && countsBounded();
+
+        resetFrame();
+        const sBoth = rvOwner1!.slots[0]!;
+        const sBothResources = {...sBoth};
+        sBoth.fillMesh.destroy(false); sBoth.strokeMesh.destroy(false);
+        const rBothRec = vr._lmPixiRemovedCtx([shrinkV])?._removedLooks?.get(shrinkV) as typeof l1;
+        const bothOk = !!rBothRec?.virusVolumetric && rBothRec.virusVolumetric !== (sBoth as unknown) &&
+            isSlotDisposed(sBothResources) && countsBounded();
+
+        let cyclesOk = true;
+        for (let cyc = 0; cyc < 10; cyc++) {
+            resetFrame();
+            const cur = rvOwner1!.slots[0]!;
+            const curResources = {...cur};
+            if (cyc % 3 === 0) cur.fillMesh.destroy(false);
+            else if (cyc % 3 === 1) cur.strokeMesh.destroy(false);
+            else { cur.fillMesh.destroy(false); cur.strokeMesh.destroy(false); }
+            const rCyc = vr._lmPixiRemovedCtx([shrinkV])?._removedLooks?.get(shrinkV) as typeof l1;
+            if (!rCyc?.virusVolumetric || !isSlotDisposed(curResources) || !countsBounded()) cyclesOk = false;
+        }
+
+        resetFrame();
+        const sFailOld = rvOwner1!.slots[0]!;
+        const sFailOldResources = {...sFailOld};
+        sFailOld.fillMesh.destroy(false);
+        throwOnShader = true;
+        const failAllocRes = vr._lmPixiRemovedCtx([shrinkV]);
+        throwOnShader = false;
+        const failAllocCleared = failAllocRes === null && rvOwner1!.used === 0 && rvOwner1!.slots[0] === undefined &&
+            isSlotDisposed(sFailOldResources) && resStats.liveMesh === 0 && resStats.liveShader === 0 &&
+            resStats.liveGeom === 0 && resStats.liveVirusBuf === 2 && resStats.liveBuf === recoveryBase.liveBuf - 1 && resStats.doubleDestroyCalls === 0;
+        resetFrame();
+        const rAfterFail = vr._lmPixiRemovedCtx([shrinkV])?._removedLooks?.get(shrinkV) as typeof l1;
+        const destroyedSlotReplaced = fillOnlyOk && strokeOnlyOk && bothOk && cyclesOk && failAllocCleared &&
+            !!rAfterFail?.virusVolumetric && !rAfterFail.virusVolumetric.fillMesh.destroyed && countsBounded();
+
+        // 4. Late reservation failure rollback: v1 reserves real slot 0, then cell 2 fails late inside try{}.
+        resetFrame();
+        const oldFxSprite = vr['_lmPixiFxSprite'];
+        vr['_lmPixiFxSprite'] = () => null;
+        const lateFailCell = { x: 120, y: 30, size: 60, startSize: 60, targetSize: 0, removed: true, nick: '', targetNick: 'Skinned', color: '#ff3030', lmPaintNormalSkinKey: () => 'fixture' };
+        const oldCustomSkins = mp['customSkins']; mp['customSkins'] = true; lm.showCustomSkins = true;
+        const lateRes = vr._lmPixiRemovedCtx([shrinkV, lateFailCell]);
+        mp['customSkins'] = oldCustomSkins; lm.showCustomSkins = false; vr['_lmPixiFxSprite'] = oldFxSprite;
+        const lateRollback = lateRes === null && rvOwner1!.used === 0 && !rvOwner1!.slots[0]!.fillMesh.visible && !rvOwner1!.slots[0]!.strokeMesh.visible;
+
+        // 5. L3D-R25: 16-slot cap vs independent two-pass 4 MiB physical fragment-area cap.
+        resetFrame();
+        const seventeen = Array.from({ length: 17 }, (_, idx) => ({ ...regV, x: idx * 10 }));
+        const capPlan = vr._lmPixiRemovedCtx(seventeen) as (RmCtx & Record<string, unknown>) | null;
+        const capOk = !!capPlan && rvOwner1!.used === 16 &&
+            !!(capPlan._removedLooks?.get(seventeen[15]!) as typeof l1)?.virusVolumetric &&
+            !(capPlan._removedLooks?.get(seventeen[16]!) as typeof l1)?.virusVolumetric &&
+            !!(capPlan._removedLooks?.get(seventeen[16]!) as typeof l1)?.virusStroke;
+        resetFrame();
+        const oldAreaSh = mp['showCellShadows'], oldAreaGl = mp['virusGlow'];
+        mp['showCellShadows'] = false; mp['virusGlow'] = false;
+        (pState['canvas'] as { width: number; height: number }).width = 3200;
+        (pState['canvas'] as { width: number; height: number }).height = 1800;
+        vr.scale = 1;
+        const big1 = mkVir(240, 230), big2 = mkVir(240, 230), big3 = mkVir(240, 230);
+        const areaPlan = vr._lmPixiRemovedCtx([big1, big2, big3]) as (RmCtx & Record<string, unknown>) | null;
+        const areaCapOk = !!areaPlan && rvOwner1!.used === 2 &&
+            !!(areaPlan._removedLooks?.get(big1) as typeof l1)?.virusVolumetric &&
+            !!(areaPlan._removedLooks?.get(big2) as typeof l1)?.virusVolumetric &&
+            !(areaPlan._removedLooks?.get(big3) as typeof l1)?.virusVolumetric &&
+            !!(areaPlan._removedLooks?.get(big3) as typeof l1)?.virusStroke;
+        mp['showCellShadows'] = oldAreaSh; mp['virusGlow'] = oldAreaGl;
+        (pState['canvas'] as { width: number; height: number }).width = 1600;
+        (pState['canvas'] as { width: number; height: number }).height = 900;
+        const rvGlsl = (vr['_lmGlslRemovedVirus'] as () => { vs: string; fs: string })();
+        const classicGlsl = (vr['_lmGlslCell'] as (s?: boolean) => { vs: string; fs: string })(false);
+        const glslOk = rvGlsl.fs.includes('lm3dVirusSurface') && rvGlsl.fs.includes('virusStarRadius') &&
+            rvGlsl.fs.includes('lmErf') && rvGlsl.fs.includes('lm3dShade') && rvGlsl.fs.includes('u_pass') && rvGlsl.vs.includes('u_glowShift') &&
+            !classicGlsl.fs.includes('lm3dVirusSurface') && !classicGlsl.fs.includes('lm3dShade');
+
+        check('#252 volumetric removed virus (R23-R26): real planner->painter, independent shadow/glow, full fallback matrix, late rollback, 16-slot & 2-pass area caps',
+            volOk && zeroBodyStrokeShadow && partialBodyStrokeShadow && glowNoShadowShift &&
+            fbPending && fbFailed && fbStale && fbAborted && fbAbortedShrink && fbTint && fbDl && fbJelly && fbClassic &&
+            badTransformDeclined && destroyedSlotReplaced && lateRollback && capOk && areaCapOk && glslOk,
+            JSON.stringify({ volOk, zeroBodyStrokeShadow, partialBodyStrokeShadow, glowNoShadowShift, fbPending, fbFailed, fbStale, fbAborted, fbAbortedShrink, fbTint, fbDl, fbJelly, fbClassic, badTransformDeclined, destroyedSlotReplaced, fillOnlyOk, strokeOnlyOk, bothOk, cyclesOk, failAllocCleared, resourceStats: resStats, recoveryBase, lateRollback, capOk, areaCapOk, glslOk }));
+    }
+    // Exercise both public removed-picture entry points with the real shared adapter.
+    {
+        const oldView = flags['_lmPixiFxView'], oldAdd = flags['_lmPxAdd'];
+        const u = { u_center: new Float32Array(2), u_uvScale: new Float32Array(2), u_radius: 0, u_alpha: 0 };
+        const src = { destroyed: false }, sp = { texture: { source: src } }, mask = {};
+        const mesh = { destroyed: false, visible: false, shader: { resources: { u_pic: src } } };
+        let updates = 0, added = 0, fallback = 0;
+        const slot = { mesh, u: { uniforms: u, update: () => { updates++; } } };
+        const c = { ...fadeCell, _lm3d: { fadeGen: 0 } }, raw = {}, video = {};
+        const look = { node: raw, skinSprite: sp, skinMask: mask, video, videoSprite: sp, videoMask: mask, sphereSkin: slot };
+        const ctx = Object.assign(Object.create(LP), fx, {
+            R, L: { c: {} }, into: null, _removedTint: null, _removedLooks: new Map([[c, look]]),
+            _close: () => undefined, _lmRemovedClippedSprite: () => { fallback++; return true; }
+        });
+        Object.assign(flags, { _lmPixi: { ...oldP, gl: {}, state: 'ready', removedSphere: { gen: 3, fail: false, links: null } },
+            _lmPixiFxView: () => undefined, _lmPxAdd: (_layer: object, node: object) => { if (node === mesh) added++; } });
+        map['graphics3d'] = true;
+        const landscape = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 2, 1) &&
+            u.u_uvScale[0] === 0.5 && u.u_uvScale[1] === 1;
+        const portrait = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 1, 4) &&
+            u.u_uvScale[0] === 1 && u.u_uvScale[1] === 0.25;
+        const rawReset = ctx._lmRemovedSkinDraw(c, raw, 20, 30, 12) &&
+            u.u_uvScale[0] === 1 && u.u_uvScale[1] === 1 &&
+            u.u_center[0] === 23 && u.u_center[1] === 28 && u.u_radius === 12 &&
+            Math.abs(u.u_alpha - 0.42) < 1e-6 && c._lm3d.fadeGen === 3;
+        const sourceMismatch = ctx._lmRemovedSkinDraw(c, {}, 20, 30, 12) === false;
+        const badCrop = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, Infinity, 1) && fallback === 1;
+        mesh.shader.resources.u_pic = { destroyed: false };
+        const replaced = ctx._lmRemovedVideoDraw(c, video, 20, 30, 12, 1, 1) && fallback === 2;
+        mesh.shader.resources.u_pic = src;
+        map['graphics3d'] = false;
+        const classic = ctx._lmRemovedSkinDraw(c, raw, 20, 30, 12) && fallback === 3;
+        R._lmPixi = oldP; flags['_lmPixiFxView'] = oldView; flags['_lmPxAdd'] = oldAdd;
+        check('#252 raw/video spherical fade: cover in both axes, raw resets pooled crop, original alpha/position, source and Classic fallback',
+            landscape && portrait && rawReset && sourceMismatch && badCrop && replaced && classic && updates === 3 && added === 3,
+            JSON.stringify({ landscape, portrait, rawReset, sourceMismatch, badCrop, replaced, classic, updates, added, fallback }));
+    }
+    {
+        // Use the real removed-list planner in all three physics modes, with
+        // the GPU reservation isolated. The obsolete polygon must not be read.
+        const pic={width:64,height:64,_lmCircle:true}, app={customSkinsCache:{},getCachedSkin:()=>pic};
+        const w={legendmod:{...LM,showCustomSkins:true},navigator:{},application:app};
+        const m={...ms,graphics3d:true,customSkins:true,FBTracking:false};
+        const r=make({window:w,LM:w.legendmod,application:app,defaultSettings:defaults.defaultSettings,defaultmapsettings:m,ogarcopythelb:{},ogario:{}}) as RmR;
+        const rf=r as unknown as Record<string,unknown>, mf=m as Record<string,unknown>;
+        const sp={texture:{source:{}}}, slot={};
+        let count=0;
+        r._lmPixi={canvas:{width:1600,height:900},frameN:1};r.canvasWidth=1600;r.canvasHeight=900;r.scale=1;
+        r._lmPixiIdentityCtx=()=>({L:{spriteN:0,virusGraphicN:0},shadowBlur:0,shadowOffsetX:0,shadowOffsetY:0});
+        r._lmCellCullFrame=()=>null;r._lmMkClean=()=>true;r._lmPixiPublishRemovedEffectBudget=()=>undefined;
+        rf['_lmPixiRemovedReserve']=()=>sp;rf['_lm3dRemovedTurn']=()=>({});
+        rf['_lmPixiRemovedSphereReserve']=(_p:object,_c:object,s:object)=>{if(s!==sp)throw Error('wrong skin source');count++;return slot;};
+        const c={...cell(60,'#ff3030'),lmPaintNormalSkinKey:()=> 'fixture'};
+        Object.defineProperty(c,'points',{get(){throw Error('stale perimeter accessed');}});
+        const modes=['classic','jelly','liquid'].map(mode=>{
+            mf['jellyPhisycs']=mode==='jelly';mf['cellPhysicsMode']=mode==='liquid'?'liquid':'classic';
+            const p=r._lmPixiRemovedCtx([c]),look=p?._removedLooks?.get(c) as {sphereSkin?:object}|undefined;
+            return look?.sphereSkin===slot;
+        });
+        mf['cellContours']=true;
+        const contour=r._lmPixiRemovedCtx([c])?._removedLooks?.get(c) as {sphereSkin?:object}|undefined;
+        mf['cellContours']=false;mf['graphics3d']=false;
+        const off=r._lmPixiRemovedCtx([c])?._removedLooks?.get(c) as {sphereSkin?:object}|undefined;
+        check('#252 removed-list planner: Classic physics, Jelly and Liquid use the same circular spherical reservation; contours and 3D-off stay flat',modes.every(Boolean)&&!!contour&&!contour.sphereSkin&&!!off&&!off.sphereSkin&&count===3,JSON.stringify({modes,count,contour:!!contour,off:!!off}));
     }
     made.length = 0; reserved.length = 0;
     const huge = R._lmPixiRemovedCtx([cell(8300, '#00bbff')]);
@@ -6969,12 +7757,16 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lmGlslCell(s?: boolean): { vs: string; fs: string };
         _lmGlslJelly(s?: boolean): { fillVs: string; fillFs: string; strokeVs: string; strokeFs: string };
         _lmGlslTextAtlas(b: number, s?: boolean): { vs: string; fs: string };
+        _lm3dRemovedTurn(c: L3Cell): L3Roll | null;
         _lm3dRoll(c: L3Cell): L3Roll; _lm3dPrep(P: L3P, jelly: boolean): boolean; _lm3dFrame(P: L3P, jelly: boolean, ord: boolean, n: number): void;
         _lm3dPut(P: L3P): void; _lm3dCells(max: number): Float32Array;
         _lm3dPut4(o: Float32Array, k: number, c: L3Cell, lit: boolean, still: boolean): void;
-        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number): void;
+        _lm3dJellyPut(o: Float32Array, v0: number, fill: number, v1: number, c: L3Cell, lit: boolean, still: boolean, d: Float32Array, stride: number, tr: number, contour?: Float64Array | null): void;
+        _lm3dJellyVirusContour(c: L3Cell, points: Float64Array): Float64Array | null;
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
+        _lmGlslSoftDisc(): { vs: string; fs: string };
+        _lmGlslGhostBlur(): { maskVs: string; maskFs: string; hVs: string; hFs: string; fVs: string; fFs: string };
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
         _lmGlsl3dVirus(): string; _lm3dShow(st: L3Roll): void; _lmPixiAbortCellScene(P: object): void;
         _lmPxOrdOn?: boolean; _lm3dFoodF?: number; _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
@@ -7047,6 +7839,24 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const sha = (s: string): string => crypto.createHash('sha1').update(s).digest('hex');
     const C0 = R._lmGlslCell(), C3 = R._lmGlslCell(true), J0 = R._lmGlslJelly(), J3 = R._lmGlslJelly(true), T0 = R._lmGlslTextAtlas(8), T3 = R._lmGlslTextAtlas(8, true);
     const F0 = R._lmGlslFood(), F3 = R._lmGlslFood(true);
+    const G = R._lmGlslGhostBlur();
+    const SD = R._lmGlslSoftDisc();
+    check('#252 removed-body material: separate explicit marker and the ordinary disc edge/alpha, no texture or particle fade',
+        SD.fs.includes('v_blur == 0.0 && v_grad.z == -5.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('clamp(radiusPx * (1.0 - length(unit)) + 0.4, 0.0, 1.0)') &&
+        SD.fs.includes('if (cov <= 0.001) discard;') && SD.fs.includes('v_color.a * cov);'));
+    check('#252 particle material: explicit reserved marker, original radial alpha stops and shared spherical light; other soft-disc paths unchanged',
+        SD.fs.includes('v_blur == 0.0 && v_grad.z == -4.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('v_color.a * clamp((1.0 - length(unit)) / 0.4, 0.0, 1.0)') &&
+        SD.fs.includes('smoothstep(2.5, 5.0, v_r * u_px)') && SD.fs.includes('lm3dShade(v_color.rgb, lm3dNormal(unit))') &&
+        SD.fs.includes('if (so && v_grad.z < -2.5)') && SD.fs.includes('bool rad = !so && v_grad.z < -1.5;'));
+    check('#252 spawn flash material: explicit marker preserves radial gradient alpha and coverage, lights only RGB',
+        SD.fs.includes('v_blur == 0.0 && v_grad.z == -6.0 && v_gradA.y == -1.0') &&
+        SD.fs.includes('float a = v_color.a * fade * cov;') && SD.fs.includes('fragColor = vec4(lit * fade, a);'));
+    check('#252 ghost material: same analytic sphere and alpha coverage as the food variant, independent union opacity and unchanged Gaussian halo',
+        G.maskVs === F3.vs && G.maskFs.replace('out vec4 fragColor;\n uniform float u_lmGhostLit;', 'out vec4 fragColor;').replace('if (u_lmGhostLit > 0.5 && lm3dRadiusPx > 2.5)', 'if (lm3dRadiusPx > 2.5)') === F3.fs &&
+        G.hFs.includes('lmBlur(u_mask, v_uv') && G.fFs.includes('material.rgb / m') && G.fFs.includes('float fa = m * u_body.a, sa = b * u_shadow.a;') &&
+        G.fFs.includes('float a = fa + sa * (1.0 - fa);') && G.fFs.includes('u_shadow.rgb * sa * (1.0 - fa)'));
     check('#275 classic body GLSL: the Simple fill ring is a disc of the share packed below the virus sentinel (-2, a Dying Light virus below -3 - its layer), in the stroke colour at 0.45 of the body coverage, composed once; the 3D variant keeps it',
         /float lmFillE =\s*-v_skinLayer -\s*2\.0;\s*float lmFillR =\s*\(lmFillE < 0\.75 \? lmFillE : fract\(lmFillE\)\) \/\s*0\.49 \*\s*v_radius;/.test(C0.fs) &&
         /float lmFillA =\s*0\.45 \*[\s\S]*?bodyCoverage;\s*premultiplied =\s*strokeRgb \*\s*lmFillA \+/.test(C0.fs) &&
@@ -7071,24 +7881,27 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
         [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
         J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
-    /* stage 5 / #252: the virus (w 2) a spiked ball (body and picture on the spikes' normals, a cavity between
-     * them, stroke a third, no roll); the jelly fill's normal divided by its outline distance (v_shape, |w|); a
+    /* stage 5 / #252: the virus (w 2) a spiked ball (body and picture on the spikes' normals, projected fill
+     * coverage, stroke a third, no roll); the jelly fill's normal divided by its outline distance (v_shape, |w|); a
      * pellet eased from flat (2.5 device pixels) to lit (5) */
-    check('#252 stage 5 GLSL: viruses (w 2) light their body on the volumetric spike surface (the Virus spikes size and count, the pixel radius) and their stroke a third; the jelly fill normal follows the membrane (|w| - 1 = 1 / s); food eases into its light from 2.5 to 5 device pixels',
-        /if \(v_orient\.w > 1\.5\) \{\s*vec4 lm3dV = lm3dVirusSurface\(v_localWorld \/ max\(v_radius, 0\.0001\),\s*u_virusSpikesEnabled > 0\.5 \? max\(u_virusSpikesSize, 0\.0\) \/ max\(v_radius, 0\.0001\) : 0\.0,\s*floor\(max\(v_radius - 2\.0, 0\.0\) \* max\(u_virusSpikesRatio, 0\.001\)\), v_radius \* lm3dPxW\);\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* mix\(0\.7, 1\.0, lm3dV\.w\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+    check('#252 stage 5 GLSL: viruses (w 2) clip and light the volumetric fill (spike size and count, pixel radius), keep their stroke a third; Jelly follows its membrane; food eases into light at 2.5..5 px',
+        C3.fs.includes('float lm3dH = u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / lm3dR : 0.0;') &&
+        C3.fs.includes('float lm3dCount = floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001));') &&
+        /if \(lm3dDetail > 0\.001\) \{\s*lm3dV = lm3dVirusSurface\(v_localWorld \/ lm3dR, lm3dH, lm3dCount,\s*lm3dPx, lm3dReach, bodyCoverage > 0\.0 && u_glowPass < 0\.5, lm3dEdge\);\s*bodyCoverage \*= lm3dV\.w;/.test(C3.fs) &&
+        /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
         /v_shape = abs\(a_orient\.w\);/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
     /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
     check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged',
-        /v_membraneRho = abs\(a_orient\.w\) > 0\.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
+        J3.fillVs.includes('v_membraneRho = a_orient.w < -0.5 ? clamp(-a_orient.w - 1.0, 0.0, 1.0) :') && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
         J3.fillFs.includes('lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
         !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
     /* #252 (Agent 2, Agent 5): the volumetric virus in both sphere variants only (bounded: 10 rings, detail from
      * 22 to 40 device pixels, at most 28 cones round the equator); the shared light (exponent 32, 0.12, curved
      * ambient, a partly material-coloured highlight) in every 3D program; no classic source names either */
     const vS = R._lmGlsl3dVirus();
-    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), its coverage, outline and alpha left to the classic code; the shared light is the restrained material-aware one',
+    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), projected fill coverage and independent hazard stroke/alpha; the shared light is the restrained material-aware one',
         cnt(C3.fs, 'vec4 lm3dVirusSurface(') === 1 && cnt(J3.fillFs, 'vec4 lm3dVirusSurface(') === 1 && cnt(T3.fs, 'lm3dVirus') === 0 && cnt(F3.fs, 'lm3dVirus') === 0 &&
         /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px)') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
         J3.fillFs.includes('bool lm3dVir = v_orient.w < -0.5;') && /if \(lm3dVir\) \{[\s\S]*?lm3dVirusSurface\(/.test(J3.fillFs) &&
@@ -7096,6 +7909,27 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         [C0.fs, J0.fillFs].every((s) => s.indexOf('lm3dVirus') < 0) &&
         [C3.fs, J3.fillFs, T3.fs, F3.fs].every((s) => s.includes('pow(max(dot(n, H), 0.0), 32.0) * 0.12') && s.includes('float ambient = 0.30 + 0.16 * facing * facing;') &&
             s.includes('spec * (0.25 + 0.75 * lin)') && s.includes('const vec3 L = vec3(-0.3815, -0.5220, -0.7629);')));
+    check('#252: projected virus fill coverage is antialiased, combined as a union (not additive), bounded by the existing draw shape, with separate hazard stroke and transparent-depth handling',
+        vS.includes('float lm3dVirusConeRim(') && vS.includes('float aa = 0.5 / max(px, 1.0);') &&
+        vS.includes('edge = max(edge, lm3dVirusConeRim(ray, axis, root, width) - radial);') && vS.includes('mix(1.0, coverage, detail)') &&
+        vS.includes('return vec4(baseNormal, 1.0);') && vS.includes('smoothstep(-aa, aa, edge)') &&
+        vS.includes('edge = min(edge, 1.0 - radial);') && vS.includes('if (radial > 1.0 + reach)') &&
+        C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('float bodyAlpha =') &&
+        C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('bool glowOnly =') &&
+        C3.fs.includes('float strokeAlpha =') && C3.fs.includes('strokeCoverage;') &&
+        !J3.fillFs.includes('outA *= lm3dV.w;') &&
+        J3.fillFs.indexOf('rgb = lm3dShade(rgb, lm3dV.xyz);') < J3.fillFs.lastIndexOf('discard;') &&
+        J3.fillVs.includes('clamp(-a_orient.w - 1.0, 0.0, 1.0)') &&
+        J3.strokeFs === J0.strokeFs && !C0.fs.includes('lm3dVirusConeRim') && !J0.fillFs.includes('lm3dVirusConeRim'));
+    check('#252 regular virus: fill, stroke and shifted glow share projected exterior; low-detail Classic stroke/glow blend, shade-free shifted evaluation, independent opacity and no Jelly band change',
+        C3.fs.includes('strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);') &&
+        C3.fs.includes('halfStroke + aa, abs(lm3dEdge) * lm3dR);') &&
+        C3.fs.includes('float glowEdge = lm3dEdge;') &&
+        /lm3dVirusSurface\(glowLocal \/ lm3dR, lm3dH, lm3dCount,\s*lm3dPx, lm3dReach, false, glowEdge\);/.test(C3.fs) &&
+        C3.fs.includes('abs(glowEdge) * lm3dR);') &&
+        C3.fs.includes('glowCoverage = mix(classicGlow, projectedGlow, lm3dDetail) * (1.0 - strokeCoverage);') &&
+        C3.fs.indexOf('strokeCoverage = mix(strokeCoverage, projectedStroke, lm3dDetail);') < C3.fs.indexOf('bool glowOnly =') &&
+        vS.includes('if (shade && !behind) lm3dVirusCone(') && J3.strokeFs === J0.strokeFs);
     /* #252 (Agent 5, ported onto the shared _lmPixiShadowDisc of #233 e0e8ade99): execute the real ordered
      * shadow writer without a GPU. The same packed stream and overlap bounds in both modes; only filled
      * 3D footprints change, and the GPU shadow pass reads the same disc */
@@ -7160,6 +7994,57 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         const t = [y * v[2]! - z * v[1]! + w * v[0]!, z * v[0]! - x * v[2]! + w * v[1]!, x * v[1]! - y * v[0]! + w * v[2]!];
         return [v[0]! + 2 * (y * t[2]! - z * t[1]!), v[1]! + 2 * (z * t[0]! - x * t[2]!), v[2]! + 2 * (x * t[1]! - y * t[0]!)];
     };
+    {
+        const c = mk(190001, 100) as L3Cell & { removed: boolean };
+        const flags = R as unknown as Record<string, unknown>;
+        const beforeDraw = flags['_lm3dDrawnF'], beforeShown = flags['_lm3dShownF'];
+        frame(); R._lm3dRoll(c);
+        move(c, 1, 10, 0);
+        const shown = [c._lm3d!.px, c._lm3d!.py, c._lm3d!.pz].join();
+        c.removed = true;
+        flags['_lm3dDrawnF'] = dr._jellyFrameId;
+        flags['_lm3dShownF'] = dr._jellyFrameId - 1;
+        const unshown = R._lm3dRemovedTurn(c) === null;
+        flags['_lm3dShownF'] = dr._jellyFrameId;
+        const admitted = R._lm3dRemovedTurn(c) === c._lm3d;
+        (c._lm3d as L3Roll & { fadeGen?: number }).fadeGen = dr._lmGlGen;
+        frame(); c.x += 70; c.size = 50;
+        const frozen = R._lm3dRemovedTurn(c);
+        const unchanged = !!frozen && [frozen.px, frozen.py, frozen.pz].join() === shown;
+        const g = dr._lmGlGen; dr._lmGlGen++;
+        const contextRejected = R._lm3dRemovedTurn(c) === null; dr._lmGlGen = g;
+        c.id++;
+        const lifeRejected = R._lm3dRemovedTurn(c) === null;
+        flags['_lm3dDrawnF'] = beforeDraw; flags['_lm3dShownF'] = beforeShown;
+        check('#252 removed skin turn: only the last presented life, frozen through shrink; rejected after context or id change',
+            unshown && admitted && unchanged && contextRejected && lifeRejected);
+    }
+    // A real live fan writes the same material quaternion as a circular body.
+    // The removed painter must retain that turn, not reuse its obsolete polygon.
+    {
+        const flags = R as unknown as Record<string, unknown>, beforeDraw = flags['_lm3dDrawnF'], beforeShown = flags['_lm3dShownF'];
+        const cases = ['jelly', 'liquid'].map((mode, i) => {
+            ms['jellyPhisycs'] = mode === 'jelly'; ms['cellPhysicsMode'] = mode === 'liquid' ? 'liquid' : 'classic';
+            const c = mk(190020 + i, 100) as L3Cell & { removed: boolean };
+            const d = new Float32Array(5 * 11), o = new Float32Array(5 * 4);
+            [[.5,.5],[.9,.5],[.5,.95],[.1,.5],[.5,.15]].forEach((v,j) => {d[j*11+2]=v[0]!; d[j*11+3]=v[1]!;});
+            frame(); R._lm3dJellyPut(o,0,0,5,c,true,false,d,11,100);
+            frame(); c.x+=10; R._lm3dJellyPut(o,0,0,5,c,true,false,d,11,100);
+            const st=c._lm3d!, material=[...o.slice(0,3)];
+            const matches=[st.px,st.py,st.pz].every((v,j)=>Math.abs(v-material[j]!)<1e-6);
+            flags['_lm3dDrawnF']=flags['_lm3dShownF']=dr._jellyFrameId;
+            c.removed=true;
+            Object.defineProperty(c,'points',{get(){throw Error('stale perimeter accessed');}});
+            const first=R._lm3dRemovedTurn(c)===st;
+            (st as L3Roll & {fadeGen?:number}).fadeGen=dr._lmGlGen;
+            frame(); c.size=40; c.x+=50;
+            const held=R._lm3dRemovedTurn(c)===st && [st.px,st.py,st.pz].every((v,j)=>Math.abs(v-material[j]!)<1e-6);
+            return matches&&first&&held;
+        });
+        ms['jellyPhisycs']=false; ms['cellPhysicsMode']='classic';
+        flags['_lm3dDrawnF']=beforeDraw; flags['_lm3dShownF']=beforeShown;
+        check('#252 Jelly/Liquid removed orientation: actual live fan turn is retained through circular shrink without stale points',cases.every(Boolean));
+    }
     const c1 = mk(1, 100);
     R._lm3dRoll(c1);
     move(c1, 5, 10, 0);
@@ -7277,6 +8162,43 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const big = fpsOk(100, 9), tiny = fpsOk(10, 30);
     check('#222 roll (L3D-R01): 900 units in 1 s turn a radius 100 ball 9 rad and a radius 10 eject 30 rad (the rate held) at 30, 60 and 144 Hz and at uneven frame intervals alike',
         big.ok && tiny.ok, big.info + ' || ' + tiny.info);
+    // Real roll owner under Replay Studio's active transport, not a second implementation.
+    {
+        const P = { driving: true, playing: true, speed: 1, dir: 1, ff: null as object | null };
+        sb['LMReplayStudio'] = { core: { P }, isDriving: () => P.driving };
+        const rollAt = (speed: number): L3Cell => {
+            P.speed = speed;
+            const c = mk(49001, 10);
+            frame(); R._lm3dRoll(c);
+            for (let i = 0; i < 60; i++) { frame(1000 / (60 * speed)); c.x += 15; R._lm3dRoll(c); }
+            return c;
+        };
+        const want = qAt(30), runs = [0.5, 1, 2, 4].map(rollAt);
+        const speedOk = runs.every(c => Math.abs(c._lm3d!.qy - want[0]!) < 1e-8 && Math.abs(c._lm3d!.qw - want[1]!) < 1e-8);
+        P.speed = 1;
+        const c = mk(49002, 100);
+        frame(); R._lm3dRoll(c);
+        move(c, 1, 10, 0);
+        const first = q(c);
+        P.playing = false;
+        move(c, 3, 10, 0); const paused = q(c) === first;
+        P.playing = true;
+        move(c, 1, 10, 0); const resume = q(c) === first;
+        move(c, 1, 10, 0); const continued = Math.abs(ang(c) - 0.2) < 1e-9;
+        const beforeRate = q(c); P.speed = 2;
+        move(c, 1, 10, 0); const changed = q(c) === beforeRate;
+        move(c, 1, 10, 0); const rateContinued = Math.abs(ang(c) - 0.3) < 1e-9;
+        const beforeHold = q(c); P.ff = {};
+        move(c, 2, 10, 0); const rebuilding = q(c) === beforeHold;
+        P.ff = null; P.dir = -1;
+        move(c, 2, -10, 0); const reverse = q(c) === beforeHold;
+        P.dir = 1; sb['_lmReplayPaused'] = true;
+        move(c, 2, 10, 0); const explicitPause = q(c) === beforeHold;
+        delete sb['_lmReplayPaused']; delete sb['LMReplayStudio'];
+        check('#252 replay rolling: rate-capped motion agrees at 0.5x, 1x, 2x and 4x; pause, rebuild, reverse and speed transitions reanchor without a false turn',
+            speedOk && paused && resume && continued && changed && rateContinued && rebuilding && reverse && explicitPause,
+            JSON.stringify({ speedOk, paused, resume, continued, changed, rateContinued, rebuilding, reverse, explicitPause, turns: runs.map(q) }));
+    }
     let seed = 7;
     const rnd = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     const c11 = mk(11, 100);
@@ -7531,6 +8453,24 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     check('#222 on: no PixiJS WebGL2 context: classic (backend); its programs still linking: classic (preparing), no orientation written; linked: this frame draws 3D',
         !p1 && w1 === 'backend' && !p2 && w2 === 'preparing' && made && R._lm3dOnF === dr._glSkinFrame && p3 && on3 && ms['graphics3d'] === true,
         JSON.stringify({ p1, w1, p2, w2, made, p3, on3, starts, adopted }));
+    {
+        // The live fan's successful preparation starts the optional removed-skin
+        // program too; its failure must never decline the live fan.
+        const flags=R as unknown as Record<string,unknown>, p=P as unknown as Record<string,unknown>;
+        const ss=P.lm3d! as unknown as Record<string,unknown>, oldJ=ss['jelly'];
+        const oldReady=flags['_lmPixiRemovedSphereReady'], oldShown=sb['lmSkinsShown'];
+        let calls=0;
+        ss['jelly']={}; p['fxQuad']={}; p['fxDisc']={};
+        sb['lmSkinsShown']=()=>true;
+        flags['_lmPixiRemovedSphereReady']=()=>{calls++;return null;};
+        const jellyReady=R._lm3dPrep(P,true)&&calls===1;
+        ms['cellContours']=true;
+        const contour=R._lm3dPrep(P,true)&&calls===1;
+        ms['cellContours']=false;
+        ss['jelly']=oldJ; delete p['fxQuad']; delete p['fxDisc'];
+        flags['_lmPixiRemovedSphereReady']=oldReady; sb['lmSkinsShown']=oldShown;
+        check('#252 live Jelly/Liquid warmup: optional removed material starts without blocking the live fan, contour mode excluded',jellyReady&&contour);
+    }
     R._lm3dCells(P.cellMax);
     /* review L3D-R05: an ordered frame draws its bodies 3D too: the body mesh and the ordered body runs
      * take the variant, the runs' cell arena gets the orientation stream (once) */
@@ -7909,14 +8849,82 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         vd[2] = vd[3] = 0.5; vd[13] = 1; vd[14] = 0.5; vd[24] = 0.5; vd[25] = 1; vd[35] = 0; vd[36] = 0.5;
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
         const pxR = 100 * (dr.scale || 1);
-        const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3]! < -1.5 && Math.abs(vo[v * 4]! - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2]! - pxR) < 1e-3);
+        const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3] === (v === 0 ? -1 : -2) && Math.abs(vo[v * 4]! - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2]! - pxR) < 1e-3);
         ms['virusSpikes'] = false;
         R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
-        const offV = vo[0] === 0 && vo[3]! < -1.5;
+        const offV = vo[0] === 0 && vo[3] === -1 && vo[7] === -2;
         sb['defaultSettings'] = oldDs;
         if (oldSp === undefined) delete ms['virusSpikes']; else ms['virusSpikes'] = oldSp;
-        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + 1 / s) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state',
+        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + original membrane fraction) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state',
             okV && offV && vj._lm3d === undefined, Array.from(vo).join());
+        // Use the real perimeter/fill/band writers; all three render-only paths consume
+        // the same sampled points, without mutating the world-owned perimeter.
+        {
+            const oldSettings = sb['defaultSettings'], oldSpikes = ms['virusSpikes'], oldScale = dr.scale;
+            sb['defaultSettings'] = { textAlpha: 1, virusSpikesSize: 20, virusSpikesRatio: 0.46 };
+            ms['virusSpikes'] = true;
+            dr.scale = 1;
+            const n = 96, raw = new Float64Array(n * 3);
+            const vc = Object.assign(mk(7003, 100), { isVirus: true, points: Array.from({ length: n }, (_, i) => ({ i })) });
+            for (let i = 0; i < n; i++) {
+                const a = i * Math.PI * 2 / n;
+                const r = 100 + 12 * Math.sin(3 * a) + (i % 2 ? -3 : 3);
+                raw[3 * i] = vc.x + r * Math.cos(a); raw[3 * i + 1] = vc.y + r * Math.sin(a); raw[3 * i + 2] = r;
+            }
+            const original = raw.slice();
+            const p = R._lm3dJellyVirusContour(vc, raw);
+            const pooled = !!p && R._lm3dJellyVirusContour(vc, raw) === p;
+            const shrunk = !!p && Array.from({ length: n }, (_, i) => p[3 * i + 2]!).some(r => r < 0.95);
+            const geometry = !!p && Array.from({ length: n }, (_, i) => {
+                const k = 3 * i, r = p[k + 2]!;
+                return r >= 0.8 - 1e-10 && r <= 1 && Math.abs(p[k]! - vc.x - (raw[k]! - vc.x) * r) < 1e-10 &&
+                    Math.abs(p[k + 1]! - vc.y - (raw[k + 1]! - vc.y) * r) < 1e-10;
+            }).every(Boolean) && raw.every((v, i) => v === original[i]);
+            const P = R as unknown as {
+                glJellyVertexData: Float32Array; glJellyStrokeVertexData: Float32Array; glJellyStride: number; glJellyStrokeStride: number;
+                _glJellyVertexCount: number; _glJellyStrokeVertexCount: number; _glJellyOffX: number; _glJellyOffY: number;
+                _lmJellyWriteFill(c: L3Cell, p: Float64Array, tr: number, rgb: number[], a: number, layer: number, sa: number, z: number): number;
+                writeWebGLJellyStrokeBand(c: L3Cell, p: Float64Array, inner: number, outer: number, r: number, g: number, b: number, ia: number, oa: number, z: number, toFill?: boolean, ready?: boolean, lit?: number): number;
+            };
+            let aligned = false, lighting = false, clamped = false;
+            if (p) {
+                P.glJellyVertexData = new Float32Array((n + 1) * 11); P.glJellyStrokeVertexData = new Float32Array(n * 6 * 7);
+                P.glJellyStride = 11; P.glJellyStrokeStride = 7; P._glJellyVertexCount = P._glJellyStrokeVertexCount = 0;
+                P._glJellyOffX = 0; P._glJellyOffY = 0;
+                P._lmJellyWriteFill(vc, p, 120, [0.2, 0.8, 0.2], 0.3, -1, 0, 0.2);
+                const o = new Float32Array((n + 1) * 4);
+                R._lm3dJellyPut(o, 0, 0, n + 1, vc, false, false, P.glJellyVertexData, 11, 120, p);
+                P._glJellyOffX = 5; P._glJellyOffY = 3;
+                P.writeWebGLJellyStrokeBand(vc, p, 2, 10, 0, 0, 1, 0.45, 0, 0.21);
+                P._glJellyOffX = 0; P._glJellyOffY = 0;
+                P.writeWebGLJellyStrokeBand(vc, p, -2, 2, 1, 0, 0, 1, 1, 0.2, false, true, 0.35);
+                const fd = P.glJellyVertexData, sd = P.glJellyStrokeVertexData;
+                aligned = P._glJellyVertexCount === n + 1 && P._glJellyStrokeVertexCount === 4 * n &&
+                    Array.from({ length: n }, (_, i) => {
+                        const f = (i + 1) * 11, b = (2 * n + 2 * i) * 7, g = 2 * i * 7;
+                        return Math.abs((sd[b]! + sd[b + 7]!) / 2 - fd[f]!) < 2e-5 &&
+                            Math.abs((sd[b + 1]! + sd[b + 8]!) / 2 - fd[f + 1]!) < 2e-5 &&
+                            Math.abs(sd[g]! - sd[b + 7]! - 5) < 2e-5 && Math.abs(sd[g + 1]! - sd[b + 8]! - 3) < 2e-5 &&
+                            Math.abs(fd[f + 7]! - 0.3) < 1e-6 && sd[b + 5] === 1 && sd[g + 12] === 0;
+                    }).every(Boolean);
+                lighting = o[3] === -1 && Array.from({ length: n }, (_, i) =>
+                    Math.abs(o[(i + 1) * 4 + 3]! + 1 + p[3 * i + 2]!) < 1e-6).every(Boolean);
+                P.writeWebGLJellyStrokeBand(vc, p, -200, 2, 1, 0, 0, 1, 1, 0.2, false, true, 0.35);
+                clamped = Array.from({ length: n }, (_, i) => {
+                    const b = (4 * n + 2 * i) * 7;
+                    return Math.abs(sd[b]! - vc.x) < 3e-5 && Math.abs(sd[b + 1]! - vc.y) < 3e-5;
+                }).every(Boolean);
+            }
+            dr.scale = 0.2;
+            const low = R._lm3dJellyVirusContour(vc, raw) === null;
+            ms['virusSpikes'] = false; dr.scale = 1;
+            const off = R._lm3dJellyVirusContour(vc, raw) === null;
+            sb['defaultSettings'] = oldSettings; dr.scale = oldScale;
+            if (oldSpikes === undefined) delete ms['virusSpikes']; else ms['virusSpikes'] = oldSpikes;
+            check('#252 Jelly projection: actual deformed fan, stroke and shifted glow share one pooled sampled perimeter; original points, vivid alpha, low detail and spikes-off preserved; thick inner bands stop at centre',
+                pooled && shrunk && geometry && aligned && lighting && clamped && low && off,
+                JSON.stringify({ pooled, shrunk, geometry, aligned, lighting, clamped, low, off }));
+        }
         const ej = mk(7002, 20), eo = new Float32Array(4);
         ej.isEjected = true;
         R._lm3dPut4(eo, 0, ej, true, false);
@@ -12302,6 +13310,12 @@ async function main(): Promise<void> {
                 if (!okL) pf2++;
             }
             pf2 += await pixiDl();
+            if (selectCase('#252 WebGL2 volumetric removed virus: real 3D shader link, shaded spikes, independent shadow/glow, zero body alpha, shrink, fallbacks and context recovery')) {
+                const vr3 = await evaluate<{ ok: boolean; why?: string; litOk?: boolean; zeroShadowOk?: boolean; shrinkOk?: boolean; fallbackOk?: boolean; recoveryOk?: boolean }>('__glb.pixiRemovedVirus3d(__glbNew, __glbDefaults)');
+                console.log((vr3.ok ? 'ok   ' : 'FAIL ') + '#252 WebGL2 volumetric removed virus: real 3D shader link, shaded spikes, independent shadow/glow, zero body alpha, shrink, fallbacks and context recovery' +
+                    (vr3.ok ? '' : ' (' + JSON.stringify(vr3) + ')'));
+                if (!vr3.ok) pf2++;
+            }
             if (selectCase('labels where Canvas2D has them')) pf2 += await pixiLabels();
             /* Full Map hidden copies and Teams colours on PixiJS WebGL2 and the canvas backend (TEST-GOLDENS2) */
             pf2 += await cellGoldens(evaluate);

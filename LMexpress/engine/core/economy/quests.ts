@@ -90,8 +90,10 @@
                 var e = list[i], k = e ? this._lmQuestKind(e.type) : null;
                 if (!e || !k || e.account !== acc || e.expiresAt <= now || atSpawn.indexOf(e) < 0) continue;
                 /* Unknown fields must not turn into measured zeroes via Number(null/blank/false). */
+                /* An absent proto3 uint32 reads as an inherited 0, not an observed statistic. */
+                if (!Object.prototype.hasOwnProperty.call(u, k.field)) continue;
                 var raw: unknown = u[k.field];
-                if (raw == null || typeof raw === "boolean" || (typeof raw === "string" && !raw.trim())) continue;
+                if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) continue;
                 var v = Number(raw);
                 if (!Number.isFinite(v) || v < 0) continue;
                 e.games++;

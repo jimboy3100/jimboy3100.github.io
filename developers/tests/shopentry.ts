@@ -7043,6 +7043,47 @@ async function runRest(): Promise<void> {
         vm.runInContext(rd('LMexpress/engine/core/world/proto-skins.js'), sctx);
         vm.runInContext(rd('LMexpress/engine/core/world/proto-economy.js'), sctx);
 
+        /* #311: use the shipped protobuf runtime, not a plain-object substitute:
+         * absent uint32 fields read as zero through the prototype. Only observed values can announce a delta. */
+        const acProto: Record<string, unknown> = { console };
+        acProto['window'] = acProto;
+        vm.createContext(acProto);
+        vm.runInContext(rd('LMexpress/vendor/protobuf.min.js'), acProto);
+        vm.runInContext(rd('LMexpress/proto.decoder.js'), acProto);
+        const acType = (acProto['_lmProtoRoot'] as { lookupType(name: string): {
+            create(v: Record<string, number>): unknown;
+            encode(v: unknown): { finish(): Uint8Array };
+            decode(v: Uint8Array): Record<string, unknown>;
+        } }).lookupType('actionCountersUpdateField');
+        const acDecode = (v: Record<string, number>) => acType.decode(acType.encode(acType.create(v)).finish());
+        const acNotices: string[] = [];
+        const acCtx = {
+            user: { actionCounters: undefined as unknown, info: null },
+            _lmUiNotice(_kind: string, notice: string) { acNotices.push(notice); },
+            renderUserInfoPanel() { }
+        };
+        sctx['Premadeletter123'] = 'LM';
+        const acHandler = (sctx['legendmod'] as { _lmProtoActionCounters(this: unknown, u: unknown): void })._lmProtoActionCounters;
+        const acPush = (v: Record<string, number>) => {
+            acNotices.length = 0;
+            acHandler.call(acCtx, acDecode(v));
+            return acNotices.map(n => n.slice(n.indexOf('game2.'))).join(',');
+        };
+        const acFirst = acPush({ questsCompleted: 17, potionsObtained: 2, skinsCreated: 1 });
+        const acRepeat = acPush({ questsCompleted: 17, potionsObtained: 2, skinsCreated: 1 });
+        const acIncrease = acPush({ questsCompleted: 18, potionsObtained: 2, skinsCreated: 1 });
+        const acPartial = acPush({ potionsObtained: 2 });
+        const acAfterPartial = acPush({ questsCompleted: 18, potionsObtained: 2, skinsCreated: 1 });
+        const acReset = acPush({ questsCompleted: 0, potionsObtained: 0, skinsCreated: 0 });
+        const acFromZero = acPush({ questsCompleted: 1, potionsObtained: 1, skinsCreated: 1 });
+        acCtx.user.actionCounters = undefined;
+        const acNewAccount = acPush({ questsCompleted: 100, potionsObtained: 10, skinsCreated: 2 });
+        check('#311 actual proto3 counters: absent fields and first snapshots silent, explicit zero and known increases valid',
+            acFirst === '' && acRepeat === '' && acIncrease === 'game2.questCompleted' && acPartial === '' &&
+            acAfterPartial === '' && acReset === '' &&
+            acFromZero === 'game2.newPotion,game2.questCompleted,game2.skinCreatedShort' && acNewAccount === '',
+            { acFirst, acRepeat, acIncrease, acPartial, acAfterPartial, acReset, acFromZero, acNewAccount });
+
         const shop = (sctx['LM'] as { shop: { _getEquippedSkinState(): { status: string; id: string }; updateEquippedSkinUI(): void } }).shop;
         sctx['serverEquippedSkinId'] = undefined;
         const stUnknown = shop._getEquippedSkinState();
@@ -8382,13 +8423,25 @@ async function runRest(): Promise<void> {
             { midLife, atSpawn, replacedMid, r06Lines });
         Q.displayActiveQuests([]);
         Q.displayActiveQuests([{ type: "food_eaten", goal: 50, expiresInSeconds: 3600, productId: "unknown" }]);
-        const invalid = [undefined, null, "", "  ", false, NaN, -1].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
+        const invalid = [undefined, null, "", "  ", false, NaN, Infinity, -1, [], [7], {}, { valueOf: () => 0 }, Symbol("unknown"), 0n].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
         flush(); const unknown = lines();
-        spawn(); const actualZero = Q.lmQuestObserveGame({ foodEaten: 0 });
+        const qStatsCtx: Record<string, unknown> = { console };
+        qStatsCtx['window'] = qStatsCtx;
+        vm.createContext(qStatsCtx);
+        vm.runInContext(rd('LMexpress/vendor/protobuf.min.js'), qStatsCtx);
+        vm.runInContext(rd('LMexpress/proto.decoder.js'), qStatsCtx);
+        const qStatsType = (qStatsCtx['_lmProtoRoot'] as { lookupType(name: string): {
+            create(v: Record<string, number>): unknown;
+            encode(v: unknown): { finish(): Uint8Array };
+            decode(v: Uint8Array): Record<string, unknown>;
+        } }).lookupType('gameSessionStats');
+        const qDecode = (v: Record<string, number>) => qStatsType.decode(qStatsType.encode(qStatsType.create(v)).finish());
+        spawn(); const absentProto = Q.lmQuestObserveGame(qDecode({ virusesEaten: 4 }));
+        spawn(); const actualZero = Q.lmQuestObserveGame(qDecode({ foodEaten: 0 }));
         flush(); const zero = lines();
         check("#311 quest estimate: unknown values never manufacture a measured zero, genuine zero is counted",
-            invalid.every(n => n === 0) && unknown.length === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]),
-            { invalid, unknown, actualZero, zero });
+            invalid.every(n => n === 0) && unknown.length === 0 && absentProto === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]),
+            { invalid, unknown, absentProto, actualZero, zero });
         Q.displayActiveQuests([]);
     }
 
