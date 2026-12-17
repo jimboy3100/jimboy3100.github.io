@@ -314,7 +314,9 @@ interface LmApplication {
     parseEmoticons(string: string): string;
     /* caseof: 101 chat, 102 command; plId: the sender's chat id (0: none; null: our own line before the
      * relay gave us an id, equal to playerID); unnamed / srvName: see the method */
-    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean): void;
+    displayChatMessage(time: string, caseof: number, plId: LmChatUserId | null, msg: string, unnamed?: string | null, srvName?: string | null, teamCommand?: boolean, localOwn?: boolean, route?: number, peer?: number): void;
+    _lmChatScope(): string;
+    _lmChatRepeatKey(caseof: number, plId: LmChatUserId | null, nick: string, text: string): string;
     _lmChatRepeat(caseof: number, plId: LmChatUserId | null, nick: string, text: string, replay: boolean): LmChatRepeat | null;
     /* users: chat id -> nick; activeUser: the toast title; html: the button classes; isMute: its label */
     displayUserList(users: Record<string, string>, activeUser: string, html: string, isMute: string, o: LmToastType): void;
@@ -408,6 +410,7 @@ interface LmApplication {
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    _lmTargetMapMatches(tp: LmTeamMate | null | undefined): boolean;
     /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
     _lmTgSeen(tp: { positionInitialized?: boolean; _lmNoDot?: boolean }): boolean;
     /* #257 TT-R12: the kept position is there, fresh and (with his entry on the team list) of a verified place */
@@ -521,7 +524,9 @@ interface LmApplication {
     _lmMentionNotifAt?: number;
     /* sender + type + text -> its repeat group (_lmChatRepeat) */
     _lmChatRepeats?: Map<string, LmChatRepeat>;
-    _lmChatRepeatSeq?: number;
+    _lmChatRepeatScope?: string;
+    _lmChatCopies?: Map<string, { at: number; routes: number; peer: number; atId: string }[]>;
+    _lmChatCopyScope?: string;
     _lmChatImgFb?: boolean;
     _lmYtWatchOn?: boolean;
     _lmIntervalsSet?: boolean;
@@ -597,7 +602,7 @@ interface LmApplication {
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
     /* mode 'death': the Expanding Land death screen (app-menu-visibility.js) */
-    showMenu(value?: number, mode?: 'death' | 'user'): void;
+    showMenu(value?: number, mode?: 'death' | 'death-normal' | 'user'): void;
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */
@@ -1500,6 +1505,7 @@ interface LmApplication {
     setCenteredLb(): void;
     setVanillaSkins(): void;
     setTweenMaxEffect(): void;
+    _lmHudWithoutTilt<T>(fn: () => T): T;
     displayStats(): void;
     setBlockPopups(): void;
     /* (app-chat-upload.js) app-menu.js */

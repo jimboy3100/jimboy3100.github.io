@@ -1766,6 +1766,7 @@ interface DrawRender {
     _lmNickFontF: string;
     _lmNickFontW: number | string;
     _lmNickFonts: Map<number, string>;
+    _lmNickLatest: Map<string, { key: string; font: string; sw: number; px: number }>;
     _lmTextBudget: number;
     _lmTextBytes: number;
     _lmTextTouched: number;

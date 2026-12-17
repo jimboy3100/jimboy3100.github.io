@@ -278,9 +278,9 @@
       "name": "DisMojiPicker",
       "version": "16b62f40d6bd",
       "upstream": "github:Je7z/disMojiPicker@16b62f40d6bd/js/DisMojiPicker.js",
-      "match": "exact",
-      "changes": "The upstream repository has one commit (2020-07-03) and no release or version number.",
-      "sha256": "ab661f88b69ffb3864a6fd68046bf2cfec5cb0fcaea2d7c651ad65cd6405ff5c",
+      "match": "modified",
+      "changes": "The upstream repository has one commit (2020-07-03) and no release or version number; local startup optimization batch-renders category emojis via .html(...join('')) instead of repeated .append() calls.",
+      "sha256": "51c2259973f004a067c458fdfb47991bac3df29693e1ab98a28a47f5ca1d50e6",
       "license": "NOASSERTION",
       "notice": "none (the upstream repository states no licence)",
       "consumers": [

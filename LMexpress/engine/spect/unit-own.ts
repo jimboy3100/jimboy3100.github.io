@@ -296,16 +296,6 @@
             const playersLength = ownCells.length;
             /* optional 16-pieces sounds of this unit, by its own cells (lmPieceSound) */
             if (this.player && typeof lmPieceSound === 'function') lmPieceSound(this, playersLength, this.active === true);
-            /* no own cell (none yet, or all gone before terminate): no stale mass, size or split numbers */
-            if (!playersLength) {
-                this.playerSize = this.playerMass = this.playerMinMass = this.playerMaxMass = this.playerSplitCells = 0;
-                this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
-                this._lmEvMergeN = 0;
-                if (this.player && typeof legendmod !== 'undefined' && legendmod && typeof legendmod._lmStepGameplayCues === 'function') {
-                    legendmod._lmStepGameplayCues(this, false, 0, 0, 0, undefined, undefined, false, 'u' + this.number, this._lmLife || 0);
-                }
-                return;
-            }
             let validCount = 0;
             for (let length = 0; length < playersLength; length++) {
                 const n = ownCells[length];
@@ -328,6 +318,7 @@
                 /* the centre of this life (_lmCentreOk): the cursor loop does not aim from the last one's */
                 this._lmCentreLife = this._lmLife;
             } else {
+                /* No valid own cells (none yet, lost, or invalid): no stale metrics. */
                 this.playerSize = this.playerMass = this.playerMinMass = this.playerMaxMass = this.playerSplitCells = 0;
                 this.STE = this.MTE = this.BMTE = this.BSTE = this.TTE = this.PTE = 0;
                 this._lmEvMergeN = 0;

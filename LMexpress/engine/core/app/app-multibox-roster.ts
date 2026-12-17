@@ -593,33 +593,38 @@
              * layout's place: the editor clamps it (on resize / rotation, and on a size change through its
              * ResizeObserver, #266 FX-UI-07; this painter told it each size change). The handle's own place
              * (_lmMbRosterAt, no layout took it): clamped here, the saved place kept for when there is room again */
-            if (ed && typeof ed.owns === 'function' && ed.owns('mbRoster')) {
-                this._lmMbTeamFit(el);
-                return;
-            }
-            var at = this._lmMbRosterAt;
-            if (at) {
-                var b = el.getBoundingClientRect();
-                var al = Math.round(Math.max(0, Math.min(at.left, vw - b.width))) + 'px', at2 = Math.round(Math.max(0, Math.min(at.top, vh - b.height))) + 'px';
-                if (el.style.getPropertyValue('left') !== al) el.style.setProperty('left', al, 'important');
-                if (el.style.getPropertyValue('top') !== at2) el.style.setProperty('top', at2, 'important');
-                this._lmMbTeamFit(el);
-                return;
-            }
-            var r = !mobileOn || (st && st.getClientRects && st.getClientRects().length) ? st.getBoundingClientRect() : null;
-            /** @type {number | string} the px value, then its CSS text */
-            var top: number | string = r ? r.bottom + 2 : 40;
-            if (r && top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
-            var baseLeft = r ? r.left : 4;
-            if (!r) {
-                var t5 = document.getElementById('top5-hud');
-                if (t5 && t5.getClientRects && t5.getClientRects().length) top = t5.getBoundingClientRect().bottom + 4;
-            }
-            var left = Math.round(Math.max(0, Math.min(baseLeft, vw - w))) + 'px';
-            top = Math.round(Math.max(0, Math.min(top, vh - eh))) + 'px';
-            if (el.style.left !== left) el.style.left = left;
-            if (el.style.top !== top) el.style.top = top;
-            this._lmMbTeamFit(el);
+            var app = this, rosterEl: HTMLElement = el;
+            var placeRoster = function () {
+                if (ed && typeof ed.owns === 'function' && ed.owns('mbRoster')) {
+                    app._lmMbTeamFit(rosterEl);
+                    return;
+                }
+                var at = app._lmMbRosterAt;
+                if (at) {
+                    var b = rosterEl.getBoundingClientRect();
+                    var al = Math.round(Math.max(0, Math.min(at.left, vw - b.width))) + 'px', at2 = Math.round(Math.max(0, Math.min(at.top, vh - b.height))) + 'px';
+                    if (rosterEl.style.getPropertyValue('left') !== al) rosterEl.style.setProperty('left', al, 'important');
+                    if (rosterEl.style.getPropertyValue('top') !== at2) rosterEl.style.setProperty('top', at2, 'important');
+                    app._lmMbTeamFit(rosterEl);
+                    return;
+                }
+                var r = !mobileOn || (st && st.getClientRects && st.getClientRects().length) ? st.getBoundingClientRect() : null;
+                /** @type {number | string} the px value, then its CSS text */
+                var top: number | string = r ? r.bottom + 2 : 40;
+                if (r && top + eh > vh && r.top - eh - 2 >= 0) top = r.top - eh - 2;
+                var baseLeft = r ? r.left : 4;
+                if (!r) {
+                    var t5 = document.getElementById('top5-hud');
+                    if (t5 && t5.getClientRects && t5.getClientRects().length) top = t5.getBoundingClientRect().bottom + 4;
+                }
+                var left = Math.round(Math.max(0, Math.min(baseLeft, vw - w))) + 'px';
+                top = Math.round(Math.max(0, Math.min(top, vh - eh))) + 'px';
+                if (rosterEl.style.left !== left) rosterEl.style.left = left;
+                if (rosterEl.style.top !== top) rosterEl.style.top = top;
+                app._lmMbTeamFit(rosterEl);
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(placeRoster);
+            else placeRoster();
         },
         /* The team board (#top5-hud) moves down below the roster box only while the roster shows and
          * covers it (owner 2026-12-11: the P1, P2, P3 chips sat on the Team board; with multibox off the
@@ -628,31 +633,36 @@
          * el null (the roster hidden), the board hidden, placed by a HUD layout (LMHudEditor owns 'team')
          * or the HUD editor open: no margin. Called with each roster paint (every 250 ms). */
         _lmMbTeamFit(el: HTMLElement | null) {
-            var t5 = typeof document !== 'undefined' && document.getElementById ? document.getElementById('top5-hud') : null;
-            if (!t5) return;
-            var cur = this._lmMbTeamDy || 0, curX = this._lmMbTeamDx || 0, dy = 0, dx = 0, ed = window.LMHudEditor;
-            var placed = !!(ed && ((typeof ed.owns === 'function' && ed.owns('team')) || (typeof ed.isEditing === 'function' && ed.isEditing())));
-            if (el && !placed && t5.getClientRects && t5.getClientRects().length) {
-                var r = el.getBoundingClientRect(), b = t5.getBoundingClientRect(), top = b.top - cur, bottom = b.bottom - cur, left = b.left - curX, right = b.right - curX;
-                if (r.width > 0 && r.height > 0 && r.left < right && left < r.right && r.top < bottom && top < r.bottom + 4) {
-                    dy = Math.ceil(r.bottom + 4 - top);
-                    /* #276 A4-HUD-14: no room below a tall roster (a layout's, scaled up): beside it on its right, else as low
-                     * as the screen lets the board stay on it (never pushed off the screen) */
-                    var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
-                    if (vh > 0 && bottom + dy > vh) {
-                        var bx = Math.ceil(r.right + 4 - left);
-                        if (vw > 0 && right + bx <= vw) { dx = bx; dy = 0; }
-                        else dy = Math.max(0, Math.floor(vh - bottom));
+            var self = this;
+            var fitTeam = function () {
+                var t5 = typeof document !== 'undefined' && document.getElementById ? document.getElementById('top5-hud') : null;
+                if (!t5) return;
+                var cur = self._lmMbTeamDy || 0, curX = self._lmMbTeamDx || 0, dy = 0, dx = 0, ed = window.LMHudEditor;
+                var placed = !!(ed && ((typeof ed.owns === 'function' && ed.owns('team')) || (typeof ed.isEditing === 'function' && ed.isEditing())));
+                if (el && !placed && t5.getClientRects && t5.getClientRects().length) {
+                    var r = el.getBoundingClientRect(), b = t5.getBoundingClientRect(), top = b.top - cur, bottom = b.bottom - cur, left = b.left - curX, right = b.right - curX;
+                    if (r.width > 0 && r.height > 0 && r.left < right && left < r.right && r.top < bottom && top < r.bottom + 4) {
+                        dy = Math.ceil(r.bottom + 4 - top);
+                        /* #276 A4-HUD-14: no room below a tall roster (a layout's, scaled up): beside it on its right, else as low
+                         * as the screen lets the board stay on it (never pushed off the screen) */
+                        var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
+                        if (vh > 0 && bottom + dy > vh) {
+                            var bx = Math.ceil(r.right + 4 - left);
+                            if (vw > 0 && right + bx <= vw) { dx = bx; dy = 0; }
+                            else dy = Math.max(0, Math.floor(vh - bottom));
+                        }
                     }
                 }
-            }
-            if (dy === cur && dx === curX) return;
-            this._lmMbTeamDy = dy;
-            this._lmMbTeamDx = dx;
-            if (dy) t5.style.setProperty('margin-top', dy + 'px');
-            else t5.style.removeProperty('margin-top');
-            if (dx) t5.style.setProperty('margin-left', dx + 'px');
-            else t5.style.removeProperty('margin-left');
+                if (dy === cur && dx === curX) return;
+                self._lmMbTeamDy = dy;
+                self._lmMbTeamDx = dx;
+                if (dy) t5.style.setProperty('margin-top', dy + 'px');
+                else t5.style.removeProperty('margin-top');
+                if (dx) t5.style.setProperty('margin-left', dx + 'px');
+                else t5.style.removeProperty('margin-left');
+            };
+            if (typeof this._lmHudWithoutTilt === 'function') this._lmHudWithoutTilt(fitTeam);
+            else fitTeam();
         },
         /* The handle moves the roster box: it follows the pointer, kept on the screen, and on release
          * its place goes into the active HUD layout (LMHudEditor.place: the editor's store and

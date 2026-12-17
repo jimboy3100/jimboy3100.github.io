@@ -126,7 +126,7 @@ interface LmSpect102At { life: number; active: boolean; }
 /* lmMbLoginReq: the owner of a multibox login popup (ogario.v4.master.js keeps it) */
 /* purpose 'multi': a unit waits for it (unit); 'save': Settings > MultiBox "Add account" (unit null,
  * the answer only saved to the account list, spect/mb-login.js lmMbAccAdd) */
-interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; want?: string; }
+interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; want?: string; onChoice?: () => boolean; }
 /* spect/mb-login.js: a saved multibox account (localStorage 'lmMbAccounts': id, provider, name, email,
  * token, exp, used, by); unit / busy / waiters / failAt live in memory only */
 interface LmMbAccount {
@@ -185,7 +185,8 @@ interface LmMbPaccLocal {
     done(): void;
 }
 /* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
- * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
+ * the binding, the assigned slot on Agar.io (0 none; native realms retain their live-slot view),
+ * the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
  * server confirmed it on that socket), a choice that waits for the next login, and the unit.
  * #240 review PACC-R01: acc / provider identify the account sent on the current socket, when known in

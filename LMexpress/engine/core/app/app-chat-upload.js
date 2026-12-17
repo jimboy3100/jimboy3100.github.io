@@ -8,6 +8,20 @@
     var LM = window.legendmod; /* made by lib-guard.js; world-state.js fills it */
     var application = /** @type {LmApplication} */ (window.application);
     window._lmMergeDescriptors(application, {
+        _lmChatScope() {
+            var app = this;
+            var st = window.ogarioWS && typeof window.ogarioWS.getRelayState === 'function' ? window.ogarioWS.getRelayState() : null;
+            var at = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+            var ovh = window.LMOvh && typeof window.LMOvh.status === 'function' ? window.LMOvh.status() : null;
+            var lm = window.legendmod;
+            return JSON.stringify([lm && lm._connectSeq || 0, lm && lm.ws, app.lastSentClanTag, app.lastSentPartyToken,
+                st && st.roomRev, st && st.mode, st && st.deltaID, st && st.agileID, st && st.agileGen,
+                at && at.id, at && at.room, ovh && ovh.id, ovh && ovh.room]);
+        },
+        _lmChatRepeatKey(caseof, plId, nick, text) {
+            var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
+            return caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
+        },
         readChatMessage(t) {
             /* a short packet threw a RangeError on getUint32(6) */
             if (!t || t.byteLength < 10)
@@ -47,11 +61,11 @@
                                     break;
                                 }
                             }
-                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val(), false, !o && plId !== this.playerID && legendmod.integrity ? 1 : 0, plId);
                         }
                         //else if (!legendmod.integrity && application.chatHistory[application.chatHistory.length-1].message != msg.split(': ')[1]){
                         else if (!legendmod.integrity && $("#clantag").val() !== "") {
-                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val());
+                            this.displayChatMessage(time, caseof, plId, msg, null, null, !!this.lastSentClanTag && this.lastSentClanTag === $("#clantag").val(), false, !o && plId !== this.playerID && legendmod.integrity ? 1 : 0, plId);
                         }
                     }
                     else {
@@ -696,7 +710,7 @@
         },
         /* unnamed: the label of an Expanding Land guest with no nick (_lmElChatSender), else empty.
          * srvName: the sender name from the Expanding Land chat packet's own name field, else empty */
-        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn) {
+        displayChatMessage(time, caseof, plId, msg, unnamed, srvName, teamCommand, localOwn, route, peer) {
             /** @type {string | null} */
             var mcolor = "";
             if (this._lmRenderingAgileMedia && defaultmapsettings.disableChat)
@@ -860,6 +874,57 @@
                             window.LM.chat.markAgileMediaSeen(rawNick, _lmMediaBody);
                         }
                     }
+                    // #299: pair different transport copies of one send, not
+                    // same-route repeats. Never infer identity from text alone.
+                    var repeatId = plId;
+                    if (caseof === 101 && _lmChatSource !== 'replay' && !localOwn &&
+                        (route === 1 || route === 2 || route === 4)) {
+                        var atId = route === 2 && typeof plId === 'string' && plId.startsWith('at:') ? plId : '';
+                        var mapped = typeof peer === 'number' && Number.isInteger(peer) && peer > 0 && peer < 0x40000000 && peer !== this.playerID ? peer : 0;
+                        if (mapped || atId) {
+                            var scope = this._lmChatScope();
+                            var copies = this._lmChatCopies || (this._lmChatCopies = new Map());
+                            if (this._lmChatCopyScope !== scope) {
+                                copies.clear();
+                                this._lmChatCopyScope = scope;
+                            }
+                            var key = JSON.stringify([rawNick, rawText]), now = Date.now();
+                            var pending = (copies.get(key) || []).filter(r => now >= r.at && now - r.at <= 1500);
+                            var atRelay = window.LMAgarTool;
+                            // An AgarTool message may arrive before its alias update.
+                            // Recheck the exact retained member, not the nickname alone.
+                            var copy = mapped ? pending.find(r => !(r.routes & route) &&
+                                (r.peer === mapped || (!r.peer && !!r.atId && !!atRelay && typeof atRelay.chatPeer === 'function' &&
+                                    atRelay.chatPeer(r.atId, rawNick) === mapped))) : undefined;
+                            if (copy) {
+                                // A late alias can name the first displayed group now.
+                                // Do not merge two groups that were already displayed independently.
+                                if (!copy.peer && copy.atId && this._lmChatRepeats && this._lmChatRepeatScope === scope) {
+                                    var oldKey = this._lmChatRepeatKey(caseof, copy.atId, rawNick, rawText), newKey = this._lmChatRepeatKey(caseof, mapped, rawNick, rawText);
+                                    var oldGroup = this._lmChatRepeats.get(oldKey);
+                                    if (oldGroup && !this._lmChatRepeats.has(newKey)) {
+                                        this._lmChatRepeats.delete(oldKey);
+                                        this._lmChatRepeats.set(newKey, oldGroup);
+                                    }
+                                }
+                                copy.routes |= route;
+                                copy.peer = mapped;
+                            }
+                            else
+                                pending.push({ at: now, routes: route, peer: mapped, atId: atId });
+                            copies.delete(key);
+                            if (copies.size >= 200) {
+                                var oldest = copies.keys().next().value;
+                                if (oldest !== undefined)
+                                    copies.delete(oldest);
+                            }
+                            copies.set(key, pending.slice(-8));
+                            if (copy)
+                                return;
+                            if (mapped)
+                                repeatId = mapped;
+                        }
+                    }
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
                     }
@@ -892,7 +957,7 @@
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
                     /* the same line again from the same sender: its first line counts it (×N), nothing new is shown */
-                    var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
+                    var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, repeatId, rawNick, rawText, _lmChatSource === 'replay') : null;
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1)
                         return;
                     /* Only accepted, non-repeated incoming team lines can be spoken.
@@ -1101,20 +1166,19 @@
             if (replay)
                 return null;
             var now = Date.now(), groups = this._lmChatRepeats || (this._lmChatRepeats = new Map());
-            var connSeq = window.legendmod ? (window.legendmod._connectSeq || 0) : 0;
-            if (this._lmChatRepeatSeq !== connSeq) {
+            var scope = this._lmChatScope();
+            if (this._lmChatRepeatScope !== scope) {
                 groups.clear();
-                this._lmChatRepeatSeq = connSeq;
+                this._lmChatRepeatScope = scope;
             }
-            var idS = plId == null ? '' : String(plId), nickS = String(nick || ''), textS = String(text || '');
-            var key = caseof + ':' + idS.length + ':' + idS + ':' + nickS.length + ':' + nickS + ':' + textS;
+            var key = this._lmChatRepeatKey(caseof, plId, nick, text);
             var g = groups.get(key);
             /* a group whose line was shown (row or popup) but is no longer on screen (the popup closed
              * or was trimmed, the box dropped the row): the repeat was counted on nothing and never
              * seen, so it starts a new line instead */
             if (g && (g.row || g.toast) && !(g.row && g.row.isConnected) && !(g.toast && g.toast.isConnected))
                 g = undefined;
-            if (g && now - g.at <= 30000) {
+            if (g && now >= g.at && now - g.at <= 30000) {
                 g.count++;
                 g.at = now;
                 groups.delete(key);

@@ -911,7 +911,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const ok = [1,2,3].every(v=>post(v,'resourcebatch000'+v,clean)===202);
         const id = (fn:string)=>mod.incidentId({kind:'resource',cls:'resource',src:'link',fn,text:''});
         const idScript = (fn:string)=>mod.incidentId({kind:'resource',cls:'resource',src:'script',fn,text:''});
-        const view = srv.view(id('script:asset-menu')) as DiagView & {resourceAsset?:string;resourcePolicy?:string;resourceStage?:string;quality?:Record<string,string>;lead?:{finding:string}};
+        const view = srv.view(id('script:asset-menu')) as DiagView & {resourceAsset?:string;resourcePolicy?:string;resourceStage?:string;resourceStages?:string[];quality?:Record<string,string>;lead?:{finding:string}};
         const viewEffects = srv.view(id('script:asset-effects')) as DiagView & {resourcePolicy?:string;occurrences:number};
         const viewCore2 = srv.view(idScript('script:asset-core-02')) as DiagView & {resourcePolicy?:string};
         const viewToastr = srv.view(idScript('library:asset-toastr-min')) as DiagView & {resourcePolicy?:string};
@@ -922,6 +922,13 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const viewOff = srvOff.view(id('script:asset-menu')) as DiagView & {resourceStage?:string;lead?:{finding:string}};
         const ghOff = fakeGithub();
         await srvOff.handleAsync({method:'POST',path:'/diag/v1/admin/incidents/'+id('script:asset-menu')+'/issue',query:new URLSearchParams(),headers:{'x-lm-diag-admin':'k'},body:'',ip:'admin'},ghOff);
+        /* A later offline sample must not fill a missing first-sample stage. */
+        const missingStageInc = {kind:'resource',cls:'resource',src:'link',why:'script',ctx:'by=asset-menu',n:1};
+        const noStageStore = mod.createDiagnostics(new DatabaseSync(':memory:'), {adminKey:'k',now:()=>c.clock});
+        const noStagePost = (b:string,inc:unknown) => noStageStore.handle({method:'POST',path:'/diag/v1/report',query:new URLSearchParams(),headers:{},ip:'resource-stage-test',body:JSON.stringify({v:3,batchId:b,session:'sessionstage001',build:'3.710',env:{browser:'firefox',os:'linux',device:'desktop',renderer:'webgl2'},incidents:[inc]})}).status;
+        const missingOk = noStagePost('resstagefirst001',missingStageInc)===202 && noStagePost('resstagelater001',{...missingStageInc,ctx:'by=asset-menu,stage=preload-offline'})===202;
+        const noStage = noStageStore.view(id('script:asset-menu')) as typeof view;
+        check('#278 mixed stages and missing first-sample provenance remain distinct without changing incident IDs', missingOk && !!noStage && noStage.resourceStage==='' && J(noStage.resourceStages)===J(['preload-offline']) && /another retained context/.test(noStage.lead?.finding||'') && J(view.resourceStages)===J(['preload-offline','preload-online']) && view.resourceStage==='preload-online' && /Multiple loader\/network contexts/.test(view.lead?.finding||''));
         const bad = post(3,'resourcebatchbad1',[{kind:'resource',cls:'resource',src:'link',why:'script',ctx:'by=asset-private-player,stage=preload-offline',n:1}]);
         const manifest = JSON.parse(fs.readFileSync(path.join(root,'LMexpress/engine/bundle/revision.json'),'utf8')) as {bundles:string[]};
         const page = fs.readFileSync(path.join(root,'play.html'),'utf8');
@@ -973,7 +980,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         rGate!.onAuthorized();
         const rTick = (): Promise<void> => new Promise((r) => setImmediate(r));
         const rIncidents = [
-            { id: 'v3-res', kind: 'resource', cls: 'resource', src: 'link', fn: 'script:asset-effects', text: 'failed to load', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'ui', issue: null, reportSchema: 3, serverSchemaVersion: 3, resourceAsset: 'LMexpress/modules/ui/effects.js', resourcePolicy: 'optional', resourceStage: 'preload-offline' },
+            { id: 'v3-res', kind: 'resource', cls: 'resource', src: 'link', fn: 'script:asset-effects', text: 'failed to load', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'ui', issue: null, reportSchema: 3, serverSchemaVersion: 3, resourceAsset: 'LMexpress/modules/ui/effects.js', resourcePolicy: 'optional', resourceStage: 'preload-offline', sampleContext: 'stage=preload-offline', resourceStages: ['preload-offline', 'preload-online'] },
             { id: 'v3-miss', kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'f', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.710': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 3, serverSchemaVersion: 3 },
             { id: 'v1-old', kind: 'error', cls: 'first', src: 'LMexpress/b.js', fn: 'g', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: { '3.500': 1 }, status: 'new', component: 'render', issue: null, reportSchema: 1, serverSchemaVersion: 3 }
         ];
@@ -1011,7 +1018,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             J([...(mod.OPTIONAL_RESOURCE_ASSETS||[])].sort())===J(expOpt.sort()) &&
             J([...(mod.RECOVERABLE_RESOURCE_ASSETS||[])].sort())===J(expRec.sort()) &&
             domRes.includes('LMexpress/modules/ui/effects.js (optional)') && domRes.includes('preload-offline') && domRes.includes('not applicable to resource errors') && domRes.includes('no HTTP status code') &&
-            dossierRes.resource?.policy==='optional' &&
+            dossierRes.resource?.policy==='optional' && domRes.includes('Observed resource stages') && domRes.includes('preload-online') && domRes.includes('Current registry; verify policy at the reported release.') &&
             domV3Miss.includes('not included in this sample') && domV3Miss.includes('no blocking decision captured') && !domV3Miss.includes('historical v1 report') &&
             domV1Old.includes('historical v1 report') &&
             !J(wire).includes('secret=') && !J(wire).includes('private-player') && !J(wire).includes('external.invalid'),
@@ -3969,6 +3976,29 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             contributors: { 'frame.cellScene': 12.4, 'frame.pixiSubmit': 5.1 },
             topScopes: [{ stage: 'cellScene', stageId: 13, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }]
         });
+
+        // #264: absent metrics cannot establish zero rejections or regular
+        // frames, and recent callbacks cannot be described as absent.
+        const stallLead = (ev: Record<string, string | number>, measuredMs = 28, unattributedMs = 176) =>
+            mod.actionableLead('world.stall', 'partial', [{ ev, n: 1, build: '3.710', first: 1, last: 2 }], null, {
+                stallMs: measuredMs + unattributedMs, measuredMs, unattributedMs,
+                confidence: 'low', contributors: {}
+            });
+        const missing = stallLead({ stallKind: 'packet-gap' });
+        const missingCounters = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12 });
+        const contradictory = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12, packetRejectedDelta: 1 });
+        const complete = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12,
+            packetRejectedDelta: 0, packetAbortedDelta: 0, worldRejectedDelta: 0 });
+        const oldCallback = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 204, rafGapMaxMs: 17, rafFrames: 12 });
+        const noUnknown = stallLead({ stallKind: 'unknown' }, 100, 0);
+        check('#264 stall leads distinguish unknown counters, contradictory packet evidence, recent/old callbacks and measured coverage',
+            /missing or insufficient/.test(missing.finding) && !/zero rejections|stayed regular|no socket message callbacks/.test(missing.finding) &&
+            /counters are incomplete/.test(missingCounters.finding) && !/zero rejections/.test(missingCounters.finding) &&
+            /counter increased/.test(contradictory.finding) && !/no socket message callbacks|upstream\/transport packet gap/.test(contradictory.finding) &&
+            /zero rejections/.test(complete.finding) && /upstream cause is unverified/.test(complete.finding) &&
+            /consistent with an upstream\/transport packet gap/.test(oldCallback.finding) &&
+            /100 ms measured \/ 0 ms unattributed/.test(noUnknown.finding) && !/exceeds measured work/.test(noUnknown.finding),
+            { missing, missingCounters, contradictory, complete, oldCallback, noUnknown });
 
         // 3. addEvidence / view: distribution buckets, peak provenance, separate server families, same-build different-revision differential
         const revA = 'a'.repeat(64), revB = 'b'.repeat(64);

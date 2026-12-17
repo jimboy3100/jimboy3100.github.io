@@ -4891,7 +4891,9 @@ groups.on() && pending.push((async () => {
 groups.on() && (() => {
     const rdU = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
-    const run = (react) => {
+    const lookOwner = sourceAst.symbols(rdU('LMexpress/engine/core/multibox/mb-looks.js'), 'mb-looks.js');
+    const retire = (looks) => new Function('_lmMbLooks', lookOwner.symbol('lmMbLooksRetireSource') + '\nreturn lmMbLooksRetireSource;')(looks);
+    const run = (react, modern = true) => {
         const timers = [], errors = [];
         let tid = 0, unit = null;
         const looks = new Map([['3.4|#f00|A', 1], ['3.4#A', 1], ['3.5|#0f0|B', 1], ['2.4|#00f|C', 1], ['30.4|#fff|D', 1]]);
@@ -4905,7 +4907,7 @@ groups.on() && (() => {
             if (react === 'throw')
                 throw new Error('listener');
         };
-        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});')(() => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S, () => event(), () => 0, undefined, { log() { }, warn() { }, error(m) { errors.push(String(m)); } }, looks);
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'lmMbLooksRetireSource', 'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});')(() => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S, () => event(), () => 0, undefined, { log() { }, warn() { }, error(m) { errors.push(String(m)); } }, looks, modern ? retire(looks) : undefined);
         const sockA = { id: 'A' }, sockB = { id: 'B' };
         const u = Object.assign(Object.create(proto), {
             number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
@@ -4923,6 +4925,22 @@ groups.on() && (() => {
             Array.from(looks.keys()).join(','), errors.length + 'err'].join(' ');
     };
     const none = run('none'), rep = run('replace'), rem = run('remove'), thr = run('throw');
+    check('#309 A2-11: older cached core retirement matches canonical owner in all close scenarios', [none, rep, rem, thr].every((v, i) => v === run(['none', 'replace', 'remove', 'throw'][i], false)));
+    const held = { l: [{}], ep: 7 }, kept = { l: [{}], ep: 8 };
+    const other = { l: [{}], ep: 9 };
+    const m = new Map([['3.0|raw', held], ['3.0#nick', held], ['3.01|raw', kept],
+        ['30.0|raw', other], ['3.5|raw', kept]]);
+    const drop = retire(m);
+    drop(3, 0, false);
+    check('#309 A2-11: exact zero generation retirement preserves record lifetime and other keys', held.ep === 7 && held.l.length === 1 && [...m.keys()].join(',') === '3.01|raw,30.0|raw,3.5|raw');
+    drop(3, undefined, true);
+    check('#309 A2-11: all-generation retirement does not match a longer source number', kept.ep === 0 && kept.l === null && other.ep === 9 && other.l.length === 1 && [...m.keys()].join(',') === '30.0|raw');
+    const main = { l: [{}], ep: 10 }, mainNext = { l: [{}], ep: 11 };
+    const mm = new Map([['0.0|raw', main], ['0.1|raw', mainNext]]);
+    const dropMain = new Function('_lmMbLooks', lookOwner.symbol('lmMbLooksRetireSource') + '\n' +
+        lookOwner.symbol('lmMbLooksDropSrc') + '\nreturn lmMbLooksDropSrc;')(mm);
+    dropMain(0);
+    check('#309 A2-11: existing P1 API retains undefined-as-zero generation and eager record release', main.ep === 0 && main.l === null && mainNext.ep === 11 && mm.size === 1 && mm.get('0.1|raw') === mainNext);
     check('#232 ARCH-R05c: a unit reconnected or removed inside its old socket\'s close notifications keeps its successor: the old close retires only its own generation\'s colours, flushes, resets and retries nothing; a throwing listener is reported once; with none it cleans up and retries once', none === 'none terminate@4+flush@4+reset@4 gen4:none 1retry 2.4|#00f|C,30.4|#fff|D 0err' &&
         rep === 'replace terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
         rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
@@ -10081,6 +10099,112 @@ groups.on() && (function followPassesToEater() {
         const accOk = !!pAcc && pAcc.x === 600 && pAcc.mass === 100;
         check('135 LM-B37, LM-B38 & B01 residuals: temporarily unseen split piece rejoins; missing piece supplies no fake split budget; canonical handover & transient accID drop behave safely', b37Ok && b38Ok && chOk && accOk, JSON.stringify([b37Ok, b38Ok, chOk, accOk, pBack37, p38, pCh, pAcc]));
     }
+    /* The previous fix accidentally made the Game Over action Expanding Land-only.
+     * Exercise the actual eat record, shared display rule, and rendered-card gate. */
+    {
+        const wsrc = sourceAst.symbols(rd('LMexpress/engine/core/world/agar-world-updates.js'), 'agar-world-updates.js');
+        const msrc = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+        const rsrc = rd('LMexpress/engine/core/ui/match-results.js');
+        const gate = /var _lmKWatch = ([\s\S]*?);/.exec(rsrc);
+        if (!gate)
+            throw Error('Watch killer gate missing');
+        const watch = new Function('_lmK', '_lmKS', 'return !!(' + gate[1] + ');');
+        const victim = { id: 11, size: 78, isPlayerCell: true }, enemy = { id: 21, size: 111, x: 200, y: 300, targetNick: '', _lmCanonId: 17 };
+        const lm = { play: true, _connectSeq: 3, _lmLife: 8, playerCells: [victim], playerCellIDs: [11], _playerCellIDSet: new Set([11]), indexedCells: { 11: victim, 21: enemy }, _lmKiller: null };
+        const dr = { killer: () => ({ nick: 'Earlier', virus: false, exact: true }) };
+        const win = { legendmod: lm, spects: [], LMEvents: { _has: () => false }, _lmDROn: false, LMDeathRecap: dr };
+        const eat = new Function('window', 'legendmod', 'defaultmapsettings', 'return ({' + wsrc.symbol('_lmWuEatEvents') + '})._lmWuEatEvents;')(win, lm, {});
+        const show = new Function('window', 'legendmod', 'LMDeathRecap', msrc.symbol('lmKillerShown') + ';return lmKillerShown;')(win, lm, dr);
+        eat.call(lm, 21, enemy, 11, victim, true, 78);
+        const exact = lm._lmKiller, raw = show();
+        const local = !!exact?.finalEat && raw?.cellId === 21 && raw.nick === '' && watch(exact, raw);
+        win._lmDROn = true;
+        const recap = show(), recapAgrees = recap?.cellId === 21 && recap.nick === '' && watch(exact, recap);
+        eat.call(lm, 22, undefined, 11, victim, true, 78);
+        const unknownFinal = show() === null && !watch(lm._lmKiller, show());
+        eat.call(lm, 21, enemy, 11, victim, true, 78);
+        lm._connectSeq++;
+        const stale = !watch(exact, show());
+        lm._connectSeq--;
+        lm._lmLife++;
+        const oldLife = !watch(exact, show());
+        lm._lmLife--;
+        lm.playerCellIDs.push(12);
+        lm._playerCellIDSet.add(12);
+        lm._lmKiller = null;
+        eat.call(lm, 21, enemy, 11, victim, true, 78);
+        const pending = lm._lmKiller, pendingHidden = !!pending && !pending.finalEat && !watch(pending, show());
+        lm.playerCellIDs.pop();
+        lm._playerCellIDSet.delete(12);
+        lm._lmKiller = null;
+        eat.call(lm, 21, { ...enemy, isPlayerCellMulti: true }, 11, victim, true, 78);
+        const ownHidden = !lm._lmKiller && !watch(lm._lmKiller, show());
+        lm._lmKiller = { nick: 'Server', mass: 150, virus: false, server: true, at: Date.now(), cellId: 31, seq: 3 };
+        const serverUnobserved = show()?.nick === 'Server' && !watch(lm._lmKiller, show());
+        const serverEnemy = { ...enemy, id: 31, targetNick: 'Server' };
+        lm.playerCellIDs.push(12);
+        lm._playerCellIDSet.add(12);
+        eat.call(lm, 31, serverEnemy, 11, victim, true, 78);
+        const earlyServer = !watch(lm._lmKiller, show());
+        lm.playerCellIDs.pop();
+        lm._playerCellIDSet.delete(12);
+        eat.call(lm, 31, serverEnemy, 11, victim, true, 78);
+        const verifiedServer = lm._lmKiller;
+        eat.call(lm, 31, { ...serverEnemy, x: 9000, y: 8000 }, 11, victim, true, 78);
+        const serverNotReplaced = verifiedServer.cellRef === serverEnemy && verifiedServer.x === 200 && verifiedServer.y === 300;
+        const server = watch(lm._lmKiller, show());
+        lm._lmKiller = { nick: 'Virus', mass: 100, virus: true, server: true, at: Date.now(), cellId: 31, seq: 3 };
+        const virus = !watch(lm._lmKiller, show());
+        lm._lmKiller = { nick: 'Server', mass: 150, virus: false, server: true, at: Date.now(), seq: 3 };
+        const missing = !watch(lm._lmKiller, show());
+        check('Watch killer restored for exact Agar.io final eats (including unnamed), same display identity despite recap, no stale/own/pending/virus/missing id follow; Expanding Land preserved', local && recapAgrees && unknownFinal && stale && oldLife && pendingHidden && ownHidden && serverUnobserved && earlyServer && serverNotReplaced && server && virus && missing, JSON.stringify({ local, recapAgrees, unknownFinal, stale, oldLife, pendingHidden, ownHidden, serverUnobserved, earlyServer, serverNotReplaced, server, virus, missing }));
+    }
+    // Real Game Over method and real card gate: preserve the witness and the
+    // object held by an already rendered button, without extending expiry.
+    {
+        const ps = sourceAst.symbols(rd('LMexpress/engine/core/world/proto-arena.js'), 'proto-arena.js');
+        const ms = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+        const gate = /var _lmKWatch = ([\s\S]*?);/.exec(rd('LMexpress/engine/core/ui/match-results.js'));
+        if (!gate)
+            throw Error('Watch killer gate missing');
+        const watch = new Function('_lmK', '_lmKS', 'return !!(' + gate[1] + ');');
+        const cell = { id: 21 }, now = Date.now();
+        const witnessed = { nick: 'K', mass: 100, virus: false, cellId: 21, seq: 7, life: 3, at: now, finalEat: true, cellRef: cell, coordRev: 0, x: 100, y: 200 };
+        const lm = { _connectSeq: 7, _lmLife: 3, _lmCoordRev: 0, _lmKiller: witnessed };
+        const win = { legendmod: lm };
+        let clock = now;
+        const date = { now: () => clock };
+        const report = new Function('window', 'defaultmapsettings', '_isExpandingLandClient', '_rememberExpandingLandPlayerVisual', '_startExpandingLandDeathVisual', 'Date', 'return ({' + ps.symbol('_lmProtoGameOver') + '})._lmProtoGameOver;')(win, { gameOverStats: false }, () => true, () => undefined, () => undefined, date);
+        const show = new Function('window', 'Date', ms.symbol('lmKillerShown') + ';return lmKillerShown;')(win, date);
+        const msg = { lmKiller: { nick: 'K', mass: 100, cellId: 21 } };
+        report.call(lm, msg, false, false);
+        const first = lm._lmKiller, firstOk = first === witnessed && first.server && watch(first, show());
+        clock += 100;
+        report.call(lm, msg, false, false);
+        const duplicate = lm._lmKiller === first && first.cellRef === cell && first.x === 100 && first.y === 200 && first.at === now && watch(first, show());
+        clock = now + 4000;
+        report.call(lm, msg, false, false);
+        const late = lm._lmKiller === first && watch(first, show());
+        clock = now + 15001;
+        report.call(lm, msg, false, false);
+        const expired = lm._lmKiller === first && show() === null;
+        lm._lmLife++;
+        report.call(lm, msg, false, false);
+        const next = lm._lmKiller !== first && !lm._lmKiller.cellRef && !watch(lm._lmKiller, show()) && lm._lmKiller.life === 4;
+        const second = lm._lmKiller;
+        report.call(lm, msg, false, false);
+        const unobserved = lm._lmKiller === second && !watch(second, show());
+        lm._connectSeq++;
+        report.call(lm, msg, false, false);
+        const reconnect = lm._lmKiller !== second && !lm._lmKiller.cellRef;
+        const third = lm._lmKiller;
+        report.call(lm, { lmKiller: { nick: 'Other', mass: 100, cellId: 22 } }, false, false);
+        const changed = lm._lmKiller !== third && !lm._lmKiller.cellRef && show()?.nick === 'Other';
+        const fourth = lm._lmKiller;
+        report.call(lm, msg, true, false);
+        const oldLife = lm._lmKiller === fourth;
+        check('Watch killer duplicate Game Over reports preserve witnessed identity, open button and expiry; new life/connection/different report never inherit witness', firstOk && duplicate && late && expired && next && unobserved && reconnect && changed && oldLife, JSON.stringify({ firstOk, duplicate, late, expired, next, unobserved, reconnect, changed, oldLife }));
+    }
     /* Watch killer holds its verified position and never steers by nickname alone. */
     {
         const b02Proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});')(() => false, (lm, nick) => {
@@ -10093,6 +10217,9 @@ groups.on() && (function followPassesToEater() {
             sendSpectate() { }, sendFreeSpectate() { this.isFreeSpectate = true; }
         });
         put(L, { id: 20, nick: 'K', color: '#0f0', x: 4000, y: 0, size: 400 });
+        const unobservedRejected = !L._lmWatchKiller() && !L._lmSpecCell;
+        const actualK = { id: 21, nick: 'K', color: '#0f0', x: 0, y: 0, size: 100 };
+        Object.assign(L._lmKiller, { server: true, cellRef: actualK, coordRev: 0, x: 0, y: 0 });
         const started = L._lmWatchKiller(), waiting = !!L._lmSpecCell && L._lmSpecCell.id === 21;
         const initAt = L._lmSpecCell ? L._lmSpecCell.at : 0;
         const p1 = L._lmSpecCellPos(), at1 = p1 ? [p1.x, p1.y] : null;
@@ -10111,8 +10238,38 @@ groups.on() && (function followPassesToEater() {
         L.cells = L.cells.filter(c => c.id !== 21);
         delete L.indexedCells[21];
         put(L, { id: 21, nick: '', targetNick: 'K', color: '#0f0', x: 300, y: 200, size: 100 });
+        const rejectedSameName = L._lmSpecCellPos()?.x === 0;
+        const observed = Object.assign(actualK, { x: 300, y: 200 });
+        L.indexedCells[21] = observed;
+        L.cells = [observed];
         const p2 = L._lmSpecCellPos(), at2 = p2 ? [p2.x, p2.y, p2.id || 0] : null;
-        check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')', started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,0]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+        check('134 LM-B02 Watch killer: ignores same-name ghost and wrong reused id, waits at verified position & expires at 4s, exact id confirms (' + [started, waiting, provOk, expiredOk].join() + ')', unobservedRejected && rejectedSameName && started && waiting && provOk && expiredOk && JSON.stringify(at1) === '[0,0]' && JSON.stringify(at2) === '[300,200,21]', JSON.stringify([started, waiting, provOk, expiredOk, at1, at2]));
+    }
+    {
+        const L = Object.assign(mk(), { _lmKiller: null, isSpectateEnabled: true, sendSpectate() { return true; }, sendFreeSpectate() { return true; } });
+        const actual = put(L, { id: 21, nick: '', color: '#0f0', x: 200, y: 300, size: 200, _lmCanonId: 171 });
+        put(L, { id: 22, nick: '', color: '#0f0', x: 350, y: 400, size: 200 });
+        L._lmKiller = { nick: '', mass: 400, cellId: 21, cellRef: actual, canonId: 171, at: Date.now(), seq: 1, finalEat: true, coordRev: 0, x: 200, y: 300 };
+        const started = L._lmWatchKiller();
+        const p = L._lmSpecCellPos(), first = p?.x === 200 && p.y === 300 && p.id === 21;
+        actual.x = 240;
+        actual.y = 340;
+        actual.size = 95;
+        put(L, { id: 23, nick: '', color: '#0f0', x: 245, y: 345, size: 180 });
+        const moved = L._lmSpecCellPos(), exact = moved?.x === 240 && moved.y === 340;
+        actual.removed = true;
+        const impostor = put(L, { id: 21, nick: '', color: '#0f0', x: 8000, y: 9000, size: 95 });
+        L.ghostCells = [{ nick: '', x: 7000, y: 7000, mass: 100 }];
+        const lost = L._lmSpecCellPos(), held = lost?.x === 240 && lost.y === 340;
+        const twin = put(L, { id: 24, nick: '', color: '#0f0', x: 260, y: 360, size: 95, _lmCanonId: 171 });
+        const recovered = L._lmSpecCellPos(), canonical = recovered?.x === 260 && recovered.y === 360;
+        L._lmSpecCellEaten(impostor.id, impostor, twin);
+        const ended = L._lmSpecCell === null;
+        twin.removed = true;
+        L._lmKiller = { nick: '', mass: 400, cellId: 21, cellRef: actual, canonId: 171, at: Date.now(), seq: 1, finalEat: true, coordRev: 0, x: 200, y: 300 };
+        const restart = L._lmWatchKiller(), lostAtClick = L._lmSpecCellPos();
+        const clickHeld = restart && lostAtClick?.x === 200 && lostAtClick.y === 300;
+        check('Watch killer exact enemy: follows actual unnamed cell even after shrink, rejects identical-name split and reused raw ID, holds verified place instead of ghost, accepts canonical twin and stops on its eat', started && first && exact && held && canonical && ended && clickHeld, JSON.stringify({ started, first, exact, held, canonical, ended, clickHeld }));
     }
     /* #146 LM-B52 (pass 14a): Watch killer follows only when free spectate really started, on the connection
      * and death the killer is of (a menu callback that connected again leaves him) */
@@ -10126,7 +10283,7 @@ groups.on() && (function followPassesToEater() {
             const proto = new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'application', '$', 'return ({' + methods + '});')(() => false, () => -1, { info() { } }, () => '', win, () => 1, app, () => ({ is: () => true }));
             L = Object.assign(Object.create(proto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [], indexedCells: {}, ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null,
-                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now() },
+                isSpectateEnabled: true, _lmKiller: { nick: 'K', mass: 100, cellId: 21, at: Date.now(), server: true, cellRef: { id: 21 }, coordRev: 0, x: 0, y: 0 },
                 sendSpectate() { sends.push('1'); },
                 sendFreeSpectate() { sends.push('18@' + this._connectSeq); if (!freeOk)
                     return false; this.isFreeSpectate = true; return true; }
@@ -10159,7 +10316,7 @@ groups.on() && (function followPassesToEater() {
             curLm = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _connectSeq: 1, cells: [icRep], indexedCells: { 50: icOrig },
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server: true, cellRef: icOrig, coordRev: 0, x: 400, y: 400 },
                 sendSpectate() { return true; }, sendFreeSpectate() { this.isFreeSpectate = true; return true; }
             });
             const repWk = curLm._lmWatchKiller();
@@ -10168,7 +10325,7 @@ groups.on() && (function followPassesToEater() {
             const worldRefuse = Object.assign(Object.create(repProto), {
                 play: false, isFreeSpectate: false, _isWorldSpectating: true, _connectSeq: 1, cells: [], indexedCells: {},
                 ghostCells: [], viewXTrue: 0, viewYTrue: 0, _lmSpecCell: null, isSpectateEnabled: true,
-                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now() },
+                _lmKiller: { nick: 'K', mass: 100, cellId: 50, at: Date.now(), server: true, cellRef: icOrig, coordRev: 0, x: 400, y: 400 },
                 sendSpectate() { return false; }, sendFreeSpectate() { freeCalled++; return true; }
             });
             const wkWorldBlocked = worldRefuse._lmWatchKiller() === false && worldRefuse._lmSpecFree() === false && freeCalled === 0;
@@ -16678,6 +16835,19 @@ groups.on() && (function teamRelayTransports() {
         check('#245 camera skins: a teammate\'s camera is one muted stream element (no audio track) whose key his cells get only once frames come; our units never get it', FakePc.all.length === 1 && relayCfg && pc1.tr.map((t) => t.kind).join(',') === 'audio,video' && pc1.tr[0].sender.track === null &&
             !!el1 && el1.muted && el1.srcObject.tracks.length === 1 && el1.srcObject.tracks[0] === rBob && beforeFrames === null &&
             cam.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam.keyFor(unit) === null && cam.keyFor(mine) === null, JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam.keyFor(bob) }));
+        // A newly received element has not been adopted by draw() yet.
+        // The adapter must pause its unused preview too, then require a
+        // new frame on demand rather than presenting a frozen image.
+        skew += 3100;
+        fire(1000);
+        const unusedPaused = !!el1 && el1.paused && rBob.readyState === 'live';
+        const idleLookup = cam.keyFor(bob);
+        const resumedPreview = !!el1 && !el1.paused;
+        const noFrozenFrame = cam.keyFor(bob) === null;
+        if (el1)
+            for (const cb of el1.rvfc.splice(0))
+                cb();
+        check('#245 camera preview idle: never-drawn stream pauses after idle, resumes on demand, and requires a fresh frame without stopping its track', unusedPaused && idleLookup === null && resumedPreview && noFrozenFrame && cam.keyFor(bob) === key1, JSON.stringify({ unusedPaused, idleLookup, resumedPreview, noFrozenFrame }));
         const drawn = vsk.draw(key1, 'Bob', 0);
         const madeWithSrc = made.some((e) => e.tagName === 'VIDEO' && !!e.src);
         check('#245 camera skins: the video skin registry draws the stream element of the key (no element is made from a camera key as an address)', drawn === el1 && players[key1] === el1 && !madeWithSrc, JSON.stringify({ same: drawn === el1, madeWithSrc }));
@@ -17456,13 +17626,53 @@ groups.on() && (function teamRelayTransports() {
                 cb();
         }
         const labelBefore = !!labelKey && cam.keyFor(bob) === labelKey;
+        // An older oversized roster must not alter admission or end the
+        // current room; an older rename must not retire the valid peer.
+        ownerWs.recv(roster(camRev - 1, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Other']]));
+        ownerWs.recv(roster(camRev - 1, 'p9_99', eight.slice(0, 7).concat([['p9_99', 'Me2']])));
+        await flush();
+        const staleKept = !identityPc.closed && ownerWs.readyState === 1 && cam.keyFor(bob) === labelKey;
+        const peersBeforeRename = FakePc.all.length;
         ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Other']]));
         await flush();
         const renameRetired = cam.keyFor(bob) === null && cam.keyFor({ slot: 0, targetNick: 'Other' }) === null &&
-            !players[labelKey] && labelTrack.readyState === 'ended' && labelTrack.listenerCount() === 0;
+            !players[labelKey] && labelTrack.readyState === 'ended' && labelTrack.listenerCount() === 0 &&
+            identityPc.closed && cam.state().peers === 0;
         ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_81', 'Bob']]));
         await flush();
-        check('#245 camera identity: a roster rename retires its previous picture and does not restore it when the old label returns', labelBefore && renameRetired && cam.keyFor(bob) === null, JSON.stringify({ labelBefore, renameRetired, shown: cam.state().shown }));
+        const reverted = FakePc.all.length === peersBeforeRename && cam.state().peers === 0 && cam.keyFor(bob) === null;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_82', 'Bob']]));
+        await flush();
+        const newOccupancy = FakePc.all.length === peersBeforeRename + 1 && cam.state().peers === 1;
+        check('#245 camera identity: stale rosters preserve the peer, relabelling retires both media directions, reverting cannot revive it, a new membership is allowed', labelBefore && staleKept && renameRetired && reverted && newOccupancy, JSON.stringify({ labelBefore, staleKept, renameRetired, reverted, newOccupancy, shown: cam.state().shown }));
+        // Only video-capable peers belong in the dedicated camera mesh.
+        // An older roster entry without the capability and an explicit
+        // false must not create even an inactive audio-only connection.
+        const capabilityPc = FakePc.all[FakePc.all.length - 1];
+        const capabilityCount = FakePc.all.length;
+        const capabilityRoster = (video) => frame48(2, {
+            epoch: 'c1', revision: ++camRev, self: 'p1_80', active: true, phase: 'active', trusted: true,
+            peers: [
+                { id: 'p1_80', nick: 'Me2', mode: 'speak', video: true },
+                { id: 'p2_82', nick: 'Bob', mode: 'speak', video },
+                { id: 'p3_83', nick: 'Legacy', mode: 'speak' },
+                { id: 'p4_84', nick: 'AudioOnly', mode: 'speak', video: false }
+            ]
+        });
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const compatibleOnly = FakePc.all.length === capabilityCount && cam.state().peers === 1 && !capabilityPc.closed;
+        ownerWs.recv(capabilityRoster(false));
+        await flush();
+        const withdrawn = capabilityPc.closed && cam.state().peers === 0;
+        ownerWs.recv(frame48(4, { epoch: 'c1', peer: 'p2_82', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const noRevival = FakePc.all.length === capabilityCount && cam.state().peers === 0;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const restoredCapability = FakePc.all.length === capabilityCount + 1 && cam.state().peers === 1 &&
+            ownerWs.readyState === 1 && !cam.state().sending;
+        check('#245 camera admission: absent or false video capability opens no connection, withdrawal closes it, stale signalling cannot revive it, restored capability admits one peer', compatibleOnly && withdrawn && noRevival && restoredCapability, JSON.stringify({ compatibleOnly, withdrawn, noRevival, restoredCapability }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
@@ -21018,7 +21228,7 @@ groups.on() && (function elDeferredDeath() {
         c.spawn(13);
         c.runMs(2000);
         r['multibox'] = c.log.join();
-        const multibox = c.log.join() === death1 + ',autoResp,showMenu,relaySpawn@2,playerSpawned@2';
+        const multibox = c.log.join() === death1 + ',autoResp,showMenu:death-normal,relaySpawn@2,playerSpawned@2';
         /* the death reported twice (same life), respawn in the window, then the new life dies and waits out its window */
         const d = make();
         d.die();
@@ -22289,6 +22499,104 @@ groups.on() && (() => {
         prCtx['lmDeathScope'] = () => 'unit';
         delayed.fn();
         check('#186 / MB-R03 partial multibox death: immediate and delayed showSessionStats run for gameStats event while overlays/modal stay suppressed while P2 lives', immediateDispatched && prShown === 2 && overlayShows === 0, JSON.stringify({ prShown, overlayShows }));
+        // A real result card and the menu owner share only this death's pending menu.
+        const menuShows = [], menuHides = [];
+        Object.assign(mrCtx, {
+            $: (sel) => ({
+                stop() { return this; }, show() { menuShows.push(sel); }, fadeIn() { menuShows.push(sel); },
+                hide() { menuHides.push(sel); }, is() { return false; }
+            }),
+            lmSessionType: () => 'live', lmMbSteersLiving: () => false
+        });
+        mrCtx['document']['addEventListener'] = () => { };
+        mrCtx['defaultmapsettings']['gameOverStats'] = true;
+        vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mrCtx);
+        const menuApp = mrCtx['application'];
+        const mkCard = () => {
+            mrTimers.length = 0;
+            const modal = mkMrModal();
+            mrCtx['document']['createElement'] = () => ({ firstChild: modal, style: {}, textContent: '', id: '' });
+            mrConn.showSessionStats({ highestMass: 100, finalMass: 100 });
+            return modal;
+        };
+        const closeCard = (modal) => {
+            modal['closeEl'].click();
+            const cb = mrTimers.find(t => t.ms === 350 && !t.cleared);
+            if (cb)
+                cb.fn();
+        };
+        const resetMenu = () => {
+            const card = mrConn._lmGameOverCard;
+            if (card)
+                card.retire();
+            menuApp.hideMenu();
+            mrConn._lmLife++;
+            mrConn.play = false;
+            mrTimers.length = 0;
+            menuShows.length = 0;
+            menuHides.length = 0;
+        };
+        resetMenu();
+        menuApp.showMenu(300, 'death-normal');
+        const noEarlyMenu = menuShows.length === 0;
+        const firstCard = mkCard();
+        const held = menuApp._lmGameOverMenuPending() && menuShows.length === 0;
+        closeCard(firstCard);
+        const restored = !!firstCard['removed'] && menuShows.join() === '#overlays,#helloContainer' && !menuApp._lmGameOverMenuPending();
+        resetMenu();
+        const statsFirst = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        const firstHeld = menuApp._lmGameOverMenuPending() && menuShows.length === 0;
+        closeCard(statsFirst);
+        const firstRestored = menuShows.join() === '#overlays,#helloContainer';
+        resetMenu();
+        const standalone = mkCard();
+        closeCard(standalone);
+        const standaloneSilent = !!standalone['removed'] && menuShows.length === 0;
+        resetMenu();
+        menuApp.showMenu(300, 'death-normal');
+        const fallback = mrTimers.find(t => t.ms === 500);
+        fallback?.fn();
+        const missingStats = menuShows.join() === '#overlays,#helloContainer';
+        const lateCard = mkCard();
+        const lateHides = menuHides.includes('#helloContainer') && menuApp._lmGameOverMenuPending();
+        closeCard(lateCard);
+        const lateRestored = menuShows.join() === '#overlays,#helloContainer,#overlays,#helloContainer';
+        resetMenu();
+        const stale = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        stale['closeEl'].click();
+        const staleClose = mrTimers.find(t => t.ms === 350);
+        menuApp.hideMenu();
+        mrConn._lmLife++;
+        staleClose?.fn();
+        const staleSilent = menuShows.length === 0;
+        resetMenu();
+        const watch = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        mrConn._lmGameOverCard.dismiss();
+        mrTimers.find(t => t.ms === 350)?.fn();
+        const watchSilent = !!watch['removed'] && menuShows.length === 0;
+        resetMenu();
+        mrCtx['defaultmapsettings']['gameOverStats'] = false;
+        menuApp.showMenu(300, 'death-normal');
+        const disabled = menuShows.join() === '#overlays,#helloContainer';
+        resetMenu();
+        mrCtx['defaultmapsettings']['gameOverStats'] = true;
+        menuApp.showMenu(300, 'death-normal');
+        const otherSpawn = mrTimers.find(t => t.ms === 500);
+        mrCtx['lmMbLiving'] = () => 1;
+        otherSpawn?.fn();
+        const otherSilent = menuShows.length === 0 && !menuApp._lmGameOverMenuPending();
+        mrCtx['lmMbLiving'] = () => 0;
+        resetMenu();
+        const userCard = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        menuApp.showMenu(0, 'user');
+        const beforeClose = menuShows.length;
+        closeCard(userCard);
+        const explicitSilent = beforeClose > 0 && menuShows.length === beforeClose;
+        check('Game Over menu handoff: death-first and stats-first, missing and late stats, standalone X, stale close, Watch and disabled stats', noEarlyMenu && held && restored && firstHeld && firstRestored && standaloneSilent && missingStats && lateHides && lateRestored && staleSilent && watchSilent && disabled && otherSilent && explicitSilent, JSON.stringify({ noEarlyMenu, held, restored, firstHeld, firstRestored, standaloneSilent, missingStats, lateHides, lateRestored, staleSilent, watchSilent, disabled, otherSilent, explicitSilent }));
     }
 })();
 /* #146 regression tests for LM-B05..B07, B09, B12, B13, B18..B20, B26..B28 */
@@ -24643,7 +24951,7 @@ if (groups.on()) {
             tg: rdT('LMexpress/engine/core/app/app-targeting.js'),
             /* the PPv7 reader (readPpv7 through readMessage) and the leave 12 (readPlayerRemove) too: #228 TT-R06..R08 */
             ppv7: ['application/checkPlayerID', 'application/readMessage', 'application/updateTeamPlayerPosition', 'application/updateTeamPlayers',
-                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove', 'application/_lmTeamSendOf', 'application/_lmTeamSnapDrop'].map((s) => ppv7.symbol(s)).join(',\n'),
+                'application/readPpv7', 'application/_lmTeamRoom', 'application/readPlayerRemove', 'application/_lmTeamSendOf', 'application/_lmTeamSnapDrop', 'application/_lmVnrFor'].map((s) => ppv7.symbol(s)).join(',\n'),
             codec: rdT('LMexpress/engine/core/protocols/ppv7.js'),
             /* the real teammate entry (positionInitialized, setPosition's observation time _lmPosAt) */
             cell: sourceAst.symbols(rdT('LMexpress/engine/core/ui/gui-context-chat.js'), 'gui-context-chat.js').symbol('/minimapCell'),
@@ -24787,6 +25095,45 @@ if (groups.on()) {
             check('#228 Team Target: ' + name, false, e instanceof Error ? e.stack : String(e));
         }
     };
+    scen('Team Target: non-party mismatched/unknown map cannot select or retain target; matching rotation, Party, authoritative Legend World and Pause hold work', () => {
+        const s = make({ now: 700000 });
+        const app = s.app;
+        s.g['lmSessionType'] = () => 'live';
+        Object.assign(s.world, { bgpi: 0, vnr: 1 });
+        const a = s.mate(21, 'A', true, 200, 300, 500), b = s.mate(22, 'B', true, 300, 400, 600);
+        a.lbgpi = 0;
+        b.lbgpi = 1;
+        app.teamPlayers = [a, b];
+        app.setTarget(21);
+        const rejected = !app.targetID && !s.node('#target-hud').shown && !app._lmTargetable(a);
+        app.changeTarget();
+        const selected = app.targetID === 22 && s.node('#target-hud').shown && app._lmTargetArrowPt({ x: 0, y: 0 });
+        app.privateMiniMap = true;
+        b.lbgpi = 2;
+        const arrowGone = !app._lmTargetArrowPt({ x: 0, y: 0 });
+        app._lmTargetReapply();
+        const cleared = !app.targetID && !app.targeting && !s.world.targeting && !app.privateMiniMap && !s.node('#target-hud').shown && !app._lmTargetPos;
+        b.lbgpi = -1;
+        app.setTarget(22);
+        const unknown = !app.targetID;
+        app.gameMode = ':experimental';
+        app.setTarget(21);
+        const exp = !app.targetID;
+        app.gameMode = ':party';
+        app.setTarget(21);
+        const party = app.targetID === 21 && s.node('#target-hud').shown;
+        app.gameMode = ':ffa';
+        app.setPause(true);
+        const hold = s.world.targetX;
+        app._lmTargetHudSync();
+        const pause = !app.targetID && s.world.pause && s.world.targetX === hold;
+        app.setPause(false);
+        s.world['isLegendWorld'] = true;
+        app.setTarget(21);
+        const el = app.targetID === 21 && s.node('#target-hud').shown;
+        return { ok: rejected && selected && arrowGone && cleared && unknown && exp && party && pause && el,
+            info: JSON.stringify({ rejected, selected, arrowGone, cleared, unknown, exp, party, pause, el }) };
+    });
     scen('selecting a living teammate turns targeting on with its live data (distance from the controlled player, sector, combined mass)', () => {
         const { app, world, node, mate } = make();
         app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500), mate(12, 'B', false, 900, 900, 400)];
@@ -26559,6 +26906,87 @@ groups.on() && (() => {
         err = err || String(e);
     }
     check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')', !err && whileRuns === 0 && activated === 1, err);
+    let boostDropdownCalls = 0;
+    const lmBoost = ctx['legendmod'];
+    ctx['initBoostDropdown'] = (fromWallet) => { if (fromWallet === true)
+        boostDropdownCalls++; };
+    lmBoost.updateWalletInfo([
+        { type: 2, productId: 'xp_boost', amount: 1 },
+        { type: 2, productId: 'mass_boost', amount: 2 },
+        { type: 2, productId: 'xp_boost_2x', amount: 3 },
+        { type: 2, productId: 'mass_boost_3x', amount: 4 },
+    ]);
+    const callsAfterFour = boostDropdownCalls;
+    lmBoost.updateWalletInfo([{ type: 1, productId: 'gold', amount: 10 }]);
+    check('economy-handlers updateWalletInfo: multiple type-2 boost items refresh initBoostDropdown once, non-boost updates 0 times', callsAfterFour === 1 && boostDropdownCalls === 1, { callsAfterFour, boostDropdownCalls });
+    pending.push((async () => {
+        let htmlClears = 0;
+        let appendChildCalls = 0;
+        let fallbackAppendCalls = 0;
+        const appendedChildren = [];
+        const hostEl = {
+            appendChild(node) {
+                appendChildCalls++;
+                if (node && Array.isArray(node.children))
+                    appendedChildren.push(...node.children);
+            }
+        };
+        const skinJq = (sel) => ({
+            0: sel === '#player-skins' ? hostEl : undefined,
+            html() { htmlClears++; },
+            append(items) { fallbackAppendCalls++; if (Array.isArray(items))
+                appendedChildren.push(...items); }
+        });
+        const fakeDoc = {
+            createDocumentFragment() {
+                const frag = {
+                    children: [],
+                    appendChild(n) { this.children.push(n); }
+                };
+                return frag;
+            }
+        };
+        const usCtx = {
+            console: { log() { }, warn() { }, error() { } },
+            Object, Array, Promise, $: skinJq, document: fakeDoc,
+            legendmod: {}, application: {},
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        usCtx['window'] = usCtx;
+        vm.createContext(usCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-settings.js'), 'utf8'), usCtx);
+        const lmSkins = usCtx['legendmod'];
+        lmSkins.getImg = (url, productId, cb) => {
+            cb({ id: productId + ':' + url });
+        };
+        lmSkins.user = {
+            skins: {
+                a: { productId: 'skin_a', url: 'https://example.test/a.png' },
+                b: { productId: 'skin_b', url: 'https://example.test/b.png' },
+                dup: { productId: 'skin_a', url: 'https://example.test/a2.png' }
+            }
+        };
+        lmSkins.createSkinsHTML();
+        await Promise.resolve();
+        const afterFirstFlush = {
+            htmlClears,
+            appendChildCalls,
+            fallbackAppendCalls,
+            count: appendedChildren.length,
+            asyncDecode: appendedChildren.every((n) => n.decoding === 'async')
+        };
+        /* Stale generation invalidated synchronously before microtask flushes must not append */
+        lmSkins.createSkinsHTML();
+        lmSkins._skinsHtmlGen = (lmSkins._skinsHtmlGen || 0) + 1;
+        await Promise.resolve();
+        check('user-settings createSkinsHTML: batches async-decoded images into one DocumentFragment flush and cancels stale generations', afterFirstFlush.htmlClears === 1 &&
+            afterFirstFlush.appendChildCalls === 1 &&
+            afterFirstFlush.fallbackAppendCalls === 0 &&
+            afterFirstFlush.count === 2 &&
+            afterFirstFlush.asyncDecode &&
+            appendChildCalls === 1 &&
+            appendedChildren.length === 2, { afterFirstFlush, appendChildCalls, appendedCount: appendedChildren.length });
+    })());
 })();
 groups.done();
 testHelpers.finishPromise(Promise.all(pending).catch((e) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? e.stack : String(e))), () => {

@@ -59,6 +59,9 @@
     var TICK_MS = 1000;
     // A picture that has not changed for this long (the element playing) is stale: the ordinary skin until frames come.
     var STALE_MS = 2500;
+    // Match the existing video-skin idle grace, including sources which
+    // have not yet been adopted by that registry's draw path.
+    var PREVIEW_IDLE_MS = 3000;
     var KEEPALIVE_MS = 25000;
     var PONG_WAIT_MS = 10000;
     var CONNECT_TIMEOUT_MS = 10000;
@@ -113,6 +116,9 @@
     // MAX_HIDDEN (the oldest go first)
     var hidden = new Set();
     var blocked = new Set();
+    // A changed roster label withdraws the peer's original publication.
+    // Retire that transport for the rest of its current roster occupancy.
+    var retiredLabels = new Set();
     var hiddenRoom = '';
     var MAX_HIDDEN = 64;
     // CAM-R09: the mute/unmute/ended listeners of each received track, removed with it (by peer)
@@ -276,7 +282,12 @@
         isRelayOnly: relayOnly,
         // no sound of camera skins: every peer's audio element stays muted
         isBlockedNick: function () { return true; },
-        isPeerBlocked: function (info) { return !!info.nick && blocked.has(info.nick); },
+        // The camera-only mesh has no audio fallback. A peer without
+        // advertised video capability has no usable media in this room.
+        // Reuse the admission predicate for roster updates and retries.
+        isPeerBlocked: function (info) {
+            return info.video !== true || retiredLabels.has(info.id) || (!!info.nick && blocked.has(info.nick));
+        },
         onUpdate: onMeshUpdate,
         onError: function (msg) {
             if (starting)
@@ -318,7 +329,7 @@
         }
         catch (_) { }
         v.srcObject = new MediaStream([track]);
-        var cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0 };
+        var cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0, requestedAt: Date.now() };
         byKey.set(cam.key, cam);
         /* #253 ROOT-A14-10: lent to the video skins registry, the one writer of window.videoSkinPlayer */
         if (typeof window.lmVideoSkinLend === 'function')
@@ -389,7 +400,7 @@
         var t = cam.track, v = cam.video;
         if (cam.gone)
             return false;
-        if (v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) {
+        if (v.paused || v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) {
             cam.frameAt = 0;
             cam.lastTime = +v.currentTime || 0;
             return false;
@@ -435,6 +446,32 @@
         }
         if (p && typeof p.then === 'function')
             p.then(null, function () { });
+    }
+    // The shared video registry pauses drawn skins. Before a stream has
+    // ever been drawn (and in the standalone host), its element belongs
+    // solely to this adapter. Use the existing tick, not another timer.
+    // Pausing a preview does not stop the MediaStreamTrack or its RTP.
+    function idlePreview(cam, now) {
+        if (now < cam.requestedAt)
+            cam.requestedAt = now;
+        if (now - cam.requestedAt > PREVIEW_IDLE_MS && !cam.video.paused) {
+            cam.frameAt = 0;
+            cam.lastTime = +cam.video.currentTime || 0;
+            cam.ok = false;
+            try {
+                cam.video.pause();
+            }
+            catch (_) { }
+        }
+        cam.ok = camOk(cam, now);
+    }
+    function requestedCamera(cam) {
+        var now = Date.now();
+        cam.requestedAt = now;
+        cam.ok = camOk(cam, now);
+        if (!cam.ok)
+            wake(cam);
+        return cam.ok;
     }
     function setOwn(track) {
         if (own && track && own.track === track)
@@ -517,9 +554,9 @@
             }
         });
         byNick.clear();
-        cams.forEach(function (cam) { cam.ok = camOk(cam, now); byNick.set(cam.nick, cam); });
+        cams.forEach(function (cam) { idlePreview(cam, now); byNick.set(cam.nick, cam); });
         if (own)
-            own.ok = camOk(own, now);
+            idlePreview(own, now);
         api.live = !!own || byNick.size > 0;
     }
     function unwatch(peer) {
@@ -533,13 +570,27 @@
     function clearRemote() {
         trackOff.forEach(function (off) { off(); });
         trackOff.clear();
+        remoteTracks.forEach(function (publication) {
+            try {
+                publication.track.stop();
+            }
+            catch (_) { }
+        });
         remoteTracks.clear();
+        retiredLabels.clear();
     }
     function onVideo(peer, track) {
+        var previous = remoteTracks.get(peer);
         unwatch(peer);
+        if (previous && previous.track !== track) {
+            try {
+                previous.track.stop();
+            }
+            catch (_) { }
+        }
         if (track) {
             var nick = peerNick(peer);
-            if (!nick || !receiveWanted() || !joinedCurrent()) {
+            if (retiredLabels.has(peer) || !nick || !receiveWanted() || !joinedCurrent()) {
                 try {
                     track.stop();
                 }
@@ -703,6 +754,36 @@
         mesh.passphrase = CAMERA_SCOPE;
         mesh.joinVideoOnly();
     }
+    // Use only accepted roster membership, not game nicknames as proof of
+    // identity. A relabelled peer must establish a new membership before
+    // its camera can be used again. The existing peer-block policy closes
+    // both directions, including queued negotiation and retries.
+    function retireRelabelledPeers(next) {
+        var old = mesh.roster;
+        if (!old || old.epoch !== next.epoch || old.self !== next.self) {
+            retiredLabels.clear();
+            return;
+        }
+        var present = new Set();
+        for (var i = 0; i < next.peers.length; i++) {
+            var p = next.peers[i];
+            present.add(p.id);
+            if (p.id === next.self)
+                continue;
+            for (var j = 0; j < old.peers.length; j++) {
+                var before = old.peers[j];
+                if (before.id === p.id && before.nick !== p.nick) {
+                    retiredLabels.add(p.id);
+                    break;
+                }
+            }
+        }
+        // Keep only current, capped roster entries.
+        retiredLabels.forEach(function (id) {
+            if (!present.has(id))
+                retiredLabels.delete(id);
+        });
+    }
     function onFrame(buf) {
         if (buf.byteLength < 1)
             return;
@@ -720,11 +801,21 @@
         if (!ev)
             return;
         if (ev.kind === 'roster') {
+            var old = mesh.roster;
+            // Do not let a stale roster change admission or retire a peer
+            // before the mesh's own revision check.
+            if (ev.roster.phase !== 'off' && old && old.epoch === ev.roster.epoch &&
+                ev.roster.revision <= old.revision)
+                return;
             var r = ev.roster.phase === 'off' ? ev.roster : admitted(ev.roster);
             if (!r) {
                 giveUp(tr('lmx.cam.full', [MAX_PEERS]));
                 return;
             }
+            if (r.phase === 'off')
+                retiredLabels.clear();
+            else
+                retireRelabelledPeers(r);
             try {
                 mesh.applyRoster(r);
             }
@@ -1393,11 +1484,7 @@
                 return null;
             // CAM-R07: freshness is checked here, where the key is used (a few reads, no allocation), not only by the
             // periodic refresh: a stale, ended, muted or empty stream gives the ordinary skin at once
-            cam.ok = camOk(cam, Date.now());
-            if (cam.ok)
-                return cam.key;
-            wake(cam);
-            return null;
+            return requestedCamera(cam) ? cam.key : null;
         },
         // the host's drawing (legend-voice.user.js): the element of the own camera (nick null) or of the player with
         // that nick while it has fresh frames, else null (as keyFor)
@@ -1407,11 +1494,7 @@
             var cam = nick === null ? own : byNick.get(nick);
             if (!cam)
                 return null;
-            cam.ok = camOk(cam, Date.now());
-            if (cam.ok)
-                return cam.video;
-            wake(cam);
-            return null;
+            return requestedCamera(cam) ? cam.video : null;
         },
         isKey: function (key) {
             return typeof key === 'string' && key.indexOf(KEY_PREFIX) === 0;

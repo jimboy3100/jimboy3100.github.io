@@ -691,6 +691,16 @@
                     vec3 c = -q;
                     return n + 2.0 * cross(c, cross(c, n) + w * n);
                 }
+                // #252: broad asymmetric material-space bands. Luminance only;
+                // fade small beads to the original uniform surface without a texture.
+                vec3 lm3dPlainMaterial(vec3 albedo, vec3 p, float radiusPx) {
+                    if (radiusPx <= 10.0) return albedo;
+                    float detail = smoothstep(10.0, 28.0, radiusPx);
+                    float flow = sin(8.0 * p.x + 3.0 * p.z + 2.4 * p.y * p.z);
+                    float vein = sin(5.0 * p.y - 7.0 * p.z + 1.8 * flow);
+                    float tint = 0.65 * flow + 0.35 * vein;
+                    return albedo * sqrt(1.0 + 0.25 * detail * tint);
+                }
                 vec3 lm3dShade(vec3 albedo, vec3 n) {
                     const vec3 L = vec3(-0.3815, -0.5220, -0.7629);
                     const vec3 H = vec3(-0.2032, -0.2780, -0.9388);
@@ -1381,7 +1391,8 @@ ${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                     /* #222: the view normal of the ball, the turned skin coordinates and their
                      * gradients (uniform control flow, before any discard) */
                     vec3 lm3dN = lm3dNormal(v_localWorld / max(v_radius, 0.0001));
-                    vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
+                    vec3 lm3dMat = lm3dToMaterial(v_orient.xyz, lm3dN);
+                    vec2 lm3dUv = lm3dMat.xy * 0.5 + 0.5;
                     vec2 lm3dGx = dFdx(lm3dUv);
                     vec2 lm3dGy = dFdy(lm3dUv);
                     /* #252: device pixels per world unit (a virus's detail level) */
@@ -2067,7 +2078,10 @@ ${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball un
                         }
                     }
 
-${add(`                    if (v_orient.w > 0.5) outRgb = lm3dShade(outRgb, lm3dN);
+${add(`                    if (v_orient.w > 0.5) {
+                        if (v_skinLayer < 0.0) outRgb = lm3dPlainMaterial(outRgb, lm3dMat, v_radius * lm3dPxW);
+                        outRgb = lm3dShade(outRgb, lm3dN);
+                    }
 `)}                    fragColor =
                         vec4(
                             outRgb,

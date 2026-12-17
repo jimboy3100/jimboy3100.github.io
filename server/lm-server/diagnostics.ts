@@ -977,20 +977,49 @@ export function actionableLead(src: string, evidenceState: string, samples: read
       next: 'Reproduce the slow ' + measured.stage + ' boundary with the existing offline profiler/renderer fixture and compare competing stages.'
     };
     const stallKind = last ? String(last.ev['stallKind'] || '') : '';
-    const cbAge = last && typeof last.ev['callbackAgeMs'] === 'number' ? last.ev['callbackAgeMs'] : undefined;
-    const valAge = last && typeof last.ev['validPacketAgeMs'] === 'number' ? last.ev['validPacketAgeMs'] : undefined;
-    const rafGap = last && typeof last.ev['rafGapMaxMs'] === 'number' ? last.ev['rafGapMaxMs'] : undefined;
-    const rejDelta = last ? (Number(last.ev['packetRejectedDelta'] || 0) + Number(last.ev['worldRejectedDelta'] || 0) + Number(last.ev['packetAbortedDelta'] || 0)) : 0;
-    const detail = stallKind === 'packet-gap'
-      ? (cbAge !== undefined && cbAge < 150 && rejDelta === 0
-        ? ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while non-world socket callbacks arrived cleanly (callbackAgeMs=' + Math.round(cbAge) + ' ms, zero rejections; validPacketAgeMs=' + (valAge !== undefined ? Math.round(valAge) + ' ms' : 'unknown') + '); this points to a server/protocol world-update gap rather than a client freeze or rejected packet.'
-        : ' Rendering frames stayed regular (max RAF gap ' + (rafGap !== undefined ? Math.round(rafGap) + ' ms' : 'normal') + ') while no socket message callbacks arrived' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + '; this points to an upstream/transport packet gap rather than a client CPU freeze.')
-      : stallKind === 'packet-rejected'
-        ? ' Socket callbacks continued arriving' + (cbAge !== undefined ? ' (callbackAgeMs=' + Math.round(cbAge) + ' ms)' : '') + ' while valid world updates stalled' + (valAge !== undefined ? ' (validPacketAgeMs=' + Math.round(valAge) + ' ms)' : '') + '; check packet rejection/abort counters.'
-        : ' Elapsed wait (network/server gap, scheduling, or uninstrumented work) dominates observed client CPU work; named scopes' + (measured ? ' such as ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms)' : '') + ' are minor background work, not a demonstrated culprit.';
+    const metric = (key: string): number | undefined => {
+      const v = last?.ev[key];
+      return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+    };
+    const cbAge = metric('callbackAgeMs'), valAge = metric('validPacketAgeMs');
+    const rafGap = metric('rafGapMaxMs'), rafFrames = metric('rafFrames');
+    const rejectionDeltas = ['packetRejectedDelta', 'worldRejectedDelta', 'packetAbortedDelta'].map(metric);
+    const knownRejection = rejectionDeltas.some(n => n !== undefined && n > 0);
+    const zeroRejections = rejectionDeltas.every(n => n === 0);
+    const regularFrames = rafGap !== undefined && rafGap < 150 && rafFrames !== undefined && rafFrames >= 2;
+    const ageText = (n: number | undefined): string => n === undefined ? 'unknown' : Math.round(n) + ' ms';
+    let detail = '';
+    if (stallKind === 'packet-gap' || stallKind === 'packet-rejected') {
+      // The latest episode fields are representative, not necessarily the
+      // same occurrence as the retained freeze snapshot above.
+      detail = ' Latest episode: reported classification=' + stallKind +
+        '; callbackAgeMs=' + ageText(cbAge) + ', validPacketAgeMs=' + ageText(valAge) +
+        ', max RAF gap=' + ageText(rafGap) + ', RAF frames=' + (rafFrames ?? 'unknown') + '.';
+      if (knownRejection) {
+        detail += ' At least one rejection/abort counter increased; inspect rejected world updates before attributing the gap to the server.';
+      } else if (stallKind === 'packet-rejected') {
+        detail += ' Check rejection/abort counters; the classification alone does not establish a rejected packet.';
+      } else if (!regularFrames || cbAge === undefined) {
+        detail += ' Callback or frame evidence is missing or insufficient to distinguish a packet gap from a client stall.';
+      } else if (cbAge < 150) {
+        detail += zeroRejections
+          ? ' Regular RAF timing and recent socket callbacks with zero rejections in the recorded counters are consistent with a server/protocol world-update gap; the upstream cause is unverified.'
+          : ' Regular RAF timing and recent socket callbacks were recorded, but rejection/abort counters are incomplete. A world-update gap is possible; rejected packets cannot be ruled out.';
+      } else {
+        detail += ' Regular RAF timing with an old last socket callback is consistent with an upstream/transport packet gap; the upstream cause is unverified.';
+        if (!zeroRejections) detail += ' Rejection/abort counters are incomplete.';
+      }
+    } else {
+      detail = ' Named scopes' + (measured ? ' such as ' + measured.stage + ' (' + Math.round(measured.exclusiveMs) + ' ms)' : '') +
+        ' are measured contributors only, not a demonstrated culprit.';
+    }
+    const timing = 'Retained timing snapshot: ' + Math.round(measuredMs) + ' ms measured / ' +
+      Math.round(unattributedMs) + ' ms unattributed of ' + Math.round(stallMs) + ' ms; confidence=' + conf + '.';
     return {
       status: 'observed-boundary',
-      finding: 'Observed CPU work (' + Math.round(measuredMs) + ' ms) is smaller than the unexplained elapsed interval (' + Math.round(unattributedMs) + ' ms unattributed of ' + Math.round(stallMs) + ' ms; confidence=' + conf + ').' + detail,
+      finding: timing + (unattributedMs > measuredMs
+        ? ' The unexplained elapsed interval exceeds measured work.'
+        : ' The available timings do not establish which operation caused the stall.') + detail,
       next: 'Separate server/transport packet gaps (callbackAgeMs, rafGapMaxMs, rafFrames) from packet rejections and main-thread freezes before optimizing rendering scopes.'
     };
   }
@@ -2705,13 +2734,18 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const ctxKeys = Object.keys(ctxs);
     const stageRe = /(?:^|,)stage=((?:preload|modulepreload|stylesheet|script|img|audio|video|source|iframe|other)-(?:online|offline|unknown))(?:,|$)/;
     const byRe = /(?:^|,)by=([^,]+)(?:,|$)/;
-    const resourceStage = r.cls === 'resource' ? (stageRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => stageRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
-    const resourceBy = r.cls === 'resource' ? (byRe.exec(r.sample_ctx || '')?.[1] || ctxKeys.map(k => byRe.exec(k)?.[1] || '').find(Boolean) || '') : '';
-    const offlineHint = /-offline$/.test(resourceStage) ? ' Event recorded while navigator.onLine was false (client network offline), not proof of a missing server file.' : '';
+    /* #278: never attach another context's network/loader evidence to the retained sample.
+     * Keep the existing incident signature and show the bounded set of observed stages separately.
+     * Context counts are reports, not a count of individual resource failures. */
+    const resourceStage = r.cls === 'resource' ? stageRe.exec(r.sample_ctx || '')?.[1] || '' : '';
+    const resourceStages = r.cls === 'resource' ? Array.from(new Set([resourceStage, ...ctxKeys.map(k => stageRe.exec(k)?.[1] || '')].filter(Boolean))).sort() : [];
+    const resourceBy = r.cls === 'resource' ? byRe.exec(r.sample_ctx || '')?.[1] || '' : '';
+    const offlineHint = /-offline$/.test(resourceStage) ? ' First sample: navigator.onLine was false, not proof of a missing server file.' : '';
+    const mixedHint = resourceStages.length > 1 ? ' Multiple loader/network contexts were observed; inspect the retained contexts separately.' : !resourceStage && resourceStages.length ? ' Loader/network evidence exists in another retained context, not in the first sample.' : '';
     const resourceFinding = resourceAsset
-      ? (resourcePolicy === 'optional' ? 'An optional registered static resource failed to load (fallback/degraded path exists); this does not establish HTTP status or a gameplay defect.' + offlineHint
-        : resourcePolicy === 'recoverable' ? 'A recoverable registered vendor resource failed to load (boot guard retries recovery); this does not establish HTTP status or a gameplay defect.' + offlineHint
-        : 'A required registered static resource failed to load; this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
+      ? (resourcePolicy === 'optional' ? 'A registered static resource failed to load (optional in the current registry); this does not establish HTTP status, release-specific fallback or a gameplay defect.' + offlineHint
+        : resourcePolicy === 'recoverable' ? 'A registered vendor resource failed to load (recoverable in the current registry); this does not establish HTTP status, release-specific recovery or a gameplay defect.' + offlineHint
+        : 'A registered static resource failed to load (required in the current registry); this does not establish HTTP status or a gameplay defect until reproduced.' + offlineHint)
       : r.src === 'img'
         ? (resourceBy === 'host-first-party'
             ? 'A first-party <img> asset failed to load (' + (r.fn || 'img') + ', by=host-first-party)' + (resourceStage ? ' [' + resourceStage + ']' : '') + '.' + offlineHint
@@ -2732,7 +2766,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     } : null;
     const lead: ActionableLead = r.cls === 'resource' ? {
       status: 'observed-boundary',
-      finding: resourceFinding,
+      finding: resourceFinding + mixedHint,
       next: resourceAsset
         ? 'Inspect the registered ' + (resourcePolicy || 'static') + ' asset at the matching release and the observed loader stage.'
         : r.src === 'img'
@@ -2762,7 +2796,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       freezeSummary: metaInfo.freezeSummary, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
       settings: settingsSnap, configHash: metaInfo.configHash, configuration,
       metaBuild, metaContext, metaAt, reportSchema, serverSchemaVersion: SCHEMA_VERSION,
-      quality, differential, lead, resourceAsset, resourcePolicy, resourceStage,
+      quality, differential, lead, resourceAsset, resourcePolicy, resourceStage, resourceStages,
       expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
       /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
       producer: r.cls === 'code' ? PRODUCERS[r.src] || '' : '', ...evView,
@@ -3020,7 +3054,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       field('Module file:line:column (built .js)', moduleAt),
       field('TypeScript source', tsAt),
       field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn.split(':')[0] || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(v.resourceAsset ? NA : ctxOf('by') || NA) : ''),
-      ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset ? v.resourceAsset + (v.resourcePolicy ? ' (' + v.resourcePolicy + ')' : '') : NA)), field('Resource relation / browser network status', codeSafe(v.resourceStage || NA))] : []),
+      ...(r.cls === 'resource' ? [field('Registered static asset', codeSafe(v.resourceAsset ? v.resourceAsset + (v.resourcePolicy ? ' (' + v.resourcePolicy + ')' : '') : NA)), field('Resource relation / browser network status (first sample)', codeSafe(v.resourceStage || NA)), field('Observed resource stages (retained contexts)', codeSafe(v.resourceStages.join(', ') || NA)), field('Asset policy provenance', v.resourceAsset ? 'Current registry; verify policy at the reported release.' : NA)] : []),
       ...(/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(r.src)
         ? [field('Close code or category / attempt / next step', !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
           : codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)))]

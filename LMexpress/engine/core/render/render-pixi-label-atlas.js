@@ -1901,7 +1901,7 @@
                  * for every whole pixel (20->40 px: 7 textures per name instead of 21). */
                 /* Continuous geometry with automatic texture resolution; times the canvas pixel ratio (as drawTxt does). */
                 var _lmNickRaw = nickWorldFontSize * viewScale * (this.dpr || 1);
-                var nickFontSize = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125)))));
+                var nickFontSize = Math.min(256, Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(_lmNickRaw) / Math.log(1.125))))));
                 var nickFont = this._lmNickFont(fontWeight, nickFontSize, fontFamily);
                 var nickStrokeW = defaultmapsettings.namesStroke
                     ? ~~(nickFontSize * 0.1 * strokeScale) : 0;

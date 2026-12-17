@@ -448,6 +448,8 @@
                  * we can animate.
                  */
                 if (!victimID) {
+                    if ((this._playerCellIDSet?.has(victimRawID) || this.playerCellIDs?.includes(victimRawID)) &&
+                        this._lmKiller && !this._lmKiller.server) this._lmKiller.finalEat = false;
                     if (_lmLv) _lmLv.eat(this, eaterRawID, eaterID, victimRawID, undefined);
                     if (this._lmOwnForgetId) this._lmOwnForgetId(/** @type {CellId} */ ((victimRawID) as CellId));
                     continue;
@@ -575,25 +577,45 @@
             /* not when the eater is one of mine: own cell (ownership set of this packet) or my
              * multibox unit (its copy is stored under lmUnitCellId(id, unit number) with isPlayerCellMulti) */
             /* (a server report from this death, lmKiller, is kept: the last remove packet can come after it) */
-            if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && this.playerCells.indexOf(eaterID) === -1 &&
+            // A later own loss invalidates any earlier local final-eat candidate,
+            // even if this packet's eater is missing or is one of our own units.
+            if (_victimWasPlayer && this._lmKiller && !this._lmKiller.server) this._lmKiller.finalEat = false;
+            if (_victimWasPlayer && eaterID && !eaterID.removed && !eaterID.isFood && !eaterID.isEjected &&
+                !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && this.playerCells.indexOf(eaterID) === -1 &&
                 !(this._playerCellIDSet && this._playerCellIDSet.has(eaterRawID)) &&
+                !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(eaterID, eaterRawID)) &&
                 !(window.spects || []).some(function (s) { var c = s && s.player && legendmod.indexedCells[lmUnitCellId(eaterRawID, s.number)]; return !!(c && c.isPlayerCellMulti); }) &&
                 !(this._lmKiller && this._lmKiller.server && Date.now() - this._lmKiller.at < 3000)) {
-                this._lmKiller = { nick: String(eaterID.targetNick || ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now(),
-                    cellId: eaterID.isVirus ? undefined : eaterRawID, seq: _txSeq, coordRev: this._lmCoordRev || 0,
-                    x: eaterID.x, y: eaterID.y, canonId: eaterID._lmCanonId, accId: eaterID.accID || eaterID._garixAccountID || undefined };
+                // A protocol eat of the last known own piece is stronger evidence than a
+                // recap grouping by nick. Pending own ids mean it is not yet a confirmed end.
+                var finalEat = this.play && this.playerCells.length === 1 && this.playerCells[0] === victimID &&
+                    (!this.playerCellIDs || this.playerCellIDs.every(id => id === victimRawID)) &&
+                    (!this._playerCellIDSet || this._playerCellIDSet.size === 0 ||
+                        (this._playerCellIDSet.size === 1 && this._playerCellIDSet.has(victimRawID)));
+                this._lmKiller = { nick: String(eaterID.targetNick ?? eaterID.nick ?? ''), mass: ~~(eaterID.size * eaterID.size / 100), virus: !!eaterID.isVirus, at: Date.now(),
+                    cellId: eaterID.isVirus ? undefined : eaterRawID, seq: _txSeq, life: this._lmLife || 0, finalEat: !!finalEat, coordRev: this._lmCoordRev || 0,
+                    x: eaterID.x, y: eaterID.y, canonId: eaterID._lmCanonId, accId: eaterID.accID || eaterID._garixAccountID || undefined,
+                    cellRef: eaterID.isVirus ? undefined : eaterID };
             }
             /* Game Over may arrive before the eat packet. Enrich only the server's exact
              * eating cell, never a different eater with the same nickname. */
             var reportedKiller = this._lmKiller;
-            if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server &&
+            if (_victimWasPlayer && eaterID && reportedKiller && reportedKiller.server && !reportedKiller.cellRef &&
+                Date.now() >= reportedKiller.at && Date.now() - reportedKiller.at < 3000 &&
+                this.playerCells.length === 1 && this.playerCells[0] === victimID &&
+                (!this.playerCellIDs || this.playerCellIDs.every(id => id === victimRawID)) &&
+                (!this._playerCellIDSet || this._playerCellIDSet.size === 0 ||
+                    (this._playerCellIDSet.size === 1 && this._playerCellIDSet.has(victimRawID))) &&
                 reportedKiller.cellId === eaterRawID && reportedKiller.seq === _txSeq &&
+                (reportedKiller.life === undefined || reportedKiller.life === (this._lmLife || 0)) &&
                 reportedKiller.nick === (eaterID.targetNick ?? eaterID.nick ?? '') &&
+                !eaterID.removed && !(typeof lmMbOwnUnitCell === 'function' && lmMbOwnUnitCell(eaterID, eaterRawID)) &&
                 !eaterID.isPlayerCell && !eaterID.isPlayerCellMulti && !eaterID.isVirus && !eaterID.isFood && !eaterID.isEjected) {
                 reportedKiller.x = eaterID.x; reportedKiller.y = eaterID.y;
                 reportedKiller.coordRev = this._lmCoordRev || 0;
                 reportedKiller.canonId = eaterID._lmCanonId;
                 reportedKiller.accId = eaterID.accID || eaterID._garixAccountID || undefined;
+                reportedKiller.cellRef = eaterID;
             }
             /* my multibox unit ate my cell: a server lmKiller report right after would name that unit */
             if (_victimWasPlayer && eaterID && !eaterID.isPlayerCell && (eaterID.isPlayerCellMulti ||

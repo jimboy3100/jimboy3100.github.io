@@ -3197,6 +3197,15 @@
                 if (xFlipped && Number.isFinite(lbPt.x)) lbPt.x = legendmod.translateX(lbPt.x);
                 if (yFlipped && Number.isFinite(lbPt.y)) lbPt.y = legendmod.translateY(lbPt.y);
             }
+            // The death snapshot may be used after the map flips but before Watch
+            // killer is clicked. Reproject it in the same frame as the live follows.
+            var deathKiller = legendmod._lmKiller;
+            if (deathKiller && deathKiller.seq === (legendmod._connectSeq || 0) &&
+                deathKiller.coordRev === ((legendmod._lmCoordRev - 1) | 0)) {
+                if (xFlipped && typeof deathKiller.x === 'number' && Number.isFinite(deathKiller.x)) deathKiller.x = legendmod.translateX(deathKiller.x);
+                if (yFlipped && typeof deathKiller.y === 'number' && Number.isFinite(deathKiller.y)) deathKiller.y = legendmod.translateY(deathKiller.y);
+                deathKiller.coordRev = legendmod._lmCoordRev;
+            }
             var specCur: LmSpecCellRecord | null | undefined = legendmod._lmSpecCell;
             while (specCur) {
                 if (xFlipped && Number.isFinite(specCur.x)) specCur.x = legendmod.translateX(specCur.x);

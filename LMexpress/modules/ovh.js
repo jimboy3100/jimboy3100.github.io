@@ -63,7 +63,10 @@
         var lm = game();
         if (!lm || !lm.integrity || !lm.ws)
             return '';
-        return String(lm.ws).replace(/^(wss:\/\/[^/?#]+?):443(?=[/?#]|$)/i, '$1').replace(/^(ws:\/\/[^/?#]+?):80(?=[/?#]|$)/i, '$1');
+        return canonicalRoom(String(lm.ws));
+    }
+    function canonicalRoom(address) {
+        return address.replace(/^(wss:\/\/[^/?#]+?):443(?=[/?#]|$)/i, '$1').replace(/^(ws:\/\/[^/?#]+?):80(?=[/?#]|$)/i, '$1');
     }
     function nick() {
         var n = root.ogarcopythelb && root.ogarcopythelb.nick;
@@ -127,6 +130,7 @@
         S.sid = '';
         S.joined = '';
         S.echo.clear();
+        S.lastOwn.length = 0;
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try {
@@ -182,6 +186,7 @@
             S.sid = '';
             S.joined = '';
             S.echo.clear();
+            S.lastOwn.length = 0;
             dropMembers();
             if (S.tick)
                 scheduleRetry();
@@ -399,6 +404,12 @@
         if (!d || typeof d !== 'object')
             return;
         var o = d;
+        if (typeof o['srv'] === 'string' && o['srv'] && canonicalRoom(o['srv']) !== S.joined)
+            return;
+        if (root.defaultmapsettings?.disableChat) {
+            S.lastOwn.length = 0;
+            return;
+        }
         var name = text(o['name'], 40), line = text(o['text'], CHAT_MAX), c = typeof o['color'] === 'string' && HEX.test(o['color']) ? o['color'] : '';
         if (name && c) {
             S.colors.set(name, c);
@@ -413,11 +424,11 @@
         if (!line)
             return;
         var now = Date.now(), isOwn = false;
-        while (S.lastOwn.length && now - S.lastOwn[0].t >= 4000)
+        while (S.lastOwn.length && (now < S.lastOwn[0].t || now - S.lastOwn[0].t >= 4000))
             S.lastOwn.shift();
         for (var oi = 0; oi < S.lastOwn.length; oi++) {
             var own = S.lastOwn[oi];
-            if (own.text === line && own.nick === name) {
+            if (own.text === line && own.nick === name && !Array.from(S.members.values()).some(m => m.nick === name && !S.echo.has(m.id))) {
                 S.lastOwn.splice(oi, 1);
                 if (own.drop)
                     return; /* our own, already shown by the relay or opcode 99 */
@@ -430,14 +441,34 @@
             return;
         /* the chat box takes a nick of up to 15 characters without ": " in it */
         var shown = Array.from(name.replace(/: /g, ' ')).slice(0, NICK_MAX).join('') || 'Unnamed';
-        var plId;
+        var plId, peer = 0;
         if (isOwn) {
             plId = a.playerID;
         }
         else {
             plId = KEY + name;
-            S.members.forEach(function (m) { if (m.nick === name)
-                plId = KEY + m.id; });
+            var matches = Array.from(S.members.values()).filter(m => m.nick === name);
+            if (matches.length === 1) {
+                var m = matches[0];
+                plId = KEY + m.id;
+                // OVH has no shared id. Only pair a likely copy when its
+                // unique, fresh, verified position AND mass corroborate the
+                // unique relay row. A nick or a held twin claim is not enough.
+                // The roster sync may not yet have removed this very member's
+                // adapter row. It is not a second candidate; all other
+                // namesakes still make the association ambiguous.
+                var rows = (a.teamPlayers || []).filter(r => r.nick === name && r.id !== plId), f = frames();
+                var r = rows.length === 1 ? rows[0] : null;
+                if (S.joined === room() && r && typeof r.id === 'number' && r.id !== a.playerID && !S.echo.has(m.id) && r.alive && r.positionInitialized !== false && !r._lmNoDot &&
+                    typeof r.updateTime === 'number' && now >= r.updateTime && now - r.updateTime < STALE_MS &&
+                    m.alive && m.hasPos && now >= m.t && now - m.t < STALE_MS &&
+                    f && f.verified(m) && !m.massUnknown && m.mass > 0 && r.mass > 0 &&
+                    Math.abs(m.mass - r.mass) <= Math.max(10, r.mass * 0.15)) {
+                    f.toLocal(m, m.x, m.y, xy);
+                    if (Math.hypot(r.x - xy[0], r.y - xy[1]) <= 300)
+                        peer = r.id;
+                }
+            }
             if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
                 return;
             /* muted by nick too: an Agarbot.ovh player gets a new id on every connect */
@@ -446,7 +477,7 @@
         }
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try {
-            a.displayChatMessage(time, 101, plId, shown + ': ' + line);
+            a.displayChatMessage(time, 101, plId, shown + ': ' + line, null, null, false, isOwn, 4, peer);
         }
         catch (e) { }
     }

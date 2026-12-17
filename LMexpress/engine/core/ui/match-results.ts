@@ -60,7 +60,8 @@
 
                 function invalidate() { ++revision; }
                 var retired: Array<() => void> = [];
-                function retire() {
+                function retire(restoreMenu = false) {
+                    var reopen = restoreMenu && isCurrent();
                     invalidate();
                     phase = 'retired';
                     if (conn._lmGameOverCard === control) conn._lmGameOverCard = null;
@@ -70,6 +71,8 @@
                     var fns = retired;
                     retired = [];
                     for (var ri = 0; ri < fns.length; ri++) { try { fns[ri]!(); } catch (eR) { } }
+                    var app = window.application;
+                    if (app && typeof app._lmGameOverMenuRelease === 'function') app._lmGameOverMenuRelease(control, reopen);
                 }
                 /* #270 RESP-11: run with the card's retire (at once when it is retired already) */
                 function onRetire(fn: () => void) {
@@ -85,7 +88,7 @@
                  * over (a respawn, a reconnect or a Quick Respawn while it was shown) goes at once: its ✕ did
                  * nothing and it stayed on the screen for good. A fade that started ends with the card gone,
                  * whatever came meanwhile (a life that changed kept the faded card over the page, taking taps). */
-                function dismiss() {
+                function dismiss(restoreMenu = false) {
                     var el = card;
                     if (!el || phase === 'fading' || phase === 'retired') return;
                     if (!isCurrent()) { retire(); return; }
@@ -95,7 +98,7 @@
                     el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
                     setTimeout(function () {
                         if (revision !== token || phase !== 'fading') return;
-                        retire();
+                        retire(restoreMenu);
                     }, 350);
                 }
                 function interact() {
@@ -208,14 +211,17 @@
                 { icon: '🦠', k: 'virusesEaten', label: _lmTH('virusesEaten', ''),    value: (u.virusesEaten || 0).toLocaleString() }
             ];
 
-            /* who ate me, when known (lmKillerShown: the death recap's rule while it records eats) */
+            /* who ate me, only when confirmed by the death evidence */
             var _lmK = this._lmKiller, _lmKS = lmKillerShown();
             if (_lmKS) {
                 var _lmKName = _lmKS.virus ? _lmTH('game2.virus', '') : (_lmKS.nick ? application.escapeHTML(_lmKS.nick) : _lmTH('game2.unnamedCell', ''));
                 stats.unshift({ icon: '\ud83d\udde1\ufe0f', k: 'eatenBy', label: _lmTH('eatenBy', ''), value: _lmKName + (_lmKS.virus || _lmKS.mass == null ? '' : ' (' + fmtMass(_lmKS.mass) + ')'), accent: true });
             }
-            /* "Watch killer": only when the server sent the eating cell's id (lmKiller field 5) */
-            var _lmKWatch = _lmK && _lmK.server && _lmKS && _lmKS.nick === _lmK.nick && !_lmKS.virus && Date.now() - _lmK.at < 15000 && _lmK.cellId && !_lmK.virus;
+            /* Both protocols can provide the exact eating cell. The shared display
+             * rule grants an id only for the actual final eat or a server report. */
+            var _lmKWatch = _lmK && _lmKS && _lmK.cellId && _lmKS.cellId === _lmK.cellId &&
+                _lmKS.nick === _lmK.nick && !_lmKS.virus && !_lmK.virus &&
+                Date.now() >= _lmK.at && Date.now() - _lmK.at < 15000;
             /* the mass graph of the life that just ended, when it has enough points */
             var _lmGraph = window.application && application._lmMassHist && application._lmMassHist.length >= 3 ? application._lmMassHist.slice() : null;
             /* Build HTML */
@@ -270,7 +276,7 @@
 
             /* Dismiss helper */
             function dismissGameOver() {
-                goControl.dismiss();
+                goControl.dismiss(true);
             }
 
             /* Inject keyframes if not yet */
@@ -313,6 +319,7 @@
                 goControl.retire();
                 return;
             }
+            if (goApp && typeof goApp._lmGameOverMenuHold === 'function') goApp._lmGameOverMenuHold(goControl);
             /* Death recap (LMexpress/modules/deathrecap.js): the last 20 s beside the card */
             try { if (window.LMDeathRecap) LMDeathRecap.card(modal, { mc: mc, pc: pc, pc2: pc2, tc: tc, tc2: tc2 }); } catch (e) { }
             if (!goControl.canBuild()) {
@@ -394,7 +401,7 @@
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });
             var watchBtn = document.getElementById('lm-go-watch'), _lmGoWatchSelf = this;
-            if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent() || _lmGoWatchSelf._lmKiller !== _lmK) return; if (_lmGoWatchSelf._lmWatchKiller()) dismissGameOver(); });
+            if (watchBtn) watchBtn.addEventListener('click', function (e) { e.stopPropagation(); if (!goControl.isCurrent() || _lmGoWatchSelf._lmKiller !== _lmK) return; if (_lmGoWatchSelf._lmWatchKiller()) goControl.dismiss(); });
             /* One action: share the image natively, or save it where file sharing is unavailable.
              * If the card cannot be rendered, copy the text instead. No extra menu or social-site popup. */
             var shareBtn: LmShareBtn | null = document.getElementById('lm-go-share');
