@@ -1480,13 +1480,37 @@ window._lmPurchaseFailToast = function (what, reason) {
 /* Last 30 uncaught errors, kept in memory only for "Copy debug info" (Settings tab). */
 window._lmRecentErrors = window._lmRecentErrors || [];
 window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped: 0 };
-(function () {
-    function keep(msg) {
-        var list = window._lmRecentErrors;
-        list.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg).slice(0, 300));
-        if (list.length > 30)
-            list.shift();
+function lmKeepRecentError(msg, at) {
+    var list = window._lmRecentErrors;
+    if (!Array.isArray(list))
+        return;
+    var ts = typeof at === 'number' && isFinite(at) ? at : Date.now();
+    var stamp = typeof Date === 'function' ? new Date(ts).toISOString().slice(11, 19) : '00:00:00';
+    list.push(stamp + ' ' + String(msg).slice(0, 300));
+    if (list.length > 30)
+        list.shift();
+}
+function lmRecordResourceError(file, tag, rel, at, online) {
+    var ts = typeof at === 'number' && isFinite(at) ? at : Date.now();
+    lmKeepRecentError(file ? 'failed to load ' + file : 'error', ts);
+    try {
+        lmNoteErrorGroup('resource', '', file, 0, '', tag, ts, lmDiagResourceStage(rel, online));
     }
+    catch (e) { }
+}
+function lmDrainEarlyResources() {
+    var early = window._lmEarlyResources;
+    if (!Array.isArray(early) || !early.length)
+        return;
+    window._lmEarlyResources = [];
+    for (var i = 0; i < early.length; i++) {
+        var item = early[i];
+        if (item && typeof item.file === 'string' && item.file) {
+            lmRecordResourceError(item.file, item.tag, item.rel, item.at, item.online);
+        }
+    }
+}
+(function () {
     /* the grouping must never throw out of an error handler */
     function group(kind, msg, file, line, stack, tag, by, errObj) {
         try {
@@ -1500,22 +1524,24 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
         var where = e.filename ? ' @' + String(e.filename).split('/').slice(3).join('/') + ':' + e.lineno : '';
         /* a resource error's target: the script or image that failed (the event has no message) */
         var target = e.target && e.target !== window ? (e.target) : null;
-        keep((e.message || (target && target.src ? 'failed to load ' + target.src : 'error')) + where);
         var err = e.error;
         /* the failed file's address only for its kind (lmResourceCategory): it is never kept */
         if (!e.message && target && target.tagName) {
             var file = target.src || target.href || '';
             var rel = target.tagName.toLowerCase() === 'link' ? target.rel : target.tagName.toLowerCase();
-            group('resource', '', file, 0, '', target.tagName, lmDiagResourceStage(rel));
+            lmRecordResourceError(file, target.tagName, rel);
         }
-        else
+        else {
+            lmKeepRecentError((e.message || (target && target.src ? 'failed to load ' + target.src : 'error')) + where);
             group('error', e.message, e.filename, e.lineno, err && err.stack, '', undefined, err);
+        }
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
         var r = e && e.reason; /* an Error or any other value (its message: undefined) */
-        keep('unhandled promise: ' + (r && (r.message || r)));
+        lmKeepRecentError('unhandled promise: ' + (r && (r.message || r)));
         group('rejection', r && typeof r === 'object' ? r.message : r, '', 0, r && typeof r === 'object' ? r.stack : '', '', undefined, r);
     });
+    window._lmErrorListenerReady = true;
 })();
 /* #254 BGI-02/03: the same errors grouped, in memory only (nothing is sent from here). One group per
  * signature: kind, origin class, source file, the top first-party function and the message with every
@@ -1931,10 +1957,12 @@ function lmDiagResourceAsset(file) {
     }
     return '';
 }
-function lmDiagResourceStage(rel) {
+function lmDiagResourceStage(rel, onlineOverride) {
     var r = String(rel || '').toLowerCase();
     var stage = /^(preload|modulepreload|stylesheet|script|img|audio|video|source|iframe)$/.test(r) ? r : 'other';
-    var online = typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean' ? 'unknown' : navigator.onLine ? 'online' : 'offline';
+    var online = typeof onlineOverride === 'boolean'
+        ? (onlineOverride ? 'online' : 'offline')
+        : (typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean' ? 'unknown' : navigator.onLine ? 'online' : 'offline');
     return stage + '-' + online;
 }
 /* #264 DCE-02: the kind of a file that did not load, as a fixed word: a first-party file by its folder or type, any
@@ -5254,4 +5282,5 @@ window.lmCopyDebugInfo = lmCopyDebugInfo;
  * 1e9 did not come back with % 1e9 (its copies were never matched, so the cell
  * was drawn twice) and could collide with another cell's id.
  */
+lmDrainEarlyResources();
 window._lmCore_private_rooms = true;

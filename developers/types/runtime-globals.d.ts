@@ -112,6 +112,10 @@ interface Window {
     _lmBootHide?: () => void;
     /* ok false: the recovery failed, a failure waiting for it stands (lib-guard.js vendor downloads) */
     _lmBootRecover?: (srcPath: string, ok?: boolean) => boolean;
+    /* #278: early resource error queue buffered by boot-screen before private-rooms registers */
+    _lmEarlyResources?: LmEarlyResourceError[];
+    /* rooms/private-rooms.js: set once window's global error listener is active */
+    _lmErrorListenerReady?: boolean;
     /* modules/boot/inline/analytics-compat.js: the no-op ga() of the pages (Universal Analytics removed) */
     ga?: (...args: unknown[]) => unknown;
     /* engine/core/agar-config/agar-identity.js: the one official account ID normalisation */
@@ -237,6 +241,13 @@ type LmBootStage = 'loading' | 'initializing' | 'ready' | 'failed' | 'stalled';
 interface LmBootRecovery {
     path: string;
     originalFailure: 'pending' | 'error';
+}
+interface LmEarlyResourceError {
+    file: string;
+    tag: string;
+    rel: string;
+    at: number;
+    online: boolean | undefined;
 }
 interface LmBootStatus {
     stage: LmBootStage;

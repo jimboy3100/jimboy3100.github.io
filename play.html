@@ -536,6 +536,35 @@ var _lmBootMessages = {
         }
         showProgress(cur);
     };
+    var onEarlyResource = function (e) {
+        if (w._lmErrorListenerReady) {
+            document.removeEventListener('error', onEarlyResource, true);
+            return;
+        }
+        var ev = e;
+        if (!ev || ev.message)
+            return;
+        var t = ev.target;
+        if (!t || t === w || typeof t.tagName !== 'string')
+            return;
+        var file = typeof t.src === 'string' ? t.src : typeof t.href === 'string' ? t.href : '';
+        if (!file)
+            return;
+        var list = w._lmEarlyResources || (w._lmEarlyResources = []);
+        if (list.length >= 64)
+            return;
+        var low = t.tagName.toLowerCase();
+        var rel = low === 'link' && typeof t.rel === 'string' ? t.rel : low;
+        list.push({
+            file: file,
+            tag: t.tagName,
+            rel: rel,
+            at: Date.now(),
+            online: typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : undefined
+        });
+    };
+    if (!w._lmErrorListenerReady)
+        document.addEventListener('error', onEarlyResource, true);
     window.addEventListener('error', onExecutionError);
     document.addEventListener('load', onLoad, true);
     document.addEventListener('error', onLoad, true);

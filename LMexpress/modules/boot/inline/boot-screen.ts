@@ -19,6 +19,8 @@
         lmT?: (key: string, vars?: unknown) => string;
         _lmEngineBootReady?: boolean;
         _lmRunnerAbort?: (() => void) | null;
+        _lmErrorListenerReady?: boolean;
+        _lmEarlyResources?: Array<{ file: string; tag: string; rel: string; at: number; online: boolean | undefined }>;
     }
     const w = window as Window & BootScreenRuntime;
     // Keep the structural check compatible with existing VM fixtures
@@ -367,6 +369,30 @@
         }
         showProgress(cur);
     };
+    var onEarlyResource = function (e: Event): void {
+        if (w._lmErrorListenerReady) {
+            document.removeEventListener('error', onEarlyResource, true);
+            return;
+        }
+        var ev = e as Event & { message?: unknown };
+        if (!ev || ev.message) return;
+        var t = ev.target as (Element & { src?: unknown; href?: unknown; rel?: unknown; tagName?: unknown }) | null;
+        if (!t || t === (w as unknown) || typeof t.tagName !== 'string') return;
+        var file = typeof t.src === 'string' ? t.src : typeof t.href === 'string' ? t.href : '';
+        if (!file) return;
+        var list = w._lmEarlyResources || (w._lmEarlyResources = []);
+        if (list.length >= 64) return;
+        var low = t.tagName.toLowerCase();
+        var rel = low === 'link' && typeof t.rel === 'string' ? t.rel : low;
+        list.push({
+            file: file,
+            tag: t.tagName,
+            rel: rel,
+            at: Date.now(),
+            online: typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean' ? navigator.onLine : undefined
+        });
+    };
+    if (!w._lmErrorListenerReady) document.addEventListener('error', onEarlyResource, true);
     window.addEventListener('error', onExecutionError);
     document.addEventListener('load', onLoad, true);
     document.addEventListener('error', onLoad, true);

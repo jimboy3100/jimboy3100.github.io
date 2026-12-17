@@ -1065,6 +1065,76 @@ async function senderChecks(mod, DatabaseSync) {
     catch (err) {
         check('#278 registered resource identity', false, String(err));
     }
+    /* #278 early-startup resource capture: pre-private-rooms failures are buffered by boot-screen and drained into Bug Intelligence. */
+    try {
+        const docListeners = {};
+        let bootOnline = false;
+        const navEarly = { get language() { return 'en-US'; }, get onLine() { return bootOnline; } };
+        const makeRow = () => ({ dataset: { state: '' }, style: {}, textContent: '', title: '' });
+        const bootEl = {
+            id: 'lm-boot', innerHTML: '', dir: '',
+            style: { setProperty() { } },
+            parentNode: { removeChild() { } }, contains: () => false,
+            querySelector: () => makeRow()
+        };
+        const earlyCtx = {
+            URL, Math, JSON, String, Number, Array, Object, Date,
+            navigator: navEarly,
+            location: { href: 'https://www.legendmod.ml/play.html' },
+            localStorage: { getItem: () => null, setItem() { } },
+            sessionStorage: { setItem() { }, removeItem() { } },
+            performance: { now: () => 0 },
+            setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, clearTimeout() { },
+            addEventListener() { }, removeEventListener() { },
+            document: {
+                scripts: [],
+                documentElement: { appendChild() { } },
+                createElement: () => bootEl,
+                getElementById: () => null,
+                addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+                removeEventListener(t, fn) { if (docListeners[t])
+                    docListeners[t] = docListeners[t].filter((f) => f !== fn); }
+            }
+        };
+        earlyCtx['window'] = earlyCtx;
+        vm.createContext(earlyCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/boot-loading-text.js'), 'utf8'), earlyCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/boot-screen.js'), 'utf8'), earlyCtx);
+        const fireErr = (ev) => { (docListeners['error'] || []).slice().forEach((fn) => fn(ev)); };
+        /* Offline preload & script failures before private-rooms loads, then online stylesheet failure. */
+        fireErr({ type: 'error', target: { tagName: 'LINK', rel: 'preload', href: 'https://www.legendmod.ml/LMexpress/modules/ui/menu.js' } });
+        fireErr({ type: 'error', target: { tagName: 'SCRIPT', src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js' } });
+        bootOnline = true;
+        fireErr({ type: 'error', target: { tagName: 'LINK', rel: 'stylesheet', href: 'https://www.legendmod.ml/LMexpress/assets/css/theme.css' } });
+        /* Bounded early queue: >64 pre-init events stay capped at 64. */
+        for (let bi = 0; bi < 70; bi++)
+            fireErr({ type: 'error', target: { tagName: 'IMG', src: 'https://www.legendmod.ml/LMexpress/skins/b' + bi + '.png' } });
+        const bufferedCount = Array.isArray(earlyCtx['_lmEarlyResources']) ? earlyCtx['_lmEarlyResources'].length : -1;
+        /* Simulate private-rooms init registering listener + draining buffered early resources. */
+        const dc = senderContext();
+        dc.run('lmDiagSetEnabled(true); window._lmRecentErrors = [];');
+        dc.run(['LM_FIRST_PARTY_HOSTS', 'lmResourceCategory', 'lmDiagHostClass', 'lmDiagResourceAsset', 'lmDiagResourceStage', 'lmKeepRecentError', 'lmRecordResourceError', 'lmDrainEarlyResources']
+            .map((s) => sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js').symbol(s)).join('\n'));
+        dc.run('window._lmEarlyResources = ' + JSON.stringify(earlyCtx['_lmEarlyResources'] || []) + '; lmDrainEarlyResources(); window._lmErrorListenerReady = true;');
+        /* Post-ready error fires on earlyCtx listener: listener removes itself and appends nothing further. */
+        earlyCtx['_lmErrorListenerReady'] = true;
+        const earlyBeforePost = docListeners['error'] ? docListeners['error'].length : 0;
+        fireErr({ type: 'error', target: { tagName: 'IMG', src: 'https://www.legendmod.ml/LMexpress/skins/after.png' } });
+        const earlyAfterPost = docListeners['error'] ? docListeners['error'].length : 0;
+        const wireEarly = JSON.parse(dc.run('lmDiagBuild()').body);
+        const earlyMenu = wireEarly.incidents.find((x) => x.kind === 'resource' && String(x.ctx || '').includes('by=asset-menu'));
+        const earlyCore1 = wireEarly.incidents.find((x) => x.kind === 'resource' && String(x.ctx || '').includes('by=asset-core-01'));
+        const earlyStyle = wireEarly.incidents.find((x) => x.kind === 'resource' && x.src === 'link' && x.why === 'style');
+        const recentLen = Number(dc.run('window._lmRecentErrors.length'));
+        check('#278 early-startup resource errors before private-rooms loads are captured with network state, drained cleanly, bounded at 64, and stop after ready', bufferedCount === 64 && !!earlyMenu && String(earlyMenu.ctx || '').includes('stage=preload-offline') &&
+            !!earlyCore1 && String(earlyCore1.ctx || '').includes('stage=script-offline') &&
+            !!earlyStyle && String(earlyStyle.ctx || '').includes('stage=stylesheet-online') &&
+            recentLen === 30 && earlyAfterPost === earlyBeforePost - 1 &&
+            !wireEarly.incidents.some((x) => x.kind === 'error' && x.src === 'after'), JSON.stringify({ bufferedCount, earlyMenu, earlyCore1, earlyStyle, recentLen, earlyBeforePost, earlyAfterPost }));
+    }
+    catch (err) {
+        check('#278 early-startup resource capture', false, String(err));
+    }
     /* #264 DCE-02/04 (owner 2026-12-15: "the file, the method and everything needed for truly fixing it"): the context of
      * the first occurrence (mode, state, visibility, a failed file's producer, a relay's attempt and next step), the
      * column, up to 5 frames; strict on the server; and the GitHub body carries all of it with links pinned to the
