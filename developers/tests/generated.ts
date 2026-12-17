@@ -25,6 +25,7 @@ import path = require('path');
 import vm = require('node:vm');
 import generatedPlan = require('./lib/generated-plan');
 import inlineOwner = require('./lib/inline-owner');
+import nodeRun = require('./lib/node-run');
 
 interface MirrorPair {
     from: string;
@@ -179,6 +180,12 @@ check('native TS manifest and registry agree', nativeEntries.length === (hasNati
 /* without a merge base the changed list leaves out the branch commits: run every generator instead */
 const observed = all ? null : changedFiles(ROOT, base);
 const changed = observed && !observed.fallback ? observed : null;
+/* Synthetic checker tests exercise the tools, not game code. Run them on
+ * changes to the checker, its configuration/toolchain or this test, and
+ * always on a full release check. Actual generated-file checks still run. */
+const checkerFixtures = changed === null || changed.some(p =>
+    /^(?:developers\/tools\/|developers\/tests\/(?:generated\.[cm]?[jt]s|lib\/)|developers\/tsconfig|developers\/types\/|developers\/package(?:-lock)?\.json|developers\/tests\/fixtures\/generated\.json)/.test(p));
+if (!checkerFixtures) console.log('-    synthetic TypeScript checker fixtures: tooling unchanged (full run: --all)');
 if (observed && observed.fallback) console.log('-    no merge base with ' + base + ': every generator runs');
 const safeRel = (p: string): boolean => !!p && !p.includes('\\') && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p) &&
     p.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
@@ -279,24 +286,62 @@ const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped) console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
 for (const g of cfg.generators) if (!planned.has(g) && !plan.skipped.includes(g)) console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 interface CompareResult { status: number | null; said: string; ms: number }
+async function verifyRemaining(): Promise<void> {
 const compared = new Map<string, CompareResult>();
-for (const { owner: g, hit, reason } of runs) {
-    if (!g.check?.length || unsafe.includes(g)) continue; /* reported above */
+const groups = new Map<string, Map<string, string[]>>();
+const runnable = new Set<GeneratorEntry>();
+for (const { owner: g } of runs) {
+    if (!g.check?.length || unsafe.includes(g)) continue;
     const script = path.join(ROOT, g.check[0]);
     if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
         check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
         continue;
     }
-    const key = commandKey(g.check);
-    let res = compared.get(key);
-    const reused = !!res;
-    if (!res) {
+    runnable.add(g);
+    /* Compare-only commands can run independently. Keep invocations of the
+     * same generator in one serial group: e.g. classic, source maps and
+     * repository knowledge share local compiler/knowledge caches. */
+    /* Repository metadata has its own cache and reads no classic compiler
+     * output cache. Its independent comparison can overlap classic --check. */
+    const groupKey = g.check[0] === 'developers/tools/build-typescript.js' &&
+        g.check[1] === '--check-repository-knowledge' ? script + '#repository-knowledge' : script;
+    const group = groups.get(groupKey) || new Map<string, string[]>();
+    group.set(commandKey(g.check), [script, ...g.check.slice(1)]);
+    groups.set(groupKey, group);
+}
+/* Classic --check compares allProducts, including the complete source index
+ * and TS maps. When both commands are scheduled the separate source-only
+ * comparison is redundant; keep one real check and report its result for
+ * both owners. If only source knowledge is affected, keep its own command. */
+const aliases = new Map<string, string>();
+const classicScript = path.join(ROOT, 'developers/tools/build-typescript.js');
+const classicGroup = groups.get(classicScript);
+const classicKey = commandKey(['developers/tools/build-typescript.js', '--check']);
+const sourceKey = commandKey(['developers/tools/build-typescript.js', '--check-source-knowledge']);
+if (classicGroup?.has(classicKey) && classicGroup.has(sourceKey)) {
+    classicGroup.delete(sourceKey);
+    aliases.set(sourceKey, classicKey);
+    console.log('-    source knowledge comparison covered by classic --check');
+}
+const jobsAt = argv.indexOf('--jobs');
+const requested = jobsAt === -1 ? Math.min(2, os.availableParallelism()) : Number(argv[jobsAt + 1]);
+if (!Number.isInteger(requested) || requested < 1 || requested > 4) throw Error('--jobs must be an integer from 1 to 4');
+console.log('generated compare: ' + [...groups.values()].reduce((n, g) => n + g.size, 0) + ' unique command(s), up to ' + requested + ' workers');
+await nodeRun.pool([...groups.values()], requested, async group => {
+    for (const [key, command] of group) {
         const t = Date.now();
-        const r = cp.spawnSync(process.execPath, [script].concat(g.check.slice(1)), { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+        const r = await nodeRun.runNode(command, { cwd: ROOT, timeout: 120000, env: all ? { ...process.env, LM_FULL_GENERATION_CHECK: '1' } : process.env });
         const said = ((r.stdout || '') + (r.stderr || '') + (r.error ? '\n' + r.error.message : '')).trim().split('\n').slice(-3).join(' / ');
-        res = { status: r.error ? null : r.status, said, ms: Date.now() - t };
-        compared.set(key, res);
+        compared.set(key, { status: r.error ? null : r.status, said, ms: Date.now() - t });
     }
+});
+const reported = new Set<string>();
+for (const { owner: g, hit, reason } of runs) {
+    if (!g.check?.length || !runnable.has(g)) continue;
+    const originalKey = commandKey(g.check), key = aliases.get(originalKey) || originalKey, res = compared.get(key);
+    if (!res) throw Error('Missing compare result: ' + g.id);
+    const reused = reported.has(key);
+    reported.add(key);
     check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + reason + ', ' + (reused ? 'reused ' : '') + res.ms + ' ms' +
         (hit.length ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
         res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
@@ -886,6 +931,7 @@ function assertAnyFlowContracts(): void {
         anyFlowCompiler(): typeof import('typescript');
         countAnyFlow(ts: typeof import('typescript'), program: import('typescript').Program, files: string[]):
             { files: Record<string, Counts>; totals: Counts; owners: Record<string, number>; dynamic: string[] };
+        dynamicWindowAccesses(ts: typeof import('typescript'), program: import('typescript').Program, files: string[]): string[];
         compareAnyFlow(current: Record<string, Counts>, baseline: Record<string, Counts>): { rises: string[]; falls: string[]; stale: string[] };
     };
     const ts = tc.anyFlowCompiler();
@@ -910,10 +956,10 @@ function assertAnyFlowContracts(): void {
         'other.x; loose.a.b; window.foo.bar;'                                   /* anyReceiver: 3 (a, b, bar); window: +1 */
     ].join('\n');
     const options: import('typescript').CompilerOptions = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, lib: ['lib.es5.d.ts'], types: [] };
-    const programOf = (text: string): import('typescript').Program => {
+    const programOf = (text: string, declarations = declText): import('typescript').Program => {
         const host = ts.createCompilerHost(options);
         const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
-        const mem = (f: string): string | undefined => path.resolve(f) === decl ? declText : path.resolve(f) === file ? text : undefined;
+        const mem = (f: string): string | undefined => path.resolve(f) === decl ? declarations : path.resolve(f) === file ? text : undefined;
         host.getSourceFile = (f, lang, ...rest) => { const t = mem(f); return t !== undefined ? ts.createSourceFile(f, t, lang) : getSourceFile(f, lang, ...rest); };
         host.fileExists = (f) => mem(f) !== undefined || fileExists(f);
         host.readFile = (f) => mem(f) ?? readFile(f);
@@ -923,6 +969,22 @@ function assertAnyFlowContracts(): void {
     assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
     assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
     assert.deepEqual(counted.dynamic, [rel + ':1 window[key]'], 'the dynamic Window access (a key not a known string), by file and line');
+    assert.deepEqual(tc.dynamicWindowAccesses(ts, programOf(body), [file]), counted.dynamic, 'routine scan equals full report');
+    const additional = body + '\nwindow["known"]; window["missing"]; window[String(0)]; window?.[key]; other[key]; conn[key];\n';
+    const extraProgram = programOf(additional);
+    assert.deepEqual(tc.dynamicWindowAccesses(ts, extraProgram, [file]), tc.countAnyFlow(ts, extraProgram, [file]).dynamic,
+        'routine scan preserves dynamic accesses including optional chains and excludes literal keys');
+    const noWindowIndex = 'interface Window { [n: number]: Window; known: number }\\ndeclare var window: Window; declare var key: string;';
+    for (const [source, declarations] of [
+        ['window[0]; window[key];', noWindowIndex],
+        ['namespace Local { interface Window { [key: string]: any } declare var w: Window; w[key]; }', noWindowIndex],
+        ['window[key];', 'type K = string; interface Window { [key: K]: any } declare var window: Window; declare var key: string;'],
+        ['window[key];', 'interface W\\u0069ndow { [key: string]: any } declare var window: Window; declare var key: string;']
+    ] as const) {
+        const p = programOf(source, declarations);
+        assert.deepEqual(tc.dynamicWindowAccesses(ts, p, [file]), tc.countAnyFlow(ts, p, [file]).dynamic,
+            'routine scan equals full report for numeric-only, scoped, aliased or escaped Window interfaces');
+    }
     const baseline = counted.files;
     const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
     assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises,
@@ -937,6 +999,8 @@ function assertWindowIndexContracts(): void {
     const tc: {
         anyFlowCompiler(): typeof import('typescript');
         windowIndexContract(ts: typeof import('typescript'), configs: string[]): { problems: string[]; configs: number };
+        independentWindowIndexes(ts: typeof import('typescript'), config: string, cacheDirectory: string): { hits: string[]; reused: boolean };
+        independentProbeDeclarations(ts: typeof import('typescript'), config: string, cacheDirectory: string): { hits: string[]; reused: boolean };
     } = require('../tools/typecheck.js');
     const ts = tc.anyFlowCompiler();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-test-'));
@@ -958,23 +1022,64 @@ function assertWindowIndexContracts(): void {
         put('w.d.ts', win + 'interface Window { [key: `lm${string}`]: number }\n');
         assert.match(tc.windowIndexContract(ts, [b]).problems.join('\n'), /tsconfig\.b\.json: Window: \[key: `lm\$\{string\}`\]: number/);
         assert.deepEqual(tc.windowIndexContract(ts, []).problems, ['window index contract: no developers/tsconfig*.json']);
+        // Verify local proof reuse and invalidation on content changes,
+        // resolution of a previously missing import, deletion and corruption.
+        put('proof.ts', "import './augmentation';\n");
+        const p = config('tsconfig.proof.json', ['proof.ts']);
+        const cache = path.join(dir, 'proof-cache');
+        const read = (): { hits: string[]; reused: boolean } => tc.independentWindowIndexes(ts, p, cache);
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        const augmentation = put('augmentation.ts', 'export {}; declare global { interface Window { [key: string]: unknown; } }');
+        const invalid = read();
+        assert.equal(invalid.reused, false);
+        assert.match(invalid.hits.join('\n'), /Window:.*augmentation\.ts/);
+        put('augmentation.ts', 'export {}; declare global { interface Window { known: number; } }');
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        put('augmentation.ts', 'export {}; declare global { interface Window { [key: string]: unknown; } }');
+        assert.equal(read().hits.length, 1);
+        fs.unlinkSync(augmentation);
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        fs.writeFileSync(path.join(cache, fs.readdirSync(cache)[0]!), '{"key":"corrupted"}');
+        assert.deepEqual(read(), { hits: [], reused: false });
+        assert.deepEqual(read(), { hits: [], reused: true });
+        fs.mkdirSync(path.join(dir, 'tests/probes'), { recursive: true });
+        const decl = 'tests/probes/fixture.d.ts';
+        put(decl, 'declare const lmProbeFixture: number;');
+        const probeConfig = config('tsconfig.probe-declarations.json', ['a.ts', decl]);
+        const probeCache = path.join(dir, 'probe-cache');
+        const probe = (): { hits: string[]; reused: boolean } => tc.independentProbeDeclarations(ts, probeConfig, probeCache);
+        assert.deepEqual(probe(), { hits: [], reused: false });
+        assert.deepEqual(probe(), { hits: [], reused: true });
+        put(decl, 'declare const lmProbeFixture: MissingFixtureType;');
+        const error = probe();
+        assert.equal(error.reused, false);
+        assert.match(error.hits.join('\n'), /declaration error: .*tests\/probes\/fixture\.d\.ts.*TS2304/);
+        put(decl, 'declare const lmProbeFixture: number; interface Window { [key: string]: unknown; }');
+        const indexError = probe();
+        assert.equal(indexError.reused, false);
+        assert.match(indexError.hits.join('\n'), /window index contract:.*Window:/);
+        put(decl, 'declare const lmProbeFixture: number;');
+        assert.deepEqual(probe(), { hits: [], reused: true });
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
-try {
+if (checkerFixtures) try {
     assertWindowIndexContracts();
     check('Window index contracts pass (no string index on Window or globalThis in any tsconfig; an injected one fails)', true);
 } catch (err: unknown) {
     check('Window index contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (checkerFixtures) try {
     assertAnyFlowContracts();
     check('any-flow counter contracts pass (Window / Lm* any index / any receiver, a rise names its file)', true);
 } catch (err: unknown) {
     check('any-flow counter contracts pass', false, err instanceof Error ? err.message : String(err));
 }
-try {
+if (checkerFixtures) try {
     assertBrowserConfigContracts();
     check('browser compiler configuration audit contracts pass', true);
 } catch (err: unknown) {
@@ -1028,12 +1133,13 @@ const hooksApi = require('../tools/hooks.js') as HooksApi;
  * repository with this .gitattributes and the hooks' merge driver: a merge and a rebase of two branches that both
  * rewrite the indexes finish without a conflict and keep our side, while one source line changed on both branches
  * still stops the merge with a conflict on that source only. */
-function assertKnowledgeMergeContracts(): void {
+function assertKnowledgeMergeContracts(runFixture: boolean): void {
     const outputs = new Set(cfg.generators.flatMap((g) => g.outputs));
     const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
     for (const k of rebuilds) assert.ok(outputs.has(k.output), k.output + ' is no output of developers/tests/fixtures/generated.json');
     for (const k of rebuilds) if (k.run) assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
     assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+    if (!runFixture) return; // the live registry checks above still run
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
     /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
        these commands at the real repository's index */
@@ -1086,8 +1192,11 @@ function assertKnowledgeMergeContracts(): void {
     }
 }
 try {
-    assertKnowledgeMergeContracts();
-    check('knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts', true);
+    const mergeFixture = checkerFixtures || changed === null || changed.some(p =>
+        /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
+    assertKnowledgeMergeContracts(mergeFixture);
+    check(mergeFixture ? 'knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts' :
+        'knowledge index registration and rebuild order (synthetic merge fixture unchanged)', true);
 } catch (err: unknown) {
     check('knowledge indexes merge and rebase as ours and the hooks rebuild them', false, err instanceof Error ? err.message : String(err));
 }
@@ -1162,3 +1271,6 @@ try {
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail) process.exit(1);
 console.log('generated ok');
+
+}
+void verifyRemaining().catch((err: unknown) => { console.error(err); process.exitCode = 1; });

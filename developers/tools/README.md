@@ -45,6 +45,92 @@ arguments and the MCP stdio protocol are unchanged.
 Do not run packaging or IndexNow merely to check the folder layout. Use the existing
 extension, bots and loader checks when their underlying functionality changes.
 
+## Fast development preparation
+
+Run from the root of your isolated worktree:
+
+```sh
+node developers/tools/hooks.js prepare --dry
+node developers/tools/hooks.js prepare --test settings:schema
+node developers/tools/hooks.js prepare --base origin/master --test mbswap:focus,switch
+```
+
+The command detects tracked, staged, unstaged and new paths, uses the generated registry to
+select affected writers, and re-evaluates downstream changes after each writer. The dry run
+shows currently known work; generated changes can activate further steps. Stage new source
+files before preparing; the command never stages, commits or pushes. Use up to three explicit
+quick Node test names (see the feature verification plan). For settings, mbswap and reconnect,
+`--test <name>:<group>[,<group>]` selects the named existing scenario groups. The suite's `--groups`
+inventory validates the selection before build work starts. Omitting the suffix runs the complete
+suite; the full integration and release gates are unchanged. Group selection is explicit and must
+cover the edit; it is not a claim that unselected scenarios passed. A documentation-only edit does not
+compile browser or Node TypeScript. Release history changes remain subject to the release workflow.
+
+The classic builder?s `--write --verify` mode combines its mandatory strict application/probe
+checks with the loader, toolchain, own-declaration and any-flow/Window contracts from standalone
+typecheck, instead of checking the same app/probe projects twice. `--changed <ref>` can seed
+unchanged output in a cold worktree from the existing checked hash ledger. The later independent
+generated-output guard still verifies the actual files. Settings declarations can be generated
+before classic compilation via `gen-settings-types.js --from-source`; the normal check still
+verifies the declarations against published JavaScript.
+
+Generated compare-only commands run with two workers by default (or one on a single-CPU host).
+Use `node developers/tests/generated.js --base HEAD --jobs 1` for serial diagnostics. Identical
+commands run once; commands for the same generator are serial to avoid cache contention. No
+generated-output checks are disabled. Synthetic TypeScript checker fixtures run when checker,
+configuration or toolchain inputs change, and on `generated.js --all`. Classic output comparison
+also covers the source index and TS maps, so the guard does not run that comparison twice.
+The core bundler caches verified pre-revision bundle bytes by ordered source content and toolchain
+in `developers/.cache/core-bundles/`. Every run still plans cuts and compares or writes the complete
+final bundle and map set. `build-core-bundle.js --check --all` and `generated.js --all` bypass that
+cache. Missing or corrupt entries are rebuilt. The core bundler leaves byte-identical files untouched, retaining the shared
+build revision and map validation. Full release checks and Git hooks remain independent.
+Node-only changes use the Node builder?s strict checks rather than also starting unrelated browser
+compiler projects. The secret scanner reads just the initial binary-detection prefix of binary assets;
+all text and filename checks remain in force.
+The classic builder records a local output-equality proof after a successful non-seeded build or
+comparison. A subsequent normal `--check` can reuse it only when the exact input/output snapshot,
+compiler bytes and toolchain identity still match; a changed output, source, tool or corrupt/missing
+proof triggers the regular comparison. A cold `--changed` build that seeded any committed outputs
+does not create this proof; the first independent compare must validate them. The proof does not
+replace strict typechecking, staged-pair checks, ledger checks or the other generators. Full
+`--check --all` and `generated.js --all` bypass the proof. Repository index comparisons reuse only local independently
+extracted metadata by source content, generator and compiler identity; every run still reads the
+actual source bytes and rebuilds the complete expected index. LF-only valid UTF-8 files reuse their raw
+SHA-256 as the normalized SHA-256; CRLF files retain normalization. Every source still undergoes
+path validation, UTF-8 validation and full publication snapshot checks. `--check-repository-knowledge --all`
+and full generation verification independently extract all metadata. Routine `--write --changed`
+`--verify` runs the real compiler, type and declaration checks but repeats synthetic checker
+injections only on tooling/configuration/declaration changes. Standalone `typecheck.js` and full
+verification retain those fixtures. The generated guard also retains the live knowledge registry
+and line-ending checks on every change but executes its temporary-repository merge/rebase fixture
+only on relevant tooling or attribute changes. Independent repository-index comparison can overlap
+classic comparison because their caches are separate.
+Any-flow analysis classifies receiver types once per compiler program and only inspects property
+names for types with a relevant any index. The analysis still visits every property/element access
+and reports the same counts and forbidden dynamic accesses in full mode. Routine verification
+checks every possible dynamic Window access using the identical predicate; informational any-flow
+counts are reserved for full verification. A syntax proof across the complete compiler program
+also eliminates redundant dynamic-access type resolution when every Window index declaration is
+explicitly numeric. Non-numeric or unusual index declarations retain the semantic scan. Strict compiler diagnostics, declaration checks, typed
+renderer probes and Window/globalThis index checks remain mandatory.
+For independent compiler projects, routine Window/index verification can reuse a local successful
+check in `developers/.cache/window-index/`. Its evidence records compiler filesystem reads, file
+and directory existence, directory listings and resolution paths, including missing dependencies.
+Every observed value and the compiler/checker identity must match. The application and probe
+programs are still checked directly, and comprehensive verification bypasses this cache.
+A changed dependency, newly resolved import or invalid cache triggers a fresh program.
+Routine probe-project declaration and Window/index checks also reuse independently observed
+successful results under the same rules. Full runs rebuild the probe program and rerun its fixtures.
+Application declaration diagnostics and renderer contracts remain mandatory.
+Routine verified classic builds overlap candidate generation and strict project checks in one
+compiler lane on hosts with at least four logical CPUs and 6 GiB free memory. The contract worker
+starts after generation, so no more than two heavy workloads compete. All four browser projects
+use TypeScript's native incremental cache in `developers/.cache/browser-projects/`, with distinct
+files for the app, probes and each loader, outside potentially shared dependency directories.
+A cold build repopulates these caches. The same audited compiler invocations run and publication
+waits for all diagnostics and contracts. Full checks retain independent verification.
+
 ## Incremental builds and merges
 
 `build-typescript.js` keeps each source's compiled text in `developers/.cache/build-typescript.json` and recompiles a
@@ -58,8 +144,10 @@ full, an incremental and a `--changed` build of a checkout copy byte for byte. `
 whose program files did not change) from its committed output when `generated-hashes.json` still matches it.
 
 Generated outputs carry `merge=ours` in `.gitattributes` (`generated.js` checks that exactly they do); the driver is
-set by `hooks.js install`. After a merge, rebase or cherry-pick, rebuild with both `--write` commands (the post-merge
-and post-rewrite hooks do it) and commit the outputs; until then `generated.js` fails on them.
+set by `hooks.js install`. After a merge or rebase the post-merge/post-rewrite hooks select affected writers from the generated
+registry using both the pre-merge tree difference and merge-base changes. Uncertain inventory falls back
+to the full rebuild; the generated-output guard still checks the result. After a cherry-pick use
+hooks.js prepare --base <previous-commit> as appropriate. Review and commit any regenerated outputs.
 
 ## Multibox Tab-switch trace (#95)
 

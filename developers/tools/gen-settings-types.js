@@ -123,7 +123,21 @@ function render(opt) {
     return lines.join('\n');
 }
 function main() {
-    const text = render();
+    /* Prepare declarations from the canonical TS candidates before the strict
+     * classic build. --check still independently reads the published JS. */
+    const fromSource = process.argv.includes('--from-source');
+    if (fromSource && process.argv.includes('--check'))
+        throw Error('--from-source is a write mode');
+    const text = fromSource ? (() => {
+        const classic = require('./build-typescript.js');
+        const ts = classic.loadCompiler();
+        return render({ read: rel => {
+                if (rel !== SRC_REL && rel !== THEME_REL)
+                    return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+                const source = rel.replace(/\.js$/, '.ts');
+                return classic.compileClassic(ts, fs.readFileSync(path.join(ROOT, source), 'utf8'), source);
+            } });
+    })() : render();
     if (process.argv.includes('--check')) {
         const stale = check();
         console.log(stale || 'settings types ok');

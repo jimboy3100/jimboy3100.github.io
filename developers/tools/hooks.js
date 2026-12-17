@@ -16,7 +16,7 @@
  * conflict markers; uninstall removes it again.
  *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
  *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, then the
- *     knowledge indexes (KNOWLEDGE_REBUILDS: build-public-versions.cjs, build-typescript.js --write-repository-knowledge), and generated.js --base
+ *     affected knowledge indexes (KNOWLEDGE_REBUILDS), skipping unchanged generator inputs/outputs, and generated.js --base
  *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
  *     to run, and the rewritten outputs are left to commit.
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
@@ -559,6 +559,174 @@ async function prePush(root, args) {
     }
     return runPrePush(root, target, full);
 }
+function prepareAffected(generators, changed, matcher) {
+    return new Set(generators.filter(g => {
+        const match = matcher([...g.inputs, ...g.outputs, ...(g.edits || [])]);
+        return changed.some(rel => !!match(rel));
+    }).map(g => g.id));
+}
+/* Keep full-suite selection available. Group selectors are an explicit
+ * development choice, never substituted for full integration/release suites. */
+const GROUPED_TESTS = new Set(['settings', 'mbswap', 'reconnect']);
+function parsePrepareTests(raw) {
+    if (raw.length > 3)
+        throw Error('prepare: choose at most three distinct Node test suites');
+    const seen = new Set();
+    return raw.map(value => {
+        const parts = value.split(':');
+        const name = parts[0] || '';
+        if (parts.length > 2 || !/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/.test(name) || seen.has(name))
+            throw Error('prepare: invalid or repeated test selector ' + value);
+        seen.add(name);
+        const groups = parts.length === 2 ? parts[1].split(',') : [];
+        if (parts.length === 2 && (!GROUPED_TESTS.has(name) ||
+            groups.some(g => !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(g)) || new Set(groups).size !== groups.length))
+            throw Error('prepare: invalid scenario groups for ' + value);
+        return { name, groups };
+    });
+}
+/* The generators write in dependency order. Re-read Git changes after a writer,
+ * not after every decision; actual output changes, rather than the whole
+ * possible output inventory of a compiler, drive the downstream steps.
+ * The existing generated-artifact gate remains mandatory at commit time. */
+async function prepare(root, args) {
+    let base = 'HEAD', dry = false;
+    const tests = [];
+    for (let i = 0; i < args.length; i++) {
+        const arg = args[i];
+        if (arg === '--dry')
+            dry = true;
+        else if (arg === '--base' && args[i + 1])
+            base = args[++i];
+        else if (arg === '--test' && args[i + 1])
+            tests.push(args[++i]);
+        else
+            throw Error('prepare: expected --base <ref>, --dry or --test <name>[:group[,group]]');
+    }
+    const selectedTests = parsePrepareTests(tests);
+    const entries = require('../tests/lib/test-entrypoints.js');
+    const featureFile = JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/features.json'), 'utf8'));
+    const discovered = selectedTests.length ? entries.discoverTestEntries(path.join(root, 'developers/tests'), featureFile.legacyTestAliases || {}) : new Map();
+    const plannedTests = [];
+    // Reject invalid test choices before compiling or publishing any files.
+    for (const { name: test, groups } of selectedTests) {
+        const file = discovered.get(test);
+        if (!file)
+            throw Error('prepare: unknown test ' + test);
+        if (test === 'generated' || test === 'run' || test === 'smoke' || test === 'glbatch' ||
+            (featureFile.releaseOnly || []).includes(test) || Object.values(featureFile.features || {}).some(f => (f.chrome || []).includes(test)))
+            throw Error('prepare: use the integration or release gate for ' + test);
+        const script = 'developers/tests/' + file;
+        if (groups.length) {
+            const listed = await runNode(root, [path.join(root, script), '--groups']);
+            const names = new Set(listed.out.trim().split(/\r?\n/));
+            if (listed.status !== 0 || groups.some(g => !names.has(g)))
+                throw Error('prepare: unknown scenario group for ' + test + ' (available: ' + [...names].join(', ') + ')');
+        }
+        plannedTests.push({ file: script, params: groups.length ? ['--group=' + groups.join(',')] : [] });
+    }
+    const baseResult = git(root, ['rev-parse', '--verify', '--end-of-options', base + '^{commit}']);
+    if (baseResult.status !== 0)
+        throw Error('prepare: invalid base ' + base);
+    const headBase = git(root, ['merge-base', baseResult.out.trim(), 'HEAD']);
+    if (headBase.status !== 0 || !headBase.out.trim())
+        throw Error('prepare: no merge base with ' + base);
+    const ref = headBase.out.trim();
+    const registry = JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/generated.json'), 'utf8'));
+    const inventory = require('../audit/inventory.js');
+    let changed = [], affected = new Set();
+    const refresh = () => {
+        const paths = inventory.changedFiles(root, ref);
+        if (paths.fallback)
+            throw Error('prepare: cannot determine complete changes');
+        changed = paths;
+        affected = prepareAffected(registry.generators, changed, inventory.globMatcher);
+    };
+    refresh();
+    const has = (id) => affected.has(id);
+    const uses = (script) => registry.generators.some(g => g.check[0] === script && g.check[1] === '--check' && has(g.id));
+    const anyPath = (re) => changed.some(p => re.test(p));
+    const t0 = Date.now();
+    let count = 0;
+    async function run(script, params = [], refreshOutputs = true) {
+        count++;
+        console.log((dry ? 'PLAN ' : 'RUN  ') + 'node ' + [script, ...params].join(' '));
+        if (dry)
+            return;
+        const r = await runNode(root, [path.join(root, script), ...params]);
+        if (r.out.trim())
+            console.log(r.out.trim());
+        if (r.status !== 0)
+            throw Error(script + ' failed (' + r.ms + ' ms); prepare stopped');
+        console.log('ok   ' + script + ' (' + r.ms + ' ms)');
+        if (refreshOutputs)
+            refresh();
+    }
+    console.log('prepare: ' + changed.length + ' changed path(s) since ' + ref.slice(0, 12) + (dry ? ' (dry run, no writes)' : ''));
+    if (!changed.length && !tests.length) {
+        console.log('prepare: nothing changed');
+        return 0;
+    }
+    /* New paths must be staged before computing the tracked repository index. */
+    const added = git(root, ['ls-files', '--others', '--exclude-standard', '-z']);
+    if (added.status !== 0)
+        throw Error('prepare: cannot list new files');
+    if (!dry && added.out)
+        throw Error('prepare: stage new source files first (git add <new-file>), then rerun; no files are staged automatically');
+    const nodeNeeded = uses('developers/tools/build-node-typescript.js') ||
+        anyPath(/^developers\/(?:tools|tests|audit|website|i18n|loader|skins)\/.*\.[cm]?ts$/);
+    if (nodeNeeded)
+        await run('developers/tools/build-node-typescript.js', ['--write', '--changed', ref]);
+    if (has('i18n'))
+        await run('developers/i18n/build.js');
+    if (has('skin-registry'))
+        await run('developers/skins/build-registry.js');
+    if (anyPath(/^(?:LMexpress\/engine\/core\/loader\/feature-loaders|LMexpress\/modules\/boot\/inline\/boot-screen|lib\/lm-theme-bridge)\.ts$/))
+        await run('developers/loader/build.js', ['--core']);
+    const schema = anyPath(/^LMexpress\/engine\/core\/settings\/(?:map-settings|theme-presets)\.ts$/);
+    if (schema || has('settings-types'))
+        await run('developers/tools/gen-settings-types.js', ['--from-source']);
+    const classicNeeded = uses('developers/tools/build-typescript.js') || has('developer-source-knowledge') ||
+        anyPath(/^developers\/(?:types\/|tsconfig\.(?:check|probes)\.json)/) || schema;
+    if (classicNeeded)
+        await run('developers/tools/build-typescript.js', ['--write', '--changed', ref, '--verify']);
+    else if (anyPath(/^developers\/(?:tsconfig\..*\.json|loader\/.*\.ts|types\/|tools\/typecheck\.[jt]s|package(?:-lock)?\.json)/))
+        await run('developers/tools/typecheck.js');
+    if (has('core-bundle') || anyPath(/^knowledge\/ts-source-maps\.json$/) ||
+        (dry && classicNeeded && anyPath(/^LMexpress\/engine\/core\/.*\.ts$/)))
+        await run('developers/tools/build-core-bundle.js');
+    if (has('i18n-extension'))
+        await run('developers/i18n/extension.js');
+    if (has('loader-shared'))
+        await run('developers/loader/build.js');
+    if (has('app-extension'))
+        await run('developers/tools/app-extension.js');
+    if (has('extension-zip'))
+        await run('developers/tools/packaging/extension-zip.js');
+    if (has('bots-zip'))
+        await run('developers/tools/packaging/bots-zip.js');
+    if (has('public-icons'))
+        await run('developers/website/build-public-icons.cjs');
+    if (has('project-page-knowledge') || has('public-versions'))
+        await run('developers/website/build-public-versions.cjs');
+    if (has('hotkey-knowledge'))
+        await run('developers/website/build-hotkey-knowledge.cjs');
+    if (has('setting-knowledge'))
+        await run('developers/website/build-setting-knowledge.cjs');
+    if (has('test-index'))
+        await run('developers/tools/verify.js', ['--write-docs']);
+    if (has('changelog-releases'))
+        console.log('NOTE release history changed: follow developers/RELEASE.md for changelog regeneration.');
+    if (changed.length)
+        await run('developers/tools/build-typescript.js', ['--write-repository-knowledge']);
+    for (const test of plannedTests)
+        await run(test.file, test.params, false);
+    if (!tests.length)
+        console.log('Focused tests: choose 1?3 using node developers/tools/verify.js --changed --base ' + ref + ' --dry, or supply --test <name>.');
+    console.log('prepare: ' + count + ' step(s) ' + (dry ? 'planned; generated changes may activate downstream steps' : 'completed (' + (Date.now() - t0) + ' ms)') +
+        '. Stage the complete patch and commit; the generated and Git integrity checks still run in the hooks.');
+    return 0;
+}
 /* ---------- post-merge, post-rewrite ---------- */
 /* After git merged (the generated outputs kept our side): the incremental build writes them from the merged
    sources, then generated.js reports any other stale output. Only warnings: the exit code is always 0. */
@@ -569,10 +737,45 @@ async function rebuildAfter(root, what) {
     console.log(what + ': building the generated outputs from the merged TypeScript sources' + (base ? ' (sources changed since ' + base + ')' : ''));
     const warnings = [];
     const rewritten = new Set();
+    /* In an ordinary merge the affected generators are determined from the
+     * registry, including outputs retained by merge=ours. For rebases include
+     * both the merge-base changes and the direct old/new tree difference.
+     * Missing or uncertain inventory falls back to the original full rebuild. */
+    let affected = null;
+    let registry = [];
+    let inventory = null;
+    function refresh() {
+        if (!base)
+            return;
+        try {
+            if (!inventory) {
+                inventory = require('../audit/inventory.js');
+                registry = JSON.parse(fs.readFileSync(path.join(root, 'developers/tests/fixtures/generated.json'), 'utf8')).generators;
+            }
+            const paths = inventory.changedFiles(root, base);
+            if (paths.fallback)
+                throw Error('no complete merge-base inventory');
+            const direct = git(root, ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--']);
+            if (direct.status !== 0)
+                throw Error('cannot compare pre-merge and merged trees');
+            affected = prepareAffected(registry, [...new Set([...paths, ...direct.out.split('\0').filter(Boolean)])], inventory.globMatcher);
+        }
+        catch (_) {
+            affected = null;
+        }
+    }
+    const needs = (script, args) => affected === null || registry.some(g => g.check[0] === script &&
+        (!args || g.check.slice(1).join(' ') === args.join(' ')) && affected.has(g.id));
+    refresh();
     for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js'], ['core bundle', 'developers/tools/build-core-bundle.js']]) {
         if (!fs.existsSync(path.join(root, script)))
             continue;
+        if (!needs(script, ['--check']) && !(name === 'classic' && needs(script, ['--check-source-knowledge']))) {
+            console.log('-    ' + name + ' build: inputs and outputs unchanged');
+            continue;
+        }
         const r = await runNode(root, [path.join(root, script), '--write', ...scope]);
+        refresh();
         for (const m of r.out.matchAll(/^generated: (.+)$/gm))
             rewritten.add((m[1] || '').trim());
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
@@ -584,7 +787,12 @@ async function rebuildAfter(root, what) {
     for (const k of KNOWLEDGE_REBUILDS) {
         if (!k.run || !fs.existsSync(path.join(root, k.run[0] || '')))
             continue;
+        if (!needs(k.run[0] || '', k.output === 'knowledge/repository-index.json' ? ['--check-repository-knowledge'] : undefined)) {
+            console.log('-    ' + k.output + ': inputs and outputs unchanged');
+            continue;
+        }
         const r = await runNode(root, [path.join(root, k.run[0] || ''), ...k.run.slice(1)]);
+        refresh();
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
         if (r.status === 0)
             console.log('ok   ' + k.output + ' (' + r.ms + ' ms): ' + last);
@@ -607,7 +815,7 @@ async function rebuildAfter(root, what) {
     console.log(what + ' build ' + (warnings.length ? 'left ' + warnings.length + ' warning(s); generated.js fails until they are fixed' : 'ok') + ' (' + (Date.now() - t0) + ' ms)');
     return 0;
 }
-const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | post-merge | post-rewrite <amend|rebase>';
+const USAGE = 'Usage: node developers/tools/hooks.js install | uninstall | status | commit-msg <message-file> | pre-commit | pre-push [--dry] [--full] | prepare [--base <ref>] [--dry] [--test <name>[:group[,group]]] | post-merge | post-rewrite <amend|rebase>';
 async function main(argv) {
     const cmd = argv[0];
     const root = topLevel(process.cwd());
@@ -623,6 +831,8 @@ async function main(argv) {
         return preCommit(root);
     if (cmd === 'pre-push')
         return prePush(root, argv.slice(1));
+    if (cmd === 'prepare')
+        return prepare(root, argv.slice(1));
     if (cmd === 'post-merge')
         return rebuildAfter(root, 'post-merge');
     if (cmd === 'post-rewrite')
@@ -630,7 +840,7 @@ async function main(argv) {
     console.error(USAGE);
     return 2;
 }
-const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS };
+const api = { messageLines, ogVerChange, status, ATTRIBUTION_TRAILER, ATTRIBUTION_LINE, ASSISTANT_PHRASE, OGVER_LITERAL, HOOKS_DIR, HOOK_NAMES, MERGE_DRIVER, KNOWLEDGE_REBUILDS, prepareAffected, parsePrepareTests };
 Object.assign(module.exports, api);
 if (require.main === module) {
     main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e) => {

@@ -13782,5 +13782,5 @@ if (groups.on()) {
 }
 
 groups.done();
-console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
+console.log(fail ? fail + ' settings check(s) FAILED' : groups.partial ? 'selected settings scenarios passed (partial suite)' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

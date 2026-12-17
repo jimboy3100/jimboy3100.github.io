@@ -15146,5 +15146,5 @@ if (groups.on()) {
     check('#276 A2-GFX-01: the Screen Image is a stylesheet rule on the background canvas every renderer shows (#legendmod-render-background, cover), not on the #canvas PixiJS hides; an empty or refused address removes it, one stylesheet', Object.values(res).every(Boolean), J({ res, sheet: sheet(), jqCalls }));
 }
 groups.done();
-console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
+console.log(fail ? fail + ' settings check(s) FAILED' : groups.partial ? 'selected settings scenarios passed (partial suite)' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

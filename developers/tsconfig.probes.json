@@ -24,7 +24,7 @@
     "allowJs": false,
     "checkJs": false,
     "incremental": true,
-    "tsBuildInfoFile": "node_modules/.cache/typecheck-probes.tsbuildinfo"
+    "tsBuildInfoFile": ".cache/browser-projects/typecheck-probes.tsbuildinfo"
   },
   "files": [
     "types/lm-globals.d.ts",

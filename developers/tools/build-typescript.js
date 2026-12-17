@@ -375,14 +375,14 @@ function checkSourceConfig(rows) {
         throw new Error('generated.json outputs do not match TS manifest');
     }
     const { globMatcher } = require('../audit/inventory');
+    const inputSet = new Set(g.inputs);
+    const otherMatchers = fixture.generators.filter(other => other !== g)
+        .map(other => ({ id: other.id, matches: globMatcher(other.outputs) }));
     for (const row of rows) {
-        if (!g.inputs.includes(row.source))
+        if (!inputSet.has(row.source))
             throw new Error('generator input missing: ' + row.source);
-        for (const other of fixture.generators) {
-            if (other === g)
-                continue;
-            const matches = globMatcher(other.outputs);
-            if (matches(row.output))
+        for (const other of otherMatchers) {
+            if (other.matches(row.output))
                 throw new Error('output belongs to existing generator: ' + row.output + ' / ' + other.id);
         }
     }
@@ -419,7 +419,7 @@ function walkDeclarations(dir, out) {
             out.add(p);
     }
 }
-function buildSnapshot(rows) {
+function buildSnapshot(rows, fullVerification = false) {
     const configFile = path.join(DEV, 'tsconfig.check.json');
     const config = readCheckConfig(configFile);
     const files = new Set([
@@ -435,6 +435,11 @@ function buildSnapshot(rows) {
         path.join(DEV, 'tools/publish-snapshot.js'),
         path.join(DEV, 'tools/publish-snapshot.ts'),
         path.join(DEV, 'tests/lib/source-ast.js'),
+        path.join(DEV, 'tests/lib/source-ast.ts'),
+        path.join(DEV, 'audit/inventory.js'),
+        path.join(DEV, 'audit/inventory.ts'),
+        path.join(DEV, 'i18n/extension.js'),
+        path.join(DEV, 'i18n/lib.js'),
         path.join(DEV, 'tests/fixtures/generated.json'),
         path.join(ROOT, LEDGER),
         path.join(ROOT, SOURCE_KNOWLEDGE),
@@ -468,6 +473,15 @@ function buildSnapshot(rows) {
         const probesCfg = readCheckConfig(probesConfigFile);
         for (const file of probesCfg.files)
             files.add(path.resolve(DEV, file));
+    }
+    if (fullVerification) {
+        const tc = require('./typecheck.js');
+        for (const cfg of tc.allConfigs()) {
+            files.add(cfg);
+            const roots = JSON.parse(fs.readFileSync(cfg, 'utf8'));
+            for (const rel of roots.files || [])
+                files.add(path.resolve(path.dirname(cfg), rel));
+        }
     }
     walkDeclarations(path.join(DEV, 'types'), files);
     if (rows.some(row => row.output === 'LMexpress/standby-server.js')) {
@@ -1121,6 +1135,7 @@ function verifyLedger(rows, digest) {
  *                   --changed build reuses them (--check and the default --write compile them again). */
 const CACHE_DIR = path.join(DEV, '.cache');
 const CLASSIC_CACHE = path.join(CACHE_DIR, 'build-typescript.json');
+const CLASSIC_PROOF = path.join(CACHE_DIR, 'classic-verified-output.json');
 function sha256(data) {
     return crypto.createHash('sha256').update(data).digest('hex');
 }
@@ -1267,7 +1282,10 @@ function compileSources(ts, rows, sources, scope, cacheFile = CLASSIC_CACHE) {
         let entry = null;
         if (hit && hit.sha === sha && (!hit.seeded || scope.kind === 'changed')) {
             entry = hit;
-            stats.cached++;
+            if (hit.seeded)
+                stats.seeded++;
+            else
+                stats.cached++;
         }
         else if (seeding && scope.kind === 'changed' && !scope.changed.has(row.source) && !scope.changed.has(row.output)) {
             const code = seedClassicCode(row, source, ledger);
@@ -1636,18 +1654,44 @@ function repositoryKnowledge(check, rebuild) {
     const ts = loadCompiler();
     const generatorHash = lfSha256(fs.readFileSync(__filename, 'utf8') + '\n' + ts.version);
     const prior = new Map();
-    if (!check && !rebuild && fs.existsSync(target)) {
+    const verifiedPrior = new Map();
+    const cacheFile = path.join(CACHE_DIR, 'repository-metadata-v1.json');
+    const cacheKey = sha256(JSON.stringify([generatorHash, process.version, catalogPolicy,
+        fingerprint(ts.sys.getExecutingFilePath()), fingerprint(path.join(DEV, 'audit/inventory.js'))]));
+    const independent = rebuild || process.env['LM_FULL_GENERATION_CHECK'] === '1';
+    if (!independent) {
         try {
-            const old = JSON.parse(fs.readFileSync(target, 'utf8'));
-            if (old.version === 1 && old.policy === catalogPolicy && old.generatorHash === generatorHash && Array.isArray(old.files) && old.files.length <= paths.length)
-                for (const f of old.files)
-                    if (validCatalogMetadata(f))
-                        prior.set(f.kind + ':' + f.extension + ':' + f.sha256, f);
+            const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+            if (cached.key === cacheKey && Array.isArray(cached.records) &&
+                cached.digest === sha256(JSON.stringify([cacheKey, cached.records]))) {
+                for (const f of cached.records)
+                    if (validCatalogMetadata(f)) {
+                        const k = f.kind + ':' + f.extension + ':' + f.sha256;
+                        verifiedPrior.set(k, f);
+                        prior.set(k, f);
+                    }
+            }
         }
         catch {
+            verifiedPrior.clear();
             prior.clear();
         }
     }
+    /* A committed index may speed up a writer, but never proves the
+     * independent comparison. Only locally extracted entries do. */
+    if (!check && !independent && fs.existsSync(target)) {
+        try {
+            const old = JSON.parse(fs.readFileSync(target, 'utf8'));
+            if (old.version === 1 && old.policy === catalogPolicy && old.generatorHash === generatorHash && Array.isArray(old.files) && old.files.length <= paths.length)
+                for (const f of old.files) {
+                    const k = f.kind + ':' + f.extension + ':' + f.sha256;
+                    if (!prior.has(k) && validCatalogMetadata(f))
+                        prior.set(k, f);
+                }
+        }
+        catch { /* local verified entries remain valid */ }
+    }
+    const verified = new Map();
     const before = new Map();
     const snapshot = (p) => {
         const abs = path.join(ROOT, p);
@@ -1663,6 +1707,7 @@ function repositoryKnowledge(check, rebuild) {
     const groups = new Map();
     let reused = 0, parsed = 0, indexed = 0;
     const realRoot = fs.realpathSync(ROOT);
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
     for (const p of paths) {
         const ext = inv.ext(p), row = match(p);
         const cls = ledger.profiles[row?.profiles[ext] || '']?.class || 'unclassified';
@@ -1672,9 +1717,9 @@ function repositoryKnowledge(check, rebuild) {
             continue;
         }
         const abs = path.join(ROOT, p);
-        if (!fs.existsSync(abs))
+        const stat = fs.lstatSync(abs, { throwIfNoEntry: false });
+        if (!stat)
             throw Error('Tracked source missing; stage deletions before generation: ' + p);
-        const stat = fs.lstatSync(abs);
         if (!stat.isFile() || stat.isSymbolicLink()) {
             skip('non-regular');
             continue;
@@ -1694,8 +1739,13 @@ function repositoryKnowledge(check, rebuild) {
             continue;
         }
         let normalized;
+        // Strict UTF-8 validation still happens for every source. LF-only
+        // UTF-8 bytes are already their canonical representation, including BOM.
+        const hasCR = raw.includes(13);
         try {
-            normalized = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw).replace(/\r\n/g, '\n');
+            normalized = decoder.decode(raw);
+            if (hasCR)
+                normalized = normalized.replace(/\r\n/g, '\n');
         }
         catch {
             skip('non-utf8');
@@ -1712,7 +1762,7 @@ function repositoryKnowledge(check, rebuild) {
         const kind = /^(?:ts|cts|mts|js|cjs|mjs|py|rs|css|sh|bat)$/.test(ext) ? 'source' :
             /^(?:releases|news)\//.test(p) || /changelog|history/i.test(p) ? 'history' :
                 ext === 'html' ? 'page' : /^(?:md|txt|tex)$/.test(ext) ? 'documentation' : 'data';
-        const sha256 = lfSha256(normalized), key = kind + ':' + ext + ':' + sha256;
+        const sha256 = hasCR ? lfSha256(normalized) : rawHash, key = kind + ':' + ext + ':' + sha256;
         indexed++;
         counts[kind] = (counts[kind] || 0) + 1;
         const duplicate = groups.get(key);
@@ -1720,7 +1770,7 @@ function repositoryKnowledge(check, rebuild) {
             duplicate.paths.push(p);
             continue;
         }
-        const rec = { paths: [p], kind, extension: ext, sha256, bytes: Buffer.byteLength(normalized), lines: normalized.split('\n').length, metadataSha256: '' };
+        const rec = { paths: [p], kind, extension: ext, sha256, bytes: hasCR ? Buffer.byteLength(normalized) : raw.length, lines: normalized.split('\n').length, metadataSha256: '' };
         const old = prior.get(key);
         if (old && old.bytes === rec.bytes && old.lines === rec.lines) {
             if (old.symbolCount !== undefined)
@@ -1742,6 +1792,8 @@ function repositoryKnowledge(check, rebuild) {
         rec.metadataSha256 = catalogMetadataHash(rec);
         if (!validCatalogMetadata(rec))
             throw Error('Invalid extracted knowledge metadata: ' + p);
+        if (!old || old.bytes !== rec.bytes || old.lines !== rec.lines || verifiedPrior.get(key) === old)
+            verified.set(key, rec);
         groups.set(key, rec);
     }
     const sortedCounts = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -1764,6 +1816,25 @@ function repositoryKnowledge(check, rebuild) {
             throw Error('Tracked paths changed during generation');
         publishProducts([{ source: 'developers/audit/ownership.json', output: REPOSITORY_KNOWLEDGE, bytes }], before);
     }
+    /* Cache only independently extracted records, and only after the actual
+     * output has passed comparison/publication. Never use a published index
+     * as evidence for its own validity. Every invocation still reads and
+     * hashes the actual source bytes and reconstructs the complete index. */
+    if (verified.size) {
+        const records = [...verified.values()];
+        const tmp = cacheFile + '.' + process.pid + '.tmp';
+        try {
+            fs.mkdirSync(CACHE_DIR, { recursive: true });
+            fs.writeFileSync(tmp, JSON.stringify({ key: cacheKey, records, digest: sha256(JSON.stringify([cacheKey, records])) }));
+            fs.renameSync(tmp, cacheFile);
+        }
+        catch (_) {
+            try {
+                fs.unlinkSync(tmp);
+            }
+            catch (__) { /* optional cache */ }
+        }
+    }
     console.log('Repository knowledge: ' + indexed + ' paths, ' + groups.size + ' unique records, ' + Buffer.byteLength(bytes) + ' bytes; ' + parsed + ' extracted, ' + reused + ' reused' + (check ? ' (verified)' : ''));
 }
 function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
@@ -1784,7 +1855,39 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, builtMap))];
     return { products, allProducts, stats: compiled.stats };
 }
-function main(argv) {
+/* Reuse only a completed, non-seeded classic emission comparison or publication.
+ * This proof covers output equality, not semantic diagnostics or release tests.
+ * Fingerprint actual input/output bytes, including the compiler implementation.
+ * No Git branch, timestamp or successful exit code alone is sufficient.
+ * An independent --all check always recomputes the outputs. */
+function classicProofKey(ts, snapshot) {
+    return sha256(JSON.stringify([1, path.resolve(ROOT), process.version, ts.version,
+        fingerprint(ts.sys.getExecutingFilePath()), [...snapshot].sort((a, b) => a[0].localeCompare(b[0], 'en'))]));
+}
+function hasClassicProof(key) {
+    try {
+        const proof = JSON.parse(fs.readFileSync(CLASSIC_PROOF, 'utf8'));
+        return proof.version === 1 && proof.key === key && proof.digest === sha256('classic-verified-output:' + key);
+    }
+    catch (_) {
+        return false;
+    }
+}
+function saveClassicProof(key) {
+    const tmp = CLASSIC_PROOF + '.' + process.pid + '.tmp';
+    try {
+        fs.mkdirSync(CACHE_DIR, { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify({ version: 1, key, digest: sha256('classic-verified-output:' + key) }));
+        fs.renameSync(tmp, CLASSIC_PROOF);
+    }
+    catch (_) {
+        try {
+            fs.unlinkSync(tmp);
+        }
+        catch (__) { /* optional cache */ }
+    }
+}
+async function main(argv) {
     const mode = argv[0];
     if (mode === '--write-repository-knowledge' || mode === '--check-repository-knowledge') {
         if (argv.length > 2 || (argv.length === 2 && argv[1] !== '--all'))
@@ -1805,20 +1908,51 @@ function main(argv) {
         console.log('Public source knowledge verified');
         return;
     }
-    const extra = argv.slice(1);
+    const verify = mode === '--write' && argv.includes('--verify');
+    if (argv.filter(a => a === '--verify').length > (verify ? 1 : 0))
+        throw Error('--verify is accepted once, with --write only');
+    const extra = verify ? argv.slice(1).filter(a => a !== '--verify') : argv.slice(1);
     const scopeArgs = mode === '--write' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
         (extra.length === 2 && extra[0] === '--changed')) : mode === '--check' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all')) : true;
     if (!['--check', '--write', '--parity'].includes(mode) || (mode === '--parity' && argv.length < 2) || !scopeArgs) {
-        throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] | --parity <baseline-ref> [output.js ...]');
+        throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] [--verify] | --parity <baseline-ref> [output.js ...]');
     }
     const ts = loadCompiler();
     const rows = manifest();
     checkSourceConfig(rows);
-    const before = mode === '--parity' ? null : buildSnapshot(rows);
+    const before = mode === '--parity' ? null : buildSnapshot(rows, verify);
+    const independent = extra[0] === '--all' || process.env['LM_FULL_GENERATION_CHECK'] === '1';
+    if (mode === '--check' && before && !independent) {
+        const key = classicProofKey(ts, before);
+        if (hasClassicProof(key)) {
+            assertSameSnapshot(before, buildSnapshot(rows));
+            console.log('TypeScript check ok: ' + rows.length + ' classic scripts (reused exact verified input/output snapshot)');
+            return;
+        }
+    }
     const tc = require('./typecheck.js');
-    const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
+    const scope = mode === '--parity' || independent ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
+    /* Start routine strict checks while the main process computes candidate
+     * outputs. All writers remain behind the same content snapshot and
+     * must await every diagnostic and contract result before publication. */
+    const runFixtures = scope.kind !== 'changed' || [...scope.changed].some(p => /^(?:\.gitattributes$|developers\/(?:tools\/|audit\/|types\/|tests\/lib\/|tests\/probes\/|loader\/|tsconfig|typescript\.sources\.json|package(?:-lock)?\.json|tests\/fixtures\/generated\.json))/.test(p) ||
+        /\.d\.[cm]?ts$/.test(p));
+    const compiler = mode === '--write' ? tc.findTsc() : null;
+    if (compiler && !compiler.tsc)
+        throw Error('Pinned TypeScript ' + compiler.want + ' required for build' +
+            (compiler.found.length ? '; found ' + compiler.found.join(', ') : ''));
+    const configs = mode === '--write' ? tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG, verify ? tc.LOADER_CONFIGS : []) : [];
+    if (verify) {
+        const deps = tc.devDeps();
+        if (deps.length)
+            throw Error('Toolchain contract failure:\n' + deps.join('\n'));
+    }
+    const checksPending = verify && !runFixtures && compiler?.tsc ? tc.parallelBrowserChecks(compiler.tsc, configs, true) : null;
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
+    // Generation and the CLI checks may overlap; delay the expensive contract
+    // worker until generation has finished to keep at most two heavy lanes.
+    const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE && p.output !== TS_SOURCE_MAPS) : withLedger;
     if (mode === '--parity') {
         const sha = gitCommit(argv[1]);
@@ -1840,31 +1974,46 @@ function main(argv) {
     }
     if (mode === '--write') {
         // Full project semantic check AND candidate-aware contracts BEFORE writing any runtime outputs.
-        const { tsc, want, found } = tc.findTsc();
-        if (!tsc) {
-            throw new Error('Pinned TypeScript ' + want + ' required for build' + (found.length ? '; found ' + found.join(', ') : ''));
-        }
-        const configs = tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG);
         let totalFiles = 0;
-        for (const cfg of configs) {
-            const sem = tc.check(tsc, cfg);
+        const results = checksPending ? await checksPending : configs.map(cfg => tc.check(compiler.tsc, cfg));
+        for (const sem of results) {
             totalFiles += sem.files;
             if (!sem.ok) {
                 if (sem.out)
                     console.error(sem.out);
-                throw new Error('Typecheck failed; no generated JS written');
+                throw new Error('Typecheck failed; no generated JS written' + (sem.failed ? ': ' + sem.failed : ''));
             }
         }
         const candProblems = tc.contracts(artifactReader(ROOT, allProducts));
         if (candProblems.length) {
             throw new Error('Candidate contract failure; no generated JS written:\n' + candProblems.join('\n'));
         }
+        if (flowPending) {
+            const flow = await flowPending;
+            if ('error' in flow)
+                throw Error('Typecheck failed: ' + flow.error);
+            if (flow.problems.length)
+                throw Error('Typecheck failed: any-flow/declaration contracts:\n' + flow.problems.join('\n'));
+            console.log('Typecheck contracts: loader projects, dependency, any-flow and Window/declarations passed (' + flow.ms + ' ms; synthetic fixtures ' + (runFixtures ? 'included' : 'unchanged, reserved for full check') + ')');
+        }
         if (before)
-            assertSameSnapshot(before, buildSnapshot(rows));
+            assertSameSnapshot(before, buildSnapshot(rows, verify));
         const n = publishProducts(allProducts, before || new Map());
         const diskProblems = tc.contracts();
         if (diskProblems.length) {
             throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
+        }
+        if (before && stats.seeded === 0) {
+            /* Use only the expected post-publication bytes, never accept an
+             * unrelated concurrent edit as part of a successful proof. */
+            const expected = new Map(before);
+            for (const product of allProducts)
+                expected.set(path.join(ROOT, product.output), sha256(Buffer.from(product.bytes, 'utf8')));
+            const actual = buildSnapshot(rows);
+            if ([...actual].every(([file, hash]) => expected.has(file) && expected.get(file) === hash) &&
+                allProducts.every(product => actual.has(path.join(ROOT, product.output)))) {
+                saveClassicProof(classicProofKey(ts, actual));
+            }
         }
         console.log('TypeScript write ok:', n, 'updated /', products.length, 'registered (' + totalFiles + ' files strict, 0 errors; ' + describeCompile(stats) + ')');
         return;
@@ -1885,8 +2034,11 @@ function main(argv) {
     }
     if (stale)
         throw new Error(stale + ' stale TypeScript output(s); run --write');
-    if (before)
+    if (before) {
         assertSameSnapshot(before, buildSnapshot(rows));
+        if (stats.seeded === 0)
+            saveClassicProof(classicProofKey(ts, before));
+    }
     console.log('TypeScript check ok: ' + products.length + ' classic scripts (' + describeCompile(stats) + ')');
 }
 const api = {
@@ -1898,12 +2050,6 @@ const api = {
 };
 Object.assign(module.exports, api);
 if (require.main === module) {
-    try {
-        main(process.argv.slice(2));
-    }
-    catch (e) {
-        console.error(e instanceof Error ? e.message : String(e));
-        process.exitCode = 1;
-    }
+    void main(process.argv.slice(2)).catch((e) => { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; });
 }
 module.exports = api;

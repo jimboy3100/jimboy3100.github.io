@@ -178,6 +178,7 @@
         "LMexpress/engine/core/**/*.js",
         "LMexpress/engine/ogario.v4.ts",
         "LMexpress/LMexpress.ts",
+        "knowledge/ts-source-maps.json",
         "developers/tools/build-core-bundle.ts",
         "developers/tools/build-core-bundle.js",
         "developers/package.json",

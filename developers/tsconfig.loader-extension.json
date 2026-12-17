@@ -3,6 +3,8 @@
     "allowJs": false,
     "checkJs": false,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".cache/browser-projects/loader-extension.tsbuildinfo",
     "target": "ES2020",
     "module": "none",
     "lib": [

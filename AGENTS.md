@@ -134,14 +134,39 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
 
 ## Verification
 
-Every change to a `.ts` source:
+For routine development use the change-aware preparation command from the repository root:
 
-1. edit the `.ts` (never its generated `.js`);
-2. `node developers/tools/build-typescript.js --write` (developer tools, tests, bots, relay server:
-   `node developers/tools/build-node-typescript.js --write`);
-3. the same tool with `--check` (clean) and `node --check` on each regenerated `.js`;
-4. `node developers/tools/typecheck.js`;
-5. 1–3 node tests of the area (each runs in seconds, `node developers/tests/<name>.js`):
+```sh
+node developers/tools/hooks.js prepare --dry
+node developers/tools/hooks.js prepare --test settings:schema
+```
+
+Choose one to three relevant Node tests with repeated `--test <name>[:group[,group]]` (see the table below or
+`node developers/tools/verify.js --changed --base HEAD --dry`). For narrow edits, select the existing scenario groups
+of settings, mbswap or reconnect instead of the full suite (use the suite's `--groups` to list them).
+Choose all relevant groups when a change spans them; broad or uncertain changes need the full suite.
+The default base is HEAD;
+use `--base origin/master` to include committed branch changes. Stage new source files first
+so repository knowledge includes them. Preparation selects affected generators, compiles from
+TypeScript, builds dependent artifacts in order, and performs strict checking. The combined
+classic command `build-typescript.js --write --changed <ref> --verify` also runs loader checks,
+dependency and any-flow/declaration contracts; do not immediately repeat standalone typecheck
+on the same sources. Node-only changes still receive their applicable compiler checks.
+
+Review and stage all related source and generated outputs, then commit with the installed hooks:
+pre-commit verifies generated parity and syntax, pre-push checks the pushed range. Do not separately
+repeat the same compare-only generator checks immediately before these hooks. If the hooks are not
+installed, run the generated guard and syntax checks explicitly, and install the hooks before pushing.
+If an unusual generator requires manual work, follow its registry fix command. The standalone
+`--write`, `--check`, `typecheck.js` and full release gate remain available for independent
+verification; never bypass a failed check.
+
+Verification latency is an engineering constraint. Aim for single-digit seconds for trivial edits
+and 5?15 seconds for ordinary warm development feedback where feasible. Select focused checks,
+measure actual wall time, and avoid repeated compilation or unrelated tests. Remove obsolete tests
+or merge duplicate fixtures only when their original coverage is obsolete or demonstrably retained;
+never remove meaningful regression or security coverage merely to make a run faster. Full release
+checks remain independent. Report remaining bottlenecks rather than treating 30?60 seconds as a final target.
 
 | Area | Tests |
 | --- | --- |
