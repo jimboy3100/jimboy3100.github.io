@@ -233,12 +233,43 @@
             /* Image callbacks of an earlier call must not append after this clear. */
             var app = this;
             var gen = this._skinsHtmlGen = (this._skinsHtmlGen || 0) + 1;
+            var pending = [];
+            var flushScheduled = false;
+            var flush = function () {
+                flushScheduled = false;
+                if (gen !== app._skinsHtmlGen || !pending.length) {
+                    pending.length = 0;
+                    return;
+                }
+                var batch = pending;
+                pending = [];
+                var $skins = $("#player-skins");
+                var host = $skins && $skins[0];
+                if (host && typeof document !== 'undefined' && typeof document.createDocumentFragment === 'function') {
+                    var frag = document.createDocumentFragment();
+                    for (var j = 0; j < batch.length; j++) {
+                        frag.appendChild(batch[j]);
+                    }
+                    host.appendChild(frag);
+                }
+                else {
+                    $skins.append(batch);
+                }
+            };
             /** @param {HTMLImageElement} img */
             var callback = function (img) {
                 if (gen !== app._skinsHtmlGen)
                     return;
+                try {
+                    img.decoding = 'async';
+                }
+                catch (_e) { }
                 /** @type {{ style: unknown }} */ /** @type {unknown} */ (((img))).style = "display:inline-block;width:100px;height:100px;border-radius: 50px;";
-                $("#player-skins").append(img);
+                pending.push(img);
+                if (!flushScheduled) {
+                    flushScheduled = true;
+                    Promise.resolve().then(flush);
+                }
             };
             var seen = /** @type {Record<string, boolean>} */ Object.create(null);
             var seenUrl = /** @type {Record<string, boolean>} */ Object.create(null);

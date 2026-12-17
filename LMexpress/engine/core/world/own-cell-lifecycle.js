@@ -195,7 +195,7 @@
                      * socket, life or session, a hideMenu or a living unit; #270 RESP-07: a timer of
                      * its own here held only the connection object, reused across servers). */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                        application.showMenu(300);
+                        application.showMenu(300, 'death-normal');
                     }
                 }
             }

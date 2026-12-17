@@ -278,7 +278,7 @@
                 application.onPlayerDeath();
                 if (!this._lmWuSame(_txSock, _txSeq)) return false;
                 if (_lmGxMb) this.removePlayerCell = false;
-                if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) application.showMenu(300);
+                if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) application.showMenu(300, 'death-normal');
             }
             if (window.autoPlay && legendmod.play) calcTarget();
             return this._lmWuSame(_txSock, _txSeq);
@@ -579,7 +579,7 @@
                 if (!this._lmWuSame(_txSock, _txSeq)) return false;
                 /* same gate as updateCells: the menu only when nothing of ours lives */
                 if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                    application.showMenu(300);
+                    application.showMenu(300, 'death-normal');
                 }
                 window.userBots.isAlive = false;
                 if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);

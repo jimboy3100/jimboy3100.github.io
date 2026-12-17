@@ -20510,7 +20510,7 @@ groups.on() && (function elDeferredDeath(): void {
         const c = make(true);
         c.die(); c.runMs(300); c.spawn(13); c.runMs(2000);
         r['multibox'] = c.log.join();
-        const multibox = c.log.join() === death1 + ',autoResp,showMenu,relaySpawn@2,playerSpawned@2';
+        const multibox = c.log.join() === death1 + ',autoResp,showMenu:death-normal,relaySpawn@2,playerSpawned@2';
         /* the death reported twice (same life), respawn in the window, then the new life dies and waits out its window */
         const d = make();
         d.die(); d.runMs(100); d.die(); d.runMs(200); d.spawn(14); d.runMs(300); d.die(); d.runMs(2000);
@@ -21666,6 +21666,104 @@ groups.on() && (() => {
         delayed.fn();
         check('#186 / MB-R03 partial multibox death: immediate and delayed showSessionStats run for gameStats event while overlays/modal stay suppressed while P2 lives',
             immediateDispatched && prShown === 2 && overlayShows === 0, JSON.stringify({ prShown, overlayShows }));
+
+        // A real result card and the menu owner share only this death's pending menu.
+        const menuShows: string[] = [], menuHides: string[] = [];
+        Object.assign(mrCtx, {
+            $: (sel: string) => ({
+                stop() { return this; }, show() { menuShows.push(sel); }, fadeIn() { menuShows.push(sel); },
+                hide() { menuHides.push(sel); }, is() { return false; }
+            }),
+            lmSessionType: () => 'live', lmMbSteersLiving: () => false
+        });
+        (mrCtx['document'] as Record<string, unknown>)['addEventListener'] = () => {};
+        (mrCtx['defaultmapsettings'] as Record<string, unknown>)['gameOverStats'] = true;
+        vm.runInContext(rd('LMexpress/engine/core/app/app-menu-visibility.js'), mrCtx);
+        const menuApp = mrCtx['application'] as { showMenu(v?: number, mode?: string): void; hideMenu(): void;
+            _lmGameOverMenuPending(): boolean };
+        const mkCard = () => {
+            mrTimers.length = 0;
+            const modal = mkMrModal();
+            (mrCtx['document'] as Record<string, unknown>)['createElement'] = () => ({ firstChild: modal, style: {}, textContent: '', id: '' });
+            mrConn.showSessionStats!({ highestMass: 100, finalMass: 100 });
+            return modal;
+        };
+        const closeCard = (modal: Record<string, unknown>) => {
+            (modal['closeEl'] as { click(): void }).click();
+            const cb = mrTimers.find(t => t.ms === 350 && !t.cleared);
+            if (cb) cb.fn();
+        };
+        const resetMenu = () => {
+            const card = mrConn._lmGameOverCard as { retire(): void } | null;
+            if (card) card.retire();
+            menuApp.hideMenu();
+            mrConn._lmLife++;
+            mrConn.play = false;
+            mrTimers.length = 0; menuShows.length = 0; menuHides.length = 0;
+        };
+        resetMenu();
+        menuApp.showMenu(300, 'death-normal');
+        const noEarlyMenu = menuShows.length === 0;
+        const firstCard = mkCard();
+        const held = menuApp._lmGameOverMenuPending() && menuShows.length === 0;
+        closeCard(firstCard);
+        const restored = !!firstCard['removed'] && menuShows.join() === '#overlays,#helloContainer' && !menuApp._lmGameOverMenuPending();
+        resetMenu();
+        const statsFirst = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        const firstHeld = menuApp._lmGameOverMenuPending() && menuShows.length === 0;
+        closeCard(statsFirst);
+        const firstRestored = menuShows.join() === '#overlays,#helloContainer';
+        resetMenu();
+        const standalone = mkCard();
+        closeCard(standalone);
+        const standaloneSilent = !!standalone['removed'] && menuShows.length === 0;
+        resetMenu();
+        menuApp.showMenu(300, 'death-normal');
+        const fallback = mrTimers.find(t => t.ms === 500);
+        fallback?.fn();
+        const missingStats = menuShows.join() === '#overlays,#helloContainer';
+        const lateCard = mkCard();
+        const lateHides = menuHides.includes('#helloContainer') && menuApp._lmGameOverMenuPending();
+        closeCard(lateCard);
+        const lateRestored = menuShows.join() === '#overlays,#helloContainer,#overlays,#helloContainer';
+        resetMenu();
+        const stale = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        (stale['closeEl'] as { click(): void }).click();
+        const staleClose = mrTimers.find(t => t.ms === 350);
+        menuApp.hideMenu();
+        mrConn._lmLife++;
+        staleClose?.fn();
+        const staleSilent = menuShows.length === 0;
+        resetMenu();
+        const watch = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        (mrConn._lmGameOverCard as { dismiss(): void }).dismiss();
+        mrTimers.find(t => t.ms === 350)?.fn();
+        const watchSilent = !!watch['removed'] && menuShows.length === 0;
+        resetMenu();
+        (mrCtx['defaultmapsettings'] as Record<string, unknown>)['gameOverStats'] = false;
+        menuApp.showMenu(300, 'death-normal');
+        const disabled = menuShows.join() === '#overlays,#helloContainer';
+        resetMenu();
+        (mrCtx['defaultmapsettings'] as Record<string, unknown>)['gameOverStats'] = true;
+        menuApp.showMenu(300, 'death-normal');
+        const otherSpawn = mrTimers.find(t => t.ms === 500);
+        mrCtx['lmMbLiving'] = () => 1;
+        otherSpawn?.fn();
+        const otherSilent = menuShows.length === 0 && !menuApp._lmGameOverMenuPending();
+        mrCtx['lmMbLiving'] = () => 0;
+        resetMenu();
+        const userCard = mkCard();
+        menuApp.showMenu(300, 'death-normal');
+        menuApp.showMenu(0, 'user');
+        const beforeClose = menuShows.length;
+        closeCard(userCard);
+        const explicitSilent = beforeClose > 0 && menuShows.length === beforeClose;
+        check('Game Over menu handoff: death-first and stats-first, missing and late stats, standalone X, stale close, Watch and disabled stats',
+            noEarlyMenu && held && restored && firstHeld && firstRestored && standaloneSilent && missingStats && lateHides && lateRestored && staleSilent && watchSilent && disabled && otherSilent && explicitSilent,
+            JSON.stringify({ noEarlyMenu, held, restored, firstHeld, firstRestored, standaloneSilent, missingStats, lateHides, lateRestored, staleSilent, watchSilent, disabled, otherSilent, explicitSilent }));
     }
 })();
 
@@ -25715,6 +25813,96 @@ groups.on() && (() => {
     try { lm.updateWalletInfo(quest); } catch (e) { err = err || String(e); }
     check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')',
         !err && whileRuns === 0 && activated === 1, err);
+
+    let boostDropdownCalls = 0;
+    const lmBoost = ctx['legendmod'] as {
+        user?: { boosts?: Record<string, unknown> };
+        updateWalletInfo(items: unknown[], questRuns?: boolean): void;
+    };
+    ctx['initBoostDropdown'] = (fromWallet?: boolean) => { if (fromWallet === true) boostDropdownCalls++; };
+    lmBoost.updateWalletInfo([
+        { type: 2, productId: 'xp_boost', amount: 1 },
+        { type: 2, productId: 'mass_boost', amount: 2 },
+        { type: 2, productId: 'xp_boost_2x', amount: 3 },
+        { type: 2, productId: 'mass_boost_3x', amount: 4 },
+    ]);
+    const callsAfterFour = boostDropdownCalls;
+    lmBoost.updateWalletInfo([{ type: 1, productId: 'gold', amount: 10 }]);
+    check('economy-handlers updateWalletInfo: multiple type-2 boost items refresh initBoostDropdown once, non-boost updates 0 times',
+        callsAfterFour === 1 && boostDropdownCalls === 1, { callsAfterFour, boostDropdownCalls });
+    pending.push((async () => {
+        let htmlClears = 0;
+        let appendChildCalls = 0;
+        let fallbackAppendCalls = 0;
+        const appendedChildren: unknown[] = [];
+        const hostEl = {
+            appendChild(node: { children?: unknown[] }) {
+                appendChildCalls++;
+                if (node && Array.isArray(node.children)) appendedChildren.push(...node.children);
+            }
+        };
+        const skinJq = (sel: string) => ({
+            0: sel === '#player-skins' ? hostEl : undefined,
+            html() { htmlClears++; },
+            append(items: unknown) { fallbackAppendCalls++; if (Array.isArray(items)) appendedChildren.push(...items); }
+        });
+        const fakeDoc = {
+            createDocumentFragment() {
+                const frag: { children: unknown[]; appendChild(n: unknown): void } = {
+                    children: [],
+                    appendChild(n: unknown) { this.children.push(n); }
+                };
+                return frag;
+            }
+        };
+        const usCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } },
+            Object, Array, Promise, $: skinJq, document: fakeDoc,
+            legendmod: {}, application: {},
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
+        };
+        usCtx['window'] = usCtx;
+        vm.createContext(usCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-settings.js'), 'utf8'), usCtx);
+        const lmSkins = usCtx['legendmod'] as {
+            _skinsHtmlGen?: number;
+            user?: { skins?: Record<string, { productId: string; url: string }> };
+            getImg(url: string, productId: string, cb: (img: { decoding?: string; style?: unknown; id?: string }) => void): void;
+            createSkinsHTML(): void;
+        };
+        lmSkins.getImg = (url, productId, cb) => {
+            cb({ id: productId + ':' + url });
+        };
+        lmSkins.user = {
+            skins: {
+                a: { productId: 'skin_a', url: 'https://example.test/a.png' },
+                b: { productId: 'skin_b', url: 'https://example.test/b.png' },
+                dup: { productId: 'skin_a', url: 'https://example.test/a2.png' }
+            }
+        };
+        lmSkins.createSkinsHTML();
+        await Promise.resolve();
+        const afterFirstFlush = {
+            htmlClears,
+            appendChildCalls,
+            fallbackAppendCalls,
+            count: appendedChildren.length,
+            asyncDecode: appendedChildren.every((n) => (n as { decoding?: string }).decoding === 'async')
+        };
+        /* Stale generation invalidated synchronously before microtask flushes must not append */
+        lmSkins.createSkinsHTML();
+        lmSkins._skinsHtmlGen = (lmSkins._skinsHtmlGen || 0) + 1;
+        await Promise.resolve();
+        check('user-settings createSkinsHTML: batches async-decoded images into one DocumentFragment flush and cancels stale generations',
+            afterFirstFlush.htmlClears === 1 &&
+            afterFirstFlush.appendChildCalls === 1 &&
+            afterFirstFlush.fallbackAppendCalls === 0 &&
+            afterFirstFlush.count === 2 &&
+            afterFirstFlush.asyncDecode &&
+            appendChildCalls === 1 &&
+            appendedChildren.length === 2,
+            { afterFirstFlush, appendChildCalls, appendedCount: appendedChildren.length });
+    })());
 })();
 groups.done();
 testHelpers.finishPromise(
