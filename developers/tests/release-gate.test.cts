@@ -1,6 +1,6 @@
 /* The release gate (developers/tools/release.js --gate / --changelog, build-release G6), in temporary git
  * checkouts whose step commands are stubs (seconds; no real step runs):
- *   - --gate --dry lists the thirteen steps with their commands in order (fast checks first, the Node benches
+ *   - --gate --dry lists the eight steps with their commands in order (fast checks first, the Node suite
  *     and the headless Chrome steps last), exits 0, runs and writes nothing;
  *   - the gate runs the steps in order and stops at the first failing stub; developers/tests/out/release-<sha>.json
  *     records the HEAD sha and each step's exit code (the steps after the failure: not-run);
@@ -30,8 +30,8 @@ interface ReleaseApi { STEPS: readonly Step[]; commandText(step: Step): string }
 
 const DEV = path.join(__dirname, '..');
 const release: ReleaseApi = require('../tools/release.js');
-const IDS = ['doctor', 'generated', 'release-identity', 'changelog-check', 'extension-zip-check', 'indexnow-dry-run',
-    'verify-integration', 'node-suite', 'bench-dense', 'mbframe-budget', 'netbench-budget', 'browser-full', 'glbatch-pixi'];
+const IDS = ['doctor', 'generated', 'release-identity', 'indexnow-dry-run',
+    'typecheck', 'node-suite', 'browser-full', 'glbatch-pixi'];
 /* what each step's stub logs: its script and arguments */
 const CMDS = release.STEPS.map(s => s.argv.slice(1).join(' '));
 
@@ -64,6 +64,7 @@ function layout(): string {
     put(path.join(root, 'developers', 'tools', 'release.js'), fs.readFileSync(path.join(DEV, 'tools', 'release.js'), 'utf8'));
     for (const s of release.STEPS) put(path.join(root, s.argv[1] || ''), STUB);
     put(path.join(root, 'developers', 'tools', 'packaging', 'extension-zip.js'), ZIP_WITH_CHECK);
+    put(path.join(root, 'developers', 'tools', 'changelog-releases.js'), STUB);
     put(path.join(root, '.gitignore'), 'calls.log\ndevelopers/tests/out/\n');
     git(root, ['init', '-q']);
     git(root, ['config', 'user.name', 'gate test']);
@@ -94,22 +95,19 @@ function evidence(root: string): Evidence {
 }
 function remove(root: string): void { fs.rmSync(root, { recursive: true, force: true }); }
 
-nodeTest.test('the thirteen steps, in order', () => {
+nodeTest.test('the eight steps, in order', () => {
     assert.deepEqual(release.STEPS.map(s => s.id), IDS);
     assert.deepEqual(CMDS, ['developers/tools/doctor.js', 'developers/tests/generated.js --all',
-        'developers/tests/release-identity.js', 'developers/tools/changelog-releases.js --check',
-        'developers/tools/packaging/extension-zip.js --check', 'developers/indexnow.py --all --dry-run',
-        'developers/tools/verify.js --changed --integration', 'developers/tests/run.js --node',
-        'developers/tests/bench-dense.js', 'developers/bench/mbframe.js --check --strict-budget',
-        'developers/bench/netbench.js --check --strict-budget', 'developers/tests/run.js --full',
+        'developers/tests/release-identity.js', 'developers/indexnow.py --all --dry-run',
+        'developers/tools/typecheck.js', 'developers/tests/run.js --node', 'developers/tests/run.js --full',
         'developers/tests/glbatch.js --pixi --require-browser']);
 });
 
-nodeTest.test('--gate --dry lists the thirteen steps with their commands and exits 0', () => {
+nodeTest.test('--gate --dry lists the eight steps with their commands and exits 0', () => {
     const r = cp.spawnSync(process.execPath, [path.join(DEV, 'tools', 'release.js'), '--gate', '--dry'], { encoding: 'utf8', timeout: 60000 });
     assert.equal(r.status, 0, r.stdout + r.stderr);
     const lines = r.stdout.split(/\r?\n/).filter(l => /^ ?\d+\. /.test(l));
-    assert.equal(lines.length, 13, r.stdout);
+    assert.equal(lines.length, IDS.length, r.stdout);
     lines.forEach((l, i) => {
         const s = release.STEPS[i];
         assert.ok(s);
@@ -136,7 +134,7 @@ nodeTest.test('the gate stops at the first failing stub and records the exit cod
     try {
         const r = run(root, ['--gate'], { LM_STUB_FAIL: 'developers/tests/release-identity.js', LM_STUB_CODE: '3' });
         assert.equal(r.status, 1, r.out);
-        assert.match(r.out, /release gate FAILED at 3\/13 release-identity: exit 3/);
+        assert.match(r.out, /release gate FAILED at 3\/8 release-identity: exit 3/);
         assert.deepEqual(calls(root).map(c => c.cmd), CMDS.slice(0, 3));
         const ev = evidence(root);
         assert.equal(ev.sha, git(root, ['rev-parse', 'HEAD']));
@@ -144,26 +142,26 @@ nodeTest.test('the gate stops at the first failing stub and records the exit cod
         assert.equal(ev.ok, false);
         assert.equal(ev.failedStep, 'release-identity');
         assert.deepEqual(ev.steps.map(s => s.id), IDS);
-        assert.deepEqual(ev.steps.map(s => s.exitCode), [0, 0, 3, ...Array<null>(10).fill(null)]);
-        assert.deepEqual(ev.steps.map(s => s.status), ['passed', 'passed', 'failed', ...Array<string>(10).fill('not-run')]);
+        assert.deepEqual(ev.steps.map(s => s.exitCode), [0, 0, 3, ...Array<null>(IDS.length - 3).fill(null)]);
+        assert.deepEqual(ev.steps.map(s => s.status), ['passed', 'passed', 'failed', ...Array<string>(IDS.length - 3).fill('not-run')]);
         assert.ok(ev.steps.slice(0, 3).every(s => typeof s.seconds === 'number'));
     } finally { remove(root); }
 });
 
-nodeTest.test('all thirteen stubs pass: each runs once, in order, and the Chrome steps are offline', () => {
+nodeTest.test('all eight stubs pass: each runs once, in order, and the Chrome steps are offline', () => {
     const root = layout();
     try {
         const r = run(root, ['--gate']);
         assert.equal(r.status, 0, r.out);
         const c = calls(root);
         assert.deepEqual(c.map(x => x.cmd), CMDS);
-        assert.equal(c[7]?.online, '1', 'run.js --node keeps the environment');
-        assert.equal(c[11]?.online, null, 'run.js --full runs with LM_TEST_ONLINE unset');
-        assert.equal(c[12]?.online, null, 'glbatch.js --pixi --require-browser runs with LM_TEST_ONLINE unset');
+        assert.equal(c[5]?.online, '1', 'run.js --node keeps the environment');
+        assert.equal(c[6]?.online, null, 'run.js --full runs with LM_TEST_ONLINE unset');
+        assert.equal(c[7]?.online, null, 'glbatch.js --pixi --require-browser runs with LM_TEST_ONLINE unset');
         const ev = evidence(root);
         assert.equal(ev.ok, true);
         assert.equal(ev.failedStep, null);
-        assert.deepEqual(ev.steps.map(s => s.exitCode), Array<number>(13).fill(0));
+        assert.deepEqual(ev.steps.map(s => s.exitCode), Array<number>(IDS.length).fill(0));
     } finally { remove(root); }
 });
 
@@ -174,12 +172,12 @@ nodeTest.test('without extension-zip --check the zip step is not run (it would r
         git(root, ['commit', '-q', '-am', 'packager without check']);
         const r = run(root, ['--gate']);
         assert.equal(r.status, 1, r.out);
-        assert.deepEqual(calls(root).map(c => c.cmd), CMDS.slice(0, 4));
+        assert.deepEqual(calls(root).map(c => c.cmd), CMDS.slice(0, 1));
         const ev = evidence(root);
-        assert.equal(ev.failedStep, 'extension-zip-check');
-        assert.equal(ev.steps[4]?.status, 'blocked');
-        assert.equal(ev.steps[4]?.exitCode, null);
-        assert.match(ev.steps[4]?.note || '', /has no --check/);
+        assert.equal(ev.failedStep, 'generated');
+        assert.equal(ev.steps[1]?.status, 'blocked');
+        assert.equal(ev.steps[1]?.exitCode, null);
+        assert.match(ev.steps[1]?.note || '', /has no --check/);
     } finally { remove(root); }
 });
 
@@ -196,11 +194,11 @@ nodeTest.test('a shallow clone: the changelog step is blocked and --changelog is
         assert.deepEqual(calls(root), [], 'changelog-releases.js is not run');
         const r = run(root, ['--gate']);
         assert.equal(r.status, 1, r.out);
-        assert.deepEqual(calls(root).map(c => c.cmd), CMDS.slice(0, 3));
+        assert.deepEqual(calls(root).map(c => c.cmd), CMDS.slice(0, 1));
         const ev = evidence(root);
-        assert.equal(ev.failedStep, 'changelog-check');
-        assert.equal(ev.steps[3]?.status, 'blocked');
-        assert.match(ev.steps[3]?.note || '', /shallow clone/);
+        assert.equal(ev.failedStep, 'generated');
+        assert.equal(ev.steps[1]?.status, 'blocked');
+        assert.match(ev.steps[1]?.note || '', /shallow clone/);
     } finally { remove(src); remove(root); }
 });
 

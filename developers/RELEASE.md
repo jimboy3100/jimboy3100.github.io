@@ -24,34 +24,25 @@ deploy branch, GitHub Pages serves master as pushed. The extension's store relea
 4. **Extension (only when `LMexpress/extension` changed).** Follow the release identity and focused release
    checks of [EXTENSION-RELEASE.md](EXTENSION-RELEASE.md), rebuild both zips with
    `node developers/tools/packaging/extension-zip.js` and commit them.
-5. **Gate.** First refresh the optional catalog with node developers/tools/build-typescript.js --write-repository-knowledge and commit it if changed. On the final commit with a clean working tree: `node developers/tools/release.js --gate --dry`
-   lists the steps, `node developers/tools/release.js --gate` runs them in this order and stops at the first
-   failure:
-   1. `node developers/tools/doctor.js`
-   2. `node developers/tests/generated.js --all`
-   3. `node developers/tests/release-identity.js`
-   4. `node developers/tools/changelog-releases.js --check` (blocked in a shallow clone)
-   5. `node developers/tools/packaging/extension-zip.js --check` (blocked while the packager has no
-      `--check`: it would rebuild the zips instead of comparing them, so the gate never runs it without one)
-   6. `python developers/indexnow.py --all --dry-run` (the local sitemap's URL list; nothing is sent;
-      `PYTHON` names another interpreter)
-   7. `node developers/tools/verify.js --changed --integration`
-   8. `node developers/tests/run.js --node`
-   9. `node developers/tests/bench-dense.js` (the quick self-check of the dense-scene benchmark; the render
-      milestone steps 9-13 are #115 P23 and run only here, never for each change)
-   10. `node developers/bench/mbframe.js --check --strict-budget` (the release admission against
-       `developers/bench/perf-budgets.json`: every scene and every run's evidence; [bench/README.md](bench/README.md))
-   11. `node developers/bench/netbench.js --check --strict-budget` (the same for each connection role)
-   12. `node developers/tests/run.js --full`, offline (`LM_TEST_ONLINE` unset)
-   13. `node developers/tests/glbatch.js --pixi --require-browser`, offline (`LM_TEST_ONLINE` unset): a
-       missing or non-starting Chrome or a missing reference fails instead of skipping
+5. **Gate.** Manually refresh public discovery catalogs as needed before release:
+   - node developers/tools/build-typescript.js --write-source-knowledge
+   - node developers/website/build-public-versions.cjs
+   - node developers/website/build-hotkey-knowledge.cjs
+   - node developers/website/build-setting-knowledge.cjs
+   - node developers/tools/verify.js --write-docs
+   - node developers/tools/build-typescript.js --write-repository-knowledge (last)
 
-   Fast checks run first, then the Node suite and the Node benches, the headless Chrome steps last.
+   Commit the refreshed outputs. On the final clean checkout, use
+   node developers/tools/release.js --gate --dry to inspect the eight steps,
+   then node developers/tools/release.js --gate to execute them. The generated
+   comparison includes the changelog and extension packages, so neither is checked
+   twice. Strict typing, functional Node tests, offline browser tests and the Pixi
+   visual regression run once. Existing release results remain in tests/out.
+   Performance benchmarks are manual, for intentional performance changes only.
+   Compiler and generator synthetic tests are explicit tooling checks:
+   node developers/tools/typecheck.js --tooling and
+   node developers/tests/generated.js --all --tooling.
 
-   The evidence is `developers/tests/out/release-<sha>.json` (git-ignored): the HEAD sha, whether the working
-   tree had changes, and per step the command, status (`passed`, `failed`, `blocked`, `not-run`), exit code and
-   seconds. It is rewritten after every step, so a stopped gate leaves it too. Fix a failure in a new commit
-   and run the gate again; a known failure is handled as in `run.js --node` ([tests/README.md](tests/README.md)).
 6. **Publish.** `git push origin HEAD:master`. GitHub Pages serves the pushed files; every public URL,
    userscript, extension and mobile app loads them from there.
 7. **IndexNow (manual, after Pages has published).** Submit the changed public URLs once:

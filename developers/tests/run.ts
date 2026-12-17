@@ -60,6 +60,7 @@ type NodeRunResult = nodeRun.NodeRunResult;
 interface FeaturesConfig {
   features: Record<string, { chrome?: string[] }>;
   legacyTestAliases?: Record<string, string[]>;
+  releaseOnly?: string[];
 }
 interface ProbeGroup {
   key: string;
@@ -154,6 +155,10 @@ async function runNodeTests(n: number): Promise<void> {
     if (testArgPresent && !testPick.length) throw new Error('--tests needs test names');
     const entries = testEntries.discoverTestEntries(here, aliases);
     list = testEntries.selectTestEntries(entries, aliases, testPick, chrome, nodeOnly);
+    if (!testPick.length) {
+      const explicitOnly = new Set((config.releaseOnly || []).map(testEntries.testId));
+      list = list.filter(file => !explicitOnly.has(testEntries.testId(file)));
+    }
     if (!list.length) throw new Error('no node tests selected');
     known = knownFailures.loadKnownFailures(knownFailures.fileArg(args), new Set(entries.keys()));
     budgets = testBudgets.loadTestBudgets(testBudgets.fileArg(args), new Set(entries.keys()));

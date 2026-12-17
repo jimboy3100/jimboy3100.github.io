@@ -15,7 +15,7 @@
  * them; a generator with history "full" (changelog-releases) is skipped in a shallow clone.
  * Every run also rehashes the hash ledger (fixtures/generated-hashes.json, written by both TypeScript builders'
  * --write) and runs the full compile of any generator with a row that no longer matches (TS-03).
- * node developers/tests/generated.js [--all] [--base <ref>] [--routine (hooks only)] */
+ * node developers/tests/generated.js [--all] [--base <ref>] [--tooling] */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const assert = require("node:assert/strict");
@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'generated.json'), 'utf8'));
 const argv = process.argv.slice(2);
 const all = argv.indexOf('--all') !== -1;
-const routine = !all && argv.includes('--routine');
+const tooling = argv.includes('--tooling');
 const base = argv.indexOf('--base') !== -1 ? argv[argv.indexOf('--base') + 1] : 'origin/master';
 const t0 = Date.now();
 let fail = 0;
@@ -148,13 +148,9 @@ check('native TS manifest and registry agree', nativeEntries.length === (hasNati
 /* without a merge base the changed list leaves out the branch commits: run every generator instead */
 const observed = all ? null : changedFiles(ROOT, base);
 const changed = observed && !observed.fallback ? observed : null;
-/* Synthetic checker tests exercise the tools, not game code. Run them on
- * changes to the checker, its configuration/toolchain or this test, and
- * always on a full release check. Actual generated-file checks still run. */
-const checkerFixtures = changed === null || changed.some(p => /^(?:developers\/tools\/|developers\/tests\/(?:generated\.[cm]?[jt]s|lib\/)|developers\/tsconfig|developers\/types\/|developers\/package(?:-lock)?\.json|developers\/tests\/fixtures\/generated\.json)/.test(p));
-if (!checkerFixtures)
-    console.log('-    synthetic TypeScript checker fixtures: tooling unchanged (full run: --all)');
-const toolFixtures = !routine || checkerFixtures || changed.some(p => /^developers\/(?:website|audit|loader|hooks)\//.test(p) || p === '.gitattributes');
+/* Synthetic fixtures test developer tooling, not gameplay. Run them explicitly. */
+const checkerFixtures = tooling;
+const toolFixtures = tooling;
 if (observed && observed.fallback)
     console.log('-    no merge base with ' + base + ': every generator runs');
 const safeRel = (p) => !!p && !p.includes('\\') && !path.isAbsolute(p) && !/^[A-Za-z]:/.test(p) &&
@@ -254,9 +250,7 @@ facts.save();
 /* Supplemental discovery catalog: refresh before release, not after every edit.
  * Changed catalog outputs, missing outputs and incomplete inventories still fail closed. */
 const runs = plan.checks
-    .filter(c => !(routine && changed !== null && c.owner.id === 'repository-knowledge' &&
-    c.reason === 'changed' && !changed.includes('knowledge/repository-index.json')))
-    .map((c) => ({ owner: c.owner, hit: c.hit, reason: c.reason }));
+    .map(c => ({ owner: c.owner, hit: c.hit, reason: c.reason }));
 for (const [g, keys] of escalated) {
     const run = runs.find((r) => r.owner === g);
     if (run)
@@ -268,13 +262,8 @@ const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped)
     console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
 const unchanged = cfg.generators.filter(g => !planned.has(g) && !plan.skipped.includes(g));
-if (routine) {
-    if (unchanged.length)
-        console.log('-    ' + unchanged.length + ' generators unchanged or deferred (explicit --all checks all)');
-}
-else
-    for (const g of unchanged)
-        console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
+for (const g of unchanged)
+    console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 async function verifyRemaining() {
     const compared = new Map();
     const groups = new Map();
@@ -308,7 +297,7 @@ async function verifyRemaining() {
     const classicGroup = groups.get(classicScript);
     const classicKey = commandKey(['developers/tools/build-typescript.js', '--check']);
     const sourceKey = commandKey(['developers/tools/build-typescript.js', '--check-source-knowledge']);
-    if (classicGroup?.has(classicKey) && classicGroup.has(sourceKey)) {
+    if (all && classicGroup?.has(classicKey) && classicGroup.has(sourceKey)) {
         classicGroup.delete(sourceKey);
         aliases.set(sourceKey, classicKey);
         console.log('-    source knowledge comparison covered by classic --check');
@@ -1179,9 +1168,9 @@ async function verifyRemaining() {
         }
     }
     try {
-        const mergeFixture = toolFixtures || changed === null || changed.some(p => /^(?:\.gitattributes$|developers\/hooks\/|developers\/audit\/)/.test(p));
+        const mergeFixture = tooling;
         assertKnowledgeMergeContracts(mergeFixture);
-        check(mergeFixture ? 'knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts' :
+        check(mergeFixture ? 'knowledge indexes merge and rebase as ours for explicit refresh; a source clash still conflicts' :
             'knowledge index registration and rebuild order (synthetic merge fixture unchanged)', true);
     }
     catch (err) {

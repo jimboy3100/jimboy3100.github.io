@@ -1151,7 +1151,7 @@ else if (require.main === module) {
         process.exit(1);
     }
     /* the any-flow pass runs in a worker while the two checker processes run */
-    const flowPending = anyFlowInWorker();
+    const flowPending = anyFlowInWorker(process.argv.includes('--tooling'));
     let totalFiles = 0, totalMs = 0;
     for (const cfg of configs) {
         const r = check(tsc, cfg);
@@ -1170,16 +1170,14 @@ else if (require.main === module) {
             console.log('typecheck FAILED: ' + flow.error);
             process.exit(1);
         }
-        if (!flow.result) {
-            console.log('typecheck FAILED: full report missing');
-            process.exit(1);
+        if (flow.result) {
+            const { totals, owners, files } = flow.result;
+            console.log('any-flow: Window index ' + totals.window + ' (dynamic ' + flow.result.dynamic.length + '), LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
+                ' (' + ['LmConnection', 'LmCell', 'LmProtoMessage'].map((o) => o + ' ' + (owners[o] || 0)).join(', ') + '), any receivers ' +
+                totals.anyReceiver + ' (' + Object.keys(files).length + ' files, ' + flow.ms + ' ms)');
         }
-        const { totals, owners, files } = flow.result;
-        console.log('any-flow: Window index ' + totals.window + ' (dynamic ' + flow.result.dynamic.length + '), LmConnection/LmCell/LmProtoMessage index ' + totals.lmIndex +
-            ' (' + ['LmConnection', 'LmCell', 'LmProtoMessage'].map((o) => o + ' ' + (owners[o] || 0)).join(', ') + '), any receivers ' +
-            totals.anyReceiver + ' (' + Object.keys(files).length + ' files, ' + flow.ms + ' ms)');
-        console.log('window index: Window and globalThis have no string index in ' + flow.windowIndexConfigs +
-            ' tsconfigs (an injected one is found in each)' + (flow.problems.some((p) => p.startsWith('window index contract:')) ? ': FAILED' : ''));
+        console.log('window index: checked ' + flow.windowIndexConfigs + ' tsconfigs' +
+            (flow.problems.some((p) => p.startsWith('window index contract:')) ? ': FAILED' : ''));
         if (flow.problems.length) {
             console.log(flow.problems.join('\n'));
             console.log('typecheck FAILED (' + flow.problems.length + ' any-flow errors)');

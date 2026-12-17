@@ -205,13 +205,13 @@ facts are separate from the curated controls and do not describe saved bindings.
 
 ## Developer source knowledge
 
-The classic TypeScript build generates knowledge/source-index.json from the
+The explicit source-knowledge command generates knowledge/source-index.json from the
 canonical registered sources. It records public presentation and feature module
 paths, LF-normalized SHA-256 digests, line counts and named declarations with
 line ranges. It is a static declaration catalogue, not a complete semantic or
 call graph. Sensitive implementation areas remain outside this public helper.
 
-Run node developers/tools/build-typescript.js --write to regenerate it. The
+Run node developers/tools/build-typescript.js --write-source-knowledge to regenerate it. The
 existing generated-file gate checks freshness using
 node developers/tools/build-typescript.js --check-source-knowledge. No new
 workflow or remote AI service is needed. Publish the index and its corresponding
