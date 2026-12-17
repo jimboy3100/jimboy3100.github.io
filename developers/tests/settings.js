@@ -5779,6 +5779,53 @@ if (groups.on()) {
     check('#301 gameplay live effect failure retains committed revision and blocks stale ordinary save', glFailed?.applied === false && glFail.run('application._lmSettingsReadBlocked') === true &&
         meta(glFailedSnap).rows['settings.customSkins']?.value === 'true' &&
         physical.getItem('lmStore') === glFailedBytes);
+    /* #301 Stage 10b.3a: imported local extras commit with gameplay, never as sync rows. */
+    const gx = open();
+    const gxBefore = gx.snap(), gxBytes = physical.getItem('lmStore');
+    const gxSource = { lmPresetUndo: { fpsLimit: 80, customSkins: true }, 'lm-mobile-prefs': { fixedJoystick: true }, lmGamepad: { map: {} } };
+    const gxPlan = gx.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot(),{fpsLimit:100}," + J(gxSource) + ")");
+    check('#301 gameplay extras planning is read-only and reports unconverted owners', gxPlan?.localUpdates.lmPresetUndo === J(gxSource.lmPresetUndo) &&
+        gxPlan?.localUpdates['lm-mobile-prefs'] === J(gxSource['lm-mobile-prefs']) &&
+        gxPlan?.refusedExtras.includes('lmGamepad') && physical.getItem('lmStore') === gxBytes);
+    const gxResult = gx.run("lmSyncV2ImportGameplay({fpsLimit:100}," + J(gxSource) + ")"), gxAfter = gx.snap();
+    check('#301 gameplay extras and imported revision commit together without replicating local data', !!gxResult && settings(gxAfter)['fpsLimit'] === 100 &&
+        gxAfter.sections['lmPresetUndo'] === J(gxSource.lmPresetUndo) &&
+        gxAfter.sections['lm-mobile-prefs'] === J(gxSource['lm-mobile-prefs']) &&
+        meta(gxAfter).rows['settings.fpsLimit']?.value === '100' &&
+        Object.keys(meta(gxAfter).rows).every(k => !/presetUndo|mobile-prefs/i.test(k)) &&
+        J(meta(gxAfter).rows['settings.customSkins']) === J(meta(gxBefore).rows['settings.customSkins']), J({ result: gxResult, undo: gxAfter.sections['lmPresetUndo'], mobile: gxAfter.sections['lm-mobile-prefs'] }));
+    const gxCommittedBytes = physical.getItem('lmStore');
+    refuse = true;
+    const gxDenied = gx.run("lmSyncV2ImportGameplay({fpsLimit:120},{lmPresetUndo:{fpsLimit:60},'lm-mobile-prefs':{fixedJoystick:false}})");
+    refuse = false;
+    check('#301 refused gameplay extras transaction retains exact durable bytes and revisions', gxDenied === null && physical.getItem('lmStore') === gxCommittedBytes);
+    const gxBad = gx.run("lmSyncV2ImportGameplay({fpsLimit:120},{lmPresetUndo:[], 'lm-mobile-prefs':false})"), gxBadSnap = gx.snap();
+    check('#301 malformed supplied extras are refused without erasing existing local choices', gxBad?.refusedExtras.includes('lmPresetUndo') && gxBad?.refusedExtras.includes('lm-mobile-prefs') &&
+        gxBadSnap.sections['lmPresetUndo'] === gxAfter.sections['lmPresetUndo'] &&
+        gxBadSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs'] &&
+        settings(gxBadSnap)['fpsLimit'] === 120);
+    const gxUnsafe = gx.run("lmSyncV2ImportGameplay({fpsLimit:130},JSON.parse('{\\\"lmPresetUndo\\\":{\\\"hasOwnProperty\\\":false},\\\"lm-mobile-prefs\\\":{\\\"__proto__\\\":{}}}'))"), gxUnsafeSnap = gx.snap();
+    check('#301 unsafe local extra object keys cannot replace valid local snapshots', gxUnsafe?.refusedExtras.includes('lmPresetUndo') && gxUnsafe?.refusedExtras.includes('lm-mobile-prefs') &&
+        gxUnsafeSnap.sections['lmPresetUndo'] === gxAfter.sections['lmPresetUndo'] &&
+        gxUnsafeSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs']);
+    const gxNoChangeBytes = physical.getItem('lmStore');
+    check('#301 invalid-only gameplay import cannot clear Undo through omitted extra', gx.run("lmSyncV2ImportGameplay({fpsLimit:'invalid'},{})") === null &&
+        physical.getItem('lmStore') === gxNoChangeBytes);
+    const gxOmitted = gx.run("lmSyncV2ImportGameplay({fpsLimit:140},{})"), gxOmittedSnap = gx.snap();
+    check('#301 selected gameplay file omission clears Undo but retains mobile preferences', !!gxOmitted && gxOmittedSnap.sections['lmPresetUndo'] === null &&
+        gxOmittedSnap.sections['lm-mobile-prefs'] === gxAfter.sections['lm-mobile-prefs'] &&
+        settings(gxOmittedSnap)['fpsLimit'] === 140);
+    gx.run("lmSyncV2ImportGameplay({fpsLimit:150},{lmPresetUndo:{fpsLimit:140}})");
+    const gxFreshUndo = gx.snap(), gxBare = gx.run("lmSyncV2ImportGameplay({fpsLimit:160})"), gxBareSnap = gx.snap();
+    check('#301 bare gameplay row import leaves local Undo scope untouched', !!gxBare && gxBareSnap.sections['lmPresetUndo'] === gxFreshUndo.sections['lmPresetUndo'] &&
+        gxBareSnap.sections['lm-mobile-prefs'] === gxFreshUndo.sections['lm-mobile-prefs']);
+    const gxStale = gx.snap(), gxPeer = open();
+    const gxPeerSaved = gxPeer.run("lmSyncV2CommitLocal(lmStore.syncV2Snapshot(),{lmPresetUndo:JSON.stringify({fpsLimit:160})},[])") === true;
+    const gxPeerSnap = gxPeer.snap(), gxPeerBytes = physical.getItem('lmStore');
+    check('#301 local-only Undo replacement changes no gameplay or sync metadata', gxPeerSaved && gxPeerSnap.sections['lmPresetUndo'] === J({ fpsLimit: 160 }) &&
+        gxPeerSnap.metadata === gxStale.metadata && gxPeerSnap.sections['ogarioSettings'] === gxStale.sections['ogarioSettings']);
+    const gxStaleRejected = gx.run("lmSyncV2CommitLocal(" + J(gxStale) + ",{lmPresetUndo:null},[])") === false;
+    check('#301 stale gameplay extras snapshot cannot remove newer peer Undo', gxStaleRejected && physical.getItem('lmStore') === gxPeerBytes);
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

@@ -1490,12 +1490,43 @@ function lmSyncV2GameplayPolicy(): LmSyncGameplayPolicy {
     return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
         defaults: defaults, rowFor: rowFor, materialize: materialize };
 }
+/* #301 Stage 10b.3a: the two existing local sections admitted by the v2
+ * document transaction. A file import may replace Undo (absence clears it
+ * by the original export contract); absence of mobile preferences keeps them.
+ * Other extras must wait for their own storage and live owners. */
+function lmSyncV2PlanGameplayExtras(source: LmStoredSettings): { updates: Record<string, string | null>; refused: string[] } {
+    var updates: Record<string, string | null> = Object.create(null), refused: string[] = [];
+    var own = Object.prototype.hasOwnProperty;
+    for (var entry of LM_EXPORT_KEYS) {
+        var key = entry.key, present = own.call(source, key);
+        if (key !== 'lmPresetUndo' && key !== 'lm-mobile-prefs') {
+            if (present) refused.push(key);
+            continue;
+        }
+        if (!present) {
+            if (entry.clear) updates[key] = null;
+            continue;
+        }
+        var value = source[key];
+        /* The preset owner copies into ordinary objects. Never import keys
+         * that can shadow object methods; malformed supplied data is not an
+         * intentional omission. The owner still validates individual values. */
+        if (!lmImportFits(entry, value) || Object.keys(value as object).some(k => own.call(Object.prototype,k) || k === 'prototype')) {
+            refused.push(key);
+            continue;
+        }
+        var raw = JSON.stringify(value);
+        if (!window.lmStoreRules.usable(key, raw)) { refused.push(key); continue; }
+        updates[key] = raw;
+    }
+    return { updates: updates, refused: refused };
+}
 /* #301 Stage 10b: prepare an explicit partial gameplay import against the latest
  * durable bag. This owner is not installed in the import dispatcher yet: local
  * extras, preset Undo and live application must join the rollout before activation.
  * Invalid/unconverted keys are reported; they never become default choices. */
-function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>):
-    { text: string; explicit: string[]; refused: string[] } | null {
+function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<string, unknown>, source?: LmStoredSettings):
+    { text: string; explicit: string[]; refused: string[]; localUpdates: Record<string, string | null>; refusedExtras: string[] } | null {
     if (!values || typeof values !== 'object' || Array.isArray(values)) return null;
     var name = 'ogarioSettings', policy = lmSyncV2GameplayPolicy(), own = Object.prototype.hasOwnProperty;
     var before = policy.project(snap.sections);
@@ -1539,18 +1570,20 @@ function lmSyncV2PlanGameplayImport(snap: LmSyncStorageSnapshot, values: Record<
     var explicit = Object.keys(rows).sort();
     if (!explicit.length) return null;
     var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
-    return text === null ? null : { text: text, explicit: explicit, refused: refused };
+    if (text === null) return null;
+    var extras = source === undefined ? { updates: {}, refused: [] as string[] } : lmSyncV2PlanGameplayExtras(source);
+    return { text: text, explicit: explicit, refused: refused, localUpdates: extras.updates, refusedExtras: extras.refused };
 }
 /* Durable gameplay-row owner, exercised in isolation until the import lifecycle
  * can coordinate local sections and apply committed choices without a second save. */
-function lmSyncV2ImportGameplay(values: Record<string, unknown>): ReturnType<typeof lmSyncV2PlanGameplayImport> {
+function lmSyncV2ImportGameplay(values: Record<string, unknown>, source?: LmStoredSettings): ReturnType<typeof lmSyncV2PlanGameplayImport> {
     var store = window.lmStore;
     if (!store) return null;
     try {
         var snap = store.syncV2Snapshot();
         if (!snap) return null;
-        var plan = lmSyncV2PlanGameplayImport(snap, values);
-        return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text }, plan.explicit) ? plan : null;
+        var plan = lmSyncV2PlanGameplayImport(snap, values, source);
+        return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text, ...plan.localUpdates }, plan.explicit) ? plan : null;
     } catch (e) { return null; }
 }
 /* #301 Stage 10b.2: apply only committed canonical gameplay choices.
