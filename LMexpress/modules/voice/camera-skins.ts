@@ -285,7 +285,17 @@
         // advertised video capability has no usable media in this room.
         // Reuse the admission predicate for roster updates and retries.
         isPeerBlocked: function (info) {
-            return !joinedCurrent() || info.video !== true || retiredLabels.has(info.id) || (!!info.nick && blocked.has(info.nick));
+            if (!joinedCurrent() || info.video !== true || retiredLabels.has(info.id) ||
+                !info.nick || !info.nick.trim() || info.nick === joinedRoom!.nick || blocked.has(info.nick)) return true;
+            // Do not exchange media when a roster label is ambiguous. This
+            // bounded check is only an exclusion rule, never ownership proof.
+            var peers = mesh.roster ? mesh.roster.peers : null;
+            if (!peers) return true;
+            var count = 0;
+            for (var i = 0; i < peers.length; i++) {
+                if (peers[i]!.nick === info.nick && ++count > 1) return true;
+            }
+            return count !== 1;
         },
         onUpdate: onMeshUpdate,
         onError: function (msg) {

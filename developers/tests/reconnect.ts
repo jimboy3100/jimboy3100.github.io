@@ -17110,6 +17110,23 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera admission: absent or false video capability opens no connection, withdrawal closes it, stale signalling cannot revive it, restored capability admits one peer',
             compatibleOnly && withdrawn && noRevival && restoredCapability,
             JSON.stringify({ compatibleOnly, withdrawn, noRevival, restoredCapability }));
+        // Duplicate roster labels must not receive or send camera media,
+        // even if the earlier publication already had a transport.
+        const ambiguousPc = FakePc.all[FakePc.all.length - 1]!;
+        const ambiguousCount = FakePc.all.length;
+        ownerWs.recv(roster(++camRev, 'p1_80', [['p1_80', 'Me2'], ['p2_82', 'Bob'], ['p3_90', 'Bob'], ['p4_91', 'Me2'], ['p5_92', ' ']]));
+        await flush();
+        const ambiguousRejected = ambiguousPc.closed && cam!.state().peers === 0 && FakePc.all.length === ambiguousCount;
+        ownerWs.recv(frame48(4, { epoch: 'c1', peer: 'p3_90', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const ambiguousNoRevival = cam!.state().peers === 0 && FakePc.all.length === ambiguousCount;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const uniqueRestored = cam!.state().peers === 1 && FakePc.all.length === ambiguousCount + 1 &&
+            ownerWs.readyState === 1 && !cam!.state().sending;
+        check('#245 camera admission: duplicate, own and blank labels cannot exchange media; unique roster restores eligible peer',
+            ambiguousRejected && ambiguousNoRevival && uniqueRestored,
+            JSON.stringify({ ambiguousRejected, ambiguousNoRevival, uniqueRestored }));
         // #245: explicit video RTP measurement, not audio bytes or an
         // assumption that a paused preview stopped the remote network.
         const mediaPc = FakePc.all[FakePc.all.length - 1]!;
