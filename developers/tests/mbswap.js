@@ -9024,8 +9024,12 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app, mode = '', finalPosition, serverType = 'agario', packetStats, reason) => {
+    const goRun = (app, mode = '', finalPosition, serverType = 'agario', packetStats, reason, captureShare = false) => {
         let markup = '';
+        const shareText = [];
+        const shareBtn = { isConnected: true, style: {}, addEventListener() { } };
+        const shareCtx = { createLinearGradient: () => ({ addColorStop() { } }), fillRect() { }, beginPath() { }, moveTo() { }, lineTo() { }, stroke() { }, fill() { }, quadraticCurveTo() { }, closePath() { }, fillText(value) { shareText.push(value); } };
+        const shareCanvas = { width: 0, height: 0, getContext: () => shareCtx, toBlob: (cb) => cb(null) };
         const timers = [];
         const clicks = [];
         const themeHooks = new Set();
@@ -9049,13 +9053,14 @@ if (groups.on()) {
                     themeHooks.delete(f); } }, _lmTH: (k) => k, lmT: (k) => k, lmThemeEffective: () => ({}),
             lmKillerShown: () => null, _lmPersonalBests: () => ({ best: null }),
             lmMbLiving: () => 0, lmMbAlive: () => false, _isExpandingLandClient: () => false,
-            navigator: {}, profiles: [], application: app,
+            navigator: captureShare ? { share() { } } : {}, profiles: [], application: app,
             $: () => ({ stop: () => ({ show() { } }) }),
             _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
             document: {
                 head: { appendChild() { } },
-                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '', set innerHTML(v) { markup = v; } }; },
-                getElementById: (id) => id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
+                createElement: (tag) => { if (captureShare && tag === 'canvas')
+                    return shareCanvas; made++; return { firstChild: el, style: {}, textContent: '', id: '', set innerHTML(v) { markup = v; } }; },
+                getElementById: (id) => captureShare && id === 'lm-go-share' ? shareBtn : id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
                 body
             },
             setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() { }
@@ -9066,7 +9071,9 @@ if (groups.on()) {
         conn.showSessionStats(packetStats ?? { highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition }, reason);
         const fire = () => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
         const close = () => clicks.forEach((f) => f({ stopPropagation() { } }));
-        return { conn, el, made, emitted, fire, close, markup, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+        if (captureShare)
+            fire();
+        return { conn, el, made, emitted, fire, close, markup, shareText, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
     };
     const br = goRun({ selectedProfile: 0 }, ':battleroyale', 3);
     const brUnknown = goRun({ selectedProfile: 0 }, ':battleroyale', -1);
@@ -9099,6 +9106,25 @@ if (groups.on()) {
         brRow(brZero.markup, 'finalMass').includes('>0</span>') &&
         brRow(brZero.markup, 'timeAlive').includes('>0s</span>') &&
         ['finalPosition', 'topPosition', 'foodEaten'].every(key => brRow(brInvalid.markup, key).includes('>\u2014</span>')));
+    /* #311 R03: run the existing canvas export itself, using decoded stats and captured fillText calls. */
+    const brExport = (v, mode = ':battleroyale') => goRun({ selectedProfile: 0 }, mode, undefined, 'agario', brDecode(v), undefined, true);
+    const exportValue = (lines, label, extra = false) => {
+        const at = lines.indexOf(label);
+        return at < 0 ? undefined : lines[at + (extra ? 1 : -1)];
+    };
+    const exportKeys = [['highestMass', 'highestMass'], ['game2.bestRank', 'topPosition'], ['game2.survival', 'timeAlive'], ['game2.eliminations', 'playersEaten'], ['foodEaten', 'foodEaten'], ['massConsumed', 'massConsumed'], ['virusesEaten', 'virusesEaten']];
+    const exportMatches = (r) => exportKeys.every(([label, key], i) => {
+        const value = exportValue(r.shareText, label, i >= 4);
+        return value !== undefined && brRow(r.markup, key).includes('>' + value + '</span>');
+    });
+    const brExportMissing = brExport({ finalPosition: 3 });
+    const brExportZero = brExport({ highestMass: 0, finalMass: 250, timeTotal: 0, longestTimeAlive: 9, playersEaten: 0 });
+    const brExportPositive = brExport({ highestMass: 300, topPosition: 2, timeTotal: 15, playersEaten: 12345, foodEaten: 12345, virusesEaten: 1, massConsumed: 250 });
+    const ffaExport = brExport({ highestMass: 0, finalMass: 250, timeTotal: 0, longestTimeAlive: 9 }, ':ffa');
+    check('#311 R03: actual PNG text uses all seven BR result values, including missing and explicit zero; non-BR unchanged', [brExportMissing, brExportZero, brExportPositive].every(exportMatches) &&
+        exportValue(brExportMissing.shareText, 'highestMass') === '\u2014' &&
+        exportValue(brExportZero.shareText, 'highestMass') === '0' && exportValue(brExportZero.shareText, 'game2.survival') === '0s' &&
+        exportValue(ffaExport.shareText, 'highestMass') === '250' && exportValue(ffaExport.shareText, 'game2.survival') === '9s');
     const reasonKeys = ['Inactive', 'Left', 'Eaten', 'Ended', 'ServerOffline', 'ArenaOffline'];
     check('#311 BR reason: six archived enum labels; absent/unknown/malformed and nonofficial or other modes silent', reasonKeys.every((key, i) => brRow(goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, i + 1).markup, 'lmx.ui.brReason').includes('>lmx.ui.brReason' + key + '</span>')) &&
         [undefined, 0, 7, -1, 1.5].every(reason => !brRow(goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, reason).markup, 'lmx.ui.brReason')) &&

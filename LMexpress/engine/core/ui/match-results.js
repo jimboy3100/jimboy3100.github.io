@@ -276,6 +276,11 @@
                 if (reasonKey)
                     stats.splice(1, 0, { icon: '\u2139', k: 'lmx.ui.brReason', label: _lmTH('lmx.ui.brReason', ''), value: _lmTH(reasonKey, ''), accent: false });
             }
+            /* #311: the PNG uses the same validated snapshot as the BR result rows. */
+            function brShareValue(key) {
+                var stat = stats.find(function (row) { return row.k === key; });
+                return stat ? stat.value : '\u2014';
+            }
             var titleKey = brResult ? 'lmx.ui.brResult' : 'gameOver';
             /* who ate me, only when confirmed by the death evidence */
             var _lmK = this._lmKiller, _lmKS = lmKillerShown();
@@ -718,10 +723,10 @@
                 ctx.fillRect(200, 88, W - 400, 2);
                 /* Stat cards — 2×2 grid */
                 var cardStats = [
-                    { label: window.lmT('highestMass'), value: fmtMass(/** @type {LmSessionStats} */ ((u)).highestMass || /** @type {LmSessionStats} */ ((u)).finalMass), icon: '👑' },
-                    { label: lmT('game2.bestRank'), value: /** @type {LmSessionStats} */ ((u)).topPosition ? '#' + /** @type {LmSessionStats} */ ((u)).topPosition : '—', icon: '🏆' },
-                    { label: lmT('game2.survival'), value: fmtTime(/** @type {LmSessionStats} */ ((u)).timeTotal || /** @type {LmSessionStats} */ ((u)).longestTimeAlive || 0), icon: '⏱️' },
-                    { label: lmT('game2.eliminations'), value: String(/** @type {LmSessionStats} */ ((u)).playersEaten || 0), icon: '⚔️' }
+                    { label: window.lmT('highestMass'), value: brResult ? brShareValue('highestMass') : fmtMass(/** @type {LmSessionStats} */ ((u)).highestMass || /** @type {LmSessionStats} */ ((u)).finalMass), icon: '👑' },
+                    { label: lmT('game2.bestRank'), value: brResult ? brShareValue('topPosition') : /** @type {LmSessionStats} */ ((u)).topPosition ? '#' + /** @type {LmSessionStats} */ ((u)).topPosition : '—', icon: '🏆' },
+                    { label: lmT('game2.survival'), value: brResult ? brShareValue('timeAlive') : fmtTime(/** @type {LmSessionStats} */ ((u)).timeTotal || /** @type {LmSessionStats} */ ((u)).longestTimeAlive || 0), icon: '⏱️' },
+                    { label: lmT('game2.eliminations'), value: brResult ? brShareValue('playersEaten') : String(/** @type {LmSessionStats} */ ((u)).playersEaten || 0), icon: '⚔️' }
                 ];
                 var cardW = 240, cardH = 150, gapX = 40, gapY = 26;
                 var startX = (W - (cardW * 2 + gapX)) / 2;
@@ -754,9 +759,9 @@
                 }
                 /* Additional stats row */
                 var extraStats = [
-                    { label: window.lmT('foodEaten'), value: String(/** @type {LmSessionStats} */ ((u)).foodEaten || 0) },
-                    { label: window.lmT('massConsumed'), value: fmtMass(/** @type {LmSessionStats} */ ((u)).massConsumed || 0) },
-                    { label: window.lmT('virusesEaten'), value: String(/** @type {LmSessionStats} */ ((u)).virusesEaten || 0) }
+                    { label: window.lmT('foodEaten'), value: brResult ? brShareValue('foodEaten') : String(/** @type {LmSessionStats} */ ((u)).foodEaten || 0) },
+                    { label: window.lmT('massConsumed'), value: brResult ? brShareValue('massConsumed') : fmtMass(/** @type {LmSessionStats} */ ((u)).massConsumed || 0) },
+                    { label: window.lmT('virusesEaten'), value: brResult ? brShareValue('virusesEaten') : String(/** @type {LmSessionStats} */ ((u)).virusesEaten || 0) }
                 ];
                 var extraY = startY + 2 * cardH + gapY + 20;
                 var extraH = 50;
