@@ -653,6 +653,8 @@ var LmVoiceCoreLib = (function () {
             this.qualityNetFn = opts.qualityNet;
             var video = opts.video;
             this.videoFn = typeof video === 'function' ? video : function () { return video === true; };
+            this.videoOnly = opts.videoOnly === true;
+            this.receiveVideoFn = opts.receiveVideo || function () { return true; };
             this.onVideoFn = opts.onVideo;
             this.videoMaxKbps = typeof opts.videoMaxKbps === 'number' && opts.videoMaxKbps > 0 ? opts.videoMaxKbps : 0;
             this.videoMaxFps = typeof opts.videoMaxFps === 'number' && opts.videoMaxFps > 0 ? opts.videoMaxFps : 0;
@@ -661,6 +663,16 @@ var LmVoiceCoreLib = (function () {
         get videoCapable() {
             try {
                 return this.videoFn() === true;
+            }
+            catch (_) {
+                return false;
+            }
+        }
+        videoReceiveAllowed() {
+            if (!this.videoOnly)
+                return true;
+            try {
+                return this.receiveVideoFn() === true;
             }
             catch (_) {
                 return false;
@@ -1179,9 +1191,13 @@ var LmVoiceCoreLib = (function () {
         /* kind 'room': the room changed under the same transport: the roster's epoch is kept as stale, so a late
          * membership of the old room is refused (#266 FX-CHAT-09: the mesh owns it; it was written from outside) */
         reset(kind) {
+            // Only a deliberate policy change on a dedicated camera mesh
+            // may keep its capture; normal disconnect/reset always stops it.
+            var keepCamera = kind === 'camera-policy' && this.videoOnly;
             var stale = kind === 'room' && this.roster && this.roster.epoch ? this.roster.epoch : null;
             ++this.operation;
-            ++this.cameraOperation;
+            if (!keepCamera)
+                ++this.cameraOperation;
             this.clearConfirmTimer();
             this.membershipConfirmed = false;
             this.mode = 'off';
@@ -1191,7 +1207,8 @@ var LmVoiceCoreLib = (function () {
             this.txState.inputSuppressed = false;
             this.playbackBlocked = false;
             this.capture.close();
-            this.camera.close();
+            if (!keepCamera)
+                this.camera.close();
             this.stopSpeaking();
             this.closeAll();
             this.roster = null;
@@ -1491,10 +1508,16 @@ var LmVoiceCoreLib = (function () {
                             if (vKind !== 'video')
                                 continue;
                             if (p.videoOk && !p.videoSender) {
-                                try {
-                                    vt.direction = 'sendrecv';
+                                // A camera-only sender can decline reception
+                                // while still offering its approved capture.
+                                if (self.videoOnly)
+                                    vt.direction = self.videoReceiveAllowed() ? 'sendrecv' : 'sendonly';
+                                else {
+                                    try {
+                                        vt.direction = 'sendrecv';
+                                    }
+                                    catch (_v) { }
                                 }
-                                catch (_v) { }
                                 preferSmallVideo(vt);
                                 p.videoSender = vt.sender || null;
                             }
@@ -1630,7 +1653,7 @@ var LmVoiceCoreLib = (function () {
                 // #246: the offerer adds the camera m-line after the audio one, only for a peer that supports it.
                 var videoSender = null;
                 if (isOfferer && videoOk) {
-                    var vTr = newPc.addTransceiver('video', { direction: 'sendrecv' });
+                    var vTr = newPc.addTransceiver('video', { direction: this.videoReceiveAllowed() ? 'sendrecv' : 'sendonly' });
                     preferSmallVideo(vTr);
                     videoSender = vTr.sender || null;
                 }
@@ -1725,6 +1748,13 @@ var LmVoiceCoreLib = (function () {
                 // #246: a camera track goes to the adapter (only where this connection may carry it), never into
                 // the peer's audio element.
                 if (ev.track && ev.track.kind === 'video') {
+                    if (!self.videoReceiveAllowed()) {
+                        try {
+                            ev.track.stop();
+                        }
+                        catch (_) { }
+                        return;
+                    }
                     if (p.videoOk && self.onVideoFn) {
                         p.videoShown = true;
                         try {

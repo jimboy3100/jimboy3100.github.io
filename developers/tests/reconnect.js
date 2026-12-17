@@ -17339,6 +17339,68 @@ groups.on() && (function teamRelayTransports() {
         check('#245 camera-only answer: reject all offered audio, preserve video, and discard unexpected audio tracks', freshAnswerer && !!answerPc.localDescription && answerAudio.direction === 'inactive' && extraAudio.direction === 'inactive' &&
             answerAudio.sender.track === null && extraAudio.sender.track === null && answerVideo.direction === 'sendrecv' &&
             incomingAudio.readyState === 'ended' && made.filter((e) => e.tagName === 'AUDIO').every((e) => e.srcObject === null), JSON.stringify({ freshAnswerer, answer: answerPc.localDescription, directions: answerPc.tr.map((t) => t.direction), audio: incomingAudio.readyState }));
+        // A settings change while broadcasting changes actual video direction,
+        // not just drawing. Test the deliberate same-session rejoin on both
+        // offerer and answerer paths, retaining the one approved camera.
+        cam.toggle();
+        await flush();
+        const policyCapture = gumTracks[gumTracks.length - 1];
+        const policyGum = gumCalls.length;
+        const priorPolicyWs = lastCamWs();
+        const priorPolicyPc = FakePc.all[FakePc.all.length - 1];
+        setting('noSkins', true);
+        const offPolicyWs = await openJoin([['p1_70', 'Me2'], ['p2_71', 'Bob']]);
+        const offPolicyPc = FakePc.all[FakePc.all.length - 1];
+        const offPolicyTrack = mkTr('video');
+        offPolicyPc.ontrack({ track: offPolicyTrack });
+        const policyOff = priorPolicyWs.readyState === 3 && priorPolicyPc.closed && offPolicyWs !== priorPolicyWs &&
+            cam.state().sending && offPolicyPc.tr[1].direction === 'sendonly' &&
+            offPolicyPc.tr[1].sender.track === policyCapture && offPolicyTrack.readyState === 'ended' &&
+            gumCalls.length === policyGum && cam.keyFor(bob) === null;
+        setting('noSkins', false);
+        const onPolicyWs = await openJoin([['p9_72', 'Me2'], ['p1_73', 'Bob']]);
+        const onPolicyPc = FakePc.all[FakePc.all.length - 1];
+        onPolicyPc.addTransceiver('audio', { direction: 'sendrecv' });
+        const onPolicyVideo = onPolicyPc.addTransceiver('video', { direction: 'sendrecv' });
+        onPolicyWs.recv(frame48(4, { epoch: 'c1', peer: 'p1_73', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const policyOn = offPolicyWs.readyState === 3 && offPolicyPc.closed && cam.state().sending &&
+            onPolicyVideo.direction === 'sendrecv' && onPolicyVideo.sender.track === policyCapture && gumCalls.length === policyGum;
+        setting('videoSkins', false);
+        const answerOffWs = await openJoin([['p9_74', 'Me2'], ['p1_75', 'Bob']]);
+        const answerOffPc = FakePc.all[FakePc.all.length - 1];
+        answerOffPc.addTransceiver('audio', { direction: 'sendrecv' });
+        const answerOffVideo = answerOffPc.addTransceiver('video', { direction: 'sendrecv' });
+        answerOffWs.recv(frame48(4, { epoch: 'c1', peer: 'p1_75', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const policyAnswerOff = onPolicyWs.readyState === 3 && answerOffVideo.direction === 'sendonly' &&
+            answerOffVideo.sender.track === policyCapture && cam.state().sending && gumCalls.length === policyGum;
+        dropWs(answerOffWs);
+        const lossStops = !cam.state().sending && !cam.mesh.cameraOn &&
+            policyCapture.readyState === 'ended';
+        setting('videoSkins', true);
+        check('#245 camera receive policy: explicit settings changes renegotiate send-only or send-receive, keep approved capture, and transport loss stops it', policyOff && policyOn && policyAnswerOff && lossStops, JSON.stringify({ policyOff, policyOn, policyAnswerOff, lossStops, st: cam.state() }));
+        // Before the first membership, an explicit settings change may
+        // preserve a pending camera grant, but an ordinary reset must not.
+        const cameraCore = win['LmVoiceCore'];
+        const beforeFirstJoin = new cameraCore.LegendVoiceMesh({
+            getConfig: () => ({}), sendMembership: () => true, sendSignal: () => true,
+            isRelayOnly: () => true, isBlockedNick: () => true, onUpdate() { }, onError() { },
+            video: true, videoOnly: true, receiveVideo: () => false
+        });
+        const beforeMic = gumCalls.length;
+        await beforeFirstJoin.enableMicrophone();
+        holdGum = true;
+        const earlyGrant = beforeFirstJoin.enableCamera('user', () => true);
+        await flush();
+        beforeFirstJoin.reset('camera-policy');
+        held.shift()();
+        holdGum = false;
+        const earlyKept = await earlyGrant;
+        const earlyTrack = gumTracks[gumTracks.length - 1];
+        const earlyLive = beforeFirstJoin.cameraOn && earlyTrack.readyState === 'live';
+        beforeFirstJoin.reset();
+        check('#245 camera policy: first-join permission survives only explicit camera-policy reset; ordinary reset stops it and no microphone is requested', earlyKept && earlyLive && !beforeFirstJoin.cameraOn && String(earlyTrack.readyState) === 'ended' && gumCalls.length === beforeMic + 1);
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
