@@ -13472,6 +13472,19 @@ if (groups.on()) {
         inventory: { connected: true, seen: true, lastUse: null, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1, familyBusy: false }] } };
     sq.renderDeltaHud();
     const full = accB.innerHTML + itB.innerHTML;
+    /* #316: keep official Delta sign-in separate, explain unavailable/pending states, retain signed-in UI. */
+    const deltaAccount = ((win['LM'] as Record<string, Record<string, unknown>>)['delta']!['account']) as Record<string, unknown>;
+    deltaAccount['signedIn'] = false; deltaAccount['pending'] = true; sq.renderDeltaHud();
+    const pending = accB.innerHTML;
+    deltaAccount['pending'] = false; sq['_lmDeltaMsg'] = 'Sign-in failed'; sq.renderDeltaHud();
+    const retry = accB.innerHTML;
+    sq['_lmDeltaMsg'] = ''; deltaAccount['signedIn'] = true; sq.renderDeltaHud();
+    const official = 'href="https://i.delt.io/login" target="_blank" rel="noopener noreferrer"';
+    check('#316 Delta HUD explains unavailable and pending login, offers separate official sign-in, and clears fallback when signed in',
+        empty.includes('lmx.dh.unavailable') && empty.includes(official) && empty.includes('lmx.dh.officialSignInNote') &&
+        pending.includes('lmx.dh.signingIn') && pending.includes(' disabled data-delta-act="google"') && pending.includes(official) &&
+        retry.includes('Sign-in failed') && retry.includes('role="status"') && retry.includes(official) && !retry.includes(' disabled data-delta-act="google"') &&
+        !full.includes(official) && !accB.innerHTML.includes(official) && accB.innerHTML.includes('lmx.dh.signedIn'), J({ empty, pending, retry, full }));
     sq.toggleQuickPanel('delta');
     const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
     sq.toggleQuickPanel('delta');

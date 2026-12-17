@@ -296,8 +296,13 @@
                 if (acc && acc.signedIn) h += '<div>' + e(lmT('lmx.dh.signedIn', [acc.name || acc.email])) + '</div>' + btn('signout', 0, lmT('lmx.dh.signOut'), false, 'btn-default', 'block');
                 /* Google is Delta's only sign-in (i.delt.io/login "Continue with Google"; its email sign-up answers
                  * "not enabled"): the same Delta account as Delta's own client, created at the first sign-in */
-                else h += btn('google', 0, lmT('lmx.dh.google'), busy, '', 'block', 'fa-google');
-                if (this._lmDeltaMsg) h += '<div class="lm-delta-msg">' + e(this._lmDeltaMsg) + '</div>';
+                else {
+                    h += btn('google', 0, lmT('lmx.dh.google'), busy, '', 'block', 'fa-google');
+                    if (!api || (acc && acc.pending)) h += '<div class="lm-delta-msg" role="status">' + e(lmT(api ? 'lmx.dh.signingIn' : 'lmx.dh.unavailable')) + '</div>';
+                    h += '<a class="btn btn-default btn-block" href="https://i.delt.io/login" target="_blank" rel="noopener noreferrer">' + e(lmT('lmx.dh.officialSignIn')) + '</a>';
+                    h += '<div class="lm-delta-msg">' + e(lmT('lmx.dh.officialSignInNote')) + '</div>';
+                }
+                if (this._lmDeltaMsg) h += '<div class="lm-delta-msg" role="status">' + e(this._lmDeltaMsg) + '</div>';
                 var accBox = box.querySelector('.lm-delta-acc');
                 if (accBox) accBox.innerHTML = h;
                 h = '';
