@@ -764,8 +764,8 @@
          * before any trigonometry; quality caps: no detail under 16 device pixels of radius (full at
          * 32) or under 0.65 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
          * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
-        _lmGlsl3dVirus() {
-            return `
+        _lmGlsl3dVirus(physicalDepth?: boolean) {
+            return `${physicalDepth === true ? '\n                float lm3dVirusNearest;\n' : ''}
                 void lm3dVirusConeRoot(vec3 o, vec3 axis, float root, float c, float t, inout float nearest, inout vec3 n) {
                     if (t <= 0.0 || t >= nearest) return;
                     vec3 v = o + vec3(0.0, 0.0, t);
@@ -861,7 +861,7 @@
                     const float PI = 3.141592653589793;
                     vec3 baseNormal = lm3dNormal(p);
                     float detail = lm3dVirusDetail(height, px);
-                    edge = 1.0 - length(p);
+                    edge = 1.0 - length(p);${physicalDepth === true ? '\n                    lm3dVirusNearest = 10.0;' : ''}
                     if (detail <= 0.001 || height <= 0.0) return vec4(baseNormal, 1.0);
                     float h = clamp(height, 0.012, 0.22);
                     float baseR = 1.0 - h;
@@ -912,7 +912,7 @@
                     }
                     edge = min(edge, 1.0 - radial);
                     float coverage = smoothstep(-aa, aa, edge);
-                    float covered = nearest < 9.0 ? 1.0 : 0.0;
+                    float covered = nearest < 9.0 ? 1.0 : 0.0;${physicalDepth === true ? '\n                    lm3dVirusNearest = nearest;' : ''}
                     vec3 blended = mix(baseNormal, n, detail * covered);
                     float bl = dot(blended, blended);
                     return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, coverage, detail));
@@ -1446,7 +1446,7 @@
                 }
 
 ${this._lmGlslVirusStar().trimEnd()}
-${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
+${add(this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}
                 void main() {
                     /*
                      * The skin's texture coordinate gradients (uv = local / radius
@@ -1542,6 +1542,19 @@ ${add(`
                             lm3dV = lm3dVirusSurface(v_localWorld / lm3dR, lm3dH, lm3dCount,
                                 lm3dPx, lm3dReach, bodyCoverage > 0.0 && u_glowPass < 0.5, lm3dEdge);
                             bodyCoverage *= lm3dV.w;
+                        }
+`)}${depth(`
+                        // Opaque ordinary virus body only. Do not assign physical spike
+                        // depth to painted outlines, halos or translucent materials.
+                        if (lm3dDetail > 0.001 && v_skinLayer >= -2.5 &&
+                            v_color.a >= 0.999 && u_virusStrokeWidth <= 0.0 &&
+                            u_virusGlowEnabled < 0.5 && u_glowPass < 0.5) {
+                            if (lm3dVirusNearest >= 9.0 && lm3dDetail >= 0.999) discard;
+                            float sphereFront = sqrt(max(0.0,1.0-dot(v_localWorld/lm3dR,v_localWorld/lm3dR)));
+                            float hitFront = lm3dVirusNearest < 9.0 ? 2.0-lm3dVirusNearest : 0.0;
+                            float centerDepth = v_depthCenterY*u_physicalDepth.x + v_radius*u_physicalDepth.y;
+                            float front = mix(sphereFront,hitFront,lm3dDetail)*v_radius;
+                            gl_FragDepth = clamp(0.5-(centerDepth+front)*u_physicalDepth.z,0.0,1.0);
                         }
 `)}                        float strokeCoverage =
                             0.0;

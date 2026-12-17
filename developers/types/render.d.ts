@@ -2554,7 +2554,7 @@ interface DrawRender {
     /* #222: the GLSL functions of the sphere variants */
     _lmGlsl3d(): string;
     /* #252 3D-02: the volumetric virus surface of the body and jelly fill sphere variants */
-    _lmGlsl3dVirus(): string;
+    _lmGlsl3dVirus(physicalDepth?: boolean): string;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
     uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;
