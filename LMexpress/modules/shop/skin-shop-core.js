@@ -352,11 +352,26 @@
             if (!g || g._lmMore)
                 return;
             g._lmMore = true;
-            g.addEventListener('scroll', function () {
+            /* #264 LoAF (ebd8980825ed): coalesce #skinGrid scroll checks onto one animation frame and skip jQuery :visible when hidden */
+            var moreRaf = 0;
+            var checkMore = function () {
+                moreRaf = 0;
                 var b = (document.getElementById('skinLoadMore'));
+                if (!b || b.disabled || b.style.display === 'none' || !$(b).is(':visible'))
+                    return;
                 /* g: tested above, a var the listener does not see narrowed */
-                if (b && !b.disabled && $(b).is(':visible') && (g).scrollTop + (g).clientHeight >= (g).scrollHeight - 150)
+                var el = g;
+                if (el.scrollTop + el.clientHeight >= el.scrollHeight - 150)
                     $(b).trigger('click');
+            };
+            g.addEventListener('scroll', function () {
+                if (typeof requestAnimationFrame !== 'function') {
+                    checkMore();
+                    return;
+                }
+                if (moreRaf)
+                    return;
+                moreRaf = requestAnimationFrame(checkMore);
             }, { passive: true });
         })();
         // Load more handler
