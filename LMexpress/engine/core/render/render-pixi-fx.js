@@ -50,7 +50,20 @@
                     }
                 }
                 if (!mask) {
-                    this.fill();
+                    // Disjoint ghosts: keep the original shadow and draw the physical body with the linked sphere program.
+                    if (R._lm3dFoodProg(P)) {
+                        var alpha = a * c[3];
+                        for (var k = 0; k < n; k++) {
+                            var body = discs[k].circ;
+                            this._sdisc(body[0], body[1], body[2], c, alpha, -1 - this.shadowBlur, null);
+                        }
+                        for (var k = 0; k < n; k++) {
+                            var body = discs[k].circ;
+                            this._disc(body[0], body[1], body[2], c, alpha, true);
+                        }
+                    }
+                    else
+                        this.fill();
                     return true;
                 }
                 this._close();
@@ -208,6 +221,7 @@
                     u_sigma: { value: 0, type: 'f32' },
                     u_radius: { value: 0, type: 'i32' },
                     u_body: { value: new Float32Array(4), type: 'vec4<f32>' },
+                    u_lit: { value: 0, type: 'f32' },
                     u_shadow: { value: new Float32Array(4), type: 'vec4<f32>' }
                 });
                 maskB = this._lmPixiFxMesh(S, 'disc', false);
@@ -523,7 +537,25 @@
             v['u_px'] = s * dx;
             v['u_pad'] = 1 / v['u_px'];
             G.maskU.update();
-            G.maskB.mesh.shader.resources['lmDisc'] = G.maskU;
+            // The mask still unions coverage before ghost alpha is applied. In 3D it also carries
+            // the premultiplied surface colour, using the existing linked food sphere program.
+            var f3 = this._lm3dFoodProg(P);
+            var maskMesh = G.maskB.mesh;
+            if (f3 || G.maskSh3) {
+                if (!G.maskSh0)
+                    G.maskSh0 = maskMesh.shader;
+                if (f3 && !G.maskSh3) {
+                    try {
+                        G.maskSh3 = new X.Shader({ glProgram: f3, resources: { lmDisc: G.maskU } });
+                    }
+                    catch (e) {
+                        f3 = null;
+                    }
+                }
+                maskMesh.shader = f3 && G.maskSh3 ? G.maskSh3 : G.maskSh0;
+            }
+            maskMesh.shader.resources['lmDisc'] = G.maskU;
+            var lit = !!(f3 && G.maskSh3 && maskMesh.shader === G.maskSh3);
             var B = G.maskB, need = n * 7;
             if (B.data.length < need)
                 B.data = new Float32Array(Math.max(need, B.data.length * 2));
@@ -532,7 +564,10 @@
                 d[o] = p[0];
                 d[o + 1] = p[1];
                 d[o + 2] = p[2];
-                d[o + 3] = d[o + 4] = d[o + 5] = d[o + 6] = 1;
+                d[o + 3] = lit ? c[0] : 1;
+                d[o + 4] = lit ? c[1] : 1;
+                d[o + 5] = lit ? c[2] : 1;
+                d[o + 6] = 1;
             }
             B.n = n;
             if (B.buf.data !== B.data)
@@ -558,6 +593,7 @@
             fu['u_inv'][1] = 1 / h;
             fu['u_sigma'] = sigma;
             fu['u_radius'] = rad;
+            fu['u_lit'] = lit ? 1 : 0;
             var ba = c[3] * a;
             fu['u_body'][0] = c[0];
             fu['u_body'][1] = c[1];

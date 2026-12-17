@@ -396,8 +396,8 @@
                 d[o + 12] = this._gradA1;
                 b.n++;
             };
-            LP._disc = function (x, y, r, c, a) {
-                var b = this._b('disc', 0), d = this._room(b, 1), o = b.n * 7;
+            LP._disc = function (x, y, r, c, a, sphere) {
+                var b = this._b(sphere ? 'sphere' : 'disc', 0), d = this._room(b, 1), o = b.n * 7;
                 d[o] = x;
                 d[o + 1] = y;
                 d[o + 2] = r;
@@ -757,6 +757,38 @@
                 }
                 return true;
             };
+            /* Reuse the reserved source (including decoded video and mutable canvas revisions).
+             * Pool by texture run, preserving painter order, without a filter or a new raster.
+             * A replay tint or image-alpha glow keeps the existing exact painter until supported. */
+            LP._lmSpherePicture = function (cell, sp, x, y, r, sx, sy, circle) {
+                var R = this.R, P = R._lmPixi, k = this._lmRemovedK();
+                if (!P || !k || this._clip || this.globalCompositeOperation !== 'source-over' ||
+                    (this.filter && this.filter !== 'none') || !R._lm3dPictureProg(P))
+                    return false;
+                var src = sp.texture && sp.texture.source;
+                if (!src || src.destroyed || !Number.isFinite(src.uid) || !(r > 0 && sx >= 1 && sy >= 1) ||
+                    !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(r) || !Number.isFinite(sx) || !Number.isFinite(sy))
+                    return false;
+                if (!(this.globalAlpha > 0))
+                    return true;
+                var st = R._lm3dRoll(cell), b = this._b('spherePic', src.uid), data = this._room(b, 1), o = b.n * 11;
+                b.mesh.shader.resources['u_pic'] = src;
+                data[o] = this._tx(x, y);
+                data[o + 1] = this._ty(x, y);
+                data[o + 2] = r * k;
+                data[o + 3] = this.globalAlpha;
+                data[o + 4] = st.px;
+                data[o + 5] = st.py;
+                data[o + 6] = st.pz;
+                data[o + 7] = src.alphaMode === 'no-premultiply-alpha' ? 0 : 1;
+                data[o + 8] = sx;
+                data[o + 9] = sy;
+                var span = circle ? Math.min(src.pixelWidth || src.width || 256, src.pixelHeight || src.height || 256) : 0;
+                data[o + 10] = span > 0 ? Math.max(0.85, 1 - 6 / span) : 0;
+                b.n++;
+                sp.visible = false;
+                return true;
+            };
             /* The raw skin is stretched to the original square and clipped at the
              * actual moved radius. Keep the source pixels, including transparent edges;
              * do not create a second cached raster at an arbitrary resolution. */
@@ -764,6 +796,8 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || look.node !== node || !look.skinSprite)
                     return false;
+                if (!look.skinGlow && this._lmSpherePicture(cell, look.skinSprite, x, y, r, 1, 1, !!node._lmCircle))
+                    return true;
                 if (!look.skinMask)
                     return this._lmRemovedPictureDraw(cell, node, x - r, y - r, r * 2, r * 2, 'skin');
                 return this._lmRemovedClippedSprite(look.skinSprite, look.skinMask, x, y, r, 1, 1, look.skinGlow);
@@ -793,6 +827,8 @@
                 var look = this._removedLooks && this._removedLooks.get(cell);
                 if (!look || !video || look.video !== video || !look.videoSprite || !look.videoMask)
                     return false;
+                if (!look.videoGlow && this._lmSpherePicture(cell, look.videoSprite, x, y, r, sx, sy))
+                    return true;
                 return this._lmRemovedClippedSprite(look.videoSprite, look.videoMask, x, y, r, sx, sy, look.videoGlow);
             };
             LP._lmRemovedClippedSprite = function (sp, mask, x, y, r, sx, sy, glow) {
@@ -924,7 +960,7 @@
                     }
                     this._lmRemovedShadow(x, y, r, alpha);
                     if (r > 0)
-                        this._disc(x, y, r, c, alpha);
+                        this._disc(x, y, r, c, alpha, !!(this.R._lmPixi && this.R._lm3dFoodProg(this.R._lmPixi)));
                     return true;
                 }
                 var g = stroke ? look.virusStroke : look.virusFill;
@@ -996,7 +1032,7 @@
                 /* No body raster or cell lookup: the old band is a direct circle fill. */
                 return this._lmRemovedBody(x, y, r, color, false);
             };
-            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient) {
+            LP._lmRemovedBody = function (x, y, r, color, fallbackGradient, cell) {
                 if (fallbackGradient || this._clip ||
                     this.globalCompositeOperation !== 'source-over')
                     return false;
@@ -1015,7 +1051,9 @@
                  * physical pixels): its edge one physical pixel wide (u_px), no disc bitmap */
                 if (a > 0) {
                     this._lmRemovedShadow(wx, wy, wr, a);
-                    this._disc(wx, wy, wr, c, a);
+                    // Physical bodies use the existing linked 3D pellet program; bands stay flat.
+                    var P = R0._lmPixi;
+                    this._disc(wx, wy, wr, c, a, !!(cell && P && R0._lm3dFoodProg(P)));
                 }
                 return true;
             };

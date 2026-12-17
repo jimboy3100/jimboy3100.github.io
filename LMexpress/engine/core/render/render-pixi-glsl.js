@@ -376,15 +376,19 @@
                 uniform float u_sigma;
                 uniform int u_radius;
                 uniform vec4 u_body, u_shadow;
+                uniform float u_lit;
                 out vec4 fragColor;
                 ${common}
                 void main() {
-                    float m = texture(u_mask, v_uv).a;
+                    vec4 maskSample = texture(u_mask, v_uv);
+                    float m = maskSample.a;
                     float b = lmBlur(u_hblur, v_uv, vec2(0.0, u_inv.y), u_sigma, u_radius);
                     float fa = m * u_body.a, sa = b * u_shadow.a;
                     float a = fa + sa * (1.0 - fa);
                     if (a <= 0.00001) discard;
-                    vec3 pm = u_body.rgb * fa + u_shadow.rgb * sa * (1.0 - fa);
+                    vec3 body = u_body.rgb;
+                    if (u_lit > 0.5 && m > 0.00001) body = clamp(maskSample.rgb / m, 0.0, 1.0);
+                    vec3 pm = body * fa + u_shadow.rgb * sa * (1.0 - fa);
                     fragColor = vec4(pm / a, a);
                 }`
             };
@@ -717,6 +721,55 @@
                     return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, covered, detail));
                 }
 `;
+        },
+        /* Spherical material on an already reserved FX texture. Same turn and lighting as
+         * a live cell; no offscreen filter or second texture. Aspect is the original video cover. */
+        _lmGlslSpherePicture() {
+            return {
+                vs: `#version 300 es
+                precision highp float;
+                in vec2 a_unitPosition, i_center;
+                in float i_radius, i_alpha;
+                in vec4 i_turn;
+                in vec2 i_aspect;
+                in float i_clipRim;
+                uniform vec2 u_viewCenter, u_viewScale;
+                uniform float u_pad, u_px;
+                out vec2 v_unit;
+                flat out vec4 v_turn;
+                flat out vec2 v_aspect;
+                flat out float v_alpha, v_rpx, v_clipRim;
+                void main() {
+                    float r = max(i_radius, 0.0001);
+                    float extent = r + u_pad;
+                    v_unit = a_unitPosition * extent / r;
+                    vec2 p = (i_center + a_unitPosition * extent - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+                    v_turn = i_turn; v_aspect = i_aspect; v_alpha = i_alpha; v_rpx = r * u_px; v_clipRim = i_clipRim;
+                }`,
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_unit;
+                flat in vec4 v_turn;
+                flat in vec2 v_aspect;
+                flat in float v_alpha, v_rpx, v_clipRim;
+                uniform sampler2D u_pic;
+                out vec4 fragColor;
+                ${this._lmGlsl3d()}
+                void main() {
+                    vec3 n = lm3dNormal(v_unit);
+                    vec2 q = lm3dToMaterial(v_turn.xyz, n).xy / v_aspect;
+                    float qr = length(q);
+                    if (v_clipRim > 0.0 && qr > v_clipRim) q *= v_clipRim / qr;
+                    vec2 uv = q * 0.5 + 0.5;
+                    vec4 c = texture(u_pic, uv);
+                    float edge = clamp(v_rpx * (1.0 - length(v_unit)) + 0.4, 0.0, 1.0);
+                    float a = c.a * v_alpha * edge;
+                    if (a <= 0.001) discard;
+                    vec3 rgb = v_turn.w > 0.5 ? clamp(c.rgb / max(c.a, 0.00001), 0.0, 1.0) : c.rgb;
+                    fragColor = vec4(lm3dShade(rgb, n), a);
+                }`
+            };
         },
         /* GLSL of the cell / virus program: the PixiJS body mesh (render-pixi-cells.js). sphere (#222
          * Legend 3D): the variant of the 3D Graphics setting, composed from the same source: an

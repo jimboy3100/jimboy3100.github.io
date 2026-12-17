@@ -270,6 +270,7 @@ function rendererFactory(src) {
         factory: 'function (env) {\n' +
             'var window = env.window, LM = env.LM, application = env.application, defaultSettings = env.defaultSettings,\n' +
             '  defaultmapsettings = env.defaultmapsettings, ogarcopythelb = env.ogarcopythelb, ogario = env.ogario;\n' +
+            'var _lmInTextBegin = false;\n' +
             'function lmMultiboxIdMaster() { return null; }\n' +
             /* (C100: env.activeSlot, the player the keys move in a case that switches it; else P1) */
             'function lmMultiboxControlledPlayer() { return env.activeSlot || 1; }\n' +
@@ -4461,6 +4462,17 @@ function pageLib() {
                 var P = Rb._lmPixi;
                 if (!P || P.state !== 'ready')
                     return { why: 'PixiJS not ready' };
+                if (cfg.sphereWitness) {
+                    Rb._glSkinFrame = (Rb._glSkinFrame || 0) + 1;
+                    Rb._lmPixiFrameStart();
+                    for (var w3 = 0; w3 < 300 && !Rb._lm3dPrep(P, false); w3++)
+                        await new Promise(resolve => setTimeout(resolve, 10));
+                    if (!Rb._lm3dFoodProg(P)) {
+                        P.renderer.destroy();
+                        B.host.remove();
+                        return { why: '3D sphere program not ready' };
+                    }
+                }
                 /* PX-12D: what the stand-in leaves out, counted by reason */
                 var missBy = P.fxMissBy = {}, presentOk = true;
                 var draw = function () {
@@ -4525,12 +4537,22 @@ function pageLib() {
                 }
                 var g2 = P.renderer.gl, pb = new Uint8Array(pw * ph * 4);
                 g2.readPixels(0, 0, pw, ph, g2.RGBA, g2.UNSIGNED_BYTE, pb);
-                var n = 0, bad8 = 0, bad32 = 0, max = 0, sum = 0;
+                var n = 0, bad8 = 0, bad32 = 0, max = 0, sum = 0, alphaBad = 0, bodyStable = 0, bodyChanged = 0;
                 var lit = cfg.litMin || 32;
                 for (var q = 0; q < pb.length; q += 4) {
                     if (pb[q + 3] <= lit && pc[q + 3] <= lit)
                         continue;
                     n++;
+                    if (cfg.sphereWitness) {
+                        var da = Math.abs(pb[q + 3] - pc[q + 3]);
+                        if (da > 8)
+                            alphaBad++;
+                        if (pc[q + 3] > 100 && da <= 8) {
+                            bodyStable++;
+                            if (Math.max(Math.abs(pb[q] - pc[q]), Math.abs(pb[q + 1] - pc[q + 1]), Math.abs(pb[q + 2] - pc[q + 2])) > 8)
+                                bodyChanged++;
+                        }
+                    }
                     var d = Math.max(Math.abs(pb[q] - pc[q]), Math.abs(pb[q + 1] - pc[q + 1]), Math.abs(pb[q + 2] - pc[q + 2]), Math.abs(pb[q + 3] - pc[q + 3]));
                     if (d > max)
                         max = d;
@@ -4567,6 +4589,13 @@ function pageLib() {
                     }
                 var res = { ok: ok, n: n, bad8: bad8, bad32: bad32, max: max, mean: n ? sum / n : 0, inkRatio: ink[0] ? ink[1] / ink[0] : 0,
                     blocks: blk, blocksBad: blkBad, miss: P.fxMiss || 0, missWhy: Object.keys(missBy).map((k) => k + ' x' + missBy[k]).join(', ') || P.fxMissWhy || '', ink: P.ink || 0, linkFail: P.linkFail || '', pixiGlError: g2.getError(), presentOk: presentOk };
+                if (cfg.sphereWitness) {
+                    res.sphereUsed = cfg.sphereWitness === 'union' ? !!(P.ghostMask && P.ghostMask.readyFrame === P.frameN && P.ghostMask.fU.uniforms.u_lit === 1) :
+                        !!P.fx?.some(layer => (layer.pools[cfg.sphereWitness === 'picture' ? 'spherePic' : 'sphere'] || []).some(batch => { const b = batch; return b.n > 0 && b.mesh.visible; }));
+                    res.alphaBad = alphaBad;
+                    res.bodyStable = bodyStable;
+                    res.bodyChanged = bodyChanged;
+                }
                 if (cfg.dump && dp === 1) {
                     res.pngGl = png(pc);
                     res.pngPixi = png(pb);
@@ -6804,11 +6833,15 @@ function removedBodyChecks(check) {
     const defaults = new Function('return ' + NEW.defaults)();
     const make = new Function('return ' + NEW.factory)();
     const ms = Object.assign({}, defaults.defaultmapsettings, { customSkins: false, vanillaSkins: false, ownVanillaSkin: false, showCellShadows: false,
-        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false });
+        multiBoxShadow: false, cellContours: false, teammatesInd: false, oppColors: false, noColors: false, oneColoredSpectator: false, graphics3d: false });
     const LM = { play: false, playerCellsMulti: [], gameMode: ':ffa', showCustomSkins: false };
     const win = { legendmod: LM, navigator: {} };
     const R = make({ window: win, LM: LM, application: {}, defaultSettings: defaults.defaultSettings, defaultmapsettings: ms, ogarcopythelb: {}, ogario: {} });
     const discs = [], placed = [], made = [], reserved = [];
+    const sphereModes = [];
+    const linkedProgram = {};
+    let linked = true;
+    R._lm3dFoodProg = () => ms.graphics3d && linked ? linkedProgram : null;
     let ctx = null;
     R._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1 };
     R.canvasWidth = 1600;
@@ -6841,7 +6874,7 @@ function removedBodyChecks(check) {
             _lmRemovedTintRgba: (v) => v, _lmRemovedTintOk: () => true, _lmRemovedTintSprite: () => undefined,
             _tx: (x) => x, _ty: (_x, y) => y, _k: () => 1, _close: () => undefined,
             _lmRemovedShadow: () => undefined,
-            _disc: (x, y, rr, col, a) => { discs.push([x, y, rr, a, col[0]]); },
+            _disc: (x, y, rr, col, a, sphere) => { discs.push([x, y, rr, a, col[0]]); sphereModes.push(!!sphere); },
             _placeSprite: (...a) => { placed.push(a); }
         };
         const drawn = !!planned && body.call(painter, 0, 0, r, '#ff3030', false, c);
@@ -6849,6 +6882,17 @@ function removedBodyChecks(check) {
             Object.keys(R.cellsColored).length === 0 && !(looks && looks.has(c)) &&
             discs.length === 1 && discs[0][2] === r && discs[0][3] === 0.5 && discs[0][4] === 1;
         check('removed fade body of ' + r + ' physical px radius: one analytical disc, no Canvas2D disc bitmap made, no texture reserved (#142)', ok, JSON.stringify({ planned: !!planned, drawn, made, reserved: reserved.length, placed: placed.length, look: !!(looks && looks.has(c)), discs }));
+        sphereModes.length = 0;
+        ms.graphics3d = true;
+        linked = true;
+        const lit = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        const band = body.call(painter, 0, 0, r, '#ff3030', false);
+        linked = false;
+        const pending = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        linked = true;
+        ms.graphics3d = false;
+        const classic = body.call(painter, 0, 0, r, '#ff3030', false, c);
+        check('removed circular body uses linked spherical shader only for physical bodies (#252) ' + r, lit && band && pending && classic && sphereModes.join() === 'true,false,false,false', JSON.stringify(sphereModes));
     }
     made.length = 0;
     reserved.length = 0;
@@ -12907,7 +12951,7 @@ async function main() {
                             var c = cells[i], alpha = rows[i][3];
                             target.globalAlpha = alpha;
                             if (kind === 'pixi') {
-                                if (!target._lmRemovedBody(c.x, c.y, c.size, c.color, false))
+                                if (!target._lmRemovedBody(c.x, c.y, c.size, c.color, false, c))
                                     throw new Error('native body veto');
                             }
                             else {
@@ -12952,6 +12996,10 @@ async function main() {
                     { name: 'badge, contour, shadow and teammate', scale: .5, blur: 20, skin: true, badge: true, contour: true, mark: 'normal', f5: true },
                     { name: 'badge and large skinned body', scale: 1, blur: -1, skin: true, badge: true, large: true, mark: 'heart', f5: true },
                     { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, f7: true },
+                    { name: 'cached circle', scale: 1, blur: -1, skin: true, opaque: true },
+                    { name: 'raw wide image', scale: 1, blur: -1, skin: true, raw: true, opaque: true },
+                    { name: 'video cover', scale: 1, blur: -1, skin: true, video: true, cover: true, opaque: true },
+                    { name: 'video refreshed frame', scale: 1, blur: -1, skin: true, video: true, cover: true, refresh: true, opaque: true },
                     { name: 'raw tall image', scale: .5, blur: -1, skin: true, raw: true, tall: true, f7: true },
                     { name: 'raw image with marks and shadow', scale: 1, blur: 15, skin: true, raw: true, badge: true, mark: 'smile', f7: true },
                     { name: 'raw large body contour', scale: 1, blur: -1, skin: true, raw: true, large: true, contour: true, f7: true },
@@ -12994,8 +13042,8 @@ async function main() {
                     { name: 'wide shadow opponent bands and skins', scale: 1, blur: 60, band: true, skin: true, f10: true },
                     { name: 'large body blur 20', scale: 1, blur: 20, large: true, f10: true }
                 ].map((q) => ({
-                    name: 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
-                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false,
+                    sphereWitness: q.opaque ? 'picture' : undefined, name: q.opaque ? '3D skin coverage: ' + q.name : 'native removed ' + (q.f10 ? 'F10 ' : q.f9 ? 'F9 ' : q.f7 ? 'F7 ' : q.f5 ? 'F5 ' : q.f4 ? 'F4 ' : 'F3 ') + q.name, scale: q.scale, dpr: q.dpr, videoFixture: q.video ? (q.tall ? 'portrait' : 'landscape') : null, videoRefresh: !!q.refresh, imageFixture: !!q.image, layer: 3, litMin: 8, route: true, fallback: !!q.fallback,
+                    map: { customSkins: !!q.skin, vanillaSkins: false, ownVanillaSkin: false, graphics3d: !!q.opaque,
                         glAntialias: q.aa !== false, showCellShadows: q.blur >= 0, multiBoxShadow: !!q.glow, cellContours: !!q.contour, teammatesInd: !!q.mark, oppColors: !!q.band, oppRings: false, myCustomColor: !!q.own, FBTracking: !!q.badge, videoSkins: !!q.video, videoDestorted: !!q.cover },
                     settings: { indicators: q.mark || 'normal', cellShadowColor: 'rgba(15,35,90,0.65)', cellShadowBlur: Math.max(0, q.blur), cellShadowOffsetX: 13, cellShadowOffsetY: -7 },
                     sceneSrc: 'function(ctx,R,LM,kind,app,win){return (' + function (ctx, R, LM, kind, app, win, qo) {
@@ -13026,7 +13074,7 @@ async function main() {
                             k.clip();
                         }
                         if (!qo.sparse) {
-                            k.fillStyle = 'rgba(240,190,20,.75)';
+                            k.fillStyle = qo.opaque ? 'rgb(240,190,20)' : 'rgba(240,190,20,.75)';
                             k.fillRect(0, 0, skin.width, skin.height);
                         }
                         k.fillStyle = '#1530f0';
@@ -13044,7 +13092,7 @@ async function main() {
                             rows.forEach(function (d) { d[2] = 30; d[3] = .1; });
                         }
                         var cells = rows.map(function (d, i) {
-                            return { x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
+                            return { id: i + 1, x: d[0] / s, y: d[1] / s, size: d[2] / s, targetSize: qo.f10 ? d[2] / s : 0, removed: true, nick: '',
                                 targetNick: qo.skin || qo.mark ? 'Enemy' + i : '', color: d[4], oppColor: qo.band ? 'rgba(75,230,30,.8)' : null, isPlayerCell: !!qo.own && (i === 0 || !!qo.allOwn && i === 1), _deathSlowMo: !!qo.own && i === 0, mass: 0, lmPaintNormalSkinKey: function () { return qo.video ? 'fixture.webm' : 'static-skin'; } };
                         });
                         if (qo.image)
@@ -13589,6 +13637,11 @@ async function main() {
                     }.toString() + ')(ctx,R,LM,kind,win,' + JSON.stringify(q) + ');}'
                 }))
             ];
+            // 3D coverage: the same actual scenes, with a linked sphere program and an unchanged alpha silhouette.
+            for (const [source, kind] of [['ghosts (fill with its glow, names along the arc)', 'disc'], ['overlapping translucent ghosts (_lmGhostFill union mask vs Canvas2D)', 'union'], ['native removed solid fades scale 1', 'disc']]) {
+                const base = FXS.find(f => f.name === source);
+                FXS.push({ ...base, name: '3D physical coverage: ' + source, sphereWitness: kind, map: { ...base.map, graphics3d: true } });
+            }
             for (const fc of FXS) {
                 if (!selectCase(fc.name))
                     continue;
@@ -13620,6 +13673,14 @@ async function main() {
                     (100 * (r.bad32 || 0) / Math.max(1, r.n || 0)).toFixed(2) + '%), mean ' + (r.mean || 0).toFixed(2) + ', max ' + r.max + ', ink ' + (r.inkRatio || 0).toFixed(3) + 'x, 4x4 blocks differing by more than 24: ' + r.blocksBad + ' / ' + r.blocks + '; not drawn by the stand-in: ' + r.miss + (r.missWhy ? ' (' + r.missWhy + ')' : '') + '; 2D calls on #canvas: ' + r.ink + (r.linkFail ? '; linkFail: ' + r.linkFail : ''));
                 /* shapes: Canvas2D's own antialiasing is the reference (edges may differ by a fraction of a
                  * pixel's coverage); labels: atlas rasters resampled as in the WebGL label pass */
+                if (fc.sphereWitness) {
+                    const ok3 = r.ok && witnessed(r, fc.name) && !r.linkFail && r.pixiGlError === 0 && r.miss === 0 && r.ink === 0 && r.sphereUsed &&
+                        (r.bodyStable || 0) > 100 && (r.bodyChanged || 0) > (r.bodyStable || 0) * 0.08 && (r.alphaBad || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05;
+                    console.log((ok3 ? 'ok   ' : 'FAIL ') + fc.name + ': actual sphere route ' + r.sphereUsed + ', shaded interior ' + r.bodyChanged + ' / ' + r.bodyStable + ', alpha differs >8: ' + r.alphaBad + ' / ' + r.n);
+                    if (!ok3)
+                        pf2++;
+                    continue;
+                }
                 const okF = r.ok && witnessed(r, fc.name) && !r.linkFail && r.pixiGlError === 0 && (r.n || 0) > 0 && r.miss === 0 && (fc.fallback ? (r.ink || 0) > 0 : r.ink === 0) &&
                     (fc.text ? Math.abs((r.inkRatio || 0) - 1) < 0.08 && (r.blocksBad || 0) < (r.blocks || 0) * 0.02 : (r.bad32 || 0) < (r.n || 0) * 0.05 && Math.abs((r.inkRatio || 0) - 1) < 0.05);
                 console.log((okF ? 'ok   ' : 'FAIL ') + fc.name + ': PixiJS stand-in = Canvas2D (' + (fc.text ? 'labels: ink within 8 %, under 2 % of the 4x4 blocks differ by more than 24' :
