@@ -9573,6 +9573,23 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
             check('#291 LM-05: incomplete direct atlas upload rejects the slot, cleans scratch handles, and retries on a complete framebuffer',
                 !badDirect && directClean && noBadCopy && goodDirect && directCopies === 1,
                 JSON.stringify({ badDirect, directClean, noBadCopy, goodDirect, directCopies }));
+            // Adoption copies an existing standalone label; an incomplete read
+            // framebuffer must leave that backing owned by the caller.
+            const rawAdopt = R['_lmRawGlAdopt'] as (gl: unknown, a: unknown, e: unknown, slot: unknown, bank: unknown) => boolean;
+            let adoptComplete = false, adoptCopies = 0, adoptDetaches = 0, adoptUnit = 0, adoptRead: unknown = null;
+            const adoptGl = { ...makeLutGl(),
+                checkFramebufferStatus: (): number => adoptComplete ? 0x8CD5 : 0,
+                bindFramebuffer: (_target: number, fb: unknown): void => { adoptRead = fb; },
+                framebufferTexture2D: (_target: number, _attachment: number, _textarget: number, tex: unknown): void => { if (tex === null) adoptDetaches++; },
+                activeTexture: (unit: number): void => { adoptUnit = unit; },
+                copyTexSubImage3D: (): void => { adoptCopies++; } };
+            const adoptAtlas = { gl: adoptGl, upFb: null }, adoptTex = {}, adoptEntry = { tex: adoptTex, w: 30, h: 20 };
+            const badAdopt = rawAdopt.call({}, adoptGl, adoptAtlas, adoptEntry, directSlot, directBank);
+            const adoptRejected = !badAdopt && adoptCopies === 0 && adoptEntry.tex === adoptTex && adoptRead === null && adoptUnit === 0x84C0 && adoptDetaches === 1;
+            adoptComplete = true;
+            const goodAdopt = rawAdopt.call({}, adoptGl, adoptAtlas, adoptEntry, directSlot, directBank);
+            check('#291 LM-05: incomplete adoption rejects the copy, retains standalone backing and restores state before successful retry',
+                adoptRejected && goodAdopt && Number(adoptCopies) === 1 && adoptRead === null && adoptUnit === 0x84C0 && Number(adoptDetaches) === 2);
             R['_lmSkinPut'] = keepSkinPut;
             R['_lmSkinPutGl'] = keepSkinPutGl;
             const stageLutOk = lutPremulTrue >= 1 && lutPremulFalse === 0 && lutDraws === 1 && !!stGpu['preTex'] && stGpu['unpremulOk'] === true &&

@@ -545,6 +545,10 @@
                  * put binds DRAW_FRAMEBUFFER only), and asking for the binding waited for the GPU */
                 gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.upFb);
                 gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, e.tex, 0);
+                // A failed attachment/copy must not retire the standalone source.
+                if (typeof gl.checkFramebufferStatus === 'function' &&
+                    gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+                    throw new Error('text adoption framebuffer incomplete');
                 gl.activeTexture(gl.TEXTURE1);
                 gl.bindTexture(gl.TEXTURE_2D_ARRAY, bank.tex);
                 gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot.x, slot.y, slot.page - bank.start, 0, 0, e.w, e.h);
