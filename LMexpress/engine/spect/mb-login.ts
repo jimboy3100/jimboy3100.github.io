@@ -1590,13 +1590,15 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         want: assigned, wantId: b && b.k === 'acc' ? b.id : '', wantProvider: b && b.k === 'acc' ? (b.id.charAt(0) === 'f' ? 'facebook' : 'google') : '', held: '', anon: false
     };
     var app = window.application, max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+    var now = Date.now(), realm = lmMbPaccRealm();
     for (var sl = 1; sl <= max && typeof lmMbProfileIdx === 'function'; sl++) {
         var pi = lmMbProfileIdx(sl === 1 ? window.legendmod : /** @type {LmMbUnit} a stand-in: only its slotId is read */ ({ slotId: sl } as LmMbUnit));
         if (pi !== idx) continue;
-        if (sl === 1 || (app && typeof app._lmMbSlotState === 'function' && app._lmMbSlotState(sl))) v.slot = sl;
+        // #290: Agar.io account menus follow assignment, not whether the player is open.
+        // Native realms retain their existing participation-based presentation.
+        if (sl === 1 || realm === 'agario' || (app && typeof app._lmMbSlotState === 'function' && app._lmMbSlotState(sl))) v.slot = sl;
         break;
     }
-    var now = Date.now(), realm = lmMbPaccRealm();
     if (realm !== 'agario') {
         // Never expose or use an Agar.io profile binding in another realm.
         v.policy = 'guest'; v.want = null; v.wantId = ''; v.wantProvider = '';
@@ -1654,7 +1656,9 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         v.pending = _lmMbPaccP1Guest ? (live || !!v.provider) : (live ? mainId !== sentId : !!lm && lm.loginConfirmed === true);
         return v;
     }
-    if (v.slot >= 2) {
+    // Only a participating unit can supply actual login state. A dormant assignment
+    // falls through to the saved preference view without opening a socket.
+    if (v.slot >= 2 && app && typeof app._lmMbSlotState === 'function' && app._lmMbSlotState(v.slot)) {
         var unit = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(v.slot) : null;
         var u = unit as Spect | null;
         v.unit = u;
@@ -1670,7 +1674,7 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         v.pending = !held && (v.policy === 'guest' ? !!actual || ready : logged ? !actual || actual.id !== v.wantId : v.state === 'guest');
         return v;
     }
-    if (v.policy === 'guest') v.state = 'guest';
+    if (v.policy === 'guest') v.state = v.slot >= 2 ? 'inactive' : 'guest';
     else if (v.policy === 'acc') v.state = !assigned ? 'missing' : lmMbAccValid(assigned, now) || lmMbAccCanRefresh(assigned) ? 'inactive' : 'reauth';
     return v;
 }

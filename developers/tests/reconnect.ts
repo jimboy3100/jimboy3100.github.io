@@ -16914,6 +16914,36 @@ groups.on() && (function teamRelayTransports(): void {
         check('#245 camera identity: stale rosters preserve the peer, relabelling retires both media directions, reverting cannot revive it, a new membership is allowed',
             labelBefore && staleKept && renameRetired && reverted && newOccupancy,
             JSON.stringify({ labelBefore, staleKept, renameRetired, reverted, newOccupancy, shown: cam!.state().shown }));
+        // Only video-capable peers belong in the dedicated camera mesh.
+        // An older roster entry without the capability and an explicit
+        // false must not create even an inactive audio-only connection.
+        const capabilityPc = FakePc.all[FakePc.all.length - 1]!;
+        const capabilityCount = FakePc.all.length;
+        const capabilityRoster = (video: boolean): Uint8Array => frame48(2, {
+            epoch: 'c1', revision: ++camRev, self: 'p1_80', active: true, phase: 'active', trusted: true,
+            peers: [
+                { id: 'p1_80', nick: 'Me2', mode: 'speak', video: true },
+                { id: 'p2_82', nick: 'Bob', mode: 'speak', video },
+                { id: 'p3_83', nick: 'Legacy', mode: 'speak' },
+                { id: 'p4_84', nick: 'AudioOnly', mode: 'speak', video: false }
+            ]
+        });
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const compatibleOnly = FakePc.all.length === capabilityCount && cam!.state().peers === 1 && !capabilityPc.closed;
+        ownerWs.recv(capabilityRoster(false));
+        await flush();
+        const withdrawn = capabilityPc.closed && cam!.state().peers === 0;
+        ownerWs.recv(frame48(4, { epoch: 'c1', peer: 'p2_82', description: { type: 'offer', sdp: 'v=0' } }));
+        await flush();
+        const noRevival = FakePc.all.length === capabilityCount && cam!.state().peers === 0;
+        ownerWs.recv(capabilityRoster(true));
+        await flush();
+        const restoredCapability = FakePc.all.length === capabilityCount + 1 && cam!.state().peers === 1 &&
+            ownerWs.readyState === 1 && !cam!.state().sending;
+        check('#245 camera admission: absent or false video capability opens no connection, withdrawal closes it, stale signalling cannot revive it, restored capability admits one peer',
+            compatibleOnly && withdrawn && noRevival && restoredCapability,
+            JSON.stringify({ compatibleOnly, withdrawn, noRevival, restoredCapability }));
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */

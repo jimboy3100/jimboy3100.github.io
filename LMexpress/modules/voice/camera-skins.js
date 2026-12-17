@@ -282,7 +282,12 @@
         isRelayOnly: relayOnly,
         // no sound of camera skins: every peer's audio element stays muted
         isBlockedNick: function () { return true; },
-        isPeerBlocked: function (info) { return retiredLabels.has(info.id) || (!!info.nick && blocked.has(info.nick)); },
+        // The camera-only mesh has no audio fallback. A peer without
+        // advertised video capability has no usable media in this room.
+        // Reuse the admission predicate for roster updates and retries.
+        isPeerBlocked: function (info) {
+            return info.video !== true || retiredLabels.has(info.id) || (!!info.nick && blocked.has(info.nick));
+        },
         onUpdate: onMeshUpdate,
         onError: function (msg) {
             if (starting)
