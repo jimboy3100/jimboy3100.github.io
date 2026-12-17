@@ -369,6 +369,7 @@
             this._lmAbortCellBatch(cellsArray, jelly ? 0 : undefined);
             if (!this._lmPixiCanScene(cellsArray)) {
                 P['packSlot'] = false;
+                P['packOrd'] = false;
                 this._lmPackNoSkin = false;
                 return -1;
             }
@@ -498,7 +499,7 @@
                     var c = cellsArray[i];
                     if (!c || c.removed)
                         continue;
-                    var gpu = c._webglRendered, onFg = c._lmFgLab === f;
+                    var gpu = c._webglRendered, onFg = f > 0 && c._lmFgLab === f;
                     if (!gpu && !onFg)
                         continue;
                     if (gpu)
@@ -1504,15 +1505,18 @@
                 try {
                     jn = this._lmJellyPack(cellsArray);
                     /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-                    if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P['packSlot'] !== true) {
+                    if (ordJ && P.ordHintF === this._glSkinFrame && jn >= 0 && P['packSlot'] !== true && P['packOrd'] !== true) {
                         jn = this._lmPixiOrdHintMiss(cellsArray, true);
                         ordJ = !!this._lmPxOrd;
                     }
-                    /* a cell only Canvas2D can draw (C3, _lmCellPack): the frame as an ordered one */
-                    if (jn < 0 && !ordJ && P['packSlot'] === true && this._lmPixiOrdOk()) {
+                    /* a cell only Canvas2D can draw (C3, _lmCellPack), or intrinsic body translucency: the frame as an ordered one */
+                    if (jn < 0 && !ordJ && (P['packSlot'] === true || P['packOrd'] === true) && this._lmPixiOrdOk()) {
                         /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                         this._lmPxOrd = true;
-                        if (this.canUseWebGLScene(cellsArray)) {
+                        var _jGateOk = (this.glCanvas && this.overlayCtx || P['packSlot'] === true)
+                            ? this.canUseWebGLScene(cellsArray)
+                            : !this._lmPixiCan();
+                        if (_jGateOk) {
                             ordJ = true;
                             jn = this._lmJellyPack(cellsArray);
                             /* (#115 G01) the next frame tries the ordered gate first */
@@ -1619,15 +1623,18 @@
             try {
                 n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
                 /* (#115 G01) ordered by the hint but no cell needed its slot: as without the hint */
-                if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P['packSlot'] !== true) {
+                if (this._lmPxOrd && P.ordHintF === this._glSkinFrame && n >= 0 && P['packSlot'] !== true && P['packOrd'] !== true) {
                     n = this._lmPixiOrdHintMiss(cellsArray, false);
                 }
-                /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3): this frame
-                 * again as an ordered one, that cell on a canvas of its own in its place */
-                if (n < 0 && !this._lmPxOrd && P['packSlot'] === true && this._lmPixiOrdOk()) {
+                /* a cell whose skin or video only Canvas2D can draw (#74 PX-04a/B41 C3), or intrinsic body translucency:
+                 * this frame again as an ordered one, keeping Canvas2D painter's order */
+                if (n < 0 && !this._lmPxOrd && (P['packSlot'] === true || P['packOrd'] === true) && this._lmPixiOrdOk()) {
                     /* (_lmPixiCanScene's second try: the gate again with the ordered mode) */
                     this._lmPxOrd = true;
-                    if (this.canUseWebGLScene(cellsArray)) {
+                    var _cGateOk = (this.glCanvas && this.overlayCtx || P['packSlot'] === true)
+                        ? this.canUseWebGLScene(cellsArray)
+                        : !this._lmPixiCan();
+                    if (_cGateOk) {
                         n = this._lmCellPack(cellsArray, P.cellData, P.cellMax, !this.glSkinArray);
                         /* (#115 G01) the next frame tries the ordered gate first */
                         if (n >= 0)

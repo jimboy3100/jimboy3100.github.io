@@ -1197,9 +1197,11 @@ ${add(`                    if (lm3dVir) {
          * flag reset). */
         _lmJellyPack(cellsArray) {
             /* PixiJS (#74 C3): see _lmCellPack */
-            var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd);
-            if (_pxJPack)
+            var _pxJPack = this._lmPixi, _pxJSlotCell = !!(_pxJPack && this._lmPxOrd), _jAlphaOrd = false;
+            if (_pxJPack) {
                 _pxJPack['packSlot'] = false;
+                _pxJPack['packOrd'] = false;
+            }
             var showSkins = lmSkinsShown();
             var isParty = ':party' ===
                 application.gameMode;
@@ -1557,7 +1559,7 @@ ${add(`                    if (lm3dVir) {
                      *
                      * Do NOT use virusesAlpha.
                      */
-                    bodyAlpha =
+                    bodyAlpha *=
                         Math.max(0, Math.min(1, Number(defaultSettings
                             .virusAlpha) ||
                             0));
@@ -1568,7 +1570,7 @@ ${add(`                    if (lm3dVir) {
                     defaultSettings
                         .cellsAlpha <
                         0.99) {
-                    bodyAlpha =
+                    bodyAlpha *=
                         Math.max(0, Math.min(1, Number(defaultSettings
                             .cellsAlpha) ||
                             0));
@@ -1818,6 +1820,15 @@ ${add(`                    if (lm3dVir) {
                     ._webglRendered =
                     true;
                 _gpuL[_gpuN++] = cell;
+                if (!cell.isVirus && typeof cell._jellyBodyA === 'number' && cell._jellyBodyA < 0.99) {
+                    if (_pxJSlotCell) {
+                        if (_pxJPack)
+                            _pxJPack['packOrd'] = true;
+                    }
+                    else {
+                        _jAlphaOrd = true;
+                    }
+                }
                 cell._webglZ =
                     z;
             }
@@ -1830,6 +1841,10 @@ ${add(`                    if (lm3dVir) {
             if (videoIncomplete) {
                 if (_pxJPack)
                     _pxJPack['packSlot'] = true;
+                return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
+            }
+            if (!_pxJSlotCell && _jAlphaOrd && _pxJPack && this._lmPixiOrdOk && this._lmPixiOrdOk()) {
+                _pxJPack['packOrd'] = true;
                 return this._lmAbortCellBatch(cellsArray, Math.min(jellyIdxValid, jellyDrawCount));
             }
             /*
@@ -1885,9 +1900,11 @@ ${add(`                    if (lm3dVir) {
              * whole there); in another frame P.packSlot asks drawPixiCellScene for the ordered
              * one. An ordered frame sets P.packSlot too: it tells whether the ordered gate hint
              * of _lmPixiCanScene was still needed (#115 G01). */
-            var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd);
-            if (_pxPack)
+            var _pxPack = this._lmPixi, _pxSlotCell = !!(_pxPack && this._lmPxOrd), _cAlphaOrd = false;
+            if (_pxPack) {
                 _pxPack['packSlot'] = false;
+                _pxPack['packOrd'] = false;
+            }
             /* #222 Legend 3D: each instance's orientation, in a frame the 3D bodies draw (_lm3dPrep);
              * still: this cell's skin is animated (its frames keep the upright mapping) */
             var _l3 = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dCells(max) : null, _l3still = false;
@@ -2461,10 +2478,23 @@ ${add(`                    if (lm3dVir) {
                 cell._webglRendered =
                     true;
                 _gpuL[_gpuN++] = cell;
+                if (!cell.isVirus && !_avatar && _colorAlpha > 0 && _colorAlpha < 0.99) {
+                    if (_pxSlotCell) {
+                        if (_pxPack)
+                            _pxPack['packOrd'] = true;
+                    }
+                    else {
+                        _cAlphaOrd = true;
+                    }
+                }
             }
             if (videoIncomplete) {
                 if (_pxPack)
                     _pxPack['packSlot'] = true;
+                return this._lmAbortCellBatch(cellsArray);
+            }
+            if (!_pxSlotCell && _cAlphaOrd && _pxPack && this._lmPixiOrdOk && this._lmPixiOrdOk()) {
+                _pxPack['packOrd'] = true;
                 return this._lmAbortCellBatch(cellsArray);
             }
             var _contourHW = _packLook.contour;

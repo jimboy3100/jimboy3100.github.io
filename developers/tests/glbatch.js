@@ -1354,6 +1354,34 @@ function pageLib() {
         gpuEnd(o);
         return { ok: ok, px: Array.prototype.slice.call(px), glError: err, color: c.color };
     }
+    async function cellOverlap(src, defaults, cfg) {
+        var pts1 = [], pts2 = [], n = 64, r = 220;
+        for (var i = 0; i < n; i++) {
+            var an = i / n * 2 * Math.PI;
+            pts1.push(Math.cos(an) * r, Math.sin(an) * r);
+            pts2.push(90 + Math.cos(an) * r, Math.sin(an) * r);
+        }
+        var o = await pxSetup(src, defaults, cfg, [
+            { id: 1, x: 0, y: 0, size: r, isVirus: false, maxPointRad: r, pts: pts1, color: '#103090', nick: 'MMMMMM' },
+            { id: 2, x: 90, y: 0, size: r, isVirus: false, maxPointRad: r, pts: pts2, color: '#ff000080', nick: '' }
+        ]);
+        frame(o);
+        var ok = frame(o), gl = gpuGl(o), bw = 120, bh = 50, px = new Uint8Array(bw * bh * 4);
+        gl.readPixels(W / 2 - 40, H / 2 - bh / 2, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        var ordFrames = o.P ? (o.P.ordFrames || 0) : 0, maxG = 0, tintedInkPx = 0, brightWhitePx = 0;
+        for (var p = 0; p < px.length; p += 4) {
+            var rr = px[p], gg = px[p + 1], bb = px[p + 2];
+            if (gg > maxG)
+                maxG = gg;
+            if (gg > 180 && bb > 180 && rr - gg < 30)
+                brightWhitePx++;
+            if (gg > 95 && gg <= 150 && rr > gg + 45)
+                tintedInkPx++;
+        }
+        var err = gl.getError();
+        gpuEnd(o);
+        return { ok: ok, ordFrames: ordFrames, maxG: maxG, tintedInkPx: tintedInkPx, brightWhitePx: brightWhitePx, glError: err };
+    }
     /* The Dying Light virus picture: one virus (cfg.jelly: on its spiky jelly perimeter) drawn by
      * the PixiJS scene with the picture in a skin layer (found by the real _lmDlVirusLayer
      * through lmDlSync; pixiDlVirus), and on a 2D canvas the way Cell.draw does it (the body path filled in
@@ -2621,6 +2649,7 @@ function pageLib() {
         atlasCapacity: atlasCapacity,
         virusPixel: virusPixel,
         cellPixel: cellPixel,
+        cellOverlap: cellOverlap,
         pixiDlVirus: pixiDlVirus,
         skinUploads: skinUploads,
         /* --pixi (PixiJS): the cell bodies drawn by the WebGL batch of the frozen reference (refSrc,
@@ -13625,6 +13654,25 @@ async function main() {
                 if (!near)
                     console.log('     got=' + r.px.join(',') + ' want=' + expR.concat(Math.round(255 * wantA)).join(','));
             }
+            /* Combined intrinsic + configured alpha: both Classic and Jelly multiply intrinsic alpha * cellsAlpha */
+            const combCfg = { scale: 1, jelly: jelly, mode: ':ffa', cell: { color: '#33669980', spectator: 0, targetNick: 'Foe' },
+                map: { noColors: false, oneColoredSpectator: false, noNames: true, showMass: false, virColors: false, virusGlow: false, transparentViruses: false, transparentCells: true, customSkins: false },
+                settings: { cellBrightness: 0, cellSaturation: 0, cellsAlpha: 0.6 } };
+            const cr = await evaluate('__glb.cellPixel(__glbNew, __glbDefaults, ' + JSON.stringify(combCfg) + ')');
+            const cA = (128 / 255) * 0.6;
+            const cExp = [Math.round(0x33 * cA), Math.round(0x66 * cA), Math.round(0x99 * cA), Math.round(255 * cA)];
+            const cNear = cExp.every((v, i) => Math.abs(cr.px[i] - v) <= 4);
+            check('#292 CFG-06 jelly ' + (jelly ? 'on' : 'off') + ', combined #33669980 + cellsAlpha=0.6: matches multiplied alpha on PixiJS', cr.ok && cr.glError === 0 && cNear);
+            if (!cNear)
+                console.log('     got=' + cr.px.join(',') + ' want=' + cExp.join(','));
+            /* #292 R07: upper cell with intrinsic #ff000080 overlaps lower cell's white nickname in painter's order (Classic and Jelly) */
+            const ovCfg = { scale: 1, jelly: jelly, mode: ':ffa',
+                map: { noColors: false, oneColoredSpectator: false, noNames: false, showMass: false, virColors: false, virusGlow: false, transparentViruses: false, transparentCells: false, customSkins: false },
+                settings: { textAlpha: 1, namesStroke: false } };
+            const ov = await evaluate('__glb.cellOverlap(__glbNew, __glbDefaults, ' + JSON.stringify(ovCfg) + ')');
+            check('#292 R07 jelly ' + (jelly ? 'on' : 'off') + ', upper #ff000080 over lower white nickname: painter-ordered blend matches Canvas2D', ov.ok && ov.glError === 0 && ov.ordFrames > 0 && ov.brightWhitePx === 0 && ov.tintedInkPx > 20);
+            if (!(ov.ok && ov.glError === 0 && ov.ordFrames > 0 && ov.brightWhitePx === 0 && ov.tintedInkPx > 20))
+                console.log('     ov=' + JSON.stringify(ov));
         }
         const su = await evaluate('__glb.skinUploads(__glbOld, __glbNew, __glbDefaults)');
         console.log('     skin layers (PixiJS against the reference ' + refName + ' on WebGL): ' + su.uploadedNew + '/' + su.skins + ' uploaded (reference ' + su.uploadedOld + '), texels differing from the reference ' + su.differing + ' (max ' + su.max + ', ' +
