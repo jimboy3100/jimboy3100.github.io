@@ -185,7 +185,8 @@ interface LmMbPaccLocal {
     done(): void;
 }
 /* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
- * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
+ * the binding, the assigned slot on Agar.io (0 none; native realms retain their live-slot view),
+ * the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
  * server confirmed it on that socket), a choice that waits for the next login, and the unit.
  * #240 review PACC-R01: acc / provider identify the account sent on the current socket, when known in

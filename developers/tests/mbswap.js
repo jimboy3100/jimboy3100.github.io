@@ -9600,6 +9600,27 @@ if (groups.on()) {
     };
     const acc = (sub, used, exp) => ({ id: 'g:' + sub, provider: 'google', name: 'N ' + sub, email: sub + '@example.com', token: exp === 0 ? '' : 'jwt.' + sub, exp: exp === 0 ? 0 : exp || far, used });
     const p1 = { context: 'google', accessToken: 'jwt.main' };
+    // #290: assigned but unopened slots keep their account role and neutral status.
+    {
+        const s = scene([acc('secondary', 1)], null, Object.assign({}, p1));
+        s.ctx['LM_MB_MAX_PLAYERS'] = 54;
+        const assigned = new Map([[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [6, 5], [54, 53]]);
+        s.ctx['lmMbProfileIdx'] = (u) => assigned.get(!u || u === s.lm ? 1 : u.slotId || 0) ?? -1;
+        const view = s.fn('lmMbPaccView');
+        const set = s.fn('lmMbPaccSet');
+        const slots = [2, 3, 4, 5, 6, 54];
+        const initial = slots.every(sl => { const v = view(sl - 1); return v.slot === sl && v.state === 'inactive' && v.policy === 'guest' && v.unit === null && !v.pending; });
+        const saved = set(53, { k: 'acc', id: 'g:secondary' });
+        const v54 = view(53);
+        const main = view(0);
+        const noUnit = Object.keys(s.units).length === 0;
+        const disk = s.store['lmMbProfileAcc'] || '';
+        const noOtherSlot = view(20).slot === 0;
+        s.lm['serverType'] = 'expandingland';
+        const native = view(53);
+        check('#290 assigned inactive P2-P6/P54 account views: neutral Guest, saved secondary preference without a unit or main-login change, unassigned empty slot, native restrictions', initial && saved && v54.slot === 54 && v54.policy === 'acc' && v54.state === 'inactive' && v54.unit === null && !v54.pending && v54.wantId === 'g:secondary' &&
+            main.slot === 1 && main.policy === 'auto' && noUnit && disk.includes('g:secondary') && noOtherSlot && native.slot === 0 && native.policy === 'guest' && native.wantId === '', JSON.stringify({ initial, v54, main, noUnit, noOtherSlot, native }));
+    }
     /* 1: stored as a reference only, damaged entries dropped on load */
     const s1 = scene([acc('a', 1), acc('b', 2)], { v: 1, b: { '1': { k: 'acc', id: 'g:a' }, '2': { k: 'guest' }, 'x': { k: 'guest' }, '200': { k: 'guest' }, '3': { k: 'acc', id: 'zz' }, '4': { k: 'acc', id: 'g:b', token: 'jwt.b' } } }, p1);
     const get1 = s1.fn('lmMbPaccGet');
@@ -10561,7 +10582,7 @@ if (groups.on()) {
         { policy: 'acc', wantProvider: 'facebook', provider: 'facebook', state: 'signedIn', slot: 2, pending: false, anon: false, want: null, acc: null, wantId: 'f:1' },
         { policy: 'acc', wantProvider: 'google', provider: 'google', state: 'reauth', slot: 3, pending: false, anon: false, want: null, acc: null, wantId: 'g:2' },
         { policy: 'acc', wantProvider: 'discord', provider: 'discord', state: 'signedIn', slot: 1, pending: false, anon: false, want: null, acc: null, wantId: '' },
-        { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 5, pending: false, anon: false, want: null, acc: null, wantId: '' },
+        { policy: 'guest', wantProvider: '', provider: '', state: 'inactive', slot: 54, pending: false, anon: false, want: null, acc: null, wantId: '' },
         { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 0, pending: false, anon: false, want: null, acc: null, wantId: '' },
         { policy: 'guest', wantProvider: '', provider: '', state: 'guest', slot: 0, pending: false, anon: false, want: null, acc: null, wantId: '' }
     ];
@@ -10594,7 +10615,7 @@ if (groups.on()) {
             { nick: 'P2', clanTag: '', skinURL: '', color: '' },
             { nick: 'P3', clanTag: '', skinURL: '', color: '' },
             { nick: 'P1', clanTag: '', skinURL: '', color: '' },
-            { nick: 'P5', clanTag: '', skinURL: '', color: '' },
+            { nick: 'Profile #4', clanTag: '', skinURL: '', color: '' },
             { nick: 'Profile #5', clanTag: '', skinURL: '', color: '' },
             { nick: 'Configured', clanTag: '', skinURL: 'https://example.com/s.png', color: '' }
         ],
@@ -10618,7 +10639,7 @@ if (groups.on()) {
     const guOk = htmls[3].includes('<span>Guest</span>') && !htmls[3].includes('fa-');
     const emptySkipped = badges[4].children.length === 0;
     const configuredGrey = badges[5].children.length === 1 && badges[5].children[0].className.includes('lm-pacc-off') && htmls[5].includes('<span>Guest</span>');
-    check('#240 / #290 skin-box account badges: icons clean, empty placeholders omit badges, inactive configured profiles keep muted Guest badge', fbOk && ggOk && dcOk && guOk && emptySkipped && configuredGrey, JSON.stringify({ htmls, emptySkipped, configuredGrey }));
+    check('#240 / #290 skin-box account badges: icons clean, assigned empty P54 keeps Guest badge, unassigned empty placeholders omit badges, inactive configured profiles keep muted Guest badge', fbOk && ggOk && dcOk && guOk && emptySkipped && configuredGrey, JSON.stringify({ htmls, emptySkipped, configuredGrey }));
 }
 {
     // #290 review Finding 3: lmMbAccSessionState checks actual confirmed account & generation, never merely a ready player or reservation.
@@ -10840,6 +10861,20 @@ if (groups.on()) {
         addCalls.length === 1 && addCalls[0][0] === 'google' && addCalls[0][1] === 'g:free2';
     const elOk = elNativeOnly;
     check('#290 review Findings 1 & 6: real badge menu excludes occupied other accounts, disables preserved occupied assignment cleanly, deduplicates names, triggers expired reauth cleanly, and shows EL P1 native Automatic', p1Ok && p2Ok && elOk, JSON.stringify({ p1Texts, p2Texts, p1Disabled: p1BoundBtn?.props['disabled'], addCalls, elP1Count: elP1Btns.length }));
+    // #290: the actual badge click handler can configure an unopened assigned profile.
+    mLm['serverType'] = 'agario';
+    mView = { slot: 54, policy: 'guest', state: 'inactive', provider: '', pending: false, anon: false, unit: null, wantId: '', wantProvider: '' };
+    mBinds[1] = null;
+    const beforeDormant = [setCalls.length, p1SetCalls.length, addCalls.length];
+    const dormantBtns = openMenu(1);
+    const dormantChoice = dormantBtns.find(b => String(b.text()).includes('SameG (1)'));
+    dormantChoice?.handlers['click']?.[0]?.(ev);
+    const dormantConfirm = bodyBox.children[0]?.children.find(c => c.tag === 'button' && String(c.text()).includes('game2.pacc.confirmYes'));
+    dormantConfirm?.handlers['click']?.[0]?.(ev);
+    check('#290 inactive P54 badge menu: secondary account choice saved without selecting P1 or initiating provider login', !!dormantChoice && !!dormantConfirm && !dormantBtns.some(b => String(b.text()).includes('game2.pacc.auto')) &&
+        setCalls.length === beforeDormant[0] + 1 && setCalls.at(-1)?.[0] === 1 &&
+        JSON.stringify(setCalls.at(-1)?.[1]) === '{"k":"acc","id":"g:free1"}' &&
+        p1SetCalls.length === beforeDormant[1] && addCalls.length === beforeDormant[2]);
     const mkProfDom = (id = '') => {
         const el = {
             id, innerHTML: '', attrs: {}, cls: new Set(), parentNode: null, children: [],

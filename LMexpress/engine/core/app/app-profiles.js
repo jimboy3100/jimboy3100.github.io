@@ -1010,6 +1010,7 @@
                     continue;
                 }
                 var bound = typeof window.lmMbPaccGet === 'function' ? !!window.lmMbPaccGet(i) : (v.policy === 'acc' || !!v.wantId);
+                // #290: only genuinely unassigned, unused profiles omit the login badge.
                 if (!(v.slot >= 1) && !bound && isEmpty(profiles[i])) {
                     var staleBadge = $box.find('.lm-pacc')[0];
                     if (staleBadge && staleBadge.parentNode)
