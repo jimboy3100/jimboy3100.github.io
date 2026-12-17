@@ -523,7 +523,14 @@
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
                 gl.activeTexture(gl.TEXTURE0);
-                this._lmSkinPut = { prog: prog, vao: g.vao, fb: g.fb, src: g.src, lut: g.lut };
+                var maxTex = 0;
+                try {
+                    maxTex = typeof gl.getParameter === 'function' ? (+gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0) : 0;
+                }
+                catch (eMax) {
+                    maxTex = 0;
+                }
+                this._lmSkinPut = { prog: prog, vao: g.vao, fb: g.fb, src: g.src, lut: g.lut, maxTex: maxTex };
             }
             catch (e) {
                 console.warn('[LegendMod WebGL] GPU skin upload unavailable; skins are uploaded from their canvas:', e);
@@ -715,88 +722,124 @@
          * is deleted (the next upload makes both).
          */
         _lmRawGlUnpremulToTex(gl, holder, fb, dstTex, src, w, h, fullW, fullH) {
+            if (!gl || !holder || !fb || !dstTex || !src || !(w > 0 && h > 0))
+                return false;
+            if ((fullW > 0) !== (fullH > 0))
+                return false;
+            if (fullW > 0 && (w > fullW || h > fullH))
+                return false;
+            if (gl.isContextLost && gl.isContextLost())
+                return false;
             if ((!this._lmSkinPut || this._lmSkinPutGl !== gl) &&
                 typeof this.initWebGLSkinPut === 'function' && typeof this._lmGlLinkProgram === 'function') {
                 this.initWebGLSkinPut(gl, this._lmGlLinkProgram);
                 this._lmSkinPutGl = gl;
             }
             var g = this._lmSkinPut;
-            if (!g || !g.prog || !g.vao || !g.lut || this._lmSkinPutGl !== gl || holder.unpremulOk === false ||
-                typeof gl.useProgram !== 'function' || typeof gl.checkFramebufferStatus !== 'function') {
+            if (!g || !g.prog || !g.vao || !g.lut || this._lmSkinPutGl !== gl ||
+                typeof gl.useProgram !== 'function' || typeof gl.checkFramebufferStatus !== 'function' ||
+                typeof gl.getParameter !== 'function' || typeof gl.isEnabled !== 'function') {
+                return false;
+            }
+            if (holder.unpremulOk === false && (!holder.unpremulFb || (holder.unpremulFb === fb && holder.unpremulTex === dstTex))) {
+                return false;
+            }
+            var maxTex = g.maxTex || (+gl.getParameter(gl.MAX_TEXTURE_SIZE) || 0);
+            if (maxTex > 0 && (w > maxTex || h > maxTex || (fullW > 0 && (fullW > maxTex || fullH > maxTex)))) {
                 return false;
             }
             var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
             var preSet = typeof gl.pixelStorei === 'function';
-            var prevPre = preSet && typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-            var t2 = null, t3 = null;
+            var prevPre = preSet ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+            var t1 = null, t2 = null, t3 = null;
+            var hasT1 = false, hasT2 = false, hasT3 = false, changedPre = false, changedFb = false;
             var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
             var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
             var vp = gl.getParameter(gl.VIEWPORT);
             var caps = [gl.BLEND, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.CULL_FACE, gl.STENCIL_TEST, gl.DITHER];
             var on = [], i = 0;
+            var drawn = false, restored = true, lost = false;
             try {
                 var preTex = holder.preTex;
                 var freshPre = !preTex;
                 if (!preTex) {
                     preTex = gl.createTexture();
-                    if (!preTex)
-                        return false;
-                    holder.preTex = preTex;
+                    if (preTex)
+                        holder.preTex = preTex;
                 }
-                gl.activeTexture(gl.TEXTURE3);
-                t3 = gl.getParameter(gl.TEXTURE_BINDING_2D);
-                gl.bindTexture(gl.TEXTURE_2D, g.lut);
-                gl.activeTexture(gl.TEXTURE2);
-                t2 = gl.getParameter(gl.TEXTURE_BINDING_2D);
-                gl.bindTexture(gl.TEXTURE_2D, preTex);
-                if (freshPre) {
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                    if (fullW > 0 && fullH > 0) {
-                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fullW, fullH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-                    }
-                }
-                if (preSet)
-                    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-                if (fullW > 0 && fullH > 0) {
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
-                }
-                else {
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-                    gl.activeTexture(gl.TEXTURE1);
-                    gl.bindTexture(gl.TEXTURE_2D, dstTex);
-                    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-                    gl.bindTexture(gl.TEXTURE_2D, null);
+                if (preTex) {
+                    gl.activeTexture(gl.TEXTURE3);
+                    t3 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                    hasT3 = true;
+                    gl.bindTexture(gl.TEXTURE_2D, g.lut);
                     gl.activeTexture(gl.TEXTURE2);
-                }
-                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
-                gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dstTex, 0);
-                if (holder.unpremulOk === undefined) {
-                    holder.unpremulOk = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-                }
-                if (!holder.unpremulOk) {
-                    if (holder.preTex && typeof gl.deleteTexture === 'function') {
-                        try {
-                            gl.deleteTexture(holder.preTex);
-                        }
-                        catch (e) { }
+                    t2 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                    hasT2 = true;
+                    gl.bindTexture(gl.TEXTURE_2D, preTex);
+                    var sized = fullW > 0 && fullH > 0;
+                    if (freshPre) {
+                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
                     }
-                    holder.preTex = null;
-                    return false;
+                    if (sized && (freshPre || holder.preW !== fullW || holder.preH !== fullH)) {
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fullW, fullH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                        holder.preW = fullW;
+                        holder.preH = fullH;
+                    }
+                    else if (!sized && (holder.preW || holder.preH)) {
+                        holder.preW = holder.preH = 0;
+                    }
+                    if (preSet) {
+                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+                        changedPre = true;
+                    }
+                    if (sized) {
+                        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, src);
+                    }
+                    else {
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+                        gl.activeTexture(gl.TEXTURE1);
+                        t1 = gl.getParameter(gl.TEXTURE_BINDING_2D);
+                        hasT1 = true;
+                        gl.bindTexture(gl.TEXTURE_2D, dstTex);
+                        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                        gl.bindTexture(gl.TEXTURE_2D, null);
+                        gl.activeTexture(gl.TEXTURE2);
+                    }
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb);
+                    changedFb = true;
+                    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, dstTex, 0);
+                    var sameTarget = holder.unpremulFb === fb && holder.unpremulTex === dstTex;
+                    if (holder.unpremulOk === undefined || !sameTarget || !sized) {
+                        holder.unpremulOk = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                        holder.unpremulFb = fb;
+                        holder.unpremulTex = dstTex;
+                    }
+                    if (!holder.unpremulOk) {
+                        if (holder.preTex && typeof gl.deleteTexture === 'function' && !(gl.isContextLost && gl.isContextLost())) {
+                            try {
+                                gl.deleteTexture(holder.preTex);
+                            }
+                            catch (e) { }
+                        }
+                        holder.preTex = null;
+                        holder.preW = holder.preH = 0;
+                    }
+                    else {
+                        for (i = 0; i < caps.length; i++) {
+                            var en = !!gl.isEnabled(caps[i]);
+                            on.push(en);
+                            if (en)
+                                gl.disable(caps[i]);
+                        }
+                        gl.viewport(0, 0, w, h);
+                        gl.useProgram(g.prog);
+                        gl.bindVertexArray(g.vao);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        lost = !!(gl.isContextLost && gl.isContextLost());
+                        drawn = !lost;
+                    }
                 }
-                for (i = 0; i < caps.length; i++) {
-                    var en = !!gl.isEnabled(caps[i]);
-                    on.push(en);
-                    if (en)
-                        gl.disable(caps[i]);
-                }
-                gl.viewport(0, 0, w, h);
-                gl.useProgram(g.prog);
-                gl.bindVertexArray(g.vao);
-                gl.drawArrays(gl.TRIANGLES, 0, 3);
-                if (gl.isContextLost && gl.isContextLost())
-                    throw new Error('text upload context lost');
-                return true;
             }
             finally {
                 for (i = 0; i < on.length; i++)
@@ -804,47 +847,95 @@
                         try {
                             gl.enable(caps[i]);
                         }
-                        catch (e) { }
+                        catch (e) {
+                            restored = false;
+                        }
                     }
                 try {
                     gl.bindVertexArray(vao);
                 }
-                catch (e) { }
+                catch (e) {
+                    restored = false;
+                }
                 try {
                     gl.useProgram(prog);
                 }
-                catch (e) { }
+                catch (e) {
+                    restored = false;
+                }
                 if (vp) {
                     try {
                         gl.viewport(vp[0], vp[1], vp[2], vp[3]);
                     }
-                    catch (e) { }
+                    catch (e) {
+                        restored = false;
+                    }
                 }
-                try {
-                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb);
+                if (changedFb) {
+                    try {
+                        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, drawFb);
+                    }
+                    catch (e) {
+                        restored = false;
+                    }
                 }
-                catch (e) { }
-                try {
-                    gl.activeTexture(gl.TEXTURE2);
-                    gl.bindTexture(gl.TEXTURE_2D, t2);
+                if (hasT1) {
+                    try {
+                        gl.activeTexture(gl.TEXTURE1);
+                        gl.bindTexture(gl.TEXTURE_2D, t1);
+                    }
+                    catch (e) {
+                        restored = false;
+                    }
                 }
-                catch (e) { }
-                try {
-                    gl.activeTexture(gl.TEXTURE3);
-                    gl.bindTexture(gl.TEXTURE_2D, t3);
+                if (hasT2) {
+                    try {
+                        gl.activeTexture(gl.TEXTURE2);
+                        gl.bindTexture(gl.TEXTURE_2D, t2);
+                    }
+                    catch (e) {
+                        restored = false;
+                    }
                 }
-                catch (e) { }
-                if (preSet) {
+                if (hasT3) {
+                    try {
+                        gl.activeTexture(gl.TEXTURE3);
+                        gl.bindTexture(gl.TEXTURE_2D, t3);
+                    }
+                    catch (e) {
+                        restored = false;
+                    }
+                }
+                if (changedPre) {
                     try {
                         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
                     }
-                    catch (e) { }
+                    catch (e) {
+                        restored = false;
+                    }
                 }
                 try {
                     gl.activeTexture(unit);
                 }
-                catch (e) { }
+                catch (e) {
+                    restored = false;
+                }
+                if (gl.isContextLost && gl.isContextLost())
+                    lost = true;
+                if (lost || (drawn && !restored)) {
+                    if (!lost && holder.preTex && typeof gl.deleteTexture === 'function') {
+                        try {
+                            gl.deleteTexture(holder.preTex);
+                        }
+                        catch (e) { }
+                    }
+                    holder.preTex = null;
+                    holder.preW = holder.preH = 0;
+                    holder.unpremulOk = undefined;
+                    holder.unpremulFb = holder.unpremulTex = null;
+                }
             }
+            return drawn && restored && !lost;
         },
         _lmRawGlAtlasPut(gl, a, bank, slot, w, h) {
             var preSet = false, prevPre = false;
@@ -922,7 +1013,9 @@
                 a.upTex = a.upFb = null;
                 if (a.upUnpremul) {
                     a.upUnpremul.preTex = null;
+                    a.upUnpremul.preW = a.upUnpremul.preH = 0;
                     a.upUnpremul.unpremulOk = undefined;
+                    a.upUnpremul.unpremulFb = a.upUnpremul.unpremulTex = null;
                 }
                 return false;
             }
@@ -990,26 +1083,29 @@
                     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 }
                 if (!this._lmRawGlUnpremulToTex(gl, st, st.fb, st.tex, st.canvas, st.w, st.y + st.rowH, st.canvas.width, st.canvas.height)) {
+                    if (gl.isContextLost && gl.isContextLost())
+                        throw new Error('text stage context lost');
                     gl.activeTexture(gl.TEXTURE1);
                     gl.bindTexture(gl.TEXTURE_2D, st.tex);
-                    if (typeof gl.pixelStorei === 'function') {
-                        prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
-                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-                        preSet = true;
-                    }
-                    /* (no read framebuffer after, as in _lmRawGlAdopt) */
-                    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
-                    if (preSet) {
-                        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
-                        preSet = false;
+                    if (st.w > 0 && st.y + st.rowH > 0) {
+                        if (typeof gl.pixelStorei === 'function') {
+                            prevPre = typeof gl.getParameter === 'function' ? !!gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) : false;
+                            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+                            preSet = true;
+                        }
+                        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, st.w, st.y + st.rowH, gl.RGBA, gl.UNSIGNED_BYTE, st.canvas);
+                        if (preSet) {
+                            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, prevPre);
+                            preSet = false;
+                        }
                     }
                     gl.bindTexture(gl.TEXTURE_2D, null);
                 }
                 else {
                     gl.activeTexture(gl.TEXTURE1);
                     gl.bindTexture(gl.TEXTURE_2D, null);
-                    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 }
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER, st.fb);
                 // This synchronous copy loop owns unit 1 until finally.
                 // Keep source/destination order; only repeated binds are removed.
                 var boundBank = null;
@@ -1055,6 +1151,10 @@
                     }
                     catch (e) { }
                 }
+                st.tex = st.fb = st.preTex = null;
+                st.preW = st.preH = 0;
+                st.unpremulOk = undefined;
+                st.unpremulFb = st.unpremulTex = null;
                 throw err;
             }
             finally {

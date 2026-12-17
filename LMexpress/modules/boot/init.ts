@@ -29,6 +29,8 @@
 
     function engineFailed() {
         if (boot.initState === 'failed' || !!boot.requiredFailed) return true;
+        var rootEl = typeof document !== 'undefined' ? document.documentElement : null;
+        if (rootEl && typeof rootEl.getAttribute === 'function' && rootEl.getAttribute('data-lmx-init') === 'missing') return true;
         var bs = window._lmBootStatus;
         return !!(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0));
     }

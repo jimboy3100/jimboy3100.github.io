@@ -4840,6 +4840,148 @@ function verifyOrderedRunnerPreload(): void {
         timersAfter[1]!.fn();
         assert.deepEqual(inlineRan, ['window.__trailingRan=true;'], 'trailing init script runs after optional grace without waiting 45 s');
     }
+    /* #291 LM-01 / LM-02 / LM-03: independent optional async non-blocking, recoverable/core ordered, optional-only 4 s grace, reverse cancel + post-missing init guard */
+    {
+        const mixHtml = '<body>' +
+            '<script src="https://cdn.example/DisMojiPicker.js" data-optional></script>' +
+            '<script src="https://www.legendmod.ml/LMexpress/vendor/toastr.min.js" data-optional></script>' +
+            '<script src="https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js" data-optional data-lm-core="_lmCore_a:a.js"></script>' +
+            '<script src="https://www.legendmod.ml/languages/lm-i18n.js"></script>' +
+            '<script>window.__mixAfter=true;</script>' +
+            '</body>';
+        const mixOut = sharedCtx.lmxPrepareOrderedWrite(mixHtml);
+        const mixRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(mixOut)![1]!;
+        const inserted: RunnerTag[] = [];
+        const mixInline: string[] = [];
+        const mixParent = { replaceChild(n: RunnerTag) { if (n.src) inserted.push(n); else if (n.text) mixInline.push(n.text); } };
+        const mixMarkers = [...mixOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
+            tagName: 'SCRIPT', parentNode: mixParent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
+        }));
+        const mixTimers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+        let mTid = 0;
+        const mixCtx: Record<string, unknown> = {
+            document: {
+                documentElement: { contains: () => true, getAttribute: () => null },
+                head: { appendChild() { } }, querySelectorAll: () => mixMarkers,
+                createElement: () => {
+                    const ls: Record<string, Array<() => void>> = {};
+                    return { tagName: 'SCRIPT', setAttribute() { }, addEventListener(k: string, fn: () => void) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k: string) { (ls[k] || []).forEach((f) => f()); } };
+                }
+            },
+            setTimeout: (fn: () => void, ms: number) => { mixTimers.push({ fn, ms, cleared: false }); return ++mTid; },
+            clearTimeout: (id: number) => { if (mixTimers[id - 1]) mixTimers[id - 1]!.cleared = true; }
+        };
+        mixCtx['window'] = mixCtx;
+        vm.runInNewContext(mixRunner, mixCtx);
+        const sOpt = inserted.find((t) => t.src!.includes('DisMojiPicker.js'))!;
+        const sRec = inserted.find((t) => t.src!.includes('toastr.min.js'))!;
+        const sCore = inserted.find((t) => t.src!.includes('core-01.js'))!;
+        const sReq = inserted.find((t) => t.src!.includes('lm-i18n.js'))!;
+        assert.equal(sOpt.async, true, 'LM-01: independent optional script runs async=true so it cannot block required queue');
+        assert.equal(sRec.async, false, 'LM-03: recoverable vendor script stays ordered (async=false)');
+        assert.equal(sCore.async, false, 'LM-03: data-lm-core bundle stays ordered (async=false)');
+        assert.equal(sReq.async, false, 'LM-01: required script keeps ordered execution (async=false)');
+        sRec.fire!('load');
+        sCore.fire!('load');
+        sReq.fire!('load');
+        assert.equal(mixInline.length, 0, 'LM-01: trailing script still gives stalled independent optional script its 4 s grace');
+        assert.equal(mixTimers.length, 2, 'LM-01: 4 s grace timer armed when required scripts finish despite earlier stalled optional script');
+        assert.equal(mixTimers[1]!.ms, 4000, 'LM-01: grace timeout is 4000 ms');
+        mixTimers[1]!.fn();
+        assert.deepEqual(mixInline, ['window.__mixAfter=true;'], 'LM-01: trailing script runs cleanly when earlier optional script stalls');
+
+        const optOnlyHtml = '<body><script src="https://cdn.example/opt1.js" data-optional></script><script src="https://cdn.example/opt2.js" data-optional></script><script>window.__optOnlyDone=1;</script></body>';
+        const optOut = sharedCtx.lmxPrepareOrderedWrite(optOnlyHtml);
+        const optRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(optOut)![1]!;
+        type CancelledTag = RunnerTag & { parentNode?: unknown; type?: string };
+        const optAdded: CancelledTag[] = [];
+        const optInline: string[] = [];
+        const optParent = {
+            replaceChild(n: CancelledTag) { n.parentNode = optParent; if (n.src) optAdded.push(n); else if (n.text) optInline.push(n.text); },
+            removeChild(n: CancelledTag) { n.parentNode = null; }
+        };
+        const optMarkers = [...optOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
+            tagName: 'SCRIPT', parentNode: optParent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
+        }));
+        const optTimers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+        let oTid = 0;
+        const optCtx: Record<string, unknown> = {
+            document: {
+                documentElement: { contains: () => true, getAttribute: () => null },
+                head: { appendChild() { } }, querySelectorAll: () => optMarkers,
+                createElement: () => {
+                    const ls: Record<string, Array<() => void>> = {};
+                    return { tagName: 'SCRIPT', removeAttribute() { }, setAttribute() { }, addEventListener(k: string, fn: () => void) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener() { }, fire(k: string) { (ls[k] || []).forEach((f) => f()); } };
+                }
+            },
+            setTimeout: (fn: () => void, ms: number) => { optTimers.push({ fn, ms, cleared: false }); return ++oTid; },
+            clearTimeout: (id: number) => { if (optTimers[id - 1]) optTimers[id - 1]!.cleared = true; }
+        };
+        optCtx['window'] = optCtx;
+        vm.runInNewContext(optRunner, optCtx);
+        assert.equal(optTimers.length, 1, 'LM-03: optional-only batch skips 20000 ms timer and schedules one 4000 ms timer');
+        assert.equal(optTimers[0]!.ms, 4000, 'LM-03: optional-only batch timer is 4000 ms');
+        optTimers[0]!.fn();
+        assert.ok(optAdded.every((t) => t.parentNode === null && t.type === 'application/x-lmx-cancelled'), 'LM-03: stalled optional tags cancelled on 4 s grace expiry');
+        assert.deepEqual(optInline, ['window.__optOnlyDone=1;'], 'LM-03: trailing script executes after 4 s optional-only grace');
+
+        const reqOut = sharedCtx.lmxPrepareOrderedWrite('<body><script src="https://www.legendmod.ml/LMexpress/req1.js"></script><script src="https://www.legendmod.ml/LMexpress/req2.js"></script><script>window.__lateInline=1;</script></body>');
+        const reqRunner = /<script id="lmx-script-runner">([\s\S]*?)<\/script>/.exec(reqOut)![1]!;
+        const removeOrder: string[] = [];
+        const reqTags: RunnerTag[] = [];
+        const reqInline: string[] = [];
+        const reqParent = {
+            replaceChild(n: RunnerTag) { (n as RunnerTag & { parentNode: unknown }).parentNode = reqParent; if (n.src) reqTags.push(n); else if (n.text) reqInline.push(n.text); },
+            removeChild(n: RunnerTag) { if (n.src) removeOrder.push(n.src); (n as RunnerTag & { parentNode: unknown }).parentNode = null; }
+        };
+        const reqMarkers = [...reqOut.matchAll(/<script type="application\/x-lmx-pending" data-lmx-script="(\d+)"(?:\s+data-optional)?>([\s\S]*?)<\/script>/g)].map((m) => ({
+            tagName: 'SCRIPT', parentNode: reqParent, isConnected: true, textContent: m[2], getAttribute: (k: string) => (k === 'data-lmx-script' ? m[1] : null)
+        }));
+        const reqAttrs = new Map<string, string>();
+        const reqTimers: Array<{ fn: () => void; ms: number }> = [];
+        const reqCtx: Record<string, unknown> = {
+            Event: function (t: string) { return { type: t }; },
+            document: {
+                documentElement: { contains: () => true, getAttribute: (k: string) => reqAttrs.get(k) ?? null, setAttribute: (k: string, v: string) => reqAttrs.set(k, v) },
+                head: { appendChild() { } }, dispatchEvent() { }, querySelectorAll: () => reqMarkers,
+                createElement: () => {
+                    const ls: Record<string, Array<() => void>> = {};
+                    return { tagName: 'SCRIPT', removeAttribute() { }, setAttribute() { }, addEventListener(k: string, fn: () => void) { (ls[k] = ls[k] || []).push(fn); }, removeEventListener(k: string, fn: () => void) { if (ls[k]) ls[k] = ls[k]!.filter((f) => f !== fn); }, fire(k: string) { (ls[k] || []).forEach((f) => f()); } };
+                }
+            },
+            setTimeout: (fn: () => void, ms: number) => { reqTimers.push({ fn, ms }); return reqTimers.length; },
+            clearTimeout() { }
+        };
+        reqCtx['window'] = reqCtx;
+        vm.runInNewContext(reqRunner, reqCtx);
+        reqTimers[0]!.fn();
+        assert.deepEqual(removeOrder, ['https://www.legendmod.ml/LMexpress/req2.js', 'https://www.legendmod.ml/LMexpress/req1.js'], 'LM-02: timeout cancels pending script elements in reverse DOM order');
+        assert.equal(reqAttrs.get('data-lmx-init'), 'missing', 'LM-02: timeout sets data-lmx-init=missing');
+        reqTags[0]!.fire!('load');
+        reqTags[1]!.fire!('load');
+        assert.equal(reqInline.length, 0, 'LM-02: late script completion after timeout never triggers trailing inline script');
+
+        const shCtx2 = vm.createContext({ Math, Date, JSON, String, RegExp, Object, Array }) as { lmxAddInitCall(h: string, v: string): string };
+        vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), shCtx2);
+        const initScript2 = /<script>([\s\S]*?)<\/script>/.exec(shCtx2.lmxAddInitCall('<html><body></body></html>', '1.9.6'))![1]!;
+        let lateInitCalled = 0;
+        const attrs2 = new Map<string, string>([['data-lmx-init', 'missing'], ['data-lmx-init-reason', 'required module failed']]);
+        const initCtx2: Record<string, unknown> = {
+            Event: function (t: string) { return { type: t }; },
+            document: {
+                documentElement: { getAttribute: (k: string) => attrs2.get(k) ?? null, setAttribute: (k: string, v: string) => attrs2.set(k, v) },
+                dispatchEvent() { }
+            },
+            LM: { boot: { requiredFailed: 'req1.js', initState: 'failed' } },
+            init: () => { lateInitCalled++; },
+            setTimeout: () => 1, clearTimeout() { }, console: { error() { }, log() { } },
+            window: null as unknown
+        };
+        initCtx2['window'] = initCtx2;
+        vm.runInNewContext(initScript2, initCtx2);
+        assert.equal(lateInitCalled, 0, 'LM-02: lmxAddInitCall refuses window.init() when data-lmx-init is already missing');
+        assert.equal(attrs2.get('data-lmx-init'), 'missing', 'LM-02: data-lmx-init remains missing');
+    }
     console.log('ok ordered runner (userscript, extension): ' + later.length + ' later-batch scripts preloaded after the first batch of ' + firstBatch.length + ', order and batches unchanged');
 }
 

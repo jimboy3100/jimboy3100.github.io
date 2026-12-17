@@ -621,7 +621,7 @@ interface LmTextAtlas {
     walkCache?: Iterator<[unknown, LmTextEntry]> | null; walkCacheMap?: Map<unknown, LmTextEntry>;
     walkMass?: Iterator<[unknown, LmTextEntry]> | null; walkMassMap?: Map<unknown, LmTextEntry>;
     upTex?: WebGLTexture | null; upFb?: WebGLFramebuffer | null;
-    upUnpremul?: { preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined } | null;
+    upUnpremul?: { preTex?: WebGLTexture | null | undefined; preW?: number | undefined; preH?: number | undefined; unpremulOk?: boolean | undefined; unpremulFb?: WebGLFramebuffer | null | undefined; unpremulTex?: WebGLTexture | null | undefined } | null;
     /* the staging canvas of the text pass (_lmTextStageAt); null: no 2D context for it */
     stage?: LmTextStage | null;
 }
@@ -631,7 +631,7 @@ interface LmTextAtlas {
 interface LmTextStage {
     canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
     tex: WebGLTexture | null; fb: WebGLFramebuffer | null;
-    preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined;
+    preTex?: WebGLTexture | null | undefined; preW?: number | undefined; preH?: number | undefined; unpremulOk?: boolean | undefined; unpremulFb?: WebGLFramebuffer | null | undefined; unpremulTex?: WebGLTexture | null | undefined;
     x: number; y: number; rowH: number; w: number; n: number;
     list: { slot: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null; x: number; y: number; w: number; h: number }[];
     cost: number;
@@ -1798,7 +1798,7 @@ interface DrawRender {
     _lmTextStageFlush(): void;
     _lmTextStageQuarantine(a: LmTextAtlas, list: { slot?: LmAtlasSlot | null; ownTex?: WebGLTexture | null; ownEntry?: LmTextEntry | null }[]): void;
     _lmTextRecoverStage(): void;
-    _lmTextStageBad?: { atlas: LmTextAtlas; slots: Set<LmAtlasSlot> } | null;
+    _lmTextStageBad?: { atlas: LmTextAtlas; slots: Set<LmAtlasSlot>; ownEntries?: Set<LmTextEntry> } | null;
     _lmTextRelease(e: LmTextEntry): void;
     /* alpha < 0 or none: the text alpha setting */
     _lmTextFlush(alpha?: number): void;
@@ -1937,7 +1937,7 @@ interface DrawRender {
     /* _textCanvas (w x h) into slot of bank (null: missing); false: not done */
     _lmRawGlAtlasPut(gl: WebGL2RenderingContext, a: LmTextAtlas, bank: LmTextAtlasBank | null, slot: LmAtlasSlot, w: number, h: number): boolean;
     /* premultiplied 2D canvas -> unpremultiplied tex via _lmSkinPut LUT draw; false: fallback needed */
-    _lmRawGlUnpremulToTex(gl: WebGL2RenderingContext, holder: { preTex?: WebGLTexture | null | undefined; unpremulOk?: boolean | undefined }, fb: WebGLFramebuffer, dstTex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number, fullW: number, fullH: number): boolean;
+    _lmRawGlUnpremulToTex(gl: WebGL2RenderingContext, holder: { preTex?: WebGLTexture | null | undefined; preW?: number | undefined; preH?: number | undefined; unpremulOk?: boolean | undefined; unpremulFb?: WebGLFramebuffer | null | undefined; unpremulTex?: WebGLTexture | null | undefined }, fb: WebGLFramebuffer, dstTex: WebGLTexture, src: HTMLCanvasElement, w: number, h: number, fullW: number, fullH: number): boolean;
     /* the stage up once and its labels copied into their slots; throws on a failure */
     _lmRawGlStageCopy(gl: WebGL2RenderingContext, a: LmTextAtlas, st: LmTextStage, list: LmTextStage['list']): void;
     _lmRawGlAtlasFree(gl: WebGL2RenderingContext, atl: LmTextAtlas): void;
@@ -2591,7 +2591,7 @@ interface DrawRender {
     _lmSkinGpuScratch: LmSkinCanvas | null;
     /* queued skin jobs by node and by key */
     _lmSkinPend: { nodes: WeakMap<object, LmSkinJob>; keys: Record<string, LmSkinJob> };
-    _lmSkinPut: { prog: WebGLProgram; vao: WebGLVertexArrayObject | null; fb: WebGLFramebuffer | null; src: WebGLTexture | null; lut: WebGLTexture | null } | null;
+    _lmSkinPut: { prog: WebGLProgram; vao: WebGLVertexArrayObject | null; fb: WebGLFramebuffer | null; src: WebGLTexture | null; lut: WebGLTexture | null; maxTex?: number } | null;
     _lmSkinQBytes: number;
     _lmSkinRaf: number;
     _lmSkinReady: LmSkinJob[];

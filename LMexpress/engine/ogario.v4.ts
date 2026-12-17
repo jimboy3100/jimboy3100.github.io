@@ -225,13 +225,16 @@
     /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */
     function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
         var curBoot = window.LM && window.LM.boot, bs = window._lmBootStatus;
-        if (checkOnly && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
+        var rootEl = typeof document !== 'undefined' ? document.documentElement : null;
+        var rootMissing = !!(rootEl && typeof rootEl.getAttribute === 'function' && rootEl.getAttribute('data-lmx-init') === 'missing');
+        if (checkOnly && !rootMissing && !(curBoot && (curBoot.requiredFailed || curBoot.initState === 'failed')) &&
             !(bs && (bs.stage === 'failed' || bs.stage === 'stalled' || (bs.failed || 0) > 0 || (bs.executionFailed || 0) > 0))) return false;
         var LM: LmModules = window.LM = window.LM || {};
         var boot: LmBoot = LM.boot = LM.boot || {};
         if (path && !boot.requiredFailed) boot.requiredFailed = path;
         boot.initState = 'failed';
-        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + ((bs && (bs.reason || bs.stage)) || 'failed'));
+        var reason = rootMissing && rootEl && typeof rootEl.getAttribute === 'function' ? rootEl.getAttribute('data-lmx-init-reason') : '';
+        if (!boot.initError) boot.initError = path ? ('Required module failed to load: ' + path) : ('Page boot failure: ' + (reason || (bs && (bs.reason || bs.stage)) || 'failed'));
         if (window.init && window.init._lmStub) window.init._lmStubFailed = true;
         return true;
     }
