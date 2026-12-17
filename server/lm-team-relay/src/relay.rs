@@ -1890,7 +1890,7 @@ impl RelayState {
                     [0u8; 32]
                 };
 
-                let (joined, self_tx, room, party_token, old_pass_hash, old_mode) = {
+                let (joined, self_tx, room, party_token, old_pass_hash, old_mode, caps) = {
                     let Some(c) = g.clients.get(&pid) else {
                         return;
                     };
@@ -1901,6 +1901,7 @@ impl RelayState {
                         c.party_token.clone(),
                         c.voice_pass_hash,
                         c.voice_mode,
+                        c.voice_caps,
                     )
                 };
                 if !joined {
@@ -1921,6 +1922,14 @@ impl RelayState {
                 {
                     g.voice_signal_failures += 1;
                     outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 6]))));
+                    return;
+                }
+
+                // Capability is a prerequisite for the dedicated camera room,
+                // not evidence of publication consent or game ownership.
+                if voice::is_camera_scope(&target_key) && caps & voice::VOICE_CAP_VIDEO == 0 {
+                    g.voice_signal_failures += 1;
+                    outgoing.push((self_tx, Message::Binary(Bytes::from_static(&[48u8, 5, 1]))));
                     return;
                 }
 
@@ -2121,7 +2130,14 @@ impl RelayState {
                     (changed, c.joined && c.voice_mode != voice::VoiceMode::Off, Self::client_voice_key(c))
                 };
                 if changed && in_voice {
-                    Self::reconcile_voice_room(g, &key, None, outgoing);
+                    if voice::is_camera_scope(&key) && caps == 0 {
+                        // Retire this membership (including its opaque ID)
+                        // using the canonical room cleanup path. Re-enabling
+                        // capability must not silently restore membership.
+                        Self::exit_voice_locked(g, pid, true, true, outgoing);
+                    } else {
+                        Self::reconcile_voice_room(g, &key, None, outgoing);
+                    }
                 }
             }
             6 => {
@@ -4227,6 +4243,12 @@ mod tests {
             guards.push(g);
             rxs.push(rx);
         }
+        state.handle_binary(guards[0].pid, &build_voice_join(2, true, scope));
+        assert_eq!(state.inner.lock().unwrap().clients[&guards[0].pid].voice_mode,
+                   voice::VoiceMode::Off);
+        for g in &guards {
+            state.handle_binary(g.pid, &[48, 7, voice::VOICE_CAP_VIDEO]);
+        }
         state.handle_binary(guards[0].pid, &build_voice_join(2, false, scope));
         assert_eq!(state.inner.lock().unwrap().clients[&guards[0].pid].voice_mode,
                    voice::VoiceMode::Off);
@@ -4238,6 +4260,26 @@ mod tests {
             assert_eq!(guards.iter().filter(|g|
                 inner.clients[&g.pid].voice_mode != voice::VoiceMode::Off).count(), 6);
             assert_eq!(inner.clients[&guards[6].pid].voice_mode, voice::VoiceMode::Off);
+        }
+        let retired = state.inner.lock().unwrap().clients[&guards[0].pid]
+            .voice_opaque_id.clone().unwrap();
+        state.handle_binary(guards[0].pid, &[48, 7, 0]);
+        {
+            let inner = state.inner.lock().unwrap();
+            let c = &inner.clients[&guards[0].pid];
+            assert_eq!(c.voice_mode, voice::VoiceMode::Off);
+            assert!(c.voice_opaque_id.is_none());
+            assert!(!c.voice_relay_only);
+        }
+        state.handle_binary(guards[0].pid, &[48, 7, voice::VOICE_CAP_VIDEO]);
+        assert_eq!(state.inner.lock().unwrap().clients[&guards[0].pid].voice_mode,
+                   voice::VoiceMode::Off);
+        state.handle_binary(guards[0].pid, &build_voice_join(2, true, scope));
+        {
+            let inner = state.inner.lock().unwrap();
+            let c = &inner.clients[&guards[0].pid];
+            assert_eq!(c.voice_mode, voice::VoiceMode::Speak);
+            assert_ne!(c.voice_opaque_id.as_deref().unwrap(), retired.as_str());
         }
         state.handle_binary(guards[0].pid, &build_voice_join(0, false, scope));
         state.handle_binary(guards[6].pid, &build_voice_join(2, true, scope));
