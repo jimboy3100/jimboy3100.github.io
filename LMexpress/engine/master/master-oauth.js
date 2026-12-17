@@ -1054,15 +1054,29 @@
     }
     self.lmMbPaccMainSavedId = paccMainSavedId;
     function paccMainRestoreMatches(provider, id) {
-        if (!paccMainRestoreCurrent() || !paccMainRestore.id)
+        // All implicit provider answers, including ordinary startup, must
+        // match the known saved main identity. Explicit HUD login bypasses
+        // this check, but still goes through the account-ownership check.
+        var restoring = paccMainRestoreCurrent();
+        var expected = restoring ? paccMainRestore.id : paccMainSavedId();
+        if (!expected || expected === (provider === 'google' ? 'g:' : 'f:') + id)
             return true;
-        if (paccMainRestore.id === (provider === 'google' ? 'g:' : 'f:') + id)
-            return true;
-        paccMainRestoreFailed();
+        if (!master.accessToken && !window.loggedIn)
+            $("#helloContainer").attr("data-logged-in", "0");
+        if (restoring)
+            paccMainRestoreFailed();
+        else {
+            var alreadyFailed = paccMainFailureGen === (master.authGeneration || 0);
+            paccMainMarkFailed();
+            if (!alreadyFailed && window.toastr)
+                toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
+        }
         return false;
     }
     function paccMainMarkFailed() {
         if (!paccMainIsAgar() || paccMainIsGuest())
+            return;
+        if (paccMainFailureGen === (master.authGeneration || 0))
             return;
         paccMainFailureGen = master.authGeneration || 0;
         if (typeof lmMbPaccRefresh === 'function')
@@ -1133,8 +1147,26 @@
     // Removing a saved account must not resurrect its earlier Auto snapshot. The current
     // connection still owns its login; this only changes the future Auto choice.
     self.lmMbPaccMainRemoved = function (id) {
+        var saved = paccMainSavedId() === id;
         if (paccMainBase && paccMainBase.id === id)
             paccMainBase = null;
+        // Removing the inactive saved main account is distinct from expiry.
+        // Do not change a live main session merely because its bank entry
+        // was removed. But a removed, inactive preference must not revive
+        // via a subsequent implicit SDK response or page reload.
+        if (saved && !master.accessToken && !lmMbAccMainSentId()) {
+            paccMainRestoreWanted = false;
+            if (paccMainRestore)
+                paccMainRestore.deadline = 0;
+            paccMainFailureGen = -1;
+            options.loginIntent = '0';
+            options.context = null;
+            options.userInfo['socialId'] = '';
+            options.userInfo.picture = '';
+            self.updateStorage();
+            if (typeof lmMbPaccRefresh === 'function')
+                lmMbPaccRefresh();
+        }
     };
     function paccMainCredential() {
         var id = lmMbAccMainId(), token = master.accessToken;
@@ -1326,6 +1358,16 @@
         if (next && lmMbAccSecondaryUser(next.id))
             next = null;
         var sentId = lmMbAccMainSentId();
+        if (p1Mode === 'auto' && base && !next && !current && !sentId) {
+            // The retained account is expired, refused, or currently
+            // unavailable. Do not retry its old token or silently describe
+            // this as an ordinary Guest preference. A deliberate HUD sign-in
+            // or a newly valid eligible bank entry can resolve it.
+            var alreadyFailed = paccMainFailureGen === (master.authGeneration || 0);
+            paccMainMarkFailed();
+            if (!alreadyFailed && window.toastr)
+                toastr.warning(_lmMT("misc.login.mainRestoreFailed", "Main login could not be restored. Sign in again or choose Guest."));
+        }
         if ((current ? current.id : '') === (next ? next.id : '') &&
             ((!lm.accessTokenSent && !lm.loginConfirmed && !sentId) || sentId === (next ? next.id : ''))) {
             if (p1Mode === 'auto' && (next || base === null))

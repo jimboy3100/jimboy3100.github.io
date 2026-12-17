@@ -223,6 +223,26 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         r.fb.inits.length === 1 && !warned(r, /blocked/i) && r.fb.statuses.length === 1 && hello(r) === '1', JSON.stringify({ inits: r.fb.inits.length, toasts: r.toasts, statuses: r.fb.statuses.length }));
 }
 
+/* #290 R4-01: an implicit startup uses the saved identity, not whichever
+ * account the SDK happens to return. Explicit main HUD login remains allowed. */
+{
+    const saved = { loginIntent: '1', context: 'facebook', userInfo: { socialId: 'f:42' } };
+    const p = page({ fb: 'before', stored: saved });
+    const answerOther = { status: 'connected', authResponse: { accessToken: 'fixture-other', userID: '99', expiresIn: 3600 } };
+    nth(p.fb.statuses, 0, 'startup status').cb(answerOther);
+    const rejected = !p.m().accessToken && hello(p) === '0' &&
+        call(p, 'lmMbPaccMainSavedId') === 'f:42' && call(p, 'lmMbPaccMainState') === 'reauth' &&
+        JSON.stringify(p.stored()) === JSON.stringify(saved);
+    call(p, 'facebookLogin');
+    nth(p.fb.logins, 0, 'explicit login').cb(answerOther);
+    const explicit = p.m().accessToken === 'fixture-other' && call(p, 'lmMbPaccMainSavedId') === 'f:99' &&
+        hello(p) === '1' && call(p, 'lmMbPaccMainState') === null;
+    const q = page({ fb: 'before', stored: saved });
+    nth(q.fb.statuses, 0, 'matching startup').cb(ok('fixture-same', 3600));
+    check('#290 R4-01: Facebook startup rejects another identity, matching startup and explicit switching succeed',
+        rejected && explicit && q.m().accessToken === 'fixture-same' && call(q, 'lmMbPaccMainSavedId') === 'f:42');
+}
+
 /* A real main provider callback must respect the current secondary ownership check
  * before writing P1's provider, credentials, login intent or account UI. */
 {
@@ -330,7 +350,11 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     baseBank = { id: 'f:42', provider: 'facebook', name: 'A', token: 'base-fb', exp: 0, rev: 2 };
     p1Mode = 'auto';
     const invalidGuest = !apply() && m.accessToken === null; ready();
-    check('Profile P1 Auto: an invalidated bank account cannot be restored from an older retained credential', againGuest && invalidGuest && m.accessToken === null && hello(p) === '0');
+    const expiredNeedsSignIn = call(p, 'lmMbPaccMainState') === 'reauth' && call(p, 'lmMbPaccMainSavedId') === 'f:42';
+    const warnedOnce = warned(p, /mainRestoreFailed/) === 1;
+    apply();
+    check('#290 R4-02: expired retained credential is never reused, retains its identity, and shows Reauth without repeated warnings',
+        againGuest && invalidGuest && m.accessToken === null && hello(p) === '0' && expiredNeedsSignIn && warnedOnce && warned(p, /mainRestoreFailed/) === 1);
     // A real renewed bank record is usable. Explicit removal invalidates only the future Auto choice, not a live socket.
     baseBank.exp = 4.6e6;
     const renewed = apply() && m.accessToken === 'base-fb'; ready();
@@ -342,7 +366,11 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
     const untouched = connections.length === beforeRemove && m.accessToken === null;
     p1Mode = 'auto';
     const removedGuest = !apply() && m.accessToken === null;
-    check('Profile P1 Auto: removal preserves current session and cannot revive the removed saved login', renewed && tempGuest && untouched && removedGuest && m.accessToken === null);
+    const removedStore = p.stored();
+    const removedReload = page({ fb: 'before', stored: removedStore });
+    check('Profile P1 Auto: removal preserves current session and cannot revive the removed saved login, including after reload',
+        renewed && tempGuest && untouched && removedGuest && m.accessToken === null && call(p, 'lmMbPaccMainSavedId') === '' &&
+        removedStore['loginIntent'] === '0' && call(removedReload, 'lmMbPaccMainSavedId') === '' && removedReload.fb.statuses.length === 0);
 
     // Exercise the real deferred Play owner, not a second fake spawn scheduler.
     type DeferredApp = { _lmQuickReq?: unknown; _lmQuickOnConnect(c: unknown, g: number, u: string): void;
@@ -1024,6 +1052,58 @@ const ok = (token: string, expiresIn?: number): FbAnswer => ({ status: 'connecte
         /googleExpired/.test(mExp) && /googleNetwork/.test(mNet) &&
         /googleFailed/.test(mOther) && !/third-party cookies/i.test(mOther),
         JSON.stringify({ mCancel1, mCancel2, mPopup, mInit, mExp, mNet, mOther }));
+}
+
+/* #290 R4-01: exercise both real Google callback owners with synthetic
+ * identity-only fixture tokens and local SDK stubs (no provider traffic). */
+{
+    const fixtureToken = (sub: string) => 'fixture.' + Buffer.from(JSON.stringify({ sub, exp: 4600 })).toString('base64url') + '.fixture';
+    const googlePage = (gis: boolean) => {
+        const p = page({ fb: 'none', host: gis ? 'legendmod.ml' : 'agar.io',
+            stored: { loginIntent: '1', context: 'google', userInfo: { socialId: 'g:42' } } });
+        let click: () => void = () => { throw new Error('Google click was not bound'); };
+        let answer: (sub: string) => void = () => { throw new Error('Google callback was not bound'); };
+        const doc = p.s['document'] as { getElementById: (id: string) => unknown };
+        const origGet = doc.getElementById;
+        const btn = { id: 'gplusLogin', style: {}, addEventListener(t: string, f: () => void) { if (t === 'click') click = f; } };
+        doc.getElementById = (id: string) => id === 'gplusLogin' ? btn : origGet(id);
+        if (gis) {
+            p.s['google'] = { accounts: { id: {
+                initialize(cfg: { callback: (v: { credential: string }) => void }) {
+                    answer = (sub: string) => cfg.callback({ credential: fixtureToken(sub) });
+                }, prompt() {}, cancel() {}
+            } } };
+            call(p, 'gapiAsyncInit');
+            const script = p.scripts.find((v) => v.src?.indexOf('/gsi/client') !== -1 && !!v.onload);
+            if (!script?.onload) throw new Error('GIS fixture script not found');
+            script.onload();
+        } else {
+            const user = (sub: string) => ({ getAuthResponse: () => ({ id_token: fixtureToken(sub) }),
+                getBasicProfile: () => ({ getImageUrl: () => '', getGivenName: () => 'Fixture', getFamilyName: () => '' }),
+                getId: () => sub });
+            let current = user('42');
+            const auth = { attachClickHandler() {}, currentUser: {
+                listen(cb: (v: ReturnType<typeof user>) => void) { answer = (sub: string) => { current = user(sub); cb(current); }; },
+                get: () => current
+            }, isSignedIn: { get: () => true }, signIn() { return null; }, signOut() {} };
+            p.s['gapi'] = { load: (_n: string, cb: () => void) => cb(), auth2: { init: () => auth, getAuthInstance: () => auth } };
+            call(p, 'gapiAsyncInit');
+        }
+        return { p, answer: (sub: string) => answer(sub), click: () => click() };
+    };
+    for (const gis of [false, true]) {
+        const a = googlePage(gis);
+        a.answer('99');
+        const rejected = !a.p.m().accessToken && hello(a.p) === '0' && call(a.p, 'lmMbPaccMainSavedId') === 'g:42' &&
+            call(a.p, 'lmMbPaccMainState') === 'reauth';
+        a.click(); a.answer('99');
+        const switched = a.p.m().accessToken === fixtureToken('99') && call(a.p, 'lmMbPaccMainSavedId') === 'g:99' &&
+            call(a.p, 'lmMbPaccMainState') === null;
+        const b = googlePage(gis);
+        b.answer('42');
+        check('#290 R4-01: ' + (gis ? 'GIS' : 'GAPI') + ' matching startup and explicit switching succeed; other implicit identity is rejected',
+            rejected && switched && b.p.m().accessToken === fixtureToken('42') && call(b.p, 'lmMbPaccMainSavedId') === 'g:42');
+    }
 }
 
 /* 10. (#130) The UID ban list: the real modules/server/snez-api.js, modules/admin/ban-system.js and
