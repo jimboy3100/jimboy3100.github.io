@@ -566,7 +566,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   stencil are still available if the optional projection is declined. Jelly and Liquid ordinary
   cells intentionally return to the existing circular fade geometry on removal; their expired
   perimeter is never reused, but the live fan's last presented material turn is retained.
-  Replay tint, picture glow, special effects, contours and virus fades retain the previous route.
+  A removed virus with an ordinary circular fill uses the same lit disc, preserving its actual
+  painted radius, body alpha, shadow order and independent circle/spike stroke and glow.
+  Projected spike silhouettes and Jelly/Liquid virus polygons remain unimplemented for fades.
+  Dying Light pictures, replay tint, picture glow, special effects and contours retain the previous route.
   Historical replay orientation is not reconstructed.
   In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
   from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow

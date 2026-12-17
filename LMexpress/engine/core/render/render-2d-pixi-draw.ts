@@ -12,6 +12,15 @@
         _lmPixiInstallDraw(LP: LmFxDrawContext): void {
             const R0 = this;
             function lmPxRgba(c: LmFxPaint | number): number[] | null { return typeof c === "string" ? R0._lmPixiRgba(c) : null; }
+            // Preserve the original circular coverage and straight alpha.
+            function lmPxRemovedLitDisc(ctx: LmFxDrawContext, x: number, y: number, r: number, c: number[], a: number): void {
+                var b = ctx._b('sdisc', 0), data = ctx._room(b, 1), o = b.n * 13;
+                data[o] = x; data[o + 1] = y; data[o + 2] = r;
+                data[o + 3] = c[0]!; data[o + 4] = c[1]!; data[o + 5] = c[2]!; data[o + 6] = a;
+                data[o + 7] = 0; data[o + 8] = 0; data[o + 9] = 0; data[o + 10] = -5;
+                data[o + 11] = 1; data[o + 12] = -1;
+                b.n++;
+            }
             /* ---- drawing ---- */
             LP._color = function (this: LmFxDrawContext, style: LmFxPaint, what: string): number[] | null {
                 var c = lmPxRgba(style);
@@ -739,7 +748,20 @@
                         } finally { this._removedShadow = old; }
                     }
                     this._lmRemovedShadow(x, y, r, alpha);
-                    if (r > 0) this._disc(x, y, r, c, alpha);
+                    if (r > 0) {
+                        // Only the circular fill. Cell.paint owns the separate spike
+                        // stroke, glow, and opacity. Dying Light retains its old composite.
+                        var RP = this.R._lmPixi as (LmPixiState & LmPixiCellState) | null, V = RP && RP.lm3d;
+                        if (cell.removed && cell.isVirus && defaultmapsettings.graphics3d &&
+                            RP && RP.gl && !RP.lost && RP.state === 'ready' && V && !V.fail && !V.links &&
+                            V.gen === (this.R._lmGlGen || 0) && RP.lm3dBad !== V.gen && this.R._lm3dWhy === '' &&
+                            !this._removedTint && !(typeof _lmDlVirus !== 'undefined' && _lmDlVirus) &&
+                            this.globalCompositeOperation === 'source-over' && !this._clip &&
+                            (!this.filter || this.filter === 'none') &&
+                            Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(r) && this._lmRemovedK() > 0) {
+                            lmPxRemovedLitDisc(this, x, y, r, c, alpha);
+                        } else this._disc(x, y, r, c, alpha);
+                    }
                     return true;
                 }
                 var g = stroke ? look.virusStroke : look.virusFill;
@@ -828,12 +850,7 @@
                         P && P.gl && !P.lost && P.state === 'ready' && S && !S.fail && !S.links &&
                         S.gen === (R._lmGlGen || 0) && (R._lm3dWhy === '' || !!look?.sphereSkin) && !this._removedTint &&
                         (!look || !!look.sphereSkin || (!look.skinSprite && !look.videoSprite && !look.special)) && this._lmRemovedK() > 0) {
-                        var b = this._b('sdisc', 0), data = this._room(b, 1), o = b.n * 13;
-                        data[o] = wx; data[o + 1] = wy; data[o + 2] = wr;
-                        data[o + 3] = c[0]; data[o + 4] = c[1]; data[o + 5] = c[2]; data[o + 6] = a;
-                        data[o + 7] = 0; data[o + 8] = 0; data[o + 9] = 0; data[o + 10] = -5;
-                        data[o + 11] = 1; data[o + 12] = -1;
-                        b.n++;
+                        lmPxRemovedLitDisc(this, wx, wy, wr, c, a);
                     } else this._disc(wx, wy, wr, c, a);
                 }
                 return true;

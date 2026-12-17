@@ -6796,6 +6796,60 @@ function removedBodyChecks(check) {
     const classicFade = flat(fadeCell);
     R._lmPixi = oldP;
     check('#252 circular removed body: one lit instance with original fade and shadow order; band, skin, tint, pending, stale-generation, aborted and Classic paths remain flat', litFade && band && skin && tint && pending && generation && abortedFade && classicFade, JSON.stringify({ litFade, band, skin, tint, pending, generation, abortedFade, classicFade }));
+    {
+        const c = { ...fadeCell, isVirus: true };
+        const vlook = { virus: true, glow: { color: [0, 1, 0, 1] } };
+        const shape = { circ: [23, 28, 60, true], only: true, s: 0, e: 0, closed: true };
+        const vctx = Object.assign(Object.create(LP), fadeCtx, {
+            R, _removedLooks: new Map([[c, vlook]]), _subN: 1, _sub: [shape],
+            fillStyle: '#00ff0080', strokeStyle: '#00aa00', lineWidth: 8,
+            m: [1, 0, 0, 1, 3, -2], _removedShadow: null
+        });
+        let strokeCalls = 0;
+        vctx._lmRemovedContour = (x, y, r, w, col) => {
+            if (x === 20 && y === 30 && r === 60 && w === 8 && col === '#00aa00' && vctx._removedShadow === vlook.glow)
+                strokeCalls++;
+            return true;
+        };
+        Object.assign(flags, { _lmPixi: { ...oldP, gl: {}, state: 'ready', lm3d: variant }, _lm3dWhy: '' });
+        map['graphics3d'] = true;
+        function fill(wantLit) {
+            calls.length = 0;
+            fadeBatch.n = 0;
+            return vctx._lmRemovedVirusFill(c) && calls.join(',') === (wantLit ? 'shadow,sdisc' : 'shadow,disc') && fadeBatch.n === (wantLit ? 1 : 0);
+        }
+        const lit = fill(true) && fadeBatch.data[0] === 23 && fadeBatch.data[1] === 28 && fadeBatch.data[2] === 60 &&
+            Math.abs(fadeBatch.data[6] - 0.42 * 128 / 255) < 1e-6 && fadeBatch.data[10] === -5 && fadeBatch.data[12] === -1;
+        calls.length = 0;
+        vctx._lmRemovedVirusStroke(c);
+        const stroke = strokeCalls === 1 && vctx._removedShadow === null && calls.length === 0 && fadeBatch.n === 1;
+        const oldSpikes = map['virusSpikes'];
+        map['virusSpikes'] = true;
+        const spikeBody = fill(true);
+        map['virusSpikes'] = oldSpikes;
+        vctx._removedTint = {};
+        const tint = fill(false);
+        vctx._removedTint = null;
+        variant.links = [{}];
+        const pending = fill(false);
+        variant.links = null;
+        variant.gen = 2;
+        const gen = fill(false);
+        variant.gen = 3;
+        flags['_lm3dWhy'] = 'aborted';
+        const aborted = fill(false);
+        flags['_lm3dWhy'] = '';
+        map['graphics3d'] = false;
+        const classic = fill(false);
+        map['graphics3d'] = true;
+        shape.only = false;
+        calls.length = 0;
+        fadeBatch.n = 0;
+        const poly = !vctx._lmRemovedVirusFill(c) && calls.length === 0 && fadeBatch.n === 0;
+        R._lmPixi = oldP;
+        map['graphics3d'] = false;
+        check('#252 circular removed virus: exact fill alpha and transformed path, independent stroke/glow, spiked body, Classic/tint/shader/polygon fallback', lit && stroke && spikeBody && tint && pending && gen && aborted && classic && poly, JSON.stringify({ lit, stroke, spikeBody, tint, pending, gen, aborted, classic, poly }));
+    }
     // Exercise both public removed-picture entry points with the real shared adapter.
     {
         const oldView = flags['_lmPixiFxView'], oldAdd = flags['_lmPxAdd'];
