@@ -5377,6 +5377,37 @@ const VIDEO_PAGE = String.raw `
                 native: 1, uploadsMax: 1, check: function (r) { return r.slots === 0 && !r.ord; }
             });
             R.scale = prevScaleV;
+            /* #245: exercise the real renderer with a synthetic camera element.
+             * The admission fixture models withdrawal before the registry is
+             * reconciled; adapter consent/session behavior is covered in reconnect. */
+            var cameraKey = 'lmcam:245.webm', cameraVideo = srcs[0].video, cameraAllowed = true;
+            var cameraCells = w.cells([
+                sceneCell(41, -380, 0, 170, '#405060', 'CameraTest', jelly),
+                sceneCell(42, 380, 0, 170, '#405060', 'CameraTest', jelly)
+            ]);
+            w.players[cameraKey] = cameraVideo;
+            win.LmCameraSkins = {
+                live: true,
+                isKey: function (key) { return key === cameraKey; },
+                keyFor: function (cell) { return cameraAllowed && cell.targetNick === 'CameraTest' ? cameraKey : null; },
+                element: function (key) { return cameraAllowed && key === cameraKey ? cameraVideo : null; }
+            };
+            var cameraLook = function () { return { top: srcs[0].ref[0], bottom: srcs[0].ref[1] }; };
+            await step('#245 camera split cells: both sample the same source, one texture upload', cameraCells, cameraLook, { uploads: 1, frames: 10 });
+            await step('#245 camera split cells: unchanged picture needs no additional upload', cameraCells, cameraLook, { uploads: 0 });
+            cameraAllowed = false;
+            var staleLayer = R._lmPixiVideoLayer(cameraKey, cameraCells[0], jelly);
+            var pBeforeWithdraw = w.puts;
+            var withdrawn = w.frame(cameraCells), withdrawnPixels = w.read();
+            var wrongPixels = sampleCells(w, withdrawnPixels, cameraCells, bodyLook);
+            C.add('#245 camera withdrawal: first submitted frame has ordinary cell colours while the old video is still cached',
+                staleLayer === -1 && w.players[cameraKey] === cameraVideo && withdrawn.gate && withdrawn.ok && withdrawn.presented &&
+                withdrawn.native === cameraCells.length && !wrongPixels.length && w.puts === pBeforeWithdraw &&
+                w.P.renderer.gl.getError() === 0,
+                { staleLayer: staleLayer, cached: w.players[cameraKey] === cameraVideo, native: withdrawn.native,
+                    uploads: w.puts - pBeforeWithdraw, bad: wrongPixels });
+            delete win.LmCameraSkins;
+            delete w.players[cameraKey];
         } catch (e) {
             C.add('the case ran to its end', false, String(e && e.stack || e));
         } finally {
