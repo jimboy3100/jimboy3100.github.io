@@ -342,6 +342,7 @@ interface LmApplication {
     playVirusFeedSound(worldX?: number, worldY?: number, cellId?: number, opts?: LmAudioPlayOpts): void;
     _lmIsStaleAudioEvent?(opts?: LmAudioPlayOpts): boolean;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
+    _lmPlayGameOverCue?(unit: number): boolean;
     _lmResetAudioSession?(reason?: string): void;
     /* app-audio.js (#270 AUD-01): a mixer volume changed: the sounds playing follow it */
     _lmAudioMixChanged?(key: string): void;

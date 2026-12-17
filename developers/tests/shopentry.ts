@@ -8270,7 +8270,7 @@ async function runRest(): Promise<void> {
         vm.createContext(qw);
         const qSrc = rd('LMexpress/engine/core/economy/quests.js');
         vm.runInContext(qSrc, qw, { filename: 'quests.js' });
-        type QApi = { displayActiveQuests(items: unknown[]): void; lmQuestObserveGame(u: Record<string, number>): number; _lmQuestEst: { best: number | null; games: number }[] };
+        type QApi = { displayActiveQuests(items: unknown[]): void; lmQuestObserveGame(u: Record<string, unknown>): number; _lmQuestEst: { best: number | null; games: number }[] };
         const Q = LMq as unknown as QApi;
         const flush = () => { while (timeouts.length) timeouts.shift()!(); };
         const lines = () => box.kids.filter((k) => k.cls === 'lm-quest-progress').map((k) => k.kids.length ? k.kids.map((c) => c.kids.length ? 'bar ' + String(c.kids[0]!.css['width']) : c.txt).join(' | ') : k.txt);
@@ -8380,6 +8380,15 @@ async function runRest(): Promise<void> {
         check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it',
             midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J([]),
             { midLife, atSpawn, replacedMid, r06Lines });
+        Q.displayActiveQuests([]);
+        Q.displayActiveQuests([{ type: "food_eaten", goal: 50, expiresInSeconds: 3600, productId: "unknown" }]);
+        const invalid = [undefined, null, "", "  ", false, NaN, -1].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
+        flush(); const unknown = lines();
+        spawn(); const actualZero = Q.lmQuestObserveGame({ foodEaten: 0 });
+        flush(); const zero = lines();
+        check("#311 quest estimate: unknown values never manufacture a measured zero, genuine zero is counted",
+            invalid.every(n => n === 0) && unknown.length === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]),
+            { invalid, unknown, actualZero, zero });
         Q.displayActiveQuests([]);
     }
 

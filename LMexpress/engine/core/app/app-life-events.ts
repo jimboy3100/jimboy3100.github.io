@@ -309,6 +309,7 @@
              * game-over packet comes before the last own cell goes (as _lmOwnDeathCheck's order),
              * so death / playerDied listeners and their living count see it dead */
             ogario.play = false;
+            if (!_lmPracticeLife && !late && typeof this._lmPlayGameOverCue === 'function') this._lmPlayGameOverCue(0);
             if (window.LMEvents._has('death')) {
                 /* unit 0: the main player; scope 'unit' while a multibox unit still lives (no Game
                  * Over: only the main player was lost), 'all' when nothing of ours lives */

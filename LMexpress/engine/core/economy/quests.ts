@@ -89,7 +89,10 @@
             for (var i = 0; i < list.length; i++) {
                 var e = list[i], k = e ? this._lmQuestKind(e.type) : null;
                 if (!e || !k || e.account !== acc || e.expiresAt <= now || atSpawn.indexOf(e) < 0) continue;
-                var v = Number(u[k.field]);
+                /* Unknown fields must not turn into measured zeroes via Number(null/blank/false). */
+                var raw: unknown = u[k.field];
+                if (raw == null || typeof raw === "boolean" || (typeof raw === "string" && !raw.trim())) continue;
+                var v = Number(raw);
                 if (!Number.isFinite(v) || v < 0) continue;
                 e.games++;
                 n++;

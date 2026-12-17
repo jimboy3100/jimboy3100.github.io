@@ -20491,6 +20491,7 @@ groups.on() && (function elDeferredDeath(): void {
         const log: string[] = [];
         /* #253 ROOT-A02-02: whether P1 still plays when each death notification goes out */
         const playAt: string[] = [];
+        const soundAt: string[] = [];
         const el = { on: true };
         /* the death's scope (lmDeathScope): 'unit' while a multibox unit of ours lives */
         const scope = { v: 'all' };
@@ -20501,6 +20502,7 @@ groups.on() && (function elDeferredDeath(): void {
         } as unknown as ElConn;
         const app = {
             _lmLifeStartAt: 9000, _lmSpawnGen: 0,
+            _lmPlayGameOverCue(unit: number) { soundAt.push(unit + ":" + lm._lmLife + ":" + lm.play); },
             sendPlayerDeath() { log.push('relayDeath@' + lm._lmLife); }, sendPlayerSpawn() { log.push('relaySpawn@' + lm._lmLife); },
             autoResp() { log.push('autoResp'); }, showMenu(_v?: number, mode?: string) { log.push(mode ? 'showMenu:' + mode : 'showMenu'); }, hideMenu() { }, agarStatsAfterDeath: () => false,
             updateDeathLocations() { }, unlockButtons() { }
@@ -20558,7 +20560,7 @@ groups.on() && (function elDeferredDeath(): void {
         /* the official game-over packet (opcode 102, message 62) */
         const gameOver = (): void => { (lm as unknown as { _lmOp102GameOver(n: object): void })._lmOp102GameOver({}); };
         const quiet = (q: number): void => { g['_lmReplayQuiet'] = q; };
-        return { lm, app, log, playAt, el, scope, runMs, die, spawn, gameOver, quiet, now: () => nowMs };
+        return { lm, app, log, playAt, soundAt, el, scope, runMs, die, spawn, gameOver, quiet, now: () => nowMs };
     };
     const death1 = 'history@1,ev:death@1,playerDied@1,relayDeath@1,lifeEnded@1';
     const r: Record<string, unknown> = {};
@@ -20673,6 +20675,9 @@ groups.on() && (function elDeferredDeath(): void {
         c.die(); c.runMs(150); c.spawn(31); c.runMs(50); c.die(); c.gameOver(); c.runMs(100);
         c.spawn(32); c.runMs(10); c.gameOver(); c.die(); c.runMs(5000); c.gameOver();
         q['quick'] = c.log.join();
+        check('#311 P1 cue producer: committed dead state and once per life in both report orders, new life not suppressed',
+            a.soundAt.join() === '0:1:false' && b.soundAt.join() === '0:1:false' && c.soundAt.join() === '0:1:false,0:2:false,0:3:false',
+            JSON.stringify([a.soundAt,b.soundAt,c.soundAt]));
         const quick = dead(c.log) === [deathOf(1), deathOf(2), deathOf(3)].join();
         /* P1 dies while a multibox unit of ours lives (scope 'unit': the main-only reset): its second report is
          * dropped, its next life's death handled; every event is the main connection's */

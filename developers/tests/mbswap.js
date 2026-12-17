@@ -88,6 +88,22 @@ if (groups.on()) {
     e.unit(2).terminate();
     check('focused unit dies, main alive: one event back to the main player', e.got.join() === '0<2' && !e.ctx.multiboxPlayerEnabled, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
 }
+/* #311: the real terminate owner invokes the optional cue only for a confirmed death, once per life. */
+if (groups.on()) {
+    const e = env({ focus: 1, mainAlive: false });
+    const heard = [];
+    Object.assign(e.ctx.application, { _lmPlayGameOverCue(n) { heard.push(n + ":" + e.unit(n).active); } });
+    e.unit(1).terminate("death");
+    e.unit(1).terminate("death");
+    e.unit(2).terminate("death");
+    e.unit(2).terminate("death");
+    const onceEach = heard.join() === "1:false,2:false";
+    e.unit(1).active = true;
+    e.unit(1).terminate("disconnect");
+    e.unit(2).active = true;
+    e.unit(2).terminate("removed");
+    check("#311 unit death cue producer: dead state first, one call per confirmed life, no disconnect/removal cue", onceEach && heard.join() === "1:false,2:false", heard.join());
+}
 /* #253 ROOT-A02-08: the read-time focus repair (lmMbFocusCheck) is counted (lmCounters mbFocusRepairs) */
 if (groups.on()) {
     const e = env({ focus: 2, mainAlive: true });

@@ -215,6 +215,7 @@ function createAudioEnv(opts?: {
         audioMono: !!o.mono,
         splitMergeSound: false,
         eatKillSound: false,
+        gameOverSound: false,
         massMilestoneSound: false,
         teammatePingSound: false,
         directionalTeamAlerts: true,
@@ -483,6 +484,38 @@ function createAudioEnv(opts?: {
     cEnv.app['playSound'](cEl, 100, 50, { dedupKey: 'vir:777', cooldownMs: 300 });
     check('swap cue, bounded element pool, listener cleanup, classic dedup & dense stress: pool <= 3, listeners <= 1, dedup skips duplicate hit, active <= 8',
         oscOff === oscBefore && oscOn === oscBefore + 1 && seen.size <= 3 && listenerCapped && cEl.playCalls === 1 && st.active <= 8);
+}
+
+/* #311: Game Over uses existing sound packs/mixer, only on the last living official player. */
+{
+    const e = createAudioEnv({ profile: "spatial" });
+    const lm = e.ctx["legendmod"] as Record<string, unknown>;
+    lm["serverType"] = "agario";
+    let scope = "all";
+    const seen: number[] = [];
+    e.ctx["lmDeathScope"] = (unit: number) => { seen.push(unit); return scope; };
+    const cue = (unit: number) => e.app["_lmPlayGameOverCue"]!(unit);
+    const count = () => e.nodes.filter(n => n.kind === "osc").length;
+    const before = count();
+    const off = cue(0) === false && count() === before;
+    e.defaults["gameOverSound"] = true;
+    scope = "unit"; const partial = cue(0) === false;
+    scope = "all";
+    e.ctx["_lmReplayQuiet"] = true; const quiet = cue(0) === false; e.ctx["_lmReplayQuiet"] = false;
+    e.ctx["_lmEvReplayOn"] = true; const replay = cue(0) === false; e.ctx["_lmEvReplayOn"] = false;
+    e.ctx["LMPractice"] = { on: true }; const practice = cue(0) === false; e.ctx["LMPractice"] = { on: false };
+    (e.app as Record<string, unknown>)["_lmQuickReq"] = {}; const quick = cue(0) === false; delete e.app["_lmQuickReq"];
+    lm["serverType"] = "expandingland"; const privateServer = cue(0) === false; lm["serverType"] = "agario";
+    lm["isLegendWorld"] = true; const privateWorld = cue(0) === false; lm["isLegendWorld"] = false;
+    e.defaults["volGameplay"] = 0; const muted = cue(0) === false; e.defaults["volGameplay"] = 1;
+    const filtered = count() === before;
+    const p1 = cue(0) === true && count() === before + 1;
+    const unit = cue(2) === true && count() === before + 2 && seen[seen.length - 1] === 2;
+    const packs = (e.app as unknown as { _lmPackSpecs: Record<string, Record<string, { f0: number; f1: number }>> })._lmPackSpecs;
+    const allPacks = Object.keys(packs).length === 5 && Object.values(packs).every(p => !!p["gameOver"] && p["gameOver"]!.f0 > p["gameOver"]!.f1);
+    e.app["_lmPlayAudioCue"] = () => { throw Error("audio failure"); }; const failureSafe = cue(0) === false;
+    check("#311 Game Over: opt-in, last player only, official scope, replay/Practice/quick suppression, volume, P1/P2 and five packs; failure cannot block death",
+        off && partial && quiet && replay && practice && quick && privateServer && privateWorld && muted && filtered && p1 && unit && allPacks && failureSafe);
 }
 
 /* 9. Check compiled main engine / producer contracts */

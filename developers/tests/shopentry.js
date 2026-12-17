@@ -7929,6 +7929,16 @@ async function runRest() {
         const r06Lines = lines();
         check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it', midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J([]), { midLife, atSpawn, replacedMid, r06Lines });
         Q.displayActiveQuests([]);
+        Q.displayActiveQuests([{ type: "food_eaten", goal: 50, expiresInSeconds: 3600, productId: "unknown" }]);
+        const invalid = [undefined, null, "", "  ", false, NaN, -1].map(v => { spawn(); return Q.lmQuestObserveGame({ foodEaten: v }); });
+        flush();
+        const unknown = lines();
+        spawn();
+        const actualZero = Q.lmQuestObserveGame({ foodEaten: 0 });
+        flush();
+        const zero = lines();
+        check("#311 quest estimate: unknown values never manufacture a measured zero, genuine zero is counted", invalid.every(n => n === 0) && unknown.length === 0 && actualZero === 1 && J(zero) === J(["game2.questEstBest[0,50,1] | bar 0.0%"]), { invalid, unknown, actualZero, zero });
+        Q.displayActiveQuests([]);
     }
     /* a player's request 2026-12-15: the custom skin uploader has its own HEX field (always shown, not behind the
      * HEX colour fields setting), the preview border starts at the chosen colour, and both the field and the picker

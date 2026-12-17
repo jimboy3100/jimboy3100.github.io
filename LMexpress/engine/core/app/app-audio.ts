@@ -824,6 +824,7 @@
                 split: { wave: 'triangle', f0: 320, f1: 580, dur: 0.065, gain: 0.08 },
                 merge: { wave: 'sine', f0: 360, f1: 540, dur: 0.09, gain: 0.08 },
                 kill: { wave: 'triangle', f0: 440, f1: 880, dur: 0.12, gain: 0.1 },
+                gameOver: { wave: 'triangle', f0: 330, f1: 165, dur: 0.22, gain: 0.09 },
                 milestone: { wave: 'sine', f0: 523, f1: 784, dur: 0.18, gain: 0.1 },
                 ping: { wave: 'sine', f0: 760, f1: 620, dur: 0.09, gain: 0.08 },
                 x16: { wave: 'triangle', f0: 440, f1: 660, dur: 0.16, gain: 0.11 },
@@ -839,6 +840,7 @@
                 split: { wave: 'sine', f0: 480, f1: 760, dur: 0.04, gain: 0.07 },
                 merge: { wave: 'sine', f0: 520, f1: 780, dur: 0.055, gain: 0.07 },
                 kill: { wave: 'triangle', f0: 660, f1: 1120, dur: 0.075, gain: 0.09 },
+                gameOver: { wave: 'sine', f0: 440, f1: 220, dur: 0.12, gain: 0.075 },
                 milestone: { wave: 'sine', f0: 784, f1: 1175, dur: 0.11, gain: 0.085 },
                 ping: { wave: 'sine', f0: 980, f1: 820, dur: 0.055, gain: 0.075 },
                 x16: { wave: 'triangle', f0: 700, f1: 1050, dur: 0.1, gain: 0.095 },
@@ -854,6 +856,7 @@
                 split: { wave: 'sine', f0: 340, f1: 460, dur: 0.045, gain: 0.05 },
                 merge: { wave: 'sine', f0: 380, f1: 490, dur: 0.06, gain: 0.05 },
                 kill: { wave: 'sine', f0: 520, f1: 740, dur: 0.09, gain: 0.06 },
+                gameOver: { wave: 'sine', f0: 330, f1: 220, dur: 0.14, gain: 0.055 },
                 milestone: { wave: 'sine', f0: 440, f1: 660, dur: 0.14, gain: 0.06 },
                 ping: { wave: 'sine', f0: 620, f1: 540, dur: 0.07, gain: 0.055 },
                 x16: { wave: 'sine', f0: 480, f1: 680, dur: 0.12, gain: 0.065 },
@@ -869,6 +872,7 @@
                 split: { wave: 'square', f0: 300, f1: 600, dur: 0.06, gain: 0.055 },
                 merge: { wave: 'square', f0: 420, f1: 630, dur: 0.075, gain: 0.055 },
                 kill: { wave: 'square', f0: 523, f1: 1046, dur: 0.11, gain: 0.07 },
+                gameOver: { wave: 'square', f0: 392, f1: 196, dur: 0.18, gain: 0.05 },
                 milestone: { wave: 'square', f0: 440, f1: 880, dur: 0.16, gain: 0.07 },
                 ping: { wave: 'square', f0: 880, f1: 660, dur: 0.08, gain: 0.06 },
                 x16: { wave: 'square', f0: 587, f1: 880, dur: 0.14, gain: 0.07 },
@@ -884,6 +888,7 @@
                 split: { wave: 'triangle', f0: 210, f1: 315, dur: 0.075, gain: 0.08, filterHz: 950 },
                 merge: { wave: 'sine', f0: 220, f1: 293, dur: 0.11, gain: 0.08 },
                 kill: { wave: 'sawtooth', f0: 246, f1: 369, dur: 0.14, gain: 0.09, filterHz: 1050 },
+                gameOver: { wave: 'triangle', f0: 220, f1: 110, dur: 0.25, gain: 0.08, filterHz: 750 },
                 milestone: { wave: 'triangle', f0: 293, f1: 440, dur: 0.2, gain: 0.095, filterHz: 1200 },
                 ping: { wave: 'triangle', f0: 523, f1: 392, dur: 0.1, gain: 0.08, filterHz: 1300 },
                 x16: { wave: 'sawtooth', f0: 196, f1: 293, dur: 0.18, gain: 0.1, filterHz: 900 },
@@ -918,6 +923,18 @@
                 if (maxAge >= 0 && Date.now() - opts.obsAt > maxAge) return true;
             }
             return false;
+        },
+        /* #311: once-per-life death owners call this only after committing the dead state.
+         * Keep all-dead scope, the existing mixer and optional cue budget; never delay gameplay. */
+        _lmPlayGameOverCue(unit: number): boolean {
+            if (!defaultmapsettings.gameOverSound || window._lmReplayQuiet || window._lmEvReplayOn ||
+                (window.LMPractice && window.LMPractice.on) || this._lmQuickReq) return false;
+            var lm = window.legendmod;
+            if (!lm || lm.serverType !== "agario" || lm.isLegendWorld ||
+                typeof lmDeathScope !== "function" || lmDeathScope(unit) !== "all") return false;
+            try {
+                return !!this._lmPlayAudioCue && this._lmPlayAudioCue("gameOver", undefined, undefined, { channel: "gameplay", family: "gameOver", priority: 85 });
+            } catch (e) { return false; }
         },
         _lmPlayAudioCue(cue, worldX, worldY, opts) {
             if (typeof window === 'undefined' || window._lmReplayQuiet) return false;

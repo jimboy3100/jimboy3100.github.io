@@ -241,6 +241,7 @@ interface LmSettingsValues {
     audioMono: boolean; /* owner sounds */
     splitMergeSound: boolean; /* owner sounds */
     eatKillSound: boolean; /* owner sounds */
+    gameOverSound: boolean; /* owner sounds */
     massMilestoneSound: boolean; /* owner sounds */
     teammatePingSound: boolean; /* owner sounds */
     directionalTeamAlerts: boolean; /* owner sounds */

@@ -1939,6 +1939,8 @@ class Spect {
             lmTimeAlive(this, 0);
         var life = died && typeof lmMbUnitLifeEnd === 'function' ? lmMbUnitLifeEnd(this, wasActive) : null;
         /* before the focus moves on: 'active' says whether it was the player you control */
+        if (died && window.application && typeof window.application._lmPlayGameOverCue === 'function')
+            window.application._lmPlayGameOverCue(this.number);
         if (died && typeof lmMbPlayerEvent === 'function') {
             lmMbPlayerEvent('playerDied', this, reason, {
                 mass: life ? life.mass : Math.round(+this.playerScore || 0), msAlive: life ? life.msAlive : 0,
