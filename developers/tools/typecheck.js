@@ -618,8 +618,12 @@ function accessNames(ts, checker, node, receiver) {
     return parts.every((t) => t.isStringLiteral()) ? parts.map((t) => t.value) : null;
 }
 /* the counts of the given files of a program: per file (repository-relative path), totals and per index owner */
-function countAnyFlow(ts, program, files) {
+function scanAnyFlow(ts, program, files, reportCounts) {
     const checker = program.getTypeChecker();
+    /* Type identities belong to this checker/program only. Most receivers have
+     * no relevant any index. Classify them once, before looking up properties
+     * and element-access keys. Do not retain types across compiler programs. */
+    const receivers = new WeakMap();
     const perFile = {}, totals = zeroCounts(), owners = {}, dynamic = [];
     for (const file of files) {
         const sf = program.getSourceFile(file);
@@ -627,16 +631,24 @@ function countAnyFlow(ts, program, files) {
             throw new Error('any-flow: ' + relPath(file) + ' is not in the program');
         const c = zeroCounts();
         const visit = (n) => {
-            if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) {
+            if ((reportCounts && ts.isPropertyAccessExpression(n)) || (ts.isElementAccessExpression(n) &&
+                (reportCounts || !ts.isStringLiteralLike(n.argumentExpression)))) {
                 const rt = checker.getTypeAtLocation(n.expression);
-                if (rt.flags & ts.TypeFlags.Any)
-                    c.anyReceiver++;
+                if (rt.flags & ts.TypeFlags.Any) {
+                    if (reportCounts)
+                        c.anyReceiver++;
+                }
                 else {
-                    const ap = checker.getApparentType(checker.getNonNullableType(rt));
-                    const names = accessNames(ts, checker, n, ap);
-                    if (names === null || names.some((name) => !checker.getPropertyOfType(ap, name))) {
-                        const owner = anyIndexOwner(ts, checker, ap);
-                        if (owner) {
+                    let receiver = receivers.get(rt);
+                    if (!receiver) {
+                        const apparent = checker.getApparentType(checker.getNonNullableType(rt));
+                        receiver = { apparent, owner: anyIndexOwner(ts, checker, apparent) };
+                        receivers.set(rt, receiver);
+                    }
+                    const { apparent, owner } = receiver;
+                    if (owner && (reportCounts || owner === 'Window')) {
+                        const names = accessNames(ts, checker, n, apparent);
+                        if (names === null || (reportCounts && names.some((name) => !checker.getPropertyOfType(apparent, name)))) {
                             c[ANY_INDEX_OWNERS[owner]]++;
                             const label = ANY_INDEX_LABEL[owner] || owner;
                             owners[label] = (owners[label] || 0) + 1;
@@ -656,6 +668,15 @@ function countAnyFlow(ts, program, files) {
         perFile[relPath(file)] = c;
     }
     return { files: perFile, totals, owners, dynamic };
+}
+/* Reporting scans every access; the routine gate needs only the identical
+ * dynamic-Window predicate. Property accesses and literal string keys can
+ * never produce a null accessNames result, so do not type-resolve them here. */
+function countAnyFlow(ts, program, files) {
+    return scanAnyFlow(ts, program, files, true);
+}
+function dynamicWindowAccesses(ts, program, files) {
+    return scanAnyFlow(ts, program, files, false).dynamic;
 }
 /* current against baseline: rises (naming the file and kind), falls and stale entries (files the program no
  * longer has) */
@@ -837,27 +858,28 @@ function windowIndexContract(ts, configs = allConfigs(), programs = new Map(), r
     }
     return { problems, configs: configs.length };
 }
-function anyFlow(runFixtures = true) {
+function anyFlow(runFixtures = true, reportCounts = true) {
     const t0 = Date.now();
     const ts = anyFlowCompiler();
     /* without skipLibCheck: LM's own .d.ts are checked here (ownDeclarationProblems) */
     const strictLib = { skipLibCheck: false };
     const base = anyFlowProgram(ts, CONFIG, undefined, undefined, strictLib);
     const probes = anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib);
-    const result = countAnyFlow(ts, base.program, base.roots);
+    const result = runFixtures || reportCounts ? countAnyFlow(ts, base.program, base.roots) : null;
+    const dynamic = result ? result.dynamic : dynamicWindowAccesses(ts, base.program, base.roots);
     const problems = base.roots.length ? [] : ['any-flow: no implementation roots'];
-    if (base.roots.length && runFixtures)
+    if (base.roots.length && runFixtures && result)
         problems.push(...anyFlowContract(ts, base, result.files, base.roots[0]));
     if (base.roots.length)
         problems.push(...typedWindowContract(ts, base, base.roots[0]));
     if (base.roots.length && runFixtures)
-        problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]));
+        problems.push(...dynamicWindowContract(ts, base, dynamic, base.roots[0]));
     const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]), runFixtures);
     problems.push(...windowIndex.problems);
     problems.push(...ownDeclarationProblems(ts, base.program), ...ownDeclarationProblems(ts, probes.program)
         .filter((p) => /tests\/probes\//.test(p)));
     const windowIndexConfigs = windowIndex.configs;
-    problems.push(...result.dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
+    problems.push(...dynamic.map((d) => 'any-flow dynamic window access (read or write it with window.lmWinGet / ' +
         'window.lmWinSet of modules/utils/_namespace.js, or declare its fixed names on Window): ' + d));
     return { result, problems, windowIndexConfigs, ms: Date.now() - t0 };
 }
@@ -874,14 +896,15 @@ function anyFlowInWorker(runFixtures = true) {
 const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiPin, ownDeclarationProblems, CONFIG, PROBES_CONFIG,
     validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects, LOADER_CONFIGS, anyFlowInWorker,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
-    anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow,
+    anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, dynamicWindowAccesses, compareAnyFlow,
     anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,
     allConfigs, windowStringIndexes, windowIndexContract, relPath, configObject, candidateProgram };
 Object.assign(module.exports, api);
 if (!wt.isMainThread && wt.parentPort && wt.workerData?.lmAnyFlow === true) {
     let report;
     try {
-        report = anyFlow(wt.workerData.runFixtures !== false);
+        const full = wt.workerData.runFixtures !== false;
+        report = anyFlow(full, full);
     }
     catch (e) {
         report = { error: e instanceof Error ? e.message : String(e) };
@@ -938,6 +961,10 @@ else if (require.main === module) {
     void flowPending.then((flow) => {
         if ('error' in flow) {
             console.log('typecheck FAILED: ' + flow.error);
+            process.exit(1);
+        }
+        if (!flow.result) {
+            console.log('typecheck FAILED: full report missing');
             process.exit(1);
         }
         const { totals, owners, files } = flow.result;

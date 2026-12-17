@@ -100,6 +100,12 @@ verification retain those fixtures. The generated guard also retains the live kn
 and line-ending checks on every change but executes its temporary-repository merge/rebase fixture
 only on relevant tooling or attribute changes. Independent repository-index comparison can overlap
 classic comparison because their caches are separate.
+Any-flow analysis classifies receiver types once per compiler program and only inspects property
+names for types with a relevant any index. The analysis still visits every property/element access
+and reports the same counts and forbidden dynamic accesses in full mode. Routine verification
+checks every possible dynamic Window access using the identical predicate; informational any-flow
+counts are reserved for full verification. Strict compiler diagnostics, declaration checks, typed
+renderer probes and Window/globalThis index checks remain mandatory.
 
 ## Incremental builds and merges
 

@@ -912,6 +912,10 @@ async function verifyRemaining() {
         assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
         assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
         assert.deepEqual(counted.dynamic, [rel + ':1 window[key]'], 'the dynamic Window access (a key not a known string), by file and line');
+        assert.deepEqual(tc.dynamicWindowAccesses(ts, programOf(body), [file]), counted.dynamic, 'routine scan equals full report');
+        const additional = body + '\nwindow["known"]; window["missing"]; window[String(0)]; window?.[key]; other[key]; conn[key];\n';
+        const extraProgram = programOf(additional);
+        assert.deepEqual(tc.dynamicWindowAccesses(ts, extraProgram, [file]), tc.countAnyFlow(ts, extraProgram, [file]).dynamic, 'routine scan preserves dynamic accesses including optional chains and excludes literal keys');
         const baseline = counted.files;
         const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
         assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises, [rel + ': window 4 > baseline 3', rel + ': anyReceiver 4 > baseline 3'], 'a new access fails, naming the file');
