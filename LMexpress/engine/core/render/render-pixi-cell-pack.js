@@ -350,10 +350,12 @@
                         }
                     }
 ${add(`                    if (lm3dVir) {
-                        // the spiked ball on the membrane's unit disc (_lmGlsl3dVirus); the bands keep its outline
+                        // The spiked surface follows the membrane's unit disc; its projected
+                        // coverage clips the composed material, not the independent hazard bands.
                         vec4 lm3dV = lm3dVirusSurface(lm3dLocalLen > 0.000001 ? lm3dLocal * (lm3dRho / lm3dLocalLen) : vec2(0.0),
                             v_orient.x, v_orient.y, v_orient.z);
-                        rgb = lm3dShade(rgb, lm3dV.xyz) * mix(0.7, 1.0, lm3dV.w);
+                        rgb = lm3dShade(rgb, lm3dV.xyz);
+                        outA *= lm3dV.w;
                     } else if (lm3dOn) rgb = lm3dShade(rgb, lm3dLightN);
 `)}                    /*
                      * Do not allow completely transparent geometry to poison

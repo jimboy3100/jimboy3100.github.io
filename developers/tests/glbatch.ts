@@ -7034,11 +7034,12 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
         [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
         J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
-    /* stage 5 / #252: the virus (w 2) a spiked ball (body and picture on the spikes' normals, a cavity between
-     * them, stroke a third, no roll); the jelly fill's normal divided by its outline distance (v_shape, |w|); a
+    /* stage 5 / #252: the virus (w 2) a spiked ball (body and picture on the spikes' normals, projected fill
+     * coverage, stroke a third, no roll); the jelly fill's normal divided by its outline distance (v_shape, |w|); a
      * pellet eased from flat (2.5 device pixels) to lit (5) */
-    check('#252 stage 5 GLSL: viruses (w 2) light their body on the volumetric spike surface (the Virus spikes size and count, the pixel radius) and their stroke a third; the jelly fill normal follows the membrane (|w| - 1 = 1 / s); food eases into its light from 2.5 to 5 device pixels',
-        /if \(v_orient\.w > 1\.5\) \{\s*vec4 lm3dV = lm3dVirusSurface\(v_localWorld \/ max\(v_radius, 0\.0001\),\s*u_virusSpikesEnabled > 0\.5 \? max\(u_virusSpikesSize, 0\.0\) \/ max\(v_radius, 0\.0001\) : 0\.0,\s*floor\(max\(v_radius - 2\.0, 0\.0\) \* max\(u_virusSpikesRatio, 0\.001\)\), v_radius \* lm3dPxW\);\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* mix\(0\.7, 1\.0, lm3dV\.w\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+    check('#252 stage 5 GLSL: viruses (w 2) clip and light the volumetric fill (spike size and count, pixel radius), keep their stroke a third; Jelly follows its membrane; food eases into light at 2.5..5 px',
+        /if \(v_orient\.w > 1\.5 && bodyCoverage > 0\.0\) \{\s*lm3dV = lm3dVirusSurface\(v_localWorld \/ max\(v_radius, 0\.0001\),\s*u_virusSpikesEnabled > 0\.5 \? max\(u_virusSpikesSize, 0\.0\) \/ max\(v_radius, 0\.0001\) : 0\.0,\s*floor\(max\(v_radius - 2\.0, 0\.0\) \* max\(u_virusSpikesRatio, 0\.001\)\), v_radius \* lm3dPxW\);\s*bodyCoverage \*= lm3dV\.w;/.test(C3.fs) &&
+        /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
         /v_shape = abs\(a_orient\.w\);/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
@@ -7051,7 +7052,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
      * 22 to 40 device pixels, at most 28 cones round the equator); the shared light (exponent 32, 0.12, curved
      * ambient, a partly material-coloured highlight) in every 3D program; no classic source names either */
     const vS = R._lmGlsl3dVirus();
-    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), its coverage, outline and alpha left to the classic code; the shared light is the restrained material-aware one',
+    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), projected fill coverage and independent hazard stroke/alpha; the shared light is the restrained material-aware one',
         cnt(C3.fs, 'vec4 lm3dVirusSurface(') === 1 && cnt(J3.fillFs, 'vec4 lm3dVirusSurface(') === 1 && cnt(T3.fs, 'lm3dVirus') === 0 && cnt(F3.fs, 'lm3dVirus') === 0 &&
         /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px)') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
         J3.fillFs.includes('bool lm3dVir = v_orient.w < -0.5;') && /if \(lm3dVir\) \{[\s\S]*?lm3dVirusSurface\(/.test(J3.fillFs) &&
@@ -7059,6 +7060,16 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         [C0.fs, J0.fillFs].every((s) => s.indexOf('lm3dVirus') < 0) &&
         [C3.fs, J3.fillFs, T3.fs, F3.fs].every((s) => s.includes('pow(max(dot(n, H), 0.0), 32.0) * 0.12') && s.includes('float ambient = 0.30 + 0.16 * facing * facing;') &&
             s.includes('spec * (0.25 + 0.75 * lin)') && s.includes('const vec3 L = vec3(-0.3815, -0.5220, -0.7629);')));
+    check('#252: projected virus fill coverage is antialiased, combined as a union (not additive), bounded by the existing draw shape, with separate hazard stroke and transparent-depth handling',
+        vS.includes('float lm3dVirusConeCoverage(') && vS.includes('float aa = 0.5 / max(px, 1.0);') &&
+        vS.includes('coverage = max(coverage, lm3dVirusConeCoverage(') && vS.includes('mix(1.0, coverage, detail)') &&
+        vS.includes('return vec4(baseNormal, 1.0);') && vS.includes('smoothstep(-aa, aa, sd)') &&
+        C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('float bodyAlpha =') &&
+        C3.fs.indexOf('bodyCoverage *= lm3dV.w;') < C3.fs.indexOf('bool glowOnly =') &&
+        C3.fs.includes('float strokeAlpha =') && C3.fs.includes('strokeCoverage;') &&
+        J3.fillFs.indexOf('outA *= lm3dV.w;') > J3.fillFs.indexOf('rgb = lm3dShade(rgb, lm3dV.xyz);') &&
+        J3.fillFs.indexOf('outA *= lm3dV.w;') < J3.fillFs.lastIndexOf('discard;') &&
+        J3.strokeFs === J0.strokeFs && !C0.fs.includes('lm3dVirusConeCoverage') && !J0.fillFs.includes('lm3dVirusConeCoverage'));
     /* #252 (Agent 5, ported onto the shared _lmPixiShadowDisc of #233 e0e8ade99): execute the real ordered
      * shadow writer without a GPU. The same packed stream and overlap bounds in both modes; only filled
      * 3D footprints change, and the GPU shadow pass reads the same disc */
