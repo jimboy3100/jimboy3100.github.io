@@ -156,6 +156,7 @@
                 S.joined = '';
                 S.last = {};
                 S.self.clear();
+                S.lastOwn.length = 0;
                 S.members.clear();
                 syncTeam();
                 if (S.tick)
@@ -174,6 +175,7 @@
         S.joined = '';
         S.last = {};
         S.self.clear();
+        S.lastOwn.length = 0;
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try {
@@ -225,6 +227,7 @@
             S.joined = '';
             S.last = {};
             S.self.clear();
+            S.lastOwn.length = 0;
             S.members.clear();
             syncTeam();
             if (S.tick)
@@ -248,6 +251,7 @@
         var want = ar ? t + '\n' + ar : '';
         if (want === S.joined)
             return;
+        S.lastOwn.length = 0;
         /* a room counts only once its packet went out (#146 LM-MED-AT-JOIN / RA-13-01): a leave or join
          * not sent keeps S.joined as-is so the leave retries, while quarantining the obsolete roster so
          * state/chat and stale updates for the old room stop immediately */
@@ -547,17 +551,44 @@
         if (t.og !== undefined)
             m.og = t.og;
     }
+    /* Chat is allowed before a live roster row appears (dead/spectating
+     * peers too). Use explicit namespace evidence, never og.all's legacy
+     * numeric fallback. A legacy Delta-only key needs a matching row. */
+    function chatPeer(id, name) {
+        if (!roomMatches() || !id.startsWith(KEY))
+            return 0;
+        var a = app(), m = S.members.get(id.slice(KEY.length)), route = listRoute();
+        if (!a || !m || m.nick !== name || !m.og || !route)
+            return 0;
+        if (Array.from(S.members.values()).filter(v => v.nick === name).length !== 1)
+            return 0;
+        var og = m.og, ws = root.ogarioWS;
+        var pid = route === 'a' ? og.a : og.d || (og.a && ws && typeof ws.agileTeamPid === 'function' ? ws.agileTeamPid(og.a) : 0);
+        if (!Number.isInteger(pid) || pid <= 0 || pid >= 0x40000000 || pid === a.playerID)
+            return 0;
+        var rows = (a.teamPlayers || []).filter(r => typeof r.id === 'number' && (r.nick === name || r.id === pid));
+        if (rows.some(r => r.id !== pid || r.nick !== name) || rows.length > 1)
+            return 0;
+        if (route === 'd' && !og.a && !rows.length)
+            return 0;
+        // A contradictory claim from another member makes the id ambiguous.
+        if (Array.from(S.members.values()).some(v => v !== m && v.og &&
+            (route === 'a' ? v.og.a === pid : v.og.d === pid ||
+                (!v.og.d && !!v.og.a && !!ws && typeof ws.agileTeamPid === 'function' && ws.agileTeamPid(v.og.a) === pid))))
+            return 0;
+        return pid;
+    }
     /** @param {Reader} r */
     function readChat(r) {
         var type = r.u8(), name = r.str(), text = r.str();
-        if (!text || type !== 0)
+        if (!text || type !== 0 || root.defaultmapsettings?.disableChat)
             return;
         var now = Date.now(), isOwn = false;
-        while (S.lastOwn.length && now - S.lastOwn[0].t >= 4000)
+        while (S.lastOwn.length && (now < S.lastOwn[0].t || now - S.lastOwn[0].t >= 4000))
             S.lastOwn.shift();
         for (var oi = 0; oi < S.lastOwn.length; oi++) {
             var own = S.lastOwn[oi];
-            if (own.text === text && own.nick === name) {
+            if (own.text === text && own.nick === name && !Array.from(S.members.values()).some(m => m.nick === name)) {
                 S.lastOwn.splice(oi, 1);
                 if (own.drop)
                     return; /* our own, already echoed by relay or opcode 99 */
@@ -568,7 +599,7 @@
         var a = app();
         if (!a || typeof a.displayChatMessage !== 'function')
             return;
-        var plId, peer = 0;
+        var plId, peer = 0, route = 0;
         if (isOwn) {
             plId = a.playerID;
         }
@@ -578,14 +609,10 @@
             if (matches.length === 1) {
                 var m = matches[0];
                 plId = KEY + m.id;
-                var relay = {};
-                var rows = (a.teamPlayers || []).filter(r => r.nick === name && typeof r.id === 'number');
-                if (rows.length === 1 && roomMatches()) {
-                    relay[Number(rows[0].id)] = true;
-                    peer = ogRelayId(m.og, relay, listRoute());
-                }
+                route = 2; // real member id, not a nick-derived fallback
+                peer = chatPeer(plId, name);
             }
-            if (typeof a.isChatUserMuted === 'function' && a.isChatUserMuted(plId))
+            if (typeof a.isChatUserMuted === 'function' && (a.isChatUserMuted(plId) || (peer > 0 && a.isChatUserMuted(peer))))
                 return;
             /* muted by nick too, as the relay chat: an AgarTool player who reconnects gets a new id */
             if (typeof a.isChatNickMuted === 'function' && a.isChatNickMuted(plId, name))
@@ -593,7 +620,7 @@
         }
         var time = new Date().toTimeString().replace(/^(\d{2}:\d{2}).*/, '$1');
         try {
-            a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text, null, null, false, isOwn, 2, peer);
+            a.displayChatMessage(time, 101, plId, (name || 'Unnamed') + ': ' + text, null, null, false, isOwn, route, peer);
         }
         catch (e) { }
     }
@@ -926,6 +953,7 @@
     root.LMAgarTool = {
         sync: sync,
         sendChat: sendChat,
+        chatPeer: chatPeer,
         status: function () {
             return { on: !!S.tick, open: S.open, ready: S.ready, id: S.id, room: S.joined.replace('\n', ' @ '), members: S.members.size };
         },
