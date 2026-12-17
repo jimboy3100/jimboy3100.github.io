@@ -3190,6 +3190,13 @@
   "lmx.ui.brInProgress": { "en": "Battle Royale in progress" },
   "lmx.ui.brCountdown": { "en": "Zone countdown" },
   "lmx.ui.brResult": { "en": "Battle Royale result" },
+  "lmx.ui.brReason": { "en": "Match ended because" },
+  "lmx.ui.brReasonInactive": { "en": "Disconnected for inactivity" },
+  "lmx.ui.brReasonLeft": { "en": "Left match" },
+  "lmx.ui.brReasonEaten": { "en": "Eaten" },
+  "lmx.ui.brReasonEnded": { "en": "Match finished" },
+  "lmx.ui.brReasonServerOffline": { "en": "Server going offline" },
+  "lmx.ui.brReasonArenaOffline": { "en": "Arena offline" },
   "lmx.ui.brShrinking": {
     "en": "BATTLE ROYALE BORDER SHRINKING!",
     "el": "ΤΑ ΟΡΙΑ ΤΟΥ BATTLE ROYALE ΣΤΕΝΕΥΟΥΝ!",

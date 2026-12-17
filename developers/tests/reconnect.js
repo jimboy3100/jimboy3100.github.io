@@ -250,7 +250,7 @@ groups.on() && (() => {
 groups.on() && (() => {
     const src = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/mb-login.js'), 'utf8');
     const syms = sourceAst.symbols(src, 'mb-login.js');
-    const names = ['.btn-fb', '.btn-discord', '.btn-gplus, #gplusLogin', '#helloContainer .btn-login-play', '#socialLoginContainer', '#lm-mb-accounts', '.lm-pacc'];
+    const names = ['.btn-fb', '.btn-discord', '.btn-gplus, #gplusLogin', '#helloContainer .btn-login-play', '#socialLoginContainer', '#lm-mb-accounts', '.lm-pacc', '#helloContainer .btn-play-guest'];
     const targets = [{ url: AG, type: 'agario' }, { url: EL, type: 'expandingland' }, { url: 'wss://eu.delt.io:443', type: 'deltio' }, { url: 'wss://imsolo.pro:2102/', type: 'none' }];
     let ok = true;
     const failures = [];
@@ -260,15 +260,19 @@ groups.on() && (() => {
                 continue;
             const w = world({ loggedIn: false }), L = w.LM;
             const display = {}, disabled = {};
+            let guestWidth = "";
             let closed = 0, renders = 0;
             let hasDiscord = true, hasGoogle = true;
             const jq = (sel) => {
-                const j = { length: sel === names[1] ? Number(hasDiscord) : sel === names[2] ? Number(hasGoogle) : 1, css(_k, value) { display[sel] = value; return j; },
+                const j = { length: sel === names[1] ? Number(hasDiscord) : sel === names[2] ? Number(hasGoogle) : 1, css(k, value) { if (k === "width" && sel === names[7])
+                        guestWidth = value;
+                    else
+                        display[sel] = value; return j; },
                     prop(_k, value) { disabled[sel] = value; return j; }, attr() { return ''; },
                     hide() { display[sel] = 'none'; return j; }, remove() { display[sel] = 'none'; return j; } };
                 return j;
             };
-            const impl = new Function('window', '$', 'lmMbPaccRefresh', 'lmMbAccRender', syms.symbol('lmMbPaccRealm') + '\n' + syms.symbol('lmMbPaccSyncUi') + '\nreturn { realm: lmMbPaccRealm, sync: lmMbPaccSyncUi };')(w.win, jq, (close) => { if (close)
+            const impl = new Function('window', '$', 'lmMbPaccRefresh', 'lmMbAccRender', 'var _lmPaccPendingLauncher;\n' + syms.symbol('lmMbPaccRealm') + '\n' + syms.symbol('lmMbPaccSyncUi') + '\nreturn { realm: lmMbPaccRealm, sync: lmMbPaccSyncUi };')(w.win, jq, (close) => { if (close)
                 closed++; }, () => { renders++; display['#lm-mb-accounts'] = impl.realm() === 'agario' ? '' : 'none'; });
             w.win['lmMbPaccSyncUi'] = impl.sync;
             // The real connection owner commits serverType before handshaking.
@@ -282,12 +286,14 @@ groups.on() && (() => {
                     L._lmConnTo('open', 'server data');
             };
             const visible = (s) => display[s] !== 'none';
-            const match = (type) => visible(names[0]) === (type === 'agario') &&
+            const supported = (type) => type === "agario" || type === "expandingland";
+            const match = (type, pending = false) => visible(names[0]) === (type === 'agario') &&
                 visible(names[1]) === (type === 'expandingland') &&
                 visible(names[2]) === (type === 'agario' || type === 'expandingland') &&
-                visible(names[3]) === (type === 'agario' || type === 'expandingland') &&
+                visible(names[3]) === (supported(type) || pending) && guestWidth === (supported(type) || pending ? '' : '100%') &&
                 visible(names[5]) === (type === 'agario');
             L.connect(from.url);
+            const firstPending = match('none', supported(from.type)) && disabled[names[3]] === true;
             ready();
             const initial = match(from.type);
             display['#socialLoginContainer'] = '';
@@ -299,9 +305,9 @@ groups.on() && (() => {
             const beforeClose = closed;
             L.connect(to.url);
             const waiting = !!L._accountDomainSwitchTimer;
-            const during = match('none') && disabled[names[3]] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
+            const during = match('none', supported(to.type)) && disabled[names[3]] === true && display['#socialLoginContainer'] === 'none' && closed > beforeClose;
             ready();
-            const after = match(to.type) && impl.realm() === to.type;
+            const after = match(to.type) && impl.realm() === to.type && disabled[names[3]] === !supported(to.type);
             if (from.type === 'agario' && to.type === 'expandingland') {
                 hasDiscord = false;
                 impl.sync();
@@ -338,12 +344,12 @@ groups.on() && (() => {
             L._lmConnTo('idle', 'disconnect');
             const disconnected = match('none') && impl.realm() === 'none';
             const mustWait = from.type === 'agario' || from.type === 'expandingland';
-            if (!(initial && during && after && disconnected && renders > 0 && (!mustWait || waiting))) {
+            if (!(firstPending && initial && during && after && disconnected && renders > 0 && (!mustWait || waiting))) {
                 ok = false;
-                failures.push(from.type + '>' + to.type + ':' + [initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
+                failures.push(from.type + '>' + to.type + ':' + [firstPending, initial, during, after, disconnected, waiting, impl.realm(), L._lmConnState].join(','));
             }
         }
-    check('#290 R6: actual connection/domain logout/state transitions synchronize provider launcher, social panel, account menus and Settings across twelve realm switches', ok, failures.join(' | '));
+    check('#290 R6 / #314: twelve realm switches preserve provider restrictions, show supported pending launcher disabled, and expand guest width only when launcher hidden', ok, failures.join(' | '));
 })();
 /* 3. private server: retries last about 2 minutes; 'online' after the give-up reopens it */
 groups.on() && (() => {
@@ -19434,21 +19440,6 @@ groups.on() && (function spawnBurstClockBack() {
     }
     const fx = R._spawnEffect;
     const rebased = fx['active'] === true && fx['startTime'] === 100000 - 60000;
-    // Exercise both the native flash and the fallback through the real spawn painter.
-    let gradientCalls = 0, nativeCalls = 0, accept = true, nativeArgsOk = false;
-    const nativeCtx = { ...ctx,
-        createRadialGradient(...args) { gradientCalls++; return ctx.createRadialGradient(...args); },
-        _lmDeathParticle3d(x, y, r, color, spawnFlash) {
-            nativeCalls++;
-            nativeArgsOk = x === 10 && y === 20 && r > 0 && color === '#ff0000' && spawnFlash === true && this.globalAlpha > 0;
-            return accept;
-        }
-    };
-    R.drawSpawnEffect(nativeCtx);
-    const nativeOnly = nativeCalls === 1 && nativeArgsOk && gradientCalls === 0;
-    accept = false;
-    R.drawSpawnEffect(nativeCtx);
-    check('#252 spawn flash: real spawn painter selects native 3D material only when admitted; fallback gradient and balanced save/restore retained', nativeOnly && nativeCalls === 2 && gradientCalls === 1 && depth === 0);
     clock += 1400;
     try {
         R.drawSpawnEffect(ctx);

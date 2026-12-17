@@ -1017,7 +1017,7 @@ interface LmConnection {
     addSpect(): void;
     /* LMexpress/engine/core/ui/match-results.ts */
     _lmGameOverCard?: LmGameOverCardControl | null | undefined;
-    showSessionStats(u: LmSessionStats | null | undefined): void;
+    showSessionStats(u: LmSessionStats | null | undefined, brReason?: number): void;
     /* LMexpress/engine/core/ui/server-browser.ts */
     _lmLbAt: number;
     /* LMexpress/engine/core/world/agar-world-updates.ts */

@@ -9024,7 +9024,7 @@ if (groups.on()) {
      * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
      * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
      * a new life came meanwhile (the faded card stayed over the page) */
-    const goRun = (app, mode = '', finalPosition, serverType = 'agario') => {
+    const goRun = (app, mode = '', finalPosition, serverType = 'agario', packetStats, reason) => {
         let markup = '';
         const timers = [];
         const clicks = [];
@@ -9063,7 +9063,7 @@ if (groups.on()) {
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(mrSrc09, ctx);
-        conn.showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition });
+        conn.showSessionStats(packetStats ?? { highestMass: 300, finalMass: 250, timeTotal: 15, finalPosition }, reason);
         const fire = () => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
         const close = () => clicks.forEach((f) => f({ stopPropagation() { } }));
         return { conn, el, made, emitted, fire, close, markup, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
@@ -9076,6 +9076,34 @@ if (groups.on()) {
         br.markup.indexOf('data-i18n="finalPosition"') < br.markup.indexOf('data-i18n="finalMass"') &&
         brUnknown.markup.includes('data-i18n="lmx.ui.brResult"') && !brUnknown.markup.includes('>#-1</span>') &&
         ffa.markup.includes('data-i18n="gameOver"') && other.markup.includes('data-i18n="gameOver"'));
+    /* #311: the actual protobuf runtime distinguishes omitted defaults from wire zeroes. */
+    const brProto = { console };
+    brProto['window'] = brProto;
+    vm.createContext(brProto);
+    vm.runInContext(fs.readFileSync('LMexpress/vendor/protobuf.min.js', 'utf8'), brProto);
+    vm.runInContext(fs.readFileSync('LMexpress/proto.decoder.js', 'utf8'), brProto);
+    const brType = brProto['_lmProtoRoot'].lookupType('gameSessionStats');
+    const brDecode = (v) => brType.decode(brType.encode(brType.create(v)).finish());
+    const brRow = (html, key) => {
+        const at = html.indexOf('data-i18n="' + key + '"');
+        return at < 0 ? '' : html.slice(at, html.indexOf('</div>', at));
+    };
+    const brMissing = goRun({ selectedProfile: 0 }, ':battleroyale', undefined, 'agario', brDecode({ finalPosition: 3 }));
+    const brZero = goRun({ selectedProfile: 0 }, ':battleroyale', undefined, 'agario', brDecode({ foodEaten: 0, finalMass: 0, timeTotal: 0, longestTimeAlive: 9 }));
+    const brInvalid = goRun({ selectedProfile: 0 }, ':battleroyale', undefined, 'agario', { finalPosition: true, topPosition: '4', foodEaten: -1 });
+    check('#311 BR observations: omitted proto3 stats unknown; explicit zero retained; no coerced placement or negative count', brRow(brMissing.markup, 'foodEaten').includes('>\u2014</span>') &&
+        brRow(brMissing.markup, 'finalMass').includes('>\u2014</span>') &&
+        brRow(brMissing.markup, 'timeAlive').includes('>\u2014</span>') &&
+        brRow(brMissing.markup, 'finalPosition').includes('>#3</span>') &&
+        brRow(brZero.markup, 'foodEaten').includes('>0</span>') &&
+        brRow(brZero.markup, 'finalMass').includes('>0</span>') &&
+        brRow(brZero.markup, 'timeAlive').includes('>0s</span>') &&
+        ['finalPosition', 'topPosition', 'foodEaten'].every(key => brRow(brInvalid.markup, key).includes('>\u2014</span>')));
+    const reasonKeys = ['Inactive', 'Left', 'Eaten', 'Ended', 'ServerOffline', 'ArenaOffline'];
+    check('#311 BR reason: six archived enum labels; absent/unknown/malformed and nonofficial or other modes silent', reasonKeys.every((key, i) => brRow(goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, i + 1).markup, 'lmx.ui.brReason').includes('>lmx.ui.brReason' + key + '</span>')) &&
+        [undefined, 0, 7, -1, 1.5].every(reason => !brRow(goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'agario', undefined, reason).markup, 'lmx.ui.brReason')) &&
+        !brRow(goRun({ selectedProfile: 0 }, ':ffa', 3, 'agario', undefined, 1).markup, 'lmx.ui.brReason') &&
+        !brRow(goRun({ selectedProfile: 0 }, ':battleroyale', 3, 'expandingland', undefined, 1).markup, 'lmx.ui.brReason'));
     const goAuto = goRun({ selectedProfile: 0, _auto: true, _lmAutoRespawnDue: () => true });
     const goQuick = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmQuickReq: { id: 1 } });
     const goLate = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmMassHist: [10, 20, 30] });

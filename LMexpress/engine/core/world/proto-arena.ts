@@ -418,8 +418,15 @@
                         !legendmod ||
                         !legendmod.play
                     ) {
+                        /* #311: only the current official Battle Royale packet can supply its reason.
+                         * Never use cached game-over data, a generic disconnect or a nickname. */
+                        var brReason = this === window.legendmod && this.serverType === 'agario' &&
+                            !this.isLegendWorld && this.gameMode === ':battleroyale' && !window._lmReplayQuiet &&
+                            Object.prototype.hasOwnProperty.call(u, 'gameType') && u.gameType === 6 &&
+                            Object.prototype.hasOwnProperty.call(u, 'reason') && typeof u.reason === 'number' &&
+                            Number.isInteger(u.reason) && u.reason >= 1 && u.reason <= 6 ? u.reason : undefined;
                         this.showSessionStats(
-                            _gameOverStatsData
+                            _gameOverStatsData, brReason
                         );
                     }
                     /* an earlier death's put-off card is over */

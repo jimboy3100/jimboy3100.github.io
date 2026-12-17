@@ -610,5 +610,37 @@
       $(fontSel).val(was).trigger('change');
     }
   } catch (e) { fail.push('#233 font probe: ' + e); }
+  // #314: measure the real Home controls at both browser sizes. Presentation only: no login or connect.
+  try {
+    const hc = document.getElementById('helloContainer');
+    const guest = hc?.querySelector<HTMLButtonElement>('.btn-play-guest');
+    const login = hc?.querySelector<HTMLButtonElement>('.btn-login-play');
+    const play = hc?.querySelector<HTMLButtonElement>('.btn-play');
+    const sync = (window as Window & { lmMbPaccSyncUi?: (unavailable?: boolean, targetSocial?: boolean) => void }).lmMbPaccSyncUi;
+    if (!hc || !guest || !login || !play || !sync || !guest.parentElement) fail.push('#314 missing play controls');
+    else {
+      const oldTab = $('.menu-tabs > li.active > a').attr('href') || '#main-panel';
+      const oldLogin = hc.getAttribute('data-logged-in');
+      const row = guest.parentElement;
+      const measure = () => ({ guest: guest.getBoundingClientRect().width, login: login.getBoundingClientRect().width,
+        row: row.getBoundingClientRect().width, disabled: login.disabled });
+      try {
+        $('.menu-tabs a[href="#main-panel"]').trigger('click');
+        hc.setAttribute('data-logged-in', '0');
+        sync(true, false); const delta = measure();
+        sync(true, true); const pending = measure();
+        sync(true, false); const back = measure();
+        info['play314'] = { delta, pending, back };
+        if (!(delta.row > 0 && delta.login === 0 && delta.disabled && Math.abs(delta.guest - delta.row) <= 3 &&
+          pending.guest > 0 && pending.login > 0 && pending.disabled && pending.guest < delta.guest * .6 &&
+          Math.abs(pending.guest - pending.login) <= 3 && back.login === 0 && back.disabled && Math.abs(back.guest - delta.guest) <= 3)) fail.push('#314 guest/login widths or pending state');
+        hc.setAttribute('data-logged-in', '1'); sync(true, true);
+        if (guest.getBoundingClientRect().width || login.getBoundingClientRect().width || !play.getBoundingClientRect().width) fail.push('#314 authenticated layout');
+      } finally {
+        if (oldLogin === null) hc.removeAttribute('data-logged-in'); else hc.setAttribute('data-logged-in', oldLogin);
+        sync(); $('.menu-tabs a[href="' + oldTab + '"]').trigger('click');
+      }
+    }
+  } catch (e) { fail.push('#314 browser probe: ' + e); }
   return { fail, info };
 })()

@@ -37,7 +37,7 @@
             return true;
         },
         /** @param {LmSessionStats | null | undefined} u */
-        showSessionStats(u) {
+        showSessionStats(u, brReason) {
             /* no Game Over card for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (!u || window._lmReplayQuiet || (typeof window !== 'undefined' && window.legendmod && window.legendmod !== this))
                 return;
@@ -239,11 +239,42 @@
              * The existing server-supplied final position is prominent; absent/invalid stays unknown. */
             var brResult = goSelf.serverType === 'agario' && !goSelf.isLegendWorld && goSelf.gameMode === ':battleroyale';
             if (brResult) {
-                var place = Number(u.finalPosition);
+                /* The official proto3 message exposes inherited zeroes for omitted uint32 fields.
+                 * Only a field actually present in this finished game's message is a measurement. */
+                function observed(key) {
+                    var value = u && u[key];
+                    return u && Object.prototype.hasOwnProperty.call(u, key) && typeof value === 'number' &&
+                        Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : undefined;
+                }
+                function shown(key, format) {
+                    var value = observed(key);
+                    return value === undefined ? '\u2014' : format(value);
+                }
+                function rank(n) { return n > 0 ? '#' + n : '\u2014'; }
+                var time = observed('timeTotal');
+                if (time === undefined)
+                    time = observed('longestTimeAlive');
+                stats[0].value = shown('finalMass', fmtMass);
+                stats[1].value = shown('highestMass', fmtMass);
+                stats[2].value = shown('topPosition', rank);
+                stats[3].value = shown('finalPosition', rank);
+                stats[4].value = time === undefined ? '\u2014' : fmtTime(time);
+                stats[5].value = shown('timeInLeaderboard', fmtTime);
+                stats[6].value = shown('massConsumed', fmtMass);
+                for (var c = 7; c < stats.length; c++) {
+                    var field = ['foodEaten', 'playersEaten', 'normalCellsEaten', 'virusesEaten'][c - 7];
+                    stats[c].value = shown(field, function (n) { return n.toLocaleString(); });
+                }
                 var rankRow = stats.splice(3, 1)[0];
-                rankRow.value = Number.isSafeInteger(place) && place > 0 ? '#' + place : '\u2014';
                 rankRow.accent = true;
                 stats.unshift(rankRow);
+                /* Archived official web client agario/mc/agario.js: Game_over_reason_enum.
+                 * These are match-ending reasons, not arena-event victim attribution. */
+                var reasonKey = typeof brReason === 'number' && Number.isInteger(brReason) ?
+                    (['', 'lmx.ui.brReasonInactive', 'lmx.ui.brReasonLeft', 'lmx.ui.brReasonEaten', 'lmx.ui.brReasonEnded',
+                        'lmx.ui.brReasonServerOffline', 'lmx.ui.brReasonArenaOffline'][brReason]) : undefined;
+                if (reasonKey)
+                    stats.splice(1, 0, { icon: '\u2139', k: 'lmx.ui.brReason', label: _lmTH('lmx.ui.brReason', ''), value: _lmTH(reasonKey, ''), accent: false });
             }
             var titleKey = brResult ? 'lmx.ui.brResult' : 'gameOver';
             /* who ate me, only when confirmed by the death evidence */
