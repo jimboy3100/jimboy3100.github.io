@@ -5,13 +5,21 @@
     <link>https://www.legendmod.ml/changelog.html</link>
     <description>Release notes of Legend Mod, the browser client and extension for agar.io-style cell games: new features and fixes of every build.</description>
     <language>en</language>
-    <lastBuildDate>Tue, 15 Dec 2026 22:32:46 +0000</lastBuildDate>
+    <lastBuildDate>Thu, 17 Dec 2026 19:43:44 +0000</lastBuildDate>
     <atom:link href="https://www.legendmod.ml/rss.xml" rel="self" type="application/rss+xml"/>
     <image>
       <url>https://jimboy3100.github.io/LMexpress/assets/icons/icon128.png</url>
       <title>Legend Mod</title>
       <link>https://www.legendmod.ml/</link>
     </image>
+
+    <item>
+      <title>v3.711 — Homepage tools list, Mystery Skin Maker in the site style &amp; Theme and Hotkeys search boxes</title>
+      <link>https://www.legendmod.ml/changelog.html#v3711</link>
+      <guid isPermaLink="true">https://www.legendmod.ml/changelog.html#v3711</guid>
+      <pubDate>Thu, 17 Dec 2026 19:43:44 +0000</pubDate>
+      <description>Mystery Skin Maker tool page by New Jack (English and French) · Homepage tools list — a Mystery Skin Maker card next to the converter (by New Jack) · #253 A2-V03 lifecycle checks: 3 open / close (start / stop) cycles per owner with counted timers, listeners and pending work · Mystery Skin Maker in the site style — shared fonts and public-site stylesheet, Legend Mod nav back to the homepage, site colours, buttons and panels, by New Jack credit in the header · Theme and Hotkeys search boxes — the same distance from the tab row as the Settings search · #255 R42 video skins: a teammate row's…</description>
+    </item>
 
     <item>
       <title>v3.710 — Client profiler, Helper rings and Expanding Land &amp; Jelly physics</title>
