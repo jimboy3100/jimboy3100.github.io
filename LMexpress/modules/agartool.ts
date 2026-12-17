@@ -430,7 +430,10 @@
         if (!a || !m || m.nick !== name || !m.og || !route) return 0;
         if (Array.from(S.members.values()).filter(v => v.nick === name).length !== 1) return 0;
         var og = m.og, ws = root.ogarioWS;
-        var pid = route === 'a' ? og.a : og.d || (og.a && ws && typeof ws.agileTeamPid === 'function' ? ws.agileTeamPid(og.a) : 0);
+        // A live wrapper mapping supersedes a cached Delta id after failover.
+        // Never interpret the bare Agile number in the Delta namespace.
+        var mapped = route === 'd' && og.a && ws && typeof ws.agileTeamPid === 'function' ? ws.agileTeamPid(og.a) : 0;
+        var pid = route === 'a' ? og.a : mapped || og.d;
         if (!Number.isInteger(pid) || pid <= 0 || pid >= 0x40000000 || pid === a.playerID) return 0;
         var rows = (a.teamPlayers || []).filter(r => typeof r.id === 'number' && (r.nick === name || r.id === pid));
         if (rows.some(r => r.id !== pid || r.nick !== name) || rows.length > 1) return 0;
@@ -438,13 +441,14 @@
         // A contradictory claim from another member makes the id ambiguous.
         if (Array.from(S.members.values()).some(v => v !== m && v.og &&
             (route === 'a' ? v.og.a === pid : v.og.d === pid ||
-                (!v.og.d && !!v.og.a && !!ws && typeof ws.agileTeamPid === 'function' && ws.agileTeamPid(v.og.a) === pid)))) return 0;
+                (!!v.og.a && !!ws && typeof ws.agileTeamPid === 'function' && ws.agileTeamPid(v.og.a) === pid)))) return 0;
         return pid;
     }
     /** @param {Reader} r */
     function readChat(r: Reader) {
         var type = r.u8(), name = r.str(), text = r.str();
-        if (!text || type !== 0 || root.defaultmapsettings?.disableChat) return;
+        if (!text || type !== 0) return;
+        if (root.defaultmapsettings?.disableChat) { S.lastOwn.length = 0; return; }
         var now = Date.now(), isOwn = false;
         while (S.lastOwn.length && (now < S.lastOwn[0]!.t || now - S.lastOwn[0]!.t >= 4000)) S.lastOwn.shift();
         for (var oi = 0; oi < S.lastOwn.length; oi++) {
@@ -709,6 +713,10 @@
         text = String(text || '').trim();
         if (!text || !roomMatches()) return false;
         if (/\[(url|yt|yut|img|skype|discord|srv|tag|Dos\w*)\]/i.test(text)) return false;
+        // Publish changed nickname/relay identity on this same ordered socket
+        // before chat rather than waiting for the next one-second team tick.
+        // A failed state send must not prevent ordinary chat delivery.
+        try { sendState(); } catch (e) { }
         var n = nick(), line = text.slice(0, 200);
         if (!send(new (Writer as unknown as new (op: number) => Writer)(0x42).u8(0).str(n).str(line))) return false;
         S.lastOwn.push({ t: Date.now(), nick: n, text: line, drop: !!echoed });
