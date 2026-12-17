@@ -1553,6 +1553,87 @@ function lmSyncV2ImportGameplay(values: Record<string, unknown>): ReturnType<typ
         return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text }, plan.explicit) ? plan : null;
     } catch (e) { return null; }
 }
+/* #301 Stage 10b.2: apply only committed canonical gameplay choices.
+ * Not installed in the public importer until the other scopes are coordinated.
+ * A failed live effect cannot roll back durable revision metadata. */
+function lmSyncV2ApplyGameplayImport(app: LmApplication, plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>): boolean {
+    var store = window.lmStore, name = 'ogarioSettings';
+    var wasBatch = app._lmBatchSave, wasImporting = app._lmImporting;
+    var own = Object.prototype.hasOwnProperty;
+    app._lmSettingsReadBlocked = true;
+    try {
+        var snap = store?.syncV2Snapshot();
+        if (!snap || snap.sections[name] !== plan.text || !snap.metadata || !plan.explicit.length) return false;
+        var policy = lmSyncV2GameplayPolicy(), projection = policy.project(snap.sections);
+        if (!projection) return false;
+        var bag = JSON.parse(plan.text) as LmStoredSettings, selected = new Set(plan.explicit);
+        var keys: string[] = [];
+        for (var row of selected) {
+            if (!own.call(projection, row) || !policy.fit(row, projection[row]!)) return false;
+            if (row === 'settings.cursorDisplay') keys.push('cursorTracking','bubbleCursorTracker');
+            else if (row === 'settings.mergeDisplay') keys.push('mergeTimer','mergeRings');
+            else {
+                var key = row.slice(9);
+                if (policy.rowFor(key) !== row) return false;
+                keys.push(key);
+            }
+        }
+        if (keys.some(k => k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports')) return false;
+        var before = lmBagRows(lmSettingsUserView());
+        app._lmBatchSave = true;
+        app._lmImporting = true;
+        for (var k of keys) {
+            var value = lmSettingValue(k, bag[k]);
+            if (value === undefined) return false;
+            /* A repeated saved choice must not disturb a temporary forced value. */
+            if (JSON.stringify(value) !== lmBagRows(lmSettingsUserView())[k]) app.setSettings(k, value);
+        }
+        var view = lmSettingsUserView(), rows = lmBagRows(view);
+        var actual = policy.project({ [name]: JSON.stringify(view) });
+        if (!actual || plan.explicit.some(k => actual![k] !== projection![k])) return false;
+        for (var k of Object.keys(rows)) {
+            var keyRow = policy.rowFor(k);
+            if ((!keyRow || !selected.has(keyRow)) && rows[k] !== before[k]) return false;
+        }
+        var gone: Record<string, true> = Object.create(null);
+        for (var k of Object.keys(rows)) if (!own.call(bag, k)) gone[k] = true;
+        lmBagLoad(name, plan.text, rows, bag);
+        /* The live tab may still hold unrelated older values. */
+        lmBagNote(name, plan.text, rows, true, gone);
+        lmSettingsCommit(view);
+        var after = store!.syncV2Snapshot();
+        if (!after || after.metadata !== snap.metadata || after.sections[name] !== plan.text) return false;
+        app._lmSettingsReadBlocked = false;
+        _lmSettingsUnsaved = false;
+        return true;
+    } catch (e) { return false; }
+    finally {
+        app._lmBatchSave = wasBatch;
+        if (wasImporting === undefined) delete app._lmImporting;
+        else app._lmImporting = wasImporting;
+    }
+}
+/* Flush pending gameplay edits first, then use the durable owner. The caller
+ * must report refused fields and a committed-but-not-applied result. */
+function lmSyncV2ImportGameplayWithLive(app: LmApplication, values: Record<string, unknown>):
+    { plan: NonNullable<ReturnType<typeof lmSyncV2PlanGameplayImport>>; applied: boolean } | null {
+    if (!values || typeof values !== 'object' || Array.isArray(values) ||
+        app._lmSettingsReadBlocked || app._lmSettingsLoadPending || app._lmBatchSave) return null;
+    try {
+        if (app._lmSettingsSaveT != null || _lmSettingsUnsaved) {
+            if (app.saveSettings(defaultmapsettings, 'ogarioSettings') === false || _lmSettingsUnsaved || app._lmSettingsSaveT != null) return null;
+        }
+        var clean: Record<string, unknown> = Object.create(null), deferred: string[] = [];
+        for (var k of Object.keys(values)) {
+            if (k === 'multiboxAmount' || k === 'multiBoxShadow' || k === 'errorReports') deferred.push(k);
+            else clean[k] = values[k];
+        }
+        var plan = lmSyncV2ImportGameplay(clean);
+        if (!plan) return null;
+        plan.refused = plan.refused.concat(deferred);
+        return { plan: plan, applied: lmSyncV2ApplyGameplayImport(app, plan) };
+    } catch (e) { return null; }
+}
 /* #301: bindings and known inventory are one row. Binding insertion order is
  * significant (first chat and free-spectate key); inventory order is not. */
 function lmSyncV2InputPolicy(): LmSyncStoragePolicy {

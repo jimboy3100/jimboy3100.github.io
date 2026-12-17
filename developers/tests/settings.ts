@@ -5430,6 +5430,63 @@ if (groups.on()) {
         !!giCoupled && meta(giLast).rows['settings.cursorDisplay']?.value === '[true,true]' &&
         meta(giLast).rows['settings.mergeDisplay']?.value === '[true,false]' &&
         J(meta(giLast).rows['settings.customSkins']) === J(meta(giAfter).rows['settings.customSkins']));
+    /* #301 Stage 10b.2: actual setSettings effects on the committed partial map. */
+    const gl = open();
+    const glAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
+    const attachGL = (tab: ReturnType<typeof open>) => {
+        tab.run("Object.assign(application,({"+glAst.symbol('setSettings')+"})); window._glUi=[]; window._glEvents=[]; application._lmOptionUi=function(k){_glUi.push(k)}; application._lmChoiceSync=function(k){_glUi.push(k)}; application._lmSliderCb={}; window._lmHooks={has:function(){return true},emit:function(n,v){_glEvents.push(v.key)}};");
+    };
+    attachGL(gl);
+    gl.set('customSkins',true); gl.set('fpsLimit',90); gl.save();
+    const glPeer = open(); glPeer.set('fpsLimit',120); glPeer.save();
+    const glPeerSnap = glPeer.snap();
+    gl.run("lmSettingsOverride('fixture',{fpsLimit:30},true); window._glWrites=0; window._glSave=application.saveSettings; application.saveSettings=function(){_glWrites++;return _glSave.apply(this,arguments)}");
+    const glResult = gl.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false,virMassShots:false,bubbleCursorTracker:false})");
+    const glAfter = gl.snap();
+    check('#301 gameplay live import uses actual setters once without a second ordinary save',
+        glResult?.applied === true && gl.run('defaultmapsettings.customSkins') === false &&
+        gl.run('defaultmapsettings.virMassType') === 1 && gl.run('defaultmapsettings.virMassShots') === false &&
+        gl.run('_glWrites') === 0 && gl.run("_glEvents.filter(k=>k==='customSkins').length") === 1 &&
+        J(meta(glAfter).rows['settings.fpsLimit']) === J(meta(glPeerSnap).rows['settings.fpsLimit']) &&
+        gl.run('defaultmapsettings.fpsLimit') === 30);
+    gl.run("lmSettingsClearOverrides('fixture'); application.setSettings('customSkins',true)");
+    const glNext = gl.snap();
+    check('#301 subsequent gameplay save preserves omitted peer values and imported alias revision',
+        settings(glNext)['fpsLimit'] === 120 && J(meta(glNext).rows['settings.fpsLimit']) === J(meta(glPeerSnap).rows['settings.fpsLimit']) &&
+        J(meta(glNext).rows['settings.virMassType']) === J(meta(glAfter).rows['settings.virMassType']));
+    const glHold = open(); attachGL(glHold);
+    glHold.run("lmSettingsOverride('fixture',{fpsLimit:30},true)");
+    const glHoldResult = glHold.run("lmSyncV2ImportGameplayWithLive(application,{fpsLimit:100,mergeRings:true,multiboxAmount:4,errorReports:true})");
+    const glHoldSnap = glHold.snap();
+    check('#301 gameplay live import respects locked override and defers cross-owner side effects',
+        glHoldResult?.applied === true && glHoldResult.plan.refused.includes('multiboxAmount') && glHoldResult.plan.refused.includes('errorReports') &&
+        glHold.run('defaultmapsettings.fpsLimit') === 30 && glHold.run('lmSettingsUserView().fpsLimit') === 100 &&
+        meta(glHoldSnap).rows['settings.fpsLimit']?.value === '100' && glHold.run('defaultmapsettings.mergeRings') === true &&
+        glHold.run('defaultmapsettings.mergeTimer') === false);
+    glHold.run("lmSettingsClearOverrides('fixture')");
+    check('#301 clearing locked gameplay override exposes the committed imported choice', glHold.run('defaultmapsettings.fpsLimit') === 100);
+    const glPending = open(); attachGL(glPending);
+    glPending.set('fpsLimit',110); glPending.run('application._lmSettingsSaveT=1');
+    const glPendingBefore = physical.getItem('lmStore');
+    refuse = true;
+    const glPendingFail = glPending.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false})");
+    refuse = false;
+    check('#301 gameplay import refuses when pending ordinary save fails without losing pending choice',
+        glPendingFail === null && physical.getItem('lmStore') === glPendingBefore &&
+        glPending.run('defaultmapsettings.fpsLimit') === 110 && glPending.run('_lmSettingsUnsaved') === true);
+    const glRetry = glPending.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:false})");
+    check('#301 gameplay import retry persists pending edit before imported choices',
+        glRetry?.applied === true && settings(glPending.snap())['fpsLimit'] === 110 &&
+        settings(glPending.snap())['customSkins'] === false);
+    const glFail = open(); attachGL(glFail);
+    glFail.run("application._lmOptionUi=function(){throw Error('fixture gameplay UI failure')}");
+    const glFailed = glFail.run("lmSyncV2ImportGameplayWithLive(application,{customSkins:true})");
+    const glFailedBytes = physical.getItem('lmStore'), glFailedSnap = glFail.snap();
+    glFail.set('customSkins',false); glFail.save();
+    check('#301 gameplay live effect failure retains committed revision and blocks stale ordinary save',
+        glFailed?.applied === false && glFail.run('application._lmSettingsReadBlocked') === true &&
+        meta(glFailedSnap).rows['settings.customSkins']?.value === 'true' &&
+        physical.getItem('lmStore') === glFailedBytes);
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc','{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
