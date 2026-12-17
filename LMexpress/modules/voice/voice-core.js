@@ -1470,7 +1470,7 @@ var LmVoiceCoreLib = (function () {
             var p = peerEntry;
             var self = this;
             var ok = p.queue.enqueue(async function (isCurrent) {
-                if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                     return;
                 var pc = p.pc;
                 if (signal.description) {
@@ -1495,12 +1495,12 @@ var LmVoiceCoreLib = (function () {
                         return;
                     }
                     await pc.setRemoteDescription(signal.description);
-                    if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                    if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                         return;
                     var buffered = p.pending.splice(0);
                     for (var i = 0; i < buffered.length; i++) {
                         await pc.addIceCandidate(buffered[i]);
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                     }
                     // V246-R10: the camera m-line this side offered and the other side answered inactive (it was not
@@ -1563,7 +1563,7 @@ var LmVoiceCoreLib = (function () {
                         }
                         if (p.sender && typeof p.sender.replaceTrack === 'function') {
                             await p.sender.replaceTrack(self.capture.track);
-                            if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                            if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                                 return;
                         }
                         else if (!p.sender && typeof pc.addTrack === 'function' && self.capture.track) {
@@ -1571,14 +1571,14 @@ var LmVoiceCoreLib = (function () {
                         }
                         if (p.videoSender && typeof p.videoSender.replaceTrack === 'function') {
                             await p.videoSender.replaceTrack(self.camera.track);
-                            if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                            if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                                 return;
                         }
                         var answer = await pc.createAnswer();
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                         await pc.setLocalDescription(answer);
-                        if (!isCurrent() || self.peers.get(signal.peer) !== p)
+                        if (!isCurrent() || !self.peerCurrent(signal.peer, p))
                             return;
                         var ld = pc.localDescription;
                         if (ld) {
@@ -1688,9 +1688,11 @@ var LmVoiceCoreLib = (function () {
                 if (!p.videoSender)
                     return;
                 if (!p.queue.enqueue(async function (isCurrent) {
-                    if (!isCurrent() || self.peers.get(id) !== p || !p.videoSender)
+                    if (!isCurrent() || !self.peerCurrent(id, p) || !p.videoSender)
                         return;
                     await p.videoSender.replaceTrack(track);
+                    if (!isCurrent() || !self.peerCurrent(id, p))
+                        return;
                     if (track)
                         capVideoSender(p.videoSender, self.videoMaxKbps, self.videoMaxFps);
                 }, function () {
@@ -1703,8 +1705,31 @@ var LmVoiceCoreLib = (function () {
         // Builds one peer, all or nothing: a browser that throws while making the connection, the
         // audio element or the transceiver leaves no connection or element behind, and the failure
         // goes through the bounded recovery of this peer alone (the roster's other peers are built).
+        peerAllowed(id) {
+            if (!this.isPeerBlockedFn)
+                return true;
+            var roster = this.roster;
+            if (!roster || !roster.active || roster.self === id)
+                return false;
+            for (var i = 0; i < roster.peers.length; i++) {
+                var info = roster.peers[i];
+                if (info.id === id)
+                    return !this.isPeerBlockedFn(info);
+            }
+            return false;
+        }
+        // Deferred work must honor the latest admission policy, not the
+        // roster snapshot that existed when the work was queued.
+        peerCurrent(id, p) {
+            if (this.peers.get(id) !== p)
+                return false;
+            if (this.peerAllowed(id))
+                return true;
+            this.closePeer(id);
+            return false;
+        }
         createPeer(info, roster) {
-            if (typeof RTCPeerConnection === 'undefined')
+            if (typeof RTCPeerConnection === 'undefined' || !this.peerAllowed(info.id))
                 return;
             var pcMade = null;
             var audioMade = null;
@@ -1821,8 +1846,16 @@ var LmVoiceCoreLib = (function () {
             }
             armPeerDeadline(isOfferer ? NEGOTIATION_TIMEOUT_MS : NEGOTIATION_TIMEOUT_MS * 2, false);
             pc.ontrack = function (ev) {
-                if (self.peers.get(info.id) !== p)
+                if (!self.peerCurrent(info.id, p)) {
+                    // A queued camera callback can arrive after retirement.
+                    if (self.videoOnly && ev.track) {
+                        try {
+                            ev.track.stop();
+                        }
+                        catch (_) { }
+                    }
                     return;
+                }
                 // #246: a camera track goes to the adapter (only where this connection may carry it), never into
                 // the peer's audio element.
                 if (ev.track && ev.track.kind === 'video') {
@@ -1924,23 +1957,23 @@ var LmVoiceCoreLib = (function () {
                 };
             }
             p.queue.enqueue(async function (isCurrent) {
-                if (!isCurrent() || self.peers.get(info.id) !== p)
+                if (!isCurrent() || !self.peerCurrent(info.id, p))
                     return;
                 if (p.sender)
                     await p.sender.replaceTrack(self.capture.track);
-                if (!isCurrent() || self.peers.get(info.id) !== p)
+                if (!isCurrent() || !self.peerCurrent(info.id, p))
                     return;
                 if (p.videoSender) {
                     await p.videoSender.replaceTrack(self.camera.track);
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                 }
                 if (isOfferer) {
                     var offer = await pc.createOffer();
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                     await pc.setLocalDescription(offer);
-                    if (!isCurrent() || self.peers.get(info.id) !== p)
+                    if (!isCurrent() || !self.peerCurrent(info.id, p))
                         return;
                     var offerDesc = pc.localDescription;
                     if (offerDesc) {

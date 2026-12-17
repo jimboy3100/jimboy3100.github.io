@@ -17312,7 +17312,11 @@ groups.on() && (function teamRelayTransports() {
                 cb();
         }
         const hadKeyBeforeBlk = !!cam.keyFor(bob) && cam.state().peers === 1 && !!pcBlk && !pcBlk.closed;
+        const oldTrackCallback = pcBlk?.ontrack;
         cam.setBlocked('Bob', true);
+        const lateBlockedTrack = mkTr('video');
+        oldTrackCallback?.({ track: lateBlockedTrack });
+        check('#245 camera block: late callback from retired peer stops its track', lateBlockedTrack.readyState === 'ended' && cam.keyFor(bob) === null);
         const pcsAtBlk = FakePc.all.length;
         const blockedClosed = !!pcBlk && pcBlk.closed && cam.state().peers === 0 && cam.mesh.peers.size === 0 &&
             cam.keyFor(bob) === null && rBlk.listenerCount() === 0 && (cam.state().blocked || []).indexOf('Bob') >= 0;
@@ -17610,6 +17614,21 @@ groups.on() && (function teamRelayTransports() {
         const nextMedia = await cam.mediaStats();
         check('#245 camera media sample: retired peer loses all counters; new occupancy has a new connection ID', retiredMedia?.peers[0]?.status === 'retired' && retiredMedia.peers[0].streams.length === 0 &&
             nextMedia?.peers[0]?.status === 'sampled' && nextMedia.peers[0].connection !== sample?.connection);
+        // A room change after roster admission but before queued negotiation
+        // must retire the peer before it can create an offer.
+        setting('noSkins', true);
+        setting('noSkins', false);
+        const deferredWs = lastCamWs();
+        deferredWs.open();
+        deferredWs.recv(turnFrame(3600000));
+        deferredWs.recv(roster(++camRev, 'p1_90', [['p1_90', 'Me2'], ['p2_91', 'Bob']]));
+        const deferredPc = FakePc.all[FakePc.all.length - 1];
+        const oldToken = app.serverToken;
+        app.serverToken = 'changed-before-offer';
+        await flush();
+        const deferredRetired = deferredPc.closed && !deferredPc.localDescription && cam.state().peers === 0;
+        app.serverToken = oldToken;
+        check('#245 camera admission: deferred negotiation rechecks live game scope', deferredRetired);
         /* #245 CAM-R17 (review 7753803338): a receiver whose socket cannot even be made (the constructor throws) counts it
          * as a reconnect of its room: the bounded backoff (2, 4, 8, 16, 32 s) tries 5 more times and gives up; the 1 s
          * ticks start no attempt of their own, before or after */
