@@ -3970,6 +3970,29 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
             topScopes: [{ stage: 'cellScene', stageId: 13, role: 'main', inclusiveMs: 12.4, exclusiveMs: 12.4, overlapMs: 12.4 }]
         });
 
+        // #264: absent metrics cannot establish zero rejections or regular
+        // frames, and recent callbacks cannot be described as absent.
+        const stallLead = (ev: Record<string, string | number>, measuredMs = 28, unattributedMs = 176) =>
+            mod.actionableLead('world.stall', 'partial', [{ ev, n: 1, build: '3.710', first: 1, last: 2 }], null, {
+                stallMs: measuredMs + unattributedMs, measuredMs, unattributedMs,
+                confidence: 'low', contributors: {}
+            });
+        const missing = stallLead({ stallKind: 'packet-gap' });
+        const missingCounters = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12 });
+        const contradictory = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12, packetRejectedDelta: 1 });
+        const complete = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 20, rafGapMaxMs: 17, rafFrames: 12,
+            packetRejectedDelta: 0, packetAbortedDelta: 0, worldRejectedDelta: 0 });
+        const oldCallback = stallLead({ stallKind: 'packet-gap', callbackAgeMs: 204, rafGapMaxMs: 17, rafFrames: 12 });
+        const noUnknown = stallLead({ stallKind: 'unknown' }, 100, 0);
+        check('#264 stall leads distinguish unknown counters, contradictory packet evidence, recent/old callbacks and measured coverage',
+            /missing or insufficient/.test(missing.finding) && !/zero rejections|stayed regular|no socket message callbacks/.test(missing.finding) &&
+            /counters are incomplete/.test(missingCounters.finding) && !/zero rejections/.test(missingCounters.finding) &&
+            /counter increased/.test(contradictory.finding) && !/no socket message callbacks|upstream\/transport packet gap/.test(contradictory.finding) &&
+            /zero rejections/.test(complete.finding) && /upstream cause is unverified/.test(complete.finding) &&
+            /consistent with an upstream\/transport packet gap/.test(oldCallback.finding) &&
+            /100 ms measured \/ 0 ms unattributed/.test(noUnknown.finding) && !/exceeds measured work/.test(noUnknown.finding),
+            { missing, missingCounters, contradictory, complete, oldCallback, noUnknown });
+
         // 3. addEvidence / view: distribution buckets, peak provenance, separate server families, same-build different-revision differential
         const revA = 'a'.repeat(64), revB = 'b'.repeat(64);
         const dDb = new DatabaseSync(':memory:');
