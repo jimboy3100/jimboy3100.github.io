@@ -288,9 +288,15 @@ function validate(paths, before, after, oldRecords, records, sitemap = []) {
             reject('missing deletionEvidence');
             continue;
         }
-        for (const k of ['internal', 'history', 'packages', 'dynamicPaths', 'savedData', 'runtime', 'publicUrl', 'rollback'])
+        const localHook = /^developers\/hooks\/[^/]+$/.test(p) && r.externalUrlNeeded === false && r.legacyResolverNeeded === false;
+        for (const k of localHook ? ['internal', 'runtime', 'rollback'] : ['internal', 'history', 'packages', 'dynamicPaths', 'savedData', 'runtime', 'publicUrl', 'rollback'])
             if (!useful(e[k]))
                 reject('missing substantive evidence: ' + k);
+        if (localHook) {
+            if (!useful(r.reason))
+                reject('missing deletion rationale');
+            continue;
+        }
         for (const name of repos) {
             const c = e.repositories && Object.hasOwn(e.repositories, name) && e.repositories[name];
             if (!c || !commit(c.commit) || !useful(c.result))

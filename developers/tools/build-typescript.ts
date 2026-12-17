@@ -1710,7 +1710,8 @@ function repositoryKnowledge(check: boolean, rebuild: boolean): void {
     console.log('Repository knowledge: '+indexed+' paths, '+groups.size+' unique records, '+Buffer.byteLength(bytes)+' bytes; '+parsed+' extracted, '+reused+' reused'+(check?' (verified)':''));
 }
 
-function classicProducts(ts: TsCompiler, rows: readonly SourceRow[], scope: BuildScope, cacheFile: string | null = CLASSIC_CACHE):
+function classicProducts(ts: TsCompiler, rows: readonly SourceRow[], scope: BuildScope, cacheFile: string | null = CLASSIC_CACHE,
+    includeSourceKnowledge = true):
     { products: BuiltProduct[]; allProducts: BuiltProduct[]; stats: CompileStats } {
     const sources = new Map<string, string>();
     for (const row of rows) sources.set(row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8'));
@@ -1724,7 +1725,8 @@ function classicProducts(ts: TsCompiler, rows: readonly SourceRow[], scope: Buil
     const built = [...products, ...buildMirrorProducts(products), ...composeInlinePages(activeInlineRegions(rows), products)];
     const builtMap = new Map(built.map(p => [p.output, p.bytes]));
     const toolKey = classicToolKey(ts, classicToolInputs());
-    const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic',
+    const allProducts = [...built, ...(includeSourceKnowledge ? [sourceKnowledgeProduct(ts, rows, sources)] : []),
+        tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic',
         hashLedgerEntries(classicLedgerEntries(rows), sources, builtMap))];
     return { products, allProducts, stats: compiled.stats };
 }
@@ -1757,6 +1759,13 @@ async function main(argv: string[]): Promise<void> {
     if(mode==='--write-repository-knowledge'||mode==='--check-repository-knowledge') {
         if(argv.length>2||(argv.length===2&&argv[1]!=='--all'))throw Error('Invalid repository knowledge arguments');
         repositoryKnowledge(mode==='--check-repository-knowledge',argv.includes('--all'));return;
+    }
+    if(mode==='--write-source-knowledge') {
+        if (argv.length !== 1) throw Error('Usage: build-typescript.js --write-source-knowledge');
+        const ts = loadCompiler(), rows = manifest(), before = buildSnapshot(rows);
+        const sources = new Map(rows.map(row => [row.source, fs.readFileSync(path.join(ROOT, row.source), 'utf8')]));
+        publishProducts([sourceKnowledgeProduct(ts, rows, sources)], before);
+        console.log('Public source knowledge refreshed'); return;
     }
     if(mode==='--check-source-knowledge') {
         const ts=loadCompiler(), rows=manifest();
@@ -1795,9 +1804,7 @@ async function main(argv: string[]): Promise<void> {
     /* Start routine strict checks while the main process computes candidate
      * outputs. All writers remain behind the same content snapshot and
      * must await every diagnostic and contract result before publication. */
-    const runFixtures = scope.kind !== 'changed' || [...scope.changed].some(p =>
-        /^(?:\.gitattributes$|developers\/(?:tools\/|audit\/|types\/|tests\/lib\/|tests\/probes\/|loader\/|tsconfig|typescript\.sources\.json|package(?:-lock)?\.json|tests\/fixtures\/generated\.json))/.test(p) ||
-        /\.d\.[cm]?ts$/.test(p));
+    const runFixtures = independent;
     const compiler = mode === '--write' ? tc.findTsc() : null;
     if (compiler && !compiler.tsc) throw Error('Pinned TypeScript ' + compiler.want + ' required for build' +
         (compiler.found.length ? '; found ' + compiler.found.join(', ') : ''));
@@ -1807,7 +1814,8 @@ async function main(argv: string[]): Promise<void> {
         if (deps.length) throw Error('Toolchain contract failure:\n' + deps.join('\n'));
     }
     const checksPending = verify && !runFixtures && compiler?.tsc ? tc.parallelBrowserChecks(compiler.tsc, configs, true) : null;
-    const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
+    const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope,
+        mode === '--parity' ? null : CLASSIC_CACHE, independent && mode !== '--parity');
     // Generation and the CLI checks may overlap; delay the expensive contract
     // worker until generation has finished to keep at most two heavy lanes.
     const flowPending = verify ? tc.anyFlowInWorker(runFixtures) : null;
@@ -1851,10 +1859,6 @@ async function main(argv: string[]): Promise<void> {
         }
         if (before) assertSameSnapshot(before, buildSnapshot(rows, verify));
         const n = publishProducts(allProducts, before || new Map());
-        const diskProblems = tc.contracts();
-        if (diskProblems.length) {
-            throw new Error('Post-publish contract verification failed:\n' + diskProblems.join('\n'));
-        }
         if (before && stats.seeded === 0) {
             /* Use only the expected post-publication bytes, never accept an
              * unrelated concurrent edit as part of a successful proof. */

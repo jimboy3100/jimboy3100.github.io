@@ -41,20 +41,13 @@ The commands below run from the repository root unless they start with `cd devel
    READMEs name their owner files, invariants and the tests that verify them.
 4. Edit the `.ts` source, never its generated `.js` (a `.js` named in the docs means its `.ts` when it
    has one).
-5. Build: `node developers/tools/build-typescript.js --write` for the classic page scripts of
-   [typescript.sources.json](typescript.sources.json) and the inline page regions;
-   `node developers/tools/build-node-typescript.js --write` for the tools, tests, bots and relay server.
-6. Check the build: the same command with `--check`, `node --check` on each regenerated `.js`, then
-   `node developers/tools/typecheck.js`.
-7. Plan the tests: `node developers/tools/verify.js --changed --dry` lists the features your change
-   touches, their quick tests and the architecture checks. Run 1-3 of them
-   (`node developers/tests/<name>.js`), or the ranked plan with `node developers/tools/verify.js --changed --run`.
-8. Install the opt-in git hooks once: `node developers/tools/hooks.js install`. pre-commit runs
-   `node --check` on the staged scripts, the TypeScript output check and
-   `generated.js --base HEAD`; commit-msg refuses attribution trailers and checks the `Version <OgVer>`
-   title of a version change; pre-push runs the local gate (about 3-5 min; `hooks.js pre-push --dry`
-   lists its steps). install also sets up the merge driver of the generated outputs; see
-   [Fast builds and merges](#fast-builds-and-merges).
+5. Build and test affected components once: use the existing preparation command,
+   node developers/tools/hooks.js prepare --test <name>, or the affected TypeScript
+   builder and relevant functional test directly. Use --dry to inspect the plan.
+6. Review and stage the source and generated outputs, commit, and push.
+   Install the opt-in Git hooks once with node developers/tools/hooks.js install.
+   There is no pre-commit build. The message hook preserves release titles;
+   push checks committed integrity, standalone script syntax, secrets and deletions.
 
 A documentation-only change needs no runtime tests.
 
@@ -71,9 +64,10 @@ The generated outputs (every `.js` of the two builds, the compatibility mirrors,
 carry `merge=ours` in [.gitattributes](../.gitattributes). With the driver that
 `node developers/tools/hooks.js install` defines (local `merge.ours.driver = true`), a merge, rebase or cherry-pick
 never stops on conflict markers in them: it keeps our side, and you rebuild from the merged `.ts`. The installed
-post-merge and post-rewrite (rebase) hooks run that build (`--write --changed ORIG_HEAD`) and `generated.js`, which names any
-other stale output; they only warn. Commit the rewritten outputs. After a cherry-pick, or without the hooks, run both `--write` commands yourself.
-A merge that skipped the rebuild still fails `generated.js` (stale or hand-edited output), so it is caught before push.
+post-merge and post-rewrite hooks rebuild affected runtime outputs after real integration.
+Clean fast-forward pulls retain verified committed outputs. Commit any regenerated
+files. For cherry-picks, explicitly prepare against the previous commit. No automatic
+catalog refresh or second generated-output comparison runs in these hooks.
 
 ## Command cheat sheet
 

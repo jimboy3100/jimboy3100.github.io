@@ -5,8 +5,7 @@ assets and generated download paths in their existing locations.
 
 TypeScript is the source: each `x.js` / `x.cjs` named here is generated
 from its `x.ts` / `x.cts` by `build-node-typescript.js` (listed in `developers/tests/fixtures/generated.json`).
-Edit the `.ts`, run `node developers/tools/build-node-typescript.js --write`, then `--check` and
-`node --check` on the output, `node developers/tools/typecheck.js` and 1–3 tests of the tool.
+Build the affected TypeScript project once and run the relevant functional tests once.
 The links below point to those sources; the commands run the generated files.
 
 ## Tools
@@ -21,16 +20,16 @@ Every source of this folder has a row here, linked to its source rather than its
 | Shared userscript/extension bootstrap | [../loader/build.ts](../loader/build.ts) | `node developers/loader/build.js` (or `--check`; `npm run build:loader` / `check:loader`) |
 | Public knowledge MCP (local stdio) | [knowledge/knowledge-mcp.cts](knowledge/knowledge-mcp.cts) | `node developers/tools/knowledge/knowledge-mcp.cjs` (`npm run knowledge-mcp`) |
 | Manual IndexNow | [site/indexnow.py](site/indexnow.py) | `python developers/indexnow.py` (use `--dry-run` to preview) |
-| Type check (`.ts` sources; every compiler config has `allowJs: false`) | [typecheck.ts](typecheck.ts) | `node developers/tools/typecheck.js` (`npm run typecheck`; needs the TypeScript pinned in `developers/package.json`, 5.4.5: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP. The contracts include the settings-types check of `gen-settings-types.js`. Then the any-flow pass: the totals of the accesses through Window's any index, through the LmConnection / LmCell / LmProtoMessage any index and on an any receiver. The Window index contract: no string index signature on the merged `Window` or on `globalThis` in any `developers/tsconfig*.json`, proved each run with a temporary `.d.ts` that adds one) |
+| Type check (`.ts` sources; every compiler config has `allowJs: false`) | [typecheck.ts](typecheck.ts) | `node developers/tools/typecheck.js` (`npm run typecheck`; needs the TypeScript pinned in `developers/package.json`, 5.7.3: `developers/node_modules`, the main checkout's from a worktree, global `npm root -g`, or `tsc` on the PATH; else exit 1. `--contracts-only`: contracts only, prints SKIP. The contracts include the settings-types check of `gen-settings-types.js`. Then the any-flow pass: the totals of the accesses through Window's any index, through the LmConnection / LmCell / LmProtoMessage any index and on an any receiver. The Window index contract: no string index signature on the merged `Window` or on `globalThis` in any `developers/tsconfig*.json`, tested explicitly with --tooling using a temporary `.d.ts` that adds one) |
 | Node TypeScript build | [build-node-typescript.ts](build-node-typescript.ts) | `node developers/tools/build-node-typescript.js --write` / `--check` (incremental, `--all`, `--write --changed <ref>`: [Incremental builds and merges](#incremental-builds-and-merges); `npm run build:node-ts` / `check:node-ts-output`; tools, bots, tests, relay server to committed CommonJS). The top-level `tools/*.ts\|cts` and `tests/*.ts\|cts` (also `tests/lib/`, `tests/fixtures/`) are found by glob with an explicit exclusion list: a new tool or test needs no list edit, `--write` compiles it and records it in `tsconfig.node.json`/`tsconfig.tests.json` `files` and `tests/fixtures/generated.json`, `--check` reports a stale inventory. TypeScript and `@types/node` are resolved like the type check (`developers/node_modules`, the main checkout's from a worktree, global `npm root -g`); when one is missing it prints one `cd developers && npm ci` line |
 | Classic TypeScript build | [build-typescript.ts](build-typescript.ts) | `node developers/tools/build-typescript.js --write` / `--check` / `--parity <ref> [output.js ...]` (incremental, `--all`, `--write --changed <ref>`: [Incremental builds and merges](#incremental-builds-and-merges); `npm run build:ts` / `check:ts-output`; emits classic sibling `.js` scripts listed in `developers/typescript.sources.json`; `--write` of this and of the Node build records the source and output sha256 of every product, mirror and inline region in `developers/tests/fixtures/generated-hashes.json`, which `--check` and `developers/tests/generated.js` compare) |
 | Generator publication (library, no command) | [publish-snapshot.ts](publish-snapshot.ts) | The one writer of the classic and Node builds (`build-typescript.js` `publishProducts`, which `build-node-typescript.js` calls) and of `release.js --bump`: each target is a repository-relative regular file with a snapshot hash; changed bytes are staged next to the target, the input/output snapshot is revalidated before the renames and the expected snapshot after them (drift fails the build; not a multi-file atomic transaction). `developers/tests/generated.js` tests it on temporary folders |
 | Settings types | [gen-settings-types.ts](gen-settings-types.ts) | `node developers/tools/gen-settings-types.js` (writes `developers/types/settings.generated.d.ts`: interface `LmSettingsValues`, one property per gameplay setting, from `LM_SETTINGS_DEFAULTS` and `LM_SETTINGS_SCHEMA` of `LMexpress/engine/core/settings/map-settings.js`, and type `LmThemeValues`, the type of `defaultSettings`, one property per theme value, from `LM_THEME_DEFAULTS` and `LM_THEME_SCHEMA` of `LMexpress/engine/core/settings/theme-presets.js`; choices become a union) / `--check` (exit 1 when the file is stale; `typecheck.js` runs it, `generated.js` lists the generator). Run it after changing the settings or theme defaults or schema |
-| Core bundle of play.html (#233 first load) | [build-core-bundle.ts](build-core-bundle.ts) | `node developers/tools/build-core-bundle.js` after `build-typescript.js --write` (writes `LMexpress/engine/bundle/core-NN.js` with source maps: the engine core modules of `ogario.v4.ts` lm-core-modules without comments, terser pinned in `developers/package.json`, no compression or renaming, each file checked to be the same program as its modules; a file ends before a module whose top-level name an earlier module of it mentions, so hoisting changes nothing; and the `lm-core-bundle` region of `play.html`: the optional bundle tags and the preloads of the modules `LMexpress.js` adds; `core-bundle-fallback.ts` writes the modules' own tags when the bundle did not run) / `--check` / `--plan` (why each file ends where it does). The post-merge hook runs it. Never edit the bundle by hand: edit the modules' `.ts` |
+| Core bundle of play.html (#233 first load) | [build-core-bundle.ts](build-core-bundle.ts) | `node developers/tools/build-core-bundle.js` after `build-typescript.js --write` (writes `LMexpress/engine/bundle/core-NN.js` with source maps: the engine core modules of `ogario.v4.ts` lm-core-modules without comments, terser pinned in `developers/package.json`, no compression or renaming, each file checked to be the same program as its modules; a file ends before a module whose top-level name an earlier module of it mentions, so hoisting changes nothing; and the `lm-core-bundle` region of `play.html`: the optional bundle tags and the preloads of the modules `LMexpress.js` adds; `core-bundle-fallback.ts` writes the modules' own tags when the bundle did not run) / `--check` / `--plan` (why each file ends where it does). Preparation and divergent integration run it when its inputs change. Never edit the bundle by hand: edit the modules' `.ts` |
 | Toolchain doctor | [doctor.ts](doctor.ts) | `node developers/tools/doctor.js` (`cd developers && npm run doctor`): reports Node against `engines.node`, the pinned TypeScript and `@types/node` as the tools resolve them, the dev dependency contract (lock = `package.json`, `@types/node` major = `engines.node` major), Chrome for the release-only tests, `core.autocrlf` and a shallow clone; exit 1 names what is missing. Changes nothing. In a worktree without `developers/node_modules`, run `cd developers && npm ci` once in the main checkout |
-| Local git hooks (opt-in) | [hooks.ts](hooks.ts), sh wrappers in `developers/hooks/` | `node developers/tools/hooks.js install` / `uninstall` / `status` (sets, unsets or reports only this repository's local `core.hooksPath` = `developers/hooks`; never installed automatically, the global config is never touched; `git commit --no-verify` skips them). `commit-msg` refuses `Co-Authored-By` and similar attribution trailers and assistant or tool attribution lines, and a change to the `window.OgVer` literal unless the title is exactly `Version <OgVer>`. `pre-commit` runs `node --check` on the staged `.js`/`.cjs`/`.mjs` bytes, compares each staged classic TypeScript pair of `typescript.sources.json` with what `build-typescript.js` emits from the staged source (a hand edit of a generated `.js` fails) and runs `generated.js --base HEAD` (with its eol=lf attribute check). `pre-push` takes the remote sha from git (every pushed sha must be `HEAD`), checks the pushed range's classic TypeScript pairs, runs `secrets.js`, `deletion-guard.js <remote> HEAD`, and `repo-integrity.js` when the push deletes files (`LM_PREPUSH_FULL=1` or `pre-push --full` adds `generated.js --base <remote>`, `settings.js`, `typecheck.js`, the public URL and loader contracts, `release-identity.js`, and `verify.js --changed --run --budget 30` where a failure listed in `tests/fixtures/known-failures.json` passes); `hooks.js pre-push --dry [--full]` lists the steps, `LM_PREPUSH_SKIP=<reason>` skips it and logs the reason to `lm-prepush-skips.log` in the common git dir, `git push --no-verify` skips it unlogged. install also sets the local merge driver `merge.ours` of the generated outputs, uninstall removes it; `post-merge` and `post-rewrite` (rebase) run the incremental build and `generated.js` and only warn ([Incremental builds and merges](#incremental-builds-and-merges)). `tests/hooks.test.cjs` checks them in temporary repositories and a temporary bare remote |
+| Local Git hooks (opt-in) | [hooks.ts](hooks.ts) | install / uninstall / status. No pre-commit hook. Commit-message validates release titles and attribution. Pre-push checks committed output integrity, standalone JavaScript syntax, secrets and deletions. Clean fast-forwards keep committed outputs; divergent merges and rebases rebuild affected runtime outputs only. |
 | Release notes, release pages and editorial news | [changelog-releases.ts](changelog-releases.ts), [site/editorial-news.ts](site/editorial-news.ts) | `node developers/tools/changelog-releases.js` (or `--check`; full Git history only). `site/editorial-news.ts` is its library for `developers/news/articles.json`. See [Release notes and news](#release-notes-and-news) |
-| Release gate | [release.ts](release.ts) | `node developers/tools/release.js --gate [--dry]` (the thirteen release steps in order, from doctor to `glbatch.js --pixi --require-browser`: fast checks first, the Node benches and the headless Chrome steps last; stops at the first failure and writes the sha and each step's exit code to the git-ignored `developers/tests/out/release-<sha>.json`; `--dry` lists the commands) / `--changelog [--dry]` (`changelog-releases.js`, then `--check`; refused in a shallow clone) / `--bump <version> [--dry]` (the version step: refuses a version below `window.OgVer`, writes the OgVer literal of `history-badges.ts` through publish-snapshot, runs `build-typescript.js --write`, prints the `Version <version>` title; no URL carries a `?v=` query and a `?v=` in `play.html` refuses it; never commits; the same version again is a no-op or finishes a stopped build; `--dry` writes nothing). The ordered checklist is [../RELEASE.md](../RELEASE.md); `tests/release-gate.test.cjs` runs the gate on stub steps, `tests/release-bump.test.cjs` the bump on a temporary copy of the checkout with the real build (about 80 s) |
+| Release gate | [release.ts](release.ts) | `node developers/tools/release.js --gate [--dry]` (the eight release steps in order, from doctor to `glbatch.js --pixi --require-browser`: fast checks first, the functional Node and headless Chrome steps last; stops at the first failure and writes the sha and each step's exit code to the git-ignored `developers/tests/out/release-<sha>.json`; `--dry` lists the commands) / `--changelog [--dry]` (`changelog-releases.js`, then `--check`; refused in a shallow clone) / `--bump <version> [--dry]` (the version step: refuses a version below `window.OgVer`, writes the OgVer literal of `history-badges.ts` through publish-snapshot, runs `build-typescript.js --write`, prints the `Version <version>` title; no URL carries a `?v=` query and a `?v=` in `play.html` refuses it; never commits; the same version again is a no-op or finishes a stopped build; `--dry` writes nothing). The ordered checklist is [../RELEASE.md](../RELEASE.md); `tests/release-gate.test.cjs` runs the gate on stub steps, `tests/release-bump.test.cjs` the bump on a temporary copy of the checkout with the real build (about 80 s) |
 | Source export | [concat_mod.ts](concat_mod.ts) | `node developers/tools/concat_mod.js [--out <dir>] [--only client,render,...] [--repo <dir>] [--legendworld <dir>] [--discord <dir>]` (joins the sources of each component into one text file for reading; writes only into `--out`, by default the existing `garbadge` folder next to the repository; skips a component whose sources are missing; the exports are not committed) |
 | Feature verification | [verify.ts](verify.ts) | `node developers/tools/verify.js <feature> --dry` / `--changed --dry` (`npm run verify:plan`; plan candidates and uncovered files; choose 1–3 per patch) / `--changed --run [--jobs N] [--budget S]` (run the ranked plan: changed tests, tests naming a changed file, feature tests, architecture checks; `*.md`-only changes run nothing; writes `developers/tests/out/verify-last.json`) / `--changed --integration` (explicit broad gate) / `--list` |
 | Multibox Tab-switch trace (#95) | [mb-tab-trace.ts](mb-tab-trace.ts) | No command: paste the generated `mb-tab-trace.js` into the game page's console. See [Multibox Tab-switch trace](#multibox-tab-switch-trace-95) |
@@ -66,70 +65,16 @@ suite; the full integration and release gates are unchanged. Group selection is 
 cover the edit; it is not a claim that unselected scenarios passed. A documentation-only edit does not
 compile browser or Node TypeScript. Release history changes remain subject to the release workflow.
 
-The classic builder?s `--write --verify` mode combines its mandatory strict application/probe
-checks with the loader, toolchain, own-declaration and any-flow/Window contracts from standalone
-typecheck, instead of checking the same app/probe projects twice. `--changed <ref>` can seed
-unchanged output in a cold worktree from the existing checked hash ledger. The later independent
-generated-output guard still verifies the actual files. Settings declarations can be generated
-before classic compilation via `gen-settings-types.js --from-source`; the normal check still
-verifies the declarations against published JavaScript.
+The classic builder's --write --verify combines strict application, probe, loader,
+declaration and runtime contracts. Do not follow a successful build with another
+compiler run or output comparison. Existing incremental caches remain in use.
+The Node builder owns its own strict compilation.
 
-Generated compare-only commands run with two workers by default (or one on a single-CPU host).
-Use `node developers/tests/generated.js --base HEAD --jobs 1` for serial diagnostics. Identical
-commands run once; commands for the same generator are serial to avoid cache contention. No
-generated-output checks are disabled. Synthetic TypeScript checker fixtures run when checker,
-configuration or toolchain inputs change, and on `generated.js --all`. Classic output comparison
-also covers the source index and TS maps, so the guard does not run that comparison twice.
-The core bundler caches verified pre-revision bundle bytes by ordered source content and toolchain
-in `developers/.cache/core-bundles/`. Every run still plans cuts and compares or writes the complete
-final bundle and map set. `build-core-bundle.js --check --all` and `generated.js --all` bypass that
-cache. Missing or corrupt entries are rebuilt. The core bundler leaves byte-identical files untouched, retaining the shared
-build revision and map validation. Full release checks and Git hooks remain independent.
-Node-only changes use the Node builder?s strict checks rather than also starting unrelated browser
-compiler projects. The secret scanner reads just the initial binary-detection prefix of binary assets;
-all text and filename checks remain in force.
-The classic builder records a local output-equality proof after a successful non-seeded build or
-comparison. A subsequent normal `--check` can reuse it only when the exact input/output snapshot,
-compiler bytes and toolchain identity still match; a changed output, source, tool or corrupt/missing
-proof triggers the regular comparison. A cold `--changed` build that seeded any committed outputs
-does not create this proof; the first independent compare must validate them. The proof does not
-replace strict typechecking, staged-pair checks, ledger checks or the other generators. Full
-`--check --all` and `generated.js --all` bypass the proof. Repository index comparisons reuse only local independently
-extracted metadata by source content, generator and compiler identity; every run still reads the
-actual source bytes and rebuilds the complete expected index. LF-only valid UTF-8 files reuse their raw
-SHA-256 as the normalized SHA-256; CRLF files retain normalization. Every source still undergoes
-path validation, UTF-8 validation and full publication snapshot checks. `--check-repository-knowledge --all`
-and full generation verification independently extract all metadata. Routine `--write --changed`
-`--verify` runs the real compiler, type and declaration checks but repeats synthetic checker
-injections only on tooling/configuration/declaration changes. Standalone `typecheck.js` and full
-verification retain those fixtures. The generated guard also retains the live knowledge registry
-and line-ending checks on every change but executes its temporary-repository merge/rebase fixture
-only on relevant tooling or attribute changes. Independent repository-index comparison can overlap
-classic comparison because their caches are separate.
-Any-flow analysis classifies receiver types once per compiler program and only inspects property
-names for types with a relevant any index. The analysis still visits every property/element access
-and reports the same counts and forbidden dynamic accesses in full mode. Routine verification
-checks every possible dynamic Window access using the identical predicate; informational any-flow
-counts are reserved for full verification. A syntax proof across the complete compiler program
-also eliminates redundant dynamic-access type resolution when every Window index declaration is
-explicitly numeric. Non-numeric or unusual index declarations retain the semantic scan. Strict compiler diagnostics, declaration checks, typed
-renderer probes and Window/globalThis index checks remain mandatory.
-For independent compiler projects, routine Window/index verification can reuse a local successful
-check in `developers/.cache/window-index/`. Its evidence records compiler filesystem reads, file
-and directory existence, directory listings and resolution paths, including missing dependencies.
-Every observed value and the compiler/checker identity must match. The application and probe
-programs are still checked directly, and comprehensive verification bypasses this cache.
-A changed dependency, newly resolved import or invalid cache triggers a fresh program.
-Routine probe-project declaration and Window/index checks also reuse independently observed
-successful results under the same rules. Full runs rebuild the probe program and rerun its fixtures.
-Application declaration diagnostics and renderer contracts remain mandatory.
-Routine verified classic builds overlap candidate generation and strict project checks in one
-compiler lane on hosts with at least four logical CPUs and 6 GiB free memory. The contract worker
-starts after generation, so no more than two heavy workloads compete. All four browser projects
-use TypeScript's native incremental cache in `developers/.cache/browser-projects/`, with distinct
-files for the app, probes and each loader, outside potentially shared dependency directories.
-A cold build repopulates these caches. The same audited compiler invocations run and publication
-waits for all diagnostics and contracts. Full checks retain independent verification.
+Independent generated-output comparisons are explicit integration/release work.
+Use node developers/tests/generated.js --all for that check. Use --tooling
+when investigating compiler or generator tooling; synthetic tests are not
+part of ordinary preparation. Benchmarks and public discovery-index refreshes
+are manual tasks. TS source maps and runtime bundles remain affected build outputs.
 
 ## Incremental builds and merges
 
@@ -148,14 +93,12 @@ lightweight local integrity path: the actual Git reflog transition, ancestry, or
 flags, clean checkout and complete source/output hash ledger must agree. It retains the
 committed generated files rather than compiling them again. This relies on upstream
 integration verification; matching hashes are not independent compiler parity evidence.
-Divergent merges, rebases, dirty or uncertain checkouts, missing/stale ledger entries and
-manual node developers/tools/hooks.js post-merge use the existing rebuild and generated
-verification. Pre-commit, pre-push and release checks are unchanged.
-Generated outputs carry `merge=ours` in `.gitattributes` (`generated.js` checks that exactly they do); the driver is
-set by `hooks.js install`. After a merge or rebase the post-merge/post-rewrite hooks select affected writers from the generated
-registry using both the pre-merge tree difference and merge-base changes. Uncertain inventory falls back
-to the full rebuild; the generated-output guard still checks the result. After a cherry-pick use
-hooks.js prepare --base <previous-commit> as appropriate. Review and commit any regenerated outputs.
+Divergent merges and rebases can keep stale generated files because of merge=ours.
+The existing hooks rebuild affected runtime outputs when necessary, without the
+second generated-output comparison or optional index refresh. After cherry-pick
+or manual conflict resolution, explicitly prepare against the previous commit.
+Review and commit regenerated outputs. The push hook checks committed integrity,
+not independent compiler parity. Full comparisons belong to explicit verification.
 
 ## Multibox Tab-switch trace (#95)
 

@@ -1,4 +1,3 @@
 #!/bin/sh
-# Legend Mod pre-push hook (opt-in: node developers/tools/hooks.js install; git push --no-verify skips it, LM_PREPUSH_SKIP=<reason> skips it with a log entry).
-# The checks live in developers/tools/hooks.ts. git passes <remote-name> <url> and the refs on stdin.
+# Check committed integrity, standalone JavaScript syntax, secrets and deletions.
 exec node "$(dirname "$0")/../tools/hooks.js" pre-push "$@"
