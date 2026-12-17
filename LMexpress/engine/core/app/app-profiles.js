@@ -886,7 +886,7 @@
          * no badge on any circle), all in the theme's menu main colour (#240, owner 2026-12-14: one
          * colour, not one per slot; the roster, the ring and the minimap keep lmMbSlotColor), in the
          * slot's state (_lmMbSlotState): controlled lm-mb-slot-ctl (a stronger
-         * outline), plays (as it is), does not play lm-mb-slot-off (dimmed, dashed). Owner (MB-UI):
+         * outline), plays (as it is), does not play lm-mb-slot-off (full opacity, dashed). Owner (MB-UI):
          * the separate P1..P6 panel above the circles (GP-13) is gone; the circles and their
          * right-click P1..P6 menu are where a slot is given a profile. */
         updateProfileSlotTags() {
@@ -906,12 +906,12 @@
                  * colour (Theme > Menu, menuMainColor: --lm-mc), instead of a colour per slot; compact for two
                  * digits (P10..P54), the menu's buttons wrap in rows. The rings, minimap, roster and cells keep
                  * their slot colours (lmMbSlotColor). */
-                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 3px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);color:var(--lm-mc,#01d9cc);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:0;font-variant-numeric:tabular-nums;user-select:none}' +
+                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 3px;border-radius:var(--lm-radius-s,4px);background:#0c1018;color:var(--lm-mc,#01d9cc);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.15;letter-spacing:0;font-variant-numeric:tabular-nums;user-select:none}' +
                     '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;flex-wrap:wrap;gap:4px;max-width:min(352px,calc(100vw - 12px));padding:4px 5px;border-radius:var(--lm-radius,6px);background:var(--lm-w-bg,rgba(16,20,28,.96));border:1px solid var(--lm-pc2,rgba(255,255,255,.18));box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
                     '.lm-mb-slot-btn{appearance:none;background:transparent;color:var(--lm-mc,#01d9cc);border:1px solid rgba(255,255,255,.22);border-radius:var(--lm-radius-s,4px);min-width:32px;padding:2px 5px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;cursor:pointer}' +
                     '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}' +
                     /* the three states of a slot (_lmMbSlotState), badges and menu buttons alike */
-                    '.lm-mb-slot-off{opacity:.55;border-style:dashed}.lm-mb-slot-ctl{border:2px solid currentColor;box-shadow:0 0 5px currentColor}' +
+                    '.lm-mb-slot-off{opacity:1;border-style:dashed}.lm-mb-slot-ctl{border:2px solid currentColor;box-shadow:0 0 5px currentColor}' +
                     '.lm-mb-slot-tag.lm-mb-slot-ctl{padding:0 3px}.lm-mb-slot-btn.lm-mb-slot-ctl{padding:1px 5px}';
                 (document.head || document.documentElement).appendChild(css);
             }
