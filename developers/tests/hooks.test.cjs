@@ -372,6 +372,23 @@ nodeTest.test('merge=ours outputs merge without conflict markers once the driver
     assert.equal(amend.out, '');
     assert.match(r.hooks('post-rewrite', 'rebase').out, /^post-rewrite \(rebase\) build ok/m);
 });
+nodeTest.test('prepare selects only owners touched by the input, output or shared edit', () => {
+    const hooks = require('../tools/hooks.js');
+    const registry = [
+        { id: 'classic', inputs: ['client.ts'], outputs: ['client.js'], check: ['classic.js', '--check'] },
+        { id: 'node', inputs: ['server.ts'], outputs: ['server.js'], check: ['node.js', '--check'] },
+        { id: 'bundle', inputs: ['client.js'], outputs: ['core.js'], edits: ['play.html'], check: ['bundle.js', '--check'] },
+        { id: 'knowledge', inputs: ['**'], outputs: ['index.json'], check: ['knowledge.js', '--check'] }
+    ];
+    const matcher = (paths) => (rel) => paths.includes('**') || paths.includes(rel);
+    const plan = (paths) => [...hooks.prepareAffected(registry, paths, matcher)];
+    assert.deepEqual(plan([]), []);
+    assert.deepEqual(plan(['README.md']), ['knowledge']);
+    assert.deepEqual(plan(['client.ts']), ['classic', 'knowledge']);
+    assert.deepEqual(plan(['client.js']), ['classic', 'bundle', 'knowledge']);
+    assert.deepEqual(plan(['play.html']), ['bundle', 'knowledge']);
+    assert.deepEqual(plan(['server.ts']), ['node', 'knowledge']);
+});
 nodeTest.test('the hook wrappers are LF sh scripts that run developers/tools/hooks.js', () => {
     assert.deepEqual([...HOOK_NAMES].sort(), fs.readdirSync(HOOKS).sort());
     for (const h of HOOK_NAMES) {

@@ -395,8 +395,12 @@ function main() {
     for (const f of fs.readdirSync(path.join(ROOT, OUT_DIR)))
         if (!r.files.has(OUT_DIR + f))
             fs.rmSync(path.join(ROOT, OUT_DIR, f));
-    for (const [rel, text] of r.files)
-        fs.writeFileSync(path.join(ROOT, rel), text);
+    /* A warm rebuild must not invalidate file facts or downstream caches for unchanged bytes. */
+    for (const [rel, text] of r.files) {
+        const file = path.join(ROOT, rel);
+        if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text)
+            fs.writeFileSync(file, text);
+    }
     const page = readRoot(PAGE), next = replaceRegion(page, r.region);
     if (next !== page)
         fs.writeFileSync(path.join(ROOT, PAGE), next);

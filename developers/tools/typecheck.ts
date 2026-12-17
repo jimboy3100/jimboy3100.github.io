@@ -486,19 +486,24 @@ function check(tsc: TscSpec, config: string): CheckResult {
     } catch (e: unknown) {
         return { ok: false, out: '', ms: Date.now() - t0, files: 0, errors: 0, failed: e instanceof Error ? e.message : String(e) };
     }
-    const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false']), { encoding: 'utf8', shell: !!tsc.shell });
-    const out = ((r.stdout || '') + (r.stderr || '')).trim();
+    /* One compiler program supplies diagnostics and the actual transitive file list.
+     * --listFiles does not disable checking (unlike --listFilesOnly). Retain the
+     * independent effective-config audit and refuse a missing file list. */
+    const r = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--pretty', 'false', '--listFiles']),
+        { encoding: 'utf8', shell: !!tsc.shell, maxBuffer: 32 * 1024 * 1024 });
+    const outputLines = (r.stdout || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const isInput = (line: string): boolean => path.isAbsolute(line) && /\.(?:[cm]?ts|tsx|[cm]?js|jsx|json)$/i.test(line);
+    const listed = outputLines.filter(isInput);
+    const out = (outputLines.filter(line => !isInput(line)).join('\n') + '\n' + (r.stderr || '')).trim();
     const errors = (out.match(/error TS\d+/g) || []).length;
     let failed = r.error ? 'could not start the checker: ' + r.error.message
         : r.status === null ? 'the checker was stopped (' + (r.signal || 'no exit code') + ')'
         : r.status !== 0 && !errors ? 'the checker exited with ' + r.status + ' without reporting errors' : '';
     let finalOut = out;
     if (r.status === 0 && !failed) {
-        const lf = cp.spawnSync(tsc.cmd, tsc.pre.concat(['-p', config, '--listFilesOnly']), { encoding: 'utf8', shell: !!tsc.shell });
-        if (lf.status !== 0) {
-            failed = 'could not audit transitive compiler inputs (--listFilesOnly)';
-        } else {
-            const jsInputs = (lf.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(s => /\.(?:[cm]?js|jsx)$/i.test(s));
+        if (!listed.length) failed = 'could not audit transitive compiler inputs (--listFiles)';
+        else {
+            const jsInputs = listed.filter(line => /\.(?:[cm]?js|jsx)$/i.test(line));
             if (jsInputs.length) {
                 failed = 'unexpected non-declaration JS input(s) in strict TS program';
                 finalOut = jsInputs.join('\n');
@@ -875,7 +880,7 @@ function anyFlowInWorker(): Promise<AnyFlowReport | { error: string }> {
 }
 
 const api = { findTsc, pinned, devPin, check, version, contracts, devDeps, pixiPin, ownDeclarationProblems, CONFIG, PROBES_CONFIG,
-    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects,
+    validateBrowserConfig, auditBrowserConfig, mandatoryBrowserProjects, LOADER_CONFIGS, anyFlowInWorker,
     mainCheckoutDev, globalNpmRoot, resolvePackage, findTypesNode,
     anyFlow, anyFlowCompiler, anyFlowProgram, countAnyFlow, compareAnyFlow,
     anyFlowContract, typedWindowContract, dynamicWindowContract, TYPED_WINDOW_PROBES,

@@ -25,6 +25,7 @@ import path = require('path');
 import vm = require('node:vm');
 import generatedPlan = require('./lib/generated-plan');
 import inlineOwner = require('./lib/inline-owner');
+import nodeRun = require('./lib/node-run');
 
 interface MirrorPair {
     from: string;
@@ -279,24 +280,44 @@ const planned = new Set(runs.map((c) => c.owner));
 for (const g of plan.skipped) console.log('-    ' + g.id + ': needs the full Git history, skipped in this shallow clone (git fetch --unshallow, then --all)');
 for (const g of cfg.generators) if (!planned.has(g) && !plan.skipped.includes(g)) console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
 interface CompareResult { status: number | null; said: string; ms: number }
+async function verifyRemaining(): Promise<void> {
 const compared = new Map<string, CompareResult>();
-for (const { owner: g, hit, reason } of runs) {
-    if (!g.check?.length || unsafe.includes(g)) continue; /* reported above */
+const groups = new Map<string, Map<string, string[]>>();
+const runnable = new Set<GeneratorEntry>();
+for (const { owner: g } of runs) {
+    if (!g.check?.length || unsafe.includes(g)) continue;
     const script = path.join(ROOT, g.check[0]);
     if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
         check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
         continue;
     }
-    const key = commandKey(g.check);
-    let res = compared.get(key);
-    const reused = !!res;
-    if (!res) {
+    runnable.add(g);
+    /* Compare-only commands can run independently. Keep invocations of the
+     * same generator in one serial group: e.g. classic, source maps and
+     * repository knowledge share local compiler/knowledge caches. */
+    const group = groups.get(script) || new Map<string, string[]>();
+    group.set(commandKey(g.check), [script, ...g.check.slice(1)]);
+    groups.set(script, group);
+}
+const jobsAt = argv.indexOf('--jobs');
+const requested = jobsAt === -1 ? Math.min(2, os.availableParallelism()) : Number(argv[jobsAt + 1]);
+if (!Number.isInteger(requested) || requested < 1 || requested > 4) throw Error('--jobs must be an integer from 1 to 4');
+console.log('generated compare: ' + [...groups.values()].reduce((n, g) => n + g.size, 0) + ' unique command(s), up to ' + requested + ' workers');
+await nodeRun.pool([...groups.values()], requested, async group => {
+    for (const [key, command] of group) {
         const t = Date.now();
-        const r = cp.spawnSync(process.execPath, [script].concat(g.check.slice(1)), { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
+        const r = await nodeRun.runNode(command, { cwd: ROOT, timeout: 120000 });
         const said = ((r.stdout || '') + (r.stderr || '') + (r.error ? '\n' + r.error.message : '')).trim().split('\n').slice(-3).join(' / ');
-        res = { status: r.error ? null : r.status, said, ms: Date.now() - t };
-        compared.set(key, res);
+        compared.set(key, { status: r.error ? null : r.status, said, ms: Date.now() - t });
     }
+});
+const reported = new Set<string>();
+for (const { owner: g, hit, reason } of runs) {
+    if (!g.check?.length || !runnable.has(g)) continue;
+    const key = commandKey(g.check), res = compared.get(key);
+    if (!res) throw Error('Missing compare result: ' + g.id);
+    const reused = reported.has(key);
+    reported.add(key);
     check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + reason + ', ' + (reused ? 'reused ' : '') + res.ms + ' ms' +
         (hit.length ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')',
         res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
@@ -1162,3 +1183,6 @@ try {
 console.log('(' + (Date.now() - t0) + ' ms)');
 if (fail) process.exit(1);
 console.log('generated ok');
+
+}
+void verifyRemaining().catch((err: unknown) => { console.error(err); process.exitCode = 1; });

@@ -419,7 +419,7 @@ function walkDeclarations(dir, out) {
             out.add(p);
     }
 }
-function buildSnapshot(rows) {
+function buildSnapshot(rows, fullVerification = false) {
     const configFile = path.join(DEV, 'tsconfig.check.json');
     const config = readCheckConfig(configFile);
     const files = new Set([
@@ -468,6 +468,15 @@ function buildSnapshot(rows) {
         const probesCfg = readCheckConfig(probesConfigFile);
         for (const file of probesCfg.files)
             files.add(path.resolve(DEV, file));
+    }
+    if (fullVerification) {
+        const tc = require('./typecheck.js');
+        for (const cfg of tc.allConfigs()) {
+            files.add(cfg);
+            const roots = JSON.parse(fs.readFileSync(cfg, 'utf8'));
+            for (const rel of roots.files || [])
+                files.add(path.resolve(path.dirname(cfg), rel));
+        }
     }
     walkDeclarations(path.join(DEV, 'types'), files);
     if (rows.some(row => row.output === 'LMexpress/standby-server.js')) {
@@ -1784,7 +1793,7 @@ function classicProducts(ts, rows, scope, cacheFile = CLASSIC_CACHE) {
     const allProducts = [...built, sourceKnowledgeProduct(ts, rows, sources), tsSourceMapsProduct(ts, rows, sources, builtMap, toolKey), ledgerProduct('classic', hashLedgerEntries(classicLedgerEntries(rows), sources, builtMap))];
     return { products, allProducts, stats: compiled.stats };
 }
-function main(argv) {
+async function main(argv) {
     const mode = argv[0];
     if (mode === '--write-repository-knowledge' || mode === '--check-repository-knowledge') {
         if (argv.length > 2 || (argv.length === 2 && argv[1] !== '--all'))
@@ -1805,16 +1814,19 @@ function main(argv) {
         console.log('Public source knowledge verified');
         return;
     }
-    const extra = argv.slice(1);
+    const verify = mode === '--write' && argv.includes('--verify');
+    if (argv.filter(a => a === '--verify').length > (verify ? 1 : 0))
+        throw Error('--verify is accepted once, with --write only');
+    const extra = verify ? argv.slice(1).filter(a => a !== '--verify') : argv.slice(1);
     const scopeArgs = mode === '--write' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
         (extra.length === 2 && extra[0] === '--changed')) : mode === '--check' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all')) : true;
     if (!['--check', '--write', '--parity'].includes(mode) || (mode === '--parity' && argv.length < 2) || !scopeArgs) {
-        throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] | --parity <baseline-ref> [output.js ...]');
+        throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] [--verify] | --parity <baseline-ref> [output.js ...]');
     }
     const ts = loadCompiler();
     const rows = manifest();
     checkSourceConfig(rows);
-    const before = mode === '--parity' ? null : buildSnapshot(rows);
+    const before = mode === '--parity' ? null : buildSnapshot(rows, verify);
     const tc = require('./typecheck.js');
     const scope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
         : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
@@ -1844,7 +1856,15 @@ function main(argv) {
         if (!tsc) {
             throw new Error('Pinned TypeScript ' + want + ' required for build' + (found.length ? '; found ' + found.join(', ') : ''));
         }
-        const configs = tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG);
+        const configs = tc.mandatoryBrowserProjects(tc.CONFIG, tc.PROBES_CONFIG, verify ? tc.LOADER_CONFIGS : []);
+        if (verify) {
+            const deps = tc.devDeps();
+            if (deps.length)
+                throw Error('Toolchain contract failure:\n' + deps.join('\n'));
+        }
+        /* --verify runs the unique checks of standalone typecheck in the same
+         * pipeline. The already required app/probe checks run exactly once. */
+        const flowPending = verify ? tc.anyFlowInWorker() : null;
         let totalFiles = 0;
         for (const cfg of configs) {
             const sem = tc.check(tsc, cfg);
@@ -1852,15 +1872,23 @@ function main(argv) {
             if (!sem.ok) {
                 if (sem.out)
                     console.error(sem.out);
-                throw new Error('Typecheck failed; no generated JS written');
+                throw new Error('Typecheck failed; no generated JS written' + (sem.failed ? ': ' + sem.failed : ''));
             }
         }
         const candProblems = tc.contracts(artifactReader(ROOT, allProducts));
         if (candProblems.length) {
             throw new Error('Candidate contract failure; no generated JS written:\n' + candProblems.join('\n'));
         }
+        if (flowPending) {
+            const flow = await flowPending;
+            if ('error' in flow)
+                throw Error('Typecheck failed: ' + flow.error);
+            if (flow.problems.length)
+                throw Error('Typecheck failed: any-flow/declaration contracts:\n' + flow.problems.join('\n'));
+            console.log('Full typecheck: loader projects, dependency contract, any-flow and Window/declaration contracts passed (' + flow.ms + ' ms)');
+        }
         if (before)
-            assertSameSnapshot(before, buildSnapshot(rows));
+            assertSameSnapshot(before, buildSnapshot(rows, verify));
         const n = publishProducts(allProducts, before || new Map());
         const diskProblems = tc.contracts();
         if (diskProblems.length) {
@@ -1898,12 +1926,6 @@ const api = {
 };
 Object.assign(module.exports, api);
 if (require.main === module) {
-    try {
-        main(process.argv.slice(2));
-    }
-    catch (e) {
-        console.error(e instanceof Error ? e.message : String(e));
-        process.exitCode = 1;
-    }
+    void main(process.argv.slice(2)).catch((e) => { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; });
 }
 module.exports = api;

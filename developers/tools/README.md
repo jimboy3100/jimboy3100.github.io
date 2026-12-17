@@ -45,6 +45,37 @@ arguments and the MCP stdio protocol are unchanged.
 Do not run packaging or IndexNow merely to check the folder layout. Use the existing
 extension, bots and loader checks when their underlying functionality changes.
 
+## Fast development preparation
+
+Run from the root of your isolated worktree:
+
+```sh
+node developers/tools/hooks.js prepare --dry
+node developers/tools/hooks.js prepare --test settings
+node developers/tools/hooks.js prepare --base origin/master --test mbswap
+```
+
+The command detects tracked, staged, unstaged and new paths, uses the generated registry to
+select affected writers, and re-evaluates downstream changes after each writer. The dry run
+shows currently known work; generated changes can activate further steps. Stage new source
+files before preparing; the command never stages, commits or pushes. Use up to three explicit
+quick Node test names (see the feature verification plan). A documentation-only edit does not
+compile browser or Node TypeScript. Release history changes remain subject to the release workflow.
+
+The classic builder?s `--write --verify` mode combines its mandatory strict application/probe
+checks with the loader, toolchain, own-declaration and any-flow/Window contracts from standalone
+typecheck, instead of checking the same app/probe projects twice. `--changed <ref>` can seed
+unchanged output in a cold worktree from the existing checked hash ledger. The later independent
+generated-output guard still verifies the actual files. Settings declarations can be generated
+before classic compilation via `gen-settings-types.js --from-source`; the normal check still
+verifies the declarations against published JavaScript.
+
+Generated compare-only commands run with two workers by default (or one on a single-CPU host).
+Use `node developers/tests/generated.js --base HEAD --jobs 1` for serial diagnostics. Identical
+commands run once; commands for the same generator are serial to avoid cache contention. No
+checks are disabled. The core bundler leaves byte-identical files untouched, retaining the shared
+build revision and map validation. Full release checks and Git hooks remain independent.
+
 ## Incremental builds and merges
 
 `build-typescript.js` keeps each source's compiled text in `developers/.cache/build-typescript.json` and recompiles a

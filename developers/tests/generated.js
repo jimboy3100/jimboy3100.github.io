@@ -27,6 +27,7 @@ const path = require("path");
 const vm = require("node:vm");
 const generatedPlan = require("./lib/generated-plan");
 const inlineOwner = require("./lib/inline-owner");
+const nodeRun = require("./lib/node-run");
 const { inventory, globMatcher, changedFiles } = require('../audit/inventory');
 const { planGeneratedChecks, commandKey } = generatedPlan;
 const ROOT = path.join(__dirname, '..', '..');
@@ -256,891 +257,916 @@ for (const g of plan.skipped)
 for (const g of cfg.generators)
     if (!planned.has(g) && !plan.skipped.includes(g))
         console.log('-    ' + g.id + ': inputs and outputs unchanged since ' + base + ' (--all runs it)');
-const compared = new Map();
-for (const { owner: g, hit, reason } of runs) {
-    if (!g.check?.length || unsafe.includes(g))
-        continue; /* reported above */
-    const script = path.join(ROOT, g.check[0]);
-    if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
-        check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
-        continue;
-    }
-    const key = commandKey(g.check);
-    let res = compared.get(key);
-    const reused = !!res;
-    if (!res) {
-        const t = Date.now();
-        const r = cp.spawnSync(process.execPath, [script].concat(g.check.slice(1)), { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
-        const said = ((r.stdout || '') + (r.stderr || '') + (r.error ? '\n' + r.error.message : '')).trim().split('\n').slice(-3).join(' / ');
-        res = { status: r.error ? null : r.status, said, ms: Date.now() - t };
-        compared.set(key, res);
-    }
-    check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + reason + ', ' + (reused ? 'reused ' : '') + res.ms + ' ms' +
-        (hit.length ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')', res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
-}
-/* Opt-in Expanding Land local integration tools (#114 P, Q, R): pure helpers only, no server, socket or
- * Chrome. The dated temp/ scripts they consolidate were retired on 2026-12-04 (Git history: ae53ecf83). */
-function assertExpandingLandContracts() {
-    const fixture = require('./fixtures/expanding-land-fixture');
-    const browser = require('./lib/expanding-land-browser-runner');
-    assert.deepEqual(browser.scenario('base'), { tier: 1, limit: 75 });
-    assert.deepEqual(browser.scenario('dense'), { tier: 3, limit: 100 });
-    assert.deepEqual(browser.scenario('motion'), { tier: 3, limit: 100 });
-    assert.deepEqual(browser.scenario('combat'), { tier: 1, limit: 100 });
-    const spawn = '  double starting_size =\n      sqrt(starting_mass * 100.0);';
-    for (const mode of ['wire-combat', 'browser-combat']) {
-        assert.throws(() => fixture.fixtureSource(mode, 'missing'), /Unexpected source version/);
-        assert.throws(() => fixture.fixtureSource(mode, spawn + spawn), /Unexpected source version/);
-        assert.equal(fixture.fixtureSource(mode, spawn), fixture.fixtureSource(mode, spawn.replace(/\n/g, '\r\n')));
-    }
-    const good = { probe: { ok: true }, errors: [], offline: { on: true, nonLocalSockets: [] } };
-    assert.equal(browser.passed(0, good), true);
-    assert.equal(browser.passed(1, good), false);
-    assert.equal(browser.passed(null, good), false);
-    assert.equal(browser.passed(0, { ...good, errors: ['unexpected'] }), false);
-    assert.equal(browser.passed(0, { ...good, offline: { on: false, nonLocalSockets: [] } }), false);
-    assert.equal(browser.passed(0, { ...good, offline: { on: true, nonLocalSockets: ['unexpected'] } }), false);
-    assert.equal(browser.passed(0, null), false);
-    assert.equal(browser.passed(0, { ...good, probe: { ok: 'yes' } }), false);
-    // Wire oracle: hand-built packets, independent of the production parser and encoder.
-    const codec = require('./lib/expanding-land-wire-codec');
-    const wire = require('./lib/expanding-land-wire-runner');
-    const map = new Map([[1, { id: 1, x: 0, y: 0, size: 10, name: 'original' }]]);
-    const eaten = [];
-    const malformed = Buffer.from([16, 1, 0, 2, 0, 0, 0, 1, 0, 0, 0]); // EAT then missing record terminator
-    assert.throws(() => codec.world(malformed, map, eaten));
-    assert.equal(map.get(1)?.name, 'original');
-    assert.equal(eaten.length, 0);
-    assert.deepEqual(codec.unpack(Buffer.from([255, 9, 0, 0, 0, 0x14, 65, 1, 0])), Buffer.alloc(9, 65));
-    assert.throws(() => codec.unpack(Buffer.from([255, 5, 0, 0, 0, 0x10, 65, 0, 0])));
-    assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 62])), true);
-    assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 61])), false);
-    assert.throws(() => codec.gameOver(Buffer.from([102, 8, 1, 18, 1, 8, 62])));
-    assert.equal(wire.tierFor('combat', '3'), '1');
-    assert.equal(wire.tierFor('gameplay', '3'), '3');
-    // Native local probe (#114 Q): one scenario marker, inert unless the runner configured it and the page is
-    // the loopback HTTP origin, and never selected by run.js.
-    const probe = fs.readFileSync(path.join(ROOT, 'developers/tests/probes/expanding-land-local.js'), 'utf8');
-    assert.equal(probe.split('"__LM_LOCAL_SCENARIO__"').length, 2);
-    assert.equal(probe.split('ws://127.0.0.1:12345').length, 2);
-    const evaluate = (source, location) => {
-        // Only location exists in this realm: any game, window or timer access rejects the promise.
-        const ctx = vm.createContext({ location }, { microtaskMode: 'afterEvaluate' });
-        vm.runInContext('(' + source.trim().replace(/;\s*$/, '') + ').then(function (v) { result = JSON.stringify(v); });', ctx);
-        return typeof ctx.result === 'string' ? JSON.parse(ctx.result) : ctx.result;
-    };
-    const refused = { ok: false, error: 'Explicit loopback integration runner required' };
-    assert.deepEqual(evaluate(probe, { hostname: '127.0.0.1', protocol: 'http:' }), refused);
-    for (const mode of ['base', 'dense', 'motion', 'combat']) {
-        const prepared = browser.prepareNativeProbe(probe, mode, 40000);
-        assert(prepared.includes('const selection = "' + mode + '";') && prepared.includes('ws://127.0.0.1:40000') &&
-            !prepared.includes('__LM_LOCAL_SCENARIO__') && !prepared.includes('ws://127.0.0.1:12345'));
-        assert.deepEqual(evaluate(prepared, { hostname: 'www.legendmod.ml', protocol: 'http:' }), refused);
-        assert.deepEqual(evaluate(prepared, { hostname: '127.0.0.1', protocol: 'https:' }), refused);
-    }
-    assert.throws(() => browser.prepareNativeProbe(probe.replace('"__LM_LOCAL_SCENARIO__"', '"base"'), 'base', 40000), /scenario marker/);
-    assert.throws(() => browser.prepareNativeProbe(probe + '"__LM_LOCAL_SCENARIO__"', 'base', 40000), /scenario marker/);
-    assert.throws(() => browser.prepareNativeProbe(probe.replace('ws://127.0.0.1:12345', 'ws://127.0.0.1:1'), 'base', 40000), /loopback marker/);
-    assert.throws(() => browser.prepareNativeProbe(probe, 'base', 0), /Invalid loopback port/);
-    const runner = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
-    assert(runner.includes("const explicitLocalProbe = 'expanding-land-local.js';") && runner.includes('f !== explicitLocalProbe &&'), 'run.js must leave expanding-land-local.js out of every probe selection');
-}
-try {
-    assertExpandingLandContracts();
-    check('Expanding Land opt-in tool contracts pass', true);
-}
-catch (err) {
-    check('Expanding Land opt-in tool contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-/* the plan, the command cache key and the Node snapshot merge on tiny synthetic registries */
-function assertGeneratedPlanContracts() {
-    const g = (id, outputs, inputs = ['src/' + id + '.ts'], compare = ['builder.js', '--check']) => ({ id, outputs, inputs, check: compare, fix: 'fixture' });
-    const x = g('x', ['x.js']), y = g('y', ['y.js']);
-    const p = (gs, files, markedFiles = [], changedFiles = []) => planGeneratedChecks(gs, new Set(files), markedFiles, changedFiles, globMatcher);
-    assert.deepEqual(p([x, y], ['x.js', 'y.js']).checks, []);
-    assert.deepEqual(p([x, y], ['x.js', 'y.js'], [], ['src/x.ts']).checks.map(r => r.owner.id), ['x']);
-    assert.equal(p([x], ['x.js'], [], ['x.js']).checks[0].reason, 'changed');
-    assert.equal(p([x, y], ['x.js', 'y.js'], [], null).checks.length, 2);
-    const missing = p([x], []);
-    assert.equal(missing.checks[0].reason, 'missing');
-    assert.match(missing.errors[0], /missing output/);
-    assert.match(p([g('i18n', ['play.html'])], []).errors[0], /play.html/);
-    assert.match(p([g('i18n', ['languages/**'])], []).errors[0], /empty output pattern/);
-    assert.deepEqual(p([g('i18n', ['languages/**'])], ['languages/en.js']).errors, []);
-    assert.match(p([x], ['x.js', 'other.js'], ['other.js']).errors[0], /Unowned/);
-    assert.deepEqual(p([x], ['x.js'], ['x.js']).errors, []);
-    assert(p([x, g('y', ['x.js'])], ['x.js']).errors.some(e => e.includes('Conflicting')));
-    assert(p([x, g('y', ['x.js'])], []).errors.some(e => e.includes('Conflicting')));
-    assert(p([g('a', ['lib/**']), g('b', ['lib/x.js'])], ['lib/x.js']).errors.some(e => e.includes('Conflicting')));
-    const file = 'LMexpress/userscript-loader.js', a = g('i18n-extension', [file]), b = g('loader-shared', [file]);
-    assert.deepEqual(p([a, b], [file]).errors, []);
-    assert(p([a, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));
-    assert(p([a, b, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));
-    /* edits: partial rewrites of a page another generator (or nobody) owns */
-    const page = 'index.html', editor = { ...g('versions', ['v.css']), edits: [page] };
-    assert.deepEqual(p([g('home', [page]), editor], [page, 'v.css']).errors, []);
-    assert.deepEqual(p([g('home', [page]), editor, { ...g('icons', ['i.css']), edits: [page] }], [page, 'v.css', 'i.css']).errors, []);
-    assert.equal(p([g('home', [page]), editor], [page, 'v.css']).owners.get(page)?.join(), 'home');
-    assert.deepEqual(p([editor], [page, 'v.css'], [], [page]).checks.map(r => r.owner.id), ['versions']);
-    assert.match(p([editor], ['v.css']).errors[0], /missing output index.html/);
-    assert.equal(p([editor], ['v.css']).checks[0].reason, 'missing');
-    assert.match(p([{ ...editor, edits: ['pages/*.html'] }], ['v.css']).errors[0], /empty output pattern/);
-    assert.deepEqual(p([{ ...g('only-edits', []), edits: [page] }], [page]).errors, []);
-    assert(p([{ ...editor, edits: [page, page] }], [page, 'v.css']).errors.some(e => e.includes('Duplicate edit')));
-    assert(p([{ ...editor, edits: ['v.css'] }], ['v.css']).errors.some(e => e.includes('Duplicate edit')));
-    assert.match(p([g('x', ['x.js']), editor], ['x.js', page, 'v.css', 'marked.js'], ['marked.js']).errors[0], /Unowned/);
-    /* history "full": skipped in a shallow clone, run otherwise; a missing output still fails */
-    const history = { ...g('changelog', ['r.html']), history: 'full' };
-    const deep = planGeneratedChecks([history], new Set(['r.html']), [], null, globMatcher);
-    assert.deepEqual([deep.checks.map(r => r.owner.id), deep.skipped], [['changelog'], []]);
-    const shallowPlan = planGeneratedChecks([history], new Set(['r.html']), [], null, globMatcher, { shallow: true });
-    assert.deepEqual([shallowPlan.checks, shallowPlan.skipped.map(r => r.id), shallowPlan.errors], [[], ['changelog'], []]);
-    assert.match(planGeneratedChecks([history], new Set(), [], null, globMatcher, { shallow: true }).errors[0], /missing output/);
-    assert.equal(planGeneratedChecks([x], new Set(['x.js']), [], null, globMatcher, { shallow: true }).checks.length, 1);
-    assert(p([{ ...history, history: 'recent' }], ['r.html']).errors.some(e => e.includes('Unknown history')));
-    assert(p([x, x], ['x.js']).errors.some(e => e.includes('Duplicate generator')));
-    assert(p([g('x', [])], []).errors.some(e => e.includes('Empty outputs')));
-    assert(p([g('x', ['x.js', 'x.js'])], ['x.js']).errors.some(e => e.includes('Duplicate output')));
-    assert(p([g('x', ['x.js'], [], [])], ['x.js']).errors.some(e => e.includes('Missing compare')));
-    /* the test index (verify.js --check-docs, a region of tests/README.md): a new top-level test, added
-     * without node developers/tools/verify.js --write-docs, starts the check that then fails */
-    const index = cfg.generators.find(e => e.id === 'test-index');
-    assert(index && !index.outputs.length && (index.edits || []).join() === 'developers/tests/README.md', 'test-index edits only developers/tests/README.md');
-    for (const added of ['developers/tests/zzdummy.js', 'developers/tests/zzdummy.ts', 'developers/tests/zzdummy.test.cts'])
-        assert.deepEqual(p([index], ['developers/tests/README.md'], [], [added]).checks.map(r => r.owner.id), ['test-index'], added);
-    assert.deepEqual(p([index], ['developers/tests/README.md'], [], ['developers/tests/lib/zzdummy.ts']).checks, []);
-    assert.equal(commandKey(x.check || []), commandKey(y.check || []));
-    assert.notEqual(commandKey(['x', '--check']), commandKey(['x', '--check', '--foo']));
-    assert.throws(() => commandKey([]));
-    const { mergeSnapshots } = require('../tools/build-node-typescript.js');
-    const t = new Map([['a', '1']]);
-    mergeSnapshots(t, new Map([['a', '1'], ['b', '2']]));
-    assert.deepEqual([...t], [['a', '1'], ['b', '2']]);
-    const conflict = new Map([['a', '1']]);
-    assert.throws(() => mergeSnapshots(conflict, new Map([['b', '2'], ['a', '3']])));
-    assert.deepEqual([...conflict], [['a', '1']]);
-    assert.throws(() => mergeSnapshots(new Map([['a', null]]), new Map([['a', '1']])));
-}
-/* the public-site references (developers/website/build-public-versions.cjs, registry entry public-versions)
- * carry no ?v= version query (owner rule 2026-12-16): a reference with one is what the check rejects, whatever
- * the working tree holds */
-function assertPublicVersionContracts() {
-    const versions = require('../website/build-public-versions.cjs');
-    const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
-    const entry = cfg.generators.find(g => g.id === 'public-versions');
-    assert(entry, 'public-versions is registered');
-    const pages = [...new Set([...Object.keys(versions.pages), ...versions.translationPages])].sort();
-    assert.deepEqual([...(entry.edits || [])].sort(), pages, 'public-versions edits = its pages and translation pages');
-    const page = 'index.html', asset = 'lib/lm-knowledge-assistant.js';
-    assert(versions.pages[page].includes(asset));
-    const plain = 'src="/' + asset + '"';
-    const fresh = versions.plainAssets(page, read(page)).text;
-    assert.equal(fresh.split(plain).length, 2, 'the home page loads the plain URL');
-    assert.equal(versions.plainAssets(page, fresh).text, fresh, 'a plain page is unchanged (the check passes)');
-    const queried = fresh.replace(plain, 'src="/' + asset + '?v=0123456789ab"');
-    assert.notEqual(queried, fresh);
-    assert.equal(versions.plainAssets(page, queried).text, fresh, 'a ?v= is removed (the check fails)');
-    assert.throws(() => versions.plainAssets(page, fresh.replace(plain, '')), /expected one reference/);
-    const freshI18n = versions.plainTranslationLoader(page, fresh);
-    assert.equal(freshI18n, fresh, 'the home page i18n loader is plain');
-    assert(!/data-bundle-versions/.test(freshI18n), 'no data-bundle-versions');
-    const tagged = freshI18n.replace(/(\/lib\/lm-i18n\.js)"/, '$1?v=0123456789ab" data-bundle-versions="site:0123456789ab"');
-    assert.notEqual(tagged, freshI18n);
-    assert.equal(versions.plainTranslationLoader(page, tagged), freshI18n, 'a translation runtime ?v= and data-bundle-versions are removed');
-    const bridge = versions.plainBridge(page, fresh);
-    assert.equal(bridge, fresh, 'the home page lm-theme-bridge.js is plain');
-    assert.equal(versions.plainBridge(page, fresh.replace(/(lm-theme-bridge\.js)"/, '$1?v=1"')), fresh, 'a bridge ?v= is removed');
-    for (const p of pages.concat(versions.bridgePages))
-        assert(!/(?:legendmod\.ml|jimboy3100\.github\.io)\/[^"'\s<>]*\?v=|\b(?:src|href|srcset)="(?![a-z]+:|\/\/)[^"]*\?v=/.test(read(p)), p + ' has no first-party ?v=');
-}
-/* The public catalog keeps discovery metadata bounded and safe, and does not
- * reuse corrupted cached declarations or website records. */
-function assertKnowledgeCatalogContracts() {
-    const a = require('../tools/build-typescript.js');
-    const p = require('../website/build-public-versions.cjs');
-    const ts = a.loadCompiler();
-    const html = '<title>Public Guide</title>\n<script>var fake="<h1>Hidden</h1>";</script>\n<form><h2>Hidden form</h2></form>\n<h1>Guide &amp; Settings</h1>\n<h2>Graphics options</h2>';
-    assert.deepEqual(a.catalogMetadata(ts, 'guide.html', html), { headingCount: 3, headings: [['Public Guide', 1], ['Guide & Settings', 4], ['Graphics options', 5]] });
-    const md = ['# First section', '\x60\x60\x60\x60', '~~~', '## Hidden example', '\x60\x60\x60\x60', '## Final section'].join('\n');
-    const metadata = a.catalogMetadata(ts, 'guide.md', md);
-    assert.deepEqual(metadata, { headingCount: 2, headings: [['First section', 1], ['Final section', 6]] });
-    const long = Array.from({ length: 260 }, (_, i) => 'function example' + i + '() {}').join('\n');
-    const symbols = a.catalogMetadata(ts, 'demo.ts', long);
-    assert.equal(symbols.symbolCount, 260);
-    assert.equal(symbols.symbols?.length, 256);
-    const headings = a.catalogMetadata(ts, 'guide.md', Array.from({ length: 60 }, (_, i) => '# Section ' + i).join('\n'));
-    assert.equal(headings.headingCount, 60);
-    assert.equal(headings.headings?.length, 48);
-    assert.deepEqual(a.catalogMetadata(ts, 'facts.json', '{"resources":[],"schemaFacts":{},"unknownKey":"not metadata"}'), { dataKeys: ['resources', 'schemaFacts'] });
-    const record = { paths: ['guide.md'], kind: 'documentation', extension: 'md', sha256: a.lfSha256(md),
-        bytes: Buffer.byteLength(md), lines: md.split('\n').length, ...metadata, metadataSha256: '' };
-    record.metadataSha256 = a.catalogMetadataHash(record);
-    assert(a.validCatalogMetadata(record));
-    assert(!a.validCatalogMetadata({ ...record, headingCount: 3 }));
-    assert(!a.validCatalogMetadata({ ...record, headings: [['Changed heading', 1], ['Final section', 6]] }));
-    const invalid = { ...record, headings: [['First section', 0], ['Final section', 6]] };
-    invalid.metadataSha256 = a.catalogMetadataHash(invalid);
-    assert(!a.validCatalogMetadata(invalid));
-    assert.equal(a.catalogExclusion('knowledge/repository-index.json', 'first-party-source', 'json'), 'self');
-    assert.equal(a.catalogExclusion('lib/example.ts', 'vendored', 'ts'), 'vendored');
-    assert.equal(a.catalogExclusion('LMexpress/modules/example.ts', 'first-party-source', 'ts'), null);
-    assert.equal(a.catalogExclusion('docs/../README.md', 'first-party-source', 'md'), 'unsafe-path');
-    assert.equal(a.catalogExclusion('examples/unknown.ts', 'unclassified', 'ts'), 'unreviewed');
-    const rows = [{ title: 'Legend Mod: Guide', body: 'Public help text.', scope: 'Legend Mod', url: 'https://www.legendmod.ml/', archival: false }];
-    const sha = a.lfSha256(html), source = { path: 'index.html', sha256: sha, recordCount: rows.length, recordsSha256: p.projectRecordsHash(rows) };
-    assert(p.reusableProjectRecords(source, rows, 'index.html', sha));
-    assert(!p.reusableProjectRecords(source, [], 'index.html', sha));
-    assert(!p.reusableProjectRecords(source, [{ ...rows[0], title: 'Altered title' }], 'index.html', sha));
-    assert(!p.reusableProjectRecords(source, [{ ...rows[0], archival: true }], 'index.html', sha));
-    const empty = { ...source, recordCount: 0, recordsSha256: p.projectRecordsHash([]) };
-    assert(p.reusableProjectRecords(empty, [], 'index.html', sha));
-}
-/* the failure modes of the classic builder's inline region composer, on pages in memory */
-function assertInlineCompositionContracts() {
-    const { inline } = inlineOwner;
-    const header = (src) => '// GENERATED by developers/tools/build-typescript.js from ' + src + '\n';
-    const r = (id, src, output = 'index.html', opening = '<script>') => ({
-        output, source: src + '.ts', scriptOutput: src + '.js',
-        start: '<!-- lm-' + id + ':start -->', end: '<!-- lm-' + id + ':end -->', opening
-    });
-    const a = r('a', 'lib/a'), b = r('b', 'lib/b');
-    const c = r('a', 'lib/a', 'other.html', '<script type="text/javascript" charset="utf-8" data-lm-mode="legacy">');
-    const js = { 'lib/a.js': header('lib/a.ts') + 'var a = 1;\n', 'lib/b.js': header('lib/b.ts') + 'var b = 2;' };
-    const products = [a, b].map(x => ({ source: x.source, output: x.scriptOutput, bytes: js[x.scriptOutput] }));
-    const block = (x, body = 'old', nl = '\n') => x.start + nl + x.opening + body + '</script>' + nl + x.end;
-    const composed = (x, nl) => x.start + nl + x.opening + nl + js[x.scriptOutput].replace(/\n/g, nl).trimEnd() + nl + '</script>' + nl + x.end;
-    for (const nl of ['\n', '\r\n']) {
-        const page = 'prefix' + nl + block(a, 'old', nl) + nl + 'keep this' + nl + block(b, 'old2', nl) + nl + 'suffix';
-        const out = inline.composeInlinePages([b, a], products, () => page);
-        assert.equal(out.length, 1);
-        const expected = 'prefix' + nl + composed(a, nl) + nl + 'keep this' + nl + composed(b, nl) + nl + 'suffix';
-        assert.equal(out[0].bytes, expected);
-        assert.equal(inline.composeInlinePages([a, b], products, () => out[0].bytes)[0].bytes, expected, 'idempotent');
-    }
-    const pages = { 'index.html': block(a) + '\n' + block(b), 'other.html': block(c) };
-    assert.deepEqual(inline.composeInlinePages([a, b, c], products, p => pages[p]).map(x => x.output), ['index.html', 'other.html']);
-    assert.deepEqual(inline.composeInlinePages([], products, () => { throw Error('no page read'); }), []);
-    for (const bad of ['', block(a) + block(a), block(a).replace(a.end, ''), block(a).replace(a.start, ''),
-        a.end + '\n' + a.start + '\n' + a.opening + '</script>',
-        block(a).replace('<script>', '<script async>'), block(a, 'x</SCRIPT >y'),
-        block(a).replace('</script>', '</script><div>bad</div><script></script>')])
-        assert.throws(() => inline.composeInlinePages([a], products, () => bad), 'malformed region: ' + JSON.stringify(bad));
-    assert.throws(() => inline.composeInlinePages([a, b], products, () => block(a, block(b))), /overlapping/);
-    for (const code of [header('lib/a.ts') + 'var a = "</SCRIPT >";', 'var a = 1;', header('lib/b.ts') + 'var a = 1;'])
-        assert.throws(() => inline.replaceInlineClassicRegion(block(a), a, code), 'unsafe or foreign body: ' + code);
-    assert.throws(() => inline.composeInlinePages([a], [], () => block(a)), /missing exact inline source/);
-    assert.throws(() => inline.composeInlinePages([a], [...products, products[0]], () => block(a)), /Duplicate classic output/);
-    assert.throws(() => inline.composeInlinePages([a], [{ ...products[0], source: 'wrong.ts' }], () => block(a)), /missing exact inline source/);
-    // HTML script-data tokenizer policy (#114 Z): '<!--' with a later '<script' makes the browser read the
-    // closing tag and the rest of the page as script text, although the JS itself is valid.
-    for (const ok of ['let a=1;', "let a='\\x3c!--';", "let a='<script>';", 'let a=1;\r\n', 'let a="\u{1F600}";'])
-        assert.doesNotThrow(() => inline.assertInlineScriptText(ok, 'test'), 'safe script text: ' + JSON.stringify(ok));
-    for (const bad of ["let a='<!--';", "let a='<!-- <script>';", "let a='</script>';", "let a='</ScRiPt >';",
-        'a\0b', 'a\rb', a.end])
-        assert.throws(() => inline.assertInlineScriptText(bad, 'test'), /unsafe/, 'unsafe script text: ' + JSON.stringify(bad));
-    assert.throws(() => inline.replaceInlineClassicRegion(block(a, "let a='<!--';"), a, js['lib/a.js']), /existing region/);
-    assert.throws(() => inline.replaceInlineClassicRegion(block(a), a, header('lib/a.ts') + "let a='<!-- <script>';"), /comment opener/);
-    assert.throws(() => inline.composeInlinePages([a], products, () => block(a, 'x\ry')), /bare CR/);
-    const both = block(a) + '\nGAP\n' + block(b);
-    assert.throws(() => inline.composeInlinePages([{ ...a, end: a.start }], products, () => both), /invalid region ownership/);
-    assert.throws(() => inline.composeInlinePages([{ ...a, start: '' }], products, () => both), /missing or duplicate region marker/);
-    assert.throws(() => inline.composeInlinePages([a, b], [products[0], { ...products[1], bytes: header('lib/b.ts') + "var x = '" + a.start + "';" }], () => both), /unsafe/);
-    assert(inline.INLINE_CLASSIC_REGIONS.length > 0);
-}
-/* The hash ledger on copies in a temporary directory (TS-03): the committed rows of a classic product, a mirror,
- * an inline region and a Node product hash as recorded there; one changed byte of a copied output is reported as
- * hand-edited, also through the stat cache; a CRLF copy is no change; the row text round-trips and each builder
- * replaces only its own rows. */
-function assertLedgerContracts() {
-    const api = require('../tools/build-typescript.js');
-    const rows = api.readLedger();
-    const pick = (test, what) => {
-        const r = rows.find(test);
-        if (!r)
-            throw new Error('no committed ledger row for ' + what);
-        return r;
-    };
-    const chosen = [
-        pick((r) => r.owner === 'native-typescript-classic' && r.output.endsWith('.user.js'), 'a classic userscript'),
-        pick((r) => r.owner === 'compatibility-mirrors', 'a compatibility mirror'),
-        pick((r) => r.region !== undefined, 'an inline region'),
-        pick((r) => r.builder === 'node', 'a Node product')
-    ];
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-ledger-'));
-    const abs = (rel) => path.join(root, rel);
-    const copy = (rel) => {
-        fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
-        fs.copyFileSync(path.join(ROOT, rel), abs(rel));
-    };
-    const states = (digest) => api.verifyLedger(chosen, digest).map((f) => f.state + ' ' + api.ledgerKey(f.row));
-    const flip = (rel, at) => {
-        const bytes = fs.readFileSync(abs(rel));
-        bytes[at] = bytes[at] === 0x20 ? 0x21 : 0x20;
-        fs.writeFileSync(abs(rel), bytes);
-    };
-    try {
-        for (const r of chosen) {
-            copy(r.source);
-            copy(r.output);
+async function verifyRemaining() {
+    const compared = new Map();
+    const groups = new Map();
+    const runnable = new Set();
+    for (const { owner: g } of runs) {
+        if (!g.check?.length || unsafe.includes(g))
+            continue;
+        const script = path.join(ROOT, g.check[0]);
+        if (!fs.existsSync(script) || (g.needs && !fs.existsSync(path.join(ROOT, g.needs)))) {
+            check(g.id + ': generator available', false, (fs.existsSync(script) ? g.needs + ' is missing' : g.check[0] + ' is missing') + ': ' + g.fix);
+            continue;
         }
-        assert.deepEqual(states(api.ledgerDigest(root)), [], 'the copies hash as the committed rows record');
-        const [product, mirror, region, node] = chosen;
-        /* one byte of a copied output, in its middle (after a userscript metadata block) */
-        const size = fs.statSync(abs(product.output)).size;
-        flip(product.output, Math.floor(size / 2));
-        assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(product)]);
-        const cache = factCache(null);
-        assert.deepEqual(states(cachedDigest(root, cache)), ['hand-edited ' + api.ledgerKey(product)], 'through the stat cache');
-        copy(product.output);
-        assert.deepEqual(states(cachedDigest(root, cache)), [], 'a restored output (new stat) is read again');
-        flip(mirror.output, fs.statSync(abs(mirror.output)).size - 2);
-        const changedSource = fs.readFileSync(abs(node.source), 'utf8') + '\n';
-        fs.writeFileSync(abs(node.source), changedSource);
-        assert.deepEqual(states(api.ledgerDigest(root)).sort(), ['hand-edited ' + api.ledgerKey(mirror), 'source-changed ' + api.ledgerKey(node)].sort());
-        copy(mirror.output);
-        copy(node.source);
-        /* a region: a byte of its script body is a hand edit, the page around it is not the ledger's */
-        const page = fs.readFileSync(abs(region.output), 'utf8');
-        const at = page.indexOf(region.region || '');
-        const body = page.indexOf('\n', page.indexOf('<script', at)) + 1;
-        fs.writeFileSync(abs(region.output), 'changed outside the region\n' + page);
-        assert.deepEqual(states(api.ledgerDigest(root)), [], 'the page outside the region');
-        fs.writeFileSync(abs(region.output), page.slice(0, body) + (page[body] === ' ' ? '!' : ' ') + page.slice(body + 1));
-        assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(region)]);
-        fs.writeFileSync(abs(region.output), page.replace(region.region || '', ''));
-        assert.deepEqual(states(api.ledgerDigest(root)).map((x) => x.split(' ')[0]), ['unreadable-region']);
-        copy(region.output);
-        /* LF-normalized: a CRLF working copy is no change; a missing output is reported */
-        fs.writeFileSync(abs(node.output), fs.readFileSync(abs(node.output), 'utf8').replace(/\r?\n/g, '\r\n'));
-        assert.deepEqual(states(api.ledgerDigest(root)), []);
-        fs.unlinkSync(abs(product.output));
-        assert.deepEqual(states(api.ledgerDigest(root)), ['missing-output ' + api.ledgerKey(product)]);
+        runnable.add(g);
+        /* Compare-only commands can run independently. Keep invocations of the
+         * same generator in one serial group: e.g. classic, source maps and
+         * repository knowledge share local compiler/knowledge caches. */
+        const group = groups.get(script) || new Map();
+        group.set(commandKey(g.check), [script, ...g.check.slice(1)]);
+        groups.set(script, group);
     }
-    finally {
-        fs.rmSync(root, { recursive: true, force: true });
+    const jobsAt = argv.indexOf('--jobs');
+    const requested = jobsAt === -1 ? Math.min(2, os.availableParallelism()) : Number(argv[jobsAt + 1]);
+    if (!Number.isInteger(requested) || requested < 1 || requested > 4)
+        throw Error('--jobs must be an integer from 1 to 4');
+    console.log('generated compare: ' + [...groups.values()].reduce((n, g) => n + g.size, 0) + ' unique command(s), up to ' + requested + ' workers');
+    await nodeRun.pool([...groups.values()], requested, async (group) => {
+        for (const [key, command] of group) {
+            const t = Date.now();
+            const r = await nodeRun.runNode(command, { cwd: ROOT, timeout: 120000 });
+            const said = ((r.stdout || '') + (r.stderr || '') + (r.error ? '\n' + r.error.message : '')).trim().split('\n').slice(-3).join(' / ');
+            compared.set(key, { status: r.error ? null : r.status, said, ms: Date.now() - t });
+        }
+    });
+    const reported = new Set();
+    for (const { owner: g, hit, reason } of runs) {
+        if (!g.check?.length || !runnable.has(g))
+            continue;
+        const key = commandKey(g.check), res = compared.get(key);
+        if (!res)
+            throw Error('Missing compare result: ' + g.id);
+        const reused = reported.has(key);
+        reported.add(key);
+        check(g.id + ': generated files equal what ' + g.check.join(' ') + ' writes (' + reason + ', ' + (reused ? 'reused ' : '') + res.ms + ' ms' +
+            (hit.length ? ', changed: ' + hit.slice(0, 3).join(', ') + (hit.length > 3 ? ', ...' : '') : '') + ')', res.status === 0, res.said + '\n       Do not edit generated files by hand: ' + g.fix);
     }
-    /* the text: one row per line, sorted, round trip; a builder replaces its own rows only */
-    const text = api.ledgerText(rows);
-    assert.equal(text, fs.readFileSync(path.join(ROOT, api.LEDGER), 'utf8').replace(/\r\n/g, '\n'), 'the committed ledger is in its written form');
-    assert.deepEqual(api.parseLedger(text), api.parseLedger(api.ledgerText([...rows].reverse())));
-    const classicRows = rows.filter((r) => r.builder === 'classic');
-    const merged = api.mergeLedger(rows, 'node', []);
-    assert.deepEqual(merged, classicRows, 'the Node builder drops only Node rows');
-    assert.throws(() => api.mergeLedger(rows, 'node', classicRows.slice(0, 1)), /Foreign ledger row/);
-    assert.throws(() => api.parseLedger(api.ledgerText([chosen[0], chosen[0]])), /duplicate row/);
-    assert.throws(() => api.parseLedger(api.ledgerText([{ ...chosen[0], outputSha256: 'x' }])), /invalid row/);
-    assert.throws(() => api.parseLedger('{"version":2,"rows":[]}'), /expected/);
-    assert.equal(api.lfSha256('a\r\nb\n'), api.lfSha256('a\nb\n'));
-}
-try {
-    assertLedgerContracts();
-    check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
-}
-catch (err) {
-    check('hash ledger contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-/* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */
-function assertPublicationContracts() {
-    const { publishSnapshot } = require('../tools/publish-snapshot.js');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-publish-'));
-    const abs = (rel) => path.join(root, rel);
-    const put = (rel, bytes) => fs.writeFileSync(abs(rel), bytes);
-    const get = (rel) => fs.readFileSync(abs(rel), 'utf8');
-    const hash = (rel) => crypto.createHash('sha256').update(fs.readFileSync(abs(rel))).digest('hex');
-    const snap = (...paths) => new Map(paths.map(rel => [abs(rel), fs.existsSync(abs(rel)) ? hash(rel) : null]));
-    const tmp = (rel) => rel + '.lm-ts-tmp-' + process.pid;
-    const product = (output, bytes) => ({ output, bytes });
-    const quiet = console.log;
-    console.log = () => undefined;
-    try {
-        put('source.ts', 'old source');
-        put('a.js', 'old');
-        put('b.js', 'same');
-        assert.equal(publishSnapshot(root, [product('a.js', 'new'), product('b.js', 'same'), product('c.js', 'created')], snap('source.ts', 'a.js', 'b.js', 'c.js')), 2);
-        assert.equal(get('a.js'), 'new');
-        assert.equal(get('c.js'), 'created');
-        assert.equal(publishSnapshot(root, [product('a.js', 'new')], snap('a.js')), 0);
-        const before = snap('source.ts', 'a.js');
-        put('source.ts', 'changed');
-        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], before), /Snapshot changed/);
-        assert.equal(get('a.js'), 'new');
-        assert(!fs.existsSync(abs(tmp('a.js'))));
-        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('source.ts')), /Missing output snapshot/);
-        assert.throws(() => publishSnapshot(root, [product('a.js', 'one'), product('A.js', 'two')], snap('a.js', 'A.js')), /Duplicate publication target/);
-        for (const rel of ['../outside.js', 'a\\b.js', 'C:bad.js', 'x/../a.js', 'NUL.js'])
-            assert.throws(() => publishSnapshot(root, [product(rel, 'bad')], snap('a.js')), /Unsafe publication path/);
-        put(tmp('a.js'), 'not our file');
-        assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('a.js')), /EEXIST/);
-        assert.equal(get(tmp('a.js')), 'not our file');
-        assert.equal(get('a.js'), 'new');
-    }
-    finally {
-        console.log = quiet;
-        fs.rmSync(root, { recursive: true, force: true });
-    }
-}
-try {
-    assertPublicationContracts();
-    check('shared publication snapshot contracts pass', true);
-}
-catch (err) {
-    check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-/* the fail-closed audit of the two browser compiler projects (#114 AB), on synthetic fixtures in a temporary
- * directory: effective (--showConfig) options, explicit against resolved roots, required declarations,
- * mandatory probes project */
-function assertBrowserConfigContracts() {
-    const tc = require('../tools/typecheck.js');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-tsconfig-'));
-    const dev = path.join(root, 'developers');
-    const put = (rel, text) => {
-        fs.mkdirSync(path.dirname(path.join(dev, rel)), { recursive: true });
-        fs.writeFileSync(path.join(dev, rel), text);
-    };
-    try {
-        for (const rel of ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'decl.d.cts'])
-            put(rel, 'declare var lmFixture: number;\n');
-        for (const rel of ['a.ts', 'b.mts', 'c.cts', 'd.tsx', 'tests/probes/p.ts'])
-            put(rel, 'export {};\n');
-        put('x.js', 'var x = 1;\n');
-        const app = path.join(dev, 'tsconfig.check.json'), probes = path.join(dev, 'tsconfig.probes.json');
-        const options = () => ({
-            target: 'es2020', lib: ['es2022', 'dom', 'dom.iterable'], types: [], noEmit: true, strict: true,
-            exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
-            noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
-            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
-            noImplicitAny: true, strictNullChecks: true, alwaysStrict: true, noPropertyAccessFromIndexSignature: true
-        });
-        const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
-        const config = (files, opts = options()) => ({ compilerOptions: opts, files });
-        const shown = (files, opts = options()) => ({ compilerOptions: opts, files: files.map(f => './' + f) });
-        const valid = (files, cfg = app, opts = options()) => tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root);
-        const rejects = (files, opts, re, cfg = app) => {
-            assert.throws(() => tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root), re, JSON.stringify(opts) + ' ' + files.join(','));
+    /* Opt-in Expanding Land local integration tools (#114 P, Q, R): pure helpers only, no server, socket or
+     * Chrome. The dated temp/ scripts they consolidate were retired on 2026-12-04 (Git history: ae53ecf83). */
+    function assertExpandingLandContracts() {
+        const fixture = require('./fixtures/expanding-land-fixture');
+        const browser = require('./lib/expanding-land-browser-runner');
+        assert.deepEqual(browser.scenario('base'), { tier: 1, limit: 75 });
+        assert.deepEqual(browser.scenario('dense'), { tier: 3, limit: 100 });
+        assert.deepEqual(browser.scenario('motion'), { tier: 3, limit: 100 });
+        assert.deepEqual(browser.scenario('combat'), { tier: 1, limit: 100 });
+        const spawn = '  double starting_size =\n      sqrt(starting_mass * 100.0);';
+        for (const mode of ['wire-combat', 'browser-combat']) {
+            assert.throws(() => fixture.fixtureSource(mode, 'missing'), /Unexpected source version/);
+            assert.throws(() => fixture.fixtureSource(mode, spawn + spawn), /Unexpected source version/);
+            assert.equal(fixture.fixtureSource(mode, spawn), fixture.fixtureSource(mode, spawn.replace(/\n/g, '\r\n')));
+        }
+        const good = { probe: { ok: true }, errors: [], offline: { on: true, nonLocalSockets: [] } };
+        assert.equal(browser.passed(0, good), true);
+        assert.equal(browser.passed(1, good), false);
+        assert.equal(browser.passed(null, good), false);
+        assert.equal(browser.passed(0, { ...good, errors: ['unexpected'] }), false);
+        assert.equal(browser.passed(0, { ...good, offline: { on: false, nonLocalSockets: [] } }), false);
+        assert.equal(browser.passed(0, { ...good, offline: { on: true, nonLocalSockets: ['unexpected'] } }), false);
+        assert.equal(browser.passed(0, null), false);
+        assert.equal(browser.passed(0, { ...good, probe: { ok: 'yes' } }), false);
+        // Wire oracle: hand-built packets, independent of the production parser and encoder.
+        const codec = require('./lib/expanding-land-wire-codec');
+        const wire = require('./lib/expanding-land-wire-runner');
+        const map = new Map([[1, { id: 1, x: 0, y: 0, size: 10, name: 'original' }]]);
+        const eaten = [];
+        const malformed = Buffer.from([16, 1, 0, 2, 0, 0, 0, 1, 0, 0, 0]); // EAT then missing record terminator
+        assert.throws(() => codec.world(malformed, map, eaten));
+        assert.equal(map.get(1)?.name, 'original');
+        assert.equal(eaten.length, 0);
+        assert.deepEqual(codec.unpack(Buffer.from([255, 9, 0, 0, 0, 0x14, 65, 1, 0])), Buffer.alloc(9, 65));
+        assert.throws(() => codec.unpack(Buffer.from([255, 5, 0, 0, 0, 0x10, 65, 0, 0])));
+        assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 62])), true);
+        assert.equal(codec.gameOver(Buffer.from([102, 8, 1, 18, 2, 8, 61])), false);
+        assert.throws(() => codec.gameOver(Buffer.from([102, 8, 1, 18, 1, 8, 62])));
+        assert.equal(wire.tierFor('combat', '3'), '1');
+        assert.equal(wire.tierFor('gameplay', '3'), '3');
+        // Native local probe (#114 Q): one scenario marker, inert unless the runner configured it and the page is
+        // the loopback HTTP origin, and never selected by run.js.
+        const probe = fs.readFileSync(path.join(ROOT, 'developers/tests/probes/expanding-land-local.js'), 'utf8');
+        assert.equal(probe.split('"__LM_LOCAL_SCENARIO__"').length, 2);
+        assert.equal(probe.split('ws://127.0.0.1:12345').length, 2);
+        const evaluate = (source, location) => {
+            // Only location exists in this realm: any game, window or timer access rejects the promise.
+            const ctx = vm.createContext({ location }, { microtaskMode: 'afterEvaluate' });
+            vm.runInContext('(' + source.trim().replace(/;\s*$/, '') + ').then(function (v) { result = JSON.stringify(v); });', ctx);
+            return typeof ctx.result === 'string' ? JSON.parse(ctx.result) : ctx.result;
         };
-        assert.equal(valid(appFiles), 1);
-        // the classic project adopted noPropertyAccessFromIndexSignature (ninth pass): off or missing fails
-        rejects(appFiles, { ...options(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/);
-        {
-            const o = options();
-            delete o['noPropertyAccessFromIndexSignature'];
-            rejects(appFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/);
+        const refused = { ok: false, error: 'Explicit loopback integration runner required' };
+        assert.deepEqual(evaluate(probe, { hostname: '127.0.0.1', protocol: 'http:' }), refused);
+        for (const mode of ['base', 'dense', 'motion', 'combat']) {
+            const prepared = browser.prepareNativeProbe(probe, mode, 40000);
+            assert(prepared.includes('const selection = "' + mode + '";') && prepared.includes('ws://127.0.0.1:40000') &&
+                !prepared.includes('__LM_LOCAL_SCENARIO__') && !prepared.includes('ws://127.0.0.1:12345'));
+            assert.deepEqual(evaluate(prepared, { hostname: 'www.legendmod.ml', protocol: 'http:' }), refused);
+            assert.deepEqual(evaluate(prepared, { hostname: '127.0.0.1', protocol: 'https:' }), refused);
         }
-        // the probes project keeps both stricter options it adopted (Phase 2 ratchet): dropping either fails
-        const probeOpts = () => ({ ...options(), noUncheckedIndexedAccess: true, noPropertyAccessFromIndexSignature: true });
-        const probeFiles = ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'];
-        assert.equal(valid(probeFiles, probes, probeOpts()), 1);
-        for (const key of ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature']) {
-            rejects(probeFiles, { ...probeOpts(), [key]: false }, new RegExp('expected adopted ' + key + '=true'), probes);
-            {
-                const o = probeOpts();
-                delete o[key];
-                rejects(probeFiles, o, new RegExp('expected adopted ' + key + '=true'), probes);
+        assert.throws(() => browser.prepareNativeProbe(probe.replace('"__LM_LOCAL_SCENARIO__"', '"base"'), 'base', 40000), /scenario marker/);
+        assert.throws(() => browser.prepareNativeProbe(probe + '"__LM_LOCAL_SCENARIO__"', 'base', 40000), /scenario marker/);
+        assert.throws(() => browser.prepareNativeProbe(probe.replace('ws://127.0.0.1:12345', 'ws://127.0.0.1:1'), 'base', 40000), /loopback marker/);
+        assert.throws(() => browser.prepareNativeProbe(probe, 'base', 0), /Invalid loopback port/);
+        const runner = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+        assert(runner.includes("const explicitLocalProbe = 'expanding-land-local.js';") && runner.includes('f !== explicitLocalProbe &&'), 'run.js must leave expanding-land-local.js out of every probe selection');
+    }
+    try {
+        assertExpandingLandContracts();
+        check('Expanding Land opt-in tool contracts pass', true);
+    }
+    catch (err) {
+        check('Expanding Land opt-in tool contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    /* the plan, the command cache key and the Node snapshot merge on tiny synthetic registries */
+    function assertGeneratedPlanContracts() {
+        const g = (id, outputs, inputs = ['src/' + id + '.ts'], compare = ['builder.js', '--check']) => ({ id, outputs, inputs, check: compare, fix: 'fixture' });
+        const x = g('x', ['x.js']), y = g('y', ['y.js']);
+        const p = (gs, files, markedFiles = [], changedFiles = []) => planGeneratedChecks(gs, new Set(files), markedFiles, changedFiles, globMatcher);
+        assert.deepEqual(p([x, y], ['x.js', 'y.js']).checks, []);
+        assert.deepEqual(p([x, y], ['x.js', 'y.js'], [], ['src/x.ts']).checks.map(r => r.owner.id), ['x']);
+        assert.equal(p([x], ['x.js'], [], ['x.js']).checks[0].reason, 'changed');
+        assert.equal(p([x, y], ['x.js', 'y.js'], [], null).checks.length, 2);
+        const missing = p([x], []);
+        assert.equal(missing.checks[0].reason, 'missing');
+        assert.match(missing.errors[0], /missing output/);
+        assert.match(p([g('i18n', ['play.html'])], []).errors[0], /play.html/);
+        assert.match(p([g('i18n', ['languages/**'])], []).errors[0], /empty output pattern/);
+        assert.deepEqual(p([g('i18n', ['languages/**'])], ['languages/en.js']).errors, []);
+        assert.match(p([x], ['x.js', 'other.js'], ['other.js']).errors[0], /Unowned/);
+        assert.deepEqual(p([x], ['x.js'], ['x.js']).errors, []);
+        assert(p([x, g('y', ['x.js'])], ['x.js']).errors.some(e => e.includes('Conflicting')));
+        assert(p([x, g('y', ['x.js'])], []).errors.some(e => e.includes('Conflicting')));
+        assert(p([g('a', ['lib/**']), g('b', ['lib/x.js'])], ['lib/x.js']).errors.some(e => e.includes('Conflicting')));
+        const file = 'LMexpress/userscript-loader.js', a = g('i18n-extension', [file]), b = g('loader-shared', [file]);
+        assert.deepEqual(p([a, b], [file]).errors, []);
+        assert(p([a, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));
+        assert(p([a, b, g('bad', [file])], [file]).errors.some(e => e.includes('Conflicting')));
+        /* edits: partial rewrites of a page another generator (or nobody) owns */
+        const page = 'index.html', editor = { ...g('versions', ['v.css']), edits: [page] };
+        assert.deepEqual(p([g('home', [page]), editor], [page, 'v.css']).errors, []);
+        assert.deepEqual(p([g('home', [page]), editor, { ...g('icons', ['i.css']), edits: [page] }], [page, 'v.css', 'i.css']).errors, []);
+        assert.equal(p([g('home', [page]), editor], [page, 'v.css']).owners.get(page)?.join(), 'home');
+        assert.deepEqual(p([editor], [page, 'v.css'], [], [page]).checks.map(r => r.owner.id), ['versions']);
+        assert.match(p([editor], ['v.css']).errors[0], /missing output index.html/);
+        assert.equal(p([editor], ['v.css']).checks[0].reason, 'missing');
+        assert.match(p([{ ...editor, edits: ['pages/*.html'] }], ['v.css']).errors[0], /empty output pattern/);
+        assert.deepEqual(p([{ ...g('only-edits', []), edits: [page] }], [page]).errors, []);
+        assert(p([{ ...editor, edits: [page, page] }], [page, 'v.css']).errors.some(e => e.includes('Duplicate edit')));
+        assert(p([{ ...editor, edits: ['v.css'] }], ['v.css']).errors.some(e => e.includes('Duplicate edit')));
+        assert.match(p([g('x', ['x.js']), editor], ['x.js', page, 'v.css', 'marked.js'], ['marked.js']).errors[0], /Unowned/);
+        /* history "full": skipped in a shallow clone, run otherwise; a missing output still fails */
+        const history = { ...g('changelog', ['r.html']), history: 'full' };
+        const deep = planGeneratedChecks([history], new Set(['r.html']), [], null, globMatcher);
+        assert.deepEqual([deep.checks.map(r => r.owner.id), deep.skipped], [['changelog'], []]);
+        const shallowPlan = planGeneratedChecks([history], new Set(['r.html']), [], null, globMatcher, { shallow: true });
+        assert.deepEqual([shallowPlan.checks, shallowPlan.skipped.map(r => r.id), shallowPlan.errors], [[], ['changelog'], []]);
+        assert.match(planGeneratedChecks([history], new Set(), [], null, globMatcher, { shallow: true }).errors[0], /missing output/);
+        assert.equal(planGeneratedChecks([x], new Set(['x.js']), [], null, globMatcher, { shallow: true }).checks.length, 1);
+        assert(p([{ ...history, history: 'recent' }], ['r.html']).errors.some(e => e.includes('Unknown history')));
+        assert(p([x, x], ['x.js']).errors.some(e => e.includes('Duplicate generator')));
+        assert(p([g('x', [])], []).errors.some(e => e.includes('Empty outputs')));
+        assert(p([g('x', ['x.js', 'x.js'])], ['x.js']).errors.some(e => e.includes('Duplicate output')));
+        assert(p([g('x', ['x.js'], [], [])], ['x.js']).errors.some(e => e.includes('Missing compare')));
+        /* the test index (verify.js --check-docs, a region of tests/README.md): a new top-level test, added
+         * without node developers/tools/verify.js --write-docs, starts the check that then fails */
+        const index = cfg.generators.find(e => e.id === 'test-index');
+        assert(index && !index.outputs.length && (index.edits || []).join() === 'developers/tests/README.md', 'test-index edits only developers/tests/README.md');
+        for (const added of ['developers/tests/zzdummy.js', 'developers/tests/zzdummy.ts', 'developers/tests/zzdummy.test.cts'])
+            assert.deepEqual(p([index], ['developers/tests/README.md'], [], [added]).checks.map(r => r.owner.id), ['test-index'], added);
+        assert.deepEqual(p([index], ['developers/tests/README.md'], [], ['developers/tests/lib/zzdummy.ts']).checks, []);
+        assert.equal(commandKey(x.check || []), commandKey(y.check || []));
+        assert.notEqual(commandKey(['x', '--check']), commandKey(['x', '--check', '--foo']));
+        assert.throws(() => commandKey([]));
+        const { mergeSnapshots } = require('../tools/build-node-typescript.js');
+        const t = new Map([['a', '1']]);
+        mergeSnapshots(t, new Map([['a', '1'], ['b', '2']]));
+        assert.deepEqual([...t], [['a', '1'], ['b', '2']]);
+        const conflict = new Map([['a', '1']]);
+        assert.throws(() => mergeSnapshots(conflict, new Map([['b', '2'], ['a', '3']])));
+        assert.deepEqual([...conflict], [['a', '1']]);
+        assert.throws(() => mergeSnapshots(new Map([['a', null]]), new Map([['a', '1']])));
+    }
+    /* the public-site references (developers/website/build-public-versions.cjs, registry entry public-versions)
+     * carry no ?v= version query (owner rule 2026-12-16): a reference with one is what the check rejects, whatever
+     * the working tree holds */
+    function assertPublicVersionContracts() {
+        const versions = require('../website/build-public-versions.cjs');
+        const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\r\n/g, '\n');
+        const entry = cfg.generators.find(g => g.id === 'public-versions');
+        assert(entry, 'public-versions is registered');
+        const pages = [...new Set([...Object.keys(versions.pages), ...versions.translationPages])].sort();
+        assert.deepEqual([...(entry.edits || [])].sort(), pages, 'public-versions edits = its pages and translation pages');
+        const page = 'index.html', asset = 'lib/lm-knowledge-assistant.js';
+        assert(versions.pages[page].includes(asset));
+        const plain = 'src="/' + asset + '"';
+        const fresh = versions.plainAssets(page, read(page)).text;
+        assert.equal(fresh.split(plain).length, 2, 'the home page loads the plain URL');
+        assert.equal(versions.plainAssets(page, fresh).text, fresh, 'a plain page is unchanged (the check passes)');
+        const queried = fresh.replace(plain, 'src="/' + asset + '?v=0123456789ab"');
+        assert.notEqual(queried, fresh);
+        assert.equal(versions.plainAssets(page, queried).text, fresh, 'a ?v= is removed (the check fails)');
+        assert.throws(() => versions.plainAssets(page, fresh.replace(plain, '')), /expected one reference/);
+        const freshI18n = versions.plainTranslationLoader(page, fresh);
+        assert.equal(freshI18n, fresh, 'the home page i18n loader is plain');
+        assert(!/data-bundle-versions/.test(freshI18n), 'no data-bundle-versions');
+        const tagged = freshI18n.replace(/(\/lib\/lm-i18n\.js)"/, '$1?v=0123456789ab" data-bundle-versions="site:0123456789ab"');
+        assert.notEqual(tagged, freshI18n);
+        assert.equal(versions.plainTranslationLoader(page, tagged), freshI18n, 'a translation runtime ?v= and data-bundle-versions are removed');
+        const bridge = versions.plainBridge(page, fresh);
+        assert.equal(bridge, fresh, 'the home page lm-theme-bridge.js is plain');
+        assert.equal(versions.plainBridge(page, fresh.replace(/(lm-theme-bridge\.js)"/, '$1?v=1"')), fresh, 'a bridge ?v= is removed');
+        for (const p of pages.concat(versions.bridgePages))
+            assert(!/(?:legendmod\.ml|jimboy3100\.github\.io)\/[^"'\s<>]*\?v=|\b(?:src|href|srcset)="(?![a-z]+:|\/\/)[^"]*\?v=/.test(read(p)), p + ' has no first-party ?v=');
+    }
+    /* The public catalog keeps discovery metadata bounded and safe, and does not
+     * reuse corrupted cached declarations or website records. */
+    function assertKnowledgeCatalogContracts() {
+        const a = require('../tools/build-typescript.js');
+        const p = require('../website/build-public-versions.cjs');
+        const ts = a.loadCompiler();
+        const html = '<title>Public Guide</title>\n<script>var fake="<h1>Hidden</h1>";</script>\n<form><h2>Hidden form</h2></form>\n<h1>Guide &amp; Settings</h1>\n<h2>Graphics options</h2>';
+        assert.deepEqual(a.catalogMetadata(ts, 'guide.html', html), { headingCount: 3, headings: [['Public Guide', 1], ['Guide & Settings', 4], ['Graphics options', 5]] });
+        const md = ['# First section', '\x60\x60\x60\x60', '~~~', '## Hidden example', '\x60\x60\x60\x60', '## Final section'].join('\n');
+        const metadata = a.catalogMetadata(ts, 'guide.md', md);
+        assert.deepEqual(metadata, { headingCount: 2, headings: [['First section', 1], ['Final section', 6]] });
+        const long = Array.from({ length: 260 }, (_, i) => 'function example' + i + '() {}').join('\n');
+        const symbols = a.catalogMetadata(ts, 'demo.ts', long);
+        assert.equal(symbols.symbolCount, 260);
+        assert.equal(symbols.symbols?.length, 256);
+        const headings = a.catalogMetadata(ts, 'guide.md', Array.from({ length: 60 }, (_, i) => '# Section ' + i).join('\n'));
+        assert.equal(headings.headingCount, 60);
+        assert.equal(headings.headings?.length, 48);
+        assert.deepEqual(a.catalogMetadata(ts, 'facts.json', '{"resources":[],"schemaFacts":{},"unknownKey":"not metadata"}'), { dataKeys: ['resources', 'schemaFacts'] });
+        const record = { paths: ['guide.md'], kind: 'documentation', extension: 'md', sha256: a.lfSha256(md),
+            bytes: Buffer.byteLength(md), lines: md.split('\n').length, ...metadata, metadataSha256: '' };
+        record.metadataSha256 = a.catalogMetadataHash(record);
+        assert(a.validCatalogMetadata(record));
+        assert(!a.validCatalogMetadata({ ...record, headingCount: 3 }));
+        assert(!a.validCatalogMetadata({ ...record, headings: [['Changed heading', 1], ['Final section', 6]] }));
+        const invalid = { ...record, headings: [['First section', 0], ['Final section', 6]] };
+        invalid.metadataSha256 = a.catalogMetadataHash(invalid);
+        assert(!a.validCatalogMetadata(invalid));
+        assert.equal(a.catalogExclusion('knowledge/repository-index.json', 'first-party-source', 'json'), 'self');
+        assert.equal(a.catalogExclusion('lib/example.ts', 'vendored', 'ts'), 'vendored');
+        assert.equal(a.catalogExclusion('LMexpress/modules/example.ts', 'first-party-source', 'ts'), null);
+        assert.equal(a.catalogExclusion('docs/../README.md', 'first-party-source', 'md'), 'unsafe-path');
+        assert.equal(a.catalogExclusion('examples/unknown.ts', 'unclassified', 'ts'), 'unreviewed');
+        const rows = [{ title: 'Legend Mod: Guide', body: 'Public help text.', scope: 'Legend Mod', url: 'https://www.legendmod.ml/', archival: false }];
+        const sha = a.lfSha256(html), source = { path: 'index.html', sha256: sha, recordCount: rows.length, recordsSha256: p.projectRecordsHash(rows) };
+        assert(p.reusableProjectRecords(source, rows, 'index.html', sha));
+        assert(!p.reusableProjectRecords(source, [], 'index.html', sha));
+        assert(!p.reusableProjectRecords(source, [{ ...rows[0], title: 'Altered title' }], 'index.html', sha));
+        assert(!p.reusableProjectRecords(source, [{ ...rows[0], archival: true }], 'index.html', sha));
+        const empty = { ...source, recordCount: 0, recordsSha256: p.projectRecordsHash([]) };
+        assert(p.reusableProjectRecords(empty, [], 'index.html', sha));
+    }
+    /* the failure modes of the classic builder's inline region composer, on pages in memory */
+    function assertInlineCompositionContracts() {
+        const { inline } = inlineOwner;
+        const header = (src) => '// GENERATED by developers/tools/build-typescript.js from ' + src + '\n';
+        const r = (id, src, output = 'index.html', opening = '<script>') => ({
+            output, source: src + '.ts', scriptOutput: src + '.js',
+            start: '<!-- lm-' + id + ':start -->', end: '<!-- lm-' + id + ':end -->', opening
+        });
+        const a = r('a', 'lib/a'), b = r('b', 'lib/b');
+        const c = r('a', 'lib/a', 'other.html', '<script type="text/javascript" charset="utf-8" data-lm-mode="legacy">');
+        const js = { 'lib/a.js': header('lib/a.ts') + 'var a = 1;\n', 'lib/b.js': header('lib/b.ts') + 'var b = 2;' };
+        const products = [a, b].map(x => ({ source: x.source, output: x.scriptOutput, bytes: js[x.scriptOutput] }));
+        const block = (x, body = 'old', nl = '\n') => x.start + nl + x.opening + body + '</script>' + nl + x.end;
+        const composed = (x, nl) => x.start + nl + x.opening + nl + js[x.scriptOutput].replace(/\n/g, nl).trimEnd() + nl + '</script>' + nl + x.end;
+        for (const nl of ['\n', '\r\n']) {
+            const page = 'prefix' + nl + block(a, 'old', nl) + nl + 'keep this' + nl + block(b, 'old2', nl) + nl + 'suffix';
+            const out = inline.composeInlinePages([b, a], products, () => page);
+            assert.equal(out.length, 1);
+            const expected = 'prefix' + nl + composed(a, nl) + nl + 'keep this' + nl + composed(b, nl) + nl + 'suffix';
+            assert.equal(out[0].bytes, expected);
+            assert.equal(inline.composeInlinePages([a, b], products, () => out[0].bytes)[0].bytes, expected, 'idempotent');
+        }
+        const pages = { 'index.html': block(a) + '\n' + block(b), 'other.html': block(c) };
+        assert.deepEqual(inline.composeInlinePages([a, b, c], products, p => pages[p]).map(x => x.output), ['index.html', 'other.html']);
+        assert.deepEqual(inline.composeInlinePages([], products, () => { throw Error('no page read'); }), []);
+        for (const bad of ['', block(a) + block(a), block(a).replace(a.end, ''), block(a).replace(a.start, ''),
+            a.end + '\n' + a.start + '\n' + a.opening + '</script>',
+            block(a).replace('<script>', '<script async>'), block(a, 'x</SCRIPT >y'),
+            block(a).replace('</script>', '</script><div>bad</div><script></script>')])
+            assert.throws(() => inline.composeInlinePages([a], products, () => bad), 'malformed region: ' + JSON.stringify(bad));
+        assert.throws(() => inline.composeInlinePages([a, b], products, () => block(a, block(b))), /overlapping/);
+        for (const code of [header('lib/a.ts') + 'var a = "</SCRIPT >";', 'var a = 1;', header('lib/b.ts') + 'var a = 1;'])
+            assert.throws(() => inline.replaceInlineClassicRegion(block(a), a, code), 'unsafe or foreign body: ' + code);
+        assert.throws(() => inline.composeInlinePages([a], [], () => block(a)), /missing exact inline source/);
+        assert.throws(() => inline.composeInlinePages([a], [...products, products[0]], () => block(a)), /Duplicate classic output/);
+        assert.throws(() => inline.composeInlinePages([a], [{ ...products[0], source: 'wrong.ts' }], () => block(a)), /missing exact inline source/);
+        // HTML script-data tokenizer policy (#114 Z): '<!--' with a later '<script' makes the browser read the
+        // closing tag and the rest of the page as script text, although the JS itself is valid.
+        for (const ok of ['let a=1;', "let a='\\x3c!--';", "let a='<script>';", 'let a=1;\r\n', 'let a="\u{1F600}";'])
+            assert.doesNotThrow(() => inline.assertInlineScriptText(ok, 'test'), 'safe script text: ' + JSON.stringify(ok));
+        for (const bad of ["let a='<!--';", "let a='<!-- <script>';", "let a='</script>';", "let a='</ScRiPt >';",
+            'a\0b', 'a\rb', a.end])
+            assert.throws(() => inline.assertInlineScriptText(bad, 'test'), /unsafe/, 'unsafe script text: ' + JSON.stringify(bad));
+        assert.throws(() => inline.replaceInlineClassicRegion(block(a, "let a='<!--';"), a, js['lib/a.js']), /existing region/);
+        assert.throws(() => inline.replaceInlineClassicRegion(block(a), a, header('lib/a.ts') + "let a='<!-- <script>';"), /comment opener/);
+        assert.throws(() => inline.composeInlinePages([a], products, () => block(a, 'x\ry')), /bare CR/);
+        const both = block(a) + '\nGAP\n' + block(b);
+        assert.throws(() => inline.composeInlinePages([{ ...a, end: a.start }], products, () => both), /invalid region ownership/);
+        assert.throws(() => inline.composeInlinePages([{ ...a, start: '' }], products, () => both), /missing or duplicate region marker/);
+        assert.throws(() => inline.composeInlinePages([a, b], [products[0], { ...products[1], bytes: header('lib/b.ts') + "var x = '" + a.start + "';" }], () => both), /unsafe/);
+        assert(inline.INLINE_CLASSIC_REGIONS.length > 0);
+    }
+    /* The hash ledger on copies in a temporary directory (TS-03): the committed rows of a classic product, a mirror,
+     * an inline region and a Node product hash as recorded there; one changed byte of a copied output is reported as
+     * hand-edited, also through the stat cache; a CRLF copy is no change; the row text round-trips and each builder
+     * replaces only its own rows. */
+    function assertLedgerContracts() {
+        const api = require('../tools/build-typescript.js');
+        const rows = api.readLedger();
+        const pick = (test, what) => {
+            const r = rows.find(test);
+            if (!r)
+                throw new Error('no committed ledger row for ' + what);
+            return r;
+        };
+        const chosen = [
+            pick((r) => r.owner === 'native-typescript-classic' && r.output.endsWith('.user.js'), 'a classic userscript'),
+            pick((r) => r.owner === 'compatibility-mirrors', 'a compatibility mirror'),
+            pick((r) => r.region !== undefined, 'an inline region'),
+            pick((r) => r.builder === 'node', 'a Node product')
+        ];
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-ledger-'));
+        const abs = (rel) => path.join(root, rel);
+        const copy = (rel) => {
+            fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
+            fs.copyFileSync(path.join(ROOT, rel), abs(rel));
+        };
+        const states = (digest) => api.verifyLedger(chosen, digest).map((f) => f.state + ' ' + api.ledgerKey(f.row));
+        const flip = (rel, at) => {
+            const bytes = fs.readFileSync(abs(rel));
+            bytes[at] = bytes[at] === 0x20 ? 0x21 : 0x20;
+            fs.writeFileSync(abs(rel), bytes);
+        };
+        try {
+            for (const r of chosen) {
+                copy(r.source);
+                copy(r.output);
             }
+            assert.deepEqual(states(api.ledgerDigest(root)), [], 'the copies hash as the committed rows record');
+            const [product, mirror, region, node] = chosen;
+            /* one byte of a copied output, in its middle (after a userscript metadata block) */
+            const size = fs.statSync(abs(product.output)).size;
+            flip(product.output, Math.floor(size / 2));
+            assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(product)]);
+            const cache = factCache(null);
+            assert.deepEqual(states(cachedDigest(root, cache)), ['hand-edited ' + api.ledgerKey(product)], 'through the stat cache');
+            copy(product.output);
+            assert.deepEqual(states(cachedDigest(root, cache)), [], 'a restored output (new stat) is read again');
+            flip(mirror.output, fs.statSync(abs(mirror.output)).size - 2);
+            const changedSource = fs.readFileSync(abs(node.source), 'utf8') + '\n';
+            fs.writeFileSync(abs(node.source), changedSource);
+            assert.deepEqual(states(api.ledgerDigest(root)).sort(), ['hand-edited ' + api.ledgerKey(mirror), 'source-changed ' + api.ledgerKey(node)].sort());
+            copy(mirror.output);
+            copy(node.source);
+            /* a region: a byte of its script body is a hand edit, the page around it is not the ledger's */
+            const page = fs.readFileSync(abs(region.output), 'utf8');
+            const at = page.indexOf(region.region || '');
+            const body = page.indexOf('\n', page.indexOf('<script', at)) + 1;
+            fs.writeFileSync(abs(region.output), 'changed outside the region\n' + page);
+            assert.deepEqual(states(api.ledgerDigest(root)), [], 'the page outside the region');
+            fs.writeFileSync(abs(region.output), page.slice(0, body) + (page[body] === ' ' ? '!' : ' ') + page.slice(body + 1));
+            assert.deepEqual(states(api.ledgerDigest(root)), ['hand-edited ' + api.ledgerKey(region)]);
+            fs.writeFileSync(abs(region.output), page.replace(region.region || '', ''));
+            assert.deepEqual(states(api.ledgerDigest(root)).map((x) => x.split(' ')[0]), ['unreadable-region']);
+            copy(region.output);
+            /* LF-normalized: a CRLF working copy is no change; a missing output is reported */
+            fs.writeFileSync(abs(node.output), fs.readFileSync(abs(node.output), 'utf8').replace(/\r?\n/g, '\r\n'));
+            assert.deepEqual(states(api.ledgerDigest(root)), []);
+            fs.unlinkSync(abs(product.output));
+            assert.deepEqual(states(api.ledgerDigest(root)), ['missing-output ' + api.ledgerKey(product)]);
         }
-        assert.equal(valid([...appFiles, 'b.mts', 'c.cts', 'd.tsx', 'decl.d.cts']), 4, 'implementation roots only');
-        const flip = (key, value) => ({ ...options(), [key]: value });
-        const without = (key) => { const o = options(); delete o[key]; return o; };
-        for (const key of ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride', 'noFallthroughCasesInSwitch',
-            'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters']) {
-            rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
-            rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
+        finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
-        for (const key of ['allowJs', 'checkJs', 'allowUnreachableCode', 'allowUnusedLabels'])
-            rejects(appFiles, flip(key, true), new RegExp('expected ' + key + '=false'));
-        // unset is tsc's default: unreachable code and unused labels only as editor hints, not errors
-        for (const key of ['allowUnreachableCode', 'allowUnusedLabels'])
-            rejects(appFiles, without(key), new RegExp('expected ' + key + '=false'));
-        // skipLibCheck may be on (the pixi.js declarations); typecheck.js checks LM's own .d.ts without it
-        assert.equal(valid(appFiles, app, flip('skipLibCheck', true)), 1);
-        for (const key of ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes', 'strictBindCallApply',
-            'strictPropertyInitialization', 'noImplicitThis', 'useUnknownInCatchVariables', 'alwaysStrict'])
-            rejects(appFiles, flip(key, false), new RegExp('weakened strict option ' + key));
-        for (const key of ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'])
-            rejects(appFiles, flip(key, true), /forbidden/);
-        rejects(appFiles, flip('target', 'es2022'), /unexpected compiler target/);
-        rejects(appFiles, flip('lib', ['es2022', 'dom']), /unexpected browser libraries/);
-        rejects(appFiles, flip('types', ['node']), /ambient package types/);
-        for (const [files, re] of [
-            [['a.ts'], /missing required declaration: types\/lm-globals\.d\.ts/],
-            [['types/lm-globals.d.ts'], /no implementation roots/],
-            [[], /empty files list/],
-            [[...appFiles, 'missing.ts'], /invalid compiler root/],
-            [[...appFiles, './a.ts'], /duplicate compiler root/],
-            [[...appFiles, 'x.js'], /non-native or absolute/],
-            [[...appFiles, path.join(dev, 'b.mts')], /non-native or absolute/],
-            [[...appFiles, '../../outside.ts'], /outside repository/]
-        ])
-            rejects(files, options(), re);
-        rejects([...appFiles, 'tests/probes/p.ts'], probeOpts(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
-        // a loader project keeps the stricter option it adopted (Phase 2 ratchet): dropping it fails
-        put('loader/env.d.ts', 'declare var lmFixture: number;\n');
-        put('loader/l.ts', 'export {};\n');
-        const loader = path.join(dev, 'tsconfig.loader-userscript.json'), loaderFiles = ['loader/env.d.ts', 'loader/l.ts'];
-        const loaderOpts = () => ({ ...options(), lib: ['es2020', 'dom'], noPropertyAccessFromIndexSignature: true });
-        assert.equal(valid(loaderFiles, loader, loaderOpts()), 1);
-        rejects(loaderFiles, { ...loaderOpts(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
-        {
-            const o = loaderOpts();
-            delete o['noPropertyAccessFromIndexSignature'];
-            rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
-        }
-        assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root), /effective roots differ/, 'include expansion');
-        assert.throws(() => tc.validateBrowserConfig(config(appFiles), { ...shown(appFiles), references: [{ path: 'x' }] }, app, root), /project references/);
-        // mandatory projects: a missing or non-file probes project fails, never skipped
-        put('tsconfig.check.json', '{}');
-        assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
-        fs.mkdirSync(probes);
-        assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
-        fs.rmdirSync(probes);
-        put('tsconfig.probes.json', '{}');
-        assert.deepEqual(tc.mandatoryBrowserProjects(app, probes), [app, probes]);
-        // the configuration read through the pinned compiler: an inherited strict override is caught
-        const { tsc, want } = tc.findTsc();
-        if (!tsc)
-            throw new Error('pinned TypeScript ' + want + ' required');
-        const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
-            strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
-            noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
-            allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
-            noPropertyAccessFromIndexSignature: true };
-        const writeApp = (cfg) => put('tsconfig.check.json', JSON.stringify(cfg));
-        writeApp({ compilerOptions, files: appFiles });
-        assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);
-        writeApp({ compilerOptions: { ...compilerOptions, noImplicitAny: false }, files: appFiles });
-        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option noImplicitAny/);
-        put('base.json', JSON.stringify({ compilerOptions: { strictNullChecks: false } }));
-        writeApp({ extends: './base.json', compilerOptions, files: appFiles });
-        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option strictNullChecks/, 'inherited override');
-        writeApp({ compilerOptions, files: appFiles, include: ['**/p.ts'] });
-        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /effective roots differ/, 'include expansion');
-        writeApp({ compilerOptions, files: appFiles });
-        assert.throws(() => tc.auditBrowserConfig({ cmd: process.execPath, pre: ['-e', 'process.exit(3)'] }, app, root), /configuration audit failed/);
-        put('tsconfig.check.json', '{ "files": [');
-        assert.throws(() => tc.auditBrowserConfig(tsc, app, root), SyntaxError);
-        writeApp({ compilerOptions, files: appFiles });
-        assert.equal(tc.auditBrowserConfig(tsc, app, root), 1, 'recovery');
+        /* the text: one row per line, sorted, round trip; a builder replaces its own rows only */
+        const text = api.ledgerText(rows);
+        assert.equal(text, fs.readFileSync(path.join(ROOT, api.LEDGER), 'utf8').replace(/\r\n/g, '\n'), 'the committed ledger is in its written form');
+        assert.deepEqual(api.parseLedger(text), api.parseLedger(api.ledgerText([...rows].reverse())));
+        const classicRows = rows.filter((r) => r.builder === 'classic');
+        const merged = api.mergeLedger(rows, 'node', []);
+        assert.deepEqual(merged, classicRows, 'the Node builder drops only Node rows');
+        assert.throws(() => api.mergeLedger(rows, 'node', classicRows.slice(0, 1)), /Foreign ledger row/);
+        assert.throws(() => api.parseLedger(api.ledgerText([chosen[0], chosen[0]])), /duplicate row/);
+        assert.throws(() => api.parseLedger(api.ledgerText([{ ...chosen[0], outputSha256: 'x' }])), /invalid row/);
+        assert.throws(() => api.parseLedger('{"version":2,"rows":[]}'), /expected/);
+        assert.equal(api.lfSha256('a\r\nb\n'), api.lfSha256('a\nb\n'));
     }
-    finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
-}
-/* the any-flow ratchet of typecheck.js (TS-06) on an in-memory program: what counts as a Window, Lm* any-index or
- * any-receiver access, a candidate adding window.__lmNoSuch.x fails naming its file, the baseline only falls */
-function assertAnyFlowContracts() {
-    const tc = require('../tools/typecheck.js');
-    const ts = tc.anyFlowCompiler();
-    const root = path.join(__dirname, '..', '..');
-    const decl = path.join(root, 'developers', 'types', '__anyflow-fixture.d.ts');
-    const file = path.join(root, 'LMexpress', '__anyflow-fixture.ts');
-    const rel = 'LMexpress/__anyflow-fixture.ts';
-    const declText = [
-        'interface Window { [key: string]: any; [index: number]: Window; known: number }',
-        'declare var window: Window;',
-        'interface LmConnection { [key: string]: any; socket: number }',
-        'interface LmCell { [key: string]: any; id: number }',
-        'interface LmProtoFields { [field: string]: any }',
-        'interface LmProtoMessage extends LmProtoFields { type: number }',
-        'interface Other { [key: string]: any }',
-        'declare var conn: LmConnection; declare var cell: LmCell | undefined; declare var msg: LmProtoMessage;',
-        "declare var other: Other; declare var loose: any; declare var key: string; declare var known: 'known';"
-    ].join('\n');
-    const body = [
-        'window.known; window[known]; window[0]; window.foo; window[key];', /* window: 2 */
-        'conn.socket; conn.bar; cell?.id; cell?.baz; msg.type; msg.field;', /* lmIndex: 3 */
-        'other.x; loose.a.b; window.foo.bar;' /* anyReceiver: 3 (a, b, bar); window: +1 */
-    ].join('\n');
-    const options = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, lib: ['lib.es5.d.ts'], types: [] };
-    const programOf = (text) => {
-        const host = ts.createCompilerHost(options);
-        const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
-        const mem = (f) => path.resolve(f) === decl ? declText : path.resolve(f) === file ? text : undefined;
-        host.getSourceFile = (f, lang, ...rest) => { const t = mem(f); return t !== undefined ? ts.createSourceFile(f, t, lang) : getSourceFile(f, lang, ...rest); };
-        host.fileExists = (f) => mem(f) !== undefined || fileExists(f);
-        host.readFile = (f) => mem(f) ?? readFile(f);
-        return ts.createProgram([decl, file], options, host);
-    };
-    const counted = tc.countAnyFlow(ts, programOf(body), [file]);
-    assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
-    assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
-    assert.deepEqual(counted.dynamic, [rel + ':1 window[key]'], 'the dynamic Window access (a key not a known string), by file and line');
-    const baseline = counted.files;
-    const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
-    assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises, [rel + ': window 4 > baseline 3', rel + ': anyReceiver 4 > baseline 3'], 'a new access fails, naming the file');
-    const fewer = { [rel]: { window: 1, lmIndex: 3, anyReceiver: 3 } };
-    const gone = { ...baseline, 'LMexpress/deleted.ts': { window: 5, lmIndex: 0, anyReceiver: 1 } };
-    assert.deepEqual(tc.compareAnyFlow(fewer, gone), { rises: [], falls: [rel + ': window 1 < baseline 3'], stale: ['LMexpress/deleted.ts'] });
-}
-/* the Window index contract of typecheck.js (WF-5b) on two throw-away configs: one without a Window, one with
- * Window's number index only; a string index (template literal keys too) fails naming its config and file */
-function assertWindowIndexContracts() {
-    const tc = require('../tools/typecheck.js');
-    const ts = tc.anyFlowCompiler();
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-test-'));
-    const put = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
-    const config = (name, files) => put(name, JSON.stringify({
-        compilerOptions: { lib: ['ES5'], types: [], noEmit: true, strict: true }, files
-    }));
     try {
-        put('a.ts', 'var lmA = 1;\n');
-        put('b.ts', 'window.known;\n');
-        const a = config('tsconfig.a.json', ['a.ts']);
-        const b = config('tsconfig.b.json', ['w.d.ts', 'b.ts']);
-        const win = 'interface Window { [index: number]: Window; known: number }\ndeclare var window: Window;\n';
-        put('w.d.ts', win);
-        assert.deepEqual(tc.windowIndexContract(ts, [a, b]), { problems: [], configs: 2 }, 'no string index (a number index is not one)');
-        put('w.d.ts', win + 'interface Window { [key: string]: unknown }\n');
-        const named = tc.windowIndexContract(ts, [a, b]).problems;
-        assert.equal(named.length, 1, named.join('\n'));
-        assert.match(named[0], /^window index contract: tsconfig\.b\.json: Window: \[key: string\]: unknown \(.*w\.d\.ts:3\)/);
-        put('w.d.ts', win + 'interface Window { [key: `lm${string}`]: number }\n');
-        assert.match(tc.windowIndexContract(ts, [b]).problems.join('\n'), /tsconfig\.b\.json: Window: \[key: `lm\$\{string\}`\]: number/);
-        assert.deepEqual(tc.windowIndexContract(ts, []).problems, ['window index contract: no developers/tsconfig*.json']);
+        assertLedgerContracts();
+        check('hash ledger contracts pass (one changed byte of a copied output is hand-edited, CRLF is no change)', true);
     }
-    finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+    catch (err) {
+        check('hash ledger contracts pass', false, err instanceof Error ? err.message : String(err));
     }
-}
-try {
-    assertWindowIndexContracts();
-    check('Window index contracts pass (no string index on Window or globalThis in any tsconfig; an injected one fails)', true);
-}
-catch (err) {
-    check('Window index contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertAnyFlowContracts();
-    check('any-flow counter contracts pass (Window / Lm* any index / any receiver, a rise names its file)', true);
-}
-catch (err) {
-    check('any-flow counter contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertBrowserConfigContracts();
-    check('browser compiler configuration audit contracts pass', true);
-}
-catch (err) {
-    check('browser compiler configuration audit contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertInlineCompositionContracts();
-    check('inline classic region composer contracts pass', true);
-}
-catch (err) {
-    check('inline classic region composer contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertPublicVersionContracts();
-    check('public-site references carry no ?v= (a ?v= fails)', true);
-}
-catch (err) {
-    check('public-site references carry no ?v= (a ?v= fails)', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertKnowledgeCatalogContracts();
-    check('public knowledge extraction, bounds and cache integrity contracts pass', true);
-}
-catch (err) {
-    check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    assertGeneratedPlanContracts();
-    check('generated plan, command key and snapshot merge contracts pass', true);
-}
-catch (err) {
-    check('generated plan, command key and snapshot merge contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-try {
-    const { mirrorText } = require('../tools/build-typescript.js');
-    const kept = '// ==UserScript== \n// @name Old \n// ==/UserScript== \n';
-    const canonical = '// ==UserScript==\n// @name New\n// ==/UserScript==\n// GENERATED by x\nrun();\n';
-    assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js' }, canonical), canonical);
-    assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, canonical), kept + '// GENERATED by x\nrun();\n');
-    assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: '// @name Old\n' }, canonical), /metadata/);
-    assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, 'run();\n'), /metadata/);
-    check('compatibility mirror metadata block contracts pass', true);
-}
-catch (err) {
-    check('compatibility mirror metadata block contracts pass', false, err instanceof Error ? err.message : String(err));
-}
-const hooksApi = require('../tools/hooks.js');
-/* Knowledge merges: every knowledge index that keeps our side in a merge is an output of fixtures/generated.json
- * (so this guard still compares it with its generator) and the repository index is rebuilt last. Then a throw-away
- * repository with this .gitattributes and the hooks' merge driver: a merge and a rebase of two branches that both
- * rewrite the indexes finish without a conflict and keep our side, while one source line changed on both branches
- * still stops the merge with a conflict on that source only. */
-function assertKnowledgeMergeContracts() {
-    const outputs = new Set(cfg.generators.flatMap((g) => g.outputs));
-    const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
-    for (const k of rebuilds)
-        assert.ok(outputs.has(k.output), k.output + ' is no output of developers/tests/fixtures/generated.json');
-    for (const k of rebuilds)
-        if (k.run)
-            assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
-    assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
-    /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
-       these commands at the real repository's index */
-    const env = {};
-    for (const [k, v] of Object.entries(process.env))
-        if (!/^GIT_/i.test(k))
-            env[k] = v;
-    const git = (...args) => cp.spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=generated', '-c', 'user.email=generated@localhost', ...args], { cwd: tmp, encoding: 'utf8', env });
-    const ok = (...args) => {
-        const r = git(...args);
-        assert.equal(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stdout + r.stderr);
-        return r.stdout.trim();
-    };
-    const put = (rel, text) => {
-        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
-        fs.writeFileSync(path.join(tmp, rel), text);
-    };
-    const read = (rel) => fs.readFileSync(path.join(tmp, rel), 'utf8');
-    const indexes = (side) => { for (const k of rebuilds)
-        put(k.output, '{"side":"' + side + '"}\n'); };
-    const commit = (message) => { ok('add', '-A'); ok('commit', '-q', '-m', message); };
-    const unmerged = () => ok('diff', '--name-only', '--diff-filter=U');
+    /* the shared publisher on a temporary directory: staging, snapshot revalidation, unsafe and duplicate targets */
+    function assertPublicationContracts() {
+        const { publishSnapshot } = require('../tools/publish-snapshot.js');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-publish-'));
+        const abs = (rel) => path.join(root, rel);
+        const put = (rel, bytes) => fs.writeFileSync(abs(rel), bytes);
+        const get = (rel) => fs.readFileSync(abs(rel), 'utf8');
+        const hash = (rel) => crypto.createHash('sha256').update(fs.readFileSync(abs(rel))).digest('hex');
+        const snap = (...paths) => new Map(paths.map(rel => [abs(rel), fs.existsSync(abs(rel)) ? hash(rel) : null]));
+        const tmp = (rel) => rel + '.lm-ts-tmp-' + process.pid;
+        const product = (output, bytes) => ({ output, bytes });
+        const quiet = console.log;
+        console.log = () => undefined;
+        try {
+            put('source.ts', 'old source');
+            put('a.js', 'old');
+            put('b.js', 'same');
+            assert.equal(publishSnapshot(root, [product('a.js', 'new'), product('b.js', 'same'), product('c.js', 'created')], snap('source.ts', 'a.js', 'b.js', 'c.js')), 2);
+            assert.equal(get('a.js'), 'new');
+            assert.equal(get('c.js'), 'created');
+            assert.equal(publishSnapshot(root, [product('a.js', 'new')], snap('a.js')), 0);
+            const before = snap('source.ts', 'a.js');
+            put('source.ts', 'changed');
+            assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], before), /Snapshot changed/);
+            assert.equal(get('a.js'), 'new');
+            assert(!fs.existsSync(abs(tmp('a.js'))));
+            assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('source.ts')), /Missing output snapshot/);
+            assert.throws(() => publishSnapshot(root, [product('a.js', 'one'), product('A.js', 'two')], snap('a.js', 'A.js')), /Duplicate publication target/);
+            for (const rel of ['../outside.js', 'a\\b.js', 'C:bad.js', 'x/../a.js', 'NUL.js'])
+                assert.throws(() => publishSnapshot(root, [product(rel, 'bad')], snap('a.js')), /Unsafe publication path/);
+            put(tmp('a.js'), 'not our file');
+            assert.throws(() => publishSnapshot(root, [product('a.js', 'other')], snap('a.js')), /EEXIST/);
+            assert.equal(get(tmp('a.js')), 'not our file');
+            assert.equal(get('a.js'), 'new');
+        }
+        finally {
+            console.log = quiet;
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
     try {
-        ok('init', '-q');
-        ok('config', 'core.autocrlf', 'false');
-        ok('config', 'core.hooksPath', path.join(tmp, 'no-hooks'));
-        ok('config', hooksApi.MERGE_DRIVER.key, hooksApi.MERGE_DRIVER.value);
-        fs.copyFileSync(path.join(ROOT, '.gitattributes'), path.join(tmp, '.gitattributes'));
-        indexes('base');
-        put('src/a.ts', 'a\n');
-        put('src/b.ts', 'b\n');
-        commit('base');
-        const main = ok('symbolic-ref', '--short', 'HEAD');
-        ok('checkout', '-q', '-b', 'other');
-        indexes('other');
-        put('src/b.ts', 'b2\n');
-        commit('other');
-        ok('checkout', '-q', main);
-        indexes('ours');
-        put('src/a.ts', 'a2\n');
-        commit('ours');
-        const merged = git('merge', '--no-edit', 'other');
-        assert.equal(merged.status, 0, 'merge of two index rewrites: ' + merged.stdout + merged.stderr);
-        assert.equal(unmerged(), '');
-        for (const k of rebuilds)
-            assert.equal(read(k.output), '{"side":"ours"}\n', k.output + ' keeps our side');
-        assert.deepEqual([read('src/a.ts'), read('src/b.ts')], ['a2\n', 'b2\n'], 'both source changes merged');
-        ok('checkout', '-q', '-b', 'topic');
-        indexes('topic');
-        put('src/c.ts', 'c\n');
-        commit('topic');
-        ok('checkout', '-q', main);
-        indexes('upstream');
-        put('src/d.ts', 'd\n');
-        commit('upstream');
-        const rebased = git('rebase', main, 'topic');
-        assert.equal(rebased.status, 0, 'rebase over an index rewrite: ' + rebased.stdout + rebased.stderr);
-        for (const k of rebuilds)
-            assert.equal(read(k.output), '{"side":"upstream"}\n', k.output + ' keeps the upstream side in a rebase');
-        assert.deepEqual([read('src/c.ts'), read('src/d.ts')], ['c\n', 'd\n'], 'both source changes rebased');
-        ok('checkout', '-q', 'other');
-        indexes('third');
-        put('src/a.ts', 'a3\n');
-        commit('source clash');
-        ok('checkout', '-q', main);
-        const clash = git('merge', '--no-edit', 'other');
-        assert.notEqual(clash.status, 0, 'one source line changed on both branches must still conflict');
-        assert.equal(unmerged(), 'src/a.ts', 'only the source conflicts');
-        ok('merge', '--abort');
+        assertPublicationContracts();
+        check('shared publication snapshot contracts pass', true);
     }
-    finally {
-        fs.rmSync(tmp, { recursive: true, force: true });
+    catch (err) {
+        check('shared publication snapshot contracts pass', false, err instanceof Error ? err.message : String(err));
     }
-}
-try {
-    assertKnowledgeMergeContracts();
-    check('knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts', true);
-}
-catch (err) {
-    check('knowledge indexes merge and rebase as ours and the hooks rebuild them', false, err instanceof Error ? err.message : String(err));
-}
-/* Line endings: every generated output, manifest source and output, Node output, compatibility mirror and
- * inline-region host page resolves eol=lf in .gitattributes (or is binary / -text), so a core.autocrlf
- * checkout keeps the LF bytes the builders compare against. */
-try {
-    const classicApi = require('../tools/build-typescript.js');
-    const nodeApi = require('../tools/build-node-typescript.js');
-    const lfPaths = new Set();
-    for (const g of cfg.generators) {
-        for (const p of g.outputs)
-            if (!/[*?]/.test(p))
-                lfPaths.add(p);
-        const matches = globMatcher(g.outputs.filter((p) => /[*?]/.test(p)));
+    /* the fail-closed audit of the two browser compiler projects (#114 AB), on synthetic fixtures in a temporary
+     * directory: effective (--showConfig) options, explicit against resolved roots, required declarations,
+     * mandatory probes project */
+    function assertBrowserConfigContracts() {
+        const tc = require('../tools/typecheck.js');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-tsconfig-'));
+        const dev = path.join(root, 'developers');
+        const put = (rel, text) => {
+            fs.mkdirSync(path.dirname(path.join(dev, rel)), { recursive: true });
+            fs.writeFileSync(path.join(dev, rel), text);
+        };
+        try {
+            for (const rel of ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'decl.d.cts'])
+                put(rel, 'declare var lmFixture: number;\n');
+            for (const rel of ['a.ts', 'b.mts', 'c.cts', 'd.tsx', 'tests/probes/p.ts'])
+                put(rel, 'export {};\n');
+            put('x.js', 'var x = 1;\n');
+            const app = path.join(dev, 'tsconfig.check.json'), probes = path.join(dev, 'tsconfig.probes.json');
+            const options = () => ({
+                target: 'es2020', lib: ['es2022', 'dom', 'dom.iterable'], types: [], noEmit: true, strict: true,
+                exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
+                noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
+                allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
+                noImplicitAny: true, strictNullChecks: true, alwaysStrict: true, noPropertyAccessFromIndexSignature: true
+            });
+            const appFiles = ['types/lm-globals.d.ts', 'a.ts'];
+            const config = (files, opts = options()) => ({ compilerOptions: opts, files });
+            const shown = (files, opts = options()) => ({ compilerOptions: opts, files: files.map(f => './' + f) });
+            const valid = (files, cfg = app, opts = options()) => tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root);
+            const rejects = (files, opts, re, cfg = app) => {
+                assert.throws(() => tc.validateBrowserConfig(config(files, opts), shown(files, opts), cfg, root), re, JSON.stringify(opts) + ' ' + files.join(','));
+            };
+            assert.equal(valid(appFiles), 1);
+            // the classic project adopted noPropertyAccessFromIndexSignature (ninth pass): off or missing fails
+            rejects(appFiles, { ...options(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/);
+            {
+                const o = options();
+                delete o['noPropertyAccessFromIndexSignature'];
+                rejects(appFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/);
+            }
+            // the probes project keeps both stricter options it adopted (Phase 2 ratchet): dropping either fails
+            const probeOpts = () => ({ ...options(), noUncheckedIndexedAccess: true, noPropertyAccessFromIndexSignature: true });
+            const probeFiles = ['types/lm-globals.d.ts', 'tests/probes/probes.d.ts', 'tests/probes/p.ts'];
+            assert.equal(valid(probeFiles, probes, probeOpts()), 1);
+            for (const key of ['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature']) {
+                rejects(probeFiles, { ...probeOpts(), [key]: false }, new RegExp('expected adopted ' + key + '=true'), probes);
+                {
+                    const o = probeOpts();
+                    delete o[key];
+                    rejects(probeFiles, o, new RegExp('expected adopted ' + key + '=true'), probes);
+                }
+            }
+            assert.equal(valid([...appFiles, 'b.mts', 'c.cts', 'd.tsx', 'decl.d.cts']), 4, 'implementation roots only');
+            const flip = (key, value) => ({ ...options(), [key]: value });
+            const without = (key) => { const o = options(); delete o[key]; return o; };
+            for (const key of ['strict', 'noEmit', 'noImplicitReturns', 'noImplicitOverride', 'noFallthroughCasesInSwitch',
+                'exactOptionalPropertyTypes', 'noUnusedLocals', 'noUnusedParameters']) {
+                rejects(appFiles, flip(key, false), new RegExp('expected ' + key + '=true'));
+                rejects(appFiles, without(key), new RegExp('expected ' + key + '=true'));
+            }
+            for (const key of ['allowJs', 'checkJs', 'allowUnreachableCode', 'allowUnusedLabels'])
+                rejects(appFiles, flip(key, true), new RegExp('expected ' + key + '=false'));
+            // unset is tsc's default: unreachable code and unused labels only as editor hints, not errors
+            for (const key of ['allowUnreachableCode', 'allowUnusedLabels'])
+                rejects(appFiles, without(key), new RegExp('expected ' + key + '=false'));
+            // skipLibCheck may be on (the pixi.js declarations); typecheck.js checks LM's own .d.ts without it
+            assert.equal(valid(appFiles, app, flip('skipLibCheck', true)), 1);
+            for (const key of ['noImplicitAny', 'strictNullChecks', 'strictFunctionTypes', 'strictBindCallApply',
+                'strictPropertyInitialization', 'noImplicitThis', 'useUnknownInCatchVariables', 'alwaysStrict'])
+                rejects(appFiles, flip(key, false), new RegExp('weakened strict option ' + key));
+            for (const key of ['noCheck', 'noResolve', 'noLib', 'skipDefaultLibCheck'])
+                rejects(appFiles, flip(key, true), /forbidden/);
+            rejects(appFiles, flip('target', 'es2022'), /unexpected compiler target/);
+            rejects(appFiles, flip('lib', ['es2022', 'dom']), /unexpected browser libraries/);
+            rejects(appFiles, flip('types', ['node']), /ambient package types/);
+            for (const [files, re] of [
+                [['a.ts'], /missing required declaration: types\/lm-globals\.d\.ts/],
+                [['types/lm-globals.d.ts'], /no implementation roots/],
+                [[], /empty files list/],
+                [[...appFiles, 'missing.ts'], /invalid compiler root/],
+                [[...appFiles, './a.ts'], /duplicate compiler root/],
+                [[...appFiles, 'x.js'], /non-native or absolute/],
+                [[...appFiles, path.join(dev, 'b.mts')], /non-native or absolute/],
+                [[...appFiles, '../../outside.ts'], /outside repository/]
+            ])
+                rejects(files, options(), re);
+            rejects([...appFiles, 'tests/probes/p.ts'], probeOpts(), /missing required declaration: tests\/probes\/probes\.d\.ts/, probes);
+            // a loader project keeps the stricter option it adopted (Phase 2 ratchet): dropping it fails
+            put('loader/env.d.ts', 'declare var lmFixture: number;\n');
+            put('loader/l.ts', 'export {};\n');
+            const loader = path.join(dev, 'tsconfig.loader-userscript.json'), loaderFiles = ['loader/env.d.ts', 'loader/l.ts'];
+            const loaderOpts = () => ({ ...options(), lib: ['es2020', 'dom'], noPropertyAccessFromIndexSignature: true });
+            assert.equal(valid(loaderFiles, loader, loaderOpts()), 1);
+            rejects(loaderFiles, { ...loaderOpts(), noPropertyAccessFromIndexSignature: false }, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
+            {
+                const o = loaderOpts();
+                delete o['noPropertyAccessFromIndexSignature'];
+                rejects(loaderFiles, o, /expected adopted noPropertyAccessFromIndexSignature=true/, loader);
+            }
+            assert.throws(() => tc.validateBrowserConfig(config(appFiles), shown([...appFiles, 'b.mts']), app, root), /effective roots differ/, 'include expansion');
+            assert.throws(() => tc.validateBrowserConfig(config(appFiles), { ...shown(appFiles), references: [{ path: 'x' }] }, app, root), /project references/);
+            // mandatory projects: a missing or non-file probes project fails, never skipped
+            put('tsconfig.check.json', '{}');
+            assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
+            fs.mkdirSync(probes);
+            assert.throws(() => tc.mandatoryBrowserProjects(app, probes), /not a file/);
+            fs.rmdirSync(probes);
+            put('tsconfig.probes.json', '{}');
+            assert.deepEqual(tc.mandatoryBrowserProjects(app, probes), [app, probes]);
+            // the configuration read through the pinned compiler: an inherited strict override is caught
+            const { tsc, want } = tc.findTsc();
+            if (!tsc)
+                throw new Error('pinned TypeScript ' + want + ' required');
+            const compilerOptions = { target: 'ES2020', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], noEmit: true,
+                strict: true, exactOptionalPropertyTypes: true, noImplicitReturns: true, noImplicitOverride: true,
+                noFallthroughCasesInSwitch: true, noUnusedLocals: true, noUnusedParameters: true, skipLibCheck: false,
+                allowJs: false, checkJs: false, allowUnreachableCode: false, allowUnusedLabels: false,
+                noPropertyAccessFromIndexSignature: true };
+            const writeApp = (cfg) => put('tsconfig.check.json', JSON.stringify(cfg));
+            writeApp({ compilerOptions, files: appFiles });
+            assert.equal(tc.auditBrowserConfig(tsc, app, root), 1);
+            writeApp({ compilerOptions: { ...compilerOptions, noImplicitAny: false }, files: appFiles });
+            assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option noImplicitAny/);
+            put('base.json', JSON.stringify({ compilerOptions: { strictNullChecks: false } }));
+            writeApp({ extends: './base.json', compilerOptions, files: appFiles });
+            assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /weakened strict option strictNullChecks/, 'inherited override');
+            writeApp({ compilerOptions, files: appFiles, include: ['**/p.ts'] });
+            assert.throws(() => tc.auditBrowserConfig(tsc, app, root), /effective roots differ/, 'include expansion');
+            writeApp({ compilerOptions, files: appFiles });
+            assert.throws(() => tc.auditBrowserConfig({ cmd: process.execPath, pre: ['-e', 'process.exit(3)'] }, app, root), /configuration audit failed/);
+            put('tsconfig.check.json', '{ "files": [');
+            assert.throws(() => tc.auditBrowserConfig(tsc, app, root), SyntaxError);
+            writeApp({ compilerOptions, files: appFiles });
+            assert.equal(tc.auditBrowserConfig(tsc, app, root), 1, 'recovery');
+        }
+        finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    }
+    /* the any-flow ratchet of typecheck.js (TS-06) on an in-memory program: what counts as a Window, Lm* any-index or
+     * any-receiver access, a candidate adding window.__lmNoSuch.x fails naming its file, the baseline only falls */
+    function assertAnyFlowContracts() {
+        const tc = require('../tools/typecheck.js');
+        const ts = tc.anyFlowCompiler();
+        const root = path.join(__dirname, '..', '..');
+        const decl = path.join(root, 'developers', 'types', '__anyflow-fixture.d.ts');
+        const file = path.join(root, 'LMexpress', '__anyflow-fixture.ts');
+        const rel = 'LMexpress/__anyflow-fixture.ts';
+        const declText = [
+            'interface Window { [key: string]: any; [index: number]: Window; known: number }',
+            'declare var window: Window;',
+            'interface LmConnection { [key: string]: any; socket: number }',
+            'interface LmCell { [key: string]: any; id: number }',
+            'interface LmProtoFields { [field: string]: any }',
+            'interface LmProtoMessage extends LmProtoFields { type: number }',
+            'interface Other { [key: string]: any }',
+            'declare var conn: LmConnection; declare var cell: LmCell | undefined; declare var msg: LmProtoMessage;',
+            "declare var other: Other; declare var loose: any; declare var key: string; declare var known: 'known';"
+        ].join('\n');
+        const body = [
+            'window.known; window[known]; window[0]; window.foo; window[key];', /* window: 2 */
+            'conn.socket; conn.bar; cell?.id; cell?.baz; msg.type; msg.field;', /* lmIndex: 3 */
+            'other.x; loose.a.b; window.foo.bar;' /* anyReceiver: 3 (a, b, bar); window: +1 */
+        ].join('\n');
+        const options = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, lib: ['lib.es5.d.ts'], types: [] };
+        const programOf = (text) => {
+            const host = ts.createCompilerHost(options);
+            const getSourceFile = host.getSourceFile.bind(host), fileExists = host.fileExists.bind(host), readFile = host.readFile.bind(host);
+            const mem = (f) => path.resolve(f) === decl ? declText : path.resolve(f) === file ? text : undefined;
+            host.getSourceFile = (f, lang, ...rest) => { const t = mem(f); return t !== undefined ? ts.createSourceFile(f, t, lang) : getSourceFile(f, lang, ...rest); };
+            host.fileExists = (f) => mem(f) !== undefined || fileExists(f);
+            host.readFile = (f) => mem(f) ?? readFile(f);
+            return ts.createProgram([decl, file], options, host);
+        };
+        const counted = tc.countAnyFlow(ts, programOf(body), [file]);
+        assert.deepEqual(counted.files, { [rel]: { window: 3, lmIndex: 3, anyReceiver: 3 } });
+        assert.deepEqual(counted.owners, { Window: 3, LmConnection: 1, LmCell: 1, LmProtoMessage: 1 });
+        assert.deepEqual(counted.dynamic, [rel + ':1 window[key]'], 'the dynamic Window access (a key not a known string), by file and line');
+        const baseline = counted.files;
+        const candidate = tc.countAnyFlow(ts, programOf(body + '\nwindow.__lmNoSuch.x;\n'), [file]).files;
+        assert.deepEqual(tc.compareAnyFlow(candidate, baseline).rises, [rel + ': window 4 > baseline 3', rel + ': anyReceiver 4 > baseline 3'], 'a new access fails, naming the file');
+        const fewer = { [rel]: { window: 1, lmIndex: 3, anyReceiver: 3 } };
+        const gone = { ...baseline, 'LMexpress/deleted.ts': { window: 5, lmIndex: 0, anyReceiver: 1 } };
+        assert.deepEqual(tc.compareAnyFlow(fewer, gone), { rises: [], falls: [rel + ': window 1 < baseline 3'], stale: ['LMexpress/deleted.ts'] });
+    }
+    /* the Window index contract of typecheck.js (WF-5b) on two throw-away configs: one without a Window, one with
+     * Window's number index only; a string index (template literal keys too) fails naming its config and file */
+    function assertWindowIndexContracts() {
+        const tc = require('../tools/typecheck.js');
+        const ts = tc.anyFlowCompiler();
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-window-index-test-'));
+        const put = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
+        const config = (name, files) => put(name, JSON.stringify({
+            compilerOptions: { lib: ['ES5'], types: [], noEmit: true, strict: true }, files
+        }));
+        try {
+            put('a.ts', 'var lmA = 1;\n');
+            put('b.ts', 'window.known;\n');
+            const a = config('tsconfig.a.json', ['a.ts']);
+            const b = config('tsconfig.b.json', ['w.d.ts', 'b.ts']);
+            const win = 'interface Window { [index: number]: Window; known: number }\ndeclare var window: Window;\n';
+            put('w.d.ts', win);
+            assert.deepEqual(tc.windowIndexContract(ts, [a, b]), { problems: [], configs: 2 }, 'no string index (a number index is not one)');
+            put('w.d.ts', win + 'interface Window { [key: string]: unknown }\n');
+            const named = tc.windowIndexContract(ts, [a, b]).problems;
+            assert.equal(named.length, 1, named.join('\n'));
+            assert.match(named[0], /^window index contract: tsconfig\.b\.json: Window: \[key: string\]: unknown \(.*w\.d\.ts:3\)/);
+            put('w.d.ts', win + 'interface Window { [key: `lm${string}`]: number }\n');
+            assert.match(tc.windowIndexContract(ts, [b]).problems.join('\n'), /tsconfig\.b\.json: Window: \[key: `lm\$\{string\}`\]: number/);
+            assert.deepEqual(tc.windowIndexContract(ts, []).problems, ['window index contract: no developers/tsconfig*.json']);
+        }
+        finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+    try {
+        assertWindowIndexContracts();
+        check('Window index contracts pass (no string index on Window or globalThis in any tsconfig; an injected one fails)', true);
+    }
+    catch (err) {
+        check('Window index contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertAnyFlowContracts();
+        check('any-flow counter contracts pass (Window / Lm* any index / any receiver, a rise names its file)', true);
+    }
+    catch (err) {
+        check('any-flow counter contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertBrowserConfigContracts();
+        check('browser compiler configuration audit contracts pass', true);
+    }
+    catch (err) {
+        check('browser compiler configuration audit contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertInlineCompositionContracts();
+        check('inline classic region composer contracts pass', true);
+    }
+    catch (err) {
+        check('inline classic region composer contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertPublicVersionContracts();
+        check('public-site references carry no ?v= (a ?v= fails)', true);
+    }
+    catch (err) {
+        check('public-site references carry no ?v= (a ?v= fails)', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertKnowledgeCatalogContracts();
+        check('public knowledge extraction, bounds and cache integrity contracts pass', true);
+    }
+    catch (err) {
+        check('public knowledge extraction, bounds and cache integrity contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        assertGeneratedPlanContracts();
+        check('generated plan, command key and snapshot merge contracts pass', true);
+    }
+    catch (err) {
+        check('generated plan, command key and snapshot merge contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    try {
+        const { mirrorText } = require('../tools/build-typescript.js');
+        const kept = '// ==UserScript== \n// @name Old \n// ==/UserScript== \n';
+        const canonical = '// ==UserScript==\n// @name New\n// ==/UserScript==\n// GENERATED by x\nrun();\n';
+        assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js' }, canonical), canonical);
+        assert.equal(mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, canonical), kept + '// GENERATED by x\nrun();\n');
+        assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: '// @name Old\n' }, canonical), /metadata/);
+        assert.throws(() => mirrorText({ from: 'a.user.js', to: 'b.user.js', header: kept }, 'run();\n'), /metadata/);
+        check('compatibility mirror metadata block contracts pass', true);
+    }
+    catch (err) {
+        check('compatibility mirror metadata block contracts pass', false, err instanceof Error ? err.message : String(err));
+    }
+    const hooksApi = require('../tools/hooks.js');
+    /* Knowledge merges: every knowledge index that keeps our side in a merge is an output of fixtures/generated.json
+     * (so this guard still compares it with its generator) and the repository index is rebuilt last. Then a throw-away
+     * repository with this .gitattributes and the hooks' merge driver: a merge and a rebase of two branches that both
+     * rewrite the indexes finish without a conflict and keep our side, while one source line changed on both branches
+     * still stops the merge with a conflict on that source only. */
+    function assertKnowledgeMergeContracts() {
+        const outputs = new Set(cfg.generators.flatMap((g) => g.outputs));
+        const rebuilds = hooksApi.KNOWLEDGE_REBUILDS;
+        for (const k of rebuilds)
+            assert.ok(outputs.has(k.output), k.output + ' is no output of developers/tests/fixtures/generated.json');
+        for (const k of rebuilds)
+            if (k.run)
+                assert.ok(fs.existsSync(path.join(ROOT, k.run[0] || '')), 'missing rebuild script: ' + k.run.join(' '));
+        assert.equal(rebuilds[rebuilds.length - 1]?.output, 'knowledge/repository-index.json', 'the repository index is rebuilt last');
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-knowledge-merge-'));
+        /* no GIT_* of the caller: run by the pre-commit hook, GIT_INDEX_FILE (and GIT_DIR in a worktree) would point
+           these commands at the real repository's index */
+        const env = {};
+        for (const [k, v] of Object.entries(process.env))
+            if (!/^GIT_/i.test(k))
+                env[k] = v;
+        const git = (...args) => cp.spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'user.name=generated', '-c', 'user.email=generated@localhost', ...args], { cwd: tmp, encoding: 'utf8', env });
+        const ok = (...args) => {
+            const r = git(...args);
+            assert.equal(r.status, 0, 'git ' + args.join(' ') + ': ' + r.stdout + r.stderr);
+            return r.stdout.trim();
+        };
+        const put = (rel, text) => {
+            fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+            fs.writeFileSync(path.join(tmp, rel), text);
+        };
+        const read = (rel) => fs.readFileSync(path.join(tmp, rel), 'utf8');
+        const indexes = (side) => { for (const k of rebuilds)
+            put(k.output, '{"side":"' + side + '"}\n'); };
+        const commit = (message) => { ok('add', '-A'); ok('commit', '-q', '-m', message); };
+        const unmerged = () => ok('diff', '--name-only', '--diff-filter=U');
+        try {
+            ok('init', '-q');
+            ok('config', 'core.autocrlf', 'false');
+            ok('config', 'core.hooksPath', path.join(tmp, 'no-hooks'));
+            ok('config', hooksApi.MERGE_DRIVER.key, hooksApi.MERGE_DRIVER.value);
+            fs.copyFileSync(path.join(ROOT, '.gitattributes'), path.join(tmp, '.gitattributes'));
+            indexes('base');
+            put('src/a.ts', 'a\n');
+            put('src/b.ts', 'b\n');
+            commit('base');
+            const main = ok('symbolic-ref', '--short', 'HEAD');
+            ok('checkout', '-q', '-b', 'other');
+            indexes('other');
+            put('src/b.ts', 'b2\n');
+            commit('other');
+            ok('checkout', '-q', main);
+            indexes('ours');
+            put('src/a.ts', 'a2\n');
+            commit('ours');
+            const merged = git('merge', '--no-edit', 'other');
+            assert.equal(merged.status, 0, 'merge of two index rewrites: ' + merged.stdout + merged.stderr);
+            assert.equal(unmerged(), '');
+            for (const k of rebuilds)
+                assert.equal(read(k.output), '{"side":"ours"}\n', k.output + ' keeps our side');
+            assert.deepEqual([read('src/a.ts'), read('src/b.ts')], ['a2\n', 'b2\n'], 'both source changes merged');
+            ok('checkout', '-q', '-b', 'topic');
+            indexes('topic');
+            put('src/c.ts', 'c\n');
+            commit('topic');
+            ok('checkout', '-q', main);
+            indexes('upstream');
+            put('src/d.ts', 'd\n');
+            commit('upstream');
+            const rebased = git('rebase', main, 'topic');
+            assert.equal(rebased.status, 0, 'rebase over an index rewrite: ' + rebased.stdout + rebased.stderr);
+            for (const k of rebuilds)
+                assert.equal(read(k.output), '{"side":"upstream"}\n', k.output + ' keeps the upstream side in a rebase');
+            assert.deepEqual([read('src/c.ts'), read('src/d.ts')], ['c\n', 'd\n'], 'both source changes rebased');
+            ok('checkout', '-q', 'other');
+            indexes('third');
+            put('src/a.ts', 'a3\n');
+            commit('source clash');
+            ok('checkout', '-q', main);
+            const clash = git('merge', '--no-edit', 'other');
+            assert.notEqual(clash.status, 0, 'one source line changed on both branches must still conflict');
+            assert.equal(unmerged(), 'src/a.ts', 'only the source conflicts');
+            ok('merge', '--abort');
+        }
+        finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
+    }
+    try {
+        assertKnowledgeMergeContracts();
+        check('knowledge indexes merge and rebase as ours and the hooks rebuild them; a source clash still conflicts', true);
+    }
+    catch (err) {
+        check('knowledge indexes merge and rebase as ours and the hooks rebuild them', false, err instanceof Error ? err.message : String(err));
+    }
+    /* Line endings: every generated output, manifest source and output, Node output, compatibility mirror and
+     * inline-region host page resolves eol=lf in .gitattributes (or is binary / -text), so a core.autocrlf
+     * checkout keeps the LF bytes the builders compare against. */
+    try {
+        const classicApi = require('../tools/build-typescript.js');
+        const nodeApi = require('../tools/build-node-typescript.js');
+        const lfPaths = new Set();
+        for (const g of cfg.generators) {
+            for (const p of g.outputs)
+                if (!/[*?]/.test(p))
+                    lfPaths.add(p);
+            const matches = globMatcher(g.outputs.filter((p) => /[*?]/.test(p)));
+            for (const p of present)
+                if (matches(p))
+                    lfPaths.add(p);
+        }
+        const manifestRows = classicEntries.length ? classicEntries.filter((e) => e.owner === nativeId) : classicApi.manifest();
+        for (const row of manifestRows) {
+            lfPaths.add(row.source);
+            lfPaths.add(row.output);
+        }
+        for (const proj of nodeApi.PROJECTS)
+            for (const rel of proj.sources) {
+                lfPaths.add(proj.outPrefix + rel);
+                lfPaths.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
+            }
+        for (const m of classicApi.compatibilityMirrorMappings())
+            lfPaths.add(m.to);
+        for (const r of classicApi.INLINE_CLASSIC_REGIONS)
+            lfPaths.add(r.output);
+        lfPaths.add(classicLedger.LEDGER);
+        const list = [...lfPaths].sort();
+        const r = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'eol', 'text', 'binary'], { cwd: ROOT, input: list.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
+        if (r.error || r.status !== 0)
+            throw new Error('git check-attr failed: ' + (r.error ? r.error.message : r.stderr));
+        const attrs = new Map();
+        const parts = r.stdout.split('\0');
+        for (let i = 0; i + 2 < parts.length; i += 3) {
+            const rec = attrs.get(parts[i]) || {};
+            rec[parts[i + 1]] = parts[i + 2];
+            attrs.set(parts[i], rec);
+        }
+        const offenders = list.filter((p) => {
+            const a = attrs.get(p) || {};
+            return !(a['eol'] === 'lf' || a['binary'] === 'set' || a['text'] === 'unset');
+        });
+        check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0, offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
+        /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole and the hash ledger
+         * resolve merge=ours (a merge keeps one side; the post-merge build writes them again from the merged
+         * .ts), and nothing else does: no source, page with generated regions, inventory or other generator output. */
+        const mergeOurs = new Set([classicLedger.LEDGER]);
+        for (const row of classicApi.manifest())
+            mergeOurs.add(row.output);
+        for (const m of classicApi.compatibilityMirrorMappings())
+            mergeOurs.add(m.to);
+        for (const proj of nodeApi.PROJECTS)
+            for (const rel of proj.sources)
+                mergeOurs.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
+        /* the core bundle files (developers/tools/build-core-bundle.js writes each whole; the post-merge build writes them again) */
         for (const p of present)
-            if (matches(p))
-                lfPaths.add(p);
+            if (p.startsWith('LMexpress/engine/bundle/'))
+                mergeOurs.add(p);
+        /* the knowledge indexes the post-merge / post-rewrite hook writes again (developers/tools/hooks.ts KNOWLEDGE_REBUILDS) */
+        for (const k of hooksApi.KNOWLEDGE_REBUILDS)
+            mergeOurs.add(k.output);
+        const mergeList = [...new Set([...present, ...mergeOurs])].sort();
+        const mr = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'merge'], { cwd: ROOT, input: mergeList.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
+        if (mr.error || mr.status !== 0)
+            throw new Error('git check-attr merge failed: ' + (mr.error ? mr.error.message : mr.stderr));
+        const mergeAttr = new Map();
+        const mparts = mr.stdout.split('\0');
+        for (let i = 0; i + 2 < mparts.length; i += 3)
+            mergeAttr.set(mparts[i], mparts[i + 2]);
+        const notOurs = [...mergeOurs].filter((p) => mergeAttr.get(p) !== 'ours').sort();
+        const strayOurs = mergeList.filter((p) => mergeAttr.get(p) === 'ours' && !mergeOurs.has(p));
+        check('generated outputs (' + mergeOurs.size + ') and nothing else resolve merge=ours', notOurs.length === 0 && strayOurs.length === 0, (notOurs.length ? 'without merge=ours: ' + notOurs.slice(0, 20).join(', ') + '\n       add "<output> merge=ours" to the generated-outputs block at the end of .gitattributes' : '') +
+            (strayOurs.length ? (notOurs.length ? '\n       ' : '') + 'merge=ours on a file no builder writes whole (a merge would drop the other side): ' + strayOurs.slice(0, 20).join(', ') : ''));
     }
-    const manifestRows = classicEntries.length ? classicEntries.filter((e) => e.owner === nativeId) : classicApi.manifest();
-    for (const row of manifestRows) {
-        lfPaths.add(row.source);
-        lfPaths.add(row.output);
+    catch (err) {
+        check('generated outputs, sources and region hosts resolve eol=lf', false, err instanceof Error ? err.message : String(err));
     }
-    for (const proj of nodeApi.PROJECTS)
-        for (const rel of proj.sources) {
-            lfPaths.add(proj.outPrefix + rel);
-            lfPaths.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
-        }
-    for (const m of classicApi.compatibilityMirrorMappings())
-        lfPaths.add(m.to);
-    for (const r of classicApi.INLINE_CLASSIC_REGIONS)
-        lfPaths.add(r.output);
-    lfPaths.add(classicLedger.LEDGER);
-    const list = [...lfPaths].sort();
-    const r = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'eol', 'text', 'binary'], { cwd: ROOT, input: list.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
-    if (r.error || r.status !== 0)
-        throw new Error('git check-attr failed: ' + (r.error ? r.error.message : r.stderr));
-    const attrs = new Map();
-    const parts = r.stdout.split('\0');
-    for (let i = 0; i + 2 < parts.length; i += 3) {
-        const rec = attrs.get(parts[i]) || {};
-        rec[parts[i + 1]] = parts[i + 2];
-        attrs.set(parts[i], rec);
-    }
-    const offenders = list.filter((p) => {
-        const a = attrs.get(p) || {};
-        return !(a['eol'] === 'lf' || a['binary'] === 'set' || a['text'] === 'unset');
-    });
-    check('generated outputs, sources and region hosts resolve eol=lf (' + list.length + ' paths)', offenders.length === 0, offenders.join('\n       ') + '\n       Add a "text eol=lf" rule to .gitattributes for each (binary files stay binary).');
-    /* Merges (BUILD-FAST): the outputs the TypeScript builders write whole and the hash ledger
-     * resolve merge=ours (a merge keeps one side; the post-merge build writes them again from the merged
-     * .ts), and nothing else does: no source, page with generated regions, inventory or other generator output. */
-    const mergeOurs = new Set([classicLedger.LEDGER]);
-    for (const row of classicApi.manifest())
-        mergeOurs.add(row.output);
-    for (const m of classicApi.compatibilityMirrorMappings())
-        mergeOurs.add(m.to);
-    for (const proj of nodeApi.PROJECTS)
-        for (const rel of proj.sources)
-            mergeOurs.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
-    /* the core bundle files (developers/tools/build-core-bundle.js writes each whole; the post-merge build writes them again) */
-    for (const p of present)
-        if (p.startsWith('LMexpress/engine/bundle/'))
-            mergeOurs.add(p);
-    /* the knowledge indexes the post-merge / post-rewrite hook writes again (developers/tools/hooks.ts KNOWLEDGE_REBUILDS) */
-    for (const k of hooksApi.KNOWLEDGE_REBUILDS)
-        mergeOurs.add(k.output);
-    const mergeList = [...new Set([...present, ...mergeOurs])].sort();
-    const mr = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'merge'], { cwd: ROOT, input: mergeList.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
-    if (mr.error || mr.status !== 0)
-        throw new Error('git check-attr merge failed: ' + (mr.error ? mr.error.message : mr.stderr));
-    const mergeAttr = new Map();
-    const mparts = mr.stdout.split('\0');
-    for (let i = 0; i + 2 < mparts.length; i += 3)
-        mergeAttr.set(mparts[i], mparts[i + 2]);
-    const notOurs = [...mergeOurs].filter((p) => mergeAttr.get(p) !== 'ours').sort();
-    const strayOurs = mergeList.filter((p) => mergeAttr.get(p) === 'ours' && !mergeOurs.has(p));
-    check('generated outputs (' + mergeOurs.size + ') and nothing else resolve merge=ours', notOurs.length === 0 && strayOurs.length === 0, (notOurs.length ? 'without merge=ours: ' + notOurs.slice(0, 20).join(', ') + '\n       add "<output> merge=ours" to the generated-outputs block at the end of .gitattributes' : '') +
-        (strayOurs.length ? (notOurs.length ? '\n       ' : '') + 'merge=ours on a file no builder writes whole (a merge would drop the other side): ' + strayOurs.slice(0, 20).join(', ') : ''));
+    console.log('(' + (Date.now() - t0) + ' ms)');
+    if (fail)
+        process.exit(1);
+    console.log('generated ok');
 }
-catch (err) {
-    check('generated outputs, sources and region hosts resolve eol=lf', false, err instanceof Error ? err.message : String(err));
-}
-console.log('(' + (Date.now() - t0) + ' ms)');
-if (fail)
-    process.exit(1);
-console.log('generated ok');
+void verifyRemaining().catch((err) => { console.error(err); process.exitCode = 1; });
