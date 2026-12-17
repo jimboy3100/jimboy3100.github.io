@@ -121,9 +121,9 @@ interface LmSyncMergeResult {
 interface LmSyncMergeCore {
     read(raw: unknown, fit: LmSyncValueCheck): LmSyncState | null;
     seed(values: Readonly<Record<string, string>>, fit: LmSyncValueCheck): LmSyncState | null;
-    edit(state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>, fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null;
+    edit(state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>, fit: LmSyncValueCheck, resolveLegacy?: readonly string[], force?: readonly string[]): LmSyncState | null;
     merge(local: LmSyncState, remote: LmSyncState, fit: LmSyncValueCheck): LmSyncMergeResult | null;
-    capture(state: LmSyncState | null, replica: string, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>, fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[], legacyMaterialized?: readonly string[]): LmSyncState | null;
+    capture(state: LmSyncState | null, replica: string, before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>, fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[], legacyMaterialized?: readonly string[], reset?: readonly string[]): LmSyncState | null;
 }
 interface LmStoreRules {
     readonly syncV2: LmSyncMergeCore;

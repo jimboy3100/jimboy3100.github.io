@@ -5396,6 +5396,58 @@ if (groups.on()) {
     const invalidScale = physical.getItem('lmStore');
     check('#301 scale refuses invalid values and unchanged saves are idempotent', scale.run("lmSyncV2SaveScale('0')") === false && scale.run("lmSyncV2SaveScale('null')") === false &&
         scale.run("lmSyncV2SaveScale('0.75')") === true && physical.getItem('lmStore') === invalidScale);
+    const resetOpen = () => {
+        const x = profileOpen();
+        x.w['location'] = { reload() { x.w['reloaded'] = true; } };
+        const src = _lmReadSource('LMexpress/engine/core/app/app-menu.js'), symbols = sourceAst.symbols(src, 'app-menu.js');
+        x.run("Object.assign(application,({" + symbols.symbol('_lmResetStoredSettings') + "," + symbols.symbol('restoreSettings') + "})); LM.settings.syncV2ResetStored=lmSyncV2ResetStored; LM.settings.syncNoteReset=()=>{throw Error('legacy stamp used')}; LM.settings.syncNoteThemeReset=LM.settings.syncNoteReset;");
+        return x;
+    };
+    const x = resetOpen();
+    x.set('customSkins', false);
+    x.set('settingsAutoSync', false);
+    x.save();
+    x.run("lmStore.setItem('lmPresetUndo','{}'); lmStore.setItem('lm-mobile-prefs','{}'); lmStore.flush()");
+    physical.setItem('dyinglight1load', 'old');
+    const beforeReset = x.snap(), resetBytes = physical.getItem('lmStore');
+    refuse = true;
+    x.run('application.restoreSettings()');
+    refuse = false;
+    check('#301 refused Restore Settings preserves document and retired flag without reload', !x.w['reloaded'] && physical.getItem('lmStore') === resetBytes && physical.getItem('dyinglight1load') === 'old');
+    x.run('application.restoreSettings()');
+    const resetGame = x.snap(), resetState = meta(resetGame);
+    check('#301 actual Restore Settings records reset markers atomically and preserves profile count, opt-out and unrelated owners', x.w['reloaded'] === true && J(settings(resetGame)) === J({ settingsAutoSync: false, profileNumber: 19 }) &&
+        resetGame.sections['lmPresetUndo'] === null && resetGame.sections['lm-mobile-prefs'] === null &&
+        physical.getItem('dyinglight1load') === null && resetState.rows['settings.customSkins']?.value === null &&
+        !!resetState.rows['settings.customSkins']?.stamp && resetState.rows['settings.fpsLimit']?.value === null &&
+        J(resetState.rows['profiles.visible']) === J(meta(beforeReset).rows['profiles.visible']) &&
+        J(resetState.rows['theme.mainColor']) === J(meta(beforeReset).rows['theme.mainColor']));
+    const newX = resetOpen();
+    newX.save();
+    const rebooted = newX.snap();
+    check('#301 default materialization after gameplay reset cannot restamp tombstones', settings(rebooted)['customSkins'] === true && J(meta(rebooted)) === J(resetState));
+    const repeat = resetOpen();
+    repeat.run('application.restoreSettings()');
+    const again = repeat.snap();
+    check('#301 repeated explicit restore records a newer decision even when already reset', repeat.w['reloaded'] === true && meta(again).rows['settings.customSkins']?.value === null &&
+        (meta(again).rows['settings.customSkins']?.stamp?.[0] || 0) > (resetState.rows['settings.customSkins']?.stamp?.[0] || 0));
+    const y = resetOpen();
+    y.run("lmThemeWrite('mainColor','#111111'); Settings.saveThemeSettings()");
+    physical.setItem('MAINBTBtn', 'retired');
+    const oldTheme = y.snap(), yBytes = physical.getItem('lmStore');
+    refuse = true;
+    y.run('Settings.restoreThemeSettings()');
+    refuse = false;
+    check('#301 refused Restore Theme leaves original theme, mirrors, metadata and flag unchanged', !y.w['reloaded'] && physical.getItem('lmStore') === yBytes && physical.getItem('MAINBTBtn') === 'retired');
+    y.run('Settings.restoreThemeSettings()');
+    const themeReset = y.snap();
+    check('#301 actual Restore Theme writes reset markers and retains independent HUD mirrors', y.w['reloaded'] === true && themeReset.sections['ogarioThemeSettings'] === null &&
+        physical.getItem('MAINBTBtn') === null && themeReset.sections['leadbtext'] === oldTheme.sections['leadbtext'] &&
+        meta(themeReset).rows['theme.mainColor']?.value === null && !!meta(themeReset).rows['theme.mainColor']?.stamp &&
+        J(meta(themeReset).rows['settings.customSkins']) === J(meta(oldTheme).rows['settings.customSkins']));
+    const z = resetOpen();
+    z.run('Settings.saveThemeSettings()');
+    check('#301 theme default reconstruction does not restamp reset markers', J(meta(z.snap())) === J(meta(themeReset)));
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');

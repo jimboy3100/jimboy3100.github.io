@@ -541,7 +541,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbMultiCursorTracking: { owner: 'helpers', consumers: ['render-2d-guides'] },
     spawnWaveEffect: { owner: 'helpers', consumers: ['render-el-map'] },
     fakeDetector: { owner: 'helpers', consumers: ['leaderboard'] },
-    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame'] },
+    settingsAutoSync: { owner: 'settings', consumers: ['settings-io', 'app-menu', 'settings-sync-frame', 'map-settings'] },
     legendRanking: { owner: 'legend-legacy', consumers: ['legend-legacy', 'analytics', 'app-menu', 'app-menu-build'] },
     errorReports: { owner: 'private-rooms', consumers: ['private-rooms', 'app-menu', 'app-menu-build'] },
     FBTracking: { owner: 'helpers', consumers: ['render-2d-pixi-removed', 'packet-dispatcher', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'leaderboard'] },
@@ -1726,7 +1726,7 @@ function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
     };
 }
 function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string, string | null>,
-    explicit: readonly string[], legacyMaterialized?: readonly string[]): boolean {
+    explicit: readonly string[], legacyMaterialized?: readonly string[], reset?: readonly string[]): boolean {
     var store = window.lmStore;
     if (!store || !window.lmStoreRules) return false;
     try {
@@ -1744,9 +1744,69 @@ function lmSyncV2CommitLocal(snap: LmSyncStorageSnapshot, updates: Record<string
             var bytes = window.crypto.getRandomValues(new Uint8Array(16));
             replica = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
         }
-        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit, legacyMaterialized);
+        var next = core.capture(prior, replica, before, after, policy.fit, policy.defaults, explicit, legacyMaterialized, reset);
         return !!next && store.syncV2Commit(snap, updates, { v: 2, replica: replica, state: next }, policy, true);
     } catch (e) { return false; }
+}
+/* #301: an explicit Restore is a reset even if no record exists yet.
+ * Record deletion decisions for every supported row; never infer a newer
+ * preference from defaults reconstructed on the next boot. */
+function lmSyncV2ResetStored(keys: readonly string[]): boolean {
+    var store = window.lmStore;
+    if (!store) return false;
+    var game = keys[0] === 'ogarioSettings', theme = keys[0] === 'ogarioThemeSettings';
+    var expected = game ? ['ogarioSettings','lmPresetUndo','dyinglight1load','lm-mobile-prefs'] :
+        ['ogarioThemeSettings','MAINBTBtn'];
+    if ((!game && !theme) || JSON.stringify(keys) !== JSON.stringify(expected)) return false;
+    var source: LmSyncStorageSnapshot | null = null, oldFlag: string | null = null, removed = false;
+    var flag = game ? 'dyinglight1load' : 'MAINBTBtn';
+    try {
+        source = store.syncV2Snapshot();
+        if (!source) return false;
+        var policy = lmSyncV2CompositePolicy(), owner = game ? lmSyncV2GameplayPolicy() : lmSyncV2ThemePolicy();
+        var rows = owner.project(source.sections);
+        if (!rows || !owner.defaults) return false;
+        var prefix = game ? 'settings.' : 'theme.';
+        var reset = new Set(Object.keys(owner.defaults).concat(Object.keys(rows)));
+        if (source.metadata !== null) {
+            var meta = JSON.parse(source.metadata) as LmSyncStorageMeta;
+            var state = window.lmStoreRules.syncV2.read(meta.state, policy.fit);
+            if (!state) return false;
+            for (var k of Object.keys(state.rows)) if (k.indexOf(prefix) === 0) reset.add(k);
+        }
+        var updates: Record<string, string | null> = Object.create(null);
+        if (game) {
+            var saved = JSON.parse(source.sections['ogarioSettings'] || '{}') as LmStoredSettings;
+            var keep: LmStoredSettings = {};
+            if (saved['settingsAutoSync'] === false || defaultmapsettings.settingsAutoSync === false) keep['settingsAutoSync'] = false;
+            var rawList = source.sections['ogarioPlayerProfiles'];
+            if (rawList != null) {
+                var list: unknown = JSON.parse(rawList);
+                if (!Array.isArray(list) || lmSettingValue('profileNumber', list.length) !== list.length) return false;
+                keep['profileNumber'] = list.length;
+            }
+            updates['ogarioSettings'] = Object.keys(keep).length ? JSON.stringify(keep) : null;
+            updates['lmPresetUndo'] = null;
+            updates['lm-mobile-prefs'] = null;
+        } else updates['ogarioThemeSettings'] = null;
+        /* The retired raw flag is outside lmStore. Remove it first; if the
+         * document refuses the reset, restore only while the original document
+         * state is still present and the flag has not been replaced. */
+        oldFlag = window.localStorage.getItem(flag);
+        if (oldFlag !== null) {
+            window.localStorage.removeItem(flag);
+            removed = true;
+            if (window.localStorage.getItem(flag) !== null) throw Error('Legacy reset flag refused');
+        }
+        if (lmSyncV2CommitLocal(source, updates, [], undefined, Array.from(reset).sort())) return true;
+    } catch (e) { }
+    if (removed && source && oldFlag !== null) try {
+        var now = store.syncV2Snapshot();
+        if (now && now.metadata === source.metadata &&
+            Object.keys(source.sections).every(k => now!.sections[k] === source!.sections[k]) &&
+            window.localStorage.getItem(flag) === null) window.localStorage.setItem(flag, oldFlag);
+    } catch (e) { }
+    return false;
 }
 /* #301: the gameplay save owner can commit its merged bag and its revisions together.
  * The v2 transport will install this adapter; the legacy protocol never calls it. */

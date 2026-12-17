@@ -183,8 +183,9 @@
     };
     /* Language stays in raw localStorage for pre-store boot and extension readers. */
     var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
+    var LM_SYNC_V2_RESET_LOCAL = ['lmPresetUndo', 'lm-mobile-prefs'];
     var LM_SYNC_V2_PROFILE_LOCAL = ['ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
-    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL);
+    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL, LM_SYNC_V2_RESET_LOCAL);
     class LmStoreDoc {
         constructor(docKey, area, specs, families) {
             /* the sections in the document: their text (json: JSON text, text: the string itself) */
@@ -678,7 +679,7 @@
                 var keys = Object.keys(updates), canonical = Object.create(null);
                 for (var k of keys) {
                     var v = updates[k];
-                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
+                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0 || LM_SYNC_V2_RESET_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
                         (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v))))
                         return false;
                     if (v !== null && this.rules[k] && !this.rules[k](this.spec(k).kind === 'json' ? JSON.parse(v) : v))
@@ -991,7 +992,7 @@
                     out.rows[k] = { stamp: null, value: values[k] };
                 return read(out, fit);
             };
-            var edit = function (state, replica, changes, fit, resolveLegacy) {
+            var edit = function (state, replica, changes, fit, resolveLegacy, force) {
                 try {
                     var out = read(state, fit);
                     if (!out || !idOk(replica) || !lmStoreRec(changes))
@@ -1004,7 +1005,7 @@
                         var v = changes[k], prev = out.rows[k];
                         if (!valOk(k, v, fit))
                             return null;
-                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0))
+                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0) && (!force || force.indexOf(k) < 0))
                             continue;
                         if (n >= maxClock)
                             return null;
@@ -1058,13 +1059,13 @@
             };
             /* Compare durable canonical rows, not a save's live snapshot.
              * Missing first-save provenance is legacy, not a new edit. */
-            var capture = function (state, replica, before, after, fit, defaults, explicit, legacyMaterialized) {
+            var capture = function (state, replica, before, after, fit, defaults, explicit, legacyMaterialized, reset) {
                 var old = seed(before, fit), next = seed(after, fit);
                 var out = state === null ? make() : read(state, fit);
                 if (!old || !next || !out || !idOk(replica))
                     return null;
                 var changes = Object.create(null);
-                var keys = Array.from(new Set(Object.keys(old.rows).concat(Object.keys(next.rows), Object.keys(out.rows)))).sort();
+                var keys = Array.from(new Set(Object.keys(old.rows).concat(Object.keys(next.rows), Object.keys(out.rows), Array.from(reset || [])))).sort();
                 if (keys.length > maxRows)
                     return null;
                 for (var k of keys) {
@@ -1079,6 +1080,14 @@
                     var chosen = !!explicit && explicit.indexOf(k) >= 0;
                     if (!known && prev && (state === null || bv !== def || chosen))
                         out.rows[k] = prev;
+                    if (reset && reset.indexOf(k) >= 0) {
+                        if (nv !== undefined && nv !== def)
+                            return null;
+                        if (!valOk(k, null, fit))
+                            return null;
+                        changes[k] = null;
+                        continue;
+                    }
                     if (bv === nv) {
                         if (chosen && nv !== undefined)
                             changes[k] = nv;
@@ -1102,7 +1111,7 @@
                     }
                     changes[k] = nv === undefined ? null : nv;
                 }
-                return edit(out, replica, changes, fit, explicit);
+                return edit(out, replica, changes, fit, explicit, reset);
             };
             return { read: read, seed: seed, edit: edit, merge: merge, capture: capture };
         })();

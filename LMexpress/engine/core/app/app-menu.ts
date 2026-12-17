@@ -739,6 +739,18 @@
          * @param {() => boolean | void} [removedHook] runs once the keys are removed, before the reload; false (or a
          * throw): its part of the reset was refused (#210 SET-R15), the removed keys come back and nothing reloads */
         _lmResetStoredSettings(keys: string[], removedHook?: () => boolean | void) {
+            var v2 = window.LM && window.LM.settings && window.LM.settings.syncV2ResetStored;
+            if (v2) {
+                var ok = false;
+                try { ok = v2(keys); } catch (e) { }
+                if (!ok) {
+                    try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
+                    return false;
+                }
+                window._lmSettingsReload = true;
+                window.location.reload();
+                return true;
+            }
             /** @type {Record<string, string | null>} */
             var backup: Record<string, string | null> = Object.create(null);
             /** @type {string[]} */

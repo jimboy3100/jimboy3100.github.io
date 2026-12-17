@@ -169,8 +169,9 @@
     };
     /* Language stays in raw localStorage for pre-store boot and extension readers. */
     var LM_SYNC_V2_HUD = ['minimapbckimg', 'leadbimg', 'teambimg', 'canvasbimg', 'leadbtext', 'teambtext'];
+    var LM_SYNC_V2_RESET_LOCAL = ['lmPresetUndo', 'lm-mobile-prefs'];
     var LM_SYNC_V2_PROFILE_LOCAL = ['ogarioPlayerProfilesExtra', 'ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots'];
-    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL);
+    var LM_SYNC_V2_SECTIONS = ['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys', 'ogarioHotkeysKnown', 'ogarioPlayerProfiles', 'ogarioCommands', 'scale_setting'].concat(LM_SYNC_V2_HUD, LM_SYNC_V2_PROFILE_LOCAL, LM_SYNC_V2_RESET_LOCAL);
     class LmStoreDoc implements LmStoreApi {
         private readonly docKey: string;
         private readonly area: () => Storage | null;
@@ -499,7 +500,7 @@
                 var keys = Object.keys(updates), canonical: Record<string, string | null> = Object.create(null);
                 for (var k of keys) {
                     var v = updates[k];
-                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
+                    if ((!local && (LM_SYNC_V2_HUD.indexOf(k) >= 0 || LM_SYNC_V2_PROFILE_LOCAL.indexOf(k) >= 0 || LM_SYNC_V2_RESET_LOCAL.indexOf(k) >= 0)) || LM_SYNC_V2_SECTIONS.indexOf(k) < 0 ||
                         (v !== null && (typeof v !== 'string' || v.length > LM_STORE_SECTION_MAX || !rules.usable(k, v)))) return false;
                     if (v !== null && this.rules[k] && !this.rules[k]!(this.spec(k)!.kind === 'json' ? JSON.parse(v) : v)) return false;
                     canonical[k] = v === null ? null : this.spec(k)!.kind === 'json' ? JSON.stringify(JSON.parse(v)) : v;
@@ -725,7 +726,7 @@
                 return read(out, fit);
             };
             var edit = function (state: LmSyncState, replica: string, changes: Readonly<Record<string, string | null>>,
-                fit: LmSyncValueCheck, resolveLegacy?: readonly string[]): LmSyncState | null {
+                fit: LmSyncValueCheck, resolveLegacy?: readonly string[], force?: readonly string[]): LmSyncState | null {
                 try {
                     var out = read(state, fit);
                     if (!out || !idOk(replica) || !lmStoreRec(changes)) return null;
@@ -734,7 +735,7 @@
                     for (var k of Object.keys(changes).sort()) {
                         var v = changes[k]!, prev = out.rows[k];
                         if (!valOk(k, v, fit)) return null;
-                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0)) continue;
+                        if (prev && prev.value === v && (prev.stamp || !resolveLegacy || resolveLegacy.indexOf(k) < 0) && (!force || force.indexOf(k) < 0)) continue;
                         if (n >= maxClock) return null;
                         out.rows[k] = { stamp: [++n, replica], value: v };
                     }
@@ -772,12 +773,12 @@
              * Missing first-save provenance is legacy, not a new edit. */
             var capture = function (state: LmSyncState | null, replica: string,
                 before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>,
-                fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[], legacyMaterialized?: readonly string[]): LmSyncState | null {
+                fit: LmSyncValueCheck, defaults?: Readonly<Record<string, string>>, explicit?: readonly string[], legacyMaterialized?: readonly string[], reset?: readonly string[]): LmSyncState | null {
                 var old = seed(before, fit), next = seed(after, fit);
                 var out = state === null ? make() : read(state, fit);
                 if (!old || !next || !out || !idOk(replica)) return null;
                 var changes: Record<string, string | null> = Object.create(null);
-                var keys = Array.from(new Set(Object.keys(old.rows).concat(Object.keys(next.rows), Object.keys(out.rows)))).sort();
+                var keys = Array.from(new Set(Object.keys(old.rows).concat(Object.keys(next.rows), Object.keys(out.rows), Array.from(reset || [])))).sort();
                 if (keys.length > maxRows) return null;
                 for (var k of keys) {
                     var prev = old.rows[k], now = next.rows[k], known = out.rows[k];
@@ -789,6 +790,12 @@
                         !(known.value === null && (bv === undefined || bv === def))) return null;
                     var chosen = !!explicit && explicit.indexOf(k) >= 0;
                     if (!known && prev && (state === null || bv !== def || chosen)) out.rows[k] = prev;
+                    if (reset && reset.indexOf(k) >= 0) {
+                        if (nv !== undefined && nv !== def) return null;
+                        if (!valOk(k, null, fit)) return null;
+                        changes[k] = null;
+                        continue;
+                    }
                     if (bv === nv) {
                         if (chosen && nv !== undefined) changes[k] = nv;
                         continue;
@@ -802,7 +809,7 @@
                     }
                     changes[k] = nv === undefined ? null : nv;
                 }
-                return edit(out, replica, changes, fit, explicit);
+                return edit(out, replica, changes, fit, explicit, reset);
             };
             return { read: read, seed: seed, edit: edit, merge: merge, capture: capture };
         })();

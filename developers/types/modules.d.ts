@@ -1015,6 +1015,7 @@ interface LmSettingsModule {
     clearHistory?: () => boolean;
     initAutoSync?: () => void;
     syncPushNow?: (immediate?: boolean) => void;
+    syncV2ResetStored?: (keys: readonly string[]) => boolean;
     syncV2SaveProfilePlan?: (plan: readonly LmProfileWrite[], explicit: boolean) => boolean;
     syncV2SaveScale?: (raw: string) => boolean;
     syncV2SaveBindings?: (view: Record<string, string>, rows: Record<string, string>, known: readonly string[], merge: (stored: Record<string, unknown> | null, seen: LmBagSeen, knownRaw: string | null) => LmBagWrite) => LmSyncBindingsWrite | null;
