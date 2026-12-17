@@ -320,7 +320,7 @@
                 if (_lmGxMb)
                     this.removePlayerCell = false;
                 if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())
-                    application.showMenu(300);
+                    application.showMenu(300, 'death-normal');
             }
             if (window.autoPlay && legendmod.play)
                 calcTarget();
@@ -642,7 +642,7 @@
                     return false;
                 /* same gate as updateCells: the menu only when nothing of ours lives */
                 if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                    application.showMenu(300);
+                    application.showMenu(300, 'death-normal');
                 }
                 window.userBots.isAlive = false;
                 if (window.userBots.startedBots)

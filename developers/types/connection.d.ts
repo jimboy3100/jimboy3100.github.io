@@ -29,10 +29,10 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    dismiss(): void;
+    dismiss(restoreMenu?: boolean): void;
     interact(): boolean;
     onSpawn(): void;
-    retire(): void;
+    retire(restoreMenu?: boolean): void;
 }
 interface LmConnection {
     /* custom skins are shown: false while "No skins" (noSkins) is on (app-menu-panels.js at the menu's
@@ -277,10 +277,10 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    dismiss(): void;
+    dismiss(restoreMenu?: boolean): void;
     interact(): boolean;
     onSpawn(): void;
-    retire(): void;
+    retire(restoreMenu?: boolean): void;
 }
 interface LmConnection {
     _lmWorldReset(scope: LmWorldResetScope, why: string): void;
@@ -319,10 +319,10 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    dismiss(): void;
+    dismiss(restoreMenu?: boolean): void;
     interact(): boolean;
     onSpawn(): void;
-    retire(): void;
+    retire(restoreMenu?: boolean): void;
 }
 /* #232 ARCH-R05 (#253 RC-01): connect()'s join intent before a synchronous notification (_lmConnIntent) */
 interface LmConnIntent {
@@ -785,10 +785,10 @@ interface LmGameOverCardControl {
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
-    dismiss(): void;
+    dismiss(restoreMenu?: boolean): void;
     interact(): boolean;
     onSpawn(): void;
-    retire(): void;
+    retire(restoreMenu?: boolean): void;
 }
 /* user-info.ts displayStats: what the account stats panel shows (a string: exact uint64 digits or a dash) */
 interface LmProfileStatsView {
