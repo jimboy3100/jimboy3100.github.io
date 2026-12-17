@@ -226,7 +226,7 @@
                 out vec4 fragColor;${add(`
                 flat in vec4 v_orient;
                 in float v_shape;
-                in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus())}${depth(`
+                in float v_membraneRho;` + this._lmGlsl3d() + this._lmGlsl3dVirus(physicalDepth === true))}${depth(`
                 flat in vec2 v_physicalBody;
                 uniform float u_physicalJellyInvSpan;`)}
                 void main() {
@@ -373,8 +373,16 @@ ${add(`                    if (lm3dVir) {
                     // Centre depth and radius are constant per body, independent of UVs.
                     // Do not mix this variant with legacy rank-depth passes in gameplay.
                     gl_FragDepth = gl_FragCoord.z;
-                    if (lm3dOn && !lm3dVir && outA >= 0.999 && v_physicalBody.y > 0.0) {
-                        float front = v_physicalBody.y * sqrt(max(0.0, 1.0-lm3dRho*lm3dRho));
+                    if (lm3dOn && outA >= 0.999 && v_physicalBody.y > 0.0) {
+                        float cap = sqrt(max(0.0, 1.0-lm3dRho*lm3dRho));
+                        // The native fan owns the Jelly virus silhouette. Interpolate
+                        // its original radial fractions; reuse the lit cone hit when
+                        // present, but keep the cap where polygon coverage has no hit.
+                        // No second tracing loop or discard of the existing membrane.
+                        if (lm3dVir && lm3dVirusNearest < 9.0) {
+                            cap = mix(cap, 2.0-lm3dVirusNearest, lm3dVirusDetail(v_orient.x,v_orient.z));
+                        }
+                        float front = v_physicalBody.y * cap;
                         gl_FragDepth = clamp(0.5-(v_physicalBody.x+front)*u_physicalJellyInvSpan,0.0,1.0);
                     }`)}
                     fragColor =

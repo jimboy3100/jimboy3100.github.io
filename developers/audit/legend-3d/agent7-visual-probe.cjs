@@ -124,7 +124,7 @@ if(process.argv.includes('--projection')) {
 }
 // Native physical depth experiment: only opaque circular ordinary cells, no live activation.
 if(process.argv.includes('--native-depth') || process.argv.includes('--native-wall-depth') || process.argv.includes('--native-perimeter-depth') || process.argv.includes('--native-virus-depth') || process.argv.includes('--native-jelly-depth')) {
- const jellyMode=process.argv.includes('--native-jelly-depth'), liquidMode=jellyMode&&process.argv.includes('--liquid'), virusMode=process.argv.includes('--native-virus-depth'), virusLod=process.argv.includes('--virus-mid')?'mid':process.argv.includes('--virus-low')?'low':process.argv.includes('--virus-off')?'off':process.argv.includes('--virus-rim')?'rim':'full', perimeter=process.argv.includes('--native-perimeter-depth'), wallMode=jellyMode||virusMode||perimeter||process.argv.includes('--native-wall-depth');
+ const jellyMode=process.argv.includes('--native-jelly-depth'), liquidMode=jellyMode&&process.argv.includes('--liquid'), virusMode=process.argv.includes('--native-virus-depth')||(jellyMode&&process.argv.includes('--jelly-virus')), virusLod=process.argv.includes('--virus-mid')?'mid':process.argv.includes('--virus-low')?'low':process.argv.includes('--virus-off')?'off':process.argv.includes('--virus-rim')?'rim':'full', perimeter=process.argv.includes('--native-perimeter-depth'), wallMode=jellyMode||virusMode||perimeter||process.argv.includes('--native-wall-depth');
  const coneSource=fs.readFileSync('developers/audit/legend-3d/agent2-virus-cones.ts','utf8');
  const oracle=virusMode?ts.transpileModule(coneSource.slice(coneSource.indexOf('type Cone ='),coneSource.indexOf('export function verifyVirusCones')),{compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText:'';
  R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
@@ -133,15 +133,17 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                     ${oracle}
                     var canonical=JSON.stringify(scene), spheres=scene.map(s=>({id:s.id,red:s.color==='#e52c35',virus:!!s.isVirus,q:projection.sphere(s.x,s.y,s.size,{})}));
                     var physicalBuf=null, bodyMesh=null, packedOK=false;
-                    if(cfg.jelly) spheres.forEach(a=>{var s=scene.find(v=>v.id===a.id),q=a.q;a.cx=q.x+(cfg.liquid?.12*q.radius*.4:0);a.cy=q.y+(cfg.liquid?-.1*q.radius*.4:0);a.rim=[];for(var i=0;i<s.pts.length;i+=2)a.rim.push([s.pts[i],s.pts[i+1]+q.y-s.y]);});
+                    if(cfg.jelly) spheres.forEach(a=>{var s=scene.find(v=>v.id===a.id),q=a.q;a.cx=q.x+(cfg.liquid&&!a.virus?.12*q.radius*.4:0);a.cy=q.y+(cfg.liquid&&!a.virus?-.1*q.radius*.4:0);a.rim=[];for(var i=0;i<s.pts.length;i+=2)a.rim.push([s.pts[i],s.pts[i+1]+q.y-s.y]);});
                     var fan=(x,y,a)=>{
                         if(Math.hypot(x-a.q.x,y-a.q.y)>a.q.radius*1.4)return {depth:-Infinity,edge:Infinity};
                         var edge=Infinity,rho=-1,ux=x-a.cx,uy=y-a.cy;
                         for(var i=0;i<a.rim.length;i++){var p=a.rim[i],q=a.rim[(i+1)%a.rim.length],ax=p[0]-a.cx,ay=p[1]-a.cy,bx=q[0]-a.cx,by=q[1]-a.cy,det=ax*by-ay*bx;
-                            if(Math.abs(det)>1e-8){var u=(ux*by-uy*bx)/det,v=(ax*uy-ay*ux)/det;if(u>=-1e-9&&v>=-1e-9&&u+v<=1+1e-9)rho=Math.max(rho,u+v);}
+                            if(Math.abs(det)>1e-8){var u=(ux*by-uy*bx)/det,v=(ax*uy-ay*ux)/det;if(u>=-1e-9&&v>=-1e-9&&u+v<=1+1e-9)rho=Math.max(rho,a.rhos?u*a.rhos[i]+v*a.rhos[(i+1)%a.rim.length]:u+v);}
                             var dx=q[0]-p[0],dy=q[1]-p[1],t=Math.max(0,Math.min(1,((x-p[0])*dx+(y-p[1])*dy)/(dx*dx+dy*dy)));edge=Math.min(edge,Math.hypot(x-p[0]-t*dx,y-p[1]-t*dy));
                         }
-                        return {depth:rho<0?-Infinity:a.q.depth+a.q.radius*Math.sqrt(Math.max(0,1-rho*rho)),edge};
+                        var cap=Math.sqrt(Math.max(0,1-rho*rho)),front=cap,hit=false;
+                        if(rho>=0&&a.model){var len=Math.hypot(ux,uy),t=nearestDepth(a.model,len>1e-9?ux*rho/len:0,len>1e-9?uy*rho/len:0,false);if(t<9){hit=true;front=cap*(1-a.detail)+(2-t)*a.detail;}}
+                        return {depth:rho<0?-Infinity:a.q.depth+a.q.radius*front,capDepth:rho<0?-Infinity:a.q.depth+a.q.radius*cap,hit,edge};
                     };
                     var smooth=(a,b,x)=>{var t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
                     if(cfg.virus) spheres.forEach(a=>{if(a.virus){
@@ -199,7 +201,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                        if(!R.lm3dState().on || !bodyMesh.visible)return;
                        if(cfg.jelly){
                            var X=window.PIXI, batch=P.jellyFill, count=R._glJellyVertexCount, data=new Float32Array(count*2), jv=R.glJellyVertexData, stride=R.glJellyStride;
-                           packedOK=env.LM.cells.every(c=>{var a=spheres.find(s=>s.id===c.id),i=c._lmJellyI,start=R.glJellyDrawStarts[i],n=R.glJellyDrawCounts[i];if(n!==a.rim.length||Math.abs(jv[start*stride]-a.cx)>.001||Math.abs(jv[start*stride+1]-a.cy)>.001)return false;for(var v=start;v<=start+n;v++){data[v*2]=a.q.depth;data[v*2+1]=a.q.radius;}return true;});
+                           packedOK=env.LM.cells.every(c=>{var a=spheres.find(s=>s.id===c.id),i=c._lmJellyI,start=R.glJellyDrawStarts[i],n=R.glJellyDrawCounts[i];if(n!==a.rim.length||Math.abs(jv[start*stride]-a.cx)>.001||Math.abs(jv[start*stride+1]-a.cy)>.001)return false;if(a.virus){var ori=batch.ori.data;a.rhos=[];for(var k=0;k<n;k++){var vi=start+1+k,rho=-ori[vi*4+3]-1,xx=jv[vi*stride],yy=jv[vi*stride+1];var original=scene.find(s=>s.id===a.id);if(!Number.isFinite(rho)||rho<0||rho>1.00001||Math.abs(xx-(a.cx+(original.pts[k*2]-original.x)*rho))>.001||Math.abs(yy-(a.cy+(original.pts[k*2+1]-original.y)*rho))>.001)return false;a.rhos.push(rho);a.rim[k]=[xx,yy];}}for(var v=start;v<=start+n;v++){data[v*2]=a.q.depth;data[v*2+1]=a.q.radius;}return true;});
                            if(!physicalShader){var G=R._lmGlslJelly(true,true),base=bodyMesh.shader;physicalBuf=new X.Buffer({data,usage:X.BufferUsage.VERTEX|X.BufferUsage.COPY_DST});batch.geom.addAttribute('a_physicalBody',{buffer:physicalBuf,format:'float32x2',stride:8,offset:0});var group=new X.UniformGroup({u_physicalJellyInvSpan:{value:invSpan,type:'f32'}});physicalShader=new X.Shader({glProgram:new X.GlProgram({vertex:G.fillVs,fragment:G.fillFs,name:'lm-jelly-physical-witness'}),resources:{lmJelly:P.jellyU,u_skinArray:base.resources['u_skinArray'],u_skinArray2:base.resources['u_skinArray2'],lmPhysical:group}});}else physicalBuf.data=data;
                        }else if(!physicalShader){
                            var X=window.PIXI,G=R._lmGlslCell(true,true),base=P.cells.shader;
@@ -224,11 +226,11 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
  R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var count=0,bad=0,overlap=0,redWins=0,greenWins=0,wallWins=0,wallOverlap=0,cellOverWall=0,outside=0,hash=2166136261,spikeRays=0,changedWinner=0,rimSolid=0,rimGap=0,rimVisible=0,detailLevel=spheres.find(a=>a.virus)?.detail??0;
                     for(var y=0;y<H;y++)for(var x=0;x<W;x++){
                         var wx=(x+.5-W/2)/cfg.scale,wy=(H/2-y-.5)/cfg.scale;
-                        if(cfg.virusLod==='rim'){
+                        if(!cfg.jelly&&cfg.virusLod==='rim'){
                             if(spheres.some(a=>!rimStable(wx,wy,a)))continue;
-                        }else if(spheres.some(a=>a.model&&Math.hypot(wx-a.q.x,wy-a.q.y)>a.model.base*a.q.radius-3/cfg.scale&&Math.hypot(wx-a.q.x,wy-a.q.y)<a.q.radius+3/cfg.scale))continue;
-                        var ds=spheres.map(a=>{if(cfg.jelly){var f=fan(wx,wy,a);return {a,d:f.depth,edge:f.edge};}return {a,d:exactDepth(wx,wy,a),edge:Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)};});
-                        if(cfg.virus){var v=ds.find(x=>x.a.virus);if(v&&v.a.model&&Number.isFinite(v.d)){var r=v.a.q.radius,base=v.a.model.base*r,dist=Math.hypot(wx-v.a.q.x,wy-v.a.q.y);if(v.d>v.a.q.depth+Math.sqrt(Math.max(0,base*base-dist*dist))+.1)spikeRays++;}}
+                        }else if(!cfg.jelly&&spheres.some(a=>a.model&&Math.hypot(wx-a.q.x,wy-a.q.y)>a.model.base*a.q.radius-3/cfg.scale&&Math.hypot(wx-a.q.x,wy-a.q.y)<a.q.radius+3/cfg.scale))continue;
+                        var ds=spheres.map(a=>{if(cfg.jelly){var f=fan(wx,wy,a);return {a,d:f.depth,edge:f.edge,capDepth:f.capDepth,hit:f.hit};}return {a,d:exactDepth(wx,wy,a),edge:Math.abs(Math.hypot(wx-a.q.x,wy-a.q.y)-a.q.radius)};});
+                        if(cfg.jelly&&cfg.virus){var v=ds.find(x=>x.a.virus);if(v&&v.hit)spikeRays++;}else if(cfg.virus){var v=ds.find(x=>x.a.virus);if(v&&v.a.model&&Number.isFinite(v.d)){var r=v.a.q.radius,base=v.a.model.base*r,dist=Math.hypot(wx-v.a.q.x,wy-v.a.q.y);if(v.d>v.a.q.depth+Math.sqrt(Math.max(0,base*base-dist*dist))+.1)spikeRays++;}}
                         if(ds.some(a=>a.edge<3/cfg.scale&&!(cfg.virusLod==='rim'&&a.a.model)))continue;
                         var edge=3/cfg.scale, nearEdge=false;
                         if(cfg.walls){
@@ -245,7 +247,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                         var k=(y*W+x)*4;
                         if(!ds.length){if(px[k+3]>2)outside++;continue;}
                         if(ds.length>1&&ds[0].d-ds[1].d<1.5)continue;
-                        if(cfg.virus&&ds.length>1){var alternate=ds.map(v=>({a:v.a,d:v.a.virus?projection.sphereDepth(wx,wy,v.a.q):v.d})).sort((a,b)=>b.d-a.d);if(alternate[0].a!==ds[0].a&&alternate[0].d-alternate[1].d>1.5)changedWinner++;}
+                        if(cfg.virus&&ds.length>1){var alternate=ds.map(v=>({a:v.a,d:v.a.virus?(cfg.jelly?v.capDepth:projection.sphereDepth(wx,wy,v.a.q)):v.d})).sort((a,b)=>b.d-a.d);if(alternate[0].a!==ds[0].a&&alternate[0].d-alternate[1].d>1.5)changedWinner++;}
                         for(var ch=0;ch<4;ch++)hash=Math.imul(hash^px[k+ch],16777619)>>>0;
                         var red=px[k]>Math.max(px[k+1],px[k+2])+12,green=px[k+1]>Math.max(px[k],px[k+2])+12;
                         var blue=px[k+2]>Math.max(px[k],px[k+1])+12;
@@ -257,7 +259,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
                     var answer={good:good&&!!physicalShader&&(!cfg.jelly||packedOK)&&bodyCount===2&&bad===0&&outside===0&&overlap>0&&(!cfg.walls||!!wallMesh&&wallOverlap>cellOverWall&&cellOverWall>0)&&(!cfg.virus||detailLevel<=.001||spikeRays>0&&(cfg.virusLod==='mid'||changedWinner>0))&&(cfg.virusLod!=='rim'||rimSolid>0&&rimGap>0&&rimVisible>0)&&canonical===JSON.stringify(scene),state,glError,ink,bodyCount,packedOK,count,bad,outside,hash,overlap,redWins,greenWins,spikeRays,changedWinner,rimSolid,rimGap,rimVisible,detailLevel,wallWins,wallOverlap,cellOverWall,invSpan,pitch:cfg.pitch,reverse:cfg.reverse,pngPixi:png(px)};
                     if(wallMesh){wallMesh.parent.removeChild(wallMesh);wallMesh.destroy();wallShader.destroy(true);wallGeom.destroy();wallBuf.destroy();}
                     if(physicalShader){bodyMesh.shader=cfg.jelly?P.lm3d.jelly:P.lm3d.cell;physicalShader.destroy(true);}`);
- R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)",virusMode?"Object.assign(shape(10,45,40,75,'','#29b842',0,0),{isVirus:true}),shape(11,-50,-60,110,'','#e52c35',0,0)":jellyMode?"shape(10,45,40,75,'','#29b842',.4,.22),shape(11,-50,-60,110,'','#e52c35',1.8,.33)":perimeter?"shape(10,30,156,12,'','#29b842',0,0),shape(11,-50,-95,110,'','#e52c35',0,0)":"shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
+ R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)",virusMode?(jellyMode?"Object.assign(shape(10,45,40,75,'','#29b842',.4,.22),{isVirus:true}),shape(11,-50,-60,110,'','#e52c35',1.8,.33)":"Object.assign(shape(10,45,40,75,'','#29b842',0,0),{isVirus:true}),shape(11,-50,-60,110,'','#e52c35',0,0)"):jellyMode?"shape(10,45,40,75,'','#29b842',.4,.22),shape(11,-50,-60,110,'','#e52c35',1.8,.33)":perimeter?"shape(10,30,156,12,'','#29b842',0,0),shape(11,-50,-95,110,'','#e52c35',0,0)":"shape(10,45,40,75,'','#29b842',0,0),shape(11,-50,-60,110,'','#e52c35',0,0)");
  R('for(const transparent of [false,true]) {','const depthHashes=new Map(); for(const round of '+JSON.stringify(perimeter?[false,true]:[false]) +') for(const pitch of '+JSON.stringify(virusMode&&virusLod!=='full'?(virusLod==='rim'?[0,30,50]:[30]):[0,30,50]) +') for(const reverse of [false,true]) {const transparent=false;');
  R('scale:1.55,jelly:true,labels:true,skins:true','scale:'+(virusLod==='mid'?.32:virusLod==='low'?.16:1.25)+',pitch,reverse,round,virusLod:'+JSON.stringify(virusLod)+',virus:'+virusMode+',perimeter:'+perimeter+',walls:'+wallMode+',jelly:'+jellyMode+',liquid:'+liquidMode+',labels:false,skins:false');
  R('showMass:true,noNames:false','showMass:false,noNames:true');
@@ -265,7 +267,7 @@ if(process.argv.includes('--native-depth') || process.argv.includes('--native-wa
  if(virusMode&&virusLod==='off')R('virusSpikes:true,virusGlow:false,virColors:false','virusSpikes:false,virusGlow:false,virColors:false');
  if(virusMode)R('settings:{cellsAlpha:0.6}',"settings:{cellsAlpha:0.6,virusAlpha:1,virusSpikesSize:18,virusSpikesRatio:.22,virusStrokeSize:0,virusColor:'#29b842',mVirusColor:'#29b842'}");
  R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
- R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(jellyMode?(liquidMode?'liquid-':'jelly-'):virusMode?'virus-'+(virusLod==='full'?'':virusLod+'-'):perimeter?'perimeter-':wallMode?'wall-':'')+"depth-'+(round?'round-':'')+pitch+'-'+(reverse?'reverse':'forward');");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='native-"+(jellyMode?((liquidMode?'liquid-':'jelly-')+(virusMode?'virus-':'')):virusMode?'virus-'+(virusLod==='full'?'':virusLod+'-'):perimeter?'perimeter-':wallMode?'wall-':'')+"depth-'+(round?'round-':'')+pitch+'-'+(reverse?'reverse':'forward');");
  R('warm<50','warm<200');
  R('var qy = ci === 0 ? 1 : ci === 1 ? 0.18 : 0;','var qy = c.id === 10 ? 1 : 0.18;');
  R("                    console.log(name+' '+JSON.stringify(res));","                    console.log(name+' '+JSON.stringify(res)); if(reverse){if(!depthHashes.has(round+'-'+pitch)||depthHashes.get(round+'-'+pitch)!==res.hash)throw Error('native depth order hash mismatch at '+pitch);}else depthHashes.set(round+'-'+pitch,res.hash);");
