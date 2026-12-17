@@ -1289,6 +1289,7 @@ interface RsCineApi {
     onDispose(reason: string): void;
     onHide(): void;
     isBusy(): boolean;
+    isHideChatActive?(): boolean;
     cancel(reason?: string): void;
     /* #272: a cine editor command of the Hotkeys window (addKey, nudgeBack, nudgeFwd, nudgeBackBig, nudgeFwdBig,
      * deleteKey, preview) while the editor is shown; false when it did nothing */

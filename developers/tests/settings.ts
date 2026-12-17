@@ -13886,6 +13886,218 @@ if (groups.on()) {
         Object.values(res).every(Boolean), J({ res, sheet: sheet(), jqCalls }));
 }
 
+/* #292 CFG-01, CFG-06, CFG-08, CFG-10, CFG-11, CFG-13 */
+if (groups.on()) {
+    const rgSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/boot/runtime-globals.js'), 'utf8');
+    const cds: Record<string, unknown> = { cellBrightness: 50, cellSaturation: 0, foodColor: '#123456' };
+    const cms: Record<string, unknown> = { noColors: false, oneColoredSpectator: false, myCustomColor: true };
+    const rgCtx: Record<string, unknown> = {
+        console, Map, Set, Math, Number, String, Object, Array, RegExp, isNaN,
+        defaultSettings: cds, defaultmapsettings: cms,
+        ogarcopythelb: { color: '#00ff88' },
+        legendmod: { play: true, gameMode: ':ffa', playerCellsMulti: [] },
+        _lmTeammateNickSet: new Set(['Mate'])
+    };
+    rgCtx['window'] = rgCtx;
+    vm.createContext(rgCtx);
+    ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmCellSkinFades', 'lmCellBodyTint', 'lmColorRgba', 'lmColorInt'].forEach((n) => {
+        const fn = new RegExp('function ' + n + '\\(');
+        const m = fn.exec(rgSrc);
+        if (!m) throw new Error('runtime-globals missing ' + n);
+        let d = 0, i = rgSrc.indexOf('{', m.index);
+        for (; i < rgSrc.length; i++) {
+            if (rgSrc[i] === '{') d++;
+            else if (rgSrc[i] === '}' && --d === 0) break;
+        }
+        vm.runInContext(rgSrc.slice(m.index, i + 1), rgCtx);
+    });
+    vm.runInContext('var _lmCellTintCache = new Map(), _lmCellTintFor = { br: 0, sat: 0 }, _lmColorRgbaCache = new Map(), _lmColorIntCache = new Map(), _lmColorCtx = null;', rgCtx);
+    const tint = rgCtx['lmCellBodyTint'] as (cell: unknown, hex: string) => string;
+    const rgbaFn = rgCtx['lmColorRgba'] as (c: unknown) => readonly [number, number, number, number] | null;
+    const cintFn = rgCtx['lmColorInt'] as (c: unknown) => number;
+    const ovFn = rgCtx['lmBodyColorOverride'] as (c: unknown) => string | null;
+    const cell0 = { isFood: false, isVirus: false, isEjected: false, spectator: 0, isPlayerCell: false, isPlayerCellMulti: false, targetNick: 'Foe' };
+    /* CFG-06 equivalent formats receive identical tint; alpha preserved; 0-alpha/invalid untouched; black valid */
+    const eqFmts = ['#336699', '#369', '#336699ff', '#369f', 'rgb(51, 102, 153)', 'rgb(51 102 153)', 'rgb(20%, 40%, 60%)', 'rgba(51 102 153 / 100%)'];
+    const posTints = eqFmts.map((f) => tint(cell0, f));
+    cds['cellBrightness'] = -40; cds['cellSaturation'] = -50;
+    const negTints = eqFmts.map((f) => tint(cell0, f));
+    cds['cellBrightness'] = 50; cds['cellSaturation'] = 0;
+    const alpha80 = tint(cell0, '#33669980');
+    const alpha50 = tint(cell0, 'rgba(51, 102, 153, 0.5)');
+    const alphaSlash = tint(cell0, 'rgb(51 102 153 / 50%)');
+    const alpha3698 = tint(cell0, '#3698');
+    const black0 = tint(cell0, '#000000');
+    const blackZero = (cds['cellBrightness'] = 0, [cintFn('#000000'), cintFn('#000'), cintFn('rgb(0,0,0)'), tint(cell0, '#000000')]);
+    cds['cellBrightness'] = 50;
+    const zeroes = ['transparent', '#0000', '#00000000', 'rgba(10, 20, 30, 0)', 'rgb(10 20 30 / 0)', 'rgba(10,20,30,0%)', 'notacolor', ''];
+    const untouchedZero = zeroes.every((z) => tint(cell0, z) === z && (!rgbaFn(z) || rgbaFn(z)![3] === 0));
+    /* CFG-13 precedence: noColors (#808080) > oneColoredSpectator (foodColor) > normal, viruses/food/ejected exempt */
+    cms['noColors'] = true; cms['oneColoredSpectator'] = true;
+    const specCell = { isFood: false, isVirus: false, isEjected: false, spectator: 2, isPlayerCell: false, isPlayerCellMulti: false, targetNick: 'Foe' };
+    const specVir = { isFood: false, isVirus: true, isEjected: false, spectator: 2, isPlayerCell: false, isPlayerCellMulti: false, targetNick: '' };
+    const noColSpec = ovFn(specCell);
+    const noColVir = ovFn(specVir);
+    cms['noColors'] = false;
+    const simpSpec = ovFn(specCell);
+    const simpMate = ovFn(Object.assign({}, specCell, { targetNick: 'Mate' }));
+    const cfg06Ok = posTints.every((t) => t === '#8cb2d9') && negTints.every((t) => t === negTints[0]) && negTints[0] !== '#8cb2d9' &&
+        alpha80 === 'rgba(140,178,217,0.502)' && alpha50 === 'rgba(140,178,217,0.5)' && alphaSlash === 'rgba(140,178,217,0.5)' &&
+        alpha3698 === 'rgba(140,178,217,0.5333)' && black0 === '#808080' &&
+        J(blackZero) === J([0, 0, 0, '#000000']) && untouchedZero;
+    const cfg13Ok = noColSpec === '#808080' && noColVir === null && simpSpec === '#123456' && simpMate === null;
+    check('#292 CFG-06 / CFG-13: equivalent CSS color formats tint identically with alpha preserved, zero-alpha/invalid skipped, #000000 preserved, noColors > simplified > myCustomColor',
+        cfg06Ok && cfg13Ok, J({ posTints, negTints: negTints[0], alpha80, alpha50, alphaSlash, alpha3698, black0, blackZero, untouchedZero, noColSpec, noColVir, simpSpec, simpMate }));
+
+    /* CFG-08 Dying Light background precedence over showCustomMapBg, customMapLogo independence */
+    const m2dSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-map.js'), 'utf8');
+    const dlPrecedenceOk = /var dlBg = _lmDl \? lmDlBackground\(\) : null;/.test(m2dSrc) &&
+        /var src = dlBg \? \(dlBg\.img \|\| dlBg\.url\) : \(defaultmapsettings\.showCustomMapBg !== false \? themeBg : ''\);/.test(m2dSrc) &&
+        /var logoUrl = defaultSettings\.customMapLogo \? String\(defaultSettings\.customMapLogo\)\.trim\(\) : '';/.test(m2dSrc);
+    check('#292 CFG-08: Dying Light scenery takes precedence regardless of showCustomMapBg; theme background honors showCustomMapBg without DL; customMapLogo independent',
+        dlPrecedenceOk, J({ dlPrecedenceOk }));
+
+    /* CFG-10 / CFG-11: app-menu-build preset blocker warnings + multi-parent DEPS / DEPS_ON dependency graph */
+    const mbFull = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.js'), 'utf8');
+    const rowsDom = new Map<string, { classes: Set<string>; attrs: Record<string, string> }>();
+    const allIds = ['showEverything', 'showShortcuts', 'showTime', 'showStats', 'showStatsMass', 'showStatsFPS', 'showStatsFrameTime',
+        'showMiniMap', 'showMiniMapGuides', 'showTop5', 'top5skins', 'showTargeting', 'showLbData', 'lbPassToast',
+        'noNames', 'optimizedNames', 'autoHideNames', 'hideMyName', 'hideTeammatesNames', 'namesStroke', 'fitLongNames',
+        'noColors', 'myCustomColor', 'oneColoredSpectator',
+        'noSkins', 'customSkins', 'vanillaSkins', 'ownVanillaSkin', 'gifSkins', 'videoSkins', 'videoDestorted', 'imgurProxy',
+        'disableChat', 'showChat', 'showChatMyOwn', 'showChatBox', 'chatSounds', 'messageSound', 'commandSound', 'voiceShowSpeaking',
+        'glAntialias', 'hudMergeSound'];
+    for (const id of allIds) rowsDom.set(id, { classes: new Set<string>(), attrs: {} });
+    const wrapRow = (r: { classes: Set<string>; attrs: Record<string, string> }) => ({
+        length: 1,
+        hasClass: (c: string) => r.classes.has(c),
+        addClass: (c: string) => (r.classes.add(c), wrapRow(r)),
+        removeClass: (c: string) => (r.classes.delete(c), wrapRow(r)),
+        attr: (k: unknown, v?: unknown): unknown => {
+            if (v !== undefined) { r.attrs[String(k)] = String(v); return wrapRow(r); }
+            if (k && typeof k === 'object') { Object.assign(r.attrs, k); return wrapRow(r); }
+            return r.attrs[String(k)];
+        },
+        removeAttr: (k: string) => (delete r.attrs[k], wrapRow(r))
+    });
+    const mDms: Record<string, unknown> = {
+        showEverything: true, showShortcuts: true, showTime: true, showStats: true, showStatsMass: true, showStatsFPS: true, showStatsFrameTime: true,
+        showMiniMap: true, showMiniMapGuides: true, showTop5: true, top5skins: true, showTargeting: true, showLbData: true, showLbSectors: true, showLbTotal: true,
+        showLbBots: true, lbRightAlign: true, lbHideBots: false, lbPassToast: false, centeredLb: true,
+        noNames: false, optimizedNames: true, autoHideNames: true, hideMyName: false, hideTeammatesNames: false, namesStroke: true, fitLongNames: false,
+        noColors: false, myCustomColor: true, oneColoredSpectator: false,
+        noSkins: false, customSkins: true, vanillaSkins: true, ownVanillaSkin: true, gifSkins: true, videoSkins: true, videoDestorted: false, videoSkinsMusic2: true, videoOthersSkinSoundLevelproportion: true, videoSkinSoundLevel: 1, imgurProxy: false,
+        disableChat: false, showChat: true, showChatMyOwn: false, showChatBox: true, chatSounds: true, messageSound: 'm', commandSound: 'c', voiceShowSpeaking: true,
+        showMass: true, autoHideMass: true, hideMyMass: false, hideEnemiesMass: false, hudRelativeMass: false,
+        glAntialias: true, hudMergeSound: true, oppRings: true, bubbleInd: false, cursorTracking: true, bubbleCursorTracker: false, mbMultiCursorTracking: false,
+        splitRange: true, mbMultiSplitRange: false, showGhostCells: false, ghostCellsNames: false, showMapBorders: true, rainbowMapBorders: false, borderGlow: false,
+        showBgSectors: false, customBgSectorsSymbol: '', teamboardlimit: 5, timeHudTemplate: '12', virusSound: false, virusSoundurl: '', mbOffscreenArrows: true, mbOffscreenDistance: false,
+        middleMultiView: false, middleMultiViewWhenClose: true, showChatEmoticons: true, chatEmoticons: true, showChatImages: true, showChatVideos: true, showChatTranslation: false, translateChatBubbles: false, coloredNicks: true, hidecountry: false, mentionNotify: true, chatShowId: false,
+        renderBackend: 'auto'
+    };
+    const confirmMsgs: string[] = [];
+    const presetHandlers: Array<(this: { attr?(k: string): string }) => unknown> = [];
+    const appSetCalls: Array<[string, unknown]> = [];
+    const mJq = (sel: unknown): Record<string, unknown> => {
+        if (sel && typeof sel === 'object' && sel !== mWin['document']) return sel as Record<string, unknown>;
+        if (typeof sel === 'string' && sel.startsWith('<')) {
+            const o: Record<string, unknown> = {
+                attr: (k: unknown, v?: unknown) => {
+                    if (k && typeof k === 'object') Object.assign(o, k);
+                    else if (v !== undefined) o[String(k)] = v;
+                    else return o[String(k)];
+                    return o;
+                },
+                text: () => o, append: () => o, appendTo: () => o, toggle: () => o,
+                on: (ev: string, _sub: unknown, fn?: (this: { attr?(k: string): string }) => unknown) => {
+                    if (ev === 'click' && typeof fn === 'function') presetHandlers.push(fn);
+                    return o;
+                }
+            };
+            return o;
+        }
+        return {
+            length: 0, append: () => ({}), on: () => ({}), attr: () => '', val: () => '',
+            prop: () => ({}), change: () => ({}), first: () => ({ text: () => '' }), filter: () => ({ first: () => ({ text: () => '' }) })
+        };
+    };
+    const mbApp: Record<string, unknown> = {
+        _lmOptionRow: (k: string) => rowsDom.has(k) ? wrapRow(rowsDom.get(k)!) : null,
+        _lmMenuText: (k: string) => (typeof mWin['textLanguage'] === 'object' && (mWin['textLanguage'] as Record<string, string>)[k]) || k,
+        setSettings: (k: string, v: unknown) => { mDms[k] = v; appSetCalls.push([k, v]); }
+    };
+    const mWin: Record<string, unknown> = {
+        console, Map, Set, Object, Array, String, Number, Boolean, RegExp, Math, JSON, Date, setTimeout, clearTimeout,
+        defaultmapsettings: mDms, LM_SETTINGS_DEFAULTS: D, LM_PRESET_BATTERY: (ctx as unknown as Record<string, unknown>)['LM_PRESET_BATTERY'] || {},
+        textLanguage: { showEverything: 'Show Everything', disableChat: 'Disable Chat', hideEnemiesMass: 'Hide enemies mass', showStats: 'Show stats', showChat: 'Show chat', showMass: 'Show mass' },
+        application: mbApp, legendmod: { serverType: 'agario', isLegendWorld: false },
+        lmT: (k: string, args?: string[]) => args ? k + ':' + args.join(',') : k,
+        _lmMhT: (k: string, d?: string) => (typeof mWin['textLanguage'] === 'object' && (mWin['textLanguage'] as Record<string, string>)[k]) || d || k,
+        lmSettingValue: (_k: string, v: unknown) => v, lmFoldMbInactive() { }, lmSettingNames: (a: string[]) => a.join(', '),
+        lmSettingsUserView: () => Object.assign({}, mDms),
+        lmRenderBackendPref: () => 'auto',
+        lmUtil: { lsGet: () => null, lsSet: () => true },
+        confirm: (msg: string) => { confirmMsgs.push(msg); return false; },
+        document: { getElementById: () => null, head: { appendChild() { } }, createElement: () => ({ id: '', textContent: '' }) },
+        $: mJq, jQuery: mJq, _lmHooks: { on() { } }, LMEvents: { on() { } }
+    };
+    mWin['window'] = mWin;
+    vm.createContext(mWin);
+    /* Run presets + DEPS blocks extracted from compiled app-menu-build.js inside an isolated function */
+    const pStart = mbFull.indexOf('/* Presets, next to the search box.');
+    const pLayout = mbFull.indexOf('/* Settings menu layout:');
+    const pEnd = mbFull.lastIndexOf('})();', pLayout);
+    const dStart = mbFull.indexOf('(function (app) {\n                /** @type {Record<string, string[]>} */\n                var DEPS');
+    const dEnd = mbFull.indexOf('/* how many players Add Player');
+    const boxObj = { append() { } };
+    vm.runInContext('(function(box) {' + mbFull.slice(pStart, pEnd) + '}).call(application, _box);' +
+        '(function() {' + mbFull.slice(dStart, dEnd) + '}).call(application);', Object.assign(mWin, { _box: boxObj }));
+    const depRefresh = mbApp['_lmDepRefresh'] as () => void;
+    /* Baseline all clear */
+    depRefresh();
+    const baseClean = allIds.every((id) => !rowsDom.get(id)!.classes.has('lm-dep-off'));
+    /* noNames marks optimizedNames/autoHideNames/hideMyName/hideTeammatesNames but NOT namesStroke or fitLongNames */
+    mDms['noNames'] = true; depRefresh();
+    const nnMarked = ['optimizedNames', 'autoHideNames', 'hideMyName', 'hideTeammatesNames'].every((id) => rowsDom.get(id)!.classes.has('lm-dep-off'));
+    const nnGhostActive = !rowsDom.get('namesStroke')!.classes.has('lm-dep-off') && !rowsDom.get('fitLongNames')!.classes.has('lm-dep-off');
+    mDms['noNames'] = false;
+    /* noColors marks myCustomColor & oneColoredSpectator */
+    mDms['noColors'] = true; depRefresh();
+    const ncMarked = rowsDom.get('myCustomColor')!.classes.has('lm-dep-off') && rowsDom.get('oneColoredSpectator')!.classes.has('lm-dep-off');
+    mDms['noColors'] = false;
+    /* noSkins marks customSkins, vanillaSkins, ownVanillaSkin, gifSkins while keeping videoSkins & imgurProxy active per contract */
+    mDms['noSkins'] = true; depRefresh();
+    const nsMarked = ['customSkins', 'vanillaSkins', 'ownVanillaSkin', 'gifSkins'].every((id) => rowsDom.get(id)!.classes.has('lm-dep-off')) &&
+        !rowsDom.get('videoSkins')!.classes.has('lm-dep-off') && !rowsDom.get('imgurProxy')!.classes.has('lm-dep-off');
+    mDms['noSkins'] = false;
+    /* disableChat cascades to showChatMyOwn + messageSound while keeping voiceShowSpeaking active */
+    mDms['disableChat'] = true; depRefresh();
+    const dcMarked = ['showChat', 'showChatMyOwn', 'showChatBox', 'chatSounds', 'messageSound', 'commandSound'].every((id) => rowsDom.get(id)!.classes.has('lm-dep-off')) &&
+        !rowsDom.get('voiceShowSpeaking')!.classes.has('lm-dep-off');
+    mDms['disableChat'] = false;
+    /* showEverything=false cascades to showStatsFPS -> showStatsFrameTime, showMiniMapGuides, showTop5, showLbData while keeping showTargeting & lbPassToast active */
+    mDms['showEverything'] = false; depRefresh();
+    const seMarked = ['showShortcuts', 'showTime', 'showStats', 'showStatsFPS', 'showStatsFrameTime', 'showMiniMap', 'showMiniMapGuides', 'showTop5', 'top5skins', 'showLbData']
+        .every((id) => rowsDom.get(id)!.classes.has('lm-dep-off')) &&
+        String(rowsDom.get('showStatsFrameTime')!.attrs['data-lm-why'] || '').includes('Show Everything') &&
+        !rowsDom.get('showTargeting')!.classes.has('lm-dep-off') &&
+        !rowsDom.get('lbPassToast')!.classes.has('lm-dep-off');
+    /* CFG-10: clicking Competitive while showEverything=false & hideEnemiesMass=true warns about both; Teams while disableChat=true warns about Disable Chat; unrelated settings untouched */
+    mDms['hideEnemiesMass'] = true; mDms['disableChat'] = true;
+    const presetClick = presetHandlers[0];
+    if (presetClick) {
+        presetClick.call({ attr: () => 'competitive' });
+        presetClick.call({ attr: () => 'teams' });
+    }
+    const compMsg = confirmMsgs[0] || '';
+    const teamsMsg = confirmMsgs[1] || '';
+    const presetWarnOk = compMsg.includes('Show Everything') && compMsg.includes('Hide enemies mass') &&
+        teamsMsg.includes('pkg.hor0w.depOffWhile:Disable Chat') && appSetCalls.length === 0;
+    check('#292 CFG-10 / CFG-11: multi-parent DEPS / DEPS_ON cascades accurately without disabling independent ghost/voice/target/toast switches, and presets warn on blocking preferences without mutating unrelated settings',
+        baseClean && nnMarked && nnGhostActive && ncMarked && nsMarked && dcMarked && seMarked && presetWarnOk,
+        J({ baseClean, nnMarked, nnGhostActive, ncMarked, nsMarked, dcMarked, seMarked, presetWarnOk, compMsg, teamsMsg }));
+}
+
 groups.done();
 console.log(fail ? fail + ' settings check(s) FAILED' : groups.partial ? 'selected settings scenarios passed (partial suite)' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

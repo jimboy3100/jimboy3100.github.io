@@ -69,7 +69,8 @@ function sources(text: string): { proto: string; grad: string } {
         '  SpecialEffectPlayers = {}, profiles = env.profiles || [], dyinglight1load = "no", _EAT_PULSE_DURATION = 150, _EAT_PULSE_MAGNITUDE = 0.08;\n' +
         skins.slice(1) + '\n' + lmc.slice(1) + '\nvar _lmColorIntCache = new Map(), _lmColorCtx = null;\n' +
         /* the own colour and "Player 1 & 2" glow rules (absent in older versions) */
-        ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', '_lmMbOwnLive', 'lmMbUnitValid', 'lmLabelFamily'].map((n) => fnOf(src, n)).join('') +
+        ['lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmCellSkinFades', 'lmCellBodyTint', 'lmColorRgba', 'lmMbShadowOn', 'lmMbShadowColor', '_lmMbOwnLive', 'lmMbUnitValid', 'lmLabelFamily'].map((n) => fnOf(src, n)).join('') +
+        (src.includes('\nvar _lmColorRgbaCache') ? 'var _lmColorRgbaCache = new Map(), _lmCellTintCache = new Map(), _lmCellTintFor = { br: 0, sat: 0 };\n' : '') +
         /* the font revision's family helpers lmLabelFamily calls, with their Set (absent in older versions) */
         (src.includes('\nfunction lmFontFamiliesUse(') ? 'var _lmFontSeen;\n' + ['lmFontFamilyName', 'lmFontFamiliesUse', 'lmFontUse'].map((n) => topFnOf(src, n)).join('') : '') +
         /* the world skin key, Dying Light off: the cell's own key, no virus picture (absent in older versions) */

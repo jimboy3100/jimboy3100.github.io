@@ -312,4 +312,8 @@ function lmSettingsHeldRestore(snap) {
     });
     lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
+function lmSettingOverrideOwner(key) {
+    var held = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
+    return held && defaultmapsettings[key] === held.forced ? held.owner : null;
+}
 window._lmCore_setting_writer = true;

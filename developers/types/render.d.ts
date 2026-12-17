@@ -2421,6 +2421,7 @@ interface DrawRender {
     /* half width / height of the cell's WebGL (_lmLabelExt) / Canvas2D (_lmLabelExt2D) labels in _lmExtW / _lmExtH */
     _lmLabelExt(cell: LmCell): void;
     _lmLabelExt2D(cell: LmCell): void;
+    _lmLabelMask?(cell: LmCell, size: number): number;
     /* nick width / font size in the WebGL nick font, -1: no text canvas */
     _lmNickEm(cell: LmCell): number;
     _lmMassEm(): number;

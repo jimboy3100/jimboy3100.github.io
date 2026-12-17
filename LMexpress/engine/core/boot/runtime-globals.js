@@ -1318,6 +1318,15 @@ function lmBodyColorOverride(cell) {
     var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
     return (ds && ds.foodColor) || null;
 }
+/** @param {LmCell} cell @returns {boolean} */
+function lmCellSkinFades(cell) {
+    var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+    var ds = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
+    if (!ms || !ds || !(ds.skinsAlpha < 0.99))
+        return false;
+    var own = !!((cell && (cell._lmOwnProxy || cell)).isPlayerCell);
+    return !!(own ? ms.myTransparentSkin : ms.transparentSkins);
+}
 /* the tinted colours of one brightness and saturation (_lmCellTintFor), by body colour: the key is
  * the colour string itself, so a body costs no key string per cell per frame (it was colour + '|' +
  * brightness + '|' + saturation for every tinted body in every frame, in both PixiJS packers and
@@ -1332,7 +1341,8 @@ function lmCellBodyTint(cell, hex) {
     var br = Number(ds.cellBrightness) || 0, sat = Number(ds.cellSaturation) || 0;
     if (br === 0 && sat === 0)
         return hex;
-    if (hex.charCodeAt(0) !== 35 || (hex.length !== 7 && hex.length !== 4))
+    var rgba = typeof lmColorRgba === 'function' ? lmColorRgba(hex) : null;
+    if (!rgba || !(rgba[3] > 0))
         return hex;
     if (_lmCellTintFor.br !== br || _lmCellTintFor.sat !== sat) {
         _lmCellTintCache.clear();
@@ -1343,17 +1353,7 @@ function lmCellBodyTint(cell, hex) {
     var hit = _lmCellTintCache.get(key);
     if (hit !== undefined)
         return hit;
-    var r = 0, g = 0, b = 0;
-    if (hex.length === 7) {
-        r = parseInt(hex.slice(1, 3), 16) / 255;
-        g = parseInt(hex.slice(3, 5), 16) / 255;
-        b = parseInt(hex.slice(5, 7), 16) / 255;
-    }
-    else {
-        r = parseInt(hex.charAt(1) + hex.charAt(1), 16) / 255;
-        g = parseInt(hex.charAt(2) + hex.charAt(2), 16) / 255;
-        b = parseInt(hex.charAt(3) + hex.charAt(3), 16) / 255;
-    }
+    var r = rgba[0], g = rgba[1], b = rgba[2], alpha = rgba[3];
     if (isNaN(r) || isNaN(g) || isNaN(b))
         return hex;
     var max = Math.max(r, g, b), min = Math.min(r, g, b), h = 0, s = 0, l = (max + min) / 2;
@@ -1391,11 +1391,17 @@ function lmCellBodyTint(cell, hex) {
         ng = hue2rgb(p, q, h);
         nb = hue2rgb(p, q, h - 1 / 3);
     }
+    var toChan = function (x) {
+        return Math.max(0, Math.min(255, Math.round(x * 255)));
+    };
     var toHex = function (x) {
-        var v = Math.max(0, Math.min(255, Math.round(x * 255))).toString(16);
+        var v = x.toString(16);
         return v.length < 2 ? '0' + v : v;
     };
-    var out = '#' + toHex(nr) + toHex(ng) + toHex(nb);
+    var cr = toChan(nr), cg = toChan(ng), cb = toChan(nb);
+    var out = alpha >= 0.9999
+        ? '#' + toHex(cr) + toHex(cg) + toHex(cb)
+        : 'rgba(' + cr + ',' + cg + ',' + cb + ',' + Number(alpha.toFixed(4)) + ')';
     if (_lmCellTintCache.size >= 512)
         _lmCellTintCache.clear();
     _lmCellTintCache.set(key, out);
@@ -1736,6 +1742,121 @@ function lmBgReady(pic) {
     return !!(pic && !pic._failed && ((pic.naturalWidth > 0 && pic.naturalHeight > 0) ||
         (pic.width > 0 && pic.height > 0)));
 }
+var _lmColorRgbaCache = new Map();
+/** @param {unknown} c @returns {readonly [number, number, number, number] | null} [r,g,b,a] 0..1, or null if invalid */
+function lmColorRgba(c) {
+    if (typeof c !== 'string')
+        return null;
+    var v = _lmColorRgbaCache.get(c);
+    if (v !== undefined)
+        return v;
+    var s = c.trim();
+    v = null;
+    if (s) {
+        if (s.charCodeAt(0) === 35) {
+            var h = s.slice(1);
+            if (/^[0-9a-f]+$/i.test(h) && (h.length === 3 || h.length === 4 || h.length === 6 || h.length === 8)) {
+                if (h.length < 6)
+                    h = h.replace(/./g, '$&$&');
+                v = [
+                    parseInt(h.slice(0, 2), 16) / 255,
+                    parseInt(h.slice(2, 4), 16) / 255,
+                    parseInt(h.slice(4, 6), 16) / 255,
+                    h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1
+                ];
+            }
+        }
+        else if (s.toLowerCase() === 'transparent') {
+            v = [0, 0, 0, 0];
+        }
+        else {
+            var rm = /^rgba?\(\s*([^()]*?)\s*\)$/i.exec(s);
+            if (rm) {
+                var body = rm[1], parts, alphaRaw;
+                if (body.indexOf(',') >= 0) {
+                    parts = body.split(/\s*,\s*/);
+                    if (parts.length === 4)
+                        alphaRaw = parts.pop();
+                }
+                else {
+                    var slash = body.split(/\s*\/\s*/);
+                    if (slash.length <= 2) {
+                        parts = slash[0].split(/\s+/);
+                        alphaRaw = slash[1];
+                    }
+                    else {
+                        parts = [];
+                    }
+                }
+                if (parts.length === 3) {
+                    var pct = /%$/.test(parts[0]);
+                    var ok = true, rgb = [0, 0, 0];
+                    for (var i = 0; i < 3; i++) {
+                        var ch = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(parts[i]);
+                        if (!ch || (ch[2] === '%') !== pct) {
+                            ok = false;
+                            break;
+                        }
+                        var val = +ch[1];
+                        if (val > (pct ? 100 : 255)) {
+                            ok = false;
+                            break;
+                        }
+                        rgb[i] = pct ? val / 100 : val / 255;
+                    }
+                    var aVal = 1;
+                    if (ok && alphaRaw !== undefined) {
+                        var am = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(alphaRaw);
+                        if (!am)
+                            ok = false;
+                        else {
+                            aVal = +am[1];
+                            if (aVal > (am[2] === '%' ? 100 : 1))
+                                ok = false;
+                            else if (am[2] === '%')
+                                aVal /= 100;
+                        }
+                    }
+                    if (ok)
+                        v = [rgb[0], rgb[1], rgb[2], aVal];
+                }
+            }
+            if (!v && typeof document !== 'undefined') {
+                try {
+                    var x = (_lmColorCtx || (_lmColorCtx = document.createElement('canvas').getContext('2d')));
+                    if (x) {
+                        x.fillStyle = '#000000';
+                        x.fillStyle = s;
+                        var a = String(x.fillStyle);
+                        x.fillStyle = '#ffffff';
+                        x.fillStyle = s;
+                        if (a === String(x.fillStyle)) {
+                            var m = /^#([0-9a-f]{6})$/i.exec(a);
+                            if (m) {
+                                v = [
+                                    parseInt(m[1].slice(0, 2), 16) / 255,
+                                    parseInt(m[1].slice(2, 4), 16) / 255,
+                                    parseInt(m[1].slice(4, 6), 16) / 255,
+                                    1
+                                ];
+                            }
+                            else {
+                                m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(a);
+                                if (m)
+                                    v = [+m[1] / 255, +m[2] / 255, +m[3] / 255, m[4] === undefined ? 1 : +m[4]];
+                            }
+                        }
+                    }
+                }
+                catch (e) { }
+            }
+        }
+    }
+    if (_lmColorRgbaCache.size > 500)
+        _lmColorRgbaCache.clear();
+    _lmColorRgbaCache.set(c, v);
+    return v;
+}
 /* A CSS colour as 0xRRGGBB for the WebGL renderers, -1 when it is no colour. Canvas2D draws every
  * colour the Theme tab accepts (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba(), names); WebGL read
  * only #rgb and #rrggbb and drew the others grey (a green virus became grey whenever no skin made
@@ -1756,23 +1877,30 @@ function lmColorInt(c) {
         v = parseInt(h.slice(0, 6), 16);
     }
     else if (s && !h) {
-        /* rgb(), hsl(), names: the browser parses it as Canvas2D does (an invalid value leaves
-         * fillStyle unchanged, so two different starting values tell it apart) */
-        try {
-            /* a new canvas's 2d context (a null one would throw into the catch below) */
-            var x = /** @type {CanvasRenderingContext2D} */ (_lmColorCtx || (_lmColorCtx = document.createElement('canvas').getContext('2d')));
-            x.fillStyle = '#000000';
-            x.fillStyle = s;
-            var a = String(x.fillStyle);
-            x.fillStyle = '#ffffff';
-            x.fillStyle = s;
-            if (a === String(x.fillStyle)) {
-                var m = /^#([0-9a-f]{6})$/i.exec(a) || /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(a);
-                if (m)
-                    v = m.length === 2 ? parseInt(m[1], 16) : ((+m[1] & 255) << 16) | ((+m[2] & 255) << 8) | (+m[3] & 255);
-            }
+        if (typeof lmColorRgba === 'function') {
+            var cr = lmColorRgba(s);
+            if (cr)
+                v = ((Math.round(cr[0] * 255) & 255) << 16) | ((Math.round(cr[1] * 255) & 255) << 8) | (Math.round(cr[2] * 255) & 255);
         }
-        catch (e) { }
+        else {
+            /* rgb(), hsl(), names: the browser parses it as Canvas2D does (an invalid value leaves
+             * fillStyle unchanged, so two different starting values tell it apart) */
+            try {
+                /* a new canvas's 2d context (a null one would throw into the catch below) */
+                var x = /** @type {CanvasRenderingContext2D} */ (_lmColorCtx || (_lmColorCtx = document.createElement('canvas').getContext('2d')));
+                x.fillStyle = '#000000';
+                x.fillStyle = s;
+                var a = String(x.fillStyle);
+                x.fillStyle = '#ffffff';
+                x.fillStyle = s;
+                if (a === String(x.fillStyle)) {
+                    var m = /^#([0-9a-f]{6})$/i.exec(a) || /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(a);
+                    if (m)
+                        v = m.length === 2 ? parseInt(m[1], 16) : ((+m[1] & 255) << 16) | ((+m[2] & 255) << 8) | (+m[3] & 255);
+                }
+            }
+            catch (e) { }
+        }
     }
     if (_lmColorIntCache.size > 500)
         _lmColorIntCache.clear();

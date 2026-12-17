@@ -85,12 +85,14 @@ interface LmCell extends ogarbasicassembly {
     _gpuColorRaw: string | undefined;
     _gpuColorValid: string | undefined;
     _gpuColorFb: boolean | undefined;
+    _gpuColorAlpha: number | undefined;
     _colorInt: number | undefined;
     _colorStr: string | undefined;
     _colorBad: boolean | undefined;
     _jellyBodyRGB: number[] | undefined;
     _jellyBodyHex: string | undefined;
     _jellyBodyFb: string | undefined;
+    _jellyBodyA: number | undefined;
     _jellyStrokeRGB: number[] | undefined;
     _jellyStrokeHex: string | undefined;
     _jellyStrokeFb: string | undefined;

@@ -522,10 +522,14 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   (`_lmGlsl3dVirus`, #252): an overhead ray against a sphere of radius 1 - h and cones rooted inside it on
   staggered latitude rings over both hemispheres, the nearest hit's normal lit, a cavity between the tips;
   the filled material uses the antialiased projected union of the sphere and cone silhouettes (the
-  convex hull of each cone's projected base ellipse and tip, with an approximate signed edge distance).
-  The Classic stroke (a third lit), Jelly bands, glow and gameplay hazard guide stay independent;
-  the new coverage is clipped to the original disc or fan. This is still not a fully projected
-  exterior stroke. No extra depth is written. Bounded: 10 rings and one cone per ring at most,
+  convex hull of each cone's projected base ellipse and tip, taking the outer radial intersection
+  rather than outlining the overlapping individual surfaces).
+  At full detail the regular virus stroke (a third lit) and shifted glow follow the same projected
+  exterior distance, blending back to the Classic outline at lower detail. Body opacity remains
+  independent of stroke/glow. The fill is clipped to the original disc or fan; the existing quad
+  bounds, gameplay radius and ground hazard guides are unchanged. Jelly retains the independently
+  deformed bands (projected Jelly exterior stroke is not implemented). No extra depth is written.
+  Bounded: 10 rings and one cone per ring at most,
   pruned before trigonometry, detail only from 22
   device pixels of radius (full at 40) and at most 28 cones round the equator. The jelly fill's normal is
   divided by each vertex's distance from the centre (|w| - 1 = 1 / s, `_lm3dJellyPut`) and follows the fan's

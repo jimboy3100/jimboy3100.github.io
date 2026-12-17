@@ -55,7 +55,7 @@ const dcm = mainAst.members('displayChatMessage');
 /* the repeat grouping displayChatMessage calls as this._lmChatRepeat (app-chat-upload.js) */
 const repeat = mainAst.members('_lmChatRepeat');
 /* the chat lookup of the world frame step (core/world/frame-step.js lmWorldChatLookup) */
-const lookup = mainAst.symbol('lmWorldChatLookup');
+const lookup = (src.indexOf('function lmWorldChatSuppressed(') >= 0 ? mainAst.symbol('lmWorldChatSuppressed') + '\n' : '') + mainAst.symbol('lmWorldChatLookup');
 const fancy = fnFrom(master, 'function fancyCount2(');
 /* the relay (agar.io / Delta chat) packet reader */
 const rcm = mainAst.members('readChatMessage');
@@ -4509,49 +4509,65 @@ unnamedLeaderboard();
 }
 
 {
-    /* #270 CHAT-02: Disable chat on then off gives back the Hide chat choice the player had (it was always set
-     * to shown); the Hide chat key while chat is disabled changes that choice and leaves the chat hidden */
-    const dms: Record<string, unknown> = { hideChat: true, disableChat: false, showChatBox: true };
+    /* #270 CHAT-02 & #292 CFG-01: Disable chat is gated through _lmChatHidden() and NEVER overwrites
+     * the player's saved hideChat preference. Enabling/disabling Disable chat keeps saved hideChat
+     * intact across hotkey toggles, explicit hideChat writes (true/false), cinematic locked overrides,
+     * and both release orderings. */
+    const dms: Record<string, unknown> = { hideChat: false, disableChat: false, showChatBox: true };
+    const og: Record<string, unknown> = {};
     const shown: string[] = [];
     const jq = (sel: string) => ({ hide() { shown.push(sel + ':hide'); }, show() { shown.push(sel + ':show'); } });
     const cc: Record<string, unknown> = {
-        defaultmapsettings: dms, $: jq, document: { getElementById: () => null },
-        lmSettingSet: (k: string, v: unknown) => { dms[k] = v; }, lmSetting: (k: string) => ({ saved: () => dms[k] }), toastr: { info() { }, error() { } }, textLanguage: {}
+        console, Map, Set, Object, Array, Number, String, Boolean, Math, JSON, Date,
+        defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { hideChat: false, disableChat: false, showChatBox: true },
+        lmSettingValue: (_k: string, v: unknown) => v,
+        lmSchemaBoolean: (v: unknown) => (typeof v === 'boolean' ? v : undefined),
+        lmSetting: (k: string) => ({ saved: () => (cc['lmSettingsOverrideView'] as () => Record<string, unknown>)()[k] }),
+        ogario: og, $: jq, document: { getElementById: () => null },
+        toastr: { info() { }, error() { } }, textLanguage: {}
     };
     cc['window'] = cc;
     vm.createContext(cc);
-    const st = vm.runInContext('({' + mainAst.through('setDisableChat', 'setShowChatBox') + '})', cc) as Record<string, unknown> &
-        { setDisableChat(): void; hideChat(): void; displayChatInfo?(): void };
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), cc);
+    const st = vm.runInContext('({' + mainAst.through('_lmChatHidden', 'setShowChatBox') + '})', cc) as Record<string, unknown> &
+        { _lmChatHidden(): boolean; setDisableChat(): void; hideChat(): void; setHideChat(): void; displayChatInfo?(): void };
     st['displayChatInfo'] = () => { };
+    const savedHide = () => (cc['lmSetting'] as (k: string) => { saved(): unknown })('hideChat').saved();
+    /* Case A: hideChat=true -> disableChat=true -> off -> saved stays true */
+    (cc['lmSettingWrite'] as (k: string, v: unknown, w: string) => void)('hideChat', true, 'user');
     dms['disableChat'] = true; st.setDisableChat();
-    const onHidden = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    const keepTrue = savedHide() === true && dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
     dms['disableChat'] = false; st.setDisableChat();
-    const keptHidden = dms['hideChat'] === true;
+    const stillTrue = savedHide() === true && dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    /* Case B: hideChat=false -> disableChat=true -> stays hideChat=false in saved view while box hides */
+    (cc['lmSettingWrite'] as (k: string, v: unknown, w: string) => void)('hideChat', false, 'user');
+    st.setHideChat();
+    dms['disableChat'] = true; st.setDisableChat();
+    const nonMutated = savedHide() === false && dms['hideChat'] === false && st._lmChatHidden() === true && shown[shown.length - 1] === '#chat-box:hide';
+    /* Explicit write hideChat=true while disableChat=true survives when disableChat returns to false */
+    (cc['lmSettingWrite'] as (k: string, v: unknown, w: string) => void)('hideChat', true, 'user');
+    st.setHideChat();
+    dms['disableChat'] = false; st.setDisableChat();
+    const keptExplicitTrue = savedHide() === true && dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    /* Hotkey while disableChat=true toggles saved hideChat=false -> still hidden until disableChat=false -> then shown */
     dms['disableChat'] = true; st.setDisableChat();
     st.hideChat();
-    const keyWhileOff = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    const keyWhileOff = savedHide() === false && dms['hideChat'] === false && st._lmChatHidden() === true && shown[shown.length - 1] === '#chat-box:hide';
     dms['disableChat'] = false; st.setDisableChat();
-    const shownAfter = dms['hideChat'] === false && shown[shown.length - 1] === '#chat-box:show';
-    check('#270 CHAT-02: Disable chat off gives back the Hide chat choice from before it (kept hidden; was always shown); the Hide chat key while disabled is that choice and the chat stays hidden until Disable chat goes off',
-        onHidden && keptHidden && keyWhileOff && shownAfter, JSON.stringify({ onHidden, keptHidden, keyWhileOff, shownAfter, dms, shown }));
-    /* #276 A7-LIFE-02 / -03: under a locked mask (Replay Cinematic forces Hide chat on: the effective value stays true, a
-     * write is the player's saved choice) the Hide chat key turns the saved choice (false, true, false), and Disable chat
-     * on and off gives back the saved false, not the forced true */
-    const eff: Record<string, unknown> = { hideChat: true, disableChat: false, showChatBox: true }, user: Record<string, unknown> = { hideChat: false };
-    const mc: Record<string, unknown> = {
-        defaultmapsettings: eff, $: jq, document: { getElementById: () => null },
-        lmSettingSet: (k: string, v: unknown) => { if (k === 'hideChat') user[k] = v; else eff[k] = v; }, lmSetting: (k: string) => ({ saved: () => user[k] }),
-        toastr: { info() { }, error() { } }, textLanguage: {}
-    };
-    mc['window'] = mc;
-    vm.createContext(mc);
-    const ms = vm.runInContext('({' + mainAst.through('setDisableChat', 'setShowChatBox') + '})', mc) as Record<string, unknown> & { setDisableChat(): void; hideChat(): void };
-    ms['displayChatInfo'] = () => { };
+    const shownAfter = savedHide() === false && dms['hideChat'] === false && st._lmChatHidden() === false && shown[shown.length - 1] === '#chat-box:show';
+    /* #276 A7-LIFE-02 / -03 + #292 CFG-01: under locked cinematic mask (hideChat forced true), hotkey toggles
+     * saved choice (false -> true -> false) and disableChat on/off preserves saved=false */
+    (cc['lmSettingsOverride'] as (o: string, m: Record<string, unknown>, l: boolean) => void)('replayCinematic', { hideChat: true }, true);
     const turns: unknown[] = [];
-    ms.hideChat(); turns.push(user['hideChat']); ms.hideChat(); turns.push(user['hideChat']);
-    eff['disableChat'] = true; ms.setDisableChat(); eff['disableChat'] = false; ms.setDisableChat();
-    check('#276 A7-LIFE-02/03: under a locked Hide chat mask the Hide chat key turns the saved choice (true, false) and Disable chat on/off gives back the saved false',
-        turns.join() === 'true,false' && user['hideChat'] === false, JSON.stringify({ turns, user }));
+    st.hideChat(); turns.push(savedHide());
+    st.hideChat(); turns.push(savedHide());
+    dms['disableChat'] = true; st.setDisableChat();
+    dms['disableChat'] = false; st.setDisableChat();
+    (cc['lmSettingsClearOverrides'] as (o: string) => void)('replayCinematic');
+    check('#270 CHAT-02 / #276 A7-LIFE-02/03 / #292 CFG-01: Disable chat separates effective hiding from saved Hide chat, preserves explicit writes/hotkeys, and coexists with locked cinematic mask',
+        keepTrue && stillTrue && nonMutated && keptExplicitTrue && keyWhileOff && shownAfter &&
+        turns.join() === 'true,false' && savedHide() === false && dms['hideChat'] === false,
+        JSON.stringify({ keepTrue, stillTrue, nonMutated, keptExplicitTrue, keyWhileOff, shownAfter, turns, dms }));
 }
 
 /* #146 LM-B11 & LM-B15: URL scanner preserves balanced parens, query/fragment '!', and bracketed IPv6;

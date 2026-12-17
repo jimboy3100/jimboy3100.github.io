@@ -722,29 +722,17 @@
                         .transparentCells &&
                     defaultSettings
                         .cellsAlpha <
-                        0.999
+                        0.99
                 ) {
                     return this._lmNoGL(this.GLW.ALPHA);
                 }
 
 
                 if (
-                    defaultmapsettings
-                        .transparentSkins &&
+                    (defaultmapsettings.transparentSkins || defaultmapsettings.myTransparentSkin) &&
                     defaultSettings
                         .skinsAlpha <
-                        0.999
-                ) {
-                    return this._lmNoGL(this.GLW.ALPHA);
-                }
-
-
-                if (
-                    defaultmapsettings
-                        .myTransparentSkin &&
-                    defaultSettings
-                        .skinsAlpha <
-                        0.999
+                        0.99
                 ) {
                     return this._lmNoGL(this.GLW.ALPHA);
                 }
@@ -812,7 +800,9 @@
             /* Chat bubbles (GL text pass or overlay): checked only for the visible cells
              * that show one (below), not for 15 s after any chat line. */
             var _glChatMap =
-                (defaultmapsettings.showChat && this._chatLookup && this._chatLookup.size)
+                (defaultmapsettings.showChat && !defaultmapsettings.disableChat &&
+                    !(typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()) &&
+                    this._chatLookup && this._chatLookup.size)
                     ? this._chatLookup : null;
 
 
@@ -1574,15 +1564,34 @@
          * the measured text (_lmNickEm, _lmMassEm) with room for the raster rounding (the
          * nick raster is 6 px or more, in 1.125 steps) and the stroke; 1 em per character
          * without a text canvas or for HUD mass formats. */
+        _lmLabelMask(cell, size) {
+            if (!cell || cell._lmDrawNoText || cell.isFood || cell.isEjected) return 0;
+            if (typeof cell.lmLabels === 'function') return cell.lmLabels(size);
+            var ms = defaultmapsettings;
+            if (ms.noNames && !ms.showMass) return 0;
+            var own = !!((cell._lmOwnProxy || cell).isPlayerCell);
+            var hide = !own && !cell.isVirus ? !!application.setAutoHideCellInfo(size) : false;
+            var f = 0;
+            if (!cell.isVirus && cell.targetNick && !ms.noNames && !(hide && ms.autoHideNames) &&
+                !(own && ms.hideMyName) && !(typeof cell.lmTeamNickHidden === 'function' && cell.lmTeamNickHidden())) {
+                f = 2;
+            }
+            if (ms.showMass && size > 40 && !(hide && ms.autoHideMass) &&
+                !(own && ms.hideMyMass) && !(ms.hideEnemiesMass && !own && !cell.isVirus) &&
+                !(cell.isVirus && typeof lmVirusTextShown === 'function' && typeof lmVirusMassMode === 'function' &&
+                    !lmVirusTextShown(lmVirusMassMode(ms.virMassShots)))) {
+                f |= 1;
+            }
+            return f;
+        },
         _lmLabelExt(cell) {
             var ms = defaultmapsettings, ds = defaultSettings, w = 0, h = 0;
             var size = cell.size || 10;
-            if (!cell.isFood && !cell.isEjected && (cell.targetNick || size > 40) && !(ms.noNames && !ms.showMass)) {
-                /* auto-hide as drawPixiCellText (not for player cells and viruses) */
-                var hide = !cell.isPlayerCell && !cell.isVirus && application.setAutoHideCellInfo(size);
+            var mask = typeof this._lmLabelMask === 'function' ? this._lmLabelMask(cell, size) : (typeof cell.lmLabels === 'function' ? cell.lmLabels(size) : 0);
+            if (mask) {
                 var f = Math.max(size * 0.3, 26) * (ds.namesScale || 1);
-                var showNick = !cell.isVirus && cell.targetNick && !ms.noNames && !(hide && ms.autoHideNames);
-                var showMass = ms.showMass && size > 40 && !(hide && ms.autoHideMass);
+                var showNick = (mask & 2) !== 0;
+                var showMass = (mask & 1) !== 0;
                 if (showMass) {
                     var mf = cell.isVirus ? 26 * Math.max(0, Number(ds.virMassScale) || 3) : f * 0.85 * Math.max(0, Number(ds.massScale) || 1) / 3;
                     var mEm = this._lmMassEm(), mw;
@@ -1626,21 +1635,24 @@
          * 1 em per character (more for a wider measured nick), the mass under the nick
          * (this.margin) or centred. */
         _lmLabelExt2D(cell) {
-            var ms = defaultmapsettings, ds = defaultSettings, w = 0, h = 0;
-            if (!(ms.noNames && !ms.showMass) && !cell.isVirus) {
+            var ds = defaultSettings, w = 0, h = 0;
+            var size = cell.size || 10;
+            var mask = typeof this._lmLabelMask === 'function' ? this._lmLabelMask(cell, size) : (typeof cell.lmLabels === 'function' ? cell.lmLabels(size) : 0);
+            if (mask) {
                 var s = ogario.viewScale || 1, ss = ds.strokeScale || 1;
-                var np = 1.06 * Math.max(6, Math.max(cell.size * 0.3, 26) * s * (ds.namesScale || 1) + 0.5);
+                var np = 1.06 * Math.max(6, Math.max(size * 0.3, 26) * s * (ds.namesScale || 1) + 0.5);
                 var nh = 0, nw = 0, mh = 0, mw = 0;
-                if (cell.targetNick && !ms.noNames) {
+                if (mask & 2) {
                     var em = this._lmNickEm(cell), len = cell.targetNick.length;
                     if (em * 1.1 > len) len = em * 1.1;
                     nh = 1.4 * np / s + 1;
                     nw = (np * len + 0.2 * np * ss + 2) / s * 0.5 + 1;
                 }
-                if (ms.showMass && cell.size > 40) {
-                    var conf = Number(ds.massScale);
-                    if (!isFinite(conf)) conf = 3;
-                    var mp = Math.max(1, np * 0.85 * Math.max(0, conf) / 3 + 0.5);
+                if (mask & 1) {
+                    var conf = Number(cell.isVirus ? ds.virMassScale : ds.massScale);
+                    if (!isFinite(conf)) conf = cell.isVirus ? 3 : 1;
+                    var baseMp = cell.isVirus ? 26 * s * Math.max(0, conf) : np * 0.85 * Math.max(0, conf) / 3;
+                    var mp = Math.max(1, baseMp + 0.5);
                     mh = 1.4 * mp / s + 1;
                     /* up to 10 characters */
                     mw = (mp * 10 + 0.2 * mp * ss + 2) / s * 0.5 + 1;

@@ -74,6 +74,9 @@
     var wsGen = 0;
     var connected = false;
     var joinedRoom = null;
+    // The local game session that owns this camera membership, including a
+    // reconnect to the same server. This is not a remote player identity.
+    var joinedScope = '';
     var connectTimer = null;
     var reconnectTimer = null;
     var reconnects = 0;
@@ -135,7 +138,7 @@
     // decoding and the relay connection end at the next tick); the reconciler keeps ticking and back in live play the
     // receiver joins the same room again. The camera itself never restarts (CAM-R16).
     function receiveWanted() {
-        return receiveOn() && liveWorld();
+        return !suspended && receiveOn() && liveWorld() && gameLive();
     }
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
     // state counts as live). Not live: no camera starts, and a live one ends (no restart).
@@ -192,6 +195,10 @@
             return room.id + '|' + host.connection();
         var conn = window.legendmod;
         return room.id + '|' + String(conn && conn._connectSeq || 0);
+    }
+    function joinedCurrent() {
+        return !!joinedRoom && !suspended && gameLive() && liveWorld() &&
+            joinedScope !== '' && joinedScope === scopeOf(currentRoom());
     }
     // Every camera connection goes through the Legend Mod relay's TURN server (owner 2026-12-14: no tag, so no direct
     // route: no IP address shown to anyone); the voice privacy choice of voice-room.js is for voice only.
@@ -444,7 +451,7 @@
             return !!(m._lmAgarTool || m._lmOvh);
         });
         var me = joinedRoom ? joinedRoom.nick : '';
-        var showAny = receiveWanted();
+        var showAny = receiveWanted() && joinedCurrent();
         remoteTracks.forEach(function (track, peer) {
             var nick = peerNick(peer);
             var show = showAny && !!nick && nick !== me && inRoom.get(nick) === 1 && (mates.get(nick) || 0) <= 1 &&
@@ -556,6 +563,8 @@
     }
     function connect(room) {
         clearReconnect();
+        if (suspended || !gameLive() || !liveWorld())
+            return;
         var url = relayUrl();
         if (!url)
             return;
@@ -564,6 +573,7 @@
         /* #245 CAM-R17: the attempt's room first, so a socket that cannot even be made counts as a reconnect of this
          * room (bounded backoff, then given up) and is not tried again from zero by every tick */
         joinedRoom = room;
+        joinedScope = scopeOf(room);
         try {
             s = new WebSocket(url);
         }
@@ -586,6 +596,10 @@
         s.onopen = function () {
             if (gen !== wsGen)
                 return;
+            if (!joinedCurrent()) {
+                closeSocket();
+                return;
+            }
             if (connectTimer !== null) {
                 clearTimeout(connectTimer);
                 connectTimer = null;
@@ -605,6 +619,10 @@
         s.onmessage = function (ev) {
             if (gen !== wsGen || !(ev.data instanceof ArrayBuffer))
                 return;
+            if (!joinedCurrent()) {
+                closeSocket();
+                return;
+            }
             onFrame(ev.data);
         };
         s.onclose = function () { onSocketGone(gen); };
@@ -720,27 +738,30 @@
         clearRemote();
         var room = joinedRoom;
         refresh();
-        if (!room || !receiveWanted()) {
+        if (!room || !receiveWanted() || !joinedCurrent()) {
             joinedRoom = null;
+            joinedScope = '';
             render();
             return;
         }
         if (reconnects >= MAX_RECONNECTS) {
             gaveUp = room.id;
             joinedRoom = null;
+            joinedScope = '';
             warn(tr('lmx.vr.relayUnavailable'));
             render();
             return;
         }
         var delay = RECONNECT_BASE_MS * Math.pow(2, reconnects++);
-        var roomId = room.id;
+        var roomId = room.id, retryScope = joinedScope;
         reconnectTimer = setTimeout(function () {
             reconnectTimer = null;
             var now = currentRoom();
-            if (now && now.id === roomId && receiveWanted() && gaveUp !== roomId)
+            if (now && scopeOf(now) === retryScope && receiveWanted() && gaveUp !== roomId)
                 connect(now);
             else {
                 joinedRoom = null;
+                joinedScope = '';
                 sync();
             }
         }, delay);
@@ -770,6 +791,7 @@
         ws = null;
         connected = false;
         joinedRoom = null;
+        joinedScope = '';
         serverTurn = null;
         stopKeepalive();
         if (connectTimer !== null) {
@@ -847,8 +869,9 @@
             blocked.clear();
             hiddenRoom = room.id;
         }
-        if (joinedRoom && (!room || room.id !== joinedRoom.id)) {
-            // another server, party or nick: the publication of the old room ends, and the camera with it
+        if (joinedRoom && (!gameLive() || !room || scopeOf(room) !== joinedScope)) {
+            // A new game session (even in the same room), room change or
+            // disconnect retires the old membership and any publication.
             var wasSending = wantSend || !!own || starting;
             stopCamera();
             closeSocket();
@@ -1084,6 +1107,31 @@
                 camSlash.style.display = live ? 'none' : '';
         }
         var row = document.getElementById('lm-cam-row');
+        // The ordinary controls can both be hidden by HUD settings (and
+        // phones do not show the shortcut toolbar). Keep a live-only Stop
+        // control outside those hidden parents, using the same camera owner.
+        var fallback = document.getElementById('lm-cam-active-stop');
+        if (live && !host && document.body && !fallback) {
+            var stopControl = button('lm-cam-active-stop', 'fa-video-camera', tr('lmx.cam.stop'), stop);
+            var labelText = document.createElement('span');
+            labelText.textContent = ' ' + tr('lmx.cam.stop');
+            stopControl.appendChild(labelText);
+            stopControl.style.cssText = 'position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:10001;background:#a31e1e;color:white;border:1px solid white;border-radius:4px;padding:8px 12px;min-height:44px;pointer-events:auto;';
+            document.body.appendChild(stopControl);
+            fallback = stopControl;
+        }
+        // Check the existing controls' actual visibility only while active.
+        // In the standalone userscript its own game-view toolbar is the owner.
+        if (fallback) {
+            fallback.setAttribute('aria-busy', String(starting));
+            var visible = function (el) {
+                return !!el && typeof el.getClientRects === 'function' && el.getClientRects().length > 0 &&
+                    (typeof window.getComputedStyle !== 'function' || window.getComputedStyle(el).visibility === 'visible');
+            };
+            // The row is updated below; the live Stop row's parent is the
+            // minimap HUD, so use its visibility rather than its old state.
+            fallback.style.display = live && !visible(b) && !(row && visible(document.getElementById('minimap-hud'))) ? '' : 'none';
+        }
         if (!row)
             return;
         var nicks = [];
@@ -1218,12 +1266,20 @@
     // CAM-R06: the main game connection's own lifecycle (world/ws-client.js connectStarted, ws-lifecycle.js
     // connectionClosed): a new connection or its close ends a live or pending camera at once (no restart, a new press
     // is needed). Only window.legendmod: Multibox units and their connections change nothing here. Light work only
-    // (it runs inside the game's connect and close): the relay connection follows on the next tick.
+    // (it runs inside the game's connect and close): retire the old membership here,
+    // and let the existing tick join only the next live game connection.
     function onGameBoundary(d) {
-        if (!d || d.conn !== window.legendmod || !(wantSend || starting || own))
+        if (!d || d.conn !== window.legendmod)
             return;
-        stopCamera();
-        warn(tr('lmx.cam.stoppedRoom'));
+        var wasSending = wantSend || starting || !!own;
+        if (wasSending)
+            stopCamera();
+        // Both sender and receiver memberships are scoped to this game
+        // connection. Do not reconnect from inside the connection hook.
+        if (ws || joinedRoom || reconnectTimer !== null)
+            closeSocket();
+        if (wasSending)
+            warn(tr('lmx.cam.stoppedRoom'));
         refresh();
         render();
     }
@@ -1240,7 +1296,7 @@
             if (!cell || cell.isFood || cell.isVirus || cell.isEjected)
                 return null;
             // Practice and Replay worlds are not the live game: no live camera on their cells
-            if (!liveWorld())
+            if (suspended || !liveWorld() || !gameLive())
                 return null;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
             var cam = slot === 1 ? own : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
@@ -1257,7 +1313,7 @@
         // the host's drawing (legend-voice.user.js): the element of the own camera (nick null) or of the player with
         // that nick while it has fresh frames, else null (as keyFor)
         videoFor: function (nick) {
-            if (!api.live)
+            if (!api.live || suspended || !gameLive() || !liveWorld())
                 return null;
             var cam = nick === null ? own : byNick.get(nick);
             if (!cam)

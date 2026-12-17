@@ -343,8 +343,7 @@ interface LmApplication {
     _lmResetAudioSession?(reason?: string): void;
     /* app-audio.js (#270 AUD-01): a mixer volume changed: the sounds playing follow it */
     _lmAudioMixChanged?(key: string): void;
-    /* app-chat-state.js (#270 CHAT-02): the Hide chat choice while Disable chat is on (null: not on) */
-    _lmHideChatPref?: boolean | null;
+    _lmChatHidden(): boolean;
     /* app-skin-upload.js (#270 MM-01): the last draw of a hidden minimap that keeps its trail */
     _lmMmHidDrawT?: number;
     _lmGetAudioListener?(profile?: string): { x: number; y: number; mode: 'camera' | 'unit' | 'none' };

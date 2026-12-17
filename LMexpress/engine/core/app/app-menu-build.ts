@@ -494,15 +494,31 @@
                         var vOpt = !vEl ? '' : $('#' + k + ' option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === v; }).first().text();
                         return '- ' + String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmMhT(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim() + ': ' + (v === true ? lmT('modules.discovery.on') : v === false ? lmT('modules.discovery.off') : vOpt || v);
                     });
+                    /* #292 CFG-10: explain in the confirm UI when an existing setting outside this partial
+                     * preset still masks one of the enabled features (without mutating unrelated settings) */
+                    var userNow = lmSettingsUserView() as LmSettingsByName;
+                    var afterSet = Object.assign({}, userNow, p.set) as LmSettingsByName;
+                    var notes: string[] = [];
+                    var _optLbl = function (k: string) {
+                        return String(textLanguage[k] || (p.lbl && p.lbl[k] && _lmMhT(p.lbl[k], '')) || k).replace(/<[^>]*>/g, '').trim();
+                    };
+                    var _hasNote = function (s: string) { if (notes.indexOf(s) < 0) notes.push(s); };
+                    if (afterSet.showEverything === false && (p.set['showStats'] === true || p.set['showTop5'] === true || p.set['showMiniMap'] === true || p.set['showLbData'] === true)) {
+                        _hasNote(_optLbl('showEverything') + ': ' + lmT('modules.discovery.off'));
+                    }
+                    if (afterSet.disableChat === true && p.set['showChat'] === true) {
+                        _hasNote(lmT('pkg.hor0w.depOffWhile', [_optLbl('disableChat')]));
+                    }
+                    if (afterSet.hideEnemiesMass === true && p.set['showMass'] === true) {
+                        _hasNote(_optLbl('hideEnemiesMass') + ': ' + lmT('modules.discovery.on'));
+                    }
                     var tip = p.tip ? _lmMhT(p.tip, '') : '';
-                    if (!window.confirm(_lmMhT(p.key, p.en) + '\n' + _lmMhT('lmPresetConfirm', 'Apply this preset? These settings change (Undo puts them back):') + '\n\n' + lines.join('\n') + (tip ? '\n\n' + tip : ''))) return false;
+                    if (!window.confirm(_lmMhT(p.key, p.en) + '\n' + _lmMhT('lmPresetConfirm', 'Apply this preset? These settings change (Undo puts them back):') + '\n\n' + lines.join('\n') + (notes.length ? '\n\n' + notes.join('\n') : '') + (tip ? '\n\n' + tip : ''))) return false;
                     /* a Theme Workshop preview ends first: the save below would store its sounds */
                     if (window.LMThemeWorkshop && window.LMThemeWorkshop.settle) { try { window.LMThemeWorkshop.settle(); } catch (eTw) { } }
                     /* a second preset keeps the values from before the first one (another tab's newer copy: that one) */
                     undoStale();
                     var snap: Record<string, unknown> = Object.assign({}, undoSnap || {});
-                    /* the player's values (lmSettingsUserView), not a session override's (STATE-10) */
-                    var userNow = lmSettingsUserView() as LmSettingsByName;
                     keys.forEach(function (k) { if (!snap.hasOwnProperty(k)) snap[k] = userNow[k]; });
                     /* #276 A5-PERSIST-22: the confirmation promises Undo: without its stored copy the preset is not applied */
                     var undoBefore = undoText;
@@ -817,20 +833,25 @@
                     virusSound: ['virusSoundurl'],
                     chatSounds: ['messageSound', 'commandSound'],
                     /* the distance is a part of the off-screen arrows' label (hudhelpers.js ownOffscreen) */
-                    mbOffscreenArrows: ['mbOffscreenDistance']
+                    mbOffscreenArrows: ['mbOffscreenDistance'],
+                    /* Show Everything hides #overlays-hud, #shortcuts-hud and #lm-stats via CSS */
+                    showEverything: ['showShortcuts', 'showTime', 'showStats', 'showTop5', 'showMiniMap', 'showLbData', 'showLbSectors', 'showLbTotal', 'showLbBots', 'lbRightAlign', 'lbHideBots', 'centeredLb'],
+                    showChat: ['showChatMyOwn', 'translateChatBubbles']
                 };
                 /* the other way round: options that do nothing while this switch is ON. No skins
-                 * hides every custom, agar.io and own agar.io skin (lmSkinsShown, the core's skins
-                 * off); the Dying Light skins are not these options and still draw */
+                 * hides every custom, agar.io, own agar.io and animated cell skin (lmSkinsShown);
+                 * videoSkins and Dying Light skins remain independent per contract.
+                 * namesStroke and fitLongNames still format ghost cell names, so noNames leaves them active;
+                 * voiceShowSpeaking still renders in the top5 team list, so disableChat leaves it active. */
                 /** @type {Record<string, string[]>} */
                 var DEPS_ON: Record<string, string[]> = {
-                    noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin'],
+                    noSkins: ['customSkins', 'vanillaSkins', 'ownVanillaSkin', 'gifSkins'],
                     /* "middle of all players" wins over "middle when close" (render-frame.js: mode 2
                      * before mode 1) */
                     middleMultiView: ['middleMultiViewWhenClose'],
-                    /* the own name is hidden by No names already (cell-labels.js, cell-model.js and
-                     * render-pixi-label-atlas.js read Hide my name only with names shown) */
-                    noNames: ['hideMyName']
+                    noNames: ['optimizedNames', 'autoHideNames', 'hideMyName', 'hideTeammatesNames'],
+                    noColors: ['myCustomColor', 'oneColoredSpectator'],
+                    disableChat: ['showChat', 'showChatMyOwn', 'showChatBox', 'chatSounds', 'chatEmoticons', 'showChatImages', 'showChatVideos', 'showChatTranslation', 'translateChatBubbles', 'coloredNicks', 'hidecountry', 'mentionNotify', 'chatShowId']
                 };
                 /* option -> the server types it works on (checked against the code): the merge sound
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
@@ -845,13 +866,18 @@
                 // i18n-ok: server proper names
                 /** @type {Record<string, string>} */
                 var SRV_NAMES: Record<string, string> = { agario: 'agar.io', expandingland: 'Expanding Land', senpa: 'Senpa', garix: 'Garix', sigmally: 'Sigmally', imsolo: 'Imsolo', agar2: 'Agar2', deltio: 'delt.io', raga: 'Raga.pw', private: '' };
-                /** @type {Record<string, string>} */
-                var parentOf: Record<string, string> = {}, /** @type {Record<string, string>} */ onParentOf: Record<string, string> = {}, /** @type {string[]} */ keys: string[] = [];
+                /** @type {Record<string, string[]>} */
+                var parentsOf: Record<string, string[]> = {}, /** @type {Record<string, string[]>} */ onParentsOf: Record<string, string[]> = {}, /** @type {string[]} */ keys: string[] = [];
+                var addEdge = function (map: Record<string, string[]>, p: string, c: string) {
+                    var list = map[c] || (map[c] = []);
+                    if (list.indexOf(p) < 0) list.push(p);
+                    if (keys.indexOf(c) < 0) keys.push(c);
+                };
                 Object.keys(DEPS).forEach(function (p) {
-                    DEPS[p].forEach(function (c) { parentOf[c] = p; if (keys.indexOf(c) < 0) keys.push(c); });
+                    DEPS[p].forEach(function (c) { addEdge(parentsOf, p, c); });
                 });
                 Object.keys(DEPS_ON).forEach(function (p) {
-                    DEPS_ON[p].forEach(function (c) { onParentOf[c] = p; if (keys.indexOf(c) < 0) keys.push(c); });
+                    DEPS_ON[p].forEach(function (c) { addEdge(onParentsOf, p, c); });
                 });
                 Object.keys(SRV).forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
                 GPU_ONLY.forEach(function (k) { if (keys.indexOf(k) < 0) keys.push(k); });
@@ -888,20 +914,42 @@
                     if (!was && it.attr('title')) it.attr('data-lm-title', it.attr('title'));
                     it.addClass('lm-dep-off').attr('data-lm-why', why).attr('title', why);
                 };
+                var _depReason = function (k: string, seen: Record<string, boolean>, depth: number): string {
+                    if (depth > 5 || seen[k]) return '';
+                    seen[k] = true;
+                    var i: number, p: string, r: string;
+                    var ons = onParentsOf[k];
+                    if (ons) {
+                        for (i = 0; i < ons.length; i++) {
+                            p = ons[i]!;
+                            if (defaultmapsettings.hasOwnProperty(p) && /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[p]) {
+                                return lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText(p))]);
+                            }
+                            r = _depReason(p, seen, depth + 1);
+                            if (r) return r;
+                        }
+                    }
+                    var ps = parentsOf[k];
+                    if (ps) {
+                        for (i = 0; i < ps.length; i++) {
+                            p = ps[i]!;
+                            r = _depReason(p, seen, depth + 1);
+                            if (r) return r;
+                            if (defaultmapsettings.hasOwnProperty(p) && !/** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[p]) {
+                                return app._lmMenuText('lmDepNeeds') + ': ' + plain(app._lmMenuText(p));
+                            }
+                        }
+                    }
+                    return '';
+                };
                 var refresh = function () {
                     app._lmDepStale = false;
                     keys.forEach(function (k) {
                         var it = itemOf(k);
                         if (!it) return;
-                        /* the outermost switch that is off (FPS needs Stats too) */
-                        var off = '', why = '';
-                        for (var p = parentOf[k], n = 0; p && n < 5; p = parentOf[p], n++) {
-                            if (defaultmapsettings.hasOwnProperty(p) && !/** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[p]) off = p;
-                        }
-                        if (off) why = app._lmMenuText('lmDepNeeds') + ': ' + plain(app._lmMenuText(off));
-                        else if (onParentOf[k] && /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[onParentOf[k]]) why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText(onParentOf[k]))]);
-                        else if (SRV[k]) why = srvNote(SRV[k]);
-                        else if (GPU_ONLY.indexOf(k) >= 0 && lmRenderBackendPref() === 'canvas') why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText('renderBackendCanvas'))]);
+                        var why = _depReason(k, {}, 0);
+                        if (!why && SRV[k]) why = srvNote(SRV[k]);
+                        if (!why && GPU_ONLY.indexOf(k) >= 0 && lmRenderBackendPref() === 'canvas') why = lmT('pkg.hor0w.depOffWhile', [plain(app._lmMenuText('renderBackendCanvas'))]);
                         mark(it, why);
                     });
                 };

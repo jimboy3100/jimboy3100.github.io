@@ -1241,8 +1241,8 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                 if (_fbImg) {
                                     var _a1 = _c1.globalAlpha;
                                     /* the skin alpha it is drawn with in the Canvas2D branch */
-                                    if ((defaultmapsettings.transparentSkins && !(this.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
-                                        (this.isPlayerCell && defaultmapsettings.myTransparentSkin && defaultSettings.skinsAlpha < 0.99)) {
+                                    if (typeof lmCellSkinFades === 'function' ? lmCellSkinFades(this) : (((defaultmapsettings.transparentSkins && !(this.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
+                                        (this.isPlayerCell && defaultmapsettings.myTransparentSkin)) && defaultSettings.skinsAlpha < 0.99)) {
                                         _c1.globalAlpha = _a1 * defaultSettings.skinsAlpha;
                                     }
                                     try {
@@ -1359,6 +1359,7 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                         else {
                             color2 = color2.trim();
 
+                            var _cRgba = typeof lmColorRgba === 'function' ? lmColorRgba(color2) : undefined;
                             var _cellColorLower =
                                 color2
                                     .toLowerCase()
@@ -1366,18 +1367,12 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
 
                             if (
                                 !color2 ||
-                                _cellColorLower === "transparent" ||
-                                /^rgba\([^)]*,0(?:\.0+)?\)$/.test(
-                                    _cellColorLower
-                                )
+                                (_cRgba !== undefined
+                                    ? (!_cRgba || !(_cRgba[3] > 0))
+                                    : (_cellColorLower === "transparent" ||
+                                        /^rgba\([^)]*,0(?:\.0+)?\)$/.test(_cellColorLower) ||
+                                        lmColorInt(color2) < 0))
                             ) {
-                                color2 = "#808080";
-                                _useFallbackGradient = true;
-                            }
-                            /* A string that is no colour ('#f80ff', '#NaNNaNNaN'): Canvas2D ignores it
-                             * and fills with its default black (the cached disc stayed black), WebGL
-                             * drew it grey. Both now give the fallback; real '#000000' stays black. */
-                            else if (lmColorInt(color2) < 0) {
                                 color2 = "#808080";
                                 _useFallbackGradient = true;
                             }
@@ -2064,23 +2059,25 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                  */
                                 var preSkinAlpha = style.globalAlpha;
                                 if (
-                                    (
-                                        defaultmapsettings
-                                            .transparentSkins &&
-                                        !(
+                                    typeof lmCellSkinFades === 'function'
+                                        ? lmCellSkinFades(this)
+                                        : (((
+                                            defaultmapsettings
+                                                .transparentSkins &&
+                                            !(
+                                                this.isPlayerCell &&
+                                                !defaultmapsettings
+                                                    .myTransparentSkin
+                                            )
+                                        ) ||
+                                        (
                                             this.isPlayerCell &&
-                                            !defaultmapsettings
+                                            defaultmapsettings
                                                 .myTransparentSkin
-                                        )
-                                    ) ||
-                                    (
-                                        this.isPlayerCell &&
-                                        defaultmapsettings
-                                            .myTransparentSkin &&
+                                        )) &&
                                         defaultSettings
                                             .skinsAlpha <
-                                            0.99
-                                    )
+                                            0.99)
                                 ) {
                                     style.globalAlpha *=
                                         defaultSettings
@@ -2395,21 +2392,21 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                             //return;
                         }
                         else {
-                            var recursive = false;
-                            if (!(!this.isPlayerCell && (recursive = application.setAutoHideCellInfo(y)) && defaultmapsettings.autoHideNames && defaultmapsettings.autoHideMass)) {
+                            var recursive = false, _lmOwnCell = (this._lmOwnProxy || this).isPlayerCell;
+                            if (!(!_lmOwnCell && !this.isVirus && (recursive = application.setAutoHideCellInfo(y)) && defaultmapsettings.autoHideNames && defaultmapsettings.autoHideMass)) {
                                 this.setDrawing();
                                 this.setDrawingScale();
                                 if (defaultSettings.textAlpha != 1) {
                                     _tc.globalAlpha *= defaultSettings.textAlpha;
                                 }
                                 _txtReady = true;
-                                if (!(defaultmapsettings.noNames || recursive && defaultmapsettings.autoHideNames || this.isPlayerCell && defaultmapsettings.hideMyName || this.lmTeamNickHidden())) {
+                                if (!(defaultmapsettings.noNames || recursive && defaultmapsettings.autoHideNames || _lmOwnCell && defaultmapsettings.hideMyName || this.lmTeamNickHidden())) {
                                     if (this.setNick(this.targetNick)) {
                                         this.drawNick(_tc);
                                         _nickDone = true;
                                     }
                                 }
-                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || this.isPlayerCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !this.isPlayerCell && !this.isVirus || (this.isVirus && !lmVirusTextShown(lmVirusMassMode(this.virMassShots))))) {
+                                if (!(!defaultmapsettings.showMass || recursive && defaultmapsettings.autoHideMass || _lmOwnCell && defaultmapsettings.hideMyMass || defaultmapsettings.hideEnemiesMass && !_lmOwnCell && !this.isVirus || (this.isVirus && !lmVirusTextShown(lmVirusMassMode(this.virMassShots))))) {
                                     if (this.setMass(this.size)) {
 
                                         this.drawMass(_tc);

@@ -140,14 +140,23 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
  * @param {number} typingAt
  * @returns {void}
  */
+/* World-rendered chat suppression (bubbles, typing dots, voice/speaker marks): Streamer Mode
+ * and Replay Cinematic's Hide Chat mask suppress world chat without mutating saved preferences or
+ * replay history; ordinary Hide Chat only hides HUD chat panels and popups. */
+function lmWorldChatSuppressed() {
+    var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+    if (streamer && streamer.isActive())
+        return true;
+    var cine = window.LMReplayStudio && window.LMReplayStudio.cine;
+    if (cine && typeof cine.isHideChatActive === 'function' && cine.isHideChatActive())
+        return true;
+    return typeof lmSettingOverrideOwner === 'function' && lmSettingOverrideOwner('hideChat') === 'replayCinematic';
+}
 function lmWorldChatFrame(view, cells, now, myNick, typingAt) {
     var chatMap = view._chatLookup || (view._chatLookup = new Map());
     var chatAnchors = view._chatAnchors || (view._chatAnchors = new Map());
     try {
-        /* Streamer Mode (#195, ui/mini-scripts.js): no chat line, typing or voice mark over the cells on
-         * screen; the chat itself and its history are unchanged */
-        var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
-        if (streamer && streamer.isActive()) {
+        if (lmWorldChatSuppressed()) {
             chatMap.clear();
             chatAnchors.clear();
             return;
@@ -202,8 +211,8 @@ function lmWorldStepPhase(prof, name, t) {
  */
 function lmWorldChatLookup(map, now, myNick) {
     map.clear();
-    /* #270 CHAT-03: Disable chat also takes the bubbles of lines that came before it (the history stays) */
-    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat)
+    /* #270 CHAT-03 / #292 CFG-02: Disable chat and world chat privacy masks clear bubbles (history stays) */
+    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat || (typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()))
         return;
     var app = window.application;
     var lastSentNick = app.lastSentNick;
@@ -322,8 +331,8 @@ function lmWorldChatBetterAnchor(c, best, lm) {
  * Returns the own cell it looked up (lmWorldChatActivityAnchor; null: none), undefined when it did not look:
  * the typing mark of the same frame takes it instead of a second scan (#253 A4-R05). */
 function lmWorldVoiceIndicator(map, anchors, cells, now) {
-    if (!defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn || !window.voiceStarted ||
-        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat || !defaultmapsettings.showChatMyOwn || !window.voiceStarted ||
+        (typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()) || window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
         return undefined;
     var voice = window.LM && window.LM.voice;
     var since = voice && voice.speakingSince;
@@ -348,8 +357,8 @@ function _lmChatDraftFocused(doc) {
 /* found: the own cell the speech mark of this frame already looked up (undefined: look it up here) */
 function lmWorldTypingIndicator(map, anchors, cells, now, since, found) {
     if (!since || now < since || now - since >= 3000 ||
-        !defaultmapsettings.showChat || !defaultmapsettings.showChatMyOwn ||
-        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+        !defaultmapsettings.showChat || defaultmapsettings.disableChat || !defaultmapsettings.showChatMyOwn ||
+        (typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()) || window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
         return;
     var best = found !== undefined ? found : lmWorldChatActivityAnchor(cells);
     // Never replace an actual message or an already selected speech marker.
@@ -368,8 +377,8 @@ function lmWorldTypingIndicator(map, anchors, cells, now, since, found) {
  * changed); a local speech marker keeps precedence. A list not published for 2 s (voice off, a stopped
  * poll) or a speaker sample older than 1.5 s shows nothing. Never in Replay. */
 function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
-    if (!defaultmapsettings.showChat || defaultmapsettings.voiceShowSpeaking === false ||
-        window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
+    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat || defaultmapsettings.voiceShowSpeaking === false ||
+        (typeof lmWorldChatSuppressed === 'function' && lmWorldChatSuppressed()) || window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
         return;
     var voice = window.LM && window.LM.voice;
     var list = voice && voice.remoteSpeakers;
