@@ -1640,6 +1640,87 @@ function lmSyncV2GameplayPolicy() {
     return { fit: fit, project: sections => projectBag(sections['ogarioSettings']),
         defaults: defaults, rowFor: rowFor, materialize: materialize };
 }
+/* #301 Stage 10b: prepare an explicit partial gameplay import against the latest
+ * durable bag. This owner is not installed in the import dispatcher yet: local
+ * extras, preset Undo and live application must join the rollout before activation.
+ * Invalid/unconverted keys are reported; they never become default choices. */
+function lmSyncV2PlanGameplayImport(snap, values) {
+    if (!values || typeof values !== 'object' || Array.isArray(values))
+        return null;
+    var name = 'ogarioSettings', policy = lmSyncV2GameplayPolicy(), own = Object.prototype.hasOwnProperty;
+    var before = policy.project(snap.sections);
+    if (!before)
+        return null;
+    var clean = Object.create(null), refused = [];
+    for (var k of Object.keys(values)) {
+        var row = policy.rowFor(k), value = row ? lmSettingValue(k, values[k]) : undefined;
+        if (!row || value === undefined) {
+            refused.push(k);
+            continue;
+        }
+        clean[k] = value;
+    }
+    /* Fold only validated supplied aliases, never an omitted value from the live tab.
+     * Legacy migration flags, HUD placement and profile/extras have separate owners. */
+    lmFoldSettingsAliases(clean, true);
+    var projected = policy.project({ [name]: JSON.stringify(clean) });
+    if (!projected)
+        return null;
+    var rows = Object.create(null);
+    for (var projectedRow of Object.keys(projected)) {
+        var valueText = projected[projectedRow];
+        if (!policy.fit(projectedRow, valueText))
+            return null;
+        rows[projectedRow] = { stamp: null, value: valueText };
+    }
+    /* A partial coupled-group import is a choice of its named member.
+     * Complete the pair from durable state (or the shipped default if absent),
+     * then apply the same implications as the existing live setting owners. */
+    for (var group of ['settings.cursorDisplay', 'settings.mergeDisplay']) {
+        if (!own.call(rows, group))
+            continue;
+        var keys = group === 'settings.cursorDisplay' ? ['cursorTracking', 'bubbleCursorTracker'] : ['mergeTimer', 'mergeRings'];
+        var current = JSON.parse(before[group] ?? policy.defaults[group]);
+        var first = own.call(clean, keys[0]), second = own.call(clean, keys[1]);
+        var pair = [first ? clean[keys[0]] : current[0],
+            second ? clean[keys[1]] : current[1]];
+        if (group === 'settings.cursorDisplay') {
+            if (first && !second && !pair[0])
+                pair[1] = false;
+            else if (pair[1])
+                pair[0] = true;
+        }
+        else {
+            if (second && !first && pair[1])
+                pair[0] = false;
+            else if (pair[0])
+                pair[1] = false;
+        }
+        rows[group] = { stamp: null, value: JSON.stringify(pair) };
+    }
+    var explicit = Object.keys(rows).sort();
+    if (!explicit.length)
+        return null;
+    var text = policy.materialize(snap.sections[name] ?? null, { v: 2, rows: rows }, explicit);
+    return text === null ? null : { text: text, explicit: explicit, refused: refused };
+}
+/* Durable gameplay-row owner, exercised in isolation until the import lifecycle
+ * can coordinate local sections and apply committed choices without a second save. */
+function lmSyncV2ImportGameplay(values) {
+    var store = window.lmStore;
+    if (!store)
+        return null;
+    try {
+        var snap = store.syncV2Snapshot();
+        if (!snap)
+            return null;
+        var plan = lmSyncV2PlanGameplayImport(snap, values);
+        return plan && lmSyncV2CommitLocal(snap, { ogarioSettings: plan.text }, plan.explicit) ? plan : null;
+    }
+    catch (e) {
+        return null;
+    }
+}
 /* #301: bindings and known inventory are one row. Binding insertion order is
  * significant (first chat and free-spectate key); inventory order is not. */
 function lmSyncV2InputPolicy() {

@@ -5666,6 +5666,59 @@ if (groups.on()) {
     im.run("window.LegendJSON={legendSettings:{languagemod:'4',leadbtext:'Unconverted HUD'}}; LM.settings.saveLegendJSON()");
     check('#301 versioned Legend import pre-phase refuses raw language and HUD changes', physical.getItem('lmStore') === beforeLegendImport && physical.getItem('languagemod') === beforeLegendLanguage &&
         im.run('LM.settings.importTx()') === null);
+    /* #301 Stage 10b: isolated durable gameplay-row import owner (not UI-installed). */
+    const gi = open();
+    gi.set('customSkins', true);
+    gi.set('fpsLimit', 90);
+    gi.set('cursorTracking', true);
+    gi.set('bubbleCursorTracker', true);
+    gi.set('mergeTimer', true);
+    gi.set('mergeRings', false);
+    gi.save();
+    const giPeer = open();
+    giPeer.set('fpsLimit', 144);
+    giPeer.save();
+    const giSeeded = giPeer.run("var _gseed=lmStore.syncV2Snapshot(),_gseedBag=JSON.parse(_gseed.sections.ogarioSettings);_gseedBag.futureImportChoice=42;lmSyncV2CommitLocal(_gseed,{ogarioSettings:JSON.stringify(_gseedBag)},[])") === true;
+    const giBefore = giPeer.snap(), giBeforeBytes = physical.getItem('lmStore');
+    const giInput = { customSkins: false, virMassShots: true, cursorTracking: false, mergeRings: true, fpsLimit: 'invalid',
+        renderBackend: 'not-a-backend', futureImportChoice: 0, settingsAutoSync: true, profileNumber: 10 };
+    const giPlan = gi.run("lmSyncV2PlanGameplayImport(lmStore.syncV2Snapshot()," + J(giInput) + ")");
+    check('#301 gameplay import plan is read-only and refuses invalid and unconverted keys', giSeeded && !!giPlan && physical.getItem('lmStore') === giBeforeBytes &&
+        ['fpsLimit', 'renderBackend', 'futureImportChoice', 'settingsAutoSync', 'profileNumber'].every(k => giPlan.refused.includes(k)));
+    const giCommit = gi.run("lmSyncV2ImportGameplay(" + J(giInput) + ")");
+    const giAfter = gi.snap(), gib = settings(giAfter);
+    check('#301 gameplay import commits supported choices and exact canonical revisions together', !!giCommit && gib['customSkins'] === false && gib['virMassType'] === 2 && gib['virMassShots'] === true &&
+        meta(giAfter).rows['settings.customSkins']?.value === 'false' &&
+        meta(giAfter).rows['settings.virMassType']?.value === '2' && !meta(giAfter).rows['settings.virMassShots']);
+    check('#301 partial gameplay import honors cursor off and merge ring choice against latest durable pair', gib['cursorTracking'] === false && gib['bubbleCursorTracker'] === false &&
+        gib['mergeTimer'] === false && gib['mergeRings'] === true &&
+        meta(giAfter).rows['settings.cursorDisplay']?.value === '[false,false]' &&
+        meta(giAfter).rows['settings.mergeDisplay']?.value === '[false,true]');
+    check('#301 gameplay import retains omitted peer FPS revision, future local setting and profile ownership', gib['fpsLimit'] === 140 && gib['fpsLimit'] === settings(giBefore)['fpsLimit'] && gib['futureImportChoice'] === 42 &&
+        J(meta(giAfter).rows['settings.fpsLimit']) === J(meta(giBefore).rows['settings.fpsLimit']) &&
+        gib['settingsAutoSync'] === settings(giBefore)['settingsAutoSync'] &&
+        gib['profileNumber'] === settings(giBefore)['profileNumber'] &&
+        giAfter.sections['ogarioPlayerProfiles'] === giBefore.sections['ogarioPlayerProfiles'] &&
+        giAfter.sections['lmPresetUndo'] === giBefore.sections['lmPresetUndo'] &&
+        J(meta(giAfter).rows['profiles.visible']) === J(meta(giBefore).rows['profiles.visible']), J({ fps: gib['fpsLimit'], priorFps: settings(giBefore)['fpsLimit'], future: gib['futureImportChoice'],
+        fpsRevision: meta(giAfter).rows['settings.fpsLimit'], priorRevision: meta(giBefore).rows['settings.fpsLimit'],
+        sync: gib['settingsAutoSync'], priorSync: settings(giBefore)['settingsAutoSync'],
+        count: gib['profileNumber'], priorCount: settings(giBefore)['profileNumber'],
+        sameProfiles: giAfter.sections['ogarioPlayerProfiles'] === giBefore.sections['ogarioPlayerProfiles'],
+        sameUndo: giAfter.sections['lmPresetUndo'] === giBefore.sections['lmPresetUndo'],
+        sameProfileRevision: J(meta(giAfter).rows['profiles.visible']) === J(meta(giBefore).rows['profiles.visible']) }));
+    const giBytes = physical.getItem('lmStore');
+    refuse = true;
+    const giDenied = gi.run("lmSyncV2ImportGameplay({customSkins:true})") === null;
+    refuse = false;
+    check('#301 gameplay import write refusal keeps exact durable values and metadata', giDenied && physical.getItem('lmStore') === giBytes);
+    check('#301 gameplay import with only invalid or unsupported values creates no revision', gi.run("lmSyncV2ImportGameplay({fpsLimit:'invalid',cellPhysicsMode:'bad',settingsAutoSync:true})") === null &&
+        physical.getItem('lmStore') === giBytes);
+    const giCoupled = gi.run("lmSyncV2ImportGameplay({bubbleCursorTracker:true,mergeTimer:true})");
+    const giLast = gi.snap();
+    check('#301 gameplay import complementary partial choices produce valid coupled registers', !!giCoupled && meta(giLast).rows['settings.cursorDisplay']?.value === '[true,true]' &&
+        meta(giLast).rows['settings.mergeDisplay']?.value === '[true,false]' &&
+        J(meta(giLast).rows['settings.customSkins']) === J(meta(giAfter).rows['settings.customSkins']));
     const raceP = profileOpen();
     physical.setItem('lmMbProfileAcc', '{"v":1,"b":{},"p1":"guest"}');
     const concurrent = JSON.parse(physical.getItem('lmStore') || '{}');
