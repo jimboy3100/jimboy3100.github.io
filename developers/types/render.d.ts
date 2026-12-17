@@ -3129,4 +3129,7 @@ interface LmPackLook {
 
 /* #252 immutable orthographic projection of canonical world coordinates. */
 interface LmWorldProjectedPoint {x:number;y:number;depth:number}
-interface LmWorldProjection {readonly cx:number;readonly cy:number;readonly scale:number;readonly width:number;readonly height:number;readonly cp:number;readonly sp:number;projectY(y:number,z:number):number;project(x:number,y:number,z:number,out:LmWorldProjectedPoint):LmWorldProjectedPoint;unproject(x:number,y:number,z:number,out:{x:number;y:number}):{x:number;y:number}}
+interface LmWorldProjectedSphere {x:number;y:number;radius:number;groundY:number;depth:number}
+interface LmWorldProjectedDisc {x:number;y:number;rx:number;ry:number}
+interface LmWorldProjectionBounds {minX:number;minY:number;maxX:number;maxY:number}
+interface LmWorldProjection {readonly cx:number;readonly cy:number;readonly scale:number;readonly width:number;readonly height:number;readonly cp:number;readonly sp:number;projectY(y:number,z:number):number;sphere(x:number,y:number,radius:number,out:LmWorldProjectedSphere):LmWorldProjectedSphere;groundDisc(x:number,y:number,radius:number,out:LmWorldProjectedDisc):LmWorldProjectedDisc;groundBounds(minZ:number,maxZ:number,out:LmWorldProjectionBounds):LmWorldProjectionBounds;project(x:number,y:number,z:number,out:LmWorldProjectedPoint):LmWorldProjectedPoint;unproject(x:number,y:number,z:number,out:{x:number;y:number}):{x:number;y:number}}

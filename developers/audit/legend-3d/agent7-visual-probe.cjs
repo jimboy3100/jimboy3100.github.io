@@ -81,5 +81,46 @@ R(needle,`        if (PIXI && args.includes('--agent7-visual')) {
             return done(0);
         }
 `+needle);
+// Optional projected scene, native packers, fixture-owned copies only.
+if(process.argv.includes('--projection')) {
+ R('                    var ordered = !!cfg.map.transparentCells;',`                    var ordered = !!cfg.map.transparentCells;
+                    var p=R._lmWorldProjection(cfg.pitch*Math.PI/180), canonical=JSON.stringify(scene);
+                    if(!p) return {why:'missing projection'};
+                    var byId=new Map(scene.map(s=>[s.id,s])), foodOk=false, so={},dd={};
+                    var food0=[{x:-415,y:185,size:10,color:'#f02bce'},{x:390,y:-230,size:8,color:'#ffca24'},{x:-360,y:-230,size:8,color:'#50e8ff'}];
+                    var projectScene=function(){
+                        var c=R._lmPixiCtxFor(1),y0=p.projectY(-345,0),y1=p.projectY(345,0);
+                        if(!c)throw Error('map context unavailable');
+                        c.save();try{
+                        c.fillStyle='#172330';c.fillRect(-600,y0,1200,y1-y0);
+                        c.strokeStyle='#263c4b';c.lineWidth=1;c.beginPath();
+                        for(var x=-600;x<=600;x+=75){c.moveTo(x,y0);c.lineTo(x,y1)}
+                        for(var y=-300;y<=300;y+=75){var yy=p.projectY(y,0);c.moveTo(-600,yy);c.lineTo(600,yy)}c.stroke();
+                        R._lmArena3dReady=()=>true;R._lmArena3dBorder(c,-600,-345,600,345,'#5279ab',20,false,p);
+                        var path=function(d,k){c.beginPath();for(var j=0;j<48;j++){var a=j*Math.PI/24,x=d.x+d.rx*k*Math.cos(a),y=d.y+d.ry*k*Math.sin(a);if(j)c.lineTo(x,y);else c.moveTo(x,y)}c.closePath()};
+                        env.LM.cells.forEach(v=>{var s=byId.get(v.id),d=p.groundDisc(s.x+s.size*.21,s.y+s.size*.29,s.size*.87,dd);
+                            for(var i=0;i<4;i++){c.fillStyle='rgba(0,0,0,0.12)';path(d,1.15-i*.14);c.fill()}
+                            var q=p.sphere(s.x,s.y,s.size,so);v.x=q.x;v.y=q.y;v.points=[];
+                            for(var i=0;i<s.pts.length;i+=2)v.points.push({x:s.pts[i],y:s.pts[i+1]+q.y-s.y});
+                        });c.strokeStyle='#e49bd8';path(p.groundDisc(-415,185,24,dd),1);c.stroke();
+                        }finally{c.restore()}
+                        foodOk=R.drawPixiFood(food0.map((f,i)=>{var q=p.sphere(f.x,f.y,f.size,so);return {...f,id:1000+i,isFood:true,invisible:false,x:q.x,y:q.y}}));
+                    };
+                    var sample=function(px,x,y,z){var q=p.project(x,y,z,{}),i=((H-1-Math.floor(q.y))*W+Math.floor(q.x))*4;return Array.from(px.subarray(i,i+4))};
+ `);
+ R('                        // Deterministic material orientation, including a back-facing nick.','                        projectScene();\n                        // Deterministic material orientation, including a back-facing nick.');
+ R('                    var answer={good:good,state:state,glError:glError,ink:ink,bodyCount:bodyCount,samples:samples,pngPixi:png(px)};',`                    var pink=sample(px,-280,-55,90),blue=sample(px,30,-40,125),green=sample(px,0,230,48),food=sample(px,-415,185,10);
+                    var geo=canonical===JSON.stringify(scene)&&pink[0]>pink[1]+15&&blue[2]>blue[0]+15&&green[1]>green[0]+10&&food[0]>food[1]+15&&food[2]>food[1]+15;
+                    var answer={good:good&&foodOk&&geo&&bodyCount===5&&state.food===true,state:state,glError:glError,ink:ink,bodyCount:bodyCount,foodOk,geo,probes:{pink,blue,green,food},pitch:cfg.pitch,samples:samples,pngPixi:png(px)};`);
+ R("shape(10,-155,-30,155,'Back label','#d36a51',0.4,0.12),shape(11,70,0,205,'Membrane','#2da0d3',1.8,0.33),shape(12,245,65,125,'Front','#7cd165',3.3,0.12)","shape(10,-280,-55,90,'','#d96a86',.4,.02),shape(11,30,-40,125,'','#2da0e3',1.8,.02),shape(12,270,80,85,'Membrane','#7cd165',3.3,.02),Object.assign(shape(13,0,230,48,'','#29b85b',0,0),{isVirus:true}),Object.assign(shape(14,-150,180,24,'','#e4a33a',0,0),{ejected:true})");
+ R('for(const transparent of [false,true]) {','for(const pitch of [0,30,50]) for(const jelly of [false,true]) {const transparent=false;');
+ R('scale:1.55,jelly:true,labels:true,skins:true','scale:1.25,pitch,jelly,labels:false,skins:true');
+ R('showMass:true,noNames:false','showMass:false,noNames:true');
+ R("cellPhysicsMode:'jelly',cellContours:false","cellPhysicsMode:jelly?'jelly':'classic',virusSpikes:true,virusGlow:false,rainbowFood:true,cellContours:false");
+ R('settings:{cellsAlpha:0.6}',"settings:{cellsAlpha:0.6,foodSize:0,virusSpikesSize:12,virusSpikesRatio:.3,virusColor:'#29b85b',mVirusColor:'#29b85b',virusStrokeColor:'#326a25',mVirusStrokeColor:'#326a25',virusStrokeSize:2}");
+ R("for(const variant of ['old','new']) {","for(const variant of ['new']) {");
+ R("const name='agent7-'+(transparent?'ordered':'opaque')+'-'+variant;","const name='projection-'+pitch+'-'+(jelly?'jelly':'circle');");
+ R('warm<50','warm<200');
+}
 const out=ts.transpileModule(s,{fileName:'agent7-visual.ts',compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,strict:true}}).outputText;
 fs.writeFileSync('developers/tests/.agent7-visual.js',out);console.log('Prepared isolated browser probe');

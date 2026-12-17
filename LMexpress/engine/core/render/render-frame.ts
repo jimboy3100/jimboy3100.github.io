@@ -79,6 +79,24 @@
             const projectY = (y: number, z: number): number => cy + cp * (y - cy) - sp * z;
             return Object.freeze({
                 cx, cy, scale, width: w, height: h, cp, sp, projectY,
+                // Render-plane coordinates for the existing orthographic batches. A ball's
+                // centre is elevated, its silhouette radius is unchanged; ground discs flatten.
+                sphere(x: number, y: number, radius: number, out: LmWorldProjectedSphere): LmWorldProjectedSphere {
+                    out.x=x; out.y=projectY(y,radius); out.radius=radius;
+                    out.groundY=projectY(y,0); out.depth=sp*(y-cy)+cp*radius;
+                    return out;
+                },
+                groundDisc(x: number, y: number, radius: number, out: LmWorldProjectedDisc): LmWorldProjectedDisc {
+                    out.x=x; out.y=projectY(y,0); out.rx=radius; out.ry=cp*radius;
+                    return out;
+                },
+                groundBounds(minZ: number, maxZ: number, out: LmWorldProjectionBounds): LmWorldProjectionBounds {
+                    const halfH=h/(2*scale), halfW=w/(2*scale);
+                    out.minX=cx-halfW; out.maxX=cx+halfW;
+                    out.minY=cy+(-halfH+sp*Math.min(minZ,maxZ))/cp;
+                    out.maxY=cy+(halfH+sp*Math.max(minZ,maxZ))/cp;
+                    return out;
+                },
                 project(x: number, y: number, z: number, out: LmWorldProjectedPoint): LmWorldProjectedPoint {
                     out.x = w / 2 + scale * (x - cx);
                     out.y = h / 2 + scale * (projectY(y,z) - cy);

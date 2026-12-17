@@ -119,4 +119,28 @@ test('explicit raised circle emits bounded visible quads with nonzero projected 
     assert(c.calls.some(q=>Math.abs(q.path[0][0]-q.path[3][0])<1e-9&&Math.abs(q.path[0][1]-q.path[3][1]-27*p.sp)<1e-9));
     assert.equal(c.globalAlpha,.8);
 });
+test('shared projection separates raised sphere centres, ground discs and culling bounds',()=>{
+    const r={...h,camX:12345.25,camY:-23456.5,canvasWidth:1600,canvasHeight:900};
+    for(const scale of [.025,.4,1,4])for(const pitch of [0,15,30,55]){
+        r.scale=scale;const p=r._lmWorldProjection(pitch*Math.PI/180);
+        for(const radius of [5,35,500]) {
+            const x=r.camX+345,y=r.camY-678,s=p.sphere(x,y,radius,{}),d=p.groundDisc(x,y,radius,{});
+            const q=p.project(x,y,radius,{});
+            assert.equal(s.x,x);assert.equal(s.radius,radius);assert.equal(d.rx,radius);
+            assert(Math.abs(d.ry-radius*p.cp)<1e-10);
+            assert(Math.abs(s.y-d.y+p.sp*radius)<1e-10);
+            assert(Math.abs(s.depth-q.depth)<1e-10);assert.equal(s.groundY,d.y);
+            assert(Math.abs((s.y-r.camY)*scale+r.canvasHeight/2-q.y)<1e-8);
+            const aim=p.unproject(q.x,q.y,radius,{}),ground=p.unproject(q.x,q.y,0,{});
+            assert(Math.hypot(aim.x-x,aim.y-y)<1e-7);
+            assert(Math.abs(y-ground.y-radius*p.sp/p.cp)<1e-7);
+        }
+        const b=p.groundBounds(0,500,{});
+        for(const z of [0,250,500])for(const sx of [0,p.width])for(const sy of [0,p.height]){
+            const a=p.unproject(sx,sy,z,{});
+            assert(a.x>=b.minX-1e-7&&a.x<=b.maxX+1e-7&&a.y>=b.minY-1e-7&&a.y<=b.maxY+1e-7);
+        }
+        assert.deepEqual(p.groundBounds(500,0,{}),b);
+    }
+});
 console.log('Total',n,'arena checks passed');
