@@ -312,6 +312,7 @@ interface LmRemovedRequest {
     mark: boolean;
     polygonFillShadow?: LmPolygonShadowPlan | null;
     polygonStrokeShadow?: LmPolygonShadowPlan | null;
+    volumetric?: boolean;
 }
 /* B23/B24: removed-virus polygon fill/stroke shadow planning and slot reservation. */
 type LmPolygonShadowKind = 'fill' | 'stroke';
@@ -354,8 +355,36 @@ interface LmRemovedSphereOwner extends LmGlLinkSet {
     used: number;
     polled: number;
 }
+interface LmRemovedVirusUniforms {
+    u_center: Float32Array;
+    u_radius: number;
+    u_fill: Float32Array;
+    u_stroke: Float32Array;
+    u_glow: Float32Array;
+    u_virusStrokeWidth: number;
+    u_virusSpikesEnabled: number;
+    u_virusSpikesRatio: number;
+    u_virusSpikesSize: number;
+    u_virusGlowEnabled: number;
+    u_virusGlowSize: number;
+    u_glowShift: Float32Array;
+}
+interface LmRemovedVirusSlot {
+    fillMesh: LmPixiWorldMesh;
+    strokeMesh: LmPixiWorldMesh;
+    u: LmPixiWorldUniformGroup<LmRemovedVirusUniforms>;
+}
+interface LmRemovedVirusOwner extends LmGlLinkSet {
+    prog: LmPixiWorldProgram;
+    pass0: LmPixiWorldUniformGroup<{ u_pass: number }>;
+    pass1: LmPixiWorldUniformGroup<{ u_pass: number }>;
+    slots: LmRemovedVirusSlot[];
+    used: number;
+    polled: number;
+}
 interface LmRemovedLook {
     sphereSkin?: LmRemovedSphereSlot;
+    virusVolumetric?: LmRemovedVirusSlot | null;
     key: string | null;
     node: LmSkinPic | null;
     fallback: boolean;
@@ -812,6 +841,8 @@ interface LmPixiState {
     removedTexBytes?: number;
     removedSphere?: LmRemovedSphereOwner | null;
     removedSphereBad?: number | undefined;
+    removedVirus?: LmRemovedVirusOwner | null;
+    removedVirusBad?: number | undefined;
     removedHue?: LmFxHue | null;
     removedReplay?: LmFxHue | null;
     removedGlow?: LmFxGlow | null;
@@ -2350,9 +2381,15 @@ interface DrawRender {
     _lmPixiRemovedFiltersFree(P: LmPixiState): void;
     _lmGlslSoftDisc(): LmGlslPair;
     _lmGlslRemovedSphere(): LmGlslPair;
+    _lmGlslVirusStar(): string;
+    _lmGlslRemovedVirus(): LmGlslPair;
     _lm3dRemovedTurn(cell: LmCell): LmRoll3d | null;
     _lmPixiRemovedSphereReady(P: LmPixiCellState): LmRemovedSphereOwner | null;
     _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null;
+    _lmPixiPollRemovedShader<T extends LmGlLinkSet & { polled: number }>(P: LmPixiCellState, S: T, onFail: () => void): T | null;
+    _lmPixiRemovedVirusReady(P: LmPixiCellState): LmRemovedVirusOwner | null;
+    _lmPixiRemovedVirusCan(P: LmPixiCellState, pendingCount: number, pixels: number, cost: number): boolean;
+    _lmPixiRemovedVirusReserve(P: LmPixiCellState): LmRemovedVirusSlot | null;
     _lmPixiCanvasLine(fs: string): string;
     _lmGlslWaveAnnulus(): LmGlslPair;
     _lmGlslDangerRect(): LmGlslPair;

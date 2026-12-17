@@ -796,6 +796,18 @@
                 if (sphere.links && P.gl)
                     this._lmVariantUnlink(sphere, P.gl);
             }
+            var rVirus = P.removedVirus;
+            if (rVirus) {
+                each(rVirus.slots, function (slot) {
+                    mesh(slot.fillMesh);
+                    mesh(slot.strokeMesh);
+                    add(bufs, slot.u.buffer);
+                });
+                add(bufs, rVirus.pass0 && rVirus.pass0.buffer);
+                add(bufs, rVirus.pass1 && rVirus.pass1.buffer);
+                if (rVirus.links && P.gl)
+                    this._lmVariantUnlink(rVirus, P.gl);
+            }
             var gm = P.ghostMask;
             if (gm) {
                 gm.readyFrame = -1;
@@ -823,8 +835,12 @@
                 progs.add(s.glProgram); });
             if (sphere)
                 progs.add(sphere.prog);
+            if (rVirus)
+                progs.add(rVirus.prog);
             P.removedSphere = null;
             P.removedSphereBad = undefined;
+            P.removedVirus = null;
+            P.removedVirusBad = undefined;
             /* DLM-R09: the cell shadow pass's virus picture program, which no shader holds until its first
              * picture quad (a glow-only or virus-free pass never makes one) */
             var shPass = P.shPass;

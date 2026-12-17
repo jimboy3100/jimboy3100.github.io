@@ -21,6 +21,73 @@
                 data[o + 11] = 1; data[o + 12] = -1;
                 b.n++;
             }
+            function lmPxRemovedVolumetricVirus(ctx: LmFxDrawContext, cell: LmCell, look: LmRemovedLook, stroke: boolean,
+                s: LmFxSubpath, c: number[], alpha: number): boolean {
+                var slot = look.virusVolumetric, ms = defaultmapsettings, ds = defaultSettings;
+                if (!slot || slot.fillMesh.destroyed || slot.strokeMesh.destroyed ||
+                    !cell.removed || !cell.isVirus || !ms.graphics3d ||
+                    ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid' ||
+                    ctx.into || ctx._clip || ctx._removedTint ||
+                    ctx.globalCompositeOperation !== 'source-over' ||
+                    (ctx.filter && ctx.filter !== 'none') || (typeof _lmDlVirus !== 'undefined' && _lmDlVirus)) return false;
+                var k = ctx._lmRemovedK();
+                if (!(k > 0 && Number.isFinite(k))) return false;
+                var R = ctx.R, P = R._lmPixi as (LmPixiState & LmPixiCellState) | null, V = P && P.lm3d;
+                var RV = P && P.removedVirus, gen = R._lmGlGen || 0;
+                if (!P || !P.gl || P.lost || P.state !== 'ready' || !V || V.fail || V.links ||
+                    V.gen !== gen || P.lm3dBad === gen || R._lm3dWhy !== '' ||
+                    !RV || RV.fail || RV.links || RV.gen !== gen || P.removedVirusBad === gen) return false;
+                var wx: number, wy: number, wr: number;
+                if (s.circ && s.only) {
+                    wx = s.circ[0]; wy = s.circ[1]; wr = s.circ[2];
+                } else if (stroke) {
+                    wx = ctx._tx(cell.x, cell.y); wy = ctx._ty(cell.x, cell.y); wr = cell.size * k;
+                } else return false;
+                if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(wr) || wr < 0) return false;
+                if (wr === 0) return true;
+                var lw = 0;
+                if (stroke) {
+                    lw = +ctx.lineWidth;
+                    if (!(lw > 0 && Number.isFinite(lw))) return false;
+                } else {
+                    ctx._lmRemovedShadow(wx, wy, wr, alpha);
+                }
+                ctx._close();
+                R._lmPixiFxView(P);
+                var u = slot.u.uniforms;
+                u.u_center[0] = wx; u.u_center[1] = wy; u.u_radius = wr;
+                u.u_virusSpikesEnabled = ms.virusSpikes ? 1 : 0;
+                u.u_virusSpikesRatio = Math.max(0.001, +ds.virusSpikesRatio || 0.46) / k;
+                u.u_virusSpikesSize = Math.max(0, +ds.virusSpikesSize || 0) * k;
+                var px = (R.scale || 1) * (((P.canvas && P.canvas.width) || R.canvasWidth || 1) / (R.canvasWidth || 1));
+                if (typeof R._lmPixiVirusGlowShift === 'function') R._lmPixiVirusGlowShift(u.u_glowShift, px);
+                else { u.u_glowShift[0] = 0; u.u_glowShift[1] = 0; }
+                if (!stroke) {
+                    u.u_fill[0] = c[0]!; u.u_fill[1] = c[1]!; u.u_fill[2] = c[2]!; u.u_fill[3] = alpha;
+                    u.u_virusStrokeWidth = Math.max(0, +ds.virusStrokeSize || 0) * k;
+                    u.u_virusGlowEnabled = ms.virusGlow ? 1 : 0;
+                    u.u_virusGlowSize = ms.virusGlow ? Math.max(0, +ds.virusGlowSize || 0) * k : 0;
+                    slot.u.update();
+                    slot.fillMesh.visible = true;
+                    R._lmPxAdd(ctx.L.c, slot.fillMesh);
+                    return true;
+                }
+                u.u_stroke[0] = c[0]!; u.u_stroke[1] = c[1]!; u.u_stroke[2] = c[2]!; u.u_stroke[3] = alpha;
+                u.u_virusStrokeWidth = lw * k;
+                var gc = ms.virusGlow ? (lmPxRgba(ctx.shadowColor) || (look.glow ? look.glow.color : null)) : null;
+                var gb = ms.virusGlow ? (Number.isFinite(ctx.shadowBlur) && ctx.shadowBlur >= 0 ? ctx.shadowBlur : (look.glow ? look.glow.blur : 0)) : 0;
+                if (gc && gb > 0) {
+                    u.u_virusGlowEnabled = 1; u.u_virusGlowSize = gb * k;
+                    u.u_glow[0] = gc[0]!; u.u_glow[1] = gc[1]!; u.u_glow[2] = gc[2]!; u.u_glow[3] = gc[3]! * ctx.globalAlpha;
+                } else {
+                    u.u_virusGlowEnabled = 0; u.u_virusGlowSize = 0;
+                    u.u_glow[0] = u.u_glow[1] = u.u_glow[2] = u.u_glow[3] = 0;
+                }
+                slot.u.update();
+                slot.strokeMesh.visible = true;
+                R._lmPxAdd(ctx.L.c, slot.strokeMesh);
+                return true;
+            }
             /* ---- drawing ---- */
             LP._color = function (this: LmFxDrawContext, style: LmFxPaint, what: string): number[] | null {
                 var c = lmPxRgba(style);
@@ -734,6 +801,7 @@
                 if (!c) return false;
                 var alpha = c[3] * this.globalAlpha;
                 if (!(alpha > 0)) return true;
+                if (look.virusVolumetric && lmPxRemovedVolumetricVirus(this, cell, look, stroke, s, c, alpha)) return true;
                 if (s.circ && s.only) {
                     var r = s.circ[2], x = s.circ[0], y = s.circ[1];
                     if (stroke) {

@@ -834,6 +834,19 @@
                 }
                 sphere.used = 0;
             }
+            var rVirus = P.removedVirus;
+            if (rVirus && rVirus.used) {
+                for (var rvi = 0; rvi < rVirus.used; rvi++) {
+                    var rvs = rVirus.slots[rvi];
+                    if (!rvs)
+                        continue;
+                    if (rvs.fillMesh && !rvs.fillMesh.destroyed)
+                        rvs.fillMesh.visible = false;
+                    if (rvs.strokeMesh && !rvs.strokeMesh.destroyed)
+                        rvs.strokeMesh.visible = false;
+                }
+                rVirus.used = 0;
+            }
             /* the zoom stands still (under 0.1 % since the last frame): text at its exact size */
             const zs = this.scale || 1;
             const prevZoom = R.zoomS || 0;

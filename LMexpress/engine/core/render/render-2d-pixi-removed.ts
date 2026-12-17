@@ -37,14 +37,16 @@
             var req = c._removedRequests || (c._removedRequests = []);
             var n = 0, shadow: LmRemovedShadowSpec | null = null, needShadow = false, marker: HTMLImageElement | null = null, polygonPixels = 0, virusLabels = 0;
             var specialBudget: LmFxEffectBudget | null = null, shadowPixels = 0, polySlots = 0, polyPixels = 0;
+            var virusCount = 0, virusPixels = 0;
             /* O3: the Dying Light virus picture (lmDlVirusDraw: clipped to the virus circle) */
             var dlVirus: (LmSkinPic & LmMarkSource) | null = null, dlVirusN = 0;
             function request(slot: number): LmRemovedRequest {
                 var r = req[slot] || (req[slot] = { index: 0, virus: false, polyFill: false, polyStroke: false, glow: null,
                     physical: 0, color: "", skin: false, special: false, pictureGlow: null, radius: 0, mark: false,
-                    polygonFillShadow: null, polygonStrokeShadow: null });
+                    polygonFillShadow: null, polygonStrokeShadow: null, volumetric: false });
                 r.polygonFillShadow = null;
                 r.polygonStrokeShadow = null;
+                r.volumetric = false;
                 return r;
             }
             /* the cells of no part on the screen are not drawn (_lmFrameRemoved asks the same
@@ -87,11 +89,10 @@
                         typeof va.setVirusStrokeColor !== 'function')) return null;
                     var fill = this._lmPixiRgba(dynamic ? ds.virusColor : a.virusColor || ds.virusColor || '#33ff33');
                     var stroke = this._lmPixiRgba(dynamic ? ds.virusStrokeColor : a.virusStroke || ds.virusStrokeColor || '#2ca52c');
-                    var poly = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid') || !!ms.virusSpikes;
+                    var jellyVirus = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid');
                     var outer = (maxR + 3 + width * 0.5) * px;
                     if (!fill || !stroke || !(width > 0 && width <= 40) ||
                         !Number.isFinite(outer) || outer > 512 || width * px < 1) return null;
-                    if (poly && maxR > 256) return null;
                     /* O3: an opponent-colour virus: its band (a disc of radius + 10 behind the body,
                      * _lmRemovedBand, with the cell shadow) */
                     var vBand = ms.oppColors ? this._lmPaintOppColor(a) : null;
@@ -124,16 +125,6 @@
                     if (ms.showCellShadows) {
                         if (!shadow) shadow = this._lmPixiRemovedShadowSpec(px);
                         if (!shadow) return null;
-                        if (!poly) {
-                            shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, outer, ms.virusGlow ? 1 : 2);
-                            if (shadowPixels > 4 * 1024 * 1024) return null;
-                            needShadow = true;
-                        } else if (!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
-                            /* Circular fill retains independent analytic shadow policy even when spikes use polygon stroke shadow. */
-                            shadowPixels += this._lmRemovedShadowCost(shadow, minR * px, maxR * px, 1);
-                            if (shadowPixels > 4 * 1024 * 1024) return null;
-                            needShadow = true;
-                        }
                     }
                     /* Mass is still produced by Cell.setDrawing/Scale/setMass/drawMass
                      * at its original point in paint. A local existing label canvas
@@ -151,11 +142,46 @@
                     }
                     if (ms.virusSpikes && (typeof a.lmVirusSpikePath !== 'function' ||
                         !(ds.virusSpikesRatio >= 0.03 && ds.virusSpikesRatio <= 0.8) ||
-                        !(ds.virusSpikesSize >= 1 && ds.virusSpikesSize <= 60) || maxR > 256)) return null;
+                        !(ds.virusSpikesSize >= 1 && ds.virusSpikesSize <= 60))) return null;
+                    var glow: LmRemovedShadowSpec | null = null;
+                    var gb = 0;
+                    if (ms.virusGlow) {
+                        gb = +ds.virusGlowSize;
+                        var gc = this._lmPixiRgba(ds.virusGlowColor);
+                        if (!gc || !(gb >= 0 && gb <= 40) || outer > 512) return null;
+                        glow = { color: gc, blur: gb, ox: ms.showCellShadows && shadow ? shadow.ox : 0, oy: ms.showCellShadows && shadow ? shadow.oy : 0, px: px };
+                    }
+                    var canVolumetric = false;
+                    if (ms.graphics3d && !jellyVirus && !!ms.virusSpikes && !tintCss &&
+                        !(typeof _lmDlVirus !== 'undefined' && _lmDlVirus) &&
+                        typeof this._lmPixiRemovedVirusCan === 'function') {
+                        var vGlowPad = ms.virusGlow ? gb * px + (ms.showCellShadows && shadow ? Math.hypot(shadow.ox, shadow.oy) : 0) : 0;
+                        var vSpan = 2 * (outer + vGlowPad) + 4;
+                        var vCost = vSpan * vSpan;
+                        if (this._lmPixiRemovedVirusCan(P as LmPixiCellState, virusCount, virusPixels, vCost)) {
+                            canVolumetric = true;
+                            virusCount++;
+                            virusPixels += vCost;
+                        }
+                    }
+                    var poly = jellyVirus || (!!ms.virusSpikes && !canVolumetric);
+                    if (poly && maxR > 256) return null;
                     /* Very small or inverted star paths may self-intersect. Do not send
                      * them through a polygon tessellator whose fill rule may differ. */
                     if (poly && Math.min(a.size, a.startSize == null ? a.size : a.startSize,
                         a.targetSize == null ? a.size : a.targetSize) < Math.max(12, ms.virusSpikes ? ds.virusSpikesSize + 4 : 12)) return null;
+                    if (ms.showCellShadows) {
+                        if (!poly && !canVolumetric) {
+                            shadowPixels += this._lmRemovedShadowCost(shadow!, minR * px, outer, ms.virusGlow ? 1 : 2);
+                            if (shadowPixels > 4 * 1024 * 1024) return null;
+                            needShadow = true;
+                        } else if (!jellyVirus) {
+                            /* Circular fill retains independent analytic shadow policy even when spikes use polygon stroke shadow. */
+                            shadowPixels += this._lmRemovedShadowCost(shadow!, minR * px, maxR * px, 1);
+                            if (shadowPixels > 4 * 1024 * 1024) return null;
+                            needShadow = true;
+                        }
+                    }
                     if (poly) {
                         /* The stroke filter may need a miter-limit margin. Bound total
                          * physical pixels of all additional polygon intermediates. */
@@ -163,15 +189,9 @@
                         polygonPixels += Math.min(pw, span) * Math.min(P.canvas.height || cw, span);
                         if (!Number.isFinite(polygonPixels) || polygonPixels > 4 * 1024 * 1024) return null;
                     }
-                    var glow: LmRemovedShadowSpec | null = null;
-                    if (ms.virusGlow) {
-                        var gb = +ds.virusGlowSize, gc = this._lmPixiRgba(ds.virusGlowColor);
-                        if (!gc || !(gb >= 0 && gb <= 40) || outer > 512) return null;
-                        glow = { color: gc, blur: gb, ox: ms.showCellShadows && shadow ? shadow.ox : 0, oy: ms.showCellShadows && shadow ? shadow.oy : 0, px: px };
-                        if (!poly) {
-                            shadowPixels += this._lmRemovedShadowCost(glow, minR * px, outer, 1);
-                            if (shadowPixels > 4 * 1024 * 1024) return null;
-                        }
+                    if (ms.virusGlow && !poly && !canVolumetric) {
+                        shadowPixels += this._lmRemovedShadowCost(glow!, minR * px, outer, 1);
+                        if (shadowPixels > 4 * 1024 * 1024) return null;
                     }
                     var polyPair: LmPolygonShadowPairPlan | null = null;
                     if (poly) {
@@ -179,7 +199,7 @@
                         var ph = P.canvas && P.canvas.height || ch;
                         var bodySpec = ms.showCellShadows ? shadow : null;
                         var strokeSpec = ms.virusGlow ? glow : bodySpec;
-                        polyPair = this._lmPixiRemovedVirusShadowPair(bodySpec, strokeSpec, !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid'), !!ms.virusSpikes,
+                        polyPair = this._lmPixiRemovedVirusShadowPair(bodySpec, strokeSpec, jellyVirus, !!ms.virusSpikes,
                             minR, maxR, width, px, pw / cw, ph / ch, 10, polySlots, polyPixels, polygonPixels + shadowPixels);
                         if (!polyPair) return null;
                         polySlots += polyPair.count;
@@ -188,10 +208,11 @@
                     }
                     if (n >= 64) return null;
                     var v = request(n);
-                    v.index = i; v.virus = true; v.polyFill = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid'); v.polyStroke = poly;
+                    v.index = i; v.virus = true; v.polyFill = jellyVirus; v.polyStroke = poly;
                     v.glow = glow;
                     v.polygonFillShadow = polyPair ? polyPair.fill : null;
                     v.polygonStrokeShadow = polyPair ? polyPair.stroke : null;
+                    v.volumetric = canVolumetric;
                     n++;
                     continue;
                 }
@@ -274,6 +295,7 @@
             }
             var Ly = c.L, app = window.application;
             var spherePixels = 0, sphereBefore = P.removedSphere?.used || 0;
+            var virusBefore = (P as LmPixiState).removedVirus?.used || 0;
             if (!Ly || typeof this._lmPixiFxSprite !== 'function') return null;
             /* the disc of the Dying Light picture the clipped drawImage takes (_lmPixiDiscImg, cached) */
             if (dlVirus && !this._lmPixiDiscImg(dlVirus)) return null;
@@ -291,6 +313,10 @@
                     var look: LmRemovedLook = { key: null, node: null, fallback: false, skinSprite: null, skinPrepared: q.skin, badge: null, badgeSprite: null, mark: null, markSprite: null };
                     if (q.virus) {
                         look.virus = true; look.skinPrepared = false; look.glow = q.glow;
+                        if (q.volumetric) {
+                            look.virusVolumetric = this._lmPixiRemovedVirusReserve(P as LmPixiCellState);
+                            if (!look.virusVolumetric) return null;
+                        }
                         if (q.polyFill) {
                             look.virusFill = this._lmPixiRemovedGraphic(Ly);
                             if (!look.virusFill) return null;
@@ -446,6 +472,16 @@
                         }
                         owner.used = sphereBefore;
                     }
+                    var vOwner = (P as LmPixiState).removedVirus;
+                    if (vOwner && vOwner.used > virusBefore) {
+                        for (var vi = virusBefore; vi < vOwner.used; vi++) {
+                            var vs = vOwner.slots[vi];
+                            if (!vs) continue;
+                            if (vs.fillMesh && !vs.fillMesh.destroyed) vs.fillMesh.visible = false;
+                            if (vs.strokeMesh && !vs.strokeMesh.destroyed) vs.strokeMesh.visible = false;
+                        }
+                        vOwner.used = virusBefore;
+                    }
                     Ly.spriteN = before;
                     Ly.virusGraphicN = beforeGraphic;
                     this._lmPixiPolygonShadowRollback(P, beforePoly);
@@ -455,6 +491,23 @@
             }
         },
 
+        _lmPixiPollRemovedShader<T extends LmGlLinkSet & { polled: number }>(P: LmPixiCellState, S: T, onFail: () => void): T | null {
+            var gen = this._lmGlGen || 0, gl = P.gl;
+            if (!gl || S.fail || S.gen !== gen) return null;
+            if (!S.links) return S;
+            var f = this._jellyFrameId || 0;
+            if (S.polled === f) return null;
+            S.polled = f;
+            var ready = -1;
+            try { ready = this._lmVariantReady(P, S); } catch (e2) { ready = -1; }
+            if (ready > 0) return S;
+            if (ready < 0) {
+                S.fail = true;
+                onFail();
+                try { this._lmVariantUnlink(S, gl); } catch (e3) { }
+            }
+            return null;
+        },
         /* Independent optional shader. Live variants and Classic remain available
          * while it links or if this GPU rejects it. No synchronous first-draw link. */
         _lmPixiRemovedSphereReady(P: LmPixiCellState): LmRemovedSphereOwner | null {
@@ -470,19 +523,7 @@
                     if (!this._lmVariantLink(gl, S, [S.prog])) { S.fail = true; P.removedSphereBad = gen; return null; }
                 } catch (e) { P.removedSphereBad = gen; return null; }
             }
-            if (S.fail || S.gen !== gen) return null;
-            if (!S.links) return S;
-            var f = this._jellyFrameId || 0;
-            if (S.polled === f) return null;
-            S.polled = f;
-            var ready = -1;
-            try { ready = this._lmVariantReady(P, S); } catch (e2) { ready = -1; }
-            if (ready > 0) return S;
-            if (ready < 0) {
-                S.fail = true; P.removedSphereBad = gen;
-                try { this._lmVariantUnlink(S, gl); } catch (e3) { }
-            }
-            return null;
+            return this._lmPixiPollRemovedShader(P, S, function () { P.removedSphereBad = gen; });
         },
         _lmPixiRemovedSphereReserve(P: LmPixiCellState, cell: LmCell, sp: LmFxSprite): LmRemovedSphereSlot | null {
             var live = P.lm3d, gen = this._lmGlGen || 0;
@@ -521,6 +562,91 @@
                 S.used++;
                 return slot;
             } catch (e4) { return null; }
+        },
+        _lmPixiRemovedVirusReady(P: LmPixiCellState): LmRemovedVirusOwner | null {
+            var gen = this._lmGlGen || 0, gl = P.gl, X = window.PIXI as LmPixiApi | undefined;
+            var ps = P as unknown as LmPixiState;
+            if (!defaultmapsettings.graphics3d || !X || !gl || P.lost || P.state !== 'ready' ||
+                !P.fxQuad || !P.fxDisc || ps.removedVirusBad === gen) return null;
+            var S = ps.removedVirus;
+            if (!S) {
+                var prog: LmPixiWorldProgram | null = null, pass0: LmPixiWorldUniformGroup<{ u_pass: number }> | null = null,
+                    pass1: LmPixiWorldUniformGroup<{ u_pass: number }> | null = null;
+                try {
+                    var pair = this._lmGlslRemovedVirus();
+                    prog = new X.GlProgram({ vertex: pair.vs, fragment: pair.fs, name: 'lm-removed-virus' });
+                    pass0 = new X.UniformGroup({ u_pass: { value: 0, type: 'f32' } });
+                    pass1 = new X.UniformGroup({ u_pass: { value: 1, type: 'f32' } });
+                    S = ps.removedVirus = { prog: prog, pass0: pass0, pass1: pass1,
+                        gen: -1, links: null, fail: false, slots: [], used: 0, polled: -1 };
+                    if (!this._lmVariantLink(gl, S, [S.prog])) { S.fail = true; ps.removedVirusBad = gen; return null; }
+                } catch (e) {
+                    try { if (prog) prog.destroy(); } catch (ep) { }
+                    try { if (pass0 && pass0.buffer) pass0.buffer.destroy(); } catch (ep0) { }
+                    try { if (pass1 && pass1.buffer) pass1.buffer.destroy(); } catch (ep1) { }
+                    ps.removedVirus = null;
+                    ps.removedVirusBad = gen;
+                    return null;
+                }
+            }
+            return this._lmPixiPollRemovedShader(P, S, function () { ps.removedVirusBad = gen; });
+        },
+        _lmPixiRemovedVirusCan(P: LmPixiCellState, pendingCount: number, pixels: number, cost: number): boolean {
+            var live = P.lm3d, gen = this._lmGlGen || 0;
+            if (!live || live.fail || live.links || live.gen !== gen || P.lm3dBad === gen) return false;
+            var S = this._lmPixiRemovedVirusReady(P);
+            if (!S || S.used + pendingCount >= 16) return false;
+            return Number.isFinite(cost) && cost > 0 && pixels + cost <= 4 * 1024 * 1024;
+        },
+        _lmPixiRemovedVirusReserve(P: LmPixiCellState): LmRemovedVirusSlot | null {
+            var live = P.lm3d, gen = this._lmGlGen || 0;
+            if (!live || live.fail || live.links || live.gen !== gen || P.lm3dBad === gen) return null;
+            var S = this._lmPixiRemovedVirusReady(P), X = window.PIXI as LmPixiApi;
+            if (!S || S.used >= 16) return null;
+            var slot = S.slots[S.used];
+            if (!slot) {
+                var geom: LmPixiWorldGeometry | null = null;
+                var fillSh: LmPixiWorldShader | null = null, strokeSh: LmPixiWorldShader | null = null;
+                var fillMesh: LmPixiWorldMesh | null = null, strokeMesh: LmPixiWorldMesh | null = null;
+                var u: LmPixiWorldUniformGroup<LmRemovedVirusUniforms> | null = null;
+                try {
+                    const ug = new X.UniformGroup({
+                        u_center: { value: new Float32Array(2), type: 'vec2<f32>' },
+                        u_radius: { value: 1, type: 'f32' },
+                        u_fill: { value: new Float32Array(4), type: 'vec4<f32>' },
+                        u_stroke: { value: new Float32Array(4), type: 'vec4<f32>' },
+                        u_glow: { value: new Float32Array(4), type: 'vec4<f32>' },
+                        u_virusStrokeWidth: { value: 0, type: 'f32' },
+                        u_virusSpikesEnabled: { value: 0, type: 'f32' },
+                        u_virusSpikesRatio: { value: 0.46, type: 'f32' },
+                        u_virusSpikesSize: { value: 0, type: 'f32' },
+                        u_virusGlowEnabled: { value: 0, type: 'f32' },
+                        u_virusGlowSize: { value: 0, type: 'f32' },
+                        u_glowShift: { value: new Float32Array(2), type: 'vec2<f32>' }
+                    });
+                    u = ug;
+                    geom = new X.Geometry({ attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' } }, topology: 'triangle-strip' });
+                    fillSh = new X.Shader({ glProgram: S.prog, resources: { lmDisc: P.fxDisc, lmRemovedVirus: ug, lmPass: S.pass0 } });
+                    strokeSh = new X.Shader({ glProgram: S.prog, resources: { lmDisc: P.fxDisc, lmRemovedVirus: ug, lmPass: S.pass1 } });
+                    fillMesh = new X.Mesh({ geometry: geom, shader: fillSh });
+                    fillMesh.blendMode = 'normal-npm'; fillMesh.state = X.State.for2d(); fillMesh.visible = false;
+                    fillMesh.label = 'lm-removed-virus-fill';
+                    strokeMesh = new X.Mesh({ geometry: geom, shader: strokeSh });
+                    strokeMesh.blendMode = 'normal-npm'; strokeMesh.state = X.State.for2d(); strokeMesh.visible = false;
+                    strokeMesh.label = 'lm-removed-virus-stroke';
+                    slot = S.slots[S.used] = { fillMesh: fillMesh, strokeMesh: strokeMesh, u: ug };
+                } catch (e) {
+                    try { if (strokeMesh) strokeMesh.destroy(false); } catch (ems) { }
+                    try { if (fillMesh) fillMesh.destroy(false); } catch (emf) { }
+                    try { if (strokeSh) strokeSh.destroy(false); } catch (ess) { }
+                    try { if (fillSh) fillSh.destroy(false); } catch (esf) { }
+                    try { if (geom) geom.destroy(false); } catch (eg) { }
+                    try { if (u && u.buffer) u.buffer.destroy(); } catch (eu) { }
+                    return null;
+                }
+            }
+            S.used++;
+            return slot;
         },
         /* Read-only resource admission; the actual painter still owns interpolation,
          * pulse expiry, opacity and shadow state. Imported settings may be strings. */

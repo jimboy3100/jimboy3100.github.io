@@ -6850,6 +6850,172 @@ function removedBodyChecks(check) {
         map['graphics3d'] = false;
         check('#252 circular removed virus: exact fill alpha and transformed path, independent stroke/glow, spiked body, Classic/tint/shader/polygon fallback', lit && stroke && spikeBody && tint && pending && gen && aborted && classic && poly, JSON.stringify({ lit, stroke, spikeBody, tint, pending, gen, aborted, classic, poly }));
     }
+    {
+        // Volumetric cone-projection removed virus: fill, projected spike stroke & glow,
+        // independent body transparency, fallback isolation, and planner rollback/caps.
+        const oldView = flags['_lmPixiFxView'], oldAdd = flags['_lmPxAdd'], oldShift = flags['_lmPixiVirusGlowShift'];
+        const ds = defaults.defaultSettings;
+        const oldJelly = map['jellyPhisycs'], oldMode = map['cellPhysicsMode'];
+        const oldRatio = ds['virusSpikesRatio'], oldSize = ds['virusSpikesSize'], oldGlowSize = ds['virusGlowSize'], oldGlowCol = ds['virusGlowColor'];
+        ds['virusSpikesRatio'] = 0.46;
+        ds['virusSpikesSize'] = 8;
+        ds['virusGlowSize'] = 14;
+        ds['virusGlowColor'] = '#00ff80';
+        const u = {
+            u_center: new Float32Array(2), u_radius: 0,
+            u_fill: new Float32Array(4), u_stroke: new Float32Array(4), u_glow: new Float32Array(4),
+            u_virusStrokeWidth: 0, u_virusSpikesEnabled: 0, u_virusSpikesRatio: 0, u_virusSpikesSize: 0,
+            u_virusGlowEnabled: 0, u_virusGlowSize: 0, u_glowShift: new Float32Array(2)
+        };
+        let updates = 0;
+        const fillMesh = { destroyed: false, visible: false }, strokeMesh = { destroyed: false, visible: false };
+        const slot = { fillMesh, strokeMesh, u: { uniforms: u, update: () => { updates++; } } };
+        const c = { ...fadeCell, x: 20, y: 30, size: 60, isVirus: true };
+        const fallbackGraphic = { clear: () => undefined, moveTo: () => undefined, lineTo: () => undefined, closePath: () => undefined, stroke: () => undefined, fill: () => undefined, filterArea: { x: 0, y: 0, width: 1, height: 1 }, _lmVirusAlpha: { alpha: 1 }, _lmVirusFilters: [{}] };
+        const vlook = { virus: true, virusVolumetric: slot, virusStroke: fallbackGraphic, glow: { color: [0, 1, 0.5, 1], blur: 14, ox: 0, oy: 0, px: 1 } };
+        const shape = { circ: [23, 28, 60, true], only: true, s: 0, e: 0, closed: true };
+        const added = [];
+        const rvOwner = { gen: 3, fail: false, links: null, slots: [slot], used: 1 };
+        const vctx = Object.assign(Object.create(LP), fadeCtx, {
+            R, L: { c: {} }, into: null, _removedLooks: new Map([[c, vlook]]), _subN: 1, _sub: [shape],
+            _p: [80, 30, 20, 90, -40, 30], _close: () => undefined,
+            fillStyle: '#00ff0080', strokeStyle: '#00aa00', lineWidth: 8,
+            shadowColor: '#00ff80', shadowBlur: 14, lineJoin: 'miter', lineCap: 'butt', miterLimit: 10,
+            m: [1, 0, 0, 1, 3, -2], _removedShadow: null
+        });
+        Object.assign(flags, {
+            _lmGlGen: 3, _lm3dWhy: '',
+            _lmPixi: { ...oldP, gl: {}, state: 'ready', lm3d: variant, removedVirus: rvOwner },
+            _lmPixiFxView: () => undefined,
+            _lmPxAdd: (_layer, node) => { added.push(node); },
+            _lmPixiVirusGlowShift: (out) => { out[0] = 5; out[1] = -3; }
+        });
+        map['graphics3d'] = true;
+        map['virusSpikes'] = true;
+        map['virusGlow'] = true;
+        map['jellyPhisycs'] = false;
+        map['cellPhysicsMode'] = 'classic';
+        calls.length = 0;
+        added.length = 0;
+        const vFill = vctx._lmRemovedVirusFill(c) && calls.join(',') === 'shadow' &&
+            added.length === 1 && added[0] === fillMesh && fillMesh.visible &&
+            u.u_center[0] === 23 && u.u_center[1] === 28 && u.u_radius === 60 &&
+            Math.abs(u.u_fill[3] - 0.42 * 128 / 255) < 1e-6 &&
+            u.u_virusSpikesEnabled === 1 && Math.abs(u.u_virusSpikesRatio - 0.46) < 1e-6 && u.u_virusSpikesSize === 8;
+        // Now simulate Cell.paint restoring globalAlpha to fade (0.75) and building lmVirusSpikePath (s.circ=null, s.only=false).
+        shape.circ = null;
+        shape.only = false;
+        shape.s = 0;
+        shape.e = 6;
+        vctx.globalAlpha = 0.75;
+        added.length = 0;
+        vctx._lmRemovedVirusStroke(c);
+        const vStroke = added.length === 1 && added[0] === strokeMesh && strokeMesh.visible &&
+            u.u_center[0] === 23 && u.u_center[1] === 28 && u.u_radius === 60 &&
+            Math.abs(u.u_stroke[3] - 0.75) < 1e-6 && u.u_virusStrokeWidth === 8 &&
+            u.u_virusGlowEnabled === 1 && u.u_virusGlowSize === 14 &&
+            Math.abs(u.u_glow[3] - 0.75) < 1e-6 && u.u_glowShift[0] === 5 && u.u_glowShift[1] === -3;
+        // Transparent virus fill (virusAlpha === 0) skips fillMesh while vivid strokeMesh still renders.
+        shape.circ = [23, 28, 60, true];
+        shape.only = true;
+        fillMesh.visible = false;
+        strokeMesh.visible = false;
+        added.length = 0;
+        vctx.globalAlpha = 0;
+        const zeroFill = vctx._lmRemovedVirusFill(c) && added.length === 0 && !fillMesh.visible;
+        shape.circ = null;
+        shape.only = false;
+        vctx.globalAlpha = 0.5;
+        vctx._lmRemovedVirusStroke(c);
+        const vividAfterZero = added.length === 1 && added[0] === strokeMesh && Math.abs(u.u_stroke[3] - 0.5) < 1e-6;
+        // Fallback isolation: pending/failed removedVirus, aborted 3D, Classic, tint, Jelly.
+        function strokeFallsBack() {
+            added.length = 0;
+            calls.length = 0;
+            vctx._lmRemovedVirusStroke(c);
+            return added.length === 1 && added[0] === fallbackGraphic;
+        }
+        rvOwner.links = [{}];
+        const rvPending = strokeFallsBack();
+        rvOwner.links = null;
+        rvOwner.fail = true;
+        const rvFail = strokeFallsBack();
+        rvOwner.fail = false;
+        flags['_lm3dWhy'] = 'aborted';
+        const aborted3d = strokeFallsBack();
+        flags['_lm3dWhy'] = '';
+        vctx._removedTint = {};
+        const tintFb = strokeFallsBack();
+        vctx._removedTint = null;
+        map['graphics3d'] = false;
+        const classicFb = strokeFallsBack();
+        map['graphics3d'] = true;
+        map['jellyPhisycs'] = true;
+        const jellyFb = strokeFallsBack();
+        map['jellyPhisycs'] = false;
+        // Planner integration: shrinking spiked virus (targetSize = 0) stays on GPU via volumetric slot,
+        // skips polygon tessellation/shadow filters, rolls back on failure, and caps at 16 slots.
+        const mp = { ...ms, graphics3d: true, virusSpikes: true, virusGlow: true, showCellShadows: true, jellyPhisycs: false, cellPhysicsMode: 'classic', showMass: false, oppColors: false };
+        const prDs = { ...defaults.defaultSettings, cellShadowColor: '#00000059', virusSpikesRatio: 0.46, virusSpikesSize: 8, virusGlowSize: 14, virusGlowColor: '#00ff80' };
+        const pr = make({ window: { legendmod: LM, navigator: {}, application: {} }, LM, application: {}, defaultSettings: prDs, defaultmapsettings: mp, ogarcopythelb: {}, ogario: {} });
+        const prf = pr;
+        const prSlots = Array.from({ length: 16 }, () => ({ fillMesh: { destroyed: false, visible: false }, strokeMesh: { destroyed: false, visible: false }, u: {} }));
+        const prOwner = { gen: 3, fail: false, links: null, slots: prSlots, used: 0 };
+        pr._lmPixi = { canvas: { width: 1600, height: 900 }, frameN: 1, gl: {}, state: 'ready', lm3d: variant, removedVirus: prOwner };
+        prf['_lmGlGen'] = 3;
+        pr.canvasWidth = 1600;
+        pr.canvasHeight = 900;
+        pr.scale = 1;
+        pr._lmPixiIdentityCtx = () => ({ L: { spriteN: 0, virusGraphicN: 0 }, shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0 });
+        pr._lmCellCullFrame = () => null;
+        pr._lmMkClean = () => true;
+        pr._lmPixiPublishRemovedEffectBudget = () => undefined;
+        prf['_lmPixiRemovedVirusReady'] = () => (prOwner.fail || prOwner.links ? null : prOwner);
+        prf['_lmPixiRemovedVirusReserve'] = () => (prOwner.used < 16 ? prSlots[prOwner.used++] : null);
+        const mkVir = (size, targetSize) => ({
+            x: 0, y: 0, size, startSize: size, targetSize, removed: true, isVirus: true,
+            virusColor: '#33ff33', virusStroke: '#2ca52c', lmVirusSpikePath: () => undefined
+        });
+        const shrinkV = mkVir(60, 0);
+        const plannedV = pr._lmPixiRemovedCtx([shrinkV]);
+        const vLookPlanned = plannedV?._removedLooks?.get(shrinkV);
+        const planVol = !!vLookPlanned?.virusVolumetric && !vLookPlanned.virusStroke && !vLookPlanned.polygonShadow && prOwner.used === 1;
+        // Abort after reserving a volumetric virus: slot count and mesh visibility roll back.
+        prOwner.used = 0;
+        const badCell = { ...cell(8300, '#00bbff') };
+        const abortedPlan = pr._lmPixiRemovedCtx([shrinkV, badCell]);
+        const rolledBack = abortedPlan === null && prOwner.used === 0 && !prSlots[0].fillMesh.visible && !prSlots[0].strokeMesh.visible;
+        // 17th virus falls back when 16 volumetric slots are exhausted (while non-shrinking size allows polygon fallback).
+        prOwner.used = 0;
+        prf['_lmPixiRemovedGraphic'] = () => fallbackGraphic;
+        prf['_lmPixiPolygonShadowReserve'] = () => ({});
+        const seventeen = Array.from({ length: 17 }, () => mkVir(60, 50));
+        const capped = pr._lmPixiRemovedCtx(seventeen);
+        const cap16 = !!capped && prOwner.used === 16 &&
+            !!capped._removedLooks?.get(seventeen[15])?.virusVolumetric &&
+            !capped._removedLooks?.get(seventeen[16])?.virusVolumetric &&
+            !!capped._removedLooks?.get(seventeen[16])?.virusStroke;
+        // GLSL shader check: _lmGlslRemovedVirus reuses volumetric cone projection; _lmGlslCell(false) stays classic.
+        const rvGlsl = flags['_lmGlslRemovedVirus']();
+        const classicGlsl = flags['_lmGlslCell'](false);
+        const glslOk = rvGlsl.fs.includes('lm3dVirusSurface') && rvGlsl.fs.includes('virusStarRadius') &&
+            rvGlsl.fs.includes('lm3dShade') && rvGlsl.fs.includes('u_pass') && rvGlsl.vs.includes('u_glowShift') &&
+            !classicGlsl.fs.includes('lm3dVirusSurface') && !classicGlsl.fs.includes('lm3dShade');
+        R._lmPixi = oldP;
+        flags['_lmPixiFxView'] = oldView;
+        flags['_lmPxAdd'] = oldAdd;
+        flags['_lmPixiVirusGlowShift'] = oldShift;
+        map['graphics3d'] = false;
+        map['virusSpikes'] = false;
+        map['virusGlow'] = false;
+        map['jellyPhisycs'] = oldJelly;
+        map['cellPhysicsMode'] = oldMode;
+        ds['virusSpikesRatio'] = oldRatio;
+        ds['virusSpikesSize'] = oldSize;
+        ds['virusGlowSize'] = oldGlowSize;
+        ds['virusGlowColor'] = oldGlowCol;
+        check('#252 volumetric removed virus: projected spike fill/stroke/glow, independent body alpha, shrinking fade retention, rollback, 16-slot cap and fallback isolation', vFill && vStroke && zeroFill && vividAfterZero && rvPending && rvFail && aborted3d && tintFb && classicFb && jellyFb && planVol && rolledBack && cap16 && glslOk, JSON.stringify({ vFill, vStroke, zeroFill, vividAfterZero, rvPending, rvFail, aborted3d, tintFb, classicFb, jellyFb, planVol, rolledBack, cap16, glslOk }));
+    }
     // Exercise both public removed-picture entry points with the real shared adapter.
     {
         const oldView = flags['_lmPixiFxView'], oldAdd = flags['_lmPxAdd'];

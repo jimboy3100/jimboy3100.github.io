@@ -5010,6 +5010,10 @@
                 typeof lmSkinsShown === 'function' && lmSkinsShown() &&
                 typeof this._lmPixiRemovedSphereReady === 'function')
                 this._lmPixiRemovedSphereReady(P);
+            if (defaultmapsettings.virusSpikes && !defaultmapsettings.jellyPhisycs &&
+                defaultmapsettings.cellPhysicsMode !== 'liquid' && P.fxQuad && P.fxDisc &&
+                typeof this._lmPixiRemovedVirusReady === 'function')
+                this._lmPixiRemovedVirusReady(P);
             this._lm3dOnF = this._glSkinFrame || 0;
             return this._lm3dOnF > 0;
         },
