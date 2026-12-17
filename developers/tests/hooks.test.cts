@@ -415,6 +415,63 @@ nodeTest.test('prepare selects only owners touched by the input, output or share
     assert.deepEqual(plan(['server.ts']), ['node', 'knowledge']);
 });
 
+nodeTest.test('post-merge fast path requires a clean actual fast-forward to the exact remote master', () => {
+    const hooks = require('../tools/hooks.js') as {
+        cleanMasterFastForward(root: string, squash: string | undefined): string | null;
+        masterSnapshotLedger(root: string): number | null;
+    };
+    const r = repo();
+    base(r, { 'source.ts': 'const n = 1;\n', 'generated.js': 'const n = 1;\n' });
+    const before = r.git('rev-parse', 'HEAD').out.trim();
+    assert.equal(r.git('checkout', '-q', '-b', 'remote-next').status, 0);
+    r.put('source.ts', 'const n = 2;\n');
+    r.put('generated.js', 'const n = 2;\n');
+    assert.equal(r.git('commit', '-q', '--no-verify', '-am', 'upstream').status, 0);
+    const head = r.git('rev-parse', 'HEAD').out.trim();
+    assert.equal(r.git('update-ref', 'refs/remotes/origin/master', head).status, 0);
+    assert.equal(r.git('checkout', '-q', 'master').status, 0);
+    assert.equal(r.git('merge', '--ff-only', 'remote-next').status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), head);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '1'), null, 'squash');
+    assert.equal(hooks.cleanMasterFastForward(r.dir, undefined), null, 'manual rebuild');
+    assert.equal(hooks.masterSnapshotLedger(r.dir), null, 'missing hash ledger');
+    const fallback = r.hooks('post-merge', '0');
+    assert.match(fallback.out, /master snapshot integrity uncertain; rebuilding/);
+    assert.match(fallback.out, /post-merge build ok/);
+
+    r.put('source.ts', 'const n = 3;\n');
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'dirty source');
+    assert.equal(r.git('add', 'source.ts').status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'staged source');
+    assert.equal(r.git('restore', '--staged', '--worktree', 'source.ts').status, 0);
+    r.put('new.ts', 'const n = 4;\n');
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'untracked source');
+    fs.unlinkSync(path.join(r.dir, 'new.ts'));
+    assert.equal(r.git('update-index', '--assume-unchanged', 'source.ts').status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'assume-unchanged');
+    assert.equal(r.git('update-index', '--no-assume-unchanged', 'source.ts').status, 0);
+    assert.equal(r.git('update-index', '--skip-worktree', 'source.ts').status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'skip-worktree');
+    assert.equal(r.git('update-index', '--no-skip-worktree', 'source.ts').status, 0);
+    assert.equal(r.git('update-ref', 'refs/remotes/origin/master', before).status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), null, 'not exact remote snapshot');
+    assert.equal(r.git('update-ref', 'refs/remotes/origin/master', head).status, 0);
+    assert.equal(hooks.cleanMasterFastForward(r.dir, '0'), head, 'restored clean snapshot');
+
+    const divergent = repo();
+    base(divergent, { 'base.txt': 'base\n' });
+    assert.equal(divergent.git('checkout', '-q', '-b', 'incoming').status, 0);
+    divergent.put('incoming.txt', 'incoming\n');
+    assert.equal(divergent.git('add', '.').status, 0);
+    assert.equal(divergent.git('commit', '-q', '--no-verify', '-m', 'incoming').status, 0);
+    assert.equal(divergent.git('checkout', '-q', 'master').status, 0);
+    divergent.put('local.txt', 'local\n');
+    assert.equal(divergent.git('add', '.').status, 0);
+    assert.equal(divergent.git('commit', '-q', '--no-verify', '-m', 'local').status, 0);
+    assert.equal(divergent.git('merge', '--no-edit', 'incoming').status, 0);
+    assert.equal(divergent.git('update-ref', 'refs/remotes/origin/master', 'HEAD').status, 0);
+    assert.equal(hooks.cleanMasterFastForward(divergent.dir, '0'), null, 'new merge commit even if remote ref equals HEAD');
+});
 nodeTest.test('prepare accepts explicit scenario groups without interpreting them as paths or flags', () => {
     const hooks = require('../tools/hooks.js') as { parsePrepareTests(raw: readonly string[]): { name: string; groups: string[] }[] };
     assert.deepEqual(hooks.parsePrepareTests(['settings:writer,schema', 'mbswap:focus', 'hooks.test']), [
