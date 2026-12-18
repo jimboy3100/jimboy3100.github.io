@@ -40,4 +40,6 @@ These rules override older development-process guidance in linked documents, iss
 
 Use [developers/tools/README.md](developers/tools/README.md), [developers/tests/README.md](developers/tests/README.md) and the affected area's README only when needed. The generated registry is `developers/tests/fixtures/generated.json`. Full independent verification and release steps are in [developers/RELEASE.md](developers/RELEASE.md); browser suites and public discovery-index refresh belong there unless specifically needed for the task.
 
+Chrome DevTools (browser automation tools) is for rare, targeted debugging only: one short session to reproduce a specific bug that node tests cannot reach, or one performance trace when a slowdown needs measuring. Prefer node tests. Keep runs offline-guarded and never play or test against live game servers; request only the snapshots, console messages or traces the question needs, and close the browser afterwards.
+
 Measure A/B performance for intentional runtime or development-workflow optimisations once per batch on comparable inputs. Never benchmark routine edits or move the cost to another routine step. Do not make unmeasured performance claims. Keep the existing version-title/changelog convention (`Version <OgVer>`) and configured Git authorship without attribution trailers.
