@@ -80,8 +80,36 @@
                             k === 'prototype') delete dict[k];
                     });
                 });
-                /* #301: opt-in import rollout. Never let an unconverted section write
-                 * behind revision metadata. The commands owner is the first converted scope. */
+                /* #301: opt-in import rollout. When syncV2ImportBundle is installed,
+                 * coordinate all converted domains, local resources and HUD adoption;
+                 * otherwise syncV2ImportCommands alone keeps refusing unconverted sections. */
+                if (_impIo?.syncV2ImportBundle) {
+                    var _impPick = importKeys.filter(function (k) {
+                        return Object.prototype.hasOwnProperty.call(importValue, k) && $('#import-' + k).prop('checked') && _impRefused.indexOf(k) < 0;
+                    });
+                    var _impBun = _impIo.syncV2ImportBundle(this, importValue, _impPick, { hs: window.legendmod6 || window.hotkeysSetup, settings: window.Settings });
+                    if (!_impBun) {
+                        _impAbort();
+                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
+                        return;
+                    }
+                    _impLegend = _impIo && typeof _impIo.importTx === 'function' ? _impIo.importTx() : null;
+                    _impRefused = _impRefused.concat(_impBun.refused.filter(function (r) { return _impRefused.indexOf(r) < 0; }));
+                    if (_impRefused.length) toastr.warning(_lmG1tag('game1.tag.settings', 'game1.import.refusedAlone', [_lmG1e(_impRefused.join(', '))]), '', { timeOut: 15000, extendedTimeOut: 5000 });
+                    if (_impIo && typeof _impIo.recordHistory === 'function') {
+                        (['ogarioSettings', 'ogarioThemeSettings', 'ogarioHotkeys'] as const).forEach(function (hk) {
+                            if (_impBun!.imported.indexOf(hk) !== -1 && lmStoredObjectView(importValue[hk])) _impIo!.recordHistory!(hk, importValue[hk], false);
+                        });
+                    }
+                    if (_impLegend && _impLegend.off && _impLegend.off.length && _impIo && typeof _impIo.importSwitchOff === 'function') _impIo.importSwitchOff(_impLegend.off);
+                    var _bNeed = _impBun.need.slice();
+                    if (Array.isArray(window._lmImportReload)) _bNeed = _bNeed.concat(window._lmImportReload);
+                    window._lmImportReload = null;
+                    if (_impBun.glowClamped && _impBun.imported.indexOf('ogarioThemeSettings') !== -1) toastr.info(_lmG1tag('game1.tag.settings', 'game1.import.borderGlowClamped'), '', { timeOut: 15000, extendedTimeOut: 5000 });
+                    if (!_impWanted || _impRefused.length < _impWanted || (_impLegend && _impLegend.touched.length) || _bNeed.length || _impBun.failed.length) this._lmImportDone(_bNeed, _impBun.failed);
+                    if (_impBun.imported.indexOf('ogarioSettings') !== -1) this._lmRenderBackendNotice(_impBun.rbNote);
+                    return;
+                }
                 if (_impIo?.syncV2ImportCommands) {
                     _impAbort();
                     for (var key of importKeys) {

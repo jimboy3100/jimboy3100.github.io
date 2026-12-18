@@ -213,7 +213,11 @@
         var before = (window.lmStore || window.localStorage).getItem(key);
         txSet(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
-        if (key === 'languagemod') { if (tx) tx.lang = String(value); else importLanguage(String(value)); return; }
+        if (key === 'languagemod') {
+            if (LM.settings?.syncV2ImportBundle) return;
+            if (tx) tx.lang = String(value); else importLanguage(String(value));
+            return;
+        }
         if (!IMPORT_LIVE_KEYS[key] && Array.isArray(window._lmImportReload)) window._lmImportReload.push(key);
     }
 
@@ -350,9 +354,10 @@
     function saveLegendJSON() {
         var json = window.LegendJSON;
         if (!json || typeof json !== 'object' || json.legendSettings == undefined) return;
-        /* #301: the opt-in commands import cannot yet coordinate the Legend Mod
-         * pre-phase (including raw language). Refuse that section before any write. */
-        if (LM.settings?.syncV2ImportCommands) {
+        /* #301: the opt-in commands import alone cannot coordinate the Legend Mod
+         * pre-phase (including raw language). When syncV2ImportBundle is installed,
+         * importLanguage updates languagemod through the versioned v2 owner instead. */
+        if (LM.settings?.syncV2ImportCommands && !LM.settings?.syncV2ImportBundle) {
             if (window.toastr) {
                 var G = window._lmG1tag;
                 toastr.warning(typeof G === 'function' ? G('game1.tag.settings', 'game1.import.refusedAlone', ['legendSettings']) : window._lmxT('game1.import.refusedAlone', ['legendSettings']));

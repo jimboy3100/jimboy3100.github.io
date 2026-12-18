@@ -2671,6 +2671,141 @@ function lmSyncV2AdoptLegacyHud(oldSettings?: LmStoredSettings | null, oldTheme?
         return false;
     }
 }
+/* #301 Stage 11c: coordinate all converted v2 import owners, local resources,
+ * scalar language/scale, and legacy HUD adoption across a full export file. */
+function lmSyncV2ImportBundle(app: LmApplication, importValue: LmStoredSettings, selected: ReadonlyArray<string>,
+    opts?: { hs?: LmHotkeysSetup; settings?: LmSettingsTheme }):
+    { refused: string[]; need: string[]; failed: string[]; imported: string[]; glowClamped: boolean; rbNote: boolean } | null {
+    if (!importValue || typeof importValue !== 'object' || Array.isArray(importValue)) return null;
+    if (window.LMThemeWorkshop && typeof window.LMThemeWorkshop.settle === 'function') {
+        try { window.LMThemeWorkshop.settle(); } catch (eTw) { }
+    }
+    var own = Object.prototype.hasOwnProperty;
+    var want = new Set<string>(selected);
+    var refused: string[] = [], need: string[] = [], failed: string[] = [], imported: string[] = [];
+    var pushU = (list: string[], key: string) => { if (list.indexOf(key) === -1) list.push(key); };
+    var glowClamped = false, rbNote = false;
+    var oldSettings: LmStoredSettings | null = null, oldTheme: LmStoredSettings | null = null;
+    var hsObj = opts?.hs || window.legendmod6 || window.hotkeysSetup;
+    var themeObj = opts?.settings || window.Settings;
+
+    if (want.has('ogarioThemeSettings') && own.call(importValue, 'ogarioThemeSettings')) {
+        var tv = importValue['ogarioThemeSettings'];
+        if (!tv || typeof tv !== 'object' || Array.isArray(tv) || !themeObj) {
+            pushU(refused, 'ogarioThemeSettings');
+        } else {
+            var tSynced = lmSyncV2ImportThemeWithLive(themeObj, tv as Record<string, unknown>, importValue);
+            var tLocal = lmSyncV2ImportThemeLocalKeys(themeObj, tv as Record<string, unknown>);
+            if (!tSynced && (!tLocal || !tLocal.updated.length)) {
+                pushU(refused, 'ogarioThemeSettings');
+            } else {
+                imported.push('ogarioThemeSettings');
+                oldTheme = tv as LmStoredSettings;
+                if (tSynced) {
+                    if (tSynced.plan.glowClamped) glowClamped = true;
+                    if (!tSynced.applied) { pushU(failed, 'theme'); pushU(need, 'theme'); }
+                }
+                if (tLocal && !tLocal.applied) { pushU(failed, 'theme'); pushU(need, 'theme'); }
+            }
+        }
+    }
+
+    if (want.has('ogarioPlayerProfiles') && own.call(importValue, 'ogarioPlayerProfiles')) {
+        var pv = importValue['ogarioPlayerProfiles'];
+        if (!Array.isArray(pv)) {
+            pushU(refused, 'ogarioPlayerProfiles');
+        } else {
+            var pRes = lmSyncV2ImportProfilesWithLive(app, pv, importValue);
+            if (!pRes) {
+                pushU(refused, 'ogarioPlayerProfiles');
+            } else {
+                imported.push('ogarioPlayerProfiles');
+                if (!pRes.applied) { pushU(failed, 'ogarioPlayerProfiles'); pushU(need, 'ogarioPlayerProfiles'); }
+            }
+        }
+    } else if (own.call(importValue, 'lmMbProfileSlots')) {
+        var slRes = lmSyncV2ImportProfileSlotsWithLive(app, importValue);
+        if (!slRes || !slRes.applied) { pushU(failed, 'lmMbProfileSlots'); pushU(need, 'lmMbProfileSlots'); }
+    }
+
+    if (want.has('ogarioSettings') && own.call(importValue, 'ogarioSettings')) {
+        var sv = importValue['ogarioSettings'];
+        if (!sv || typeof sv !== 'object' || Array.isArray(sv)) {
+            pushU(refused, 'ogarioSettings');
+        } else {
+            var svObj = sv as Record<string, unknown>;
+            var gRes = lmSyncV2ImportGameplayWithLive(app, svObj, importValue);
+            var rbLegacy = !own.call(svObj, 'renderBackend') && own.call(svObj, 'pixiRenderer') &&
+                lmSchemaBoolean(svObj['pixiRenderer']) === false &&
+                (!own.call(svObj, 'webgl2Acceleration') || lmSchemaBoolean(svObj['webgl2Acceleration']) !== false);
+            if (typeof lmRenderBackendNote === 'function') try { if (lmRenderBackendNote()) rbNote = true; } catch (eRb) { }
+            if (rbLegacy && gRes) rbNote = true;
+            if (!gRes) {
+                pushU(refused, 'ogarioSettings');
+            } else {
+                imported.push('ogarioSettings');
+                oldSettings = sv as LmStoredSettings;
+                for (var nk of gRes.need) pushU(need, nk);
+                for (var fk of gRes.failed) { pushU(failed, fk); pushU(need, fk); }
+                if (!gRes.applied) { pushU(failed, 'ogarioSettings'); pushU(need, 'ogarioSettings'); }
+                var afterHooks: Record<string, LmAppSetter> = { streamMode: 'setStreamMode', hideChat: 'setHideChat' };
+                for (var ak of Object.keys(afterHooks)) {
+                    if (gRes.plan.explicit.indexOf('settings.' + ak) === -1) continue;
+                    var hook = afterHooks[ak]!;
+                    if (typeof app[hook] === 'function') {
+                        try { (app[hook] as () => void)(); } catch (eAk) { pushU(failed, ak); pushU(need, ak); }
+                    }
+                }
+            }
+        }
+    }
+
+    if (want.has('ogarioHotkeys') && own.call(importValue, 'ogarioHotkeys')) {
+        var hv = importValue['ogarioHotkeys'];
+        if (!hv || typeof hv !== 'object' || Array.isArray(hv) || !hsObj) {
+            pushU(refused, 'ogarioHotkeys');
+        } else {
+            var hRes = lmSyncV2ImportBindingsWithLive(hsObj, hv as Record<string, unknown>, importValue['ogarioHotkeysKnown']);
+            if (!hRes) {
+                pushU(refused, 'ogarioHotkeys');
+            } else {
+                imported.push('ogarioHotkeys');
+                if (!hRes.applied) { pushU(failed, 'ogarioHotkeys'); pushU(need, 'ogarioHotkeys'); }
+            }
+        }
+    }
+
+    if (want.has('ogarioCommands') && own.call(importValue, 'ogarioCommands')) {
+        var cv = importValue['ogarioCommands'];
+        if (!cv || typeof cv !== 'object' || Array.isArray(cv) || !hsObj) {
+            pushU(refused, 'ogarioCommands');
+        } else {
+            var cRes = lmSyncV2ImportCommandsWithLive(app, hsObj, cv);
+            if (!cRes) {
+                pushU(refused, 'ogarioCommands');
+            } else {
+                imported.push('ogarioCommands');
+                if (!cRes.applied) { pushU(failed, 'ogarioCommands'); pushU(need, 'ogarioCommands'); }
+            }
+        }
+    }
+
+    var exRes = lmSyncV2ImportLocalExtrasWithLive(app, importValue, imported.indexOf('ogarioPlayerProfiles') !== -1 ? ['lmSkinCollections'] : undefined);
+    if (exRes) {
+        for (var enk of exRes.need) pushU(need, enk);
+        for (var efk of exRes.failed) { pushU(failed, efk); pushU(need, efk); }
+    }
+    if (own.call(importValue, 'scale_setting')) lmSyncV2ImportScale(importValue['scale_setting']);
+    var impLang = lmStoredObjectView(importValue['legendSettings']) && own.call(importValue['legendSettings'], 'languagemod')
+        ? (importValue['legendSettings'] as Record<string, unknown>)['languagemod']
+        : own.call(importValue, 'languagemod') ? importValue['languagemod'] : undefined;
+    if (impLang !== undefined) {
+        var lRes = lmSyncV2ImportLanguageWithLive(impLang);
+        if (lRes && !lRes.applied) { pushU(failed, 'languagemod'); pushU(need, 'languagemod'); }
+    }
+    if (!lmSyncV2AdoptLegacyHud(oldSettings, oldTheme)) { pushU(failed, 'lmHudAdopt'); pushU(need, 'lmHudAdopt'); }
+    return { refused: refused, need: need, failed: failed, imported: imported, glowClamped: glowClamped, rbNote: rbNote };
+}
 /* #301: all owners share one metadata document and logical counter. */
 function lmSyncV2CompositePolicy(): LmSyncStoragePolicy {
     var parts: LmSyncStoragePolicy[] = [lmSyncV2GameplayPolicy(), lmSyncV2InputPolicy(), lmSyncV2ProfileScalePolicy(), lmSyncV2LanguagePolicy()];

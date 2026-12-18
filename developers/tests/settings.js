@@ -6394,6 +6394,86 @@ if (groups.on()) {
         const haAdopt = JSON.parse(ha.run("lmStore.getItem('lmHudAdopt')") || '{}');
         check('#301 legacy HUD adoption commits stats and popup corners in v2 transaction and triggers adoptPending', haOk === true && ha.run('_s11HudAdopted') === 1 &&
             haAdopt.stats?.h === 'c' && haAdopt.popups?.h === 'r' && haAdopt.popups?.v === 't');
+        /* #301 Stage 11c: coordinated importSettings + saveLegendJSON dispatcher via LM.settings.syncV2ImportBundle. */
+        {
+            const bun = profileOpen();
+            const bunAst = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-menu.js'), 'app-menu.js');
+            bun.run("Object.assign(application,({" + bunAst.symbol('importSettings') + "," + bunAst.symbol('setSettings') + "," + bunAst.symbol('_lmImportCommandsLive') + "," + bunAst.symbol('_lmImportProfilesLive') + "})); " +
+                "application._lmOptionUi=function(){}; application._lmChoiceSync=function(){}; application._lmSliderCb={}; window._lmHooks={has:function(){return false},emit:function(){}}; " +
+                "hotkeysSetup.refreshHotkeysMenu=function(){}; " +
+                "LM.settings.syncV2ImportCommands=lmSyncV2ImportCommands; LM.settings.syncV2ImportBundle=lmSyncV2ImportBundle; " +
+                "LM.settings.importTx=function(rb){var t=window._s11Tx; window._s11Tx=null; if(t&&rb){t.rolled=true; return null} return t}; " +
+                "LM.settings.saveLegendJSON=function(){var j=window.LegendJSON; if(!j||!j.legendSettings)return true; if(LM.settings.syncV2ImportCommands&&!LM.settings.syncV2ImportBundle)return true; var ls=j.legendSettings; if(ls.previousnickname!=null)lmStore.setItem('previousnickname',String(ls.previousnickname)); window._s11Tx={backup:{},touched:['previousnickname'],writtenValues:{previousnickname:String(ls.previousnickname||'')},lang:ls.languagemod||null,off:[]}; return true};");
+            bun.run("window._bunImport={}; window._bunChecks={}; window._bunWarns=[]; window._bunInfos=[]; window._bunDone=[]; window._bunRb=[]; window._bunHist=[]; " +
+                "window._bunHudAd=0; window.LMHudEditor={adoptPending:function(){window._bunHudAd++; return true}}; " +
+                "window.LMi18n={code:function(c){return /^(?:[1-9]|1[0-6])$/.test(String(c))?String(c):''}}; window.changeModLanguage=function(u){window._bunLang=[window._bunLangVal,u]}; " +
+                "window.toastr={warning:function(m){_bunWarns.push(m)},error:function(m){_bunWarns.push(m)},info:function(m){_bunInfos.push(m)}}; " +
+                "window._lmG1tag=function(t,k){return k}; window._lmG1e=String; " +
+                "LM.settings.recordHistory=function(k,v,f){window._bunHist.push([k,!!f])}; " +
+                "application._lmImportDone=function(n,f){window._bunDone.push([n,f])}; " +
+                "application._lmRenderBackendNotice=function(n){window._bunRb.push(!!n)}; " +
+                "application._lmSliderShow=function(){}; application._lmProfileBoxHtml=function(){return ''}; application.setSkinPreview=function(){}; application.setProfile=function(){}; application.profiling=function(){}; application.setProfileboxShadow=function(){}; " +
+                "Settings.lmThemeApply=function(ch){var ks=Object.keys(ch); for(var k of ks)lmThemeWrite(k,ch[k],'as-is'); return ks}; " +
+                "window._bunSkins={length:1,find:function(){return{remove:function(){}}},empty:function(){return this},append:function(){return this},off:function(){return this},on:function(){return this}}; " +
+                "var _bunOrigJq=window.$; window.$=function(x){if(x==='#import-settings')return{blur:function(){},val:function(){return JSON.stringify(_bunImport)}}; " +
+                "if(typeof x==='string'&&x.indexOf('#import-')===0){var k=x.slice(8);return{prop:function(){return _bunChecks[k]!==false}}} " +
+                "if(x==='#skins')return window._bunSkins; " +
+                "if(x==='#legendlanguages')return{length:1,val:function(v){window._bunLangVal=v}}; " +
+                "if(x==='#hotkeys .command-in')return{each:function(fn){for(var k of Object.keys(_testCommandInput))fn.call({id:k,value:_testCommandInput[k]})}}; " +
+                "if(typeof x==='object'&&x&&x.id)return{attr:function(){return x.id},val:function(v){if(arguments.length)_testCommandInput[x.id]=v;return _testCommandInput[x.id]}}; " +
+                "return _bunOrigJq.apply(this,arguments)};");
+            bun.set('fpsLimit', 60);
+            bun.save();
+            bun.run("window._bunHist=[]");
+            bun.run("lmThemeWrite('namesColor','#443322','user'); Settings.saveThemeSettings()");
+            bun.run("hotkeysCommand['hk-future']={}; lmBagTouch('ogarioHotkeys'); hotkeysSetup._lmCommitBindings()");
+            bun.run("lmStore.setItem('lmPracticeStore',JSON.stringify({v:1,best:{old:{s:1,t:1}},hist:[77]})); lmStore.flush()");
+            const bunSeed = bun.snap();
+            const bunPayload = {
+                legendSettings: { previousnickname: 'BunNick', languagemod: '4', SHOSHOBtn: 'true', MAINBTBtn: 'false' },
+                ogarioThemeSettings: { mainColor: '#1122aa', borderGlowSize: 80, menuBg: 'https://example.com/bundle.png', chatPos: 'topright' },
+                ogarioSettings: { customSkins: false, pixiRenderer: false, webgl2Acceleration: true, statsPosition: 'center', futureOpt: 42 },
+                ogarioPlayerProfiles: Array.from({ length: 12 }, (_, i) => ({ nick: 'Bun' + i, clanTag: '', skinURL: '', color: '#112233' })),
+                lmMbProfileSlots: { v: 1, slots: [1, 4] },
+                ogarioHotkeys: { E: 'hk-split', 'spec-freeSpectate': 'V' },
+                ogarioCommands: { comm0: 'Bundle attack' },
+                scale_setting: 0.85,
+                lmPracticeStore: { v: 1, best: { bun: { s: 44, t: 3 } }, hist: [1] },
+                lmGamepad: { map: { b: 'feed' } }
+            };
+            bun.run("window._bunHist=[]; window.LegendJSON=window._bunImport=" + J(bunPayload) + "; LM.settings.saveLegendJSON(); application.importSettings()");
+            const bunAfter = bun.snap(), bunTheme = JSON.parse(bunAfter.sections['ogarioThemeSettings'] || '{}'), bunSet = settings(bunAfter);
+            const bunPrac = JSON.parse(bun.run("lmStore.getItem('lmPracticeStore')") || '{}');
+            const bunHad = JSON.parse(bun.run("lmStore.getItem('lmHudAdopt')") || '{}');
+            check('#301 coordinated bundle importSettings commits all v2 domains, local URLs, slots, extras, scale, language and HUD adoption cleanly', bunAfter.sections['languagemod'] === '4' && meta(bunAfter).rows['locale.language']?.value === '4' &&
+                bun.run("lmStore.getItem('previousnickname')") === 'BunNick' &&
+                bunTheme.mainColor === '#1122aa' && bunTheme.hudRoundedCorners === false && bunTheme.borderGlowSize === 40 &&
+                bunTheme.menuBg === 'https://example.com/bundle.png' && bunTheme.namesColor === '#443322' &&
+                J(meta(bunAfter).rows['theme.namesColor']) === J(meta(bunSeed).rows['theme.namesColor']) &&
+                bun.run('_bunInfos.includes("game1.import.borderGlowClamped")') === true &&
+                bunSet['customSkins'] === false && bunSet['renderBackend'] === 'auto' && bunSet['showShortcuts'] === true &&
+                bunSet['profileNumber'] === 12 && bunSet['fpsLimit'] === 60 &&
+                bun.run('_bunRb.includes(true)') === true &&
+                JSON.parse(bunAfter.sections['ogarioPlayerProfiles'] || '[]').length === 12 &&
+                bunAfter.sections['lmMbProfileSlots'] === '{"v":1,"slots":[1,4]}' &&
+                bunAfter.sections['ogarioSelectedProfile'] === '1' && bunAfter.sections['ogarioSelectedOldProfile'] === '4' &&
+                JSON.parse(bunAfter.sections['ogarioHotkeysKnown'] || '[]').includes('hk-future') &&
+                bun.run('chatCommand.comm0') === 'Bundle attack' && bunAfter.sections['scale_setting'] === '0.85' &&
+                bunPrac.best?.bun?.s === 44 && J(bunPrac.hist) === '[77]' &&
+                bunHad.stats?.h === 'c' && bunHad.popups?.h === 'r' &&
+                bun.run('_bunHudAd') === 1 && bun.run('_bunDone[0][0].includes("lmGamepad")') === true &&
+                bun.run('_bunHist.length') === 3, J({ lang: bunAfter.sections['languagemod'], langRow: meta(bunAfter).rows['locale.language'], nick: bun.run("lmStore.getItem('previousnickname')"), bunTheme, bunInfos: bun.run('_bunInfos'), customSkins: bunSet['customSkins'], rb: bunSet['renderBackend'], sc: bunSet['showShortcuts'], pn: bunSet['profileNumber'], fps: bunSet['fpsLimit'], _bunRb: bun.run('_bunRb'), profLen: JSON.parse(bunAfter.sections['ogarioPlayerProfiles'] || '[]').length, slots: bunAfter.sections['lmMbProfileSlots'], sel: bunAfter.sections['ogarioSelectedProfile'], oldSel: bunAfter.sections['ogarioSelectedOldProfile'], hkKnown: bunAfter.sections['ogarioHotkeysKnown'], cmd0: bun.run('chatCommand.comm0'), scale: bunAfter.sections['scale_setting'], bunPrac, bunHad, _bunHudAd: bun.run('_bunHudAd'), _bunDone: bun.run('_bunDone'), _bunHist: bun.run('_bunHist') }));
+            bun.run("window._bunChecks={ogarioThemeSettings:false}; window._bunWarns=[]; window._bunImport=" + J({
+                ogarioThemeSettings: { mainColor: '#999999' },
+                ogarioSettings: { badKey: 123 },
+                ogarioCommands: { comm1: 'Partial bundle ok' }
+            }) + "; application.importSettings()");
+            const bunPart = bun.snap();
+            check('#301 coordinated bundle import respects unselected sections and warns alone on malformed section without dropping valid siblings', JSON.parse(bunPart.sections['ogarioThemeSettings'] || '{}').mainColor === '#1122aa' &&
+                JSON.parse(bunPart.sections['ogarioCommands'] || '{}').comm1 === 'Partial bundle ok' &&
+                settings(bunPart)['profileNumber'] === 12 && settings(bunPart)['customSkins'] === false &&
+                bun.run('_bunWarns.includes("game1.import.refusedAlone")') === true);
+        }
         if (s11EntryBytes === null)
             physical.removeItem('lmStore');
         else
