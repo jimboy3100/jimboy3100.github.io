@@ -3922,6 +3922,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         gCtx['lmDiagCode'] = (code: string, _why?: string, _ctx?: unknown, ev?: Record<string, unknown>) => { gCalls.push(ev ? { code, ev } : { code }); };
         gCtx['lmDiagBucketCount'] = (n: number) => String(n); gCtx['lmDiagBucketMs'] = (ms: number) => String(ms);
         vm.runInNewContext(guardJs + '\n' + lcJs, gCtx);
+        (gCtx['drawRender'] as Record<string, unknown>)['resetStallWatch'] = () => { }; /* the render owner's method, not loaded in this context */
         // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8, stop='socket-budget', hs=['tx254','tx255'].
         (gLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
         const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
@@ -4099,6 +4100,7 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         hCtx['lmDiagCode'] = (code: string, _why?: string, _ctx?: unknown, ev?: Record<string, unknown>) => { hCalls.push(ev ? { code, ev } : { code }); };
         hCtx['lmDiagBucketCount'] = (n: number) => String(n); hCtx['lmDiagBucketMs'] = (ms: number) => String(ms);
         vm.runInNewContext(hGuardJs + '\n' + hLcJs, hCtx);
+        (hCtx['drawRender'] as Record<string, unknown>)['resetStallWatch'] = () => { };
         (hLm['onClose'] as (e: { code: number; wasClean: boolean }) => void)({ code: 1006, wasClean: false });
         const refH = hCalls.find((x) => x.code === 'world.refused');
         const gaveH = hCalls.find((x) => x.code === 'world.reconnect-gave-up');

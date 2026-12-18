@@ -398,7 +398,7 @@ interface SettingsCtx extends vm.Context {
     confirm?: () => boolean;
     application?: ProfileAppObj | AppMenuObj | Record<string, unknown>;
     box?: unknown;
-    drawRender?: { resizeCanvas?(): void; _lmPixi?: { renderer: Record<string, unknown>; backend?: string; aa?: boolean; aaGot?: boolean } | null } | undefined;
+    drawRender?: { resizeCanvas?(): void; markBgDirty?(): void; _lmPixi?: { renderer: Record<string, unknown>; backend?: string; aa?: boolean; aaGot?: boolean } | null } | undefined;
     Event?: unknown;
     lmSoundVolume(k: string): number;
     _lmVideoVol(v: number): number;
@@ -2651,7 +2651,7 @@ check('anti-aliasing refused by the GPU: on warns that it is not there (no reloa
 ctx.drawRender = { _lmPixi: { renderer: {}, aa: false, aaGot: false } };
 check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
 /* #270 GFX-02: the canvas backend has no GPU context: no reload notice, the setting stays for a GPU backend */
-ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true } };
+ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true }, markBgDirty() { } };
 S.glAntialias = true; sToasts.length = 0;
 app2.setSettings('glAntialias', false);
 check('#270 GFX-02: anti-aliasing changed on the canvas backend: not applicable, no GPU reload notice', ctx.lmGlAAState() === '' && !ctx.lmGlAAPending() && sToasts.length === 0 && (S.glAntialias as boolean) === false, { sToasts });
@@ -14065,7 +14065,7 @@ if (groups.on()) {
         head: { appendChild: (e: { id: string; textContent: string; parentNode: unknown }) => { els[e.id] = e; e.parentNode = docT['head']; }, removeChild: (e: { id: string }) => { delete els[e.id]; } }
     };
     const S: Record<string, unknown> = {};
-    const DR: Record<string, unknown> = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false };
+    const DR: Record<string, unknown> = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false, markBgDirty() { DR['_lmBgDirty'] = true; } };
     const tw: Record<string, unknown> = {
         Settings: S, application: { resetMiniMapSectors() { count.sectors++; }, _lmSkinDepthNow() { count.depth++; } }, drawRender: DR, ogario: {}, defaultmapsettings: {},
         defaultSettings: ds, LM_THEME_DEFAULTS: TDEF, LM_THEME_SCHEMA: TSCH, LM_THEME_FONTS: vm.runInContext('LM_THEME_FONTS', ctx), lmThemeValue: TVAL, textLanguage: {}, indicatorMenus: {}, graphicMenus: {},

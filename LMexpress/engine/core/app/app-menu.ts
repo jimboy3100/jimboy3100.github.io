@@ -992,7 +992,7 @@
                         if (!_lmSame) this.setCustomBgSectorsSymbol();
                         break;
                     case 'showCustomMapBg':
-                        if (typeof drawRender !== 'undefined' && drawRender) drawRender._lmBgDirty = true;
+                        if (typeof drawRender !== 'undefined' && drawRender) drawRender.markBgDirty();
                         break;
                     case 'lbRightAlign':
                         this.setLbAlign();
@@ -1551,7 +1551,7 @@
         },
         setCustomBgSectorsSymbol() {
             if (typeof drawRender !== 'undefined' && drawRender) {
-                drawRender._lmBgDirty = true;
+                drawRender.markBgDirty();
             }
             if (typeof this.resetMiniMapSectors === 'function') {
                 this.resetMiniMapSectors();

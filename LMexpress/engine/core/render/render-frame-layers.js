@@ -480,6 +480,23 @@
                 this._lmBgDirty = false;
             }
         },
+        /* The background canvas is redrawn or cleared on the next frame (setting, theme or custom background changed). */
+        markBgDirty() {
+            this._lmBgDirty = true;
+        },
+        /* The freeze detector of render() starts again (a new or closed connection): stall and watch latches cleared. */
+        resetStallWatch() {
+            this._lmStallLogged = 0;
+            this._lmFreezeLogged = 0;
+            this._lmWorldWatchSince = 0;
+            this._lmWorldWatchSock = null;
+            this._lmStallBaseWorldAt = 0;
+            this._lmStallBaseWatch = 0;
+            this._lmStallBaseBad = 0;
+            this._lmStallBaseIgn = 0;
+            this._lmStallBaseAbr = 0;
+            this._lmStallBaseWu = 0;
+        },
         /* renderFrame's overlay canvas before the cell pass: shown, sized and cleared when something goes
          * over the PixiJS cells this frame, else hidden; sets _foregroundCtx. Returns whether it is on
          * (_lmFgOn); the context over the cells is then this.overlayCtx, else this.ctx. */

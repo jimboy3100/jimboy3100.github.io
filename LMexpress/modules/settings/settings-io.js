@@ -2082,7 +2082,7 @@
                 catch (eProf) { }
             }
             if (window.drawRender)
-                window.drawRender._lmBgDirty = true;
+                window.drawRender.markBgDirty();
             for (var b = 0; b < HISTORY_BAGS.length; b++) {
                 _histBaseline[HISTORY_BAGS[b]] = readStoredBag(HISTORY_BAGS[b]);
             }

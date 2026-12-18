@@ -2904,6 +2904,8 @@ interface DrawRender {
     /* the background layer needs a redraw: the renderer's own flag, which the Theme and settings owners
      * set as their request (app-menu, app-theme-apply, settings-io); render-frame-layers.js clears it */
     _lmBgDirty: boolean;
+    markBgDirty(): void;
+    resetStallWatch(): void;
     _lmCamUnit: number;
     /* #116 B3 (render-frame.js setScale): an invalid zoom episode is on (noted once in the fault ring) */
     _lmCamFault?: boolean;

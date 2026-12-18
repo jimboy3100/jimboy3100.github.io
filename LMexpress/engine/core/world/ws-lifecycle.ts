@@ -27,18 +27,7 @@
             this._lmLastRxOp = undefined;
             this._lmLastRxSubOp = undefined;
             this._lmLastTxOp = undefined;
-            if (window.drawRender) {
-                drawRender._lmStallLogged = 0;
-                drawRender._lmFreezeLogged = 0;
-                drawRender._lmWorldWatchSince = 0;
-                drawRender._lmWorldWatchSock = null;
-                drawRender._lmStallBaseWorldAt = 0;
-                drawRender._lmStallBaseWatch = 0;
-                drawRender._lmStallBaseBad = 0;
-                drawRender._lmStallBaseIgn = 0;
-                drawRender._lmStallBaseAbr = 0;
-                drawRender._lmStallBaseWu = 0;
-            }
+            if (window.drawRender) drawRender.resetStallWatch();
         },
         /* Connection timing (Date.now(), 0 before the first one of this connection):
          * lastPacketReceived - any packet reached handleMessage (not raw arrival; direct adapters bypass it);

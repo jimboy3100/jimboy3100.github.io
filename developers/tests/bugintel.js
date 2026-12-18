@@ -3827,6 +3827,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         gCtx['lmDiagBucketCount'] = (n) => String(n);
         gCtx['lmDiagBucketMs'] = (ms) => String(ms);
         vm.runInNewContext(guardJs + '\n' + lcJs, gCtx);
+        gCtx['drawRender']['resetStallWatch'] = () => { }; /* the render owner's method, not loaded in this context */
         // Case 1: 8 unexpected fails reset by master.onDisconnect before returning 'gave-up' -> tries=8, max=8, stop='socket-budget', hs=['tx254','tx255'].
         gLm['onClose']({ code: 1006, wasClean: false });
         const gu1 = gCalls.filter((x) => x.code === 'world.reconnect-gave-up').pop();
@@ -4008,6 +4009,7 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         hCtx['lmDiagBucketCount'] = (n) => String(n);
         hCtx['lmDiagBucketMs'] = (ms) => String(ms);
         vm.runInNewContext(hGuardJs + '\n' + hLcJs, hCtx);
+        hCtx['drawRender']['resetStallWatch'] = () => { };
         hLm['onClose']({ code: 1006, wasClean: false });
         const refH = hCalls.find((x) => x.code === 'world.refused');
         const gaveH = hCalls.find((x) => x.code === 'world.reconnect-gave-up');

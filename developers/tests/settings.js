@@ -2746,7 +2746,7 @@ check('anti-aliasing refused by the GPU: on warns that it is not there (no reloa
 ctx.drawRender = { _lmPixi: { renderer: {}, aa: false, aaGot: false } };
 check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
 /* #270 GFX-02: the canvas backend has no GPU context: no reload notice, the setting stays for a GPU backend */
-ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true } };
+ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true }, markBgDirty() { } };
 S.glAntialias = true;
 sToasts.length = 0;
 app2.setSettings('glAntialias', false);
@@ -15176,7 +15176,7 @@ if (groups.on()) {
         head: { appendChild: (e) => { els[e.id] = e; e.parentNode = docT['head']; }, removeChild: (e) => { delete els[e.id]; } }
     };
     const S = {};
-    const DR = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false };
+    const DR = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false, markBgDirty() { DR['_lmBgDirty'] = true; } };
     const tw = {
         Settings: S, application: { resetMiniMapSectors() { count.sectors++; }, _lmSkinDepthNow() { count.depth++; } }, drawRender: DR, ogario: {}, defaultmapsettings: {},
         defaultSettings: ds, LM_THEME_DEFAULTS: TDEF, LM_THEME_SCHEMA: TSCH, LM_THEME_FONTS: vm.runInContext('LM_THEME_FONTS', ctx), lmThemeValue: TVAL, textLanguage: {}, indicatorMenus: {}, graphicMenus: {},

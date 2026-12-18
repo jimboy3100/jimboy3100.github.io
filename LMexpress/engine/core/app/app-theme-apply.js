@@ -47,7 +47,7 @@
         },
         setCustomBackground() {
             if (drawRender)
-                drawRender._lmBgDirty = true;
+                drawRender.markBgDirty();
             if (defaultSettings.customBackground) {
                 //$('body').css('background-image', 'url(' + defaultSettings.customBackground + ')')
                 //$("#canvas").css('background-size', 'cover');
