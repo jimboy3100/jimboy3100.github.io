@@ -39,6 +39,26 @@
     <meta name="dcterms.format" content="text/html">
     <meta name="dcterms.language" content="en">
     <link rel="shortcut icon" href="https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif">
+    <!-- Optional monitoring must never block game startup. -->
+    <script async crossorigin="anonymous"
+        src="https://browser.sentry-cdn.com/11.28.0/bundle.tracing.min.js"
+        integrity="sha384-ZzQEfXQyMjFS0KUbLHkxAZS7WUhafSBjmhKYb/ytNZEHVmjFunTpMlY1PBU//sej"
+        onload="if (!Sentry.getClient()) {
+            const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+            Sentry.init({
+                dsn: 'https://8a2fb93778b66f12e35d064e5037acc6@o4512622334509056.ingest.de.sentry.io/4512622351679568',
+                environment: local ? 'development' : 'production',
+                sendDefaultPii: false,
+                integrations: [Sentry.browserTracingIntegration()],
+                tracePropagationTargets: [],
+                tracesSampleRate: local ? 1 : 0.05,
+                maxBreadcrumbs: 0,
+                beforeSend(event) {
+                    if (event.request) event.request = { url: location.origin + location.pathname };
+                    return event;
+                }
+            });
+        }"></script>
     <!-- The web app manifest only applies on the website itself, not when the loader writes this page over agar.io -->
     <!-- lm-startup-page-manifest:start -->
 <script>
