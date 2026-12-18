@@ -63,6 +63,10 @@ window.getAgarPartySettings =
         });
         return output;
     };
+/* Short-link query parameter name (GameConfiguration partyLinkQuery). */
+function partyQueryName() {
+    return String(window.getAgarPartySetting('partyLinkQuery', 'party') || 'party').trim().replace(/^\?+/, '').replace(/=+$/, '');
+}
 /*
  * ═══════════════════════════════════════════════════════════════════
  * PARTY TOKEN NORMALIZATION / VALIDATION
@@ -97,7 +101,7 @@ window.normalizeAgarPartyToken =
             /* 2. Configured short-link: https://r.agar.io/?party=ABCDEF */
             try {
                 var parsedUrl = new URL(value, window.location.href);
-                var queryName = String(window.getAgarPartySetting('partyLinkQuery', 'party') || 'party').trim().replace(/^\?+/, '').replace(/=+$/, '');
+                var queryName = partyQueryName();
                 var queryToken = parsedUrl.searchParams.get(queryName);
                 if (queryToken) {
                     value = queryToken;
@@ -143,7 +147,7 @@ window.buildAgarPartyInviteUrl =
             return '';
         }
         var prefix = String(window.getAgarPartySetting('partyLinkUrlPrefix', 'https://r.agar.io') || 'https://r.agar.io').trim().replace(/\/+$/, '');
-        var query = String(window.getAgarPartySetting('partyLinkQuery', 'party') || 'party').trim().replace(/^\?+/, '').replace(/=+$/, '');
+        var query = partyQueryName();
         if (!prefix || !query) {
             return 'https://agar.io/#' + encodeURIComponent(token);
         }

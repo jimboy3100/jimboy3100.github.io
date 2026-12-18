@@ -711,22 +711,25 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
                 this[flagName] = false;
             }
         },
-        get: function (url, cb) {
+        /* get / getAudio: one read; kind picks the object store ("skin" -> skins, "audio" -> audio) and the
+         * queue entry type the open flush reads */
+        _getFrom: function (kind, url, cb) {
+            var storeName = kind === "skin" ? "skins" : "audio";
             if (!this.ready) {
-                this.queue.push({ type: "skin", url: url, cb: cb });
+                this.queue.push({ type: kind, url: url, cb: cb });
                 return;
             }
-            if (!this.db || !this.db.objectStoreNames.contains("skins"))
+            if (!this.db || !this.db.objectStoreNames.contains(storeName))
                 return cb(null);
             try {
-                var tx = this.db.transaction("skins", "readonly");
-                var store = tx.objectStore("skins");
+                var tx = this.db.transaction(storeName, "readonly");
+                var store = tx.objectStore(storeName);
                 var req = store.get(url);
                 var self = this;
                 req.onsuccess = function () {
                     if (req.result && req.result.data) {
                         cb(req.result.data);
-                        setTimeout(function () { self._touch("skins", url); }, 0);
+                        setTimeout(function () { self._touch(storeName, url); }, 0);
                     }
                     else {
                         cb(null);
@@ -738,73 +741,33 @@ function readLocalStorageJSON(key, fallbackValue, throwReadError, seen) {
                 cb(null);
             }
         },
-        put: function (url, data) {
-            if (!this.db || !this.db.objectStoreNames.contains("skins"))
+        /* put / putAudio: one write; evicts down to the quota size when the store is over its limit, and
+         * when the put aborts with a full storage */
+        _putTo: function (storeName, url, data, limit, quotaLimit) {
+            if (!this.db || !this.db.objectStoreNames.contains(storeName))
                 return;
             try {
-                var tx = this.db.transaction("skins", "readwrite");
-                var store = tx.objectStore("skins");
+                var tx = this.db.transaction(storeName, "readwrite");
+                var store = tx.objectStore(storeName);
                 store.put({ data: data, timestamp: Date.now() }, url);
                 var self = this;
                 tx.oncomplete = function () {
-                    setTimeout(function () { self.evictIfNeeded("skins", 1000); }, 0);
+                    setTimeout(function () { self.evictIfNeeded(storeName, limit); }, 0);
                 };
                 /* storage full: the put aborts, oncomplete never runs, and nothing was saved
-                 * again for good. Make room so later skins are cached. */
+                 * again for good. Make room so later entries are cached. */
                 tx.onabort = function () {
                     if (tx.error && tx.error.name === "QuotaExceededError") {
-                        setTimeout(function () { self.evictIfNeeded("skins", 600); }, 0);
+                        setTimeout(function () { self.evictIfNeeded(storeName, quotaLimit); }, 0);
                     }
                 };
             }
             catch (e) { }
         },
-        getAudio: function (url, cb) {
-            if (!this.ready) {
-                this.queue.push({ type: "audio", url: url, cb: cb });
-                return;
-            }
-            if (!this.db || !this.db.objectStoreNames.contains("audio"))
-                return cb(null);
-            try {
-                var tx = this.db.transaction("audio", "readonly");
-                var store = tx.objectStore("audio");
-                var req = store.get(url);
-                var self = this;
-                req.onsuccess = function () {
-                    if (req.result && req.result.data) {
-                        cb(req.result.data);
-                        setTimeout(function () { self._touch("audio", url); }, 0);
-                    }
-                    else {
-                        cb(null);
-                    }
-                };
-                req.onerror = function () { cb(null); };
-            }
-            catch (e) {
-                cb(null);
-            }
-        },
-        putAudio: function (url, data) {
-            if (!this.db || !this.db.objectStoreNames.contains("audio"))
-                return;
-            try {
-                var tx = this.db.transaction("audio", "readwrite");
-                var store = tx.objectStore("audio");
-                store.put({ data: data, timestamp: Date.now() }, url);
-                var self = this;
-                tx.oncomplete = function () {
-                    setTimeout(function () { self.evictIfNeeded("audio", 100); }, 0);
-                };
-                tx.onabort = function () {
-                    if (tx.error && tx.error.name === "QuotaExceededError") {
-                        setTimeout(function () { self.evictIfNeeded("audio", 60); }, 0);
-                    }
-                };
-            }
-            catch (e) { }
-        },
+        get: function (url, cb) { this._getFrom("skin", url, cb); },
+        put: function (url, data) { this._putTo("skins", url, data, 1000, 600); },
+        getAudio: function (url, cb) { this._getFrom("audio", url, cb); },
+        putAudio: function (url, data) { this._putTo("audio", url, data, 100, 60); },
         clear: function (cb) {
             if (!this.db)
                 return cb && cb(false);

@@ -780,21 +780,24 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                 this[flagName] = false;
             }
         },
-        get: function (url: string, cb: (data: unknown) => void) {
+        /* get / getAudio: one read; kind picks the object store ("skin" -> skins, "audio" -> audio) and the
+         * queue entry type the open flush reads */
+        _getFrom: function (kind: "skin" | "audio", url: string, cb: (data: any) => void) {
+            var storeName = kind === "skin" ? "skins" : "audio";
             if (!this.ready) {
-                this.queue.push({ type: "skin", url: url, cb: cb });
+                this.queue.push({ type: kind, url: url, cb: cb } as LmSkinStorageWait);
                 return;
             }
-            if (!this.db || !this.db.objectStoreNames.contains("skins")) return cb(null);
+            if (!this.db || !this.db.objectStoreNames.contains(storeName)) return cb(null);
             try {
-                var tx = this.db.transaction("skins", "readonly");
-                var store = tx.objectStore("skins");
+                var tx = this.db.transaction(storeName, "readonly");
+                var store = tx.objectStore(storeName);
                 var req: IDBRequest<LmSkinStorageRecord<unknown> | undefined> = store.get(url);
                 var self = this;
                 req.onsuccess = function () {
                     if (req.result && req.result.data) {
                         cb(req.result.data);
-                        setTimeout(function () { self._touch("skins", url); }, 0);
+                        setTimeout(function () { self._touch(storeName, url); }, 0);
                     } else {
                         cb(null);
                     }
@@ -802,64 +805,31 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                 req.onerror = function () { cb(null); };
             } catch (e) { cb(null); }
         },
-        put: function (url: string, data: unknown) {
-            if (!this.db || !this.db.objectStoreNames.contains("skins")) return;
+        /* put / putAudio: one write; evicts down to the quota size when the store is over its limit, and
+         * when the put aborts with a full storage */
+        _putTo: function (storeName: string, url: string, data: unknown, limit: number, quotaLimit: number) {
+            if (!this.db || !this.db.objectStoreNames.contains(storeName)) return;
             try {
-                var tx = this.db.transaction("skins", "readwrite");
-                var store = tx.objectStore("skins");
+                var tx = this.db.transaction(storeName, "readwrite");
+                var store = tx.objectStore(storeName);
                 store.put({ data: data, timestamp: Date.now() }, url);
                 var self = this;
                 tx.oncomplete = function () {
-                    setTimeout(function () { self.evictIfNeeded("skins", 1000); }, 0);
+                    setTimeout(function () { self.evictIfNeeded(storeName, limit); }, 0);
                 };
                 /* storage full: the put aborts, oncomplete never runs, and nothing was saved
-                 * again for good. Make room so later skins are cached. */
+                 * again for good. Make room so later entries are cached. */
                 tx.onabort = function () {
                     if (tx.error && tx.error.name === "QuotaExceededError") {
-                        setTimeout(function () { self.evictIfNeeded("skins", 600); }, 0);
+                        setTimeout(function () { self.evictIfNeeded(storeName, quotaLimit); }, 0);
                     }
                 };
             } catch (e) { }
         },
-        getAudio: function (url: string, cb: (data: string | null) => void) {
-            if (!this.ready) {
-                this.queue.push({ type: "audio", url: url, cb: cb });
-                return;
-            }
-            if (!this.db || !this.db.objectStoreNames.contains("audio")) return cb(null);
-            try {
-                var tx = this.db.transaction("audio", "readonly");
-                var store = tx.objectStore("audio");
-                var req: IDBRequest<LmSkinStorageRecord<string> | undefined> = store.get(url);
-                var self = this;
-                req.onsuccess = function () {
-                    if (req.result && req.result.data) {
-                        cb(req.result.data);
-                        setTimeout(function () { self._touch("audio", url); }, 0);
-                    } else {
-                        cb(null);
-                    }
-                };
-                req.onerror = function () { cb(null); };
-            } catch (e) { cb(null); }
-        },
-        putAudio: function (url: string, data: unknown) {
-            if (!this.db || !this.db.objectStoreNames.contains("audio")) return;
-            try {
-                var tx = this.db.transaction("audio", "readwrite");
-                var store = tx.objectStore("audio");
-                store.put({ data: data, timestamp: Date.now() }, url);
-                var self = this;
-                tx.oncomplete = function () {
-                    setTimeout(function () { self.evictIfNeeded("audio", 100); }, 0);
-                };
-                tx.onabort = function () {
-                    if (tx.error && tx.error.name === "QuotaExceededError") {
-                        setTimeout(function () { self.evictIfNeeded("audio", 60); }, 0);
-                    }
-                };
-            } catch (e) { }
-        },
+        get: function (url: string, cb: (data: unknown) => void) { this._getFrom("skin", url, cb); },
+        put: function (url: string, data: unknown) { this._putTo("skins", url, data, 1000, 600); },
+        getAudio: function (url: string, cb: (data: string | null) => void) { this._getFrom("audio", url, cb); },
+        putAudio: function (url: string, data: unknown) { this._putTo("audio", url, data, 100, 60); },
         clear: function (cb?: (ok: boolean) => void) {
             if (!this.db) return cb && cb(false);
             /* #253 A8-06: answered once, after the deletion is committed (false when it aborts) */

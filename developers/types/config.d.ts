@@ -1155,6 +1155,8 @@ interface LmSkinStorage {
     init(): void;
     _touch(storeName: string, url: string): void;
     evictIfNeeded(storeName: string, limit: number): void;
+    _getFrom(kind: 'skin' | 'audio', url: string, cb: (data: any) => void): void;
+    _putTo(storeName: string, url: string, data: unknown, limit: number, quotaLimit: number): void;
     get(url: string, cb: (data: unknown) => void): void;
     put(url: string, data: unknown): void;
     getAudio(url: string, cb: (data: string | null) => void): void;

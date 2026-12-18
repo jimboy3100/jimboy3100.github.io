@@ -107,6 +107,13 @@ window.getAgarPartySettings =
     };
 
 
+/* Short-link query parameter name (GameConfiguration partyLinkQuery). */
+function partyQueryName(): string {
+    return String(
+        window.getAgarPartySetting('partyLinkQuery', 'party') || 'party'
+    ).trim().replace(/^\?+/, '').replace(/=+$/, '');
+}
+
 /*
  * ═══════════════════════════════════════════════════════════════════
  * PARTY TOKEN NORMALIZATION / VALIDATION
@@ -153,11 +160,7 @@ window.normalizeAgarPartyToken =
                     new URL(value, window.location.href);
 
                 var queryName =
-                    String(
-                        window.getAgarPartySetting(
-                            'partyLinkQuery', 'party'
-                        ) || 'party'
-                    ).trim().replace(/^\?+/, '').replace(/=+$/, '');
+                    partyQueryName();
 
                 var queryToken =
                     parsedUrl.searchParams.get(queryName);
@@ -233,11 +236,7 @@ window.buildAgarPartyInviteUrl =
             ).trim().replace(/\/+$/, '');
 
         var query =
-            String(
-                window.getAgarPartySetting(
-                    'partyLinkQuery', 'party'
-                ) || 'party'
-            ).trim().replace(/^\?+/, '').replace(/=+$/, '');
+            partyQueryName();
 
         if (!prefix || !query) {
             return 'https://agar.io/#' + encodeURIComponent(token);

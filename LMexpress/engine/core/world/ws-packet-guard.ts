@@ -44,25 +44,32 @@
                 try { if (_lmFz && _lmFz.leaveScope) _lmFz.leaveScope(_lmFs); } catch (e) { }
             }
         },
+        /* The diagnostics evidence of a rejected packet (opcode and length only, never payload); errName is
+         * set where the cause is a caught error. Cold path: the callers run on a packet error only. */
+        _lmPktEvidence(cause: string, opcode: unknown, bytes: unknown, errName?: string): LmDiagEvidenceMap {
+            var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
+            var ev: LmDiagEvidenceMap = {
+                cause: cause,
+                op: Math.max(0, Math.min(255, Number(opcode) || 0)),
+                bytes: Math.max(0, Math.min(1000000, Number(bytes) || 0)),
+                compressed: Number(opcode) === 255 ? 'yes' : 'no'
+            };
+            if (errName) ev['errName'] = errName;
+            ev['role'] = this === window.legendmod ? 'main' : 'unit';
+            ev['server'] = srv;
+            ev['state'] = this.play ? 'playing' : 'menu';
+            if (typeof this._lmPrevRxOp === 'number' && this._lmPrevRxOp >= 0 && this._lmPrevRxOp <= 255) ev['opPrev'] = Math.floor(this._lmPrevRxOp);
+            if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255) ev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
+            if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999) ev['pver'] = Math.floor(this.protocolVersion);
+            if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999) ev['clientVer'] = Math.floor(this.clientVersion);
+            return ev;
+        },
         _lmRejectPkt() {
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             /* #264 DCE-03 / DCE-14: registered packet rejection evidence (opcode & length only, never payload) */
             if (typeof window.lmDiagCode === 'function') {
-                var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
-                var pev: LmDiagEvidenceMap = {
-                    cause: 'handler',
-                    op: Math.max(0, Math.min(255, Number(this._lmLastRxOp) || 0)),
-                    bytes: Math.max(0, Math.min(1000000, Number(this._lmLastRxBytes) || 0)),
-                    compressed: this._lmLastRxOp === 255 ? 'yes' : 'no',
-                    role: this === window.legendmod ? 'main' : 'unit',
-                    server: srv,
-                    state: this.play ? 'playing' : 'menu'
-                };
-                if (typeof this._lmPrevRxOp === 'number' && this._lmPrevRxOp >= 0 && this._lmPrevRxOp <= 255) pev['opPrev'] = Math.floor(this._lmPrevRxOp);
-                if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255) pev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
-                if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999) pev['pver'] = Math.floor(this.protocolVersion);
-                if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999) pev['clientVer'] = Math.floor(this.clientVersion);
+                var pev = this._lmPktEvidence('handler', this._lmLastRxOp, this._lmLastRxBytes);
                 window.lmDiagCode('world.packet-rejected', 'handler', undefined, pev);
             }
         },
@@ -79,21 +86,7 @@
             this._lmBadPktN = (this._lmBadPktN || 0) + 1;
             window.lmCounters && window.lmCounters.inc('invalidPackets');
             if (typeof window.lmDiagCode === 'function') {
-                var srv = this.serverType === 'expandingland' || this.serverType === 'deltio' || this.serverType === 'senpa' || this.serverType === 'garix' || this.serverType === 'sigmally' ? this.serverType : (this.integrity ? 'agario' : 'other');
-                var bev: LmDiagEvidenceMap = {
-                    cause: 'truncated',
-                    op: Math.max(0, Math.min(255, Number(opcode) || 0)),
-                    bytes: Math.max(0, Math.min(1000000, Number(bytes) || 0)),
-                    compressed: Number(opcode) === 255 ? 'yes' : 'no',
-                    errName: 'RangeError',
-                    role: this === window.legendmod ? 'main' : 'unit',
-                    server: srv,
-                    state: this.play ? 'playing' : 'menu'
-                };
-                if (typeof this._lmPrevRxOp === 'number' && this._lmPrevRxOp >= 0 && this._lmPrevRxOp <= 255) bev['opPrev'] = Math.floor(this._lmPrevRxOp);
-                if (typeof this._lmPrevRxOp2 === 'number' && this._lmPrevRxOp2 >= 0 && this._lmPrevRxOp2 <= 255) bev['opPrev2'] = Math.floor(this._lmPrevRxOp2);
-                if (typeof this.protocolVersion === 'number' && this.protocolVersion >= 0 && this.protocolVersion <= 999999999) bev['pver'] = Math.floor(this.protocolVersion);
-                if (typeof this.clientVersion === 'number' && this.clientVersion >= 0 && this.clientVersion <= 999999999) bev['clientVer'] = Math.floor(this.clientVersion);
+                var bev = this._lmPktEvidence('truncated', opcode, bytes, 'RangeError');
                 window.lmDiagCode('world.packet-rejected', 'truncated', undefined, bev, undefined, undefined, { error: e });
             }
             var _lmNow = Date.now();
