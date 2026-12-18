@@ -563,6 +563,19 @@ window.getAgarVipInfo =
  * ═════════════════════════════════════════════════════════════════════════════
  */
 window._lmVipStatusCache = window._lmVipStatusCache || null;
+/* Single owner of the VIP status cache write and the lm-vip-status-updated dispatch.
+ * `cache` is what is stored (the reset path stores null); `current` is the event payload. */
+function _lmSetVipStatus(cache, current, previous, notify) {
+    window._lmVipStatusCache = cache;
+    if (!notify)
+        return;
+    try {
+        document.dispatchEvent(new CustomEvent('lm-vip-status-updated', {
+            detail: { current: current, previous: previous || null }
+        }));
+    }
+    catch (e) { }
+}
 window.refreshAgarVipStatus =
     function (/** @type {unknown} */ force) {
         var next = typeof window.getAgarVipStatus === 'function'
@@ -581,15 +594,7 @@ window.refreshAgarVipStatus =
             !!previous.active !== !!next.active ||
             String((previous && previous.source) || '') !== String(next.source || '') ||
             getPurchaseId(previous) !== getPurchaseId(next);
-        window._lmVipStatusCache = next;
-        if (changed) {
-            try {
-                document.dispatchEvent(new CustomEvent('lm-vip-status-updated', {
-                    detail: { current: next, previous: previous || null }
-                }));
-            }
-            catch (e) { }
-        }
+        _lmSetVipStatus(next, next, previous, changed);
         return next;
     };
 /*
@@ -665,23 +670,14 @@ if (!window._lmVipRuntimeListenersInstalled) {
         var next = { known: false, active: false, source: 'logout',
             subscription: typeof window.getAgarSubscription === 'function'
                 ? window.getAgarSubscription('vip_weekly') : null, raw: null };
-        window._lmVipStatusCache = next;
-        try {
-            document.dispatchEvent(new CustomEvent('lm-vip-status-updated', { detail: { current: next, previous: prev || null } }));
-        }
-        catch (e) { }
+        _lmSetVipStatus(next, next, prev, true);
     }, false);
     document.addEventListener('accountDomainRuntimeReset', function () {
         /* Same as logout: getAgarVipStatus falls back to this flag. */
         delete window._lmHasVIPSubscription;
-        window._lmVipStatusCache = null;
-        try {
-            document.dispatchEvent(new CustomEvent('lm-vip-status-updated', { detail: { current: { known: false, active: false, source: 'runtime-reset',
-                        subscription: typeof window.getAgarSubscription === 'function'
-                            ? window.getAgarSubscription('vip_weekly') : null, raw: null },
-                    previous: null } }));
-        }
-        catch (e) { }
+        _lmSetVipStatus(null, { known: false, active: false, source: 'runtime-reset',
+            subscription: typeof window.getAgarSubscription === 'function'
+                ? window.getAgarSubscription('vip_weekly') : null, raw: null }, null, true);
     }, false);
     setTimeout(function () {
         if (typeof window.refreshAgarVipStatus === 'function')
