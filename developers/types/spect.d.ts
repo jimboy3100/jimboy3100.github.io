@@ -433,6 +433,7 @@ interface Spect {
     _lmTileChangedAt?: number;
     _lmTileSentOn?: boolean;
     _lmStallAt?: number;
+    _lmUnfreshAt?: number;
     _lmCovWas?: boolean;
     _lmCovLostAt?: number;
     _lmCovLossReason?: string;

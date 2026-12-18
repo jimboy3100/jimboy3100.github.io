@@ -120,17 +120,23 @@
             var b = this._lmFullBorder;
             return b && b.epoch === (this._connectSeq || 0) ? b : null;
         },
-        /* #317: true when a Battle Royale physical border differs materially from the currently fixed one
-         * (e.g. lobby border vs round arena border, or consecutive rounds of different sizes on one socket). */
+        /* #317: true only when a Battle Royale opcode-64 border is a genuinely different square
+         * physical arena (>= 5000x5000, aspect >= 0.9, > 200 extent/center delta) rather than a
+         * 16:9 zoomed gameplay view-rect, minor per-connection jitter, or smaller mid-round sub-border. */
         _lmBrBorderChanged(left: number, top: number, right: number, bottom: number) {
             if (this.gameMode !== ':battleroyale' || !this.mapOffsetFixed || LM.isLegendWorld) return false;
+            var pw = Math.abs(right - left), ph = Math.abs(bottom - top);
+            if (!(pw >= 5000 && ph >= 5000 && Math.min(pw, ph) >= 0.9 * Math.max(pw, ph))) return false;
             var prev = this._lmFullBorderNow();
             if (!prev) return true;
-            var pw = Math.abs(right - left), ph = Math.abs(bottom - top);
             var ow = prev.maxX - prev.minX, oh = prev.maxY - prev.minY;
-            return Math.abs(pw - ow) > 200 || Math.abs(ph - oh) > 200 ||
+            var diff = Math.abs(pw - ow) > 200 || Math.abs(ph - oh) > 200 ||
                 Math.abs((left + right) / 2 - (prev.minX + prev.maxX) / 2) > 200 ||
                 Math.abs((top + bottom) / 2 - (prev.minY + prev.maxY) / 2) > 200;
+            if (!diff) return false;
+            var br = this.battleRoyale;
+            if (br && (br.started || (br.state > 0 && br.radius > 0)) && pw < ow && ph < oh) return false;
+            return true;
         },
         /**
          * @param {number} left
@@ -167,72 +173,16 @@
 
             var pWidth = Math.abs(right - left);
             var pHeight = Math.abs(bottom - top);
-            var brSmallOfficial = !LM.isLegendWorld && this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga' &&
-                !temp2 && this.gameMode === ':battleroyale' && !(pWidth > 14000 && pHeight > 14000) && pWidth >= 5000 && pHeight >= 5000;
-
-            if (LM.isLegendWorld) {
-                /* Expanding Land: dynamic sizing from border values */
-                var newMapSize = ~~pWidth;
-                this.mapOffset = 0;
-                LM.mapOffset = 0;
-                this.mapSize = newMapSize;
-
-                /* The server uses a circular map: border diameter = 2 * size / √π.
-                 * Convert back to the internal map size before comparing
-                 * against tier thresholds so the display matches the server. */
-                var internalSize = newMapSize * Math.sqrt(Math.PI) / 2;
-                var tierSizes = [7071, 10000, 14142, 20000, 28284, 40000, 56569, 80000, 113137, 160000, 226274, 320000, 452548];
-                var derivedTier = 0;
-                for (var ti = tierSizes.length - 1; ti >= 0; ti--) {
-                    if (internalSize >= tierSizes[ti] - 2) { derivedTier = ti; break; }
-                }
-                LM.mapTier = derivedTier;
-            } else if (((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga') || temp2) && !brSmallOfficial) {
-                /* agar.io standard server: hardcoded 14142 (delt.io and Raga.pw have the agar.io keys
-                 * but send their own border, read as the generic private servers' below) */
-                this.mapSize = 14142;
-                this.mapOffset = this.mapSize / 2;
-            } else {
-                /*
-                 * MultiOgar / generic private servers:
-                 *
-                 * Opcode 64 is the authoritative border for THIS connection.
-                 *
-                 * NEVER inherit mapSize from the previous arena.
-                 * In particular, switching from Expanding Land can leave mapSize at
-                 * 80000 / 160000 / etc. The old "only grow" test then makes a normal
-                 * MultiOgar map appear in the bottom-right corner.
-                 */
-                if (
-                    Number.isFinite(pWidth) &&
-                    pWidth > 0 &&
-                    Number.isFinite(pHeight) &&
-                    pHeight > 0
-                ) {
-                    this.mapSize = Math.max(pWidth, pHeight);
-                }
-
-                this.mapOffset = this.mapSize / 2;
-            }
-
-            /*
-             * Every opcode-64 packet from a generic MultiOgar/private server is an
-             * authoritative map-border packet.
-             */
-            var isGenericPrivate =
-                !LM.isLegendWorld &&
-                (!this.connectionIntegrity || this.serverType === 'deltio' || this.serverType === 'raga') &&
-                !temp2;
-
-            /*
-             * Official agar.io (as in Delta): only a border larger than
-             * 14000 x 14000 is the full map, and once it is fixed later opcode 64
-             * packets on this connection are ignored (agar.io also sends smaller
-             * ones during play, which shifted the offset).
-             */
+            var isOffNet = !LM.isLegendWorld && this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga';
+            var isGenericPrivate = !LM.isLegendWorld && !isOffNet && !temp2;
+            var brSmallOfficial = isOffNet && !temp2 && this.gameMode === ':battleroyale' &&
+                !(pWidth > 14000 && pHeight > 14000) &&
+                pWidth >= 5000 && pHeight >= 5000 && Math.min(pWidth, pHeight) >= 0.9 * Math.max(pWidth, pHeight);
+            /* Official agar.io: only >14000x14000 (or initial square BR arena) is a full map; later
+             * non-full packets leave mapSize, mapOffset, bounds and Full Map plan untouched (#317). */
             var brChanged = this._lmBrBorderChanged(left, top, right, bottom);
             var isFullPacket = LM.isLegendWorld ||
-                ((this.connectionIntegrity && this.serverType !== 'deltio' && this.serverType !== 'raga')
+                (isOffNet
                     ? ((!this.mapOffsetFixed || brChanged) && ((pWidth > 14000 && pHeight > 14000) || brSmallOfficial))
                     : (isGenericPrivate ||
                         (pWidth > 6000 && pHeight > 6000) ||
@@ -242,6 +192,41 @@
             }
 
             if (!this.mapOffsetFixed || isFullPacket) {
+                if (LM.isLegendWorld) {
+                    /* Expanding Land: dynamic sizing from border values */
+                    var newMapSize = ~~pWidth;
+                    this.mapOffset = 0;
+                    LM.mapOffset = 0;
+                    this.mapSize = newMapSize;
+
+                    /* The server uses a circular map: border diameter = 2 * size / √π.
+                     * Convert back to the internal map size before comparing
+                     * against tier thresholds so the display matches the server. */
+                    var internalSize = newMapSize * Math.sqrt(Math.PI) / 2;
+                    var tierSizes = [7071, 10000, 14142, 20000, 28284, 40000, 56569, 80000, 113137, 160000, 226274, 320000, 452548];
+                    var derivedTier = 0;
+                    for (var ti = tierSizes.length - 1; ti >= 0; ti--) {
+                        if (internalSize >= tierSizes[ti] - 2) { derivedTier = ti; break; }
+                    }
+                    LM.mapTier = derivedTier;
+                } else if ((isOffNet || temp2) && !brSmallOfficial) {
+                    /* agar.io standard server: hardcoded 14142 (delt.io and Raga.pw have the agar.io keys
+                     * but send their own border, read as the generic private servers' below) */
+                    this.mapSize = 14142;
+                    this.mapOffset = this.mapSize / 2;
+                } else {
+                    /* MultiOgar / generic private / Battle Royale initial arena size from opcode 64 */
+                    if (
+                        Number.isFinite(pWidth) &&
+                        pWidth > 0 &&
+                        Number.isFinite(pHeight) &&
+                        pHeight > 0
+                    ) {
+                        this.mapSize = Math.max(pWidth, pHeight);
+                    }
+
+                    this.mapOffset = this.mapSize / 2;
+                }
                 if (LM.isLegendWorld) {
                     /* Expanding Land: centred coordinates, every border packet taken as it is, so the
                      * map grows and shrinks with the server. Kept apart from the agar.io branch below,

@@ -2881,8 +2881,15 @@ let fmInflateProbe = () => Promise.resolve();
         clock += 2000;
         t.socket.onmessage(msg(wu16({ recs: [] })));
         const wrongPosRejected = !t._lmCamFresh(clock) && !t._lmTileArrived(null, clock) && !t._lmCoverageOk(clock);
-        check('#317: BR-only unverified move/clamp stays isolated, rejects obsolete & wrong-pos cameras, and keeps FFA strict (' +
-            JSON.stringify({ ffaEmptyGhostHeld, brProvisionalIsolated, preTargetNotSettled, liveAfterClamp, ffaStrictSettled, wrongPosRejected }) + ')', ffaEmptyGhostHeld && brProvisionalIsolated && preTargetNotSettled && liveAfterClamp && ffaStrictSettled && wrongPosRejected);
+        /* Bounded recovery: permanently wrong-position camera cannot suppress tile renewal forever via world updates */
+        for (let step = 0; step < 60 && t.socket.closed === 0; step++) {
+            clock += 500;
+            t.socket.onmessage(msg(wu16({ recs: [] })));
+            t._lmTileTick(clock);
+        }
+        const boundedWrongPosRecovery = t.socket.closed > 0;
+        check('#317: BR-only unverified move/clamp stays isolated, rejects obsolete & wrong-pos cameras, bounds recovery, and keeps FFA strict (' +
+            JSON.stringify({ ffaEmptyGhostHeld, brProvisionalIsolated, preTargetNotSettled, liveAfterClamp, ffaStrictSettled, wrongPosRejected, boundedWrongPosRecovery }) + ')', ffaEmptyGhostHeld && brProvisionalIsolated && preTargetNotSettled && liveAfterClamp && ffaStrictSettled && wrongPosRejected && boundedWrongPosRecovery);
     }
     /* hunt3: onclose resets the reconnect budget of a socket that stayed open over 60 s (its backoff then
      * starts again at 1 s). resetConnectionState, which onclose runs before that check, clears _openedAt

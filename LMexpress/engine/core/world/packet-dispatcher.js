@@ -2483,9 +2483,9 @@
                 window._brUpdateSection();
         },
         _lmOp177(data) {
-            /* The battle has begun (the payload is a 4-byte timestamp after the opcode). */
+            /* The battle has begun (exact 5-byte packet: opcode 177 + u32 timestamp). */
             window.testobjectsOpcode177 = data;
-            if (!data || data.byteLength < 5) {
+            if (!data || data.byteLength !== 5) {
                 if (this === window.legendmod)
                     window._lmLive?.competitionBR?.(this, 'invalid', 0);
                 return;

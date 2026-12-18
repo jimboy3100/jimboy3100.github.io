@@ -169,6 +169,7 @@ class Spect {
     declare fixY: number;
     declare _lmTQShut: unknown;
     declare static LM_TILE_RENEW_MS: number;
+    declare static LM_TILE_WORLD_GRACE_MS: number;
     declare static LM_TILE_GROUP_TICK_MS: number;
     declare static LM_TILE_GROUP_HOLD_MS: number;
     declare static LM_TILE_RENEW_GAP_MS: number;
@@ -983,17 +984,26 @@ class Spect {
          * LM_TILE_RENEW_MS (10 s) stalled the socket is closed, so its close event takes onclose's
          * backoff (counted in the reconnect budget, as _lmBadWorldUpdate's renewal); in a delay of
          * the whole grid a bounded while later and one tile at a time (_lmRenewOk). */
+        var fresh = this._lmFresh(now);
         var worldAlive = this._lmWorldAt > 0 && now - this._lmWorldAt <= LM_TILE_STALE_MS && this._lmCamAt > 0;
-        if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !this._lmFresh(now) && !worldAlive) {
-            if (!this._lmStallAt) this._lmStallAt = now;
-            else if (now - this._lmStallAt > Spect.LM_TILE_RENEW_MS && this._lmRenewOk(now)) {
-                this._lmStallAt = 0;
-                try { this.socket.close(); } catch (e) { }
-                /* AUTH-3: its socket closing is no open one any more (onclose follows) */
-                this._lmTileSync(now);
-                return;
-            }
-        } else this._lmStallAt = 0;
+        if (fresh) {
+            this._lmUnfreshAt = 0;
+            this._lmStallAt = 0;
+        } else {
+            if (!this._lmUnfreshAt) this._lmUnfreshAt = now;
+            var worldAliveHold = worldAlive && (now - this._lmUnfreshAt < Spect.LM_TILE_WORLD_GRACE_MS);
+            if (this.isSocketOpen() && this._openedAt && now - this._openedAt > LM_TILE_STALE_MS && !worldAliveHold) {
+                if (!this._lmStallAt) this._lmStallAt = now;
+                else if (now - this._lmStallAt > Spect.LM_TILE_RENEW_MS && this._lmRenewOk(now)) {
+                    this._lmStallAt = 0;
+                    this._lmUnfreshAt = 0;
+                    try { this.socket.close(); } catch (e) { }
+                    /* AUTH-3: its socket closing is no open one any more (onclose follows) */
+                    this._lmTileSync(now);
+                    return;
+                }
+            } else this._lmStallAt = 0;
+        }
         /* AUTH-3: its written state follows what only time changes (a view, camera or world
          * update getting old, the stall) each tick, not only when lmFullMapHealth reads it */
         this._lmTileSync(now);
@@ -2983,6 +2993,7 @@ class Spect {
  * backoff step and the tile sender's settled refresh (LM_TILE_REFRESH_MS), so 15 tiles are renewed
  * over about 15 s instead of in one burst. */
 Spect.LM_TILE_RENEW_MS = 10000;
+Spect.LM_TILE_WORLD_GRACE_MS = 15000;
 Spect.LM_TILE_GROUP_TICK_MS = 100;
 Spect.LM_TILE_GROUP_HOLD_MS = 10000;
 Spect.LM_TILE_RENEW_GAP_MS = 1000;

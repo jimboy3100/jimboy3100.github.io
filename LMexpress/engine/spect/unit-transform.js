@@ -745,7 +745,8 @@
             if (this.mapOffsetFixed)
                 return;
             var brTileSmall = !this.player && this.tile != null && legendmod.gameMode === ':battleroyale' &&
-                !(pWidth > 14000 && pHeight > 14000) && pWidth >= 5000 && pHeight >= 5000;
+                !(pWidth > 14000 && pHeight > 14000) && pWidth >= 5000 && pHeight >= 5000 &&
+                Math.min(pWidth, pHeight) >= 0.9 * Math.max(pWidth, pHeight);
             var fullMap = (pWidth > 14000 && pHeight > 14000) || brTileSmall;
             var official = this.integrity && !legendmod.isLegendWorld && legendmod.serverType !== 'deltio';
             if (official && !fullMap)

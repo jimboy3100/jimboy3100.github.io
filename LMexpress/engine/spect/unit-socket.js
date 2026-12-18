@@ -101,6 +101,8 @@
             this._lmCamPrevX = NaN;
             this._lmCamPrevY = NaN;
             this._lmCamMoveAt = 0;
+            this._lmStallAt = 0;
+            this._lmUnfreshAt = 0;
             /* a new socket starts with no run of bad world updates (the totals stay) */
             this._lmBadRun = 0;
             /* the last world packet (_lmWorldStamp) was the old socket's */
